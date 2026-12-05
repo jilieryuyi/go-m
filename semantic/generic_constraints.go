@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"container/heap"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -502,9 +501,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		return sources[name]
 	}
 	// Convert subtype relations into directed propagation arcs. Lower bounds
-	// flow Sub -> Super; upper bounds flow Super -> Sub. A worklist revisits
-	// only arcs whose source changed, rather than rescanning the whole graph
-	// until a fixed point is reached.
+	// flow Sub -> Super; upper bounds flow Super -> Sub. The SCC condensation
+	// graph is acyclic, so each polarity can process components in dependency
+	// order and reach a fixed point using only arcs internal to the current SCC.
 	type propagationArc struct {
 		source string
 		target string
@@ -517,30 +516,19 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			propagationArc{source: relation.Super, target: relation.Sub, upper: true},
 		)
 	}
-	// Schedule the acyclic portion in dependency order. Lower-bound evidence
-	// follows Sub -> Super, so its SCCs use the condensation DAG's topological
-	// order. Upper-bound evidence travels in the opposite direction and uses
-	// the reverse order. Variables inside one SCC remain a local worklist
-	// region; the ordinary in-queue guard still drives that region to a fixed
-	// point and preserves all provenance updates.
 	componentGraph := s.relationComponentGraph()
-	componentPosition := make(map[string]int, len(bounds))
-	for position, componentIndex := range componentGraph.TopologicalOrder {
-		for _, name := range componentGraph.Components[componentIndex] {
-			componentPosition[name] = position
+	componentOf := make(map[string]int, len(bounds))
+	for componentIndex, component := range componentGraph.Components {
+		for _, name := range component {
+			componentOf[name] = componentIndex
 		}
 	}
-	arcRank := func(arc propagationArc) int {
-		position := componentPosition[arc.source]
-		if arc.upper {
-			return len(componentGraph.TopologicalOrder) - 1 - position
-		}
-		return position
-	}
+	// Component members and graph edges are deterministic. Sort arcs once so
+	// incoming cross-component edges and local queues have stable order.
 	sort.Slice(arcs, func(i, j int) bool {
 		if arcs[i].upper != arcs[j].upper { return !arcs[i].upper }
-		leftRank, rightRank := arcRank(arcs[i]), arcRank(arcs[j])
-		if leftRank != rightRank { return leftRank < rightRank }
+		leftSourceComponent, rightSourceComponent := componentOf[arcs[i].source], componentOf[arcs[j].source]
+		if leftSourceComponent != rightSourceComponent { return leftSourceComponent < rightSourceComponent }
 		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
 		return arcs[i].target < arcs[j].target
 	})
@@ -548,48 +536,22 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	for index, arc := range arcs {
 		outgoing[arc.source] = append(outgoing[arc.source], index)
 	}
-	// Seed only arcs whose source already carries evidence. Empty source
-	// variables cannot propagate anything until an incoming arc changes them;
-	// those outgoing arcs are scheduled by the normal changed-target path.
-	// Arc indexes are already sorted by propagation direction and SCC
-	// topological rank. A min-heap preserves that priority when newly enabled
-	// arcs are scheduled, unlike a FIFO queue that can process downstream work
-	// before an earlier-ranked pending component.
-	queue := &genericPropagationArcHeap{}
-	heap.Init(queue)
-	inQueue := make([]bool, len(arcs))
-	for index, arc := range arcs {
-		source := bounds[arc.source]
-		hasEvidence := len(source.lower) != 0
-		if arc.upper {
-			hasEvidence = len(source.upper) != 0
-		}
-		if hasEvidence {
-			heap.Push(queue, index)
-			inQueue[index] = true
-		}
-	}
-	for queue.Len() > 0 {
-		arcIndex := heap.Pop(queue).(int)
-		inQueue[arcIndex] = false
+
+	// applyArc transfers all evidence and its provenance/route metadata over
+	// one directed arc. It reports metadata-only improvements too: those can
+	// change the best explanation downstream even when the bound already exists.
+	applyArc := func(arcIndex int) bool {
 		arc := arcs[arcIndex]
 		source := bounds[arc.source]
 		target := bounds[arc.target]
-		sourceMap := lowerSources
-		targetMap := lowerSources
-		if arc.upper {
-			sourceMap, targetMap = upperSources, upperSources
-		}
+		sourceMap, targetMap := lowerSources, lowerSources
+		if arc.upper { sourceMap, targetMap = upperSources, upperSources }
 		sourceOrigins := sourceMap[arc.source]
 		if sourceOrigins == nil { sourceOrigins = map[string]string{} }
 		targetOrigins := ensureSource(targetMap, arc.target)
 		sourceRoutes, targetRoutes := lowerRoutes, lowerRoutes
-		if arc.upper {
-			sourceRoutes, targetRoutes = upperRoutes, upperRoutes
-		}
-		if targetRoutes[arc.target] == nil {
-			targetRoutes[arc.target] = make(map[string]string)
-		}
+		if arc.upper { sourceRoutes, targetRoutes = upperRoutes, upperRoutes }
+		if targetRoutes[arc.target] == nil { targetRoutes[arc.target] = make(map[string]string) }
 		changed := false
 		values := source.lower
 		if arc.upper { values = source.upper }
@@ -628,18 +590,69 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			}
 			route := sourceRoutes[arc.source][sourceKey]
 			if route == "" { route = arc.source }
-			route = route + " -> " + arc.target
+			route += " -> " + arc.target
 			if betterGenericConstraintRoute(route, targetRoutes[arc.target][targetKey]) {
 				targetRoutes[arc.target][targetKey] = route
 				changed = true
 			}
 		}
-		if changed {
-			bounds[arc.target] = target
-			for _, nextArc := range outgoing[arc.target] {
-				if !inQueue[nextArc] {
-					heap.Push(queue, nextArc)
-					inQueue[nextArc] = true
+		if changed { bounds[arc.target] = target }
+		return changed
+	}
+
+	// Process lower and upper evidence independently because their dependency
+	// directions are opposite. A component receives all cross-SCC evidence
+	// only after its predecessor components have reached local fixed points.
+	for _, upper := range []bool{false, true} {
+		componentOrder := append([]int(nil), componentGraph.TopologicalOrder...)
+		if upper {
+			for left, right := 0, len(componentOrder)-1; left < right; left, right = left+1, right-1 {
+				componentOrder[left], componentOrder[right] = componentOrder[right], componentOrder[left]
+			}
+		}
+		for _, componentIndex := range componentOrder {
+			// First consume incoming arcs from already-finalized components.
+			// These arcs are visited exactly once for this polarity.
+			for arcIndex, arc := range arcs {
+				if arc.upper != upper || componentOf[arc.target] != componentIndex || componentOf[arc.source] == componentIndex {
+					continue
+				}
+				applyArc(arcIndex)
+			}
+
+			// Then solve this SCC locally. No outgoing cross-SCC arc is
+			// scheduled here; its target component will consume it when reached.
+			queue := make([]int, 0)
+			inQueue := make(map[int]bool)
+			enqueue := func(arcIndex int) {
+				if inQueue[arcIndex] { return }
+				arc := arcs[arcIndex]
+				if arc.upper != upper || componentOf[arc.source] != componentIndex || componentOf[arc.target] != componentIndex {
+					return
+				}
+				inQueue[arcIndex] = true
+				queue = append(queue, arcIndex)
+			}
+			for arcIndex, arc := range arcs {
+				if arc.upper != upper || componentOf[arc.source] != componentIndex || componentOf[arc.target] != componentIndex {
+					continue
+				}
+				source := bounds[arc.source]
+				hasEvidence := len(source.lower) != 0
+				if upper { hasEvidence = len(source.upper) != 0 }
+				if hasEvidence { enqueue(arcIndex) }
+			}
+			for cursor := 0; cursor < len(queue); cursor++ {
+				arcIndex := queue[cursor]
+				delete(inQueue, arcIndex)
+				if !applyArc(arcIndex) { continue }
+				targetName := arcs[arcIndex].target
+				for _, nextArc := range outgoing[targetName] { enqueue(nextArc) }
+				// Release consumed queue storage on very long local traversals.
+				if cursor > 1024 && cursor*2 >= len(queue) {
+					remaining := copy(queue, queue[cursor+1:])
+					queue = queue[:remaining]
+					cursor = -1
 				}
 			}
 		}
@@ -685,22 +698,6 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		result[name] = cloneType(candidate)
 	}
 	return result, nil
-}
-
-// genericPropagationArcHeap prioritizes the already-ranked propagation arcs.
-// Arc indexes encode lower-before-upper and SCC topological ordering.
-type genericPropagationArcHeap []int
-
-func (h genericPropagationArcHeap) Len() int { return len(h) }
-func (h genericPropagationArcHeap) Less(i, j int) bool { return h[i] < h[j] }
-func (h genericPropagationArcHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *genericPropagationArcHeap) Push(value any) { *h = append(*h, value.(int)) }
-func (h *genericPropagationArcHeap) Pop() any {
-	old := *h
-	last := len(old) - 1
-	value := old[last]
-	*h = old[:last]
-	return value
 }
 
 // initialGenericConstraintRoutes seeds each bound with its owning variable.
