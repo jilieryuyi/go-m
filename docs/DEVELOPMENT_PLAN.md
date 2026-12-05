@@ -5339,3 +5339,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate the diff embedded in an incremental plan against a fresh graph comparison, detecting stale or forged change summaries.
 - P10-24: define and enforce graph snapshot immutability boundaries, including mutation of exported graph containers and stale derived indexes.
 - P10-25: add benchmark coverage for incremental plan construction versus full graph rebuild at varied graph sizes and edit densities.
+
+
+## P10-24 — Topology-aware cache refresh
+
+- Recompute/validate SCC partitions and dependency order against current graph topology so same-membership edge edits cannot leave stale schedules.
+- Refresh cyclic-component data when the public adjacency map has changed.
+- P10-25: benchmark incremental planning against full graph rebuilding at multiple graph sizes and edit densities; measure only after a working Go runner is available.
