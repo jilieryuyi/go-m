@@ -228,9 +228,17 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
  if left.Kind != right.Kind { return path }
  switch left.Kind {
  case TypeList:
-  if left.Item != nil && right.Item != nil { return genericConstraintMismatchPathAt(*left.Item, *right.Item, path) }
+  if left.Item != nil && right.Item != nil {
+   next := "item"
+   if path != "" { next = path + ".item" }
+   return genericConstraintMismatchPathAt(*left.Item, *right.Item, next)
+  }
  case TypeTable:
-  if left.Row != nil && right.Row != nil { return genericConstraintMismatchPathAt(*left.Row, *right.Row, path) }
+  if left.Row != nil && right.Row != nil {
+   next := "row"
+   if path != "" { next = path + ".row" }
+   return genericConstraintMismatchPathAt(*left.Row, *right.Row, next)
+  }
  case TypeRecord:
   rightFields := make(map[string]TypeField, len(right.Fields))
   for _, field := range right.Fields { rightFields[field.Name] = field }
@@ -253,7 +261,7 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
    if path != "" { next = path + ".return" }
    return genericConstraintMismatchPathAt(*left.Return, *right.Return, next)
   }
- case TypePrimitive:
+ case TypePrimitive, TypeVariable:
   if left.Name != right.Name { return path }
  }
  return ""
@@ -290,7 +298,7 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 	if left.Kind == TypeNull || right.Kind == TypeNull { return left.Kind == right.Kind || left.Kind == TypeNull || right.Kind == TypeNull }
 	if left.Kind != right.Kind { return false }
 	switch left.Kind {
-	case TypePrimitive:
+	case TypePrimitive, TypeVariable:
 		return left.Name == right.Name
 	case TypeList:
 		if left.Item == nil || right.Item == nil { return true }
