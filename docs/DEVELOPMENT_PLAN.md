@@ -4378,3 +4378,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify missing Required nested fields fail deterministically and release nested/outer iterator ownership exactly once.
 - Verify expanded field type and Optional metadata survive SelectColumns, then are updated only when TransformColumns declares a new output type.
 - Next: audit schema metadata propagation through RenameColumns, ReorderColumns, and nested projection paths; keep runtime semantics and schema metadata aligned.
+
+
+## P8-201 — Synthesized-column structural type consistency
+
+- Ensure `MissingField.UseNull` produces a complete structural `any` type, not only the legacy `TypeName` string, in `Table.SelectColumns` and `Table.ReorderColumns`.
+- Assert `Type`, `TypeName`, and `Optional` agree for synthesized columns; preserve existing source-column metadata and lazy row behavior.
+- Next: verify nested expansion metadata through RenameColumns and ReorderColumns, then audit schema propagation in nested projection paths and M-source acceptance.
