@@ -582,3 +582,38 @@ func TestInferTypesSurfacesDetailedGenericStructuralPath(t *testing.T) {
 	}
 	if !found { t.Fatalf("expected detailed generic mismatch path in diagnostics, got %#v", inferred.Diagnostics) }
 }
+
+// P7-806: callback result conflicts should retain a parameter-qualified path.
+func TestInferTypesGenericCallbackConflictReportsQualifiedReturnPath(t *testing.T) {
+	program, diagnostics := parser.Parse(`Apply(1, (value) => "bad")`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	callback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(variable),
+	}
+	signature := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "seed", Type: variable},
+			{Name: "mapper", Type: callback},
+		},
+		Return: typePointer(variable),
+	}
+	registry, err := NewBuiltinRegistry("callback-conflict-path-v1", []BuiltinDescriptor{{Name: "Apply", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "mismatch at parameter.mapper.callback.return") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected parameter-qualified callback return mismatch, got %#v", inferred.Diagnostics)
+	}
+}
