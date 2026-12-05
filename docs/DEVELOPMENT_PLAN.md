@@ -5286,3 +5286,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Reject malformed SCC records in cycle queries rather than treating arbitrary multi-member slices as proven cycles.
 - Add regression coverage that preserves valid cycles while ignoring malformed graph fragments.
 - Next: audit identity-based invalidation and schedule APIs for dangling members and malformed cached indexes; establish a single graph-integrity validation contract.
+
+
+## P10-13 — Reverse-index integrity during invalidation
+
+- Validate reverse-index candidates against the current graph before adding them to invalidation worklists.
+- Ignore nil, dangling, and stale candidates while preserving deduplication and deterministic ordering.
+- Next: audit `DependentsOf`, identity indexes, and cached dependency schedules for stale entries; then consolidate the rules into an explicit graph-integrity validator.
