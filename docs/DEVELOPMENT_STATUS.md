@@ -11494,3 +11494,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Incremental session construction validates its assembled report before publishing the child session.
 - Added valid direct/multi-ancestor report cases and corruption cases for mismatched aggregate merges, category overflow, and contradictory environment outcomes.
 - Code and tests committed but unexecuted; no Go test/CI pass is claimed.
+
+
+## P10-71 — Cache report validator benchmark
+
+- Added `BenchmarkMemberValueCacheRetentionReportValidate` for 1, 8, and 32 ancestor candidates with 1,000 cache values represented per candidate.
+- Benchmark setup is outside the timed loop and reports allocations; it measures candidate-report scaling rather than per-member traversal.
+- No benchmark measurements are available yet. Latest benchmark workflow is pending; previous Actions runs still fail without runner execution records.
