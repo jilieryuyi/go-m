@@ -3541,3 +3541,11 @@ Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, mat
 ## P9-58 correction (2026-12-06)
 
 A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List.NonNullCount` already had implementations in `runtime/stdlib_list_extra.go`. The P9-57 edit mistakenly added duplicate registrations in `runtime/stdlib.go` and unnecessarily advanced the public inventory version. Removed those duplicate registrations and restored `StandardLibraryVersion` to 79; the existing resource-aware implementations remain authoritative. Added byte-budget and cancellation tests for `List.Buffer` and cancellation tests for `List.NonNullCount`.
+
+
+## P9-59 — semantic/runtime builtin conformance
+
+- Added `runtime/stdlib_registry_conformance_test.go`.
+- The test builds the versioned semantic builtin registry and the runtime standard library, then verifies every semantic descriptor resolves to a runtime module member of `KindFunction`.
+- This closes the gap between static semantic declarations and executable runtime exports for the registry's current List/Table surface.
+- Validation remains subject to the GitHub Actions runner provisioning issue; no local Go execution is claimed.
