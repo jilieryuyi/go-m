@@ -4788,3 +4788,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve readable `Error()` output and compatibility with ordinary `error` handling and `errors.As`.
 - Test typed fields and source paths for both lower/upper conflict evidence.
 - Next: carry typed diagnostics through the inference API instead of collapsing them to bool, and add deterministic multi-conflict selection.
+
+
+## P7-803 — Detailed generic unification API
+
+- Introduce an error-returning generic unification entry point while retaining the bool API as a compatibility wrapper.
+- Preserve `GenericConstraintError` through the inference boundary and classify structural/collection failures with `GenericUnificationError`.
+- Verify errors.As behavior, atomic substitution rollback, and deterministic multi-conflict selection.
+- Follow-up: propagate detailed errors through semantic analyzer call sites and attach AST/source spans; replace generic stage-only structural errors with precise recursive mismatch paths.
