@@ -2541,3 +2541,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-720: added a revision lifecycle helper that publishes recomputed final-snapshot values before removing obsolete old-snapshot cache entries. Failed/cancelled evaluation preserves old cache state; successful publication gates cleanup. Compatibility estimate remains ~38% (33–43%, low confidence); test execution unverified.
+
+
+- P7-721: hardened revision lifecycle failure handling with tests for batch publication rejection and cancellation. Documented all-or-nothing `SetMany` requirements and clarified the current external-serialization requirement for competing same-context revisions. Overall M compatibility estimate unchanged (~38%, 33–43%, low confidence); tests unverified.
