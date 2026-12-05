@@ -575,3 +575,21 @@ func TestStandardLibraryListCardinalityAndEmptiness(t *testing.T) {
 		})
 	}
 }
+
+func TestStandardLibraryListNonNullCountAndBuffer(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{"List.NonNullCount({1, null, 3, null})", "2"},
+		{"List.NonNullCount({null, null})", "0"},
+		{"List.NonNullCount({})", "0"},
+		{"List.NonNullCount(List.Generate(() => 0, each _ < 5, each _ + 1))", "5"},
+		{"List.Buffer({1, null, 3})", "{1, null, 3}"},
+		{"List.Buffer(List.Generate(() => 1, each _ < 4, each _ + 1))", "{1, 2, 3}"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
