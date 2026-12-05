@@ -2584,3 +2584,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-737: added explicit idempotent revision completion, closed-revision error handling, derived-context release, and safe active-slot removal. Tests cover slot reuse and stale Finish isolation. Validation pending.
+
+
+- P7-738: cancellation now releases active coordinator slots; added context-key cancellation and identity fencing against stale revisions. Added tests for slot reuse, stale cancellation, and idempotence. CI validation pending.
