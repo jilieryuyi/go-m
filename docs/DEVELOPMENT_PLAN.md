@@ -5363,3 +5363,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep `Validate` diagnostic-only; do not imply that topology-cache refresh repairs reverse/identity indexes.
 - Add regression tests for shared AST references and stale index detection after unsupported in-place topology edits.
 - P10-28: add API-boundary tests that distinguish topology-derived cache refresh from reverse/identity-index rebuild requirements.
+
+
+## P10-28 — Derived-index refresh boundaries
+
+- Verify topology-derived SCC/schedule refresh does not imply reverse/identity-index regeneration.
+- Add explicit API-boundary regression coverage and document `Validate` as the integrity gate.
+- P10-29: evaluate a controlled graph rebuild/update API only after AST ownership and resolver invalidation contracts are defined.
