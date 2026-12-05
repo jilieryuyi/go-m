@@ -9027,3 +9027,11 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 - Added concurrent-writer regression coverage and discrepancy tests. Explicit `RebuildRunIndex(runID)` remains the separate repair operation.
 - Audit is intentionally O(total journal records); steady-state listing remains index-based.
 - CI run #7943 failed; job steps were empty and log retrieval returned a missing-blob response. Cause remains unknown; no passing result is claimed.
+
+
+## P7-763 — Operation-level recovery (2026-12-05)
+
+- Added immutable task completion manifests to seal the exact committed operation-key set for multi-operation tasks.
+- Sequential and concurrent recovery now apply every operation and validate every sink receipt before scheduler success. Multi-operation tasks without an exact manifest fail closed; single-operation legacy behavior remains compatible.
+- Added regression tests for sequential, concurrent, and unsealed operation groups.
+- Durable file-backed manifests and producer-side publication protocol remain follow-up work. Exact-HEAD CI/test validation is pending.
