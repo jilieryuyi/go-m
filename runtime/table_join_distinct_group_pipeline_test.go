@@ -191,3 +191,37 @@ func TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput(t *
 		t.Fatalf("source lifecycle after failed attempt and retry: opens=(%d,%d) closes=(%d,%d), want two each", leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+
+func TestJoinDistinctGroupPipelineCloseBeforeFirstNextClosesOnlyOpenedSources(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	pipeline := buildJoinDistinctGroupFilterPipeline(t, left, right, FunctionValue(&NativeFunction{
+		Name: "UnusedPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	}))
+
+	iterator, err := pipeline.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	// Join opens its probe source while constructing the nested iterator
+	// chain. The build source and blocking operators remain deferred until
+	// Next, so Close must cascade only through resources actually acquired.
+	if leftOpens != 1 || rightOpens != 0 {
+		t.Fatalf("source opens before Next=(%d,%d), want probe=1 build=0", leftOpens, rightOpens)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if leftCloses != 1 || rightCloses != 0 {
+		t.Fatalf("source closes before Next=(%d,%d), want probe=1 build=0", leftCloses, rightCloses)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if leftCloses != 1 || rightCloses != 0 {
+		t.Fatalf("source closes after repeated Close=(%d,%d), want probe=1 build=0", leftCloses, rightCloses)
+	}
+}
