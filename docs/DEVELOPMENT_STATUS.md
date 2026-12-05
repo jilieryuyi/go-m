@@ -8489,3 +8489,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Audited Group EOF cancellation: EOF is checkpointed, aggregation waits for a live retry, and the source closes exactly once.
 - Added `runtime/m_source_table_pipeline_integration_test.go`: parse and evaluate an M query composing Table.FromRows, Table.Join, Table.Distinct, Table.Group, and Table.RowCount; materialize and assert schema, stable group order, and aggregate values.
 - Exact-HEAD validation remains pending. Recent Actions jobs fail without accessible logs or artifacts; no local Go test run is claimed.
+
+
+## P8-183 — M-source lazy Filter cancellation retry (2026-12-05)
+
+- Added `runtime/m_source_lazy_filter_cancel_retry_test.go`.
+- Parses and evaluates `Table.SelectRows(source, each Gate([id]))` with a contextual native function that cancels the first host context after returning its predicate decision.
+- Verifies the pending row survives, the healthy retry does not replay the predicate or source pull, the next row and EOF are correct, and source Close runs once.
+- Exact-HEAD CI and local Go validation remain unverified; current Actions failures expose no step logs or artifacts.
