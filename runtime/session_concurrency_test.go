@@ -70,6 +70,17 @@ func TestEvaluationSessionConcurrentSiblingEvaluationIsolation(t *testing.T) {
 		}
 	}
 
+	programs := make([]*ast.Program, workers)
+	for worker := 0; worker < workers; worker++ {
+		a := worker + 10
+		bOffset := worker + 1
+		source := fmt.Sprintf(
+			"section Main; shared A = %d; shared B = A + %d; shared C = B + 3;",
+			a, bOffset,
+		)
+		programs[worker] = parseSessionProgram(t, source)
+	}
+
 	var wait sync.WaitGroup
 	errors := make(chan error, workers)
 	for worker := 0; worker < workers; worker++ {
@@ -79,13 +90,8 @@ func TestEvaluationSessionConcurrentSiblingEvaluationIsolation(t *testing.T) {
 			defer wait.Done()
 			a := worker + 10
 			bOffset := worker + 1
-			source := fmt.Sprintf(
-				"section Main; shared A = %d; shared B = A + %d; shared C = B + 3;",
-				a, bOffset,
-			)
-			program := parseSessionProgram(t, source)
 			child, _, _, err := NewIncrementalEvaluationSessionWithOptions(
-				parent, program, environment, uint64(worker+2),
+				parent, programs[worker], environment, uint64(worker+2),
 				EvaluationSessionOptions{MaxCacheHistoryVersions: 2},
 			)
 			if err != nil {
