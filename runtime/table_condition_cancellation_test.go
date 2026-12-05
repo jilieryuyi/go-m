@@ -141,3 +141,54 @@ func TestConditionIteratorDoesNotReplayPredicateInterruptedByCancellation(t *tes
 		t.Fatalf("terminal retry replayed work: predicate=%d reads=%d closes=%d", calls, source.index, source.closeCalls)
 	}
 }
+
+type conditionCancelAfterResultPredicate struct {
+	calls  int
+	cancel context.CancelFunc
+}
+
+func (p *conditionCancelAfterResultPredicate) Call(_ []Value) Value {
+	p.calls++
+	p.cancel()
+	return LogicalValue(true)
+}
+
+func TestConditionIteratorResumesFromCompletedPredicateResult(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	source := &windowCancelAfterReadIterator{rows: rows}
+	predicate := &conditionCancelAfterResultPredicate{cancel: cancel}
+	iterator := &conditionTableIterator{inner: source, predicate: FunctionValue(predicate), takeWhile: true}
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next after completed predicate cancellation = (ok:%t, err:%v); want context.Canceled", ok, err)
+	}
+	if !iterator.hasPendingRow || !iterator.hasPendingPredicateResult || predicate.calls != 1 {
+		t.Fatalf("interrupted state: pending row=%t pending result=%t predicate calls=%d; want true/true/1", iterator.hasPendingRow, iterator.hasPendingPredicateResult, predicate.calls)
+	}
+	if source.index != 1 || source.closeCalls != 0 {
+		t.Fatalf("source state: reads=%d closes=%d; want 1/0", source.index, source.closeCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok:%t, err:%v); want retained row", ok, err)
+	}
+	id, exists := row.Field("id")
+	if !exists || id.String() != "1" {
+		t.Fatalf("retry row id = %v, exists=%t; want 1", id, exists)
+	}
+	if predicate.calls != 1 || source.index != 1 || iterator.hasPendingRow || iterator.hasPendingPredicateResult {
+		t.Fatalf("retry replayed work or retained stale state: predicate=%d reads=%d pendingRow=%t pendingResult=%t", predicate.calls, source.index, iterator.hasPendingRow, iterator.hasPendingPredicateResult)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls = %d; want 1", source.closeCalls)
+	}
+}
