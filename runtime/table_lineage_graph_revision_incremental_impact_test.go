@@ -219,10 +219,10 @@ func TestTableLineageGraphRevisionIncrementalImpactDoesNotRemoveNodesStillInFina
 	})
 	if err != nil { t.Fatal(err) }
 	out := got.Outputs[0]
-	if !reflect.DeepEqual(out.RemovedNodeIDs, []string(nil)) {
-		t.Fatalf("nodes still present in final graph must not be removed: %v", out.RemovedNodeIDs)
+	if !reflect.DeepEqual(out.RemovedNodeIDs, []string{"old"}) {
+		t.Fatalf("only the absent old branch should be removed: %v", out.RemovedNodeIDs)
 	}
-	if !reflect.DeepEqual(got.RemovedNodeIDs, []string(nil)) {
+	if !reflect.DeepEqual(got.RemovedNodeIDs, []string{"old"}) {
 		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
 	}
 	if !reflect.DeepEqual(out.RecomputeNodeIDs, []string{"root", "new"}) {
