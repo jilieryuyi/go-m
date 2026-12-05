@@ -26,6 +26,22 @@ type Symbol struct {
 	BuiltinRegistryVersion string
 }
 
+// Snapshot returns a detached symbol metadata value. AST declaration and
+// section pointers remain shared identity references; builtin descriptor
+// metadata, including its semantic signature graph, is copied independently.
+// The canonical symbol returned by SymbolFor remains pointer-identical.
+func (s *Symbol) Snapshot() Symbol {
+	if s == nil {
+		return Symbol{}
+	}
+	result := *s
+	if s.Builtin != nil {
+		descriptor := cloneBuiltinDescriptor(*s.Builtin)
+		result.Builtin = &descriptor
+	}
+	return result
+}
+
 // Scope is a lexical environment. Lookup walks from the innermost scope
 // outward; names in a child scope therefore shadow names in parent scopes.
 type Scope struct {
