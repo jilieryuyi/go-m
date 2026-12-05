@@ -10015,3 +10015,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified condensation-DAG edges, duplicate-edge elimination, topological ordering, and insertion-order stability.
 - The solver continues to use its existing provenance-aware arc worklist; SCC-based scheduling is not yet enabled.
 - Exact-HEAD Go test execution remains pending due to GitHub Actions runner-allocation failures.
+
+
+## P42 — SCC-topological propagation scheduling (2026-12-05)
+
+- The solver now schedules lower-bound arcs in SCC condensation topological order and upper-bound arcs in reverse topological order.
+- Existing local worklist processing remains responsible for reaching a fixed point inside cyclic components and retaining provenance-route updates.
+- Added a regression test covering forward lower-bound and backward upper-bound propagation across a chain of cyclic SCCs.
+- Runtime and test execution remain unverified until GitHub Actions can allocate a runner.
