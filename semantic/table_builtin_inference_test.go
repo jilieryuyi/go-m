@@ -298,3 +298,17 @@ func TestTableTransformRowsCallbackUsesRecordRowType(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want missing record-field diagnostic", inferred.Diagnostics) }
 }
+
+
+func TestTableTransformColumnsDefaultCallbackUsesEachColumnType(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`Table.TransformColumns(Table.FromRecords({[ID = 1, Active = true]}), {}, each if _ then 1 else 0)`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "if condition must have type logical") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want callback diagnostics for numeric ID column", inferred.Diagnostics) }
+}
