@@ -5,7 +5,7 @@ import "testing"
 func TestIncrementalSessionRejectsCacheFromDifferentHostEnvironment(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; shared A = Host + 1;`)
 	firstEnvironment := NewEnvironment(nil)
-	if err := firstEnvironment.Define("Host", NumberValueFromInt(10)); err != nil { t.Fatal(err) }
+	if err := firstEnvironment.Define("Host", NumberFromInt64(10)); err != nil { t.Fatal(err) }
 	parent, err := NewEvaluationSession(nil, program, firstEnvironment, 1)
 	if err != nil { t.Fatal(err) }
 	value, err := parent.Evaluate()
@@ -13,7 +13,7 @@ func TestIncrementalSessionRejectsCacheFromDifferentHostEnvironment(t *testing.T
 	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
 
 	secondEnvironment := NewEnvironment(nil)
-	if err := secondEnvironment.Define("Host", NumberValueFromInt(100)); err != nil { t.Fatal(err) }
+	if err := secondEnvironment.Define("Host", NumberFromInt64(100)); err != nil { t.Fatal(err) }
 	child, _, report, err := NewIncrementalEvaluationSessionWithOptions(
 		parent, program, secondEnvironment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 3},
 	)
@@ -39,7 +39,7 @@ func TestIncrementalSessionRejectsCacheFromDifferentHostEnvironment(t *testing.T
 func TestIncrementalSessionAcceptsCacheFromSameHostEnvironmentLineage(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; shared A = Host + 1;`)
 	environment := NewEnvironment(nil)
-	if err := environment.Define("Host", NumberValueFromInt(10)); err != nil { t.Fatal(err) }
+	if err := environment.Define("Host", NumberFromInt64(10)); err != nil { t.Fatal(err) }
 	parent, err := NewEvaluationSession(nil, program, environment, 1)
 	if err != nil { t.Fatal(err) }
 	if _, err := parent.Evaluate(); err != nil { t.Fatal(err) }
