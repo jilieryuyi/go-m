@@ -2962,7 +2962,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Generic constraint solver follow-up (P7-815): added amortized consumed-prefix compaction to its worklist and a 2,048-variable propagation regression. This is a memory-retention improvement within semantic inference; it does not change the conservative overall project estimate or imply additional M compatibility coverage. Exact-HEAD validation remains pending.
 
 
-- P7-815 follow-up: reviewed the queue cursor boundary after compaction, corrected the copied suffix to begin after the current arc, and made the 2,048-variable stress test self-contained. The exact-HEAD CI and local Go verification remain pending.
+
+
 
 
 - P7-815 follow-up: reviewed the queue cursor boundary after compaction, corrected the copied suffix to begin after the current arc, and made the 2,048-variable stress test self-contained. The exact-HEAD CI and local Go verification remain pending.
