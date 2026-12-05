@@ -679,7 +679,6 @@ func TestDependencyGraphDependencyOrderRepairsStaleCachedMembership(t *testing.T
 	if len(seen) != 2 || seen[a] != 1 || seen[c] != 1 || seen[b] != 0 {
 		t.Fatalf("schedule membership = %#v; want only A and C", seen)
 	}
-	_ = componentIndex
 }
 
 func TestDependencyScheduleCoverageRejectsDuplicateAndDanglingMembers(t *testing.T) {
