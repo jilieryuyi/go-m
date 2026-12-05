@@ -10509,3 +10509,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - GitHub Actions Go workflow run #9639 for regression-test commit `af38fe7bef2f4de372e11be7200d2bf476b8bbd8` completed with failure in all four jobs (unit tests, pinned Unicode validation, lexer/parser fuzz campaigns, and static analysis/race detector).
 - The job response exposes no step details. It is not possible to determine whether the runner reached compilation or test execution.
 - Exact-HEAD validation remains unverified; no passing result is claimed.
+
+## P8-211 — Preserve probe row across cancellation
+
+- Extended `runtime/table_join_cancel_close_retry_test.go` with a probe-side cancellation regression.
+- The probe iterator yields a row and cancels the host context in the same call. The test verifies the Join remains retryable, emits the retained row on a fresh context without refetching/reopening the source, and closes the source exactly once at EOF.
+- Existing `loadLeft` commits the fetched row into iterator state before checking cancellation; this task locks the behavior without redundant production code.
+- Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-211.md`.
