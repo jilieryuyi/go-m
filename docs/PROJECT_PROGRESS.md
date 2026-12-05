@@ -3099,3 +3099,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Normalized detached working evidence in `Solve`, stabilizing merge order and conflict diagnostics without mutating the caller's constraint set.
 - Added regression tests for insertion-order-independent fingerprints and byte-for-byte stable conflict diagnostics, including provenance.
 - Exact-HEAD gofmt and Go tests remain unconfirmed; no test pass is claimed until a runner executes the workflow.
+
+
+## P7-842 — Recursive type-graph-safe instantiation cache keys (2026-12-05)
+
+- Hardened the generic instantiation cache's structural key encoder against pointer-recursive `Type` graphs. A cycle on the active traversal path now emits a stable marker rather than recursing indefinitely.
+- Kept path-scoped cycle detection so shared acyclic subtrees remain structurally equivalent to duplicated subtrees.
+- Added tests for equivalent recursive graphs, distinct cycle shapes, and shared acyclic subtrees.
+- This is cache-key robustness only; it does not authorize recursive types for semantic instantiation.
+- Exact-HEAD formatting and Go test execution remain unverified in this session.
