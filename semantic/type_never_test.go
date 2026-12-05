@@ -172,3 +172,19 @@ func TestNeverTypeCallableIntersectionUsesVariance(t *testing.T) {
 		t.Fatalf("callable intersection %s must satisfy both operands",got.String())
 	}
 }
+
+func TestNeverTypeIsIdentityForTypeEvidenceMerging(t *testing.T) {
+	number:=primitive("number")
+	cases:=[]struct{name string;left,right,want Type}{
+		{"never then number",NeverType(),number,number},
+		{"number then never",number,NeverType(),number},
+		{"never lists",Type{Kind:TypeList,Item:typePointer(NeverType())},Type{Kind:TypeList,Item:typePointer(number)},Type{Kind:TypeList,Item:typePointer(number)}},
+		{"never table rows",Type{Kind:TypeTable,Row:typePointer(NeverType())},Type{Kind:TypeTable,Row:typePointer(Type{Kind:TypeRecord})},Type{Kind:TypeTable,Row:typePointer(Type{Kind:TypeRecord})}},
+	}
+	for _,tc:=range cases { t.Run(tc.name,func(t *testing.T){
+		got:=MergeTypes(tc.left,tc.right)
+		if got.String()!=tc.want.String() {
+			t.Fatalf("MergeTypes(%s,%s)=%s,want %s",tc.left,tc.right,got,tc.want)
+		}
+	})}
+}
