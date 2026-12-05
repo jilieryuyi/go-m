@@ -13,6 +13,8 @@ type windowTableIterator struct {
 	skip int
 	remaining int
 	limited bool
+	pendingRow Value
+	hasPendingRow bool
 	stats *TableExecutionStats
 	closed bool
 	closeErr error
@@ -48,6 +50,8 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			return Value{}, false, it.finish(err)
 		}
 		if !ok { return Value{}, false, it.finish(nil) }
+		// The source row has been consumed even if cancellation is raised
+		// immediately after Next returns. Commit skip progress before returning.
 		if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsSkipped: 1}) }
 		it.skip--
 	}
@@ -58,12 +62,29 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		return Value{}, false, it.finish(err)
 	}
-	row, ok, err := it.inner.Next(context)
-	if err != nil {
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
+	// A host iterator may return a row and cancel in the same call. Retain
+	// the row until a live context can publish it to the downstream consumer.
+	if err := context.HostContext().Err(); err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		return Value{}, false, it.finish(err)
 	}
-	if !ok { return Value{}, false, it.finish(nil) }
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
 	if it.limited { it.remaining-- }
 	return row, true, nil
@@ -72,6 +93,8 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 func (it *windowTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
