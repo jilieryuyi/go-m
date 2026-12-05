@@ -126,3 +126,64 @@ func forceSessionMembers(t *testing.T, session *EvaluationSession, members int) 
 		}
 	}
 }
+
+func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
+	for _, members := range []int{100, 1000} {
+		baseSource := func(changed int) string {
+			var source strings.Builder
+			source.WriteString("section BenchPolicy;\\n")
+			for i := 0; i < members; i++ {
+				value := i + 1
+				if i == 0 {
+					value += changed
+				}
+				fmt.Fprintf(&source, "shared Value%d = %d;\\n", i, value)
+			}
+			return source.String()
+		}
+		baseProgram, diagnostics := parser.Parse(baseSource(0))
+		if len(diagnostics) != 0 {
+			b.Fatalf("parse base benchmark program: %v", diagnostics)
+		}
+		variants := make([]*ast.Program, 16)
+		for i := range variants {
+			program, diagnostics := parser.Parse(baseSource(i + 1))
+			if len(diagnostics) != 0 {
+				b.Fatalf("parse variant %d: %v", i, diagnostics)
+			}
+			variants[i] = program
+		}
+
+		for _, limit := range []int{0, 1, 4, 8} {
+			b.Run(fmt.Sprintf("members=%d/history=%d", members, limit), func(b *testing.B) {
+				environment := NewEnvironment(nil)
+				parent, err := NewEvaluationSession(nil, baseProgram, environment, 1)
+				if err != nil {
+					b.Fatal(err)
+				}
+				forceBenchmarkMembers(b, parent, members)
+
+				var reusedTotal, invalidatedTotal int
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					program := variants[i%len(variants)]
+					child, _, _, err := NewIncrementalEvaluationSessionWithOptions(
+						parent, program, environment, uint64(i+2),
+						EvaluationSessionOptions{MaxCacheHistoryVersions: limit},
+					)
+					if err != nil {
+						b.Fatal(err)
+					}
+					stats := child.Stats()
+					reusedTotal += stats.CacheReusedValues
+					invalidatedTotal += stats.CacheInvalidatedValues
+					forceBenchmarkMembers(b, child, members)
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(reusedTotal)/float64(b.N), "reused-members/op")
+				b.ReportMetric(float64(invalidatedTotal)/float64(b.N), "invalidated-members/op")
+			})
+		}
+	}
+}
