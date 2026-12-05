@@ -2581,3 +2581,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-736: implemented the cancellation-aware lineage revision coordinator and tests for supersession, parent/explicit cancellation, independent execution contexts, and typed-nil cache rejection. Exact-HEAD CI validation pending.
+
+
+- P7-737: added explicit idempotent revision completion, closed-revision error handling, derived-context release, and safe active-slot removal. Tests cover slot reuse and stale Finish isolation. Validation pending.
