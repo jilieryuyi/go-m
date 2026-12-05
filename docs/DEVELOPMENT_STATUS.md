@@ -9823,4 +9823,4 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Extended BenchmarkGenericBoundLookup with linear-versus-indexed de-duplication cases at 8, 64, and 256 bounds.
 - This removes the remaining per-propagated-bound linear scan in the insertion/deduplication path; no runtime measurements are claimed until benchmarks are executed.
 - Commits: indexed positions and propagation 5e288b4, differential tests 1551d0d and d475600, benchmark dcfd8bf.
-- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified pending usable CI logs.
+- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified. Actions run #8757 reports a failed test job but provides neither steps nor downloadable job logs, so the failure cause remains unknown.
