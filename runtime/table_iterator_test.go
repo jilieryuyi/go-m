@@ -2185,3 +2185,18 @@ func TestNestedLazyFactoriesCanOpenIndependentTraversalsConcurrently(t *testing.
 	factoryMu.Unlock()
 	if gotCalls != workers { t.Fatalf("source factory calls=%d, want %d", gotCalls, workers) }
 }
+
+
+func TestTableCountRowsContainsIteratorClosePanic(t *testing.T) {
+	source := &panicCallbackTableIterator{panicClose: true}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	count, countErr := table.CountRows(NewEvaluationContext())
+	if count != 0 { t.Fatalf("CountRows count=%d, want 0", count) }
+	if countErr == nil || !strings.Contains(countErr.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("CountRows error=%v, want recovered Close panic", countErr)
+	}
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+}
