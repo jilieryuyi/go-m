@@ -3203,3 +3203,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - `SolveCached` now combines cache-hit detection, miss accounting, and in-flight solve coalescing in one locked path after a single fingerprint calculation. This removes the separate initial cache lookup and avoids an extra lock round trip on misses.
 - Added regression coverage for concurrent miss accounting: 24 concurrent callers should coalesce into one solve while all are counted as misses.
 - Validation and benchmark measurements remain pending because the Actions runner is not being allocated.
+
+
+## P9-26 — Reduce cache-hit lock hold time
+
+- Cache-hit paths now release the cache mutex before deep-cloning the stored substitution. Published cache maps are immutable and replaced atomically under lock, so cloning remains safe while unrelated cache operations proceed.
+- Added a parallel hot-key benchmark using a 256-field record result to measure the large-type cloning workload. Existing mutation-isolation and concurrency tests remain the correctness guardrails.
+- Validation and benchmark results are pending runner availability.
