@@ -3599,3 +3599,11 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 ## CI follow-up
 
 The final test commit triggered Actions run `47582804823`. All five jobs completed as failures with `runner_id=0`, empty runner names, and zero steps. This is a runner-allocation failure, not a Go compilation or test result. The root cause is not established. No Go test, gofmt, race, vet, or fuzz pass is claimed.
+
+
+## P9-76 — Additional List and Table signature drift corrections
+
+- Removed runtime-unsupported optional `equationCriteria` from semantic List.Distinct.
+- Aligned Table.TransformColumnTypes semantic parameter name, arity, and optional culture with the actual runtime callable; removed unsupported `missingField`.
+- Bumped semantic registry revision to generic-v14 and added targeted parameter contract assertions.
+- Source-level only; no local Go test execution or formatting result is claimed.
