@@ -4861,3 +4861,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert symmetric join availability, source-to-result assignability, and mutual assignability of forward/reverse results.
 - Reject incompatible primitive pairs in both operand orders.
 - Exact-HEAD validation pending due to Actions job diagnostics not being available.
+
+## P7-829 — Optional field access after record joins
+
+- Verify one-sided fields remain optional after conditional record widening.
+- Ensure direct field reads return nullable values and projections preserve optional field metadata.
+- Add parser-to-inference regressions for both operations.
+- Exact-HEAD validation pending due to Actions runner diagnostics being unavailable.
