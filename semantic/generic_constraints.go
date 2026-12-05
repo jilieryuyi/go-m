@@ -205,27 +205,19 @@ func (s *GenericConstraintSet) Fingerprint() string {
 	for _, name := range names {
 		write(name)
 		bounds := s.variables[name]
-		lower := make([]fingerprintedGenericBound, 0, len(bounds.lower))
-		for _, bound := range bounds.lower {
-			lower = append(lower, fingerprintedGenericBound{encoding: encodeTypeFingerprint(bound), sourceKey: bound.String()})
-		}
-		upper := make([]fingerprintedGenericBound, 0, len(bounds.upper))
-		for _, bound := range bounds.upper {
-			upper = append(upper, fingerprintedGenericBound{encoding: encodeTypeFingerprint(bound), sourceKey: bound.String()})
-		}
-		sort.Slice(lower, func(i, j int) bool { return bytes.Compare(lower[i].encoding, lower[j].encoding) < 0 })
-		sort.Slice(upper, func(i, j int) bool { return bytes.Compare(upper[i].encoding, upper[j].encoding) < 0 })
+		lower := canonicalGenericFingerprintBounds(bounds.lower, s.lowerSources[name])
+		upper := canonicalGenericFingerprintBounds(bounds.upper, s.upperSources[name])
 		write("lower")
 		writeFingerprintUint(hash, uint64(len(lower)))
 		for _, bound := range lower {
 			_, _ = hash.Write(bound.encoding)
-			write(s.lowerSources[name][bound.sourceKey])
+			write(bound.source)
 		}
 		write("upper")
 		writeFingerprintUint(hash, uint64(len(upper)))
 		for _, bound := range upper {
 			_, _ = hash.Write(bound.encoding)
-			write(s.upperSources[name][bound.sourceKey])
+			write(bound.source)
 		}
 	}
 	relations := append([]GenericTypeRelation(nil), s.relations...)
@@ -244,7 +236,32 @@ func (s *GenericConstraintSet) Fingerprint() string {
 
 type fingerprintedGenericBound struct {
 	encoding []byte
-	sourceKey string
+	source   string
+}
+
+// canonicalGenericFingerprintBounds treats bounds as a set under structural
+// type identity. Multiple diagnostic spellings of the same type are folded
+// into one entry while their provenance paths are retained deterministically.
+func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string) []fingerprintedGenericBound {
+	byEncoding := make(map[string]fingerprintedGenericBound, len(bounds))
+	for _, bound := range bounds {
+		encoding := encodeTypeFingerprint(bound)
+		key := string(encoding)
+		entry, exists := byEncoding[key]
+		if !exists {
+			entry = fingerprintedGenericBound{encoding: encoding}
+		}
+		entry.source = combineGenericBoundSources(entry.source, sources[bound.String()])
+		byEncoding[key] = entry
+	}
+	result := make([]fingerprintedGenericBound, 0, len(byEncoding))
+	for _, entry := range byEncoding {
+		result = append(result, entry)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return bytes.Compare(result[i].encoding, result[j].encoding) < 0
+	})
+	return result
 }
 
 
