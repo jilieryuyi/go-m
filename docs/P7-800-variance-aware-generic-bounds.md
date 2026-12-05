@@ -31,3 +31,8 @@ The constraint set now offers `AddLowerBoundAt` and `AddUpperBoundAt` in additio
 The variance-aware collector constructs paths while traversing list/table items, record fields, callback parameter domains, and return positions. A collector-level regression verifies that a conflicting lower/upper pair reports both paths.
 
 Verification remains pending exact-HEAD CI and local Go execution.
+
+
+## P7-802 — Typed conflict values
+
+Solver conflicts now return `*GenericConstraintError`, which exposes the variable name, both conflicting type values, their structural paths, and a constraint-category description. The error remains a standard Go `error` and can be inspected with `errors.As`. Tests verify both the structured fields and the human-readable message.
