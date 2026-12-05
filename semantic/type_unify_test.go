@@ -441,3 +441,34 @@ func TestGenericConstraintMismatchPathIgnoresCompatibleEvidence(t *testing.T) {
 		t.Fatalf("compatible evidence mismatch path = %q, want empty", got)
 	}
 }
+
+
+func TestUnifyTypeVariablesRejectsNestedRecordEvidenceConflict(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("number")}}}},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("text")}}}},
+	}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, left, variables) {
+		t.Fatal("initial record evidence should bind")
+	}
+	if unifyTypeVariables(variable, right, variables) {
+		t.Fatal("nested number/text field conflict must be rejected")
+	}
+	if got := variables["T"].String(); got != left.String() {
+		t.Fatalf("failed nested merge changed T to %s, want %s", got, left.String())
+	}
+}
+
+func TestUnifyTypeVariablesRejectsNestedListEvidenceConflict(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	left := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("number")}}})}
+	right := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("text")}}})}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, left, variables) || unifyTypeVariables(variable, right, variables) {
+		t.Fatal("nested list record conflict should be rejected")
+	}
+}
