@@ -3196,3 +3196,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Solve now starts propagation only from arcs whose source has lower/upper evidence for that direction. Newly populated variables still schedule their outgoing arcs, preserving fixed-point propagation while avoiding initial scans of disconnected evidence-free edges.
 - Added a sparse-graph benchmark (64 active chain nodes plus 4,096 disconnected edges) and fixed the benchmark's reference-normalizer symbol after fuzz helper isolation.
 - Source and benchmark changes committed. CI cannot validate because runners are not allocated; performance measurements remain pending.
+
+
+## P9-25 — Inference cache lookup path
+
+- `SolveCached` now combines cache-hit detection, miss accounting, and in-flight solve coalescing in one locked path after a single fingerprint calculation. This removes the separate initial cache lookup and avoids an extra lock round trip on misses.
+- Added regression coverage for concurrent miss accounting: 24 concurrent callers should coalesce into one solve while all are counted as misses.
+- Validation and benchmark measurements remain pending because the Actions runner is not being allocated.
