@@ -29,6 +29,15 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, list(u))),
 		},
 		{
+			Name: "List.TransformMany", Category: "List",
+			Description: "Projects each list element to a collection and combines each projected element.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("list", list(t)),
+				param("collectionTransform", fn([]FunctionTypeParameter{param("value", t)}, list(u))),
+				param("resultTransform", fn([]FunctionTypeParameter{param("outer", t), param("inner", u)}, s)),
+			}, list(s))),
+		},
+		{
 			Name: "List.Select", Category: "List",
 			Description: "Filters list elements using a logical predicate.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
@@ -185,5 +194,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v8", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v9", descriptors)
 }
