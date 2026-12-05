@@ -11178,3 +11178,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `MembersWithIdentity` and `IdentityCount` now operate on valid unique graph members; `AffectedByIdentities` uses the validated lookup; `IdentityOf` rejects stale member mappings.
 - Added regression tests for stale reverse indexes, stale identity members, duplicate entries, and identity-based invalidation.
 - Go test execution remains unverified because recent GitHub Actions runs fail before job steps start. No passing test result is claimed.
+
+
+## P10-16 — Cached dependency schedule membership validation
+
+- `DependencyOrder` now checks cached schedule membership against the current graph and recomputes when members are missing, duplicated, nil, stale, or arranged in empty components.
+- `computeDependencyOrder` validates cached SCC partition membership before using it; stale partitions are rebuilt from current valid graph nodes.
+- Added regression tests for stale cached schedules after node removal and malformed schedule coverage.
+- Validation is still unverified because GitHub Actions has not reached job steps; no passing test result is claimed.
