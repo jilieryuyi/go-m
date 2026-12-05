@@ -42,7 +42,8 @@ func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 	writeFingerprintUint(dst, uint64(len(typ.Parameters)))
 	for index := range typ.Parameters {
 		parameter := &typ.Parameters[index]
-		writeFingerprintString(dst, parameter.Name)
+		// M function-type conformance ignores formal parameter names.
+		// Keep names out of canonical type identity and generic cache keys.
 		writeFingerprintBool(dst, parameter.Optional)
 		writeTypeFingerprintValue(dst, parameter.Type, active)
 	}
