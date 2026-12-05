@@ -4682,3 +4682,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Safety constraint: do not infer process death from lock age or PID alone; no automatic stale-lock stealing. Explicit operator verification remains required.
 - Validation status: implementation and tests committed; exact-HEAD gofmt, unit, race, vet, and CI checks pending.
 
+
+
+## P7-770 — Durable immutable audit snapshot history
+
+- Persist strict audit reports as versioned, checksummed immutable files.
+- Provide save, load, and per-run digest listing APIs.
+- Use hashed run identifiers in file names, bounded reads/writes, per-run locking, synced temporary files, atomic publication, and directory sync.
+- Reject malformed report structures and content conflicts under an existing digest; return detached reports.
+- Clearly distinguish the report-envelope checksum from the semantic audit digest, which requires the original journal records to recompute.
+- Validation status: implementation and regression tests committed; exact-HEAD gofmt, unit, race, vet, and CI checks pending.
+
