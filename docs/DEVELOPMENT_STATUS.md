@@ -10178,3 +10178,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Repeated calls with an already canceled context do not advance the source; each successfully consumed but unpublished row is emitted exactly once after a live-context retry.
 - The test verifies stable row order, continued iteration after the second recovery, EOF handling, and exactly-once upstream close.
 - Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-907.md`.
+
+## P7-908 — Composed pipeline cancellation recovery
+
+- Added a repeated-cancellation regression test for the full lazy `Window → Filter → Project` path.
+- Cancellation is injected after two distinct upstream reads. The test verifies that each row remains checkpointed across interruption, predicate evaluation is not duplicated, output order is stable, and source open/close counts remain exactly one.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-908.md`.
