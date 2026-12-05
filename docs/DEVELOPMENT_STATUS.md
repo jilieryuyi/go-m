@@ -11420,3 +11420,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added a differential test that edits 1, 2, and 4 independent dependency chains and compares every incremental member value with a fresh full evaluation.
 - Added a 1,000-member benchmark (100 independent chains × 10 members) for edit batches of 1, 10, and 50 chains; reports allocations and reused/invalidated members per operation.
 - Code is committed but unexecuted. Actions still fails before exposing runner IDs, step records, or logs; no test/race/vet/fuzz/benchmark pass is claimed.
+
+
+## P10-61 — Incremental edit-batch cache accounting
+
+- Added exact accounting assertions for a 20-member fixture with two of four independent chains edited.
+- Requires 10 changed-chain values to be invalidated, 10 unchanged-chain values to be retained/merged, and no false missing/ambiguous/environment rejection categories.
+- Cross-checks candidate-level report against aggregate `CacheInheritanceStats`.
+- Test committed but unexecuted; Actions still provides no runner execution evidence. No test pass is claimed.
