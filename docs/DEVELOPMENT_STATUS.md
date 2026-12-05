@@ -10912,3 +10912,11 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 ## CI runner availability
 
 Inspection of the rerun (attempt 2) showed all jobs completed as failures within roughly two seconds, with `runner_id: 0`, empty `steps`, and no runner name. This indicates jobs did not reach execution on a runner; it is not evidence that Go tests themselves failed. Job-log downloads return `BlobNotFound`, so CI validation remains unavailable rather than a confirmed source-test failure.
+
+
+## P9-59 — semantic/runtime builtin conformance
+
+- Added `runtime/stdlib_registry_conformance_test.go`.
+- The test builds the versioned semantic builtin registry and the runtime standard library, then verifies every semantic descriptor resolves to a runtime module member of `KindFunction`.
+- This closes the gap between static semantic declarations and executable runtime exports for the registry's current List/Table surface.
+- Validation remains subject to the GitHub Actions runner provisioning issue; no local Go execution is claimed.
