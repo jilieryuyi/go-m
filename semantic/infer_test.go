@@ -1201,16 +1201,29 @@ func TestInferTypesStructuralConditionalBranchJoins(t *testing.T) {
 	}
 }
 
-func TestJoinStructuralBranchTypesRejectsShapeWidening(t *testing.T) {
+func TestJoinStructuralBranchTypesWidensRecordShapesConservatively(t *testing.T) {
 	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "A", Type: primitive("number")}}}
-	right := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "B", Type: primitive("number")}}}
-	if _, ok := joinStructuralBranchTypes(left, right); ok {
-		t.Fatal("records with different field sets must not be structurally joined")
+	right := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "B", Type: primitive("text")}}}
+	joined, ok := joinStructuralBranchTypes(left, right)
+	if !ok || joined.String() != "record{optional A: number, optional B: text, ...}" {
+		t.Fatalf("different record shapes join = %s, ok=%v", joined.String(), ok)
 	}
+	if !IsAssignable(left, joined) || !IsAssignable(right, joined) {
+		t.Fatalf("joined record must accept both source shapes: left=%v right=%v joined=%s", IsAssignable(left, joined), IsAssignable(right, joined), joined.String())
+	}
+
 	optional := cloneType(left)
 	optional.Fields[0].Optional = true
-	if _, ok := joinStructuralBranchTypes(left, optional); ok {
-		t.Fatal("records with different field optionality must not be structurally joined")
+	joined, ok = joinStructuralBranchTypes(left, optional)
+	if !ok || joined.String() != "record{optional A: number}" {
+		t.Fatalf("required/optional field join = %s, ok=%v", joined.String(), ok)
+	}
+
+	open := cloneType(left)
+	open.Open = true
+	joined, ok = joinStructuralBranchTypes(left, open)
+	if !ok || !joined.Open || joined.String() != "record{A: number, ...}" {
+		t.Fatalf("open/closed same-shape join = %s, ok=%v", joined.String(), ok)
 	}
 }
 
