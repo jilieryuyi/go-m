@@ -5106,3 +5106,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Added pairwise antisymmetry/equality and triple-wise transitivity checks for the shared Value.Compare relation.
 - Next: obtain a usable CI result, then add explicit cross-operation conformance tests proving List.Sort and Table.Sort preserve the shared comparator's ordering and errors.
+
+## P8-234 — Public sort-path conformance
+
+- Added M-source conformance coverage for List.Sort and Table.Sort across Number+Null, Logical, and Text inputs.
+- Next: get a valid CI execution and inspect any actual test failures before extending scalar type support.
