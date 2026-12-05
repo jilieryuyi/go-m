@@ -10450,3 +10450,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Injects distinct non-transient source-read and source-Close failures beneath Filter → Project → Distinct.
 - Asserts both causes remain discoverable with errors.Is, repeated Next preserves both terminal causes, and upstream cleanup occurs exactly once.
 - Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-206.md`.
+
+### P8-206 CI observation
+
+- GitHub Actions Go workflow run #9611 for exact HEAD `3cfdd47a416707c10726e18b2cabc63ba7bdaeb1` completed with failure across four jobs.
+- All four jobs expose zero runner steps; fetching job logs returns BlobNotFound. The failure stage and any Go test result cannot be determined from the available evidence.
+- Record this as a diagnostics-blocked validation attempt, not as a confirmed Go test assertion failure and not as a passing run. Exact-HEAD validation remains unverified.
