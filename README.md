@@ -14,6 +14,7 @@ See:
 - [P41 — SCC decomposition reference verification](docs/P41-SCC-REFERENCE-VERIFICATION.md)
 - [P42 — SCC-topological propagation scheduling](docs/P42-SCC-TOPOLOGICAL-SCHEDULING.md)
 - [P43 — SCC adjacency construction and graph-shape benchmarks](docs/P43-SCC-ADJACENCY-PERFORMANCE.md)
+- [P44 — Versioned SCC condensation cache](docs/P44-VERSIONED-SCC-CACHE.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
