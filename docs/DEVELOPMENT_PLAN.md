@@ -5025,3 +5025,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify expanded intermediate columns remain usable as later join keys.
 - Exercise Filter, Group, and ToRows over the chained result.
 - Next: add source-level coverage for mixed join kinds across a multi-join pipeline, then resolve CI runner/log visibility and run formatting, unit, race, vet, and fuzz validation.
+
+
+## P8-221 — Mixed Join-kind pipeline
+
+- Exercise LeftOuter followed by Inner NestedJoin in a single M source expression.
+- Verify unmatched intermediate keys are removed by the subsequent Inner join and do not corrupt downstream grouping.
+- Next: add M-source Sort/Distinct/Join composition, then diagnose CI job initialization failures and obtain a full local or hosted Go validation run.
