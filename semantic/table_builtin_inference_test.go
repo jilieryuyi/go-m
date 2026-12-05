@@ -165,7 +165,7 @@ func TestTableBuiltinInferenceNestedJoin(t *testing.T) {
 }
 
 func TestTableBuiltinInferenceJoin(t *testing.T) {
-	got := inferWithStandardLibrary(t, `Table.Join(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"ID"}, Table.FromRecords({[ID = 1, Score = 99]}), {"ID"}, JoinKind.Inner)`)
+	got := inferWithStandardLibrary(t, `Table.Join(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"ID"}, Table.FromRecords({[ID = 1, Score = 99]}), {"ID"})`)
 	want := "table<record{ID: number, Name: text, Score: number}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
