@@ -13,6 +13,9 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ReorderColumns: %w", ErrTypeMismatch)
 	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	table, _ := args[0].Table()
 	requested, err := textListOrSingle(args[1], ctx)
 	if err != nil {
@@ -68,6 +71,12 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		outputNames = append(outputNames, column.Name)
 	}
 
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	if err := reserveLazyProjectionSchema(ctx, len(outputColumns), "Table.ReorderColumns"); err != nil {
+		return Value{}, err
+	}
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil {
@@ -77,6 +86,12 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			inner: inner,
 			label: "Table.ReorderColumns",
 			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				if err := rowContext.HostContext().Err(); err != nil {
+					return Value{}, err
+				}
+				if err := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.ReorderColumns"); err != nil {
+					return Value{}, err
+				}
 				fields := make([]RecordField, 0, len(outputNames))
 				for _, name := range outputNames {
 					value, found, fieldErr := row.FieldWithContext(name, rowContext)
