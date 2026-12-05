@@ -365,3 +365,35 @@ func TestJoinTerminalCleanupPreservesFinalElapsedMetrics(t *testing.T) {
 		t.Fatal("terminal Join retained source/schema/diagnostic references")
 	}
 }
+
+func TestGroupLazyPermanentInitializationFailureClosesAndReleasesState(t *testing.T) {
+	stats := newTableExecutionStats()
+	iterator := &groupLazyIterator{
+		source: &Table{},
+		keys: []string{"missing"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		comparer: TextValue("comparer"),
+		stats: stats,
+		nodeID: "group-init-node",
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || err == nil {
+		t.Fatalf("Next() = (ok=%v, err=%v), want permanent initialization failure", ok, err)
+	}
+	if !iterator.closed || iterator.terminalErr == nil {
+		t.Fatal("permanent initialization failure did not terminate the iterator")
+	}
+	if iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil ||
+		iterator.comparer.IsValid() || iterator.stats != nil || iterator.nodeID != "" {
+		t.Fatal("failed Group iterator retained plan or diagnostic references")
+	}
+	if got := stats.Snapshot().Operators["Group"].ElapsedNanoseconds; got == 0 {
+		t.Fatal("initialization-failure cleanup lost the final Group elapsed metric")
+	}
+
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedErr != iterator.terminalErr {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
+	}
+}
