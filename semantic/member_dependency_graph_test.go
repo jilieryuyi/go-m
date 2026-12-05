@@ -148,3 +148,30 @@ MixedUse = Input + (type nullable (Input));
 	assertKinds(members[2], 0, 1)
 	assertKinds(members[3], 1, 1)
 }
+
+func TestAffectedMembersCanBeFilteredByDependencyKind(t *testing.T) {
+	program, diagnostics := parser.Parse(`
+section A;
+Input = 1;
+ValueUse = Input + 1;
+TypeUse = type nullable (Input);
+MixedUse = Input + (type nullable (Input));
+`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	resolution := Resolve(program)
+	members := program.Sections[0].Members
+	assertAffected := func(kind MemberDependencyKind, want []*ast.SectionMember) {
+		t.Helper()
+		got := resolution.AffectedMembersByKind(members[0], kind)
+		if len(got) != len(want) { t.Fatalf("affected members for kind %d = %d, want %d", kind, len(got), len(want)) }
+		for i := range want {
+			if got[i] != want[i] { t.Fatalf("affected[%d] for kind %d = %p, want %p", i, kind, got[i], want[i]) }
+		}
+	}
+	assertAffected(MemberDependencyValue, []*ast.SectionMember{members[0], members[1], members[3]})
+	assertAffected(MemberDependencyType, []*ast.SectionMember{members[0], members[2], members[3]})
+	assertAffected(MemberDependencyValue|MemberDependencyType, []*ast.SectionMember{members[0], members[1], members[2], members[3]})
+	if got := resolution.AffectedMembersByKind(members[0], 0); len(got) != 0 {
+		t.Fatalf("zero-kind affected members = %#v, want nil", got)
+	}
+}
