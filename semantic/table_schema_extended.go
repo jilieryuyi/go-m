@@ -95,3 +95,37 @@ func staticIdentifier(expression ast.Expr) (string, bool) {
 		return "", false
 	}
 }
+
+func staticMType(expression ast.Expr) (Type, bool) {
+	expression = unwrapParenthesized(expression)
+	if typeValue, ok := expression.(*ast.TypeValueExpr); ok && typeValue != nil {
+		result := TypeFromAST(typeValue.Type)
+		return result, result.Kind != TypeUnknown
+	}
+	name, ok := staticIdentifier(expression)
+	if !ok { return Type{}, false }
+	types := map[string]Type{
+		"Any.Type": AnyType(),
+		"Text.Type": primitive("text"),
+		"Logical.Type": primitive("logical"),
+		"Number.Type": primitive("number"),
+		"Decimal.Type": primitive("number"),
+		"Currency.Type": primitive("number"),
+		"Percentage.Type": primitive("number"),
+		"Double.Type": primitive("number"),
+		"Single.Type": primitive("number"),
+		"Int8.Type": primitive("number"),
+		"Int16.Type": primitive("number"),
+		"Int32.Type": primitive("number"),
+		"Int64.Type": primitive("number"),
+		"Date.Type": primitive("date"),
+		"Time.Type": primitive("time"),
+		"DateTime.Type": primitive("datetime"),
+		"DateTimeZone.Type": primitive("datetimezone"),
+		"Duration.Type": primitive("duration"),
+		"Binary.Type": primitive("binary"),
+		"Type.Type": primitive("type"),
+	}
+	result, exists := types[name]
+	return result, exists
+}
