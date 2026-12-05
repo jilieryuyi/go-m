@@ -151,9 +151,23 @@ type IncrementalAnalysisPlan struct {
 // PlanIncrementalAnalysis builds the minimal current-snapshot worklist and its
 // dependency-first SCC schedule. Removed declarations are represented in Diff;
 // only declarations that still exist in current can appear in AffectedMembers.
+func cloneDependencyGraphDiff(diff DependencyGraphDiff) DependencyGraphDiff {
+	cloneChanges := func(changes []MemberChange) []MemberChange {
+		return append([]MemberChange(nil), changes...)
+	}
+	diff.Added = cloneChanges(diff.Added)
+	diff.Removed = cloneChanges(diff.Removed)
+	diff.Modified = cloneChanges(diff.Modified)
+	diff.DependenciesChanged = cloneChanges(diff.DependenciesChanged)
+	diff.Ambiguous = append([]MemberIdentity(nil), diff.Ambiguous...)
+	diff.AddedEdges = append([]DependencyEdgeChange(nil), diff.AddedEdges...)
+	diff.RemovedEdges = append([]DependencyEdgeChange(nil), diff.RemovedEdges...)
+	return diff
+}
+
 func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *DependencyGraph) IncrementalAnalysisPlan {
 	plan := IncrementalAnalysisPlan{
-		Diff: diff,
+		Diff: cloneDependencyGraphDiff(diff),
 		AffectedMembers: diff.AffectedMembers(previous, current),
 		Components: diff.AffectedComponents(previous, current),
 	}
