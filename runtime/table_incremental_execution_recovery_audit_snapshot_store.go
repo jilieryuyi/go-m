@@ -168,7 +168,7 @@ func validAuditSnapshotDigest(digest string) bool {
 }
 
 func validateAuditSnapshotReport(report TableIncrementalTaskCompletionAuditReport) error {
-	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) || report.CommittedOperationCount < 0 || report.CommittedOperationCount > report.JournalRecordCount {
+	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) || !validAuditSnapshotDigest(report.JournalDigest) || report.JournalRecordCount < 0 || report.CommittedOperationCount < 0 || report.CommittedOperationCount > report.JournalRecordCount {
 		return fmt.Errorf("audit snapshot report is invalid")
 	}
 	total := 0
