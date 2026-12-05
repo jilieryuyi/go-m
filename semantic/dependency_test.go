@@ -549,3 +549,20 @@ func TestDependencyGraphSCCPreservesCyclesAmongValidNodesWithDanglingEdges(t *te
 		t.Fatalf("dependency order = %#v; want two components", order)
 	}
 }
+
+
+func TestDependencyGraphCyclicComponentsSkipsMalformedComponents(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a, Dependencies: []*ast.SectionMember{a}},
+		},
+		Components: [][]*ast.SectionMember{{nil, a}, {b, a}, {a}},
+	}
+	cycles := graph.CyclicComponents()
+	if len(cycles) != 1 || len(cycles[0]) != 1 || cycles[0][0] != a {
+		t.Fatalf("cycles = %#v; want only the valid self-cycle", cycles)
+	}
+}
