@@ -1,0 +1,127 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func benchmarkSessionProgram(b *testing.B, members int) *ast.Program {
+	b.Helper()
+	var source strings.Builder
+	source.WriteString("section Bench;\n")
+	for i := 0; i < members; i++ {
+		fmt.Fprintf(&source, "shared Value%d = %d;\n", i, i+1)
+	}
+	program, diagnostics := parser.Parse(source.String())
+	if len(diagnostics) != 0 {
+		b.Fatalf("parse benchmark program: %v", diagnostics)
+	}
+	return program
+}
+
+func forceBenchmarkMembers(b *testing.B, session *EvaluationSession, members int) {
+	b.Helper()
+	value, err := session.Evaluate()
+	if err != nil {
+		b.Fatal(err)
+	}
+	context := NewEvaluationContext()
+	for i := 0; i < members; i++ {
+		if _, found, err := value.FieldWithContext(fmt.Sprintf("Value%d", i), context); err != nil || !found {
+			b.Fatalf("read Value%d: found=%v err=%v", i, found, err)
+		}
+	}
+}
+
+func BenchmarkEvaluationSessionFullVsIncremental(b *testing.B) {
+	for _, members := range []int{100, 1000} {
+		program := benchmarkSessionProgram(b, members)
+		b.Run(fmt.Sprintf("full/%d-members", members), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), uint64(i+1))
+				if err != nil {
+					b.Fatal(err)
+				}
+				forceBenchmarkMembers(b, session, members)
+			}
+		})
+		b.Run(fmt.Sprintf("incremental/%d-members", members), func(b *testing.B) {
+			parent, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+			if err != nil {
+				b.Fatal(err)
+			}
+			forceBenchmarkMembers(b, parent, members)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				session, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, program, NewEnvironment(nil), uint64(i+2))
+				if err != nil {
+					b.Fatal(err)
+				}
+				forceBenchmarkMembers(b, session, members)
+			}
+		})
+	}
+}
+
+func TestEvaluationSessionCacheHistoryStressBound(t *testing.T) {
+	const members = 300
+	program := benchmarkSessionProgramForTest(t, members)
+	environment := NewEnvironment(nil)
+	session, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forceSessionMembers(t, session, members)
+
+	for revision := uint64(2); revision <= 12; revision++ {
+		session, _, _, err = NewIncrementalEvaluationSessionWithOptions(
+			session, program, environment, revision,
+			EvaluationSessionOptions{MaxCacheHistoryVersions: 3},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forceSessionMembers(t, session, members)
+		stats := session.Stats()
+		if stats.CacheHistoryVersions > 3 {
+			t.Fatalf("revision %d retained %d history versions; limit is 3", revision, stats.CacheHistoryVersions)
+		}
+		if stats.CacheReusedValues != members {
+			t.Fatalf("revision %d reused %d members; want %d", revision, stats.CacheReusedValues, members)
+		}
+	}
+}
+
+func benchmarkSessionProgramForTest(t *testing.T, members int) *ast.Program {
+	t.Helper()
+	var source strings.Builder
+	source.WriteString("section Stress;\n")
+	for i := 0; i < members; i++ {
+		fmt.Fprintf(&source, "shared Value%d = %d;\n", i, i+1)
+	}
+	program, diagnostics := parser.Parse(source.String())
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse stress program: %v", diagnostics)
+	}
+	return program
+}
+
+func forceSessionMembers(t *testing.T, session *EvaluationSession, members int) {
+	t.Helper()
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := NewEvaluationContext()
+	for i := 0; i < members; i++ {
+		if _, found, err := value.FieldWithContext(fmt.Sprintf("Value%d", i), context); err != nil || !found {
+			t.Fatalf("read Value%d: found=%v err=%v", i, found, err)
+		}
+	}
+}
