@@ -3515,3 +3515,8 @@ Expanded List builtin semantic coverage with `List.Combine`, `List.Zip`, `List.F
 ## P9-54 (2026-12-06)
 
 Added generic semantic signatures and source-level inference coverage for `List.Reverse`, `List.Buffer`, and `List.Distinct`. These operations preserve the input list's inferred element type. This is a semantic-analysis change only; runtime behavior and comparer/buffering semantics are unchanged. Exact-HEAD formatting, tests, race, vet, fuzz, and CI remain unverified. See [P9-54](P9-54.md).
+
+
+## P9-55 (2026-12-06)
+
+Registered semantic signatures for `List.Count`, `List.IsEmpty`, and `List.NonNullCount`, with numeric/logical result types and source-level inference regression cases. Registry version advanced to v12. This is declaration and static inference coverage only; runtime execution and exact-HEAD validation remain unverified.
