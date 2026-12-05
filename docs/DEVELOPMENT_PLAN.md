@@ -5278,3 +5278,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Make cycle inspection robust to nil node records in manually assembled or partially recovered graphs.
 - Add regression tests proving that missing node data does not imply a cycle and explicit self-edges remain detectable.
 - Next: audit other public `DependencyGraph` readers for nil node records and define consistent behavior for incomplete/manual graphs before expanding snapshot reuse.
+
+
+## P10-12 — SCC traversal over incomplete dependency graphs
+
+- Define defensive behavior for incomplete manually assembled graphs: nil keys, nil node records, nil edges, and dangling targets are excluded from SCC traversal.
+- Reject malformed SCC records in cycle queries rather than treating arbitrary multi-member slices as proven cycles.
+- Add regression coverage that preserves valid cycles while ignoring malformed graph fragments.
+- Next: audit identity-based invalidation and schedule APIs for dangling members and malformed cached indexes; establish a single graph-integrity validation contract.
