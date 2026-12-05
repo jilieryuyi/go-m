@@ -10223,3 +10223,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Cases vary input cardinality, duplicate keys, predicate outcomes, window offsets, and limits.
 - Complete output records are compared, not only counts.
 - Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-913-914.md`.
+
+## P7-915 — Repeated cancellation in fused distinct pipelines
+
+- Added a public-API Window → Filter → Project → Distinct regression with two independent source-side cancellations and live-context recovery.
+- Verified retained rows, fused stage state, predicate exactly-once behavior, stable distinct output, filtering, and exactly-once source cleanup.
+- Expected output across five generated rows is the stable unique sequence `1, 2, 4`.
+- Acceptance remains pending local execution and exact-HEAD CI. See `docs/P7-915.md`.
