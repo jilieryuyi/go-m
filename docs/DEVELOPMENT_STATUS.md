@@ -11327,3 +11327,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Each fuzz case requires the original result to validate, the corrupted snapshot to fail, and the original result to remain valid.
 - Added a dedicated 1-minute corruption fuzz campaign to CI.
 - Hosted execution remains unverified; no test/fuzz success is claimed.
+
+
+## P10-49 — Aggregate diagnostic stream ownership
+
+- `AnalysisResult.Validate` now checks the top-level diagnostic stream against the canonical deduplicated output of the resolution and inference passes when both are present.
+- Added tests for tampered aggregate diagnostics, nested related-information snapshot isolation, and distinct source locations.
+- Partial results remain supported and validation remains read-only.
+- Hosted CI is still unverified; no successful Go test/vet/race/fuzz result is claimed.
