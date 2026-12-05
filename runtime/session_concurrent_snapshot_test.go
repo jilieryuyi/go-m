@@ -33,6 +33,7 @@ func TestEvaluationSessionConcurrentSnapshotsDuringEvaluation(t *testing.T) {
 	if _, err := session.Evaluate(); err != nil {
 		t.Fatal(err)
 	}
+	forceSessionMembers(t, session, members)
 	workers.Wait()
 
 	stats := session.Stats()
