@@ -606,3 +606,21 @@ func TestValidateIncrementalAnalysisPlanNilAndEmpty(t *testing.T) {
 	validation := ValidateIncrementalAnalysisPlan(nil, nil, IncrementalAnalysisPlan{})
 	if !validation.Valid() { t.Fatalf("empty nil plan invalid: %+v", validation) }
 }
+
+
+func TestValidateIncrementalAnalysisPlanDetectsWrongDependencyOrder(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	if len(plan.Components) < 2 { t.Fatalf("expected multiple components: %#v", plan.Components) }
+	for left, right := 0, len(plan.Components)-1; left < right; left, right = left+1, right-1 {
+		plan.Components[left], plan.Components[right] = plan.Components[right], plan.Components[left]
+	}
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if !validation.ScheduleMismatch {
+		t.Fatalf("reordered dependency schedule was not diagnosed: %+v", validation)
+	}
+}
