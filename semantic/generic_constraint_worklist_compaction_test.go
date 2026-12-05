@@ -9,7 +9,7 @@ func TestGenericConstraintSolveCompactsLongReverseWorklist(t *testing.T) {
 	const count = 2048
 	constraints := NewGenericConstraintSet()
 	for index := 0; index < count-1; index++ {
-		if err := constraints.AddSubtypeRelation(fmt.Sprintf("T%d", index), genericTestVariableName(index+1)); err != nil {
+		if err := constraints.AddSubtypeRelation(fmt.Sprintf("T%d", index), fmt.Sprintf("T%d", index+1)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -24,7 +24,7 @@ func TestGenericConstraintSolveCompactsLongReverseWorklist(t *testing.T) {
 	if len(got) != count { t.Fatalf("substitution count = %d, want %d", len(got), count) }
 	want := primitive("number").String()
 	for index := 0; index < count; index++ {
-		name := genericTestVariableName(index)
+		name := fmt.Sprintf("T%d", index)
 		if typ, ok := got[name]; !ok || typ.String() != want {
 			t.Fatalf("substitution[%q] = %v, present=%v; want number", name, typ, ok)
 		}
