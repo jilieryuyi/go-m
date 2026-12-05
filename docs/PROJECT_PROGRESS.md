@@ -3626,3 +3626,8 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 ## P9-85 (2026-12-06)
 
 Added an end-to-end source-level regression for `List.Distinct`. The test parses and evaluates the M expression through the standard-library dispatcher, proves construction is demand-free, checks first-occurrence order and duplicate skipping, and verifies clean EOF without re-evaluating memoized source bindings. Exact-HEAD validation remains pending; no test pass is claimed. Next: audit `List.Union` and `List.Intersect` for ordinary-list laziness and resource-retry behavior.
+
+
+## P9-86 (2026-12-06)
+
+List.Union now always uses its iterator-backed implementation. This closes a gap where ordinary lazy-list thunks were forced by an eager outer-list probe before any output was requested. Added a parser/evaluator/stdlib end-to-end regression covering demand order, duplicate suppression, and EOF. Exact-HEAD CI and local validation remain pending. Next: audit List.Intersect and List.Difference on ordinary lazy first inputs.
