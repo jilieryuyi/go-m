@@ -4218,3 +4218,8 @@ Force comparer-backed fallback storage, preserve its retained values when a dest
 ## P8-166 — Pending fallback decision across context switch
 
 Cancel the active context immediately after a comparer returns a duplicate decision. Retry under a fresh context and verify that the completed decision is committed once, the comparer is not called again for that row, the next unique row is delivered, and retained resources are released correctly.
+
+
+## P8-167 — Fused Project → Distinct cancellation recovery
+
+Use the concrete fused wrapper with a comparer-backed fallback index. Cancel immediately after a duplicate decision, then resume under a new EvaluationContext. Verify the projected pending row, distinct decision, selected-field shape, source cursor, comparer call count, reservation ownership, and upstream cleanup. Follow with Filter → Project → Distinct composition.
