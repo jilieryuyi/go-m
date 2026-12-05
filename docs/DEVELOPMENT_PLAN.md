@@ -4890,3 +4890,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve identity for `T + T`; reject `T + U` and `T + concrete` without explicit constraints/substitution.
 - Verify operand-order symmetry and recursive behavior in List, Record, Table, and Function return members.
 - Exact-HEAD Go tests and CI diagnostics remain pending.
+
+## P7-835 — Nested structural paths in generic constraint conflicts
+
+- Extend typed generic constraint errors with the first nested structural mismatch path.
+- Preserve the distinction between evidence origin, propagation route, and the nested mismatch location.
+- Test nested Record conflicts inside Lists and ensure primitive conflicts do not report a misleading path.
+- Exact-HEAD Go tests and CI diagnostics remain pending.
