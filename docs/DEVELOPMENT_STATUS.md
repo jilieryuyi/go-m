@@ -9049,3 +9049,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The producer must still commit all operation journal entries before publishing the manifest; journal-plus-manifest publication is not one cross-file transaction.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified. No test pass is claimed.
 
+
+
+
+## P7-765 — Producer-side multi-operation commit protocol (2026-12-05)
+
+- Added `CommitTaskExecutionOperations`: operation records are begun/committed in order and the immutable completion manifest is published only after all operation commits succeed.
+- Retry detects already-committed operations and preserves their original result bytes instead of overwriting them with recomputed values.
+- Added a write-capability interface separate from the read-only recovery manifest interface, preserving compatibility for existing recovery adapters.
+- Added regression coverage for manifest publication failure/retry, committed-value preservation, exact manifest keys, and invalid/duplicate operation inputs.
+- This is a recoverable ordered protocol, not a cross-file transaction. A crash before manifest publication leaves an unsealed task that recovery rejects.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
