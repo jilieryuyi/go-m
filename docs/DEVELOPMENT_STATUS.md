@@ -9274,3 +9274,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verification is pending: exact-HEAD formatting, semantic/full tests, race detector, vet, and CI. Prior Actions jobs have returned failures without steps/logs; no test pass is claimed.
 
 - CI for analyzer-integration code commit `721c1cd`: workflow #8273 failed; job `test` again exposed no step summaries and no log URL. A failed-job retry was requested; outcome remains unverified. Exact-HEAD Go tests, formatting, race detector, and vet have not been confirmed.
+
+- Follow-up: analyzer-facing mismatch paths are now qualified with the declared parameter name (for example `parameter.values.type.item`), and the end-to-end test asserts the fully qualified path.
