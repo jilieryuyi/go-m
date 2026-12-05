@@ -3454,3 +3454,7 @@ Added `semantic.InferFunctionTypeArguments`, which performs collection followed 
 ## Scope and validation
 
 This exposes the existing generic constraint solver as a usable semantic API; it does not yet wire generic constraint collection into every AST invocation path. Exact-HEAD formatting, package tests, full tests, race, vet, and GitHub Actions have not been confirmed. No overall completion percentage increase is claimed.
+
+## P9-34 (2026-12-06)
+
+Added source-level generic higher-order invocation conformance tests for reverse-order named arguments, callbacks stored in `let` bindings, and registry signature immutability across repeated inference. This extends coverage of the existing parser/resolver/type-inference pipeline, without claiming new runtime features. Validation remains pending.
