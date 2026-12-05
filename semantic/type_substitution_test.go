@@ -27,7 +27,7 @@ func TestSubstituteTypeAcrossNestedTypeShapes(t *testing.T) {
 		t.Fatalf("unexpected instantiated signature: %s", got.String())
 	}
 	if source.Parameters[0].Type.Item == nil { t.Fatal("source unexpectedly mutated") }
-	if source.Parameters[0].Type.Item.String() != "list<T>" { t.Fatalf("source type changed: %s", source.Parameters[0].Type.String()) }
+	if source.Parameters[0].Type.String() != "list<T>" { t.Fatalf("source type changed: %s", source.Parameters[0].Type.String()) }
 }
 
 func TestSubstituteTypePreservesShapeAndUnknownVariables(t *testing.T) {
