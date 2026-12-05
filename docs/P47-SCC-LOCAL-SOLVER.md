@@ -37,3 +37,16 @@ go test ./semantic -run '^$' -bench 'BenchmarkGenericConstraintSolve(SCCDiamond)
 ```
 
 The SCC-diamond benchmark added in P46 is intended to compare the component-local solver across increasing condensation-DAG sizes. Do not infer a speedup from the algorithmic change alone.
+
+
+## P48 — Generated condensation-DAG differential coverage
+
+Added `TestGenericConstraintSCCLocalSolverMatchesGeneratedCondensationDAGReference`:
+
+- 60 deterministic random seeds;
+- nine guaranteed three-variable cyclic SCCs per graph;
+- random cross-component edges restricted to forward component order, preserving the intended condensation DAG;
+- independently computed lower/upper reachability and shortest lexical propagation routes;
+- checks both relation insertion orders, conflict variable, provenance, and no-conflict cases.
+
+This supplements the existing generated cyclic-graph tests: those permit random edges to merge SCCs, while this test deliberately keeps SCC boundaries stable and varies the DAG between them.
