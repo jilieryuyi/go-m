@@ -4415,3 +4415,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert that the expanded output keeps its original nested source column and nested field path after renaming and reordering.
 - Validate the traced lineage graph and assert the plan tree preserves all three operator nodes in order.
 - This specifically protects provenance propagation across a schema-only rename between a nested expansion and a downstream projection/order operation.
+
+## P8-207 — Preserve upstream lineage through ReorderColumns
+
+- Fixed ReorderColumns lineage construction to retain an existing output column's complete provenance instead of replacing it with a shallow direct mapping.
+- Preserve nested source paths, multi-input source descriptors, source columns, and expression references by cloning the existing lineage entry.
+- Keep MissingField.UseNull synthesized columns absent from source lineage.
+- The existing end-to-end ExpandTableColumn → RenameColumns → ReorderColumns regression now exercises the previously missing propagation case and validates the traced lineage graph.
+- Full Go test execution remains pending; CI job logs are currently unavailable through the connected GitHub interface.
