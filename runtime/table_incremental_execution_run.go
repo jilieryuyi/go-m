@@ -46,6 +46,8 @@ type TableIncrementalExecutionRunSnapshot struct {
 	Tasks []TableIncrementalTaskStatus `json:"tasks"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	ScheduleFingerprint string `json:"scheduleFingerprint"`
+	RevisionExecutionContext string `json:"revisionExecutionContext,omitempty"`
+	RevisionGeneration uint64 `json:"revisionGeneration,omitempty"`
 }
 
 type TableIncrementalExecutionRun struct {
@@ -55,6 +57,7 @@ type TableIncrementalExecutionRun struct {
 	taskIndex map[string]int
 	dependencies map[string][]string
 	dependents map[string][]string
+	revision *TableLineageRevision
 }
 
 // NewTableIncrementalExecutionRun creates an in-memory, concurrency-safe run
