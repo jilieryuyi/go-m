@@ -125,3 +125,22 @@ func TestGenericUnificationPreservesRecursiveGraphBindings(t *testing.T) {
 	copy := cloneTypeGraph(bound)
 	if !typeGraphHasCycle(copy) { t.Fatal("cloning recursive generic binding lost its cycle") }
 }
+
+func TestGenericFunctionSignatureCanInferRecursiveArgumentType(t *testing.T) {
+	actual := Type{Kind: TypeList}
+	actual.Item = &actual
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}},
+	}}
+	implementation := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: actual},
+	}}
+	variables := map[string]Type{}
+	if err := unifyTypeVariablesDetailed(pattern, implementation, variables); err != nil {
+		t.Fatalf("infer recursive function argument: %v", err)
+	}
+	bound, ok := variables["T"]
+	if !ok || !typeGraphHasCycle(bound) {
+		t.Fatalf("T did not retain recursive argument graph: %#v", variables)
+	}
+}
