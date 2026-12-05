@@ -624,3 +624,27 @@ func TestValidateIncrementalAnalysisPlanDetectsWrongDependencyOrder(t *testing.T
 		t.Fatalf("reordered dependency schedule was not diagnosed: %+v", validation)
 	}
 }
+
+
+func TestInvalidationPathsManualGraphWithoutReverseIndex(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	built := BuildDependencyGraph(program, Resolve(program))
+	manual := *built
+	manual.reverseDependencies = nil
+	diff := DependencyGraphDiff{Modified: []MemberChange{{
+		Identity: MemberIdentity{Section: "Main", Member: "A"},
+		Kind: MemberModified,
+	}}}
+	paths := diff.InvalidationPaths(&manual, &manual)
+	found := false
+	for _, path := range paths {
+		if path.Snapshot == InvalidationCurrent &&
+			path.Affected == (MemberIdentity{Section: "Main", Member: "C"}) &&
+			len(path.Path) == 3 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("manual graph fallback omitted A -> B -> C path: %#v", paths)
+	}
+}
