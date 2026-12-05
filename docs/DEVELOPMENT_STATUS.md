@@ -10800,3 +10800,11 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Duplicate explicit operations are routed through the schema helper so they produce a schema diagnostic rather than silently falling back.
 - Added parser-to-type-inference tests for mixed explicit/default transforms and default-only transforms.
 - Dynamic callbacks and `missingField` behavior remain conservative. CI has not yet confirmed this exact HEAD; do not treat commits as test-pass evidence.
+
+## P9-46 — Table.TransformColumns MissingField policies (2026-12-06)
+
+- Added schema transformation handling for `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull`.
+- `Ignore` skips statically requested columns absent from the source schema; `Error` reports a schema inference diagnostic; `UseNull` adds a nullable result field.
+- Existing columns continue through normal callback/declared-type inference; duplicate transform names remain rejected.
+- Wired the fourth `Table.TransformColumns` argument into the specialization and added end-to-end inference tests for all three policies.
+- Validation is pending; no test-pass claim is made until CI or a local test run confirms the exact commit.
