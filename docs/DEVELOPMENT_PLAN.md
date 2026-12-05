@@ -4491,4 +4491,13 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Routed standard-library `Table.SelectColumns`, `Table.ReorderColumns`, and `Table.RenameColumns` through the shared iterator.
 - Routed the public `Table.RenameColumnsWithContext` lazy path through the same helper, removing its separate budget/record-construction implementation.
 - Kept operator-specific field selection, missing-field handling, rename mapping, plan metadata, and column lineage in their respective operators.
-- Validation status: code refactor committed. Exact Go test execution remains unverified because Actions jobs have continued to fail and their logs are not exposed through the available GitHub interface.- Follow-up test correction: fixed the Lazy RenameColumns retry assertion to compare against `TextValue("seven").String()`; the earlier escaped literal expected a different representation and could itself fail despite correct row recovery.
+- Validation status: code refactor committed. Exact Go test execution remains unverified because Actions jobs have continued to fail and their logs are not exposed through the available GitHub interface.
+- Follow-up test correction: fixed the Lazy RenameColumns retry assertion to compare against `TextValue("seven").String()`; the earlier escaped literal expected a different representation and could itself fail despite correct row recovery.
+
+## P8-217 — Compose pass-through column lineage across operators
+
+- Changed the shared pass-through lineage builder to resolve each output field against the source table's existing lineage before falling back to a direct source mapping.
+- A rename now changes only the output name; it no longer resets the original source column and source operation to the immediately preceding operator.
+- Routed SelectColumns and ReorderColumns through the same composition helper. Synthesized MissingField.UseNull fields remain absent from physical-source lineage.
+- Added a multi-operator regression covering Rename → Select → Rename → Reorder. It checks original source names and operations, validates the resulting lineage graph, and checks the dependency matrix.
+- Validation status: implementation and regression committed. GitHub Actions run #7430 reports failure; job logs/steps are not available through the connector, so the cause and exact test result remain unknown.
