@@ -54,6 +54,14 @@ type GenericConstraintSet struct {
 	relations []GenericTypeRelation
 	lowerSources map[string]map[string]string
 	upperSources map[string]map[string]string
+
+	// Relation graph cache is versioned independently from bound evidence.
+	// GenericConstraintSet is not safe for concurrent mutation; callers that
+	// share it across goroutines must synchronize access.
+	relationVersion uint64
+	componentGraphVersion uint64
+	componentGraphCached bool
+	componentGraphCache GenericConstraintComponentGraph
 }
 
 type genericVariableBounds struct {
@@ -144,6 +152,9 @@ func (s *GenericConstraintSet) AddSubtypeRelation(sub, super string) error {
 		if relation.Sub == sub && relation.Super == super { return nil }
 	}
 	s.relations = append(s.relations, GenericTypeRelation{Sub: sub, Super: super})
+	s.relationVersion++
+	s.componentGraphCached = false
+	s.componentGraphCache = GenericConstraintComponentGraph{}
 	return nil
 }
 
@@ -511,7 +522,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// the reverse order. Variables inside one SCC remain a local worklist
 	// region; the ordinary in-queue guard still drives that region to a fixed
 	// point and preserves all provenance updates.
-	componentGraph := s.RelationComponentGraph()
+	componentGraph := s.relationComponentGraph()
 	componentPosition := make(map[string]int, len(bounds))
 	for position, componentIndex := range componentGraph.TopologicalOrder {
 		for _, name := range componentGraph.Components[componentIndex] {
@@ -907,6 +918,9 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 		}
 	}
 	clone.relations = append(clone.relations, source.relations...)
+	clone.relationVersion = source.relationVersion
+	// Do not share the source's cached graph slices. The clone lazily builds
+	// its own snapshot on first graph access.
 	cloneSources := func(input map[string]map[string]string) map[string]map[string]string {
 		output := make(map[string]map[string]string, len(input))
 		for name, entries := range input {
