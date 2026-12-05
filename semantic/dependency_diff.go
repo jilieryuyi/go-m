@@ -147,12 +147,12 @@ type IncrementalAnalysisPlan struct {
 	// PreviousSnapshotVersion and CurrentSnapshotVersion bind this worklist to
 	// the exact graph snapshots used to derive it. Zero means unversioned input.
 	PreviousSnapshotVersion uint64
-	CurrentSnapshotVersion uint64
-	Diff DependencyGraphDiff
-	AffectedMembers []*ast.SectionMember
-	Components [][]MemberIdentity
-	CyclicComponents [][]MemberIdentity
-	InvalidationPaths []InvalidationPath
+	CurrentSnapshotVersion  uint64
+	Diff                   DependencyGraphDiff
+	AffectedMembers        []*ast.SectionMember
+	Components             [][]MemberIdentity
+	CyclicComponents       [][]MemberIdentity
+	InvalidationPaths      []InvalidationPath
 }
 
 // Clone returns an independent copy of the plan's mutable containers.
