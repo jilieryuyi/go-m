@@ -395,6 +395,38 @@ func TestFunctionAssignableIgnoresFormalParameterNames(t *testing.T) {
 }
 
 
+func TestFunctionAssignableAppliesOptionalParameterNullability(t *testing.T) {
+	number := primitive("number")
+	nullableNumber := NullableType(number)
+	optionalSource := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(number),
+	}
+	requiredNullableTarget := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: nullableNumber}},
+		Return: typePointer(number),
+	}
+	if !IsAssignable(optionalSource, requiredNullableTarget) {
+		t.Fatal("an optional number parameter must accept the implicit nullable-number domain")
+	}
+
+	requiredNullableSource := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: nullableNumber}},
+		Return: typePointer(number),
+	}
+	optionalTarget := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: number, Optional: true}},
+		Return: typePointer(number),
+	}
+	if IsAssignable(requiredNullableSource, optionalTarget) {
+		t.Fatal("a required parameter must not satisfy an optional parameter contract")
+	}
+}
+
 func TestFunctionAssignableVarianceMatrix(t *testing.T) {
 	number := primitive("number")
 	any := AnyType()
