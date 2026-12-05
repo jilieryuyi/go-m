@@ -1,12 +1,22 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func mustTestCoordinator(t *testing.T, cache *MemoryTableLineageResultCache) *TableLineageRevisionCoordinator {
+	t.Helper()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return coordinator
+}
 
 func TestCombinedFileStoreRoundTripAndCompareAndSwap(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "combined")
@@ -43,11 +53,21 @@ func TestCombinedFileStoreRoundTripAndCompareAndSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened.CompareAndSwapCheckpoint(loaded, 0); !errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict) {
-		t.Fatalf("stale CAS error = %v, want conflict", err)
+	restored, found, err := RestoreTableIncrementalExecutionRunFromStore(
+		context.Background(), reopened, loaded.Run.RunID, incrementalTestSchedule(),
+		mustTestCoordinator(t, cache), TableIncrementalExecutionRecoveryOptions{},
+	)
+	if err != nil || !found {
+		t.Fatalf("RestoreTableIncrementalExecutionRunFromStore = found %v, err %v", found, err)
 	}
-	if err := reopened.CompareAndSwapCheckpoint(loaded, 1); err != nil {
+	if restored.CheckpointVersion() != 1 {
+		t.Fatalf("restored checkpoint version = %d, want 1", restored.CheckpointVersion())
+	}
+	if err := restored.CheckpointWithRevisionCAS(reopened, restored.CheckpointVersion(), TableLineageRevisionCheckpointRunning, nil); err != nil {
 		t.Fatal(err)
+	}
+	if err := run.CheckpointWithRevisionCAS(reopened, 1, TableLineageRevisionCheckpointRunning, nil); !errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict) {
+		t.Fatalf("stale run instance CAS error = %v, want conflict", err)
 	}
 	latest, found, err := reopened.LoadCheckpoint(loaded.Run.RunID)
 	if err != nil || !found {
