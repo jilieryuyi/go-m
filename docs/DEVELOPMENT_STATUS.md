@@ -10230,3 +10230,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified retained rows, fused stage state, predicate exactly-once behavior, stable distinct output, filtering, and exactly-once source cleanup.
 - Expected output across five generated rows is the stable unique sequence `1, 2, 4`.
 - Acceptance remains pending local execution and exact-HEAD CI. See `docs/P7-915.md`.
+
+## P7-916 — Duplicate-key join multiplicity and ordering
+
+- Added inner and left-outer join regressions with duplicate keys on both sides.
+- Asserted the complete Cartesian match set, deterministic left-major/right-match ordering, and NULL padding for unmatched left rows.
+- Acceptance remains pending exact-HEAD CI and local execution. See `docs/P7-916.md`.
