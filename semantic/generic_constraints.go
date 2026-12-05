@@ -205,13 +205,17 @@ func (s *GenericConstraintSet) Fingerprint() string {
 	for _, name := range names {
 		write(name)
 		bounds := s.variables[name]
+		lower := cloneTypeSlice(bounds.lower)
+		upper := cloneTypeSlice(bounds.upper)
+		sort.Slice(lower, func(i, j int) bool { return lower[i].String() < lower[j].String() })
+		sort.Slice(upper, func(i, j int) bool { return upper[i].String() < upper[j].String() })
 		write("lower")
-		for _, bound := range bounds.lower {
+		for _, bound := range lower {
 			write(bound.String())
 			write(s.lowerSources[name][bound.String()])
 		}
 		write("upper")
-		for _, bound := range bounds.upper {
+		for _, bound := range upper {
 			write(bound.String())
 			write(s.upperSources[name][bound.String()])
 		}
@@ -363,10 +367,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 
 	bounds := make(map[string]genericVariableBounds, len(s.variables))
 	for name, current := range s.variables {
-		bounds[name] = genericVariableBounds{
-			lower: cloneTypeSlice(current.lower),
-			upper: cloneTypeSlice(current.upper),
-		}
+		lower := cloneTypeSlice(current.lower)
+		upper := cloneTypeSlice(current.upper)
+		// Constraint evidence is a set: insertion order must not affect the
+		// selected merge order or which conflicting pair is reported first.
+		sort.Slice(lower, func(i, j int) bool { return lower[i].String() < lower[j].String() })
+		sort.Slice(upper, func(i, j int) bool { return upper[i].String() < upper[j].String() })
+		bounds[name] = genericVariableBounds{lower: lower, upper: upper}
 	}
 	for _, relation := range s.relations {
 		if _, ok := bounds[relation.Sub]; !ok { bounds[relation.Sub] = genericVariableBounds{} }
