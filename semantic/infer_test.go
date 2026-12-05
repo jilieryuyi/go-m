@@ -1017,3 +1017,19 @@ func TestGenericConstraintSolveDoesNotMutateOriginalProvenance(t *testing.T) {
 		t.Fatal("Solve mutated original source maps with propagated evidence")
 	}
 }
+
+func TestGenericConstraintSolveConvergesForCompatibleCyclicRelations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("U", "T"); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "input.value"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt("U", primitive("any"), "output.limit"); err != nil { t.Fatal(err) }
+
+	substitutions, err := constraints.Solve()
+	if err != nil { t.Fatalf("compatible cyclic constraints should converge: %v", err) }
+	for _, name := range []string{"T", "U"} {
+		if got := substitutions[name].String(); got != "number" {
+			t.Fatalf("%s = %q, want number; substitutions=%#v", name, got, substitutions)
+		}
+	}
+}
