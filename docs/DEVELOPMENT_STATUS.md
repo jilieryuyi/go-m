@@ -8169,3 +8169,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The corpus includes empty records, varied field counts, null, logical, integer, and text values; a fixed seed keeps cases reproducible without external dependencies.
 - Details: `docs/P8-121.md`.
 - Validation remains pending: the container cannot resolve github.com, and current Actions jobs have no runner assignment.
+
+## P8-122 deterministic Unicode Record/Table round-trip corpus (2026-12-05)
+
+Added a fixed-seed generated regression corpus of 96 records to extend Record.ToTable / Record.FromTable coverage beyond the primitive corpus. It exercises multilingual and combining-character field names, case-distinct names, punctuation, embedded whitespace, emoji, and mixed null/logical/integer/text values. Assertions verify value representation, field count, field order, and exact field names. This is conformance-test depth, not a new language feature or a claim of full Unicode/M text compatibility.
+
+The test and task record are committed. Formatting, unit tests, race tests, and vet remain unexecuted in this environment; exact-HEAD CI is required before treating the batch as validated.
