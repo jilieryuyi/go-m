@@ -5717,3 +5717,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Record repository visibility and linked-account permissions; inspect job runner IDs, steps, logs, artifacts, and independent check suites.
 - Evidence still points to failure before visible runner execution but does not identify the root cause.
 - Next: P10-77 source-level review of cache report validation and runtime test fixtures; keep Actions infrastructure issue open without speculative permission changes.
+
+
+## P10-77 — Source-level audit of incremental cache report changes
+
+- Review new runtime fixtures and strengthen report validator for negative counters and generated corruptions.
+- Next: P10-78 cover direct cache report branches for nil/empty graphs, ambiguous identities, and malformed internal scalar cache values; verify all RetainUnchangedWithReport outputs satisfy direct-report accounting.
