@@ -729,6 +729,7 @@ type IncrementalPlanValidation struct {
 	Unverifiable []MemberIdentity
 	InvalidPaths []InvalidationPath
 	ScheduleMismatch bool
+	DiffMismatch bool
 	UnidentifiedMembers []*ast.SectionMember
 }
 
@@ -743,6 +744,7 @@ func (validation IncrementalPlanValidation) Valid() bool {
 		len(validation.Unverifiable) == 0 &&
 		len(validation.InvalidPaths) == 0 &&
 		!validation.ScheduleMismatch &&
+		!validation.DiffMismatch &&
 		len(validation.UnidentifiedMembers) == 0
 }
 
@@ -752,6 +754,9 @@ func (validation IncrementalPlanValidation) Valid() bool {
 // unverifiable rather than being matched by source position or pointer.
 func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan IncrementalAnalysisPlan) IncrementalPlanValidation {
 	var validation IncrementalPlanValidation
+	if !sameDependencyGraphDiff(plan.Diff, CompareDependencyGraphs(previous, current)) {
+		validation.DiffMismatch = true
+	}
 	affected := make(map[MemberIdentity]struct{}, len(plan.AffectedMembers))
 	for _, member := range plan.AffectedMembers {
 		identity, ok := current.IdentityOf(member)
@@ -879,6 +884,41 @@ func sameIdentityComponents(left, right [][]MemberIdentity) bool {
 		for member := range left[index] {
 			if left[index][member] != right[index][member] { return false }
 		}
+	}
+	return true
+}
+
+
+// sameDependencyGraphDiff compares the semantic contents of two graph diffs.
+// AST pointers are intentionally compared by stable identity and change
+// classification, not by address, because independently parsed snapshots
+// necessarily contain different AST nodes.
+func sameDependencyGraphDiff(left, right DependencyGraphDiff) bool {
+	sameChanges := func(a, b []MemberChange) bool {
+		if len(a) != len(b) { return false }
+		for i := range a {
+			if a[i].Identity != b[i].Identity || a[i].Kind != b[i].Kind || a[i].ModificationKinds != b[i].ModificationKinds { return false }
+		}
+		return true
+	}
+	sameEdges := func(a, b []DependencyEdgeChange) bool {
+		if len(a) != len(b) { return false }
+		for i := range a {
+			if a[i] != b[i] { return false }
+		}
+		return true
+	}
+	if !sameChanges(left.Added, right.Added) ||
+		!sameChanges(left.Removed, right.Removed) ||
+		!sameChanges(left.Modified, right.Modified) ||
+		!sameChanges(left.DependenciesChanged, right.DependenciesChanged) ||
+		!sameEdges(left.AddedEdges, right.AddedEdges) ||
+		!sameEdges(left.RemovedEdges, right.RemovedEdges) ||
+		len(left.Ambiguous) != len(right.Ambiguous) {
+		return false
+	}
+	for i := range left.Ambiguous {
+		if left.Ambiguous[i] != right.Ambiguous[i] { return false }
 	}
 	return true
 }
