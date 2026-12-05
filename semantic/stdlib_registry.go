@@ -1,8 +1,8 @@
 package semantic
 
 // StandardLibraryRegistry returns a versioned, conservative set of generic
-// signatures for higher-order List and row-preserving Table intrinsics that
-// are implemented by this repository's runtime. It is intentionally not a
+// signatures for higher-order List and row-preserving Table builtins modeled
+// by the semantic layer. It is intentionally not a
 // complete declaration of the Power Query M standard library.
 func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 	variable := func(name string) Type { return Type{Kind: TypeVariable, Name: name} }
