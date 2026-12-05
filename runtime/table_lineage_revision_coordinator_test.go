@@ -115,3 +115,66 @@ func TestTableLineageRevisionCoordinatorKeepsContextsIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+func TestTableLineageRevisionFinishClosesAndReleasesActiveSlot(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := coordinator.Begin(context.Background(), "tenant-finish")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Publish([]TableLineageCacheEntry{{Key: "finished", Value: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Finish(); err != nil {
+		t.Fatalf("second Finish should be idempotent: %v", err)
+	}
+	if first.Context().Err() != context.Canceled {
+		t.Fatalf("finished revision context error = %v, want context.Canceled", first.Context().Err())
+	}
+	if err := first.Publish([]TableLineageCacheEntry{{Key: "late", Value: 2}}); !errors.Is(err, ErrTableLineageRevisionClosed) {
+		t.Fatalf("publish after Finish = %v, want ErrTableLineageRevisionClosed", err)
+	}
+	if _, err := first.Cleanup([]string{"finished"}, "late_cleanup"); !errors.Is(err, ErrTableLineageRevisionClosed) {
+		t.Fatalf("cleanup after Finish = %v, want ErrTableLineageRevisionClosed", err)
+	}
+	second, err := coordinator.Begin(context.Background(), "tenant-finish")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Publish([]TableLineageCacheEntry{{Key: "next", Value: 3}}); err != nil {
+		t.Fatalf("new revision after Finish failed: %v", err)
+	}
+	if value, ok := cache.Get("finished"); !ok || value != 1 {
+		t.Fatalf("Finish unexpectedly removed prior cached value: %v, present=%v", value, ok)
+	}
+}
+
+func TestTableLineageRevisionFinishDoesNotRemoveNewerActiveRevision(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := coordinator.Begin(context.Background(), "tenant-race")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := coordinator.Begin(context.Background(), "tenant-race")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Publish([]TableLineageCacheEntry{{Key: "latest", Value: "ok"}}); err != nil {
+		t.Fatalf("finishing superseded revision affected newer revision: %v", err)
+	}
+}
