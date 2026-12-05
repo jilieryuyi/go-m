@@ -2846,3 +2846,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regressions for current-plan acceptance, stale-plan rejection after scheduler/checkpoint reconciliation, and foreign-run rejection.
 - Added `docs/P7-774.md` with the contract and P7-775 continuation.
 - Validation status: implementation and tests committed; exact-HEAD gofmt, unit, race, vet, and CI remain unverified.
+
+
+## P7-775 — Durable recovery action receipts (2026-12-05)
+
+- Added `TableIncrementalExecutionActionReceipt`, binding run, immutable recovery plan, task, idempotency key, payload hash, sink receipt, and recording time.
+- Added memory and file-backed receipt stores with idempotent immutable writes.
+- File store uses hashed identities, cooperating-process locks, bounded checksummed envelopes, restrictive file permissions, atomic rename, and directory fsync.
+- Added tests for round trips, immutable conflicts, detached reads, invalid sink evidence, and corruption rejection.
+- Scope deliberately stops before scheduler success: a sink receipt is evidence of output application, not proof that a whole task's operation set is complete.
+- Exact-HEAD gofmt, unit, race, vet, and CI verification remain pending.
