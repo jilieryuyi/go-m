@@ -125,10 +125,16 @@ func (c *MemberValueCache) Stats() MemberValueCacheStats {
 	return stats
 }
 
-// MemberValueCacheRetentionReport explains the outcome of projecting a
-// completed-value cache onto a new dependency graph. Counts are per cached
-// identity and mutually exclusive; Retained is the number eligible for reuse
-// before the destination environment fingerprint is checked.
+// MemberValueCacheRetentionReport explains the outcome of projecting one
+// or more completed-value cache snapshots onto a new dependency graph.
+// CandidateReports contains per-candidate counts: Retained is structurally
+// eligible before environment validation, Merged is actually contributed, and
+// EnvironmentRejected is eligible but not merged because the host fingerprint
+// differs. Candidate counts are mutually exclusive within each candidate, but
+// the same identity may be counted again in another ancestor candidate.
+// For RetainUnchangedWithReport, Retained is the number copied to its result;
+// for incremental session construction, aggregate Retained is the number
+// actually merged across all candidates.
 type MemberValueCacheRetentionReport struct {
 	PreviousValues      int
 	Retained             int
