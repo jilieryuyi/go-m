@@ -19,9 +19,25 @@ type GenericConstraintComponentGraph struct {
 // single vertex and returns the resulting deterministic DAG. The graph is
 // detached from the constraint set.
 func (s *GenericConstraintSet) RelationComponentGraph() GenericConstraintComponentGraph {
+	return cloneGenericConstraintComponentGraph(s.relationComponentGraph())
+}
+
+// relationComponentGraph returns the immutable internal snapshot for the
+// current relation version. Only relation mutations invalidate this cache;
+// adding lower/upper evidence does not affect graph topology.
+func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintComponentGraph {
+	if s == nil {
+		return GenericConstraintComponentGraph{}
+	}
+	if s.componentGraphCached && s.componentGraphVersion == s.relationVersion {
+		return s.componentGraphCache
+	}
 	components := s.RelationComponents()
 	graph := GenericConstraintComponentGraph{Components: components}
-	if s == nil || len(components) == 0 {
+	if len(components) == 0 {
+		s.componentGraphCache = graph
+		s.componentGraphVersion = s.relationVersion
+		s.componentGraphCached = true
 		return graph
 	}
 	componentOf := make(map[string]int)
@@ -75,7 +91,24 @@ func (s *GenericConstraintSet) RelationComponentGraph() GenericConstraintCompone
 			}
 		}
 	}
+	s.componentGraphCache = graph
+	s.componentGraphVersion = s.relationVersion
+	s.componentGraphCached = true
 	return graph
+}
+
+// cloneGenericConstraintComponentGraph prevents callers from mutating cached
+// slices through the public graph-inspection API.
+func cloneGenericConstraintComponentGraph(source GenericConstraintComponentGraph) GenericConstraintComponentGraph {
+	clone := GenericConstraintComponentGraph{
+		Components: make([][]string, len(source.Components)),
+		Edges: append([][2]int(nil), source.Edges...),
+		TopologicalOrder: append([]int(nil), source.TopologicalOrder...),
+	}
+	for index, component := range source.Components {
+		clone.Components[index] = append([]string(nil), component...)
+	}
+	return clone
 }
 
 type genericComponentIndexHeap []int
