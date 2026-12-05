@@ -330,12 +330,11 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 	payloadCalls := 0
 	rightRow := lazyRecordValue([]LazyRecordField{
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			payloadCalls++
-			cancel()
 			return NumberFromInt64(9), nil
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
+			cancel()
 			return TextValue("right-only"), nil
 		})},
 	})
