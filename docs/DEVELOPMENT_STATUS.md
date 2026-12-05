@@ -11235,7 +11235,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 ## P10-25 — Incremental planning benchmarks
 
 - Added BenchmarkIncrementalPlanVsFullGraphRebuild for 100/500/1,000-member graphs and 1%/10%/50% edit densities.
-- Measures fresh diff comparison plus lightweight plan construction against resolver plus complete dependency graph reconstruction.
+- Measures fresh diff comparison plus lightweight plan construction, full provenance-path plan construction, and resolver plus complete dependency graph reconstruction.
 - Source parsing is outside timed sections; both paths report allocations.
 - This benchmark does not measure expression evaluation or end-to-end editor latency. No performance conclusion is claimed until repeated benchmark runs are available.
 - CI/benchmark execution remains unverified because the hosted jobs have not provided a usable Go runner.
