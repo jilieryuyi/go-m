@@ -70,6 +70,10 @@ func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]boo
 
 func writeFingerprintString(dst io.Writer, value string) {
 	writeFingerprintUint(dst, uint64(len(value)))
+	if stringWriter, ok := dst.(io.StringWriter); ok {
+		_, _ = stringWriter.WriteString(value)
+		return
+	}
 	_, _ = dst.Write([]byte(value))
 }
 
