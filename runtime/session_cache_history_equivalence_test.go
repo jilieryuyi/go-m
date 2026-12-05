@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"fmt"
 	"testing"
 )
 
@@ -75,6 +74,5 @@ func TestIncrementalCacheHistoryLimitsPreserveEvaluationSemantics(t *testing.T) 
 		if got := len(boundedHistory.cacheHistory); got > 5 {
 			t.Fatalf("revision %d bounded history snapshots=%d; maximum 5", revision, got)
 		}
-		_ = fmt.Sprintf("revision-%d", revision) // keep revision diagnostics explicit in generated test output
 	}
 }
