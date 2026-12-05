@@ -2912,3 +2912,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Corrected `each expression` inference: it is represented as a unary function over the implicit `_` parameter, not as the body expression's value type.
 - The inferred function return type comes from the body; `_` remains contextually unknown until a caller or higher-order builtin supplies an element type.
 - Added tests for standalone `each _ + 1` and immediate invocation `(each _ + 1)(2)`.
+
+- Added a direct semantic regression confirming table item access yields the table row record type.
