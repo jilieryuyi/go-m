@@ -10810,3 +10810,11 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Validation is pending; no test-pass claim is made until CI or a local test run confirms the exact commit.
 
 - Follow-up correctness guard: a non-static `missingField` expression now keeps the generic fallback instead of being misinterpreted as the default `MissingField.Error` policy.
+
+## P9-47 — Contextual table callback inference (2026-12-06)
+
+- `Table.TransformColumns` now infers each operation callback with the declared source column type as the implicit `_` parameter type.
+- `Table.TransformRows` now binds the callback's implicit row parameter to the source table's record schema, enabling field-level diagnostics.
+- Added callback-subtree type-cache invalidation before contextual re-inference; otherwise callbacks previously visited as ordinary list items could retain an uncontextualized result.
+- Added regression tests for numeric-column/logical-condition mismatch and unknown row-record fields.
+- Runtime execution is not involved; this change improves static semantic analysis only. CI status must be checked separately.
