@@ -3506,3 +3506,7 @@ Progress accounting remains conservative: whole-project engineering completion a
 Added `List.TransformMany` to the standard-library semantic registry and implemented contextual inference for both callbacks. The collection projection is checked as a list-producing callback over the outer element type; the result projection receives outer and inner element types and determines the final list item type. Regression tests cover successful numeric result inference and diagnostics for an unknown field on the outer record.
 
 Whole-project engineering completion remains approximately 38% (low confidence). The callback-context milestone is provisionally approximately 80%: common Table callbacks, Transform/Select/Accumulate, and TransformMany now have contextual inference. Remaining work includes broader List APIs, nested callback edge cases, consistent diagnostics and shared abstraction, runtime implementations, and full validation. Exact-HEAD formatting, tests, race, vet, fuzz, and CI are unverified.
+
+## P9-53 (2026-12-06)
+
+Expanded List builtin semantic coverage with `List.Combine`, `List.Zip`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.RemoveItems`. Static Combine inputs infer a flattened common item type; Zip retains nested list shape; slicing/removal operations preserve the source list type. Added regression tests. Runtime behavior and exact-HEAD CI validation remain separate outstanding work.
