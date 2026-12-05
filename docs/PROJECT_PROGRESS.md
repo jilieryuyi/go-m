@@ -3520,3 +3520,8 @@ Added generic semantic signatures and source-level inference coverage for `List.
 ## P9-55 (2026-12-06)
 
 Registered semantic signatures for `List.Count`, `List.IsEmpty`, and `List.NonNullCount`, with numeric/logical result types and source-level inference regression cases. Registry version advanced to v12. This is declaration and static inference coverage only; runtime execution and exact-HEAD validation remain unverified.
+
+
+## P9-56 (2026-12-06)
+
+Added runtime M-source regression coverage for List.Count and List.IsEmpty on empty/populated inputs and generated lists. The tests distinguish null elements from empty lists, exercise full lazy cardinality demand, and check first-item short-circuiting on an unbounded generated list. Test-only change; no runtime behavior changed. Exact-HEAD validation remains pending.
