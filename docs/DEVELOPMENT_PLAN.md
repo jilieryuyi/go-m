@@ -4812,3 +4812,5 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Surface callback shape, optionality, and result mismatch paths from invocation inference.
 - Test the full analyzer path, not only internal solver helpers; ensure failed inference remains transactional and avoids duplicate diagnostics.
 - Follow-up: attach exact AST source spans to individual structural path segments and reconcile all generic inference diagnostics with callback assignability rules.
+
+- Follow-up: prefix low-level mismatch paths with the actual invocation parameter name so diagnostics identify the exact argument contract, not only a relative type-tree position.
