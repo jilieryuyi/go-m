@@ -87,9 +87,10 @@ func mergeFunctionTypes(left, right Type) Type {
 }
 
 func intersectParameterDomains(left, right Type) (Type, bool) {
-	if left.Kind == TypeAny || left.Kind == TypeUnknown { return right, true }
-	if right.Kind == TypeAny || right.Kind == TypeUnknown { return left, true }
-	if IsAssignable(left, right) { return left, true }
-	if IsAssignable(right, left) { return right, true }
-	return UnknownType(), false
+	// Keep this operation aligned with the inference engine's structural
+	// intersection rules. A parameter in a common function type must accept
+	// only values accepted by both source functions; records and containers
+	// can often express that intersection even when neither side is directly
+	// assignable to the other.
+	return narrowerFunctionParameterType(left, right)
 }
