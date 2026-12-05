@@ -10553,3 +10553,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verifies `rightMatched` and candidate cursor remain uncommitted until publication, and the matched right row is not duplicated in the unmatched tail.
 - Existing staging/commit order already provides the required behavior; no duplicate production state was introduced. See `docs/P8-214.md`.
 - CI execution status must be checked before treating this regression as validated.
+
+### P8-214 CI observation
+
+- Go workflow run #9672 for regression commit `9ec7e254ca1cbdd50cb1324bbe55d39936b6a804` completed with failure in all four jobs.
+- GitHub returned no job step details. This does not establish whether compilation/tests executed or identify the cause; exact-HEAD validation remains unverified.
