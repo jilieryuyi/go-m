@@ -9980,3 +9980,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Covered Never, Null, primitive, nullable, List, Record, Table, and Function shapes.
 - Excluded Any/Unknown because the current merge contract intentionally widens either to Any.
 - Test execution remains unverified due to Actions runner allocation failure.
+
+## P28 — Concurrent generic instantiation cache lifecycle
+
+- Moved deep cloning of cache-hit values outside the global mutex while preserving snapshot ownership and replacement semantics.
+- Added a 24-worker stress test covering Store, Get, Delete, Clear, and Stats interleavings.
+- Verified in the regression that caller mutation of returned type graphs cannot alter the cached snapshot.
+- CI execution remains unverified; do not interpret runner-allocation failures as passing tests.
