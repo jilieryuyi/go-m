@@ -975,3 +975,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-859 — Multi-ancestor cache merging and footprint metrics](docs/P7-859.md)
 
 - [P8-205 — Explicit-close error propagation through a composed table pipeline](docs/P8-205.md)
+
+- [P8-206 — Preserve read and cleanup failures through a table pipeline](docs/P8-206.md)
