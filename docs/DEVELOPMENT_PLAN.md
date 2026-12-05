@@ -4969,3 +4969,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure the source is not polled or reopened again for that row and is closed exactly once at EOF.
 - Next: exercise repeated context changes during lazy probe-key evaluation and pending output construction.
 - Local runtime and exact-HEAD CI validation remain pending.
+
+## P8-212 — Repeated Join cancellation checkpoints
+
+- Cover successive context cancellations during lazy probe-key extraction and pending output construction for the same row.
+- Verify the third healthy retry emits retained output without repeating lazy thunks or upstream reads.
+- Next: broaden cancellation checkpoint coverage to candidate comparison and outer-join unmatched-row synthesis, then validate with runtime and race suites.
+- Local runtime and exact-HEAD CI validation remain pending.
