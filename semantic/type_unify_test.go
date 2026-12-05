@@ -720,3 +720,36 @@ func TestGenericConstraintSetDoesNotMutateStoredEvidenceDuringSolve(t *testing.T
 		t.Fatalf("stored constraint mutated through solution: %s, want %s", got, want)
 	}
 }
+
+
+func TestUnifyTypeVariablesUsesBoundSolverToResolveAliases(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(tVariable, uVariable, variables) {
+		t.Fatal("generic variables should be related before concrete evidence arrives")
+	}
+	if !unifyTypeVariables(uVariable, primitive("number"), variables) {
+		t.Fatal("concrete evidence should resolve the related variables")
+	}
+	for _, name := range []string{"T", "U"} {
+		if got, want := variables[name].String(), "number"; got != want {
+			t.Fatalf("%s = %s, want %s (all bindings: %#v)", name, got, want, variables)
+		}
+	}
+}
+
+func TestGenericConstraintSetConvergesAcrossCyclicSubtypeRelations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("A", primitive("number")); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("B", "C"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("C", "A"); err != nil { t.Fatal(err) }
+	got, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	for _, name := range []string{"A", "B", "C"} {
+		if got[name].String() != "number" {
+			t.Fatalf("%s = %s, want number (all: %#v)", name, got[name].String(), got)
+		}
+	}
+}
