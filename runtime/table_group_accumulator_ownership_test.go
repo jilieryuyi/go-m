@@ -74,3 +74,44 @@ func TestGroupIncrementalRejectsTypedNilAccumulator(t *testing.T) {
 		t.Fatalf("error=%v, want typed nil accumulator error",gotErr)
 	}
 }
+
+func TestGroupIncrementalReleasesWorkingSetWhenAccumulatorCloseFails(t *testing.T) {
+	source,err:=TableFromRecords([]Value{
+		mustRecord(t,RecordField{Name:"key",Value:TextValue("only")}),
+	})
+	if err!=nil { t.Fatal(err) }
+	closeErr:=errors.New("accumulator close failed after result")
+	acc:=&ownershipTrackingAccumulator{closeErr:closeErr}
+	ctx:=NewEvaluationContextWithLimits(nil,1<<20,1<<20)
+	result,gotErr:=source.GroupIncremental(ctx,[]string{"key"},[]IncrementalTableAggregation{{
+		Name:"value",
+		InitialRetainedBytes:64,
+		NewAccumulator:func()TableAccumulator{return acc},
+	}},GroupKindGlobal)
+	if result!=nil { t.Fatalf("result=%#v, want nil when Close fails",result) }
+	if !errors.Is(gotErr,closeErr) { t.Fatalf("error=%v, want close error",gotErr) }
+	if acc.closeCalls!=1 { t.Fatalf("Close calls=%d, want exactly once",acc.closeCalls) }
+	if got:=ctx.BytesConsumed(); got!=0 {
+		t.Fatalf("temporary GroupIncremental bytes after Close failure=%d, want 0",got)
+	}
+}
+
+func TestGroupIncrementalFactoryPanicReleasesInitialReservation(t *testing.T) {
+	source,err:=TableFromRecords([]Value{
+		mustRecord(t,RecordField{Name:"key",Value:TextValue("only")}),
+	})
+	if err!=nil { t.Fatal(err) }
+	ctx:=NewEvaluationContextWithLimits(nil,1<<20,1<<20)
+	result,gotErr:=source.GroupIncremental(ctx,[]string{"key"},[]IncrementalTableAggregation{{
+		Name:"value",
+		InitialRetainedBytes:128,
+		NewAccumulator:func()TableAccumulator{panic("factory panic with reservation")},
+	}},GroupKindGlobal)
+	if result!=nil { t.Fatalf("result=%#v, want nil after factory panic",result) }
+	if gotErr==nil||!strings.Contains(gotErr.Error(),"factory panic with reservation") {
+		t.Fatalf("error=%v, want factory panic",gotErr)
+	}
+	if got:=ctx.BytesConsumed(); got!=0 {
+		t.Fatalf("temporary GroupIncremental bytes after factory panic=%d, want 0",got)
+	}
+}
