@@ -9,23 +9,17 @@ import (
 // time. Returning an error stops the scan immediately.
 type TableIncrementalTaskResultPageVisitor func(TableIncrementalTaskExecutionResult) error
 
-// TableIncrementalTaskResultScanSummary describes the exact journal generation
-// traversed by ScanTableIncrementalTaskResults.
+// TableIncrementalTaskResultScanSummary describes a bounded journal traversal.
+// NextCursor is the continuation token after the last fully consumed page.
 type TableIncrementalTaskResultScanSummary struct {
 	RunID string
 	SnapshotID string
+	NextCursor string
 	RecordsVisited int
 	PagesVisited int
 }
 
-// ScanTableIncrementalTaskResults traverses a run using bounded pages. Every
-// page must belong to the same content-derived snapshot, and keys must be
-// strictly increasing across page boundaries. The context is checked before
-// each page and each visitor call.
-//
-// This helper bounds consumer memory, but does not make a multi-call storage
-// snapshot atomic. The pager's snapshot token detects mutations between pages;
-// implementations must continue to honor that token for the guarantee to hold.
+// ScanTableIncrementalTaskResults traverses a run from its first page.
 func ScanTableIncrementalTaskResults(
 	ctx context.Context,
 	pager TableIncrementalTaskResultPager,
@@ -33,7 +27,28 @@ func ScanTableIncrementalTaskResults(
 	pageSize int,
 	visit TableIncrementalTaskResultPageVisitor,
 ) (TableIncrementalTaskResultScanSummary, error) {
-	summary := TableIncrementalTaskResultScanSummary{RunID: runID}
+	return ResumeScanTableIncrementalTaskResults(ctx, pager, runID, pageSize, "", "", visit)
+}
+
+// ResumeScanTableIncrementalTaskResults resumes a prior scan using its
+// snapshot ID and continuation cursor. Pass both as empty strings to start
+// from the beginning. Persist SnapshotID and NextCursor only after the visitor
+// has successfully consumed the complete page.
+//
+// A visitor can be called again for records in the current page if it returns
+// an error or the context is cancelled partway through that page. Visitors
+// should therefore be idempotent. This is at-least-once page replay, not an
+// exactly-once callback protocol.
+func ResumeScanTableIncrementalTaskResults(
+	ctx context.Context,
+	pager TableIncrementalTaskResultPager,
+	runID string,
+	pageSize int,
+	snapshotID string,
+	cursor string,
+	visit TableIncrementalTaskResultPageVisitor,
+) (TableIncrementalTaskResultScanSummary, error) {
+	summary := TableIncrementalTaskResultScanSummary{RunID: runID, SnapshotID: snapshotID, NextCursor: cursor}
 	if ctx == nil { return summary, fmt.Errorf("scan context must not be nil") }
 	if pager == nil { return summary, fmt.Errorf("task result pager must not be nil") }
 	if runID == "" { return summary, fmt.Errorf("run ID must not be empty") }
@@ -41,13 +56,16 @@ func ScanTableIncrementalTaskResults(
 		return summary, fmt.Errorf("page size must be between %d and %d", minTaskResultPageSize, maxTaskResultPageSize)
 	}
 	if visit == nil { return summary, fmt.Errorf("task result visitor must not be nil") }
+	if (snapshotID == "") != (cursor == "") {
+		return summary, fmt.Errorf("snapshot ID and continuation cursor must be supplied together")
+	}
 
-	cursor := ""
 	seenCursors := make(map[string]struct{})
+	if cursor != "" { seenCursors[cursor] = struct{}{} }
 	lastKey := ""
 	for {
 		if err := ctx.Err(); err != nil { return summary, err }
-		page, err := pager.ListByRunPage(runID, cursor, pageSize)
+		page, err := pager.ListByRunPage(runID, summary.NextCursor, pageSize)
 		if err != nil { return summary, err }
 		if page.SnapshotID == "" { return summary, fmt.Errorf("task result page has an empty snapshot ID") }
 		if summary.SnapshotID == "" {
@@ -67,11 +85,11 @@ func ScanTableIncrementalTaskResults(
 			summary.RecordsVisited++
 		}
 		summary.PagesVisited++
+		summary.NextCursor = page.NextCursor
 		if page.NextCursor == "" { return summary, nil }
 		if _, exists := seenCursors[page.NextCursor]; exists {
 			return summary, fmt.Errorf("task result pager repeated a continuation cursor")
 		}
 		seenCursors[page.NextCursor] = struct{}{}
-		cursor = page.NextCursor
 	}
 }
