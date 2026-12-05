@@ -58,7 +58,7 @@ func (c *GenericInstantiationCache) Get(signature Type, substitution map[string]
 		return Type{}, false
 	}
 	c.hits++
-	result := cloneType(value)
+	result := cloneTypeGraph(value)
 	c.mu.Unlock()
 	return result, true
 }
@@ -70,7 +70,7 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 		return
 	}
 	key := genericInstantiationKey(signature, substitution)
-	value := cloneType(instantiated)
+	value := cloneTypeGraph(instantiated)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, exists := c.entries[key]; exists {
@@ -144,7 +144,7 @@ func InstantiateGenericTypeCached(signature Type, substitution map[string]Type, 
 	}
 	result := InstantiateGenericType(signature, substitution)
 	cache.Store(signature, substitution, result)
-	return cloneType(result)
+	return cloneTypeGraph(result)
 }
 
 func genericInstantiationKey(signature Type, substitution map[string]Type) string {
@@ -167,6 +167,53 @@ func genericInstantiationKey(signature Type, substitution map[string]Type) strin
 	}
 	sum := sha256.Sum256([]byte(builder.String()))
 	return hex.EncodeToString(sum[:])
+}
+
+// cloneTypeGraph copies a type graph while preserving pointer cycles and
+// shared subgraphs. Cache entries are detached from caller-owned memory, but
+// cloning must remain bounded even when Store is used with an unchecked graph.
+func cloneTypeGraph(source Type) Type {
+	pointers := make(map[*Type]*Type)
+	return cloneTypeGraphValue(source, pointers)
+}
+
+func cloneTypeGraphPointer(source *Type, pointers map[*Type]*Type) *Type {
+	if source == nil {
+		return nil
+	}
+	if existing, ok := pointers[source]; ok {
+		return existing
+	}
+	clone := new(Type)
+	pointers[source] = clone
+	*clone = cloneTypeGraphValue(*source, pointers)
+	return clone
+}
+
+func cloneTypeGraphValue(source Type, pointers map[*Type]*Type) Type {
+	result := source
+	result.Item = cloneTypeGraphPointer(source.Item, pointers)
+	result.Row = cloneTypeGraphPointer(source.Row, pointers)
+	result.Return = cloneTypeGraphPointer(source.Return, pointers)
+	if source.Fields != nil {
+		result.Fields = make([]TypeField, len(source.Fields))
+		for index, field := range source.Fields {
+			result.Fields[index] = TypeField{
+				Name: field.Name, Type: cloneTypeGraphValue(field.Type, pointers),
+				Optional: field.Optional,
+			}
+		}
+	}
+	if source.Parameters != nil {
+		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
+		for index, parameter := range source.Parameters {
+			result.Parameters[index] = FunctionTypeParameter{
+				Name: parameter.Name, Type: cloneTypeGraphValue(parameter.Type, pointers),
+				Optional: parameter.Optional,
+			}
+		}
+	}
+	return result
 }
 
 func writeTypeKey(builder *strings.Builder, typ Type) {
