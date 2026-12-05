@@ -158,3 +158,82 @@ func TestExecuteTableLineageGraphRevisionHonorsCancellation(t *testing.T) {
 		t.Fatal("evaluator ran after cancellation")
 	}
 }
+
+
+func TestExecuteTableLineageGraphRevisionCancelsSiblingAndDoesNotCommitFailedStage(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	wantErr := errors.New("left source failed")
+	rightStarted := make(chan struct{})
+	rightCancelled := make(chan struct{})
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+		func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			switch node.ID {
+			case "left":
+				<-rightStarted
+				return nil, wantErr
+			case "right":
+				close(rightStarted)
+				<-ctx.Done()
+				close(rightCancelled)
+				return nil, ctx.Err()
+			default:
+				return nil, errors.New("later stage must not execute")
+			}
+		})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("error = %v, want originating evaluator error", err)
+	}
+	select {
+	case <-rightCancelled:
+	default:
+		t.Fatal("sibling evaluator did not observe cancellation")
+	}
+	if _, ok := result.Values["left"]; ok {
+		t.Fatal("successful values from a failed stage must not be committed")
+	}
+	if _, ok := result.Values["right"]; ok {
+		t.Fatal("failed stage must not publish sibling values")
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionExternalCancellationDoesNotCommitStage(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct {
+		result TableLineageGraphExecutionResult
+		err error
+	}, 1)
+	go func() {
+		result, err := ExecuteTableLineageGraphRevision(ctx, graph, plan, 1,
+			func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+				close(started)
+				<-release // Deliberately ignores cancellation and returns success.
+				return "late-value", nil
+			})
+		done <- struct {
+			result TableLineageGraphExecutionResult
+			err error
+		}{result: result, err: err}
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("evaluator did not start")
+	}
+	cancel()
+	close(release)
+	select {
+	case outcome := <-done:
+		if !errors.Is(outcome.err, context.Canceled) {
+			t.Fatalf("error = %v, want context canceled", outcome.err)
+		}
+		if len(outcome.result.Values) != 0 {
+			t.Fatalf("externally cancelled stage committed values: %#v", outcome.result.Values)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("execution did not stop after evaluator returned")
+	}
+}
