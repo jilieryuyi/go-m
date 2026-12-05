@@ -47,13 +47,13 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*projectFilterTableIterator)
-				return it.closed && it.inner == nil && len(it.names) == 0 && len(it.predicates) == 0 && !it.hasPendingRow && !it.pendingRow.IsValid()
+				return it.closed && it.inner == nil && it.stats == nil && it.nodeIDs == nil && len(it.names) == 0 && len(it.predicates) == 0 && !it.hasPendingRow && !it.pendingRow.IsValid()
 			},
 		},
 		{
 			name: "filter project",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &filterProjectTableIterator{inner: source, names: []string{"id"}, outputNames: []string{"id"}, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
+				return &filterProjectTableIterator{inner: source, stats: newTableExecutionStats(), nodeIDs: map[string]string{"filter-project": "node"}, names: []string{"id"}, outputNames: []string{"id"}, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*filterProjectTableIterator)
