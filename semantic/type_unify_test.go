@@ -811,12 +811,22 @@ func TestUnifyTypeVariablesAcceptsCallbackParameterWhenLowerBoundFits(t *testing
 
 
 func TestGenericConstraintSetReportsStructuralBoundOrigins(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(variable)}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "item", Type: variable},
+		}}},
+	}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "item", Type: primitive("text")},
+		}}},
+	}}
 	constraints := NewGenericConstraintSet()
-	if err := constraints.AddLowerBoundAt("T", primitive("number"), "parameter.values.item"); err != nil {
-		t.Fatal(err)
-	}
-	if err := constraints.AddUpperBoundAt("T", primitive("text"), "parameter.mapper.callback.item"); err != nil {
-		t.Fatal(err)
+	if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("constraint collection should accept matching structural shapes")
 	}
 	_, err := constraints.Solve()
 	if err == nil {
