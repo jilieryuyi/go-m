@@ -90,12 +90,16 @@ func TestExecuteTableLineageGraphRevisionReusesCachedValues(t *testing.T) {
 	if !called || result.Values["cached"] != "cached-value" || result.Values["root"] != "computed" {
 		t.Fatalf("execution result = %#v, called=%v", result, called)
 	}
+	if result.Stats.ReusedNodeCount != 1 || result.Stats.PlannedRecomputeNodeCount != 1 ||
+		result.Stats.EvaluatedNodeCount != 1 || result.Stats.CommittedNodeCount != 1 {
+		t.Fatalf("execution stats = %#v", result.Stats)
+	}
 }
 
 func TestExecuteTableLineageGraphRevisionBoundsConcurrency(t *testing.T) {
 	graph, plan := executionEngineFixture()
 	var active, maximum atomic.Int32
-	_, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
 		func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
 			current := active.Add(1)
 			for {
@@ -119,13 +123,18 @@ func TestExecuteTableLineageGraphRevisionBoundsConcurrency(t *testing.T) {
 	if maximum.Load() > 2 || maximum.Load() < 2 {
 		t.Fatalf("maximum concurrency = %d, want 2", maximum.Load())
 	}
+	if result.Stats.PlannedRecomputeNodeCount != 5 || result.Stats.EvaluatedNodeCount != 5 ||
+		result.Stats.SuccessfulEvaluationCount != 5 || result.Stats.CommittedNodeCount != 5 ||
+		result.Stats.CompletedStageCount != 3 || result.Stats.MaxConcurrentEvaluations != 2 {
+		t.Fatalf("execution stats = %#v", result.Stats)
+	}
 }
 
 func TestExecuteTableLineageGraphRevisionStopsAfterEvaluatorError(t *testing.T) {
 	graph, plan := executionEngineFixture()
 	wantErr := errors.New("source failed")
 	calls := atomic.Int32{}
-	_, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 1,
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 1,
 		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
 			calls.Add(1)
 			if node.ID == "left" {
@@ -138,6 +147,10 @@ func TestExecuteTableLineageGraphRevisionStopsAfterEvaluatorError(t *testing.T) 
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("evaluator calls = %d, want 1", calls.Load())
+	}
+	if result.Stats.EvaluatedNodeCount != 1 || result.Stats.FailedEvaluationCount != 1 ||
+		result.Stats.CommittedNodeCount != 0 || result.Stats.CompletedStageCount != 0 {
+		t.Fatalf("failed-stage stats = %#v", result.Stats)
 	}
 }
 
