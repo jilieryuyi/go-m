@@ -221,3 +221,30 @@ func TestTableIteratorWrappersPreserveCloseErrorsAndDoNotRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestTableConsumersSurfaceIteratorCloseErrors(t *testing.T) {
+	closeFailure := errors.New("consumer source close failed")
+	newTable := func() *Table {
+		table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+			return &p8130CloseErrorIterator{closeErr: closeFailure}, nil
+		})
+		if err != nil {
+			t.Fatalf("NewLazyTable() error = %v", err)
+		}
+		return table
+	}
+
+	t.Run("CountRows", func(t *testing.T) {
+		_, err := newTable().CountRows(NewEvaluationContext())
+		if !errors.Is(err, closeFailure) {
+			t.Fatalf("CountRows() error = %v, want iterator close cause", err)
+		}
+	})
+
+	t.Run("Materialize", func(t *testing.T) {
+		_, err := newTable().Materialize(NewEvaluationContext(), 0)
+		if !errors.Is(err, closeFailure) {
+			t.Fatalf("Materialize() error = %v, want iterator close cause", err)
+		}
+	})
+}
