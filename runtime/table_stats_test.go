@@ -652,3 +652,64 @@ func TestSummarizeTablePhysicalMappingsReportsConfidenceAndSortedOperations(t *t
 		t.Fatalf("summary changed with source snapshot: %#v", got)
 	}
 }
+
+
+// P7-909: a Window → Filter → Project pipeline must retain the full source
+// record for predicate evaluation even though the final projection drops the
+// predicate-only column. Operator counters must describe the same row flow.
+func TestTableIterateWithStatsCapturesWindowFilterProjectCounters(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(false)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "keep", Value: LogicalValue(false)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	windowed, err := source.SliceRowsLazy(1, 2)
+	if err != nil { t.Fatal(err) }
+	filtered, err := windowed.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "KeepSourceField",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			flag, found := args[0].Field("keep")
+			if !found { return Value{}, ErrTypeMismatch }
+			keep, valid := flag.Logical()
+			if !valid { return Value{}, ErrTypeMismatch }
+			return LogicalValue(keep), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+
+	iterator, stats, err := projected.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
+	if len(row.Fields()) != 1 { t.Fatalf("projected fields=%d, want only id", len(row.Fields())) }
+	id, found := row.Field("id")
+	if !found || id.String() != "2" { t.Fatalf("projected id=%v found=%t, want 2", id, found) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+	}
+
+	got := stats.Snapshot()
+	window := got.Operators["Window"]
+	if window.RowsIn != 3 || window.RowsSkipped != 1 || window.RowsOut != 2 {
+		t.Fatalf("Window counters=%#v, want in=3 skipped=1 out=2", window)
+	}
+	filter := got.Operators["Filter"]
+	if filter.RowsIn != 2 || filter.RowsOut != 1 || filter.RowsRejected != 1 || filter.PredicateEvaluations != 2 {
+		t.Fatalf("Filter counters=%#v, want in=2 out=1 rejected=1 predicates=2", filter)
+	}
+	project := got.Operators["Project"]
+	if project.RowsIn != 1 || project.RowsOut != 1 {
+		t.Fatalf("Project counters=%#v, want in=1 out=1", project)
+	}
+	if got.RowsReturned != 1 || !got.Closed {
+		t.Fatalf("public traversal stats=%#v, want one row and closed", got)
+	}
+}
