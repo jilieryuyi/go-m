@@ -494,3 +494,37 @@ func TestListDistinctDefersLazyElementsAndAdvancesIncrementally(t *testing.T) {
 	}
 }
 
+
+
+func TestListDistinctDefersBudgetConsumptionUntilDemandAndCanRetry(t *testing.T) {
+	source := ListValue(NumberFromInt64(1), NumberFromInt64(1), NumberFromInt64(2))
+	constructionContext := NewEvaluationContextWithLimits(nil, 10, 0)
+	result, err := listDistinctValue(source, constructionContext)
+	if err != nil {
+		t.Fatalf("construct List.Distinct with zero byte budget: %v", err)
+	}
+	if got := constructionContext.BytesConsumed(); got != 0 {
+		t.Fatalf("construction consumed %d bytes, want 0 before output demand", got)
+	}
+
+	iterator, err := NewListIterator(result, constructionContext)
+	if err != nil {
+		t.Fatalf("create distinct iterator: %v", err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("zero-budget first item = (ok=%t, err=%v), want byte-limit error", ok, err)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 1024)
+	first, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || first.String() != "1" {
+		t.Fatalf("retry first item = (%v, %t, %v), want (1, true, nil)", first, ok, err)
+	}
+	second, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || second.String() != "2" {
+		t.Fatalf("retry second item = (%v, %t, %v), want (2, true, nil)", second, ok, err)
+	}
+	if _, ok, err := iterator.NextWithContext(retry); err != nil || ok {
+		t.Fatalf("retry EOF = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+}
