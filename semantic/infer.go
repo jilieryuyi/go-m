@@ -53,6 +53,7 @@ type typeInferencer struct {
 	resolution *Resolution
 	active map[ast.Node]bool
 	declarations map[ast.Node]Type
+	eachParameterTypes map[ast.Node]Type
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
@@ -145,7 +146,6 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = Type{Kind:TypeFunction, Parameters:parameters, Return:typePointer(body)}
 	case *ast.InvokeExpr:
 		fn := in.infer(n.Function)
-		for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		if fn.Kind == TypeFunction {
 			bindings, supplied, argumentDiagnostics := bindInvocationArguments(n.Arguments, fn.Parameters)
 			in.result.Diagnostics = append(in.result.Diagnostics, argumentDiagnostics...)
@@ -172,13 +172,15 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) {
 					continue
 				}
-				actual := in.infer(binding.argument.Value)
 				expected := fn.Parameters[binding.parameter].Type
+				actual := in.inferArgument(binding.argument.Value, expected)
 				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !IsAssignable(actual, expected) {
 					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), binding.argument.GetSpan())
 				}
 			}
 			if fn.Return != nil { typ = *fn.Return }
+		} else {
+			for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		}
 	case *ast.UnaryExpr:
 		operand := in.infer(n.Operand)
@@ -227,8 +229,10 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	case *ast.MetadataExpr:
 		typ = in.infer(n.Expression); in.infer(n.Metadata)
 	case *ast.EachExpr:
+		parameterType := UnknownType()
+		if contextual, ok := in.eachParameterTypes[n]; ok { parameterType = contextual }
 		body := in.infer(n.Expression)
-		typ = Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:UnknownType()}}, Return:typePointer(body)}
+		typ = Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:parameterType}}, Return:typePointer(body)}
 	case *ast.FieldAccessExpr:
 		target := in.infer(n.Target)
 		wasNullable := target.Kind == TypeNullable
@@ -399,13 +403,32 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 		typ = in.infer(d.Value)
 	case *ast.Parameter:
 		typ = TypeFromAST(d.Type)
+	case *ast.EachExpr:
+		if contextual, ok := in.eachParameterTypes[d]; ok { typ = contextual } else { typ = UnknownType() }
 	case *ast.SectionMember:
 		typ = in.infer(d.Value)
 	default:
-		if binding.Symbol.Builtin != nil { typ = UnknownType() }
+		if binding.Symbol.Builtin != nil && binding.Symbol.Builtin.Signature != nil {
+			typ = cloneType(*binding.Symbol.Builtin.Signature)
+		} else if binding.Symbol.Builtin != nil { typ = UnknownType() }
 	}
 	in.declarations[declaration] = typ
 	return typ
+}
+
+func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type {
+	candidate := expression
+	for {
+		parenthesized, ok := candidate.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		candidate = parenthesized.Expression
+	}
+	if each, ok := candidate.(*ast.EachExpr); ok && expected.Kind == TypeFunction && len(expected.Parameters) > 0 {
+		if in.eachParameterTypes == nil { in.eachParameterTypes = make(map[ast.Node]Type) }
+		in.eachParameterTypes[each] = expected.Parameters[0].Type
+		defer delete(in.eachParameterTypes, each)
+	}
+	return in.infer(expression)
 }
 
 func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
