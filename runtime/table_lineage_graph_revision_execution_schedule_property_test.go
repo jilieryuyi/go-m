@@ -138,3 +138,49 @@ func TestLineageRevisionGeneratedMultiOutputSchedulesMatchReferenceTraversal(t *
 		})
 	}
 }
+
+
+func BenchmarkBuildTableLineageGraphRevisionExecutionScheduleGeneratedMultiOutput(b *testing.B) {
+	for _, density := range []struct {
+		name string
+		dense bool
+	}{
+		{name: "sparse"},
+		{name: "dense", dense: true},
+	} {
+		b.Run(density.name, func(b *testing.B) {
+			graph, plan := generatedMultiOutputLineageDAG(20261205, 96, 16)
+			if density.dense {
+				// Add every remaining lower-index dependency. The chain already
+				// exists, so these edges increase fan-in without introducing cycles.
+				for i := 1; i < 96; i++ {
+					nextInput := 1
+					for dependency := 0; dependency < i-1; dependency++ {
+						alreadyPresent := false
+						for _, edge := range graph.Edges {
+							if edge.From == fmt.Sprintf("shared-%03d", i) && edge.To == fmt.Sprintf("shared-%03d", dependency) {
+								alreadyPresent = true
+								break
+							}
+						}
+						if !alreadyPresent {
+							graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+								From: fmt.Sprintf("shared-%03d", i),
+								To: fmt.Sprintf("shared-%03d", dependency),
+								SourceInputIndex: nextInput,
+							})
+							nextInput++
+						}
+					}
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := BuildTableLineageGraphRevisionExecutionSchedule(graph, plan); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
