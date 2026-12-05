@@ -9435,3 +9435,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added InstantiateGenericType as a signature-level entry point; substitutions are simultaneous and deep-copied to isolate source and replacement trees.
 - Added regressions for nested structures, metadata preservation, unmapped variables, simultaneous substitution, and alias isolation.
 - Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-823 — Generic instantiation cache
+
+- Added a bounded FIFO cache for instantiated semantic types, keyed by SHA-256 of a versioned structural signature encoding plus sorted generic substitutions.
+- Added defensive copy boundaries, Delete/Clear, hit/miss/eviction statistics, and InstantiateGenericTypeCached integration.
+- Added tests for signature/substitution separation, deterministic map ordering, cache reuse, mutation isolation, FIFO lifecycle, and concurrent access.
+- Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
