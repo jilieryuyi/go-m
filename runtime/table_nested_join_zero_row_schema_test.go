@@ -365,7 +365,7 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 
 	// The optional field is deliberately absent from the physical row. The
 	// schema, rather than the first observed row, is authoritative.
-	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "requiredNullable", Value: NullValue()})
 	right, err := NewTable([]TableColumn{
 		{Name: "key", TypeName: numberType.String(), Type: &numberType},
 		{Name: "requiredNullable", TypeName: nullableText.String(), Type: &nullableText},
