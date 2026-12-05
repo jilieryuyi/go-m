@@ -26,6 +26,37 @@ type sharedDefinition struct {
 	host    bool
 }
 
+ 
+// MemberNames returns the names declared directly in this section, in
+// deterministic lexical order. Parent-scope host bindings are excluded.
+func (s *SectionEnvironment) MemberNames() []string {
+	if s == nil || s.Scope == nil {
+		return nil
+	}
+	return s.Scope.LocalNames()
+}
+
+// HasMember reports whether name is declared by this section. It does not
+// force the member's thunk.
+func (s *SectionEnvironment) HasMember(name string) bool {
+	return s != nil && s.Scope != nil && s.Scope.HasLocal(name)
+}
+
+// GetMemberWithContext evaluates one section member using the supplied
+// evaluation context. Repeated reads reuse the member's memoizing thunk;
+// forwarding a shared context preserves cycle detection across member reads.
+func (s *SectionEnvironment) GetMemberWithContext(name string, context *EvaluationContext) (Value, error) {
+	if s == nil || s.Scope == nil || !s.Scope.HasLocal(name) {
+		return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, name)
+	}
+	return s.Scope.GetWithContext(name, context)
+}
+
+// GetMember evaluates one section member with a fresh evaluation context.
+func (s *SectionEnvironment) GetMember(name string) (Value, error) {
+	return s.GetMemberWithContext(name, NewEvaluationContext())
+}
+
 // EvaluateProgram evaluates an expression document or initializes a section
 // document. A single section returns its shared-member record; multiple
 // sections return a record keyed by section name containing all members.
