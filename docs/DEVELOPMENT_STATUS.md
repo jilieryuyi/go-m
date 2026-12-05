@@ -9514,3 +9514,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests asserting the then-branch expression receives the refined type while incompatible branch joins remain `unknown` under the existing conservative common-type policy.
 - Commits: `07a29993f136552c2d81e6b43c8556556d0e4ea5`, `d475665b0f1fff814e49e59c69ae9454b7487df6`, `4dee93a3d99ccee6dcf939556f87ca8cf38537fb`.
 - No local Go test execution; exact-HEAD CI is checked separately.
+
+## P3 nullable negative type-test refinement (2026-12-05)
+
+- Extended `if` branch inference to use a precisely representable negative fact: when a value has type `nullable T`, the test `value is T` succeeds with `T` in the then-branch and leaves exactly `null` in the else-branch, provided the inner type is assignable to the tested type.
+- The refinement is scoped and restored around the else-branch. No broad complement approximation is attempted for `any` or unrelated concrete types because the current type algebra has no union/intersection representation.
+- Added a regression test verifying then=`text`, else=`null`, and the joined function result remains nullable text.
+- Commits: `d2d3e3397ae320ab31d269c6c8c14812ba89f402`, `4281f15eed5bb40a408fa980c81c955d12144658`.
+- No local Go test execution; exact-HEAD CI is checked separately.
