@@ -405,9 +405,11 @@ func TestRecordsTableIteratorReservesRowFieldsBeforeAllocation(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 87)
+	// One row reserves its wrapper (64), field slot (24), record field
+	// plus name index (112), and the two bytes in "id": 202 bytes total.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 201)
 	if _, ok, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) || ok {
-		t.Fatalf("Next = (ok=%t, err=%v), want byte budget error before one-column row allocation", ok, err)
+		t.Fatalf("Next = (ok=%t, err=%v), want byte budget error before row/record allocation", ok, err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after rejected row reservation", got)
@@ -444,4 +446,40 @@ func TestTableFromRecordsReservesInferredSchemaBeforeAllocation(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after rejected inferred schema reservation", got)
 	}
+}
+
+
+func TestRecordsTableIteratorUsesAtomicExactRowRecordBudget(t *testing.T) {
+	forced := 0
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return NumberFromInt64(23), nil
+		}),
+	}})
+	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	short := NewEvaluationContextWithLimits(nil, 100, 201)
+	if _, ok, err := iterator.Next(short); !errors.Is(err, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("one-byte-short Next = (ok=%t, err=%v), want budget error", ok, err)
+	}
+	if got := short.BytesConsumed(); got != 0 {
+		t.Fatalf("one-byte-short reservation consumed %d bytes, want 0", got)
+	}
+	if forced != 0 { t.Fatalf("source field forced %d times before reservation succeeded", forced) }
+
+	exact := NewEvaluationContextWithLimits(nil, 100, 202)
+	row, ok, err := iterator.Next(exact)
+	if err != nil || !ok { t.Fatalf("exact-budget Next = (ok=%t, err=%v)", ok, err) }
+	if got := exact.BytesConsumed(); got != 202 {
+		t.Fatalf("exact-budget bytes consumed = %d, want 202", got)
+	}
+	value, found := row.Field("id")
+	if !found || value.String() != "23" { t.Fatalf("row id = %v found=%t, want 23", value, found) }
+	if forced != 1 { t.Fatalf("source field forced %d times, want exactly once", forced) }
 }
