@@ -95,6 +95,7 @@ See:
 - [P8-11 — Separate parser recovery nodes from M error expressions](docs/P8-11.md)
 - [P8-12 — Syntax-aware program execution boundary](docs/P8-12.md)
 - [P8-13 — Consolidate syntax-safe program evaluation](docs/P8-13.md)
+- [P9-01 — Function type compatibility ignores parameter names](docs/P9-01.md)
 - [P8-14 — Section visibility and host-scope conformance](docs/P8-14.md)
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
 - [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
