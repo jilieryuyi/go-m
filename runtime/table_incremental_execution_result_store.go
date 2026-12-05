@@ -226,7 +226,7 @@ func (s *FileTableIncrementalTaskResultStore) withLockedResult(lease TableIncrem
 	var record TableIncrementalTaskExecutionResult
 	if found { record,err=decodeTaskResultRecord(data,key);if err!=nil{return err} }
 	next,err:=update(record,found);if err!=nil{return err}
-	if !found || !taskExecutionResultEqual(record,next) { return s.writeRecord(next) }
+	if !found || !taskExecutionResultEqual(record,next) { return s.writeRecordWithIndex(next) }
 	return nil
 }
 
