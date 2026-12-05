@@ -22,3 +22,12 @@ The collector runs against the original signature pair and contributes constrain
 ## Verification
 
 Source, tests, and documentation are committed. Exact-HEAD formatting, semantic/full tests, race detector, vet, and CI are pending.
+
+
+## P7-801 — Structural diagnostic paths
+
+The constraint set now offers `AddLowerBoundAt` and `AddUpperBoundAt` in addition to the original APIs. Each records a structural origin such as `parameter.values.item` or `parameter.mapper.callback.item`. When lower and upper bounds conflict, the solver includes both origins in its error message. Existing callers that do not supply a path continue to work and are labelled `unspecified`.
+
+The variance-aware collector constructs paths while traversing list/table items, record fields, callback parameter domains, and return positions. A collector-level regression verifies that a conflicting lower/upper pair reports both paths.
+
+Verification remains pending exact-HEAD CI and local Go execution.
