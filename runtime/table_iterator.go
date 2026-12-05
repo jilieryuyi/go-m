@@ -836,13 +836,13 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 		inner = &sliceTableIterator{rows: t.rows}
 	} else {
 		var err error
-		inner, err = t.iteratorFactory()
+		inner, err = invokeTableIteratorFactory(t.iteratorFactory)
 		if err != nil {
 			// A factory may have acquired resources before discovering an
 			// initialization error. If it returns a partial iterator, release
 			// it here and preserve both failures for the caller.
 			if inner != nil {
-				if closeErr := inner.Close(); closeErr != nil {
+				if closeErr := invokeTableIteratorClose(inner); closeErr != nil {
 					return nil, errors.Join(err, fmt.Errorf("close partially initialized table iterator: %w", closeErr))
 				}
 			}
@@ -1711,4 +1711,18 @@ func invokeTableIteratorClose(iterator TableRowIterator) (err error) {
 		}
 	}()
 	return iterator.Close()
+}
+
+
+// invokeTableIteratorFactory contains panics raised while opening a lazy source.
+// A panic is surfaced as a construction error; no iterator is available to
+// close unless the factory returned one normally.
+func invokeTableIteratorFactory(factory TableIteratorFactory) (iterator TableRowIterator, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			iterator = nil
+			err = fmt.Errorf("table iterator factory panicked: %v", recovered)
+		}
+	}()
+	return factory()
 }
