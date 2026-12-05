@@ -217,3 +217,114 @@ func TestRecordTableRoundTripPreservesNestedLazyTableRetryAndReplay(t *testing.T
 		t.Fatalf("nested table factory calls = %d, want 2 independent traversals", factoryCalls)
 	}
 }
+
+
+func TestNestedLazyTableListRetryPreservesPublishedPrefixAcrossRoundTrip(t *testing.T) {
+	generator := &listGeneratorData{}
+	generatorCalls := 0
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatorCalls++
+		if index == 0 && generatorCalls == 1 {
+			return Value{}, false, context.Canceled
+		}
+		if index == 0 {
+			return TextValue("recovered"), true, nil
+		}
+		return Value{}, false, nil
+	}
+	nestedList := Value{kind: KindList, listGenerator: generator}
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "payload", Value: nestedList},
+	)
+	tableFactoryCalls := 0
+	nestedTable, err := NewLazyTable(
+		[]TableColumn{{Name: "id"}, {Name: "payload"}},
+		func() (TableRowIterator, error) {
+			tableFactoryCalls++
+			return &sliceTableIterator{rows: []Value{row}}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original, err := RecordValue(RecordField{Name: "nested", Value: TableValue(nestedTable)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := recordToTable([]Value{original}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Record.ToTable: %v", err)
+	}
+	decoded, err := recordFromTable([]Value{outer}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Record.FromTable: %v", err)
+	}
+	nestedValue, found, err := decoded.FieldWithContext("nested", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("nested table field: found=%v err=%v", found, err)
+	}
+	table, ok := nestedValue.Table()
+	if !ok || table == nil {
+		t.Fatalf("nested value kind = %v, want table", nestedValue.Kind())
+	}
+	if tableFactoryCalls != 0 || generatorCalls != 0 {
+		t.Fatalf("outer conversion forced nested work: table factories=%d list generator=%d", tableFactoryCalls, generatorCalls)
+	}
+
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedRow, more, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !more {
+		t.Fatalf("nested table row: more=%v err=%v", more, err)
+	}
+	payload, found, err := nestedRow.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.Kind() != KindList {
+		t.Fatalf("nested payload: kind=%v found=%v err=%v", payload.Kind(), found, err)
+	}
+	if generatorCalls != 0 {
+		t.Fatalf("retrieving nested list forced generator %d times", generatorCalls)
+	}
+
+	if _, err := payload.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first nested list read error = %v, want context.Canceled", err)
+	}
+	item, err := payload.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != `"recovered"` {
+		t.Fatalf("nested list retry = (%v, %v), want recovered", item, err)
+	}
+	if generatorCalls != 2 {
+		t.Fatalf("nested list generator calls = %d, want 2 (transient failure plus retry)", generatorCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopening the lazy table replays the row but reuses the nested list's
+	// successfully memoized prefix rather than invoking its producer again.
+	replay, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayedRow, more, err := replay.Next(NewEvaluationContext())
+	if err != nil || !more {
+		t.Fatalf("nested table replay: more=%v err=%v", more, err)
+	}
+	replayedPayload, found, err := replayedRow.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("replayed payload: found=%v err=%v", found, err)
+	}
+	replayedItem, err := replayedPayload.ListItem(NewEvaluationContext(), 0)
+	if err != nil || replayedItem.String() != `"recovered"` {
+		t.Fatalf("replayed nested item = (%v, %v), want recovered", replayedItem, err)
+	}
+	if err := replay.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if tableFactoryCalls != 2 || generatorCalls != 2 {
+		t.Fatalf("replay calls: table factory=%d list generator=%d, want 2/2", tableFactoryCalls, generatorCalls)
+	}
+}
