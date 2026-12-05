@@ -4163,3 +4163,8 @@ Make the lazy TransformRows generator cache permanent open/read/transform/cleanu
 ## P8-146 — Shared transform iterator lifecycle
 
 Harden the generic row transform adapter used by ExpandRecordColumn and other row-shaping operations. Permanent working-set failures must close owned upstream iterators and cache aggregated terminal errors; transient cancellation/budget errors must retain pending rows and remain retryable. Verify callback failure, EOF close failure, exactly-once cleanup, and retry behavior.
+
+
+## P8-147 — Multi-source iterator lifecycle matrix
+
+Add regression coverage for iterators owning nested/outer cursors or switching among input tables. Verify exactly-once cleanup, aggregated primary and cleanup errors, terminal error replay, and release of cursor/schema/pending-row references. Extend next to join/group operators with materialized and streaming sides.
