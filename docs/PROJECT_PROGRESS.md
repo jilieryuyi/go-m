@@ -3404,3 +3404,7 @@ Added M-level regression coverage for List.Sort default ordering, explicit ascen
 ## P8-230 (2026-12-06)
 
 Hardened List.Sort against callbacks that cancel the host context while returning normal values. Cancellation is checked after key selection, after binary comparison, and before output publication. Added regression tests for both callback forms. Validation remains pending CI.
+
+## P8-231 (2026-12-06)
+
+Introduced shared default scalar ordering for List.Sort and Table.Sort: null-first, logical, exact-number, and ordinal-text comparison, with mixed-kind rejection. Added M-level regression tests for list and table sorting. Additional M scalar domains remain out of scope until their runtime representations exist.
