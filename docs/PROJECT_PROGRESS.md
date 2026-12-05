@@ -2631,3 +2631,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added pagination, cross-run cursor, malformed cursor, bounds, and between-page mutation tests.
 - Current file paging rescans/sorts all records for every page; a persistent index is a follow-up optimization. The snapshot token detects changes but is not distributed snapshot isolation.
 - Exact-HEAD validation remains pending; no test pass is claimed.
+
+
+- P7-755 CI runs #7870–#7872 reported failure without exposed job steps or retrievable logs (BlobNotFound); the cause is unknown and no passing validation is claimed.
