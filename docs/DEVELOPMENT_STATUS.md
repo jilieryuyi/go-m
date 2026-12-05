@@ -11140,3 +11140,9 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - AST declarations and edge-source AST nodes intentionally remain shared read-only references; this avoids duplicating the parsed syntax tree while isolating graph-owned mutable containers.
 - Added isolation tests covering node records, dependency slices, reverse-index slices, identity-index slices, components, schedules, nil graphs, and manually assembled empty graphs.
 - Added `BenchmarkDependencyGraphCloneSnapshot` for 100, 1,000, and 5,000 member chain graphs. Measurements have not yet run; this API makes snapshot copying explicit and does not claim it is cheaper than rebuilding.
+
+
+### P10-10 CI status (2026-12-06)
+
+- Push workflow run `47572803624` failed before job execution. All five jobs report `runner_id=0` and `steps=0`.
+- This is consistent with the prior runner provisioning/assignment failures. No Go test, race detector, static analysis, fuzz campaign, or snapshot benchmark was executed; implementation correctness remains unverified by CI.
