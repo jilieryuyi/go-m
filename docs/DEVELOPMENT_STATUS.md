@@ -9899,3 +9899,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added sorted/reverse relation fingerprint benchmarks at 64, 256, and 1024 relations to quantify the fast path and fallback separately.
 - Commits: implementation 77fa46a, regression 4a79752, benchmarks 85924e0.
 - Tests and benchmark timings have not been executed; GitHub Actions is still failing before runner allocation.
+
+
+## P9-29 — Avoid provenance formatting when no sources exist (2026-12-05)
+
+- canonicalGenericFingerprintBounds now returns immediately for an empty bound set and only calls Type.String() when a non-empty provenance source map exists. Structural type encoding and provenance-sensitive fingerprint identity remain unchanged.
+- Expanded BenchmarkGenericConstraintFingerprint with paired with-provenance and without-provenance cases at 8, 64, and 256 variables, using the same nested record shape.
+- Commits: implementation 6504228; benchmark  cb1bacf.
+- Test and benchmark execution remains pending because hosted Actions jobs fail before runner allocation.
