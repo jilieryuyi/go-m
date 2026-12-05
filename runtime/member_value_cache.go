@@ -59,7 +59,7 @@ func (c *MemberValueCache) Lookup(identity semantic.MemberIdentity) (Value, bool
 // exist uniquely in currentGraph and are outside the diff's invalidation set.
 func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, previousGraph, currentGraph *semantic.DependencyGraph) *MemberValueCache {
 	result := NewMemberValueCache()
-	if c == nil || currentGraph == nil {
+	if c == nil || previousGraph == nil || currentGraph == nil {
 		return result
 	}
 	affected := make(map[semantic.MemberIdentity]struct{})
@@ -87,7 +87,7 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 		if len(members) != 1 {
 			continue
 		}
-		if previousGraph != nil && len(previousGraph.MembersWithIdentity(identity)) != 1 {
+		if len(previousGraph.MembersWithIdentity(identity)) != 1 {
 			continue
 		}
 		if safe, ok := cloneReusableScalar(value); ok {
