@@ -53,7 +53,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 
 	workingSet := newTableWorkingSet(context)
 	if err := workingSet.Reserve(64); err != nil {
-		return Value{}, false, fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err)
+		return Value{}, false, it.fail(fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
 	}
 	defer workingSet.Release()
 
@@ -113,6 +113,11 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 	it.fieldIndex = 0
 	it.index++
 	return result, true, nil
+}
+
+func (it *transformColumnsTableIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
 }
 
 func (it *transformColumnsTableIterator) finish(err error) error {
