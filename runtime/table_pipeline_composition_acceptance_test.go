@@ -189,3 +189,98 @@ func TestJoinFilterProjectDistinctCompositionAcrossTraversals(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowFilterProjectPipelineRecoversAcrossRepeatedSourceCancellations(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	host1, cancel1 := context.WithCancel(context.Background())
+	host2, cancel2 := context.WithCancel(context.Background())
+	sourceIterator := &pipelineCancelAtReadIterator{
+		rows: rows,
+		cancelAt: map[int]context.CancelFunc{1: cancel1, 2: cancel2},
+	}
+	opens, predicateCalls := 0, 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		opens++
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(0, -1)
+	if err != nil { t.Fatal(err) }
+	filtered, err := window.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "KeepAllPipelineRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			predicateCalls++
+			flag, found := args[0].Field("keep")
+			if !found { return Value{}, ErrTypeMismatch }
+			value, valid := flag.Logical()
+			if !valid { return Value{}, ErrTypeMismatch }
+			return LogicalValue(value), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	iterator, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host1))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first cancellation: ok=%t err=%v; want context.Canceled", ok, err)
+	}
+	if sourceIterator.index != 1 || predicateCalls != 0 {
+		t.Fatalf("after first cancellation: reads=%d predicates=%d; want 1/0", sourceIterator.index, predicateCalls)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContextWithContext(host2))
+	if err != nil || !ok { t.Fatalf("first resumed row: ok=%t err=%v", ok, err) }
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" { t.Fatalf("first resumed id=%s; want 1", firstID) }
+
+	_, ok, err = iterator.Next(NewEvaluationContextWithContext(host2))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("second cancellation: ok=%t err=%v; want context.Canceled", ok, err)
+	}
+	if sourceIterator.index != 2 || predicateCalls != 1 {
+		t.Fatalf("after second cancellation: reads=%d predicates=%d; want 2/1", sourceIterator.index, predicateCalls)
+	}
+
+	live := NewEvaluationContext()
+	for i, want := range []string{"2", "3"} {
+		row, rowOK, nextErr := iterator.Next(live)
+		if nextErr != nil || !rowOK { t.Fatalf("row %d: ok=%t err=%v", i+2, rowOK, nextErr) }
+		id, found := row.Field("id")
+		if !found || id.String() != want { t.Fatalf("row %d id=%v found=%t; want %s", i+2, id, found, want) }
+	}
+	if _, ok, err := iterator.Next(live); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v; want clean EOF", ok, err)
+	}
+	if opens != 1 || sourceIterator.index != 3 || sourceIterator.closeCalls != 1 || predicateCalls != 3 {
+		t.Fatalf("final state: opens=%d reads=%d closes=%d predicates=%d; want 1/3/1/3",
+			opens, sourceIterator.index, sourceIterator.closeCalls, predicateCalls)
+	}
+}
+
+type pipelineCancelAtReadIterator struct {
+	rows []Value
+	index int
+	cancelAt map[int]context.CancelFunc
+	closeCalls int
+}
+
+func (it *pipelineCancelAtReadIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	if cancel := it.cancelAt[it.index]; cancel != nil { cancel() }
+	return row, true, nil
+}
+
+func (it *pipelineCancelAtReadIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
