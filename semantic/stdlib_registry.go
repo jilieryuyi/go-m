@@ -65,7 +65,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		{
 			Name: "List.Distinct", Category: "List",
 			Description: "Returns a list with duplicate values removed.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("equationCriteria", AnyType())}, list(t))),
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
 		},
 		{
 			Name: "List.Combine", Category: "List",
@@ -183,10 +183,10 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		},
 		{
 			Name: "Table.TransformColumnTypes", Category: "Table",
-			Description: "Changes the declared types of selected table columns.",
+			Description: "Changes the declared types of selected table columns using an optional culture.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
-				param("table", table(t)), param("typeTransformations", list(AnyType())),
-				optionalParam("culture", primitive("text")), optionalParam("missingField", AnyType()),
+				param("table", table(t)), param("transformOperations", list(AnyType())),
+				optionalParam("culture", primitive("text")),
 			}, table(t))),
 		},
 		{
@@ -255,5 +255,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v13", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v14", descriptors)
 }
