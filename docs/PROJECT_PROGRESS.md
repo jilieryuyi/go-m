@@ -3210,3 +3210,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Cache-hit paths now release the cache mutex before deep-cloning the stored substitution. Published cache maps are immutable and replaced atomically under lock, so cloning remains safe while unrelated cache operations proceed.
 - Added a parallel hot-key benchmark using a 256-field record result to measure the large-type cloning workload. Existing mutation-isolation and concurrency tests remain the correctness guardrails.
 - Validation and benchmark results are pending runner availability.
+
+
+## P9-27 — Fingerprint identity regression coverage
+
+- Added tests for insertion-order-independent canonical fingerprints and for sensitivity to every major identity dimension: lower bounds, upper bounds, variable names, subtype relations, and provenance paths.
+- Retained provenance in cache identity to preserve complete constraint-state separation.
+- Validation remains pending runner availability.
