@@ -9531,3 +9531,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression tests for both branches of a negated nullable type test and conservative handling of negated `any`.
 - Commits: `0dab823c867e8633677a5adbc9e00c7833848632`, `5172bafe05f0f16484191cd89ea2ede37ebec16f`.
 - No local Go test execution; CI is checked against the final documentation commit.
+
+## P7-825 — Nullability-preserving conditional type joins (2026-12-05)
+
+- Conditional branch joins now treat `any` as the top type before permissive assignability checks, preventing an `any` branch from being incorrectly narrowed to `null`.
+- A `null` branch joined with a concrete type now produces the corresponding nullable type; an existing nullable type is preserved, and two null branches remain null.
+- Added parser-to-inference regression coverage for both branch orders, nullable-plus-null, any-plus-null in both orders, and null-plus-null.
+- Commits: `29ceee8742d81b1427615095f93f6e542a097789`, `d3bdbaa9ef90335ea64a3f5219be1912c9b1cf12`, documentation `P7-825`.
+- Exact-HEAD gofmt, focused tests, full tests, race, vet, and CI are not yet confirmed. No test pass is claimed.
