@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"sync/atomic"
 )
 
 func lineageRevisionRunnerFixture() TableLineageGraph {
@@ -20,29 +21,29 @@ func lineageRevisionRunnerFixture() TableLineageGraph {
 func TestRunTableLineageGraphRevisionExecutesAndCachesCompleteRevision(t *testing.T) {
 	graph := lineageRevisionRunnerFixture()
 	cache := NewMemoryTableLineageResultCache()
-	calls := 0
+	var calls atomic.Int32
 	first, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "snapshot-v1", cache, 2,
 		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
-			calls++
+			calls.Add(1)
 			if node.ID == "leaf" {
 				return "leaf-value", nil
 			}
 			if inputs["leaf"] != "leaf-value" {
-				t.Fatalf("root inputs = %#v", inputs)
+				return nil, errors.New("root did not receive its leaf dependency")
 			}
 			return "root-value", nil
 		})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 || len(first.Plan.Recompute) != 2 || len(first.Plan.Reusable) != 0 {
-		t.Fatalf("unexpected initial run: calls=%d plan=%#v", calls, first.Plan)
+	if calls.Load() != 2 || len(first.Plan.Recompute) != 2 || len(first.Plan.Reusable) != 0 {
+		t.Fatalf("unexpected initial run: calls=%d plan=%#v", calls.Load(), first.Plan)
 	}
 	if stats := cache.Stats(); stats.Entries != 2 || stats.Writes != 2 {
 		t.Fatalf("initial cache stats = %#v", stats)
 	}
 
-	calls = 0
+	calls.Store(0)
 	second, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "snapshot-v1", cache, 2,
 		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
 			calls++
@@ -51,8 +52,8 @@ func TestRunTableLineageGraphRevisionExecutesAndCachesCompleteRevision(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 0 || len(second.Plan.Recompute) != 0 || len(second.Plan.Reusable) != 2 {
-		t.Fatalf("second run did not fully reuse cache: calls=%d plan=%#v", calls, second.Plan)
+	if calls.Load() != 0 || len(second.Plan.Recompute) != 0 || len(second.Plan.Reusable) != 2 {
+		t.Fatalf("second run did not fully reuse cache: calls=%d plan=%#v", calls.Load(), second.Plan)
 	}
 	if second.Execution.Values["root"] != "root-value" || second.Execution.Values["leaf"] != "leaf-value" {
 		t.Fatalf("second execution values = %#v", second.Execution.Values)
