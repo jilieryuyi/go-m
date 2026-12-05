@@ -1184,6 +1184,7 @@ func TestInferTypesStructuralConditionalBranchJoins(t *testing.T) {
 	}{
 		{name: "record primitive fields", source: "if true then [Value = 1] else [Value = 2]", want: "record{Value: number}"},
 		{name: "record nullable field", source: "if true then [Value = 1] else [Value = null]", want: "record{Value: number?}"},
+		{name: "record differing fields", source: "if true then [A = 1] else [B = \"text\"]", want: "record{optional A: number, optional B: text, ...}"},
 		{name: "nested record", source: "if true then [Nested = [Value = 1]] else [Nested = [Value = null]]", want: "record{Nested: record{Value: number?}}"},
 		{name: "list elements", source: "if true then {1, 2} else {null}", want: "list<number?>"},
 		{name: "table rows", source: "if true then #table({\"Value\"}, {{1}}) else #table({\"Value\"}, {{null}})", want: "table<record{Value: number?}>"},
