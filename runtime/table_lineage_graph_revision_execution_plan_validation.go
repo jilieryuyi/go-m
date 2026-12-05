@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 // ValidateTableLineageGraphRevisionExecutionPlan checks that an execution plan
 // is a complete, unambiguous partition of the supplied final graph. Removed
@@ -44,6 +47,7 @@ func ValidateTableLineageGraphRevisionExecutionPlan(graph TableLineageGraph, pla
 				missing = append(missing, id)
 			}
 		}
+		sort.Strings(missing)
 		return fmt.Errorf("execution plan covers %d of %d graph nodes; missing %v", len(covered), len(nodeIDs), missing)
 	}
 
