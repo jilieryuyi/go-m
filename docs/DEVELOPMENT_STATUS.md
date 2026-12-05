@@ -10623,3 +10623,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Bumped `StandardLibraryVersion` to 79.
 - Custom comparer is not yet exposed through the M function. Local Go tests were not run; CI must be checked.
 - Details: `docs/P8-223.md`.
+
+
+## P8-224 — M-source Join / Sort / Distinct / Group (2026-12-06)
+
+- Added `TestMSourceJoinSortDistinctGroupPipeline` to exercise `Table.NestedJoin` → `Table.ExpandTableColumn` → `Table.Sort` → `Table.Distinct` → `Table.Group` from one M source expression.
+- Scenario includes a duplicate order row; expected aggregation counts it once and returns North=13, South=3.
+- Clarified comparer boundary: Go `Table.SortBy` supports custom comparer functions, but M `Table.Sort` wrapper currently exposes the two-argument column/order criteria form only.
+- Details: `docs/P8-224.md`. Local Go tests were not run.
