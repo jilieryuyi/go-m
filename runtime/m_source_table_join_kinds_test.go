@@ -251,9 +251,9 @@ func TestMSourceTableJoinCompositeKeyComponentOrderMatters(t *testing.T) {
 		ordered = Table.Join(left, {"id", "region"}, right, {"otherId", "zone"}, JoinKind.Inner),
 		reversed = Table.Join(left, {"region", "id"}, right, {"otherId", "zone"}, JoinKind.Inner)
 	in
-		{Table.RowCount(ordered), Table.RowCount(reversed)}`
+		{Table.ToRows(ordered), Table.ToRows(reversed)}`
 	got := evalWithStandardLibrary(t, source).String()
-	want := `{1, 0}`
+	want := `{{{1, "east", "east", 1}}, {}}`
 	if got != want {
 		t.Fatalf("composite key component order result=%s, want %s", got, want)
 	}
