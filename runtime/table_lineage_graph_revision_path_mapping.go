@@ -45,11 +45,33 @@ func TableLineageGraphRevisionPathMappings(impact TableLineageGraphRevisionImpac
 	for _, name := range names {
 		beforeRoot,beforeOK:=lineageRootForOutput(impact.Before,name)
 		afterRoot,afterOK:=lineageRootForOutput(impact.After,name)
-		if !beforeOK || !afterOK { continue }
-		before,err:=lineageRevisionPaths(impact.Before,name,beforeRoot.NodeID)
-		if err!=nil { return TableLineageGraphRevisionPathMapping{},fmt.Errorf("enumerate before paths for output %q: %w",name,err) }
-		after,err:=lineageRevisionPaths(impact.After,name,afterRoot.NodeID)
-		if err!=nil { return TableLineageGraphRevisionPathMapping{},fmt.Errorf("enumerate after paths for output %q: %w",name,err) }
+		if !beforeOK && !afterOK { continue }
+		var before,after []TableLineageRevisionPath
+		if beforeOK {
+			var err error
+			before,err=lineageRevisionPaths(impact.Before,name,beforeRoot.NodeID)
+			if err!=nil { return TableLineageGraphRevisionPathMapping{},fmt.Errorf("enumerate before paths for output %q: %w",name,err) }
+		}
+		if afterOK {
+			var err error
+			after,err=lineageRevisionPaths(impact.After,name,afterRoot.NodeID)
+			if err!=nil { return TableLineageGraphRevisionPathMapping{},fmt.Errorf("enumerate after paths for output %q: %w",name,err) }
+		}
+		// A newly added or fully removed output has no opposite-side route to
+		// match. Preserve every concrete route as an added/removed path so the
+		// incremental impact layer can schedule or retire its node identities.
+		if !beforeOK || !afterOK {
+			kind:="added"
+			paths:=after
+			if !afterOK { kind="removed"; paths=before }
+			for i:=range paths {
+				path:=paths[i]
+				match:=TableLineageRevisionPathMatch{OutputName:name,Kind:kind}
+				if kind=="added" { match.After=&path } else { match.Before=&path }
+				result.Paths=append(result.Paths,match)
+			}
+			continue
+		}
 		beforeByKey:=make(map[string][]TableLineageRevisionPath,len(before))
 		afterByKey:=make(map[string][]TableLineageRevisionPath,len(after))
 		for _,p:=range before { key:=lineageRevisionPathKey(p); beforeByKey[key]=append(beforeByKey[key],p) }
