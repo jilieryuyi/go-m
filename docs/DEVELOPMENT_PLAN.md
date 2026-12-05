@@ -4366,3 +4366,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve nested table row field types and Optional metadata through NestedJoin and ExpandTableColumn.
 - Keep required-nullable distinct from optional: NULL is a valid value for the former; an absent optional field is synthesized as NULL while retaining Optional in the schema.
 - Next audit: nullable nested-table values, missing required nested fields, and type propagation through subsequent projection/transform operators.
+
+## P8-199 — Nullable nested-table expansion
+
+- Treat a NULL table-valued cell and an empty nested table as zero-row expansion inputs without discarding declared row schema.
+- Preserve the distinction between required nullable fields and optional fields that are absent from a physical nested record.
+- Next: test missing required nested fields as deterministic errors, then verify type metadata survives ExpandTableColumn followed by SelectColumns and TransformColumns.
