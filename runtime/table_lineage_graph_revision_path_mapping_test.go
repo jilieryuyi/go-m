@@ -70,3 +70,25 @@ func TestTableLineageGraphRevisionPathMappingsIncludesAddedAndRemovedOutputs(t *
 		t.Fatalf("retired output route not preserved as removed: %#v",got.Paths[1])
 	}
 }
+
+
+func TestTableLineageGraphRevisionPathMappingsDeduplicatesAffectedOutputNames(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source", SourceInputIndex: 0}},
+	}
+	got, err := TableLineageGraphRevisionPathMappings(TableLineageGraphRevisionImpact{
+		Before: graph, After: graph,
+		FinalStateAffectedOutputs: []string{"out", "out", "out"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Paths) != 1 || got.Paths[0].Kind != "matched" {
+		t.Fatalf("duplicate affected output names must not duplicate routes: %#v", got.Paths)
+	}
+}
