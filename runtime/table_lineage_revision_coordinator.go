@@ -22,6 +22,9 @@ func isNilTableLineageRevisionWriter(cache TableLineageResultCacheRevisionWriter
 }
 
 var ErrTableLineageRevisionClosed = errors.New("lineage revision is closed")
+var ErrTableLineageRevisionCheckpointStale = errors.New("lineage revision checkpoint is stale")
+var ErrTableLineageRevisionCheckpointNotResumable = errors.New("lineage revision checkpoint is not resumable")
+
 
 // TableLineageRevisionCoordinator owns the lifecycle of concurrent lineage
 // evaluations. Starting a revision cancels the previous evaluation for the
@@ -93,6 +96,53 @@ func (c *TableLineageRevisionCoordinator) Begin(parent context.Context, executio
 		previous.cancelRevision()
 	}
 	c.active[executionContext] = revision
+	return revision, nil
+}
+
+// Resume adopts an existing generation only when the cache confirms that
+// the checkpoint still names its current revision. It never increments the
+// generation, so recovery cannot silently turn a stale checkpoint into a
+// current revision. Only running/prepared checkpoints are resumable.
+func (c *TableLineageRevisionCoordinator) Resume(parent context.Context, checkpoint TableLineageRevisionCheckpoint) (*TableLineageRevision, error) {
+	if c == nil || isNilTableLineageRevisionWriter(c.cache) {
+		return nil, fmt.Errorf("lineage revision coordinator must not be nil")
+	}
+	if parent == nil {
+		return nil, fmt.Errorf("parent context must not be nil")
+	}
+	if err := validateTableLineageRevisionCheckpoint(checkpoint); err != nil {
+		return nil, err
+	}
+	if checkpoint.State != TableLineageRevisionCheckpointRunning && checkpoint.State != TableLineageRevisionCheckpointPrepared {
+		return nil, ErrTableLineageRevisionCheckpointNotResumable
+	}
+	reader, ok := c.cache.(TableLineageResultCacheRevisionGenerationReader)
+	if !ok {
+		return nil, fmt.Errorf("lineage result cache does not support checkpoint generation validation")
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	generation, exists := reader.CurrentRevisionGeneration(checkpoint.ExecutionContext)
+	if !exists || generation != checkpoint.Generation {
+		return nil, ErrTableLineageRevisionCheckpointStale
+	}
+	if active := c.active[checkpoint.ExecutionContext]; active != nil {
+		if active.generation == checkpoint.Generation && !active.closed && active.ctx.Err() == nil {
+			return active, nil
+		}
+		return nil, fmt.Errorf("execution context %q already has an active revision", checkpoint.ExecutionContext)
+	}
+	ctx, cancel := context.WithCancel(parent)
+	revision := &TableLineageRevision{
+		executionContext: checkpoint.ExecutionContext,
+		generation:       checkpoint.Generation,
+		ctx:              ctx,
+		cancel:           cancel,
+		cache:            c.cache,
+		coordinator:      c,
+	}
+	c.active[checkpoint.ExecutionContext] = revision
 	return revision, nil
 }
 
