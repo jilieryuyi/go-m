@@ -2721,3 +2721,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Sequential and concurrent recovery now apply every operation and validate every sink receipt before scheduler success. Multi-operation tasks without an exact manifest fail closed; single-operation legacy behavior remains compatible.
 - Added regression tests for sequential, concurrent, and unsealed operation groups.
 - Durable file-backed manifests and producer-side publication protocol remain follow-up work. Exact-HEAD CI/test validation is pending.
+
+
+CI observation: Go workflow #7953 for the multi-operation regression tests concluded as failed. The job metadata exposed no steps and no job log URL; a log retrieval attempt returned BlobNotFound. The failure cause is therefore unknown, and no passing test result is claimed.
