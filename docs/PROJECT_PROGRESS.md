@@ -3478,3 +3478,5 @@ Expanded Table schema inference with column type transformations, reordering, in
 ## P9-39 (2026-12-06)
 
 Added nested record/list table-column expansion inference and explicit index-column type support. Registry version v4. Added regression tests for ordering, optionality, collisions, and dynamic/static schema boundaries. CI result pending.
+
+P9-39 follow-up: common M type constants are mapped into the semantic type lattice for static table column transformations and index-column declarations.
