@@ -532,14 +532,14 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
 		return arcs[i].target < arcs[j].target
 	})
-	outgoing := make(map[string][]int, len(bounds))
+	internalOutgoing := make(map[string][]int, len(bounds))
 	incomingCross := make([][]int, len(componentGraph.Components))
 	internalArcs := make([][]int, len(componentGraph.Components))
 	for index, arc := range arcs {
-		outgoing[arc.source] = append(outgoing[arc.source], index)
 		sourceComponent, targetComponent := componentOf[arc.source], componentOf[arc.target]
 		if sourceComponent == targetComponent {
 			internalArcs[sourceComponent] = append(internalArcs[sourceComponent], index)
+			internalOutgoing[arc.source] = append(internalOutgoing[arc.source], index)
 		} else {
 			incomingCross[targetComponent] = append(incomingCross[targetComponent], index)
 		}
@@ -629,8 +629,12 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 
 			// Then solve this SCC locally. No outgoing cross-SCC arc is
 			// scheduled here; its target component will consume it when reached.
-			queue := make([]int, 0)
-			inQueue := make(map[int]bool)
+			componentInternalArcs := internalArcs[componentIndex]
+			if len(componentInternalArcs) == 0 {
+				continue
+			}
+			queue := make([]int, 0, len(componentInternalArcs))
+			inQueue := make(map[int]bool, len(componentInternalArcs))
 			enqueue := func(arcIndex int) {
 				if inQueue[arcIndex] { return }
 				arc := arcs[arcIndex]
@@ -640,7 +644,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				inQueue[arcIndex] = true
 				queue = append(queue, arcIndex)
 			}
-			for _, arcIndex := range internalArcs[componentIndex] {
+			for _, arcIndex := range componentInternalArcs {
 				arc := arcs[arcIndex]
 				if arc.upper != upper { continue }
 				source := bounds[arc.source]
@@ -653,7 +657,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				delete(inQueue, arcIndex)
 				if !applyArc(arcIndex) { continue }
 				targetName := arcs[arcIndex].target
-				for _, nextArc := range outgoing[targetName] { enqueue(nextArc) }
+				for _, nextArc := range internalOutgoing[targetName] { enqueue(nextArc) }
 				// Release consumed queue storage on very long local traversals.
 				if cursor > 1024 && cursor*2 >= len(queue) {
 					remaining := copy(queue, queue[cursor+1:])
