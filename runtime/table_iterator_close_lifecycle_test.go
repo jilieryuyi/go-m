@@ -313,3 +313,55 @@ func TestGroupIteratorCloseReleasesDiagnosticReferences(t *testing.T) {
 		}
 	})
 }
+
+
+type p8131TerminalSourceIterator struct {
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *p8131TerminalSourceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.nextErr
+}
+
+func (it *p8131TerminalSourceIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestJoinTerminalCleanupPreservesFinalElapsedMetrics(t *testing.T) {
+	sourceFailure := errors.New("join probe source failed")
+	closeFailure := errors.New("join probe cleanup failed")
+	right, err := NewTable([]TableColumn{{Name: "right"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := newTableExecutionStats()
+	source := &p8131TerminalSourceIterator{nextErr: sourceFailure, closeErr: closeFailure}
+	iterator := &streamJoinIterator{
+		left: source,
+		right: right,
+		leftKeys: []string{"left"},
+		rightKeys: []string{"right"},
+		leftColumns: []TableColumn{{Name: "left"}},
+		kind: JoinKindInner,
+		stats: stats,
+		nodeID: "join-node",
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, sourceFailure) || !errors.Is(err, closeFailure) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want source and cleanup causes", ok, err)
+	}
+	if got := stats.Snapshot().Operators["Join"].ElapsedNanoseconds; got == 0 {
+		t.Fatal("final Join elapsed metric was lost when terminal cleanup cleared diagnostics")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls=%d, want exactly once", source.closeCalls)
+	}
+	if iterator.right != nil || iterator.left != nil || iterator.stats != nil ||
+		iterator.leftKeys != nil || iterator.rightKeys != nil || iterator.leftColumns != nil {
+		t.Fatal("terminal Join retained source/schema/diagnostic references")
+	}
+}
