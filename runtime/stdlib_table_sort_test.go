@@ -95,3 +95,18 @@ func TestStandardLibraryTableSortRejectsIncomparableMixedValues(t *testing.T) {
 		t.Fatal("expected incomparable mixed sort values to fail")
 	}
 }
+
+
+func TestStandardLibraryTableSortEmptyCriteriaPreservesTable(t *testing.T) {
+	source := `Table.ToRecords(Table.Sort(
+		Table.FromRecords({
+			[id = 2, label = "second"],
+			[id = 1, label = "first"]
+		}),
+		{}
+	))`
+	want := `{[id = 2, label = "second"], [id = 1, label = "first"]}`
+	if got := evalWithStandardLibrary(t, source).String(); got != want {
+		t.Fatalf("Table.Sort with empty criteria = %s, want unchanged input %s", got, want)
+	}
+}
