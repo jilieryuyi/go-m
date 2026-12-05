@@ -45,7 +45,8 @@ func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 		// M function-type conformance ignores formal parameter names.
 		// Keep names out of canonical type identity and generic cache keys.
 		writeFingerprintBool(dst, parameter.Optional)
-		writeTypeFingerprintValue(dst, parameter.Type, active)
+		effectiveType := effectiveFunctionParameterType(*parameter)
+		writeTypeFingerprintValue(dst, effectiveType, active)
 	}
 }
 
