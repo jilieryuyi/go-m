@@ -210,6 +210,20 @@ func TestGenericConstraintBoundsDeduplicateByStructuralFingerprintAndMergeProven
 	if got := reversed.lowerSources["T"][reversed.variables["T"].lower[0].String()]; got != "callback.first; callback.second" {
 		t.Fatalf("reversed provenance = %q", got)
 	}
+
+	upper := NewGenericConstraintSet()
+	if err := upper.AddUpperBoundAt("T", first, "upper.first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := upper.AddUpperBoundAt("T", second, "upper.second"); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(upper.variables["T"].upper); got != 1 {
+		t.Fatalf("structurally equivalent upper bounds retained %d entries, want 1", got)
+	}
+	if got := upper.upperSources["T"][upper.variables["T"].upper[0].String()]; got != "upper.first; upper.second" {
+		t.Fatalf("upper provenance = %q", got)
+	}
 }
 
 func TestGenericConstraintPropagationMergesProvenanceForStructuralDuplicates(t *testing.T) {
