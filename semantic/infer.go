@@ -195,7 +195,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if expected.Kind != TypeFunction { continue }
 				actual := in.inferArgument(binding.argument.Value, expected)
 				actualTypes[binding.argument] = actual
-				if !unifyTypeVariables(fn.Parameters[binding.parameter].Type, actual, variables) && actual.Kind != TypeUnknown {
+				if !unifyCallbackTypeVariables(fn.Parameters[binding.parameter].Type, actual, variables) && actual.Kind != TypeUnknown {
 					in.addDiagnostic("callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String(), binding.argument.GetSpan())
 				}
 			}
