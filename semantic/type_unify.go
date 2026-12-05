@@ -525,24 +525,34 @@ func typeContainsVariable(typ Type, name string) bool {
 // unresolved variable identity: replacing an unbound T with unknown here
 // would hide an indirect recursive binding.
 func typeContainsVariableThroughBindings(typ Type, name string, variables map[string]Type, active map[string]bool) bool {
+	return typeContainsVariableThroughBindingsGraph(typ, name, variables, active, make(map[*Type]bool))
+}
+
+func typeContainsVariableThroughBindingsPointer(typ *Type, name string, variables map[string]Type, active, seen map[*Type]bool) bool {
+	if typ == nil || seen[typ] { return false }
+	seen[typ] = true
+	return typeContainsVariableThroughBindingsGraph(*typ, name, variables, active, seen)
+}
+
+func typeContainsVariableThroughBindingsGraph(typ Type, name string, variables map[string]Type, active map[string]bool, seen map[*Type]bool) bool {
 	if typ.Kind == TypeVariable {
 		if typ.Name == name { return true }
 		if active[typ.Name] { return false }
 		bound, ok := variables[typ.Name]
 		if !ok { return false }
 		active[typ.Name] = true
-		found := typeContainsVariableThroughBindings(bound, name, variables, active)
+		found := typeContainsVariableThroughBindingsGraph(bound, name, variables, active, seen)
 		delete(active, typ.Name)
 		return found
 	}
-	if typ.Item != nil && typeContainsVariableThroughBindings(*typ.Item, name, variables, active) { return true }
-	if typ.Row != nil && typeContainsVariableThroughBindings(*typ.Row, name, variables, active) { return true }
-	if typ.Return != nil && typeContainsVariableThroughBindings(*typ.Return, name, variables, active) { return true }
-	for _, field := range typ.Fields {
-		if typeContainsVariableThroughBindings(field.Type, name, variables, active) { return true }
+	if typeContainsVariableThroughBindingsPointer(typ.Item, name, variables, active, seen) { return true }
+	if typeContainsVariableThroughBindingsPointer(typ.Row, name, variables, active, seen) { return true }
+	if typeContainsVariableThroughBindingsPointer(typ.Return, name, variables, active, seen) { return true }
+	for index := range typ.Fields {
+		if typeContainsVariableThroughBindingsGraph(typ.Fields[index].Type, name, variables, active, seen) { return true }
 	}
-	for _, parameter := range typ.Parameters {
-		if typeContainsVariableThroughBindings(parameter.Type, name, variables, active) { return true }
+	for index := range typ.Parameters {
+		if typeContainsVariableThroughBindingsGraph(typ.Parameters[index].Type, name, variables, active, seen) { return true }
 	}
 	return false
 }
@@ -660,25 +670,47 @@ func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type
 // partially known structure such as list<U> into list<unknown>, because U may
 // receive evidence later or remain a meaningful unresolved type parameter.
 func substituteKnownTypeVariables(source Type, variables map[string]Type) Type {
-	return substituteKnownTypeVariablesSeen(source, variables, make(map[string]bool))
+	return substituteKnownTypeVariablesGraph(source, variables, make(map[string]bool), make(map[*Type]*Type))
 }
 
-func substituteKnownTypeVariablesSeen(source Type, variables map[string]Type, active map[string]bool) Type {
+// substituteKnownTypeVariablesGraph preserves recursive/shared pointer nodes
+// while resolving variable aliases. An alias cycle remains a variable node;
+// it is not expanded into an invalid infinite tree.
+func substituteKnownTypeVariablesGraph(source Type, variables map[string]Type, active map[string]bool, pointers map[*Type]*Type) Type {
 	if source.Kind == TypeVariable {
 		value, ok := variables[source.Name]
-		if !ok || active[source.Name] { return cloneType(source) }
+		if !ok || active[source.Name] { return cloneTypeGraph(source) }
 		active[source.Name] = true
-		resolved := substituteKnownTypeVariablesSeen(value, variables, active)
+		resolved := substituteKnownTypeVariablesGraph(value, variables, active, pointers)
 		delete(active, source.Name)
 		return resolved
 	}
-	result := cloneType(source)
-	if result.Item != nil { item := substituteKnownTypeVariablesSeen(*result.Item, variables, active); result.Item = &item }
-	if result.Row != nil { row := substituteKnownTypeVariablesSeen(*result.Row, variables, active); result.Row = &row }
-	if result.Return != nil { returned := substituteKnownTypeVariablesSeen(*result.Return, variables, active); result.Return = &returned }
-	for index := range result.Fields { result.Fields[index].Type = substituteKnownTypeVariablesSeen(result.Fields[index].Type, variables, active) }
-	for index := range result.Parameters { result.Parameters[index].Type = substituteKnownTypeVariablesSeen(result.Parameters[index].Type, variables, active) }
+	result := source
+	result.Item = substituteKnownTypeVariablesPointer(source.Item, variables, active, pointers)
+	result.Row = substituteKnownTypeVariablesPointer(source.Row, variables, active, pointers)
+	result.Return = substituteKnownTypeVariablesPointer(source.Return, variables, active, pointers)
+	if source.Fields != nil {
+		result.Fields = make([]TypeField, len(source.Fields))
+		for index, field := range source.Fields {
+			result.Fields[index] = TypeField{Name:field.Name, Type:substituteKnownTypeVariablesGraph(field.Type, variables, active, pointers), Optional:field.Optional}
+		}
+	}
+	if source.Parameters != nil {
+		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
+		for index, parameter := range source.Parameters {
+			result.Parameters[index] = FunctionTypeParameter{Name:parameter.Name, Type:substituteKnownTypeVariablesGraph(parameter.Type, variables, active, pointers), Optional:parameter.Optional}
+		}
+	}
 	return result
+}
+
+func substituteKnownTypeVariablesPointer(source *Type, variables map[string]Type, active map[string]bool, pointers map[*Type]*Type) *Type {
+	if source == nil { return nil }
+	if existing, ok := pointers[source]; ok { return existing }
+	clone := new(Type)
+	pointers[source] = clone
+	*clone = substituteKnownTypeVariablesGraph(*source, variables, active, pointers)
+	return clone
 }
 
 // substituteTypeVariables returns a detached type tree with all known generic
