@@ -172,6 +172,55 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 	return nil
 }
 
+// Fingerprint returns a deterministic SHA-256 identity for the complete
+// constraint state, including diagnostic provenance. It is suitable for
+// memoization keys: any bound, relation, or source-path change changes the
+// fingerprint. The receiver is never mutated; a nil receiver fingerprints as
+// an empty constraint set.
+func (s *GenericConstraintSet) Fingerprint() string {
+	hash := sha256.New()
+	write := func(value string) {
+		_, _ = fmt.Fprintf(hash, "%d:", len(value))
+		_, _ = hash.Write([]byte(value))
+	}
+	if s == nil {
+		return hex.EncodeToString(hash.Sum(nil))
+	}
+	names := make([]string, 0, len(s.variables))
+	for name := range s.variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	write("variables")
+	for _, name := range names {
+		write(name)
+		bounds := s.variables[name]
+		write("lower")
+		for _, bound := range bounds.lower {
+			write(bound.String())
+			write(s.lowerSources[name][bound.String()])
+		}
+		write("upper")
+		for _, bound := range bounds.upper {
+			write(bound.String())
+			write(s.upperSources[name][bound.String()])
+		}
+	}
+	relations := append([]GenericTypeRelation(nil), s.relations...)
+	sort.Slice(relations, func(i, j int) bool {
+		if relations[i].Sub != relations[j].Sub {
+			return relations[i].Sub < relations[j].Sub
+		}
+		return relations[i].Super < relations[j].Super
+	})
+	write("relations")
+	for _, relation := range relations {
+		write(relation.Sub)
+		write(relation.Super)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
 // Solve computes a detached substitution map. It propagates relational bounds
 // to a fixed point, merges compatible lower evidence, and checks every upper
 // bound. Variables with only upper bounds remain unresolved and are omitted.
