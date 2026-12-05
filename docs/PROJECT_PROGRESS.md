@@ -2957,3 +2957,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a generic Select-style signature test in which the callback's logical return contract is checked while the result preserves the original list element type.
 - Added callback-specific compatibility checking: callback parameter names are local to the lambda and do not have to match the host signature's descriptive names; positional parameter type, optionality, and return compatibility remain checked.
 - Verification remains pending because GitHub Actions reports failure without usable job steps/logs; no local Go test run is available.
+
+
+- Generic constraint solver follow-up (P7-815): added amortized consumed-prefix compaction to its worklist and a 2,048-variable propagation regression. This is a memory-retention improvement within semantic inference; it does not change the conservative overall project estimate or imply additional M compatibility coverage. Exact-HEAD validation remains pending.
