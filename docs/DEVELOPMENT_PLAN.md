@@ -5484,3 +5484,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserved cross-pass pointer identity for the shared model and symbols while retaining canonical AST pointers.
 - Added regression tests for resolution and unified analysis snapshot ownership.
 - P10-45: broaden snapshot conformance coverage across nil/partial results, nested scopes, duplicate declarations, builtin symbols, and dependency-rich programs.
+
+
+## P10-45 — Analysis snapshot conformance and optional dependency pass
+
+- Complete snapshot coverage for nil/partial/full analysis results, nested scopes, duplicate declarations, builtins, and dependency-rich programs.
+- Make dependency graph construction opt-in through `AnalyzeProgramWithDependencies`; preserve the existing graph-free `AnalyzeProgram` contract.
+- Clone an attached dependency graph as part of `AnalysisResult.Snapshot` while preserving its snapshot identity and canonical AST references.
+- Next: P10-46 adds diagnostic-only cross-pass `AnalysisResult.Validate` checks.
