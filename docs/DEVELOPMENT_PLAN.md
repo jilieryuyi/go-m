@@ -4733,3 +4733,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure callback parameter domains remain excluded from covariant result-evidence paths at every nesting level.
 - Cover missing callback return positions explicitly.
 - Validation status: regression tests and documentation committed; exact-HEAD gofmt, semantic package tests, full suite, race detector, vet, and CI remain pending.
+
+
+## P7-797 — Variance-aware nested generic unification
+
+- Apply callback variance rules consistently when generic function types appear inside records, lists, and nested argument structures.
+- Do not infer generic variables from contravariant callback parameter domains.
+- Continue collecting evidence from covariant callback return positions.
+- Validate with focused nested-shape regressions and exact-HEAD Go test/race/vet runs.
+- Validation status: implementation and tests committed; execution of formatting, package/full tests, race detector, vet, and CI remains pending.
