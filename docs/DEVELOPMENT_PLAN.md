@@ -5538,3 +5538,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover parse → analyze with options → validate → snapshot → revalidate using a multi-section program with shared references and lexical scopes.
 - Verify graph and diagnostic snapshot isolation.
 - Next: P10-52 investigate Actions failures with no runner IDs/log URLs, restore executable CI, and verify the full test/vet/race/Unicode/fuzz matrix.
+
+
+## P10-52 — Diagnostic snapshot API and semantic ownership contract
+
+- Add a focused detached diagnostic snapshot API with nested related-information isolation.
+- Document semantic entry points, lifecycle, AST pointer identity, snapshot and concurrency ownership, and compatibility boundaries.
+- Track Actions runner failure separately: latest retry failed across all jobs without runner IDs, executed steps, or retrievable logs; do not misclassify as a source-code failure.
+- Next: P10-53 expands semantic API conformance tests for nil/partial results and retained snapshot generations while CI recovery remains an infrastructure blocker.
