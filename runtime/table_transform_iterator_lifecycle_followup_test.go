@@ -50,7 +50,7 @@ func TestTransformTableIteratorAggregatesCallbackAndCloseFailures(t *testing.T) 
 
 func TestTransformTableIteratorReplaysEOFCloseFailure(t *testing.T) {
 	closeErr:=errors.New("transform EOF close failed")
-	source:=&transformLifecycleSource{closeErr:closeErr}
+	source:=&transformLifecycleSource{closeErr:closeErr, delivered:true}
 	iterator:=&transformTableIterator{
 		inner:source,
 		label:"Table.ExpandRecordColumn",
