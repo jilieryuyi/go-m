@@ -10979,3 +10979,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added defensive-copy APIs `DependenciesOf` and `DependentsOf`, plus cycle-safe breadth-first `AffectedSections` for transitive invalidation.
 - Added tests for direct/reverse edges, multiple references per edge, bare shared references, defensive copies, declaration indexing, transitive ordering, independent sections, and cycles.
 - Tests and static analysis are not verified: GitHub Actions has repeatedly failed before runner assignment (`runner_id=0`, no steps); no successful test claim is made.
+
+
+## P9-79 — Dependency-first ordering and cycle components (2026-12-06)
+
+- Added deterministic `Resolution.DependencyOrder`, returning dependency-first topological order for Sections not blocked by dependency cycles.
+- Added deterministic Tarjan strongly connected component detection; cycle members and components are ordered by source position, and only actual cyclic components are returned.
+- Sections blocked by a cycle are omitted from the returned evaluation order rather than being exposed in an invalid order.
+- Added regression coverage for dependency-first ordering, independent sections, cycle-blocked dependents, and multiple independent cycles.
+- Implementation and tests are committed; test/race/vet status remains unverified because Actions runner provisioning fails before job steps (`runner_id=0`, zero steps).
