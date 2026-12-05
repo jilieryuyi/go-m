@@ -35,6 +35,88 @@ func TestGenericInferenceCacheUsesCompleteConstraintFingerprint(t *testing.T) {
 	if got := cache.Len(); got != 1 { t.Fatalf("Len() = %d, want 1", got) }
 }
 
+// TestGenericConstraintFingerprintCanonicalizesInsertionOrder verifies that
+// set-like bounds and relations produce the same cache identity regardless of
+// the order in which independent evidence was collected.
+func TestGenericConstraintFingerprintCanonicalizesInsertionOrder(t *testing.T) {
+	first := NewGenericConstraintSet()
+	second := NewGenericConstraintSet()
+	for _, bound := range []Type{primitive("number"), primitive("text")} {
+		if err := first.AddLowerBoundAt("T", bound, "argument"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bound := range []Type{primitive("text"), primitive("number")} {
+		if err := second.AddLowerBoundAt("T", bound, "argument"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, relation := range [][2]string{{"T", "U"}, {"U", "V"}} {
+		if err := first.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, relation := range [][2]string{{"U", "V"}, {"T", "U"}} {
+		if err := second.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := first.Fingerprint(), second.Fingerprint(); got != want {
+		t.Fatalf("insertion order changed fingerprint: %s != %s", got, want)
+	}
+}
+
+// TestGenericConstraintFingerprintTracksEveryIdentityDimension protects the
+// cache key from reusing substitutions across semantically or diagnostically
+// distinct constraint states.
+func TestGenericConstraintFingerprintTracksEveryIdentityDimension(t *testing.T) {
+	base := NewGenericConstraintSet()
+	if err := base.AddLowerBoundAt("T", primitive("number"), "argument.value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.AddUpperBoundAt("T", AnyType(), "return.value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	mutations := []struct {
+		name string
+		mutate func(*GenericConstraintSet) error
+	}{
+		{name: "lower bound", mutate: func(s *GenericConstraintSet) error {
+			return s.AddLowerBound("T", primitive("text"))
+		}},
+		{name: "upper bound", mutate: func(s *GenericConstraintSet) error {
+			return s.AddUpperBound("T", primitive("text"))
+		}},
+		{name: "variable name", mutate: func(s *GenericConstraintSet) error {
+			return s.AddLowerBound("Other", primitive("number"))
+		}},
+		{name: "subtype relation", mutate: func(s *GenericConstraintSet) error {
+			return s.AddSubtypeRelation("U", "V")
+		}},
+		{name: "lower provenance", mutate: func(s *GenericConstraintSet) error {
+			return s.AddLowerBoundAt("T", primitive("number"), "different.argument")
+		}},
+		{name: "upper provenance", mutate: func(s *GenericConstraintSet) error {
+			return s.AddUpperBoundAt("T", AnyType(), "different.return")
+		}},
+	}
+	want := base.Fingerprint()
+	for _, mutation := range mutations {
+		t.Run(mutation.name, func(t *testing.T) {
+			changed := base.Clone()
+			if err := mutation.mutate(changed); err != nil {
+				t.Fatal(err)
+			}
+			if got := changed.Fingerprint(); got == want {
+				t.Fatalf("constraint mutation did not change fingerprint: %s", got)
+			}
+		})
+	}
+}
+
 func TestGenericInferenceCacheDeleteClearAndNilSafety(t *testing.T) {
 	constraints := NewGenericConstraintSet()
 	cache := NewGenericInferenceCache()
