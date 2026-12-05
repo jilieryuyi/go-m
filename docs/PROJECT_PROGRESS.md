@@ -3348,3 +3348,8 @@ Expanded streaming Join EOF lifecycle coverage to all six join kinds, including 
 ## P8-217 follow-up (2026-12-06)
 
 Added targeted retry coverage for semantic fallback comparison of composite List-valued join keys. The regression checks that cancellation does not commit the candidate cursor and that a healthy retry can publish the same match. This strengthens runtime reliability but does not add a new language feature; overall project estimate remains approximately 38% (low confidence).
+
+
+## P8-218 / P8-219 follow-up (2026-12-06)
+
+Expanded streaming Join retry coverage across (1) cancellation on a later candidate in semantic fallback and (2) cancellation during Full Outer unmatched-right tail output. These are reliability regressions, not new language surface features. Overall completion estimate remains approximately 38% (low confidence) pending broad parser/runtime compatibility measurement.
