@@ -29,6 +29,26 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			byName[parameters[argument.parameter].Name] = argument.argument
 		}
 	}
+	if name == "Table.Combine" {
+		tablesArgument := byName["tables"]
+		if tablesArgument == nil { return fallback }
+		items, static := staticListItems(tablesArgument.Value)
+		if !static { return fallback }
+		tables := make([]Type, 0, len(items))
+		for _, item := range items { tables = append(tables, in.infer(item)) }
+		var columns []string
+		if columnsArgument := byName["columns"]; columnsArgument != nil {
+			var columnsStatic bool
+			columns, columnsStatic = staticTextList(columnsArgument.Value)
+			if !columnsStatic { return fallback }
+		}
+		result, err := CombineTableSchemas(tables, columns)
+		if err != nil {
+			in.addDiagnostic(fmt.Sprintf("%s schema inference failed: %v", name, err), invocation.GetSpan())
+			return UnknownType()
+		}
+		return result
+	}
 	tableArgument := byName["table"]
 	if tableArgument == nil { return fallback }
 	source, ok := actualTypes[tableArgument]
