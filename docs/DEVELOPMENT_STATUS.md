@@ -9189,3 +9189,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verification: implementation and regression tests committed. Exact-HEAD gofmt, go test ./semantic, full suite, race detector, vet, and CI remain unverified; previous workflow runs exposed failed jobs without diagnostic logs.
 
 - CI follow-up for P7-797 code commit `8fb1fb4`: GitHub Actions run #8217 completed with a failed `test` job; the job payload exposes no steps or log URL. The available CI metadata is insufficient to attribute the failure to compilation, assertions, or runner setup. Exact-HEAD local Go verification remains outstanding.
+
+- P7-797 follow-up correction: separated root generic function-signature unification from nested callback unification. Root signature parameters still contribute ordinary data-argument evidence (including list<T>); function types nested within those parameter types use callback variance and do not infer from callback parameter domains. Existing root-signature regression coverage is retained. This correction supersedes the overly broad interpretation in the initial implementation note.
