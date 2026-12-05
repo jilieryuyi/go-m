@@ -238,6 +238,14 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			bounds[arc.target] = target
 			for _, nextArc := range outgoing[arc.target] {
 				if !inQueue[nextArc] {
+					// Discard the consumed prefix before extending the worklist.
+					// Long propagation chains should not retain every processed
+					// queue slot when only a small frontier remains pending.
+					if cursor > 1024 && cursor*2 >= len(queue) {
+						remaining := copy(queue, queue[cursor:])
+						queue = queue[:remaining]
+						cursor = 0
+					}
 					queue = append(queue, nextArc)
 					inQueue[nextArc] = true
 				}
