@@ -138,14 +138,23 @@ var ErrNilPreviousSession = fmt.Errorf("incremental evaluation requires a previo
 // filters the previous Session's completed scalar values through the semantic
 // invalidation closure, and creates the next immutable Session.
 func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, semantic.DependencyGraphDiff, error) {
+	session, diff, _, err := NewIncrementalEvaluationSessionWithReport(previous, program, environment, revision)
+	return session, diff, err
+}
+
+// NewIncrementalEvaluationSessionWithReport creates the next immutable
+// execution version and returns diagnostics describing which completed scalar
+// member values were eligible for inheritance. Environment fingerprint
+// validation is still performed when the destination session snapshots cache.
+func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, semantic.DependencyGraphDiff, MemberValueCacheRetentionReport, error) {
 	if previous == nil || previous.program == nil {
-		return nil, semantic.DependencyGraphDiff{}, ErrNilPreviousSession
+		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, ErrNilPreviousSession
 	}
 	if program == nil {
-		return nil, semantic.DependencyGraphDiff{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
+		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
 	if program.HasSyntaxErrors {
-		return nil, semantic.DependencyGraphDiff{}, ErrProgramHasSyntaxErrors
+		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, ErrProgramHasSyntaxErrors
 	}
 	previousGraph := previous.dependencyGraph
 	if previousGraph == nil {
@@ -154,12 +163,12 @@ func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.P
 	programSnapshot := ast.CloneProgram(program)
 	currentGraph := semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
 	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
-	cache := previous.ExportCompletedMemberValues().RetainUnchanged(diff, previousGraph, currentGraph)
+	cache, report := previous.ExportCompletedMemberValues().RetainUnchangedWithReport(diff, previousGraph, currentGraph)
 	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environment, revision, cache, currentGraph)
 	if err != nil {
-		return nil, diff, err
+		return nil, diff, report, err
 	}
-	return session, diff, nil
+	return session, diff, report, nil
 }
 
 // NewEvaluationSessionWithMemberCache creates a new execution version and seeds
