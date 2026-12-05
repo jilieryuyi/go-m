@@ -10818,3 +10818,11 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added callback-subtree type-cache invalidation before contextual re-inference; otherwise callbacks previously visited as ordinary list items could retain an uncontextualized result.
 - Added regression tests for numeric-column/logical-condition mismatch and unknown row-record fields.
 - Runtime execution is not involved; this change improves static semantic analysis only. CI status must be checked separately.
+
+## P9-48 — Per-column callback context and null default handling (2026-12-06)
+
+- Explicit `Table.TransformColumns` operations now bind `_` to the existing column type; missing columns still flow through the selected MissingField policy rather than forcing an early generic fallback.
+- A supplied `null` defaultTransformation is treated as no default callback, allowing the fourth MissingField argument to be applied correctly.
+- Non-null defaultTransformation callbacks are inferred separately for each untouched source column, with that column's type bound to `_`.
+- Added a regression test proving the default callback is re-evaluated under each column's type context.
+- Validation remains pending; GitHub Actions log download currently returns BlobNotFound, so failures cannot be attributed without usable logs.
