@@ -102,15 +102,23 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planOperation = "ReorderColumns"
 	result.planDetails = "columns=" + fmt.Sprint(outputNames)
 	result.planSources = []*Table{table}
-	sourceOperation := table.planNode().Operation
 	result.columnLineage = make([]ColumnLineage, 0, len(outputColumns))
+	lineageByOutput := make(map[string]ColumnLineage, len(table.columnLineage))
+	for _, item := range table.columnLineage {
+		lineageByOutput[item.OutputName] = item
+	}
 	for _, column := range outputColumns {
 		// MissingField.UseNull creates a new output field; it has no source
 		// column and must remain explicitly unresolved in lineage queries.
 		if _, exists := byName[column.Name]; !exists {
 			continue
 		}
-		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, column.Name, sourceOperation))
+		if item, exists := lineageByOutput[column.Name]; exists {
+			result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+			continue
+		}
+		result.columnLineage = append(result.columnLineage,
+			directColumnLineage(column.Name, column.Name, table.planNode().Operation))
 	}
 	return TableValue(result), nil
 }
