@@ -243,6 +243,9 @@ type GenericInferenceCacheStats struct {
 	Hits uint64
 	Misses uint64
 	Evictions uint64
+	Coalesced uint64
+	SolveCalls uint64
+	SolveErrors uint64
 	Entries int
 	Capacity int
 }
@@ -250,6 +253,7 @@ type GenericInferenceCacheStats struct {
 type genericInferenceFlight struct {
 	done chan struct{}
 	waiters int
+	invalidated bool
 	result map[string]Type
 	err error
 }
@@ -269,6 +273,9 @@ type GenericInferenceCache struct {
 	hits uint64
 	misses uint64
 	evictions uint64
+	coalesced uint64
+	solveCalls uint64
+	solveErrors uint64
 }
 
 // NewGenericInferenceCache creates an empty cache. The default capacity is 256;
@@ -312,6 +319,10 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	c.mu.Lock()
 	delete(c.entries, key)
 	deleteGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex, key)
+	if flight := c.flights[key]; flight != nil {
+		flight.invalidated = true
+		delete(c.flights, key)
+	}
 	c.mu.Unlock()
 }
 
@@ -324,6 +335,8 @@ func (c *GenericInferenceCache) Clear() {
 	c.orderHead = 0
 	c.orderTombstones = 0
 	c.orderIndex = make(map[string]int)
+	for _, flight := range c.flights { flight.invalidated = true }
+	c.flights = make(map[string]*genericInferenceFlight)
 	c.mu.Unlock()
 }
 
@@ -342,6 +355,7 @@ func (c *GenericInferenceCache) Stats() GenericInferenceCacheStats {
 	defer c.mu.Unlock()
 	return GenericInferenceCacheStats{
 		Hits: c.hits, Misses: c.misses, Evictions: c.evictions,
+		Coalesced: c.coalesced, SolveCalls: c.solveCalls, SolveErrors: c.solveErrors,
 		Entries: len(c.entries), Capacity: c.capacity,
 	}
 }
@@ -705,12 +719,14 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	if c.flights == nil { c.flights = make(map[string]*genericInferenceFlight) }
 	if flight, ok := c.flights[key]; ok {
 		flight.waiters++
+		c.coalesced++
 		c.mu.Unlock()
 		<-flight.done
 		return cloneGenericSubstitution(flight.result), flight.err
 	}
 	flight := &genericInferenceFlight{done: make(chan struct{})}
 	c.flights[key] = flight
+	c.solveCalls++
 	c.mu.Unlock()
 
 	// A panic must not strand waiters forever. Publish a diagnostic to current
@@ -721,22 +737,23 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 		recovered := recover()
 		c.mu.Lock()
 		flight.err = fmt.Errorf("generic inference solve panicked: %v", recovered)
-		delete(c.flights, key)
+		c.solveErrors++
+		if c.flights[key] == flight { delete(c.flights, key) }
 		close(flight.done)
 		c.mu.Unlock()
 		if recovered != nil { panic(recovered) }
 	}()
 
 	result, err := solve()
-	if err == nil {
-		// Store the successful result before publishing completion. Store owns
-		// its detached copy and applies the normal FIFO capacity policy.
-		c.storeFingerprint(key, result)
-	}
 	c.mu.Lock()
+	if err != nil { c.solveErrors++ }
+	if err == nil && !flight.invalidated && c.flights[key] == flight {
+		// Publish only if Delete/Clear did not invalidate this computation.
+		c.storeFingerprintLocked(key, result)
+	}
 	flight.result = cloneGenericSubstitution(result)
 	flight.err = err
-	delete(c.flights, key)
+	if c.flights[key] == flight { delete(c.flights, key) }
 	close(flight.done)
 	c.mu.Unlock()
 	panicking = false
@@ -748,7 +765,12 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 func (c *GenericInferenceCache) storeFingerprint(key string, substitution map[string]Type) {
 	value := cloneGenericSubstitution(substitution)
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.storeFingerprintLocked(key, value)
+	c.mu.Unlock()
+}
+
+// storeFingerprintLocked takes ownership of an already detached value.
+func (c *GenericInferenceCache) storeFingerprintLocked(key string, value map[string]Type) {
 	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
 	if c.orderIndex == nil { c.orderIndex = make(map[string]int) }
 	if _, exists := c.entries[key]; exists {
