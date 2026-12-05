@@ -33,6 +33,13 @@ func (c *MemberValueCache) BindEnvironment(environment *Environment) *MemberValu
 	return c
 }
 
+func (c *MemberValueCache) bindEnvironmentFingerprint(fingerprint string) {
+	if c == nil { return }
+	c.mu.Lock()
+	c.environmentFingerprint = fingerprint
+	c.mu.Unlock()
+}
+
 // Store accepts only immutable scalar values. Composite and executable values
 // are rejected because they may contain lazy work or capture an old scope.
 func (c *MemberValueCache) Store(identity semantic.MemberIdentity, value Value) error {
