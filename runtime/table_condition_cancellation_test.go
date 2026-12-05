@@ -192,3 +192,79 @@ func TestConditionIteratorResumesFromCompletedPredicateResult(t *testing.T) {
 		t.Fatalf("source close calls = %d; want 1", source.closeCalls)
 	}
 }
+
+type conditionSequencePredicate struct {
+	results []bool
+	calls int
+}
+
+func (p *conditionSequencePredicate) Call(_ []Value) Value {
+	if p.calls >= len(p.results) {
+		return LogicalValue(false)
+	}
+	result := p.results[p.calls]
+	p.calls++
+	return LogicalValue(result)
+}
+
+func TestConditionIteratorTakeSkipWhileBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		takeWhile bool
+		predicate []bool
+		rowCount int
+		wantIDs []string
+		wantCalls int
+	}{
+		{name: "take empty", takeWhile: true, rowCount: 0, wantIDs: []string{}, wantCalls: 0},
+		{name: "take first false", takeWhile: true, predicate: []bool{false, true}, rowCount: 2, wantIDs: []string{}, wantCalls: 1},
+		{name: "take all true", takeWhile: true, predicate: []bool{true, true}, rowCount: 2, wantIDs: []string{"1", "2"}, wantCalls: 2},
+		{name: "take boundary", takeWhile: true, predicate: []bool{true, true, false, true}, rowCount: 4, wantIDs: []string{"1", "2"}, wantCalls: 3},
+		{name: "skip empty", takeWhile: false, rowCount: 0, wantIDs: []string{}, wantCalls: 0},
+		{name: "skip first false", takeWhile: false, predicate: []bool{false, true}, rowCount: 2, wantIDs: []string{"1", "2"}, wantCalls: 1},
+		{name: "skip all true", takeWhile: false, predicate: []bool{true, true}, rowCount: 2, wantIDs: []string{}, wantCalls: 2},
+		{name: "skip boundary", takeWhile: false, predicate: []bool{true, true, false, true}, rowCount: 4, wantIDs: []string{"3", "4"}, wantCalls: 3},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rows := make([]Value, test.rowCount)
+			for i := range rows {
+				rows[i] = mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(int64(i + 1))})
+			}
+			predicate := &conditionSequencePredicate{results: test.predicate}
+			iterator := &conditionTableIterator{
+				inner: &sliceTableIterator{rows: rows},
+				predicate: FunctionValue(predicate),
+				takeWhile: test.takeWhile,
+			}
+
+			var gotIDs []string
+			for {
+				row, ok, err := iterator.Next(NewEvaluationContext())
+				if err != nil {
+					t.Fatalf("Next: %v", err)
+				}
+				if !ok {
+					break
+				}
+				id, exists := row.Field("id")
+				if !exists {
+					t.Fatal("output row has no id")
+				}
+				gotIDs = append(gotIDs, id.String())
+			}
+			if len(gotIDs) != len(test.wantIDs) {
+				t.Fatalf("output ids = %v; want %v", gotIDs, test.wantIDs)
+			}
+			for i := range gotIDs {
+				if gotIDs[i] != test.wantIDs[i] {
+					t.Fatalf("output ids = %v; want %v", gotIDs, test.wantIDs)
+				}
+			}
+			if predicate.calls != test.wantCalls {
+				t.Fatalf("predicate calls = %d; want %d", predicate.calls, test.wantCalls)
+			}
+		})
+	}
+}
