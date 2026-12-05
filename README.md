@@ -43,6 +43,7 @@ See:
 - [P7-195 — Project-first fused cancellation boundary](docs/P7-195.md)
 - [P7-196 — Fused Distinct fallback budget retry](docs/P7-196.md)
 - [P7-197 — Fused/composed lifecycle differential matrix](docs/P7-197.md)
+- [P8-167 — Fused Project → Distinct cancellation recovery](docs/P8-167.md)
 - [P8-166 — Pending fallback decision across context switch](docs/P8-166.md)
 - [P8-165 — Distinct fallback index context transfer](docs/P8-165.md)
 - [P8-164 — Distinct iterator live-index transfer failure](docs/P8-164.md)
