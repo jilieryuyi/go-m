@@ -1011,3 +1011,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-33 — Public generic function signature inference API](docs/P9-33.md)
 
 - [P9-34 — Generic invocation conformance for named and bound callbacks](docs/P9-34.md)
+
+- [P9-35 — Generic standard-library signatures for List and Table](docs/P9-35.md)
