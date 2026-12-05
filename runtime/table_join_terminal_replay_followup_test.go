@@ -134,13 +134,14 @@ func TestStreamJoinEveryKindClosesProbeExactlyOnceAtEOF(t *testing.T) {
 	kinds := []struct {
 		name string
 		kind JoinKind
+		trackRight bool
 	}{
-		{"inner", JoinKindInner},
-		{"left outer", JoinKindLeftOuter},
-		{"right outer", JoinKindRightOuter},
-		{"full outer", JoinKindFullOuter},
-		{"left anti", JoinKindLeftAnti},
-		{"right anti", JoinKindRightAnti},
+		{"inner", JoinKindInner, false},
+		{"left outer", JoinKindLeftOuter, false},
+		{"right outer", JoinKindRightOuter, true},
+		{"full outer", JoinKindFullOuter, true},
+		{"left anti", JoinKindLeftAnti, false},
+		{"right anti", JoinKindRightAnti, true},
 	}
 
 	for _, test := range kinds {
@@ -153,6 +154,8 @@ func TestStreamJoinEveryKindClosesProbeExactlyOnceAtEOF(t *testing.T) {
 				leftColumns: []TableColumn{{Name: "id"}},
 				initialized: true,
 				rightRows: right,
+				trackRight: test.trackRight,
+				rightMatched: make([]bool, len(right.rows)),
 			}
 			for attempt := 0; attempt < 2; attempt++ {
 				_, ok, err := iterator.Next(NewEvaluationContext())
