@@ -1418,26 +1418,14 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 			inner, openErr := t.Iterate()
 			if openErr != nil { return nil, openErr }
-			return &transformTableIterator{
-				inner: inner,
-				label: "Table.RenameColumns",
-				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-					fields, fieldErr := row.FieldsWithContext(rowContext)
-					if fieldErr != nil { return Value{}, fieldErr }
-					// Renaming rebuilds the record value. Charge the retained
-					// output fields just as projection operators do, so a lazy
-					// rename cannot bypass the evaluation byte budget.
-					if fieldErr := reserveLazyProjectionRow(rowContext, len(fields), "Table.RenameColumns"); fieldErr != nil {
-						return Value{}, fieldErr
-					}
-					for i := range fields {
-						if replacement, exists := renameMap[fields[i].Name]; exists {
-							fields[i].Name = replacement
-						}
-					}
-					return RecordValue(fields...)
-				},
-			}, nil
+			return newLazyRecordProjectionIterator(inner, "Table.RenameColumns", len(columns), func(row Value, rowContext *EvaluationContext) ([]RecordField, error) {
+				fields, fieldErr := row.FieldsWithContext(rowContext)
+				if fieldErr != nil { return nil, fieldErr }
+				for i := range fields {
+					if replacement, exists := renameMap[fields[i].Name]; exists { fields[i].Name = replacement }
+				}
+				return fields, nil
+			})
 		})
 		if err != nil { return nil, err }
 		result.planOperation = "RenameColumns"
