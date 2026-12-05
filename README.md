@@ -902,3 +902,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-756 — Bounded, cancellable task-result scans](docs/P7-756.md)
 
 - [P7-757 — Resumable task-result scans](docs/P7-757.md)
+
+- [P7-758 — Concurrent DAG recovery](docs/P7-758.md)
