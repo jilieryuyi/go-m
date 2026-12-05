@@ -3247,3 +3247,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 ## P39 follow-up (2026-12-05)
 
 Recursive type fingerprints now encode deterministic back-reference target IDs, with regression coverage for distinct recursive cycle closures. This improves semantic identity and generic cache-key correctness but does not add a new end-user language capability or broaden recursive generic-bound solving. The whole-project estimate therefore remains approximately 38% (33–43%, low confidence); exact-HEAD validation is still blocked by GitHub Actions jobs failing before runner allocation.
+
+
+## P40 follow-up (2026-12-05)
+
+Added regression coverage for lower/upper bound propagation and deterministic diagnostics inside cyclic subtype-relation components. This validates an existing solver capability and does not add coinductive recursive concrete-bound solving. The overall completion estimate remains approximately 38% (33–43%, low confidence); no progress percentage increase is justified by this test-hardening milestone.
