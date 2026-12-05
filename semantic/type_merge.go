@@ -8,6 +8,10 @@ func MergeTypes(left, right Type) Type {
 	if left.Kind == TypeAny || right.Kind == TypeAny || left.Kind == TypeUnknown || right.Kind == TypeUnknown {
 		return AnyType()
 	}
+	// Never contributes no values to a common supertype, so concrete
+	// evidence on the other side determines the merged result.
+	if left.Kind == TypeNever { return cloneType(right) }
+	if right.Kind == TypeNever { return cloneType(left) }
 	if left.Kind == TypeNullable && left.Item != nil && (left.Item.Kind == TypeAny || left.Item.Kind == TypeUnknown) { left = AnyType() }
 	if right.Kind == TypeNullable && right.Item != nil && (right.Item.Kind == TypeAny || right.Item.Kind == TypeUnknown) { right = AnyType() }
 	if left.Kind == TypeNullable || right.Kind == TypeNullable {
