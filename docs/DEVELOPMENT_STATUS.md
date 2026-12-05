@@ -10574,3 +10574,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Asserts exactly one probe read and exactly one Close across repeated Next calls after EOF.
 - See `docs/P8-216.md`.
 - No Go formatting or tests were run locally. Latest GitHub Actions jobs reported failure without step details; exact-HEAD validation remains unverified.
+
+
+## P8-217 — Semantic Join fallback cancellation retry (2026-12-06)
+
+- Added a regression for cancellation during composite List-valued key comparison in the semantic fallback path.
+- Verifies candidate cursor and left-row state remain uncommitted, then a fresh-context retry publishes the match without re-reading the source or re-running the memoized list producer.
+- See `docs/P8-217.md`.
+- Local Go tests and formatting were not run; exact-HEAD CI remains unresolved.
