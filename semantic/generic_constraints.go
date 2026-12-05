@@ -615,18 +615,10 @@ func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upp
 }
 
 func genericConstraintRoute(routes map[string]map[string]string, name string, typ Type) string {
-	if routes == nil || routes[name] == nil {
+	if routes == nil || routes[name] == nil || routes[name][typ.String()] == "" {
 		return name
 	}
-	if route := routes[name][typ.String()]; route != "" {
-		return route
-	}
-	for key, route := range routes[name] {
-		if route != "" && genericConstraintFingerprintKeyMatches(key, typ) {
-			return route
-		}
-	}
-	return name
+	return routes[name][typ.String()]
 }
 
 // betterGenericConstraintRoute prefers fewer graph hops, then lexical order.
@@ -652,18 +644,7 @@ func cloneGenericConstraintSources(source map[string]map[string]string) map[stri
 func genericBoundSource(sources map[string]map[string]string, name string, typ Type) string {
 	if sources == nil || sources[name] == nil { return "unspecified" }
 	if path := sources[name][typ.String()]; path != "" { return path }
-	var combined string
-	for key, path := range sources[name] {
-		if path != "" && genericConstraintFingerprintKeyMatches(key, typ) {
-			combined = combineGenericBoundSources(combined, path)
-		}
-	}
-	if combined != "" { return combined }
 	return "unspecified"
-}
-
-func genericConstraintFingerprintKeyMatches(key string, typ Type) bool {
-	return key == typ.String()
 }
 
 func genericBoundKey(bounds []Type, candidate Type) string {
