@@ -70,3 +70,58 @@ func TestGenericUnificationRecursiveMismatchIsAtomic(t *testing.T) {
 		t.Fatalf("failed recursive unification mutated bindings: %#v", variables)
 	}
 }
+
+func TestGenericUnificationSupportsRecursiveTableGraphs(t *testing.T) {
+	patternRow := Type{Kind: TypeRecord, Open: true}
+	actualRow := Type{Kind: TypeRecord, Open: true}
+	patternRow.Fields = []TypeField{
+		{Name: "rows", Type: Type{Kind: TypeTable, Row: &patternRow}},
+		{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}},
+	}
+	actualRow.Fields = []TypeField{
+		{Name: "rows", Type: Type{Kind: TypeTable, Row: &actualRow}},
+		{Name: "value", Type: primitive("logical")},
+	}
+	pattern := Type{Kind: TypeTable, Row: &patternRow}
+	actual := Type{Kind: TypeTable, Row: &actualRow}
+	variables := map[string]Type{}
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("unify recursive tables: %v", err)
+	}
+	if got := variables["T"].String(); got != "logical" { t.Fatalf("T = %s, want logical", got) }
+}
+
+func TestGenericUnificationPreservesCallbackResultVarianceOnRecursiveGraphs(t *testing.T) {
+	patternResult := Type{Kind: TypeRecord, Open: true}
+	actualResult := Type{Kind: TypeRecord, Open: true}
+	patternResult.Fields = []TypeField{
+		{Name: "next", Type: Type{Kind: TypeList, Item: &patternResult}},
+		{Name: "result", Type: Type{Kind: TypeVariable, Name: "R"}},
+	}
+	actualResult.Fields = []TypeField{
+		{Name: "next", Type: Type{Kind: TypeList, Item: &actualResult}},
+		{Name: "result", Type: primitive("text")},
+	}
+	patternCallback := Type{Kind: TypeFunction, Return: &patternResult}
+	actualCallback := Type{Kind: TypeFunction, Return: &actualResult}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: patternCallback}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: actualCallback}}}
+	variables := map[string]Type{}
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("unify recursive callback signature: %v", err)
+	}
+	if got := variables["R"].String(); got != "text" { t.Fatalf("R = %s, want text", got) }
+}
+
+func TestGenericUnificationPreservesRecursiveGraphBindings(t *testing.T) {
+	actual := Type{Kind: TypeList}
+	actual.Item = &actual
+	variables := map[string]Type{}
+	if !unifyTypeVariablesInto(Type{Kind: TypeVariable, Name: "T"}, actual, variables) {
+		t.Fatal("recursive type should be bindable when it does not contain T")
+	}
+	bound, ok := variables["T"]
+	if !ok || !typeGraphHasCycle(bound) { t.Fatalf("T binding did not preserve recursive graph: %#v", bound) }
+	copy := cloneTypeGraph(bound)
+	if !typeGraphHasCycle(copy) { t.Fatal("cloning recursive generic binding lost its cycle") }
+}
