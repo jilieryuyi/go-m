@@ -24,7 +24,7 @@ type TableIncrementalTaskCompletionAuditSnapshotEnvelope struct {
 // report is idempotent; reusing its digest for different report bytes fails.
 func (s *TableIncrementalExecutionFileStore) SaveAuditSnapshot(report TableIncrementalTaskCompletionAuditReport) error {
 	if s == nil { return fmt.Errorf("execution snapshot store is nil") }
-	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) {
+	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) || !validAuditSnapshotDigest(report.JournalDigest) || report.JournalRecordCount < 0 {
 		return fmt.Errorf("audit snapshot identity is invalid")
 	}
 	if err := validateAuditSnapshotReport(report); err != nil { return err }
@@ -91,6 +91,42 @@ func (s *TableIncrementalExecutionFileStore) LoadAuditSnapshot(runID, digest str
 	return cloneTaskCompletionAuditReport(envelope.Report), nil
 }
 
+// TableIncrementalTaskCompletionAuditComparison summarizes whether a newly
+// computed audit matches a previously persisted snapshot.
+type TableIncrementalTaskCompletionAuditComparison struct {
+	RunID string
+	StoredDigest string
+	CurrentDigest string
+	StoredJournalDigest string
+	CurrentJournalDigest string
+	StoredJournalRecordCount int
+	CurrentJournalRecordCount int
+	Matches bool
+}
+
+// CompareAuditSnapshot verifies the stored snapshot and compares its journal
+// identity with a freshly computed strict audit report.
+func (s *TableIncrementalExecutionFileStore) CompareAuditSnapshot(runID, digest string, current TableIncrementalTaskCompletionAuditReport) (TableIncrementalTaskCompletionAuditComparison, error) {
+	stored, err := s.LoadAuditSnapshot(runID, digest)
+	if err != nil { return TableIncrementalTaskCompletionAuditComparison{}, err }
+	if current.RunID != runID || current.SnapshotVersion != 1 || !validAuditSnapshotDigest(current.SnapshotDigest) || !validAuditSnapshotDigest(current.JournalDigest) {
+		return TableIncrementalTaskCompletionAuditComparison{}, fmt.Errorf("current audit report identity is invalid")
+	}
+	if err := validateAuditSnapshotReport(current); err != nil { return TableIncrementalTaskCompletionAuditComparison{}, err }
+	return TableIncrementalTaskCompletionAuditComparison{
+		RunID: runID,
+		StoredDigest: stored.SnapshotDigest,
+		CurrentDigest: current.SnapshotDigest,
+		StoredJournalDigest: stored.JournalDigest,
+		CurrentJournalDigest: current.JournalDigest,
+		StoredJournalRecordCount: stored.JournalRecordCount,
+		CurrentJournalRecordCount: current.JournalRecordCount,
+		Matches: stored.SnapshotDigest == current.SnapshotDigest &&
+			stored.JournalDigest == current.JournalDigest &&
+			stored.JournalRecordCount == current.JournalRecordCount,
+	}, nil
+}
+
 // ListAuditSnapshots returns sorted snapshot digests for a run. It lists
 // immutable identities only; callers use LoadAuditSnapshot to verify contents.
 func (s *TableIncrementalExecutionFileStore) ListAuditSnapshots(runID string) ([]string, error) {
@@ -132,7 +168,7 @@ func validAuditSnapshotDigest(digest string) bool {
 }
 
 func validateAuditSnapshotReport(report TableIncrementalTaskCompletionAuditReport) error {
-	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) || report.CommittedOperationCount < 0 {
+	if report.RunID == "" || report.SnapshotVersion != 1 || !validAuditSnapshotDigest(report.SnapshotDigest) || report.CommittedOperationCount < 0 || report.CommittedOperationCount > report.JournalRecordCount {
 		return fmt.Errorf("audit snapshot report is invalid")
 	}
 	total := 0
