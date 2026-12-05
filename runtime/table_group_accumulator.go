@@ -88,7 +88,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
 			if !ok { continue }
-			if closeErr := closer.Close(); closeErr != nil {
+			if closeErr := invokeTableAccumulatorClose(closer); closeErr != nil {
 				resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental accumulator close: %w", closeErr))
 				result = nil
 			}
@@ -477,4 +477,16 @@ func invokeTableAccumulatorFactory(factory func() TableAccumulator) (accumulator
 	}()
 	accumulator = factory()
 	return accumulator, nil
+}
+
+ 
+// invokeTableAccumulatorClose isolates a cleanup callback panic so remaining
+// invocation-owned accumulators are still closed and working-set release runs.
+func invokeTableAccumulatorClose(closer TableAccumulatorCloser) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("Close panicked: %v", recovered)
+		}
+	}()
+	return closer.Close()
 }
