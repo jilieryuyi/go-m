@@ -1044,3 +1044,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-85 — Verify List.Distinct laziness through M source execution](docs/P9-85.md)
 
 - [P9-86 — Preserve demand-driven evaluation for ordinary List.Union inputs](docs/P9-86.md)
+
+- [P9-87 — Defer Intersect and Difference outer-input evaluation](docs/P9-87.md)
