@@ -8767,6 +8767,8 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Documented that checkpoint persistence and cache commit are not one cross-resource atomic transaction; durable adapters must provide coordination or idempotent recovery.
 - Added tests for identity binding, validation, copy isolation, ordering, deletion, and terminal-state consistency. Validation pending.
 
-- P7-740 hardening: checkpoint store now enforces monotonic state transitions (`running` → `prepared` → `committed`, or cancellation before commit); terminal states cannot be reopened. Added transition regression tests.
+- P7-740 hardening: checkpoint store now enforces monotonic state transitions (`running` → `prepared` → `committed` (or direct `running` → `committed`), or cancellation before commit); terminal states cannot be reopened. Added transition regression tests.
 
 - P7-740 concurrency hardening: checkpoint persistence is serialized with explicit revision lifecycle transitions; custom stores must not re-enter the same revision from their Save implementation.
+
+- Direct completion without an explicit prepared phase is supported and tested (`running` → `committed`).
