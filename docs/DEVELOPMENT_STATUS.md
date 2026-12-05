@@ -11065,3 +11065,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added tests for valid plans, missing provenance/schedule, forged paths, unexpected provenance, duplicate schedule entries, and nil/empty plans.
 - Test fixture now distinguishes a forged edge from a valid path omitted from the worklist.
 - Go formatting, compilation, unit tests, race, and vet remain unverified; no passing CI result is available.
+
+
+### P9-88 / P9-90 validation hardening (2026-12-06)
+
+- Validator now compares the complete SCC schedule against the expected dependency-first schedule, catching reordered or malformed components.
+- Members without any stable identity are reported separately from ambiguous duplicate identities.
+- Added regression coverage for incorrect dependency order.
+- The implementation and tests remain unverified by a Go runner; the latest commit has no confirmed CI result.
