@@ -156,6 +156,26 @@ func TestTypeFingerprintIgnoresFunctionParameterNames(t *testing.T) {
 }
 
 
+func TestTypeFingerprintCanonicalizesOptionalParameterDomains(t *testing.T) {
+	number := primitive("number")
+	optionalNumber := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(primitive("text")),
+	}
+	optionalNullableNumber := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: NullableType(number), Optional: true}},
+		Return: typePointer(primitive("text")),
+	}
+	if !bytes.Equal(encodeTypeFingerprint(optionalNumber), encodeTypeFingerprint(optionalNullableNumber)) {
+		t.Fatal("optional parameter fingerprint must encode its effective nullable domain")
+	}
+	if optionalNumber.String() != optionalNullableNumber.String() {
+		t.Fatalf("equivalent optional parameter types render differently: %s != %s", optionalNumber, optionalNullableNumber)
+	}
+}
+
 func TestGenericConstraintFingerprintIgnoresFunctionParameterNames(t *testing.T) {
 	left := NewGenericConstraintSet()
 	right := NewGenericConstraintSet()
