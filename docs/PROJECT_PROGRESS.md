@@ -2475,3 +2475,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-158: added regression coverage for caller-context cancellation before source access and row-budget exhaustion after a row is fetched. Both cases verify retry with a fresh EvaluationContext preserves the row and does not advance the upstream iterator twice. See `docs/P8-158.md`.
+
+
+- P8-159: added cancellation-after-success regressions for fused consecutive filters and TransformColumnsLazy. Completed predicate decisions and transform results are retained across a caller-context cancellation, so retry with a fresh EvaluationContext does not repeat already-completed callbacks. See `docs/P8-159.md`.
