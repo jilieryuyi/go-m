@@ -8797,7 +8797,7 @@ Parent-context cancellation is externally controlled and is observed at operatio
 ## P7-743 — Incremental execution and Revision integration (2026-12-05)
 
 - Added run-level Revision binding and persisted execution-context/generation identity.
-- Added CancelWithRevision and CommitRevision; cache commit is blocked until all DAG tasks succeed.
+- Added CancelWithRevision, AbortRevision, and CommitRevision; failed runs abort their revision, while cache commit is blocked until all DAG tasks succeed.
 - Added combined run + revision checkpoint contract, in-memory atomic reference store, and store-backed recovery.
 - Recovery validates schedule fingerprint and exact generation; stale generations are rejected rather than recreated.
 - Cross-store atomicity is not claimed: durable adapters must implement the combined store transaction or an idempotent recovery protocol. CI verification pending.
