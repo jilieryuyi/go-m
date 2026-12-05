@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"math/big"
 	"testing"
@@ -589,6 +590,53 @@ func TestStandardLibraryListNonNullCountAndBuffer(t *testing.T) {
 		t.Run(test.source, func(t *testing.T) {
 			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+
+func TestListBufferHonorsAllocationBudget(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Buffer({1, 2, 3})`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 71)
+	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, limited); err == nil {
+		t.Fatal("expected List.Buffer to fail when its output allocation exceeds the byte budget")
+	}
+	if got := limited.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes consumed before failed third slot = %d, want 48", got)
+	}
+
+	exact := NewEvaluationContextWithLimits(nil, 10, 72)
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, exact)
+	if err != nil { t.Fatalf("evaluate with exact allocation budget: %v", err) }
+	if got, want := result.String(), "{1, 2, 3}"; got != want {
+		t.Fatalf("buffer result = %s, want %s", got, want)
+	}
+	if got := exact.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes consumed = %d, want 72", got)
+	}
+}
+
+func TestListBufferAndNonNullCountRespectCancellation(t *testing.T) {
+	for _, source := range []string{
+		`List.Buffer({1, 2, 3})`,
+		`List.NonNullCount({1, null, 3})`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+			environment := NewEnvironment(nil)
+			if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+			hostContext, cancel := context.WithCancel(context.Background())
+			cancel()
+			evaluationContext := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+			_, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, evaluationContext)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("evaluation error = %v, want context.Canceled", err)
 			}
 		})
 	}
