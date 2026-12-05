@@ -9924,3 +9924,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression comparing bytes.Buffer/StringWriter output with a writer that only implements Write. Existing BenchmarkTypeFingerprint measures nested type encoding at depths 4, 16, and 64.
 - Commits: implementation 017e84d; regression fa17b2f.
 - Tests and benchmark measurements remain pending because hosted Actions jobs fail before runner allocation.
+
+## P20 — Canonical record schema merges
+
+- Implemented deterministic alphabetical field ordering in `MergeTypes` for record common supertypes.
+- Canonicalization applies recursively to nested records and table row schemas.
+- Added `semantic/type_merge_canonical_test.go` covering operand reversal, nested records, and table rows.
+- Exact-HEAD CI remains unverified: the latest GitHub Actions job failed before runner allocation (`runner_id=0`, no executed steps).
