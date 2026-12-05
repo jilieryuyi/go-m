@@ -4449,3 +4449,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - The snapshot plan is represented as `Materialize` with the source table retained as its plan child, so lineage tracing and plan inspection can cross the eager snapshot boundary.
 - Extended the eager nested-lineage regression to assert provenance immediately after materialization, before rename and projection.
 - Validation status: GitHub Actions runs in this workstream have reported failure, and the connector has not exposed job logs/steps. No local Go test execution was available in this session; tests remain unverified.
+
+
+## P8-211 — Direct SelectColumns remains lazy
+
+- Changed `Table.SelectColumnsWithContext` for iterator-backed tables: it now validates the requested schema, reserves projection schema budget, and returns a lazy `NewLazyTable` projection instead of materializing the complete source first.
+- Row projection is performed by `transformTableIterator`, preserving cancellation, row-budget accounting, retry behavior, and iterator close propagation.
+- The projected plan records `SelectColumns` and its source table; selected columns inherit deep-cloned lineage, while columns without explicit lineage receive direct lineage.
+- Added `TestSelectColumnsWithContextKeepsLazyInputLazy`, asserting the source factory is not invoked during projection construction, the output remains lazy, nested lineage survives, and the projected row is correct.
+- Validation status: source changes and regression test committed; no local Go test runner was available. Recent GitHub Actions test jobs fail but expose no logs through the available interface, so CI cause remains undiagnosed.
