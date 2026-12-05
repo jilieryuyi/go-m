@@ -10456,3 +10456,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - GitHub Actions Go workflow run #9611 for exact HEAD `3cfdd47a416707c10726e18b2cabc63ba7bdaeb1` completed with failure across four jobs.
 - All four jobs expose zero runner steps; fetching job logs returns BlobNotFound. The failure stage and any Go test result cannot be determined from the available evidence.
 - Record this as a diagnostics-blocked validation attempt, not as a confirmed Go test assertion failure and not as a passing run. Exact-HEAD validation remains unverified.
+
+## P8-207 — Preserve dual failures in local streaming Group
+
+- Added `runtime/table_group_local_streaming_dual_failure_test.go`.
+- Injects distinct upstream Next and Close failures directly into GroupLocalStreaming.
+- Asserts both causes remain discoverable with errors.Is, terminal failures remain stable across repeated Next, and source cleanup occurs exactly once.
+- Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-207.md`.
