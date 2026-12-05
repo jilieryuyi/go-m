@@ -9945,3 +9945,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Record field declaration order and function formal parameter names no longer cause redundant cache entries when the underlying semantic type is equivalent.
 - Added a regression test proving equivalent nested Record/function signatures share one cache entry.
 - Exact-HEAD Go test execution remains unverified because Actions jobs continue failing before runner allocation.
+
+## P23 — Deterministic generic substitution diagnostics
+
+- Generic substitution constraints now resolve candidate bindings in sorted variable-name order, eliminating map-iteration-dependent first errors.
+- Added a repeated regression test for multiple invalid aliases (`A` and `Z`).
+- Bumped the generic-instantiation cache namespace to `v2` to explicitly identify the canonical semantic type-key format introduced in P22.
+- Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
