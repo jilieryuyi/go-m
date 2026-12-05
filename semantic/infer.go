@@ -760,29 +760,49 @@ func joinFunctionBranchTypes(a, b Type) (Type, bool) {
 func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
-	// Any accepts every argument, so intersecting its parameter domain
-	// with a more specific domain yields that more specific domain.
+
+	// Null is a singleton domain, including when intersected with Any.
+	if a.Kind == TypeNull {
+		if b.Kind == TypeNull || b.Kind == TypeAny || b.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
+		return Type{}, false
+	}
+	if b.Kind == TypeNull {
+		if a.Kind == TypeAny || a.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
+		return Type{}, false
+	}
+
+	// Any is the top value domain; its intersection with a concrete domain
+	// is that concrete domain.
 	if a.Kind == TypeAny { return cloneType(b), true }
 	if b.Kind == TypeAny { return cloneType(a), true }
-	// A nullable parameter accepts every value in its payload domain plus
-	// null. Intersecting it with the non-null payload domain therefore
-	// removes null instead of rejecting an otherwise safe common contract.
+
+	// Nullable T is the union of T and null. Its intersection with a
+	// non-null domain is the intersection of the payloads.
 	if a.Kind == TypeNullable && a.Item != nil {
-		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
 		if b.Kind == TypeNullable && b.Item != nil {
 			item, ok := narrowerFunctionParameterType(*a.Item, *b.Item)
 			if !ok { return Type{}, false }
 			return NullableType(item), true
 		}
-		if IsAssignable(b, *a.Item) { return cloneType(b), true }
-		if IsAssignable(*a.Item, b) { return cloneType(*a.Item), true }
-		return Type{}, false
+		return narrowerFunctionParameterType(*a.Item, b)
 	}
 	if b.Kind == TypeNullable && b.Item != nil {
-		if a.Kind == TypeNull { return Type{Kind: TypeNull}, true }
-		if IsAssignable(a, *b.Item) { return cloneType(a), true }
-		if IsAssignable(*b.Item, a) { return cloneType(*b.Item), true }
-		return Type{}, false
+		return narrowerFunctionParameterType(a, *b.Item)
+	}
+
+	// Preserve structural intersections when their shape is recursively
+	// representable. Do not manufacture arbitrary intersection types.
+	if a.Kind == b.Kind {
+		switch a.Kind {
+		case TypeList:
+			item, ok := narrowerFunctionParameterType(typeOrUnknown(a.Item), typeOrUnknown(b.Item))
+			if !ok { return Type{}, false }
+			return Type{Kind: TypeList, Item: typePointer(item)}, true
+		case TypeTable:
+			row, ok := narrowerFunctionParameterType(typeOrUnknown(a.Row), typeOrUnknown(b.Row))
+			if !ok { return Type{}, false }
+			return Type{Kind: TypeTable, Row: typePointer(row)}, true
+		}
 	}
 	if IsAssignable(a, b) { return cloneType(a), true }
 	if IsAssignable(b, a) { return cloneType(b), true }
