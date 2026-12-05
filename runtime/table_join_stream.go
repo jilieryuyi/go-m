@@ -355,11 +355,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		// candidate comparison retain their cursors until the operation commits.
 		// Keep the iterator alive so callers can retry with a fresh context.
 		if isTransientEvaluationError(resultErr) { return }
-		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
-			if it.replayTerminalErr { it.terminalErr = resultErr }
 		}
+		// Every permanent failure is terminal, not only build initialization
+		// failures. Preserve the primary cause after Close releases state.
+		it.terminalErr = resultErr
 	}()
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 	if err:=it.initialize(ctx);err!=nil{it.replayTerminalErr = true; return Value{},false,err}
@@ -471,7 +472,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 			return row,true,nil
 		}
-		return Value{},false,nil
+		// Exhaustion is terminal for this iterator. Release the probe cursor
+		// and retained build/index state now, and surface a close failure.
+		if closeErr := it.Close(); closeErr != nil {
+			it.terminalErr = closeErr
+			return Value{}, false, closeErr
+		}
+		return Value{}, false, nil
 	}
 }
 
