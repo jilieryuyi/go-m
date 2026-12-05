@@ -352,3 +352,59 @@ func TestGenericRecordEvidenceMergeCanonicalizesNestedStructures(t *testing.T) {
 		t.Fatalf("nested merge depends on evidence order: %s vs %s", forward, reverse)
 	}
 }
+
+
+func TestGenericFunctionEvidenceMergeIsCanonicalAndOrderIndependent(t *testing.T) {
+	number := primitive("number")
+	textType := primitive("text")
+	unknown := UnknownType()
+	function := func(parameterName string, parameter Type, optional bool, result Type) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{
+				Name: parameterName, Type: parameter, Optional: optional,
+			}},
+			Return: typePointer(result),
+		}
+	}
+	left := function("leftValue", AnyType(), true, Type{Kind: TypeList, Item: typePointer(unknown)})
+	right := function("rightValue", number, false, Type{Kind: TypeList, Item: typePointer(number)})
+
+	merge := func(a, b Type) Type {
+		t.Helper()
+		got, ok := mergeGenericConstraintTypes(a, b)
+		if !ok {
+			t.Fatalf("mergeGenericConstraintTypes(%s, %s) unexpectedly conflicted", a, b)
+		}
+		return got
+	}
+	forward, reverse := merge(left, right), merge(right, left)
+	if forward.String() != reverse.String() {
+		t.Fatalf("function evidence merge is not commutative: %s vs %s", forward, reverse)
+	}
+	if got := merge(left, left).String(); got != left.String() {
+		t.Fatalf("function evidence merge is not idempotent: %s, want %s", got, left)
+	}
+	if len(forward.Parameters) != 1 {
+		t.Fatalf("merged function has %d parameters, want 1", len(forward.Parameters))
+	}
+	parameter := forward.Parameters[0]
+	if parameter.Type.String() != number.String() {
+		t.Fatalf("merged parameter type=%s, want number", parameter.Type)
+	}
+	if parameter.Name != "" {
+		t.Fatalf("different parameter names should canonicalize to empty, got %q", parameter.Name)
+	}
+	if parameter.Optional {
+		t.Fatal("parameter should be required when either evidence requires it")
+	}
+	if forward.Return == nil || forward.Return.String() != "list<number>" {
+		t.Fatalf("merged callback result=%v, want list<number>", forward.Return)
+	}
+
+	// Concrete return conflicts must be rejected rather than widened to any.
+	conflicting := function("x", AnyType(), true, textType)
+	if _, ok := mergeGenericConstraintTypes(left, conflicting); ok {
+		t.Fatal("function evidence with incompatible concrete return types was accepted")
+	}
+}
