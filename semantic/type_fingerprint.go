@@ -77,7 +77,7 @@ func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]uin
 		return
 	}
 	id := *nextID
-	*nextID++
+	*nextID = *nextID + 1
 	active[typ] = id
 	writeFingerprintTag(dst, 1)
 	writeFingerprintUint(dst, id)
