@@ -11486,3 +11486,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added a multi-ancestor test where the same member is structurally eligible in two candidates but both are rejected after host-environment mutation; verifies zero merges and correct duplicate candidate accounting.
 - Clarified `MemberValueCacheRetentionReport` semantics: candidate Retained means structural eligibility; aggregate session Retained means actual merged values; candidate observations may duplicate identities across ancestors.
 - Test/comment committed but unexecuted; no Go test/CI pass is claimed.
+
+
+## P10-70 — Cache inheritance report invariant validation
+
+- Added `MemberValueCacheRetentionReport.Validate()` for candidate category partitions, merged-versus-eligible bounds, environment acceptance/rejection consistency, and aggregate reconciliation.
+- Incremental session construction validates its assembled report before publishing the child session.
+- Added valid direct/multi-ancestor report cases and corruption cases for mismatched aggregate merges, category overflow, and contradictory environment outcomes.
+- Code and tests committed but unexecuted; no Go test/CI pass is claimed.
