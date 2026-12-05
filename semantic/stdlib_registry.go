@@ -144,6 +144,14 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 		{
+			Name: "Table.Group", Category: "Table",
+			Description: "Groups table rows by key columns and appends aggregation outputs.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("key", AnyType()), param("aggregatedColumns", list(AnyType())),
+				optionalParam("groupKind", AnyType()), optionalParam("comparer", AnyType()),
+			}, table(t))),
+		},
+		{
 			Name: "Table.Combine", Category: "Table",
 			Description: "Combines rows from a list of tables using a union row schema.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
@@ -169,5 +177,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v6", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v7", descriptors)
 }
