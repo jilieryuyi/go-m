@@ -8883,3 +8883,15 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Tests cover commit/replay, duplicate commit, retryable takeover, stale fencing, expired leases, file persistence/reopen, concurrent begin, corruption, key rebinding, and crash-window reconciliation.
 - The result journal cannot make arbitrary external side effects atomic. Downstream sinks must enforce the same idempotency key or fencing token transactionally. File locking is for cooperating processes and supported local filesystem semantics, not distributed consensus.
 - Exact-HEAD Go tests, race, vet, and gofmt remain unverified because recent GitHub Actions jobs failed before runner steps executed.
+
+
+## P7-751 — Fenced transactional output sinks (2026-12-05)
+
+- Added `TableIncrementalTransactionalSink` and in-memory/file-backed reference implementations.
+- Sink writes are keyed by stable idempotency key and guarded by a monotonically increasing fencing token.
+- Identical key/payload retries return duplicate receipts; stale tokens and same-key/different-payload writes are rejected. A higher token may advance the high-water mark without reapplying the payload.
+- File sink uses per-key cooperative locking, checksummed records, size bounds, restrictive permissions, atomic replacement, fsync, and corruption fail-closed behavior.
+- Added a bridge that forwards only Committed task result journal entries to a sink, preserving the idempotency key and fencing token.
+- Added tests for replay, fencing, payload conflicts, concurrent file writes, persistence, corruption, input bounds, and journal-to-sink integration.
+- External sinks still need to enforce idempotency/fencing within their own transaction; the local file sink is not distributed consensus or a universal exactly-once guarantee.
+- CI/test status is reported separately; no test pass is claimed without execution.
