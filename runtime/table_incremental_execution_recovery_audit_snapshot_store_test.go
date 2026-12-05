@@ -14,6 +14,8 @@ func TestFileStorePersistsImmutableAuditSnapshot(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatal(err) }
 	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatalf("idempotent save: %v", err) }
+	digests, err := store.ListAuditSnapshots(report.RunID)
+	if err != nil || len(digests) != 1 || digests[0] != report.SnapshotDigest { t.Fatalf("listed audit digests = %v, %v", digests, err) }
 	loaded, err := store.LoadAuditSnapshot(report.RunID, report.SnapshotDigest)
 	if err != nil { t.Fatal(err) }
 	if loaded.SnapshotDigest != report.SnapshotDigest || loaded.CommittedOperationCount != report.CommittedOperationCount {
