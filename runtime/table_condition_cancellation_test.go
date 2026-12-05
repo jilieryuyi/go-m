@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+type conditionCancellationPredicate struct { calls int }
+
+func (p *conditionCancellationPredicate) Call(_ []Value) Value {
+	p.calls++
+	return LogicalValue(true)
+}
+
 func TestConditionIteratorChecksCancellationBeforeReadingHostSource(t *testing.T) {
 	source := &windowCancelAfterReadIterator{
 		rows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
@@ -36,7 +43,8 @@ func TestConditionIteratorPreservesRowWhenHostCancelsDuringRead(t *testing.T) {
 	}
 	host, cancel := context.WithCancel(context.Background())
 	source := &windowCancelAfterReadIterator{rows: rows, cancel: cancel}
-	iterator := &conditionTableIterator{inner: source, predicate: NullValue(), takeWhile: true}
+	predicate := &conditionCancellationPredicate{}
+	iterator := &conditionTableIterator{inner: source, predicate: FunctionValue(predicate), takeWhile: true}
 	cancelable := NewEvaluationContextWithContext(host)
 
 	_, ok, err := iterator.Next(cancelable)
@@ -65,6 +73,21 @@ func TestConditionIteratorPreservesRowWhenHostCancelsDuringRead(t *testing.T) {
 	}
 	if source.index != 1 || !iterator.hasPendingRow {
 		t.Fatalf("repeated cancellation changed source/pending state: reads=%d pending=%t", source.index, iterator.hasPendingRow)
+	}
+	if predicate.calls != 0 {
+		t.Fatalf("predicate calls before a live retry = %d; want 0", predicate.calls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok:%t, err:%v); want one row", ok, err)
+	}
+	gotID, exists := row.Field("id")
+	if !exists || gotID.String() != "1" {
+		t.Fatalf("retry row id = %v, exists=%t; want 1", gotID, exists)
+	}
+	if source.index != 1 || predicate.calls != 1 || iterator.hasPendingRow {
+		t.Fatalf("retry state: reads=%d predicate calls=%d pending=%t; want 1/1/false", source.index, predicate.calls, iterator.hasPendingRow)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
