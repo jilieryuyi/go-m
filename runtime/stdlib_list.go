@@ -178,97 +178,10 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 		return listUnionValue(listsValue, context)
 	}
 
-	lists, err := listsValue.ListWithContext(context)
-	if err != nil {
-		return Value{}, err
-	}
-	if operation != "union" && len(lists) > 0 && lists[0].Kind() == KindList && lists[0].listGenerator != nil {
-		return listSetFilterValue(lists[0], lists[1:], context, operation)
-	}
-
-	materialized := make([][]Value, len(lists))
-	for i, list := range lists {
-		materialized[i], err = list.ListWithContext(context)
-		if err != nil {
-			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, i, err)
-		}
-	}
-	if len(materialized) == 0 {
-		return ListValue(), nil
-	}
-
-	membership := make([]listValueSet, len(materialized))
 	if operation == "intersect" || operation == "difference" {
-		for listIndex := 1; listIndex < len(materialized); listIndex++ {
-			for itemIndex, candidate := range materialized[listIndex] {
-				if err := membership[listIndex].addWithContext(candidate, context,
-					fmt.Sprintf("List.%s input %d item %d", operation, listIndex, itemIndex)); err != nil {
-					return Value{}, err
-				}
-			}
-		}
+		return listSetFilterListsValue(listsValue, context, operation)
 	}
-
-	out := make([]Value, 0)
-	outSet := &listValueSet{}
-	appendUnique := func(item Value, operationName string) error {
-		cursor := 0
-		found, compareErr := outSet.contains(item, context, &cursor)
-		if compareErr != nil {
-			return fmt.Errorf("%s duplicate comparison: %w", operationName, compareErr)
-		}
-		if found {
-			return nil
-		}
-		snapshot, snapshotErr := snapshotDistinctValue(item, context)
-		if snapshotErr != nil {
-			return fmt.Errorf("%s snapshot: %w", operationName, snapshotErr)
-		}
-		if err := reserveListOutputBytesScaled(context, 1, 2, operationName); err != nil {
-			return err
-		}
-		if err := outSet.addWithContext(snapshot, context, operationName); err != nil {
-			return err
-		}
-		out = append(out, snapshot)
-		return nil
-	}
-
-	for itemIndex, item := range materialized[0] {
-		include := true
-		for listIndex := 1; listIndex < len(materialized); listIndex++ {
-			cursor := 0
-			found, membershipErr := membership[listIndex].contains(item, context, &cursor)
-			if membershipErr != nil {
-				return Value{}, fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex, cursor, membershipErr)
-			}
-			switch operation {
-			case "union":
-				// Union accumulates every input in stable input order.
-			case "intersect":
-				include = include && found
-			case "difference":
-				include = include && !found
-			default:
-				return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
-			}
-		}
-		if include {
-			if err := appendUnique(item, fmt.Sprintf("List.%s first input item %d", operation, itemIndex)); err != nil {
-				return Value{}, err
-			}
-		}
-	}
-	if operation == "union" {
-		for listIndex := 1; listIndex < len(materialized); listIndex++ {
-			for itemIndex, item := range materialized[listIndex] {
-				if err := appendUnique(item, fmt.Sprintf("List.Union input %d item %d", listIndex, itemIndex)); err != nil {
-					return Value{}, err
-				}
-			}
-		}
-	}
-	return ListValue(out...), nil
+	return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
 }
 
 func listCountArgument(value Value, name string) (int64, error) {
