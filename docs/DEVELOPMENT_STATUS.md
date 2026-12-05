@@ -10496,3 +10496,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - GitHub Actions Go workflow run #9631 for regression-test commit `7af285d8b06dc1a3b3d354b46d179b11a697163e` completed with failure.
 - As in recent runs, the available job metadata does not provide runner steps or actionable logs. It is not possible to determine whether compilation or test execution occurred.
 - Exact-HEAD validation remains unverified; no passing result is claimed.
+
+## P8-210 — Join build cancellation with cleanup failure
+
+- Added `runtime/table_join_cancel_close_retry_test.go` to exercise cancellation after the build iterator yields a row, followed by a distinct source Close failure during materialization rollback.
+- Verifies both cancellation and cleanup causes remain discoverable, the Join remains retryable, the source factory is reopened for a fresh attempt, and byte reservations are released after successful retry and Close.
+- Existing transient-error handling and materialization rollback are exercised end-to-end; no redundant implementation branch was added.
+- Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-210.md`.
