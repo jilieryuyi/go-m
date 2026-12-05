@@ -11588,3 +11588,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added an API example showing direct RetainUnchangedWithReport usage followed by report.Validate().
 - Clarified that session-level reports validate automatically, while direct projection callers opt in when relying on or persisting counters.
 - Documentation-only; no test result claimed.
+
+
+## P9-76 — Additional List and Table signature drift corrections
+
+- Removed runtime-unsupported `equationCriteria` from semantic List.Distinct.
+- Aligned Table.TransformColumnTypes semantic parameter name, arity, and optional culture with runtime; removed unsupported `missingField`.
+- Registry revision generic-v14; targeted contract regressions added. Commits: 3c2c73c77b37e94ab804f684fd45d021bbd5de4e and 8a7c792ee5d63b70a4645efbfe72607821fa6d16.
+- Actions run 47583179365 failed before runner allocation; all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
