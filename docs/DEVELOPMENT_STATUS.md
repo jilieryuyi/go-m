@@ -10069,3 +10069,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Internal SCC arcs iterate to a local fixed point, including provenance and preferred-route improvements.
 - The transfer logic is shared between local and cross-component propagation to preserve bound identity and diagnostics.
 - Go tests and benchmarks have not yet executed in this environment; do not infer performance gains until measured.
+
+
+## P48 — Generated condensation-DAG differential tests (2026-12-05)
+
+- Added 60 deterministic graph cases, each with nine guaranteed three-variable SCCs and forward-only cross-component edges.
+- Compared lower/upper reachability, conflict selection, shortest lexical routes, provenance, and no-conflict behavior against an independent repeated-edge-scan reference.
+- Reversed relation insertion order in every case to verify deterministic results.
+- Test execution remains pending; no pass claim is made.
