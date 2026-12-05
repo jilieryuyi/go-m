@@ -27,6 +27,13 @@ type TableIncrementalExecutionCheckpointStore interface {
 	LoadCheckpoint(runID string) (TableIncrementalExecutionCheckpoint, bool, error)
 }
 
+// TableIncrementalExecutionCheckpointCASStore adds optimistic concurrency
+// control to a combined checkpoint store.
+type TableIncrementalExecutionCheckpointCASStore interface {
+	TableIncrementalExecutionCheckpointStore
+	CompareAndSwapCheckpoint(checkpoint TableIncrementalExecutionCheckpoint, expectedVersion uint64) error
+}
+
 // MemoryTableIncrementalExecutionCheckpointStore is a process-local reference
 // implementation of the combined checkpoint contract.
 type MemoryTableIncrementalExecutionCheckpointStore struct {
@@ -153,6 +160,7 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) LoadCheckpoint(runID st
 
 func cloneTableIncrementalExecutionCheckpoint(in TableIncrementalExecutionCheckpoint) TableIncrementalExecutionCheckpoint {
 	return TableIncrementalExecutionCheckpoint{
+		Version: in.Version,
 		Run: cloneIncrementalRunSnapshot(in.Run),
 		Revision: cloneTableLineageRevisionCheckpoint(in.Revision),
 	}
