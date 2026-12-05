@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -211,11 +212,11 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		for _, bound := range bounds.upper {
 			upper = append(upper, fingerprintedGenericBound{typ: bound, fingerprint: typeFingerprint(bound), sourceKey: bound.String()})
 		}
-		sort.Slice(lower, func(i, j int) bool { return lower[i].fingerprint < lower[j].fingerprint })
-		sort.Slice(upper, func(i, j int) bool { return upper[i].fingerprint < upper[j].fingerprint })
+		sort.Slice(lower, func(i, j int) bool { return bytes.Compare(lower[i].fingerprint, lower[j].fingerprint) < 0 })
+		sort.Slice(upper, func(i, j int) bool { return bytes.Compare(upper[i].fingerprint, upper[j].fingerprint) < 0 })
 		write("lower")
 		for _, bound := range lower {
-			writeTypeFingerprint(hash, bound.typ)
+			_, _ = hash.Write(bound.fingerprint)
 			write(s.lowerSources[name][bound.sourceKey])
 		}
 		write("upper")
@@ -239,7 +240,7 @@ func (s *GenericConstraintSet) Fingerprint() string {
 
 type fingerprintedGenericBound struct {
 	typ Type
-	fingerprint string
+	fingerprint []byte
 	sourceKey string
 }
 
