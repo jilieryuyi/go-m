@@ -1459,7 +1459,34 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
 	}
-	return newTableWithContext(columns, rows, context)
+	result, err := newTableWithContext(columns, rows, context)
+	if err != nil {
+		return nil, err
+	}
+	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+	for _, item := range t.columnLineage {
+		lineageByOutput[item.OutputName] = item
+	}
+	for _, column := range columns {
+		oldName := column.Name
+		for source, target := range renameMap {
+			if target == column.Name {
+				oldName = source
+				break
+			}
+		}
+		if item, exists := lineageByOutput[oldName]; exists {
+			item.OutputName = column.Name
+			result.columnLineage = append(result.columnLineage, item)
+		} else {
+			result.columnLineage = append(result.columnLineage,
+				directColumnLineage(column.Name, oldName, t.planNode().Operation))
+		}
+	}
+	result.planOperation = "RenameColumns"
+	result.planDetails = fmt.Sprintf("renames=%v", renames)
+	result.planSources = []*Table{t}
+	return result, nil
 }
 
 // RemoveColumns drops named columns and their values from every row.
@@ -1555,7 +1582,26 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
 	}
-	return newTableWithContext(columns, rows, context)
+	result, err := newTableWithContext(columns, rows, context)
+	if err != nil {
+		return nil, err
+	}
+	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+	for _, item := range t.columnLineage {
+		lineageByOutput[item.OutputName] = item
+	}
+	for _, name := range names {
+		if item, exists := lineageByOutput[name]; exists {
+			result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+		} else {
+			result.columnLineage = append(result.columnLineage,
+				directColumnLineage(name, name, t.planNode().Operation))
+		}
+	}
+	result.planOperation = "SelectColumns"
+	result.planDetails = fmt.Sprintf("columns=%v", names)
+	result.planSources = []*Table{t}
+	return result, nil
 }
 
 // reserveTableProjectionWorkingSet charges the detached row/field vectors
