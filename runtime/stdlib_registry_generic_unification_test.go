@@ -304,3 +304,16 @@ func TestBuiltinTypeComparisonRejectsIndirectInfiniteBindings(t *testing.T) {
 		t.Fatalf("indirect infinite binding = (%t, %t), want (true, false)", comparable, false)
 	}
 }
+
+
+func TestBuiltinTypeComparisonTerminatesOnRecursiveTypeGraphs(t *testing.T) {
+	left := semantic.Type{Kind: semantic.TypeList}
+	right := semantic.Type{Kind: semantic.TypeList}
+	left.Item = &left
+	right.Item = &right
+
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if comparable || !matches {
+		t.Fatalf("recursive graph comparison = (%t, %t), want (false, true)", comparable, true)
+	}
+}
