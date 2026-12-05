@@ -290,6 +290,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if _, checked := boundArguments[argument]; !checked { in.infer(argument.Value) }
 			}
 			if fn.Return != nil { typ = substituteTypeVariables(*fn.Return, variables) }
+			typ = in.specializeTableBuiltinInvocation(n, fn.Parameters, actualTypes, typ)
 		} else {
 			for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		}
