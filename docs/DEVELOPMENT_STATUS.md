@@ -11524,3 +11524,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added incremental child/grandchild coverage created before any member evaluation, preserving empty ancestor snapshots and successfully validating/evaluating the final session.
 - Confirms empty candidates may be environment-matched while aggregate EnvironmentMatched remains false when no cached values exist.
 - Tests committed but unexecuted; no test/CI pass is claimed.
+
+
+## P10-75 — CI workflow audit after runtime fuzz integration
+
+- Confirmed active workflow includes `FuzzMemberValueCacheRetentionReportValidation`; existing unit, vet/race, Unicode, parser/lexer fuzz, and runner-smoke jobs remain.
+- Latest run `47582078431` for HEAD `861e6d78` failed all five jobs. Job records expose no runner IDs, start timestamps, or steps; smoke log returns 404 BlobNotFound and the run has no artifacts.
+- Root cause remains unconfirmed. No Go test/vet/race/fuzz/Unicode/benchmark pass is claimed.
