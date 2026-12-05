@@ -19,7 +19,7 @@ func ExecuteTableLineageGraphRevisionWithCache(
 	maxConcurrency int,
 	evaluate TableLineageNodeEvaluator,
 ) (TableLineageGraphExecutionResult, error) {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return TableLineageGraphExecutionResult{}, fmt.Errorf("lineage result cache must not be nil")
 	}
 	if executionContext == "" {
