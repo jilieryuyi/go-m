@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -194,6 +195,21 @@ func BenchmarkCombineGenericBoundSources(b *testing.B) {
 		{name:"same-single", first:"argument.record.field", second:"argument.record.field"},
 		{name:"two-single", first:"argument.record.field", second:"result.value"},
 		{name:"compound", first:"argument.a; argument.b; argument.c; argument.d", second:"argument.b; result.value"},
+	}
+	for _, count := range []int{16, 64, 256} {
+		first := make([]string, count)
+		second := make([]string, count)
+		for index := 0; index < count; index++ {
+			first[index] = fmt.Sprintf("argument.%04d", index)
+			second[index] = fmt.Sprintf("argument.%04d", index+count/2)
+		}
+		cases = append(cases, struct {
+			name, first, second string
+		}{
+			name: fmt.Sprintf("canonical-list-%d", count),
+			first: strings.Join(first, "; "),
+			second: strings.Join(second, "; "),
+		})
 	}
 	for _, benchmark := range cases {
 		b.Run(benchmark.name+"/optimized",func(b *testing.B) {
