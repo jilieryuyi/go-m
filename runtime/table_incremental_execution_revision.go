@@ -299,6 +299,37 @@ func (r *TableIncrementalExecutionRun) CheckpointWithRevision(store TableIncreme
 	return store.SaveCheckpoint(checkpoint)
 }
 
+// CheckpointWithRevisionCAS persists scheduler and lineage state using an
+// expected store version. This is the preferred path when multiple executors
+// may checkpoint the same RunID.
+func (r *TableIncrementalExecutionRun) CheckpointWithRevisionCAS(
+	store TableIncrementalExecutionCheckpointCASStore,
+	expectedVersion uint64,
+	state TableLineageRevisionCheckpointState,
+	metadata map[string]string,
+) error {
+	if r == nil || store == nil {
+		return fmt.Errorf("execution run and CAS checkpoint store are required")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	revision := r.revision
+	if revision == nil ||
+		r.snapshot.RevisionExecutionContext != revision.ExecutionContext() ||
+		r.snapshot.RevisionGeneration != revision.Generation() {
+		return fmt.Errorf("execution run has no matching lineage revision binding")
+	}
+	revisionCheckpoint, err := revision.Checkpoint(state, metadata)
+	if err != nil {
+		return err
+	}
+	checkpoint := TableIncrementalExecutionCheckpoint{
+		Run: cloneIncrementalRunSnapshot(r.snapshot),
+		Revision: revisionCheckpoint,
+	}
+	return store.CompareAndSwapCheckpoint(checkpoint, expectedVersion)
+}
+
 // RestoreTableIncrementalExecutionRunWithRevision validates the scheduler
 // snapshot first, then adopts the exact cache generation from the revision
 // checkpoint. It never allocates a replacement generation during recovery.
