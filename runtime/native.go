@@ -36,6 +36,11 @@ type ContextualNativeImplementation func(arguments []Value, context *EvaluationC
 // which arguments to force and can avoid evaluating unused expressions.
 type LazyNativeImplementation func(arguments []*Thunk, context *EvaluationContext) (Value, error)
 
+// PresenceAwareNativeImplementation receives normalized argument values and a
+// parameter-aligned bitmap indicating which arguments were explicitly supplied.
+// This distinguishes an omitted optional argument from an explicit M null.
+type PresenceAwareNativeImplementation func(arguments []Value, supplied []bool, context *EvaluationContext) (Value, error)
+
 // NativeFunction is a Go implementation exposed as an M callable. It keeps
 // the legacy Callable interface while the evaluator detects NativeFunction
 // and uses Invoke to preserve Go errors instead of encoding them as Values.
@@ -44,6 +49,7 @@ type NativeFunction struct {
 	Parameters        []NativeParameter
 	Implementation    NativeImplementation
 	Contextual        ContextualNativeImplementation
+	PresenceAware     PresenceAwareNativeImplementation
 	Lazy              LazyNativeImplementation
 	ReturnType        *semantic.Type
 }
@@ -82,7 +88,7 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 }
 
 func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, context *EvaluationContext) (Value, error) {
-	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
+	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.PresenceAware == nil && f.Lazy == nil) {
 		return Value{}, ErrInvalidNativeFunction
 	}
 	if err := f.validateSignature(); err != nil {
@@ -106,6 +112,8 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	var err error
 	if f.Lazy != nil {
 		return Value{}, fmt.Errorf("%w: %s requires lazy invocation", ErrInvalidNativeFunction, f.Name)
+	} else if f.PresenceAware != nil {
+		value, err = f.PresenceAware(arguments, append([]bool(nil), supplied...), context)
 	} else if f.Contextual != nil {
 		value, err = f.Contextual(arguments, context)
 	} else {
@@ -188,6 +196,7 @@ func (f *NativeFunction) validateSignature() error {
 	implementationModes := 0
 	if f.Implementation != nil { implementationModes++ }
 	if f.Contextual != nil { implementationModes++ }
+	if f.PresenceAware != nil { implementationModes++ }
 	if f.Lazy != nil { implementationModes++ }
 	if implementationModes != 1 {
 		return fmt.Errorf("%w: %s must configure exactly one implementation mode", ErrInvalidNativeFunction, f.Name)
@@ -240,7 +249,7 @@ func (r *NativeRegistry) Register(function *NativeFunction) error {
 	if r == nil || function == nil || function.Name == "" {
 		return ErrInvalidNativeFunction
 	}
-	if function.Implementation == nil && function.Contextual == nil && function.Lazy == nil {
+	if function.Implementation == nil && function.Contextual == nil && function.PresenceAware == nil && function.Lazy == nil {
 		return ErrInvalidNativeFunction
 	}
 	// Validate signature metadata before publishing the function.
