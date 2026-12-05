@@ -88,3 +88,43 @@ func TestGenericInstantiationCacheConcurrentAccess(t *testing.T) {
 	}
 	wait.Wait()
 }
+
+func recursiveCacheSignature() Type {
+	root := Type{Kind: TypeRecord, Open: true}
+	root.Fields = []TypeField{
+		{Name: "next", Type: Type{Kind: TypeList, Item: &root}},
+		{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}},
+	}
+	return root
+}
+
+func TestGenericInstantiationCacheKeysAreStableForEquivalentRecursiveGraphs(t *testing.T) {
+	first := recursiveCacheSignature()
+	second := recursiveCacheSignature()
+	if !TypesEqual(first, second) {
+		t.Fatal("independently allocated recursive signatures should be structurally equal")
+	}
+	if left, right := genericInstantiationKey(first, map[string]Type{"T": primitive("number")}), genericInstantiationKey(second, map[string]Type{"T": primitive("number")}); left != right {
+		t.Fatalf("equivalent recursive graphs produced different cache keys: %s != %s", left, right)
+	}
+}
+
+func TestGenericInstantiationCachePreservesRecursiveInstantiatedGraphs(t *testing.T) {
+	signature := recursiveCacheSignature()
+	substitution := map[string]Type{"T": primitive("number")}
+	cache := NewGenericInstantiationCache(4)
+	first := InstantiateGenericTypeCached(signature, substitution, cache)
+	if !typeGraphHasCycle(first) {
+		t.Fatal("instantiated result lost recursive graph")
+	}
+	second := InstantiateGenericTypeCached(recursiveCacheSignature(), substitution, cache)
+	if !typeGraphHasCycle(second) {
+		t.Fatal("cached result lost recursive graph")
+	}
+	if got := cache.Stats(); got.Misses != 1 || got.Hits != 1 || got.Entries != 1 {
+		t.Fatalf("equivalent recursive signature did not reuse cache entry: %+v", got)
+	}
+	if second.Fields[0].Type.Item == nil || second.Fields[0].Type.Item.Item != second.Fields[0].Type.Item {
+		t.Fatal("cached recursive record/list edge was not preserved")
+	}
+}
