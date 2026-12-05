@@ -820,3 +820,35 @@ func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyOuterContainers(t *test
 		t.Fatal("non-nil empty index maps became nil")
 	}
 }
+
+
+func TestDependencyGraphValidateRejectsIncorrectSCCPartitions(t *testing.T) {
+	t.Run("merged independent members", func(t *testing.T) {
+		program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+		graph := BuildDependencyGraph(program, Resolve(program))
+		a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+		graph.Components = [][]*ast.SectionMember{{a, b}}
+		if err := graph.Validate(); err == nil {
+			t.Fatal("Validate() accepted merged independent SCCs")
+		}
+	})
+	t.Run("split cyclic members", func(t *testing.T) {
+		program := parseDependencyProgram(t, "section Main; A = B; B = A; C = 1;")
+		graph := BuildDependencyGraph(program, Resolve(program))
+		a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+		graph.dependencyOrder = [][]*ast.SectionMember{{a}, {b}, {memberByName(t, program, "C")}}
+		if err := graph.Validate(); err == nil {
+			t.Fatal("Validate() accepted a schedule that split one cyclic SCC")
+		}
+	})
+}
+
+func TestDependencyPartitionsEqualIgnoresComponentAndMemberOrder(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = A; C = 1;")
+	a, b, c := memberByName(t, program, "A"), memberByName(t, program, "B"), memberByName(t, program, "C")
+	expected := [][]*ast.SectionMember{{a, b}, {c}}
+	actual := [][]*ast.SectionMember{{c}, {b, a}}
+	if !dependencyPartitionsEqual(expected, actual) {
+		t.Fatal("equivalent SCC partitions were treated as different")
+	}
+}
