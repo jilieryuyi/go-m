@@ -8810,3 +8810,14 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added the exported `ErrTableIncrementalExecutionCheckpointConflict` sentinel and regression coverage for identity rebinding and terminal reopening.
 - Rejected writes preserve the previously accepted checkpoint. Durable adapters must implement the same checks transactionally; this does not claim cross-process atomicity.
 - Changes are committed to main. Exact-HEAD CI, local Go tests, race, vet, and gofmt remain unverified.
+
+
+## P7-745 — Versioned compare-and-swap for combined checkpoints (2026-12-05)
+
+- Added store-assigned monotonic versions to combined run/revision checkpoints.
+- Added optional `TableIncrementalExecutionCheckpointCASStore` without breaking the base store interface.
+- Added atomic `CompareAndSwapCheckpoint`: version 0 creates; stale expected versions fail with `ErrTableIncrementalExecutionCheckpointConflict`.
+- CAS comparison, identity/lifecycle validation, and replacement are serialized under the in-memory store lock.
+- Added a 24-writer regression proving exactly one writer wins for a shared expected version.
+- Durable adapters must enforce CAS in their own storage transaction. The memory store remains process-local.
+- Changes are committed; Go tests, race, vet, formatting, and CI remain unverified.
