@@ -10533,3 +10533,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - GitHub Actions Go workflow run #9655 for regression-test commit `fddf4234601e634219b1d809bfc6705cc0a5d632` completed with failure across all four jobs.
 - Job metadata again contains no step details. It cannot establish whether compilation or test execution occurred; exact-HEAD validation remains unverified and no passing result is claimed.
+
+## P8-213 — Outer Join unmatched-row cancellation
+
+- Added regression coverage for cancellation while constructing a left-outer unmatched row and a right-outer unmatched tail row.
+- Both cases verify the staged output survives cancellation, cursor/match state is committed only on successful publication, and lazy fields are not re-evaluated on retry.
+- Existing `pendingOutput` staging and post-construction context checks already implement the required behavior; no duplicate production state was added.
+- See `docs/P8-213.md`. Validation remains pending until test execution is observable.
