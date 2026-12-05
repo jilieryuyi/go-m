@@ -10676,3 +10676,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a final cancellation check before publishing the sorted list.
 - Added regression tests for callbacks that cancel while returning valid values.
 - CI validation pending; see `docs/P8-230.md`.
+
+## P8-231 — Shared sort ordering (2026-12-06)
+
+- Added a shared scalar comparator used by List.Sort and Table.Sort.
+- Null sorts before non-null values; logical, exact number, and text values have deterministic same-kind ordering.
+- Mixed non-null scalar kinds and unsupported compound values fail instead of receiving an invented cross-type order.
+- Added List.Sort and Table.Sort regression coverage. See `docs/P8-231.md`.
+- CI validation pending.
