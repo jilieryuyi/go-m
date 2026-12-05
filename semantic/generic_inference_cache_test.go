@@ -450,3 +450,70 @@ func TestGenericInferenceCacheExplicitStoreSupersedesInFlightSolve(t *testing.T)
 		t.Fatalf("in-flight solve overwrote explicit Store: %s", got["T"])
 	}
 }
+
+
+func TestGenericConstraintSolveCachedMatchesUncachedAcrossConstraintShapes(t *testing.T) {
+	builders := []struct {
+		name string
+		build func() *GenericConstraintSet
+	}{
+		{
+			name: "relational propagation",
+			build: func() *GenericConstraintSet {
+				set := NewGenericConstraintSet()
+				_ = set.AddLowerBoundAt("T", primitive("number"), "argument")
+				_ = set.AddSubtypeRelation("T", "U")
+				_ = set.AddUpperBoundAt("U", AnyType(), "return")
+				return set
+			},
+		},
+		{
+			name: "upper only unresolved",
+			build: func() *GenericConstraintSet {
+				set := NewGenericConstraintSet()
+				_ = set.AddUpperBoundAt("T", AnyType(), "return")
+				return set
+			},
+		},
+		{
+			name: "incompatible evidence",
+			build: func() *GenericConstraintSet {
+				set := NewGenericConstraintSet()
+				_ = set.AddLowerBoundAt("T", primitive("number"), "first")
+				_ = set.AddLowerBoundAt("T", primitive("text"), "second")
+				return set
+			},
+		},
+	}
+	for _, test := range builders {
+		t.Run(test.name, func(t *testing.T) {
+			constraints := test.build()
+			want, wantErr := constraints.Solve()
+			cache := NewGenericInferenceCache()
+			got, gotErr := constraints.SolveCached(cache)
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("cached/uncached error mismatch: uncached=%v cached=%v", wantErr, gotErr)
+			}
+			if wantErr != nil {
+				if wantErr.Error() != gotErr.Error() {
+					t.Fatalf("cached diagnostic differs:\nuncached: %v\ncached: %v", wantErr, gotErr)
+				}
+				if cache.Len() != 0 { t.Fatalf("failed solve was cached: %d entries", cache.Len()) }
+				return
+			}
+			if len(want) != len(got) { t.Fatalf("substitution sizes differ: %d != %d", len(want), len(got)) }
+			for name, typ := range want {
+				other, ok := got[name]
+				if !ok || !IsAssignable(typ, other) || !IsAssignable(other, typ) {
+					t.Fatalf("cached substitution %s = %s, want %s", name, other, typ)
+				}
+			}
+			cachedAgain, err := constraints.SolveCached(cache)
+			if err != nil { t.Fatal(err) }
+			if len(cachedAgain) != len(want) { t.Fatalf("second cached substitution size = %d, want %d", len(cachedAgain), len(want)) }
+			if stats := cache.Stats(); stats.Hits != 1 || stats.Misses != 1 {
+				t.Fatalf("unexpected cache counters after differential solve: %+v", stats)
+			}
+		})
+	}
+}
