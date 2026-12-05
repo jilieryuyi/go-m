@@ -11569,3 +11569,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Bumped semantic standard-library registry version to generic-v13 and added a regression pinning parameter names and optional flags on both sides.
 - Commits: cdedea3d7a803d068319c297a5ef194c4445477d (semantic declarations); aff5ea8af9344f5593bb723345dfc0fce6b8c65c (conformance tests); task record docs/P9-75.md.
 - No local Go toolchain run. The final commit's Actions result is pending; no test/gofmt/vet/race/fuzz pass is claimed.
+
+
+## P10-79 — Cache report validation call-site audit
+
+- Confirmed incremental session construction validates its aggregate report before publishing the destination session.
+- Direct RetainUnchangedWithReport preserves its existing return signature; callers can opt into report.Validate(). Legacy RetainUnchanged remains a convenience API that discards diagnostics.
+- No other session-level report publication path identified. Audit/documentation only; no test pass claimed.
