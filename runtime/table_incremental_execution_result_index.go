@@ -146,6 +146,52 @@ func (s *FileTableIncrementalTaskResultStore) RebuildRunIndex(runID string) erro
 	return s.writeRunIndexLocked(taskResultRunIndexPayload{Version: taskResultRunIndexVersion, RunID: runID, Keys: keys})
 }
 
+// TableIncrementalTaskResultRunIndexAudit reports consistency between a
+// persisted run index and the authoritative result journal.
+type TableIncrementalTaskResultRunIndexAudit struct {
+	RunID string
+	IndexedRecords int
+	AuthoritativeRecords int
+	MissingKeys []string
+	StaleKeys []string
+	Consistent bool
+}
+
+// AuditRunIndex compares the sidecar with the authoritative journal without
+// modifying either. It deliberately performs a full journal scan and should
+// be used for diagnostics/maintenance, not on the steady-state read path.
+func (s *FileTableIncrementalTaskResultStore) AuditRunIndex(runID string) (TableIncrementalTaskResultRunIndexAudit, error) {
+	audit := TableIncrementalTaskResultRunIndexAudit{RunID: runID}
+	if s == nil { return audit, fmt.Errorf("task result store is nil") }
+	if runID == "" { return audit, fmt.Errorf("run ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	base := &TableIncrementalExecutionFileStore{directory: s.directory}
+	unlock, err := base.acquireRunLock("task-result-index:" + runID)
+	if err != nil { return audit, err }
+	defer unlock()
+	indexData, err := os.ReadFile(s.runIndexPath(runID))
+	if err != nil { return audit, err }
+	index, err := decodeTaskResultRunIndex(indexData, runID)
+	if err != nil { return audit, err }
+	authoritative, err := s.scanTaskResultKeysForRunLocked(runID)
+	if err != nil { return audit, err }
+	indexedSet := make(map[string]struct{}, len(index.Keys))
+	authoritativeSet := make(map[string]struct{}, len(authoritative))
+	for _, key := range index.Keys { indexedSet[key] = struct{}{} }
+	for _, key := range authoritative { authoritativeSet[key] = struct{}{} }
+	for _, key := range authoritative {
+		if _, ok := indexedSet[key]; !ok { audit.MissingKeys = append(audit.MissingKeys, key) }
+	}
+	for _, key := range index.Keys {
+		if _, ok := authoritativeSet[key]; !ok { audit.StaleKeys = append(audit.StaleKeys, key) }
+	}
+	audit.IndexedRecords = len(index.Keys)
+	audit.AuthoritativeRecords = len(authoritative)
+	audit.Consistent = len(audit.MissingKeys) == 0 && len(audit.StaleKeys) == 0
+	return audit, nil
+}
+
 // listByRunIndexed reads only the keys recorded for one run, instead of
 // enumerating every journal file. The run lock serializes it with index-first
 // writers across cooperating processes.
