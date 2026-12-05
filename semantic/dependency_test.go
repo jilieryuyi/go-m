@@ -420,10 +420,14 @@ func TestDependencyGraphCloneSnapshotDetachesGraphOwnedCollections(t *testing.T)
 		cloneNode.Dependencies[0] = nil
 		if graph.Nodes[member].Dependencies[0] == nil { t.Fatal("dependency slice aliases original") }
 	}
+	if len(clone.dependencyOrder) > 0 && len(clone.dependencyOrder[0]) > 0 {
+		original := graph.dependencyOrder[0][0]
+		clone.dependencyOrder[0][0] = nil
+		if graph.dependencyOrder[0][0] != original { t.Fatal("schedule slice aliases original") }
+	}
 	clone.Components = append(clone.Components, []*ast.SectionMember{nil})
-	clone.dependencyOrder = append(clone.dependencyOrder, []*ast.SectionMember{nil})
-	if len(clone.Components) == len(graph.Components) || len(clone.dependencyOrder) == len(graph.dependencyOrder) {
-		t.Fatal("component or schedule outer slice aliases original")
+	if len(clone.Components) == len(graph.Components) {
+		t.Fatal("component outer slice aliases original")
 	}
 	for dependency, dependents := range clone.reverseDependencies {
 		if len(dependents) == 0 { continue }
