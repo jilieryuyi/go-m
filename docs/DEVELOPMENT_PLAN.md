@@ -5270,3 +5270,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - AST declarations and edge-source AST nodes intentionally remain shared read-only references; this avoids duplicating the parsed syntax tree while isolating graph-owned mutable containers.
 - Added isolation tests covering node records, dependency slices, reverse-index slices, identity-index slices, components, schedules, nil graphs, and manually assembled empty graphs.
 - Added `BenchmarkDependencyGraphCloneSnapshot` for 100, 1,000, and 5,000 member chain graphs. Measurements have not yet run; this API makes snapshot copying explicit and does not claim it is cheaper than rebuilding.
+
+
+## P10-11 — Snapshot metadata fidelity and malformed-node safety
+
+- Preserve the exact `DependencyNode.Member` field when cloning graph snapshots; do not silently normalize it from the map key.
+- Make cycle inspection robust to nil node records in manually assembled or partially recovered graphs.
+- Add regression tests proving that missing node data does not imply a cycle and explicit self-edges remain detectable.
+- Next: audit other public `DependencyGraph` readers for nil node records and define consistent behavior for incomplete/manual graphs before expanding snapshot reuse.
