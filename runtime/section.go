@@ -75,6 +75,10 @@ func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environme
 // evaluateProgramWithMemberValues initializes a section document with optional
 // precomputed immutable member values. Seeded values replace member thunks.
 func (e *Evaluator) evaluateProgramWithMemberValues(program *ast.Program, environment *Environment, cached map[semantic.MemberIdentity]Value) (Value, Value, Value, error) {
+	return e.evaluateProgramWithMemberValuesAndCollector(program, environment, cached, nil)
+}
+
+func (e *Evaluator) evaluateProgramWithMemberValuesAndCollector(program *ast.Program, environment *Environment, cached map[semantic.MemberIdentity]Value, memberThunks map[semantic.MemberIdentity]*Thunk) (Value, Value, Value, error) {
 	if program == nil {
 		return Value{}, Value{}, Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
@@ -125,7 +129,7 @@ func (e *Evaluator) evaluateProgramWithMemberValues(program *ast.Program, enviro
 	}
 
 	for _, declaration := range program.Sections {
-		section, err := e.evaluateSectionSnapshotWithMemberValues(declaration, programScope, cached)
+		section, err := e.evaluateSectionSnapshotWithMemberValuesAndCollector(declaration, programScope, cached, memberThunks)
 		if err != nil {
 			return Value{}, Value{}, Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
 		}
@@ -275,7 +279,11 @@ func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *En
 	return e.evaluateSectionSnapshotWithMemberValues(declaration, parent, nil)
 }
 
-func (e *Evaluator) evaluateSectionSnapshotWithMemberValues(declaration *ast.Section, parent *Environment, cached map[MemberIdentity]Value) (*SectionEnvironment, error) {
+func (e *Evaluator) evaluateSectionSnapshotWithMemberValues(declaration *ast.Section, parent *Environment, cached map[semantic.MemberIdentity]Value) (*SectionEnvironment, error) {
+	return e.evaluateSectionSnapshotWithMemberValuesAndCollector(declaration, parent, cached, nil)
+}
+
+func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declaration *ast.Section, parent *Environment, cached map[semantic.MemberIdentity]Value, memberThunks map[semantic.MemberIdentity]*Thunk) (*SectionEnvironment, error) {
 	if e == nil || declaration == nil || declaration.Name == nil {
 		return nil, fmt.Errorf("%w", ErrInvalidSectionDeclaration)
 	}
@@ -306,10 +314,14 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValues(declaration *ast.Sec
 			continue
 		}
 		expression := member.Value
-		if err := scope.InitializeThunk(name, NewThunk(func(context *EvaluationContext) (Value, error) {
+		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expression, scope, context)
-		})); err != nil {
+		})
+		if err := scope.InitializeThunk(name, thunk); err != nil {
 			return nil, err
+		}
+		if memberThunks != nil {
+			memberThunks[identity] = thunk
 		}
 	}
 	allFields := make([]LazyRecordField, 0, len(declaration.Members))
