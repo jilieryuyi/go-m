@@ -2314,3 +2314,45 @@ func TestTransformCancellationAfterCallbackDoesNotRepeatTransform(t *testing.T) 
 	if value.String() != "126" { t.Fatalf("transformed value=%s, want 126", value) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(71)},
+		RecordField{Name: "label", Value: TextValue("kept")},
+	)
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "CancelAfterProjectedPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			calls++
+			if _, found := args[0].Field("label"); !found {
+				return Value{}, errors.New("predicate did not receive projected row")
+			}
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &projectFilterTableIterator{
+		inner: source,
+		names: []string{"label", "id"},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v", ok, err)
+	}
+	if calls != 1 { t.Fatalf("predicate calls after cancellation=%d, want 1", calls) }
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if calls != 1 { t.Fatalf("predicate calls after retry=%d, want still 1", calls) }
+	label, found := got.Field("label")
+	if !found || label.String() != "kept" { t.Fatalf("projected label=%v, want kept", label) }
+	if source.index != 1 { t.Fatalf("source advanced=%d, want 1", source.index) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+}
