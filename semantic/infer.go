@@ -268,7 +268,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					in.addDiagnostic("record has no field named "+name.Name, name.GetSpan())
 				}
 			}
-			typ = Type{Kind:TypeRecord, Fields:fields, Open:target.Open}
+			typ = Type{Kind:TypeRecord, Fields:fields}
 		} else if target.Kind == TypeAny || target.Kind == TypeUnknown {
 			typ = UnknownType()
 		} else {
