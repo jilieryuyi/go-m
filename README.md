@@ -920,3 +920,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-765 — Producer-side multi-operation commit protocol](docs/P7-765.md)
 
 - [P7-766 — Strict committed-run recovery consistency audit](docs/P7-766.md)
+- [P7-767 — Run-scoped producer/audit barrier](docs/P7-767.md)
