@@ -2781,3 +2781,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase strengthens runtime persistence coordination rather than M language feature coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+## P7-769 — Lock ownership metadata and versioned audit snapshots (2026-12-05)
+
+- Added lock metadata version 1 with unique 128-bit LockID, PID, hostname, and creation timestamp, plus read-only inspection.
+- Lock release checks that its LockID still owns the lock file before unlinking it.
+- Strict audit reports now include SnapshotVersion=1 and a deterministic SHA-256 digest over the normalized report and complete sorted task-result journal.
+- Added tests for replacement-lock preservation and stable digest generation.
+- Automatic stale-lock recovery remains intentionally disabled: PID/age are diagnostic only and cannot prove liveness across namespaces or hosts.
+- Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase strengthens execution/recovery infrastructure rather than M language feature coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
