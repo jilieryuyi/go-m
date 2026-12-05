@@ -10156,3 +10156,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - When a callable returns a concrete result before cancellation is observed, the iterator retains that result and resumes without replaying the callback; an unknown native invocation outcome remains terminal.
 - Added a regression test proving a contextual native predicate that cancels during execution is invoked once and is never replayed.
 - Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-904.md`.
+
+## P7-905 — Window output cancellation recovery
+
+- Added a pending-row checkpoint to the lazy Window iterator so a host iterator that returns a row and cancels in the same call cannot cause that row to be lost.
+- A retry with a live context emits the retained row without rereading upstream; explicit close clears pending state.
+- Skip progress is committed immediately after each successful upstream read, preserving exactly-once offset accounting across cancellation.
+- Added a regression test for cancellation during output reads; existing tests cover cancellation during the skip phase.
+- Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-905.md`.
