@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 )
 
 // TableLineageNodeEvaluator evaluates one lineage node using values produced by
@@ -18,6 +19,20 @@ type TableLineageNodeEvaluator func(context.Context, ColumnLineageGraphNode, map
 type TableLineageGraphExecutionResult struct {
 	Values   map[string]any
 	Schedule TableLineageGraphRevisionExecutionSchedule
+	Stats    TableLineageGraphExecutionStats
+}
+
+// TableLineageGraphExecutionStats reports deterministic execution counts and
+// the maximum number of evaluator calls active at the same time.
+type TableLineageGraphExecutionStats struct {
+	PlannedRecomputeNodeCount int
+	ReusedNodeCount           int
+	EvaluatedNodeCount        int
+	SuccessfulEvaluationCount int
+	FailedEvaluationCount     int
+	CommittedNodeCount        int
+	CompletedStageCount       int
+	MaxConcurrentEvaluations  int
 }
 
 // ExecuteTableLineageGraphRevision evaluates a cache-aware revision plan in
@@ -62,9 +77,27 @@ func ExecuteTableLineageGraphRevision(
 		values[reusable.AfterNodeID] = reusable.Value
 	}
 
+	var evaluated, successful, failed, committed, completedStages atomic.Int32
+	var active, maximumActive atomic.Int32
+	makeResult := func() TableLineageGraphExecutionResult {
+		return TableLineageGraphExecutionResult{
+			Values: values, Schedule: schedule,
+			Stats: TableLineageGraphExecutionStats{
+				PlannedRecomputeNodeCount: len(plan.Recompute),
+				ReusedNodeCount: len(plan.Reusable),
+				EvaluatedNodeCount: int(evaluated.Load()),
+				SuccessfulEvaluationCount: int(successful.Load()),
+				FailedEvaluationCount: int(failed.Load()),
+				CommittedNodeCount: int(committed.Load()),
+				CompletedStageCount: int(completedStages.Load()),
+				MaxConcurrentEvaluations: int(maximumActive.Load()),
+			},
+		}
+	}
+
 	for _, stage := range schedule.Stages {
 		if err := ctx.Err(); err != nil {
-			return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, err
+			return makeResult(), err
 		}
 
 		type stageResult struct {
@@ -109,12 +142,23 @@ func ExecuteTableLineageGraphRevision(
 					if results[i].err != nil {
 						continue
 					}
+					current := active.Add(1)
+					for {
+						old := maximumActive.Load()
+						if current <= old || maximumActive.CompareAndSwap(old, current) {
+							break
+						}
+					}
+					evaluated.Add(1)
 					value, evalErr := evaluate(stageCtx, nodeByID[scheduled.NodeID], inputs)
+					active.Add(-1)
 					if evalErr != nil {
+						failed.Add(1)
 						results[i] = stageResult{id: scheduled.NodeID, err: fmt.Errorf("evaluate lineage node %q: %w", scheduled.NodeID, evalErr)}
 						cancel()
 						continue
 					}
+					successful.Add(1)
 					results[i] = stageResult{id: scheduled.NodeID, value: value}
 				}
 			}()
@@ -125,7 +169,7 @@ func ExecuteTableLineageGraphRevision(
 		// External cancellation aborts the whole stage. Even if an evaluator
 		// ignored its context and returned a value, no partial stage is committed.
 		if err := ctx.Err(); err != nil {
-			return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, err
+			return makeResult(), err
 		}
 
 		// Results are inspected in the deterministic schedule order, not in
@@ -145,10 +189,12 @@ func ExecuteTableLineageGraphRevision(
 		for _, result := range results {
 			values[result.id] = result.value
 		}
+		committed.Add(int32(len(results)))
+		completedStages.Add(1)
 	}
 
 	if err := ctx.Err(); err != nil {
 		return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, err
 	}
-	return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, nil
+	return makeResult(), nil
 }
