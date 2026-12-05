@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryListSortOrders(t *testing.T) {
 	tests := []struct {
