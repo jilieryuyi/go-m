@@ -23,6 +23,16 @@ func TestGenericCachesBoundFIFOStorageDuringEvictionChurn(t *testing.T) {
 					t.Fatalf("consumed prefix was not compacted at iteration %d: head=%d", index, cache.orderHead)
 				}
 			}
+			for index := 2000 - capacity; index < 2000; index++ {
+				signature := Type{Kind: TypeVariable, Name: fmtGenericCacheTestKey(index)}
+				if _, ok := cache.Get(signature, empty); !ok {
+					t.Fatalf("retained entry %d was lost after compaction", index)
+				}
+			}
+			oldest := Type{Kind: TypeVariable, Name: fmtGenericCacheTestKey(2000 - capacity - 1)}
+			if _, ok := cache.Get(oldest, empty); ok {
+				t.Fatal("oldest entry survived FIFO eviction")
+			}
 		})
 	}
 }
@@ -49,6 +59,22 @@ func TestGenericInferenceCacheBoundsFIFOStorageDuringEvictionChurn(t *testing.T)
 				if cache.orderHead > 64 {
 					t.Fatalf("consumed prefix was not compacted at iteration %d: head=%d", index, cache.orderHead)
 				}
+			}
+			for index := 2000 - capacity; index < 2000; index++ {
+				constraints := NewGenericConstraintSet()
+				if err := constraints.AddLowerBound("T", Type{Kind: TypePrimitive, Name: fmtGenericCacheTestKey(index)}); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := cache.Get(constraints); !ok {
+					t.Fatalf("retained inference entry %d was lost after compaction", index)
+				}
+			}
+			oldest := NewGenericConstraintSet()
+			if err := oldest.AddLowerBound("T", Type{Kind: TypePrimitive, Name: fmtGenericCacheTestKey(2000 - capacity - 1)}); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := cache.Get(oldest); ok {
+				t.Fatal("oldest inference entry survived FIFO eviction")
 			}
 		})
 	}
