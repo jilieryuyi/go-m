@@ -3287,3 +3287,8 @@ Added independent differential coverage for a multi-component cyclic diamond and
 ## P47 follow-up (2026-12-05)
 
 Replaced the global propagation heap with SCC-local fixed-point processing, component-indexed edge lists, and one-time incoming cross-component edge consumption. Correctness is covered by the existing generated reference-graph tests and the P46 multi-component diamond case, but execution and performance measurements are still pending. Overall completion remains approximately 38% (33–43%, low confidence).
+
+
+## P48 follow-up (2026-12-05)
+
+Added 60 generated condensation-DAG differential cases with stable SCC boundaries, reverse insertion-order checks, and independent diagnostics/path expectations. Overall project completion estimate remains approximately 38% (33–43%, low confidence); the new work improves confidence in semantic scheduling, not overall language coverage.
