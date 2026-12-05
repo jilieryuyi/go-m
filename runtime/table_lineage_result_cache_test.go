@@ -172,3 +172,80 @@ func TestMemoryTableLineageResultCacheSetManyPublishesAndEvictsAsBatch(t *testin
 		t.Fatalf("unexpected batch stats: %#v", stats)
 	}
 }
+
+
+func TestInvalidateRemovedRevisionNodesPurgesObsoleteFingerprintsAndRetainsShared(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "source-stable", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "obsolete", PlanNodeID: "source-old", Operation: "Source", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "stable", SourceInputIndex: 0}, {From: "root", To: "obsolete", SourceInputIndex: 1}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "source-stable", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "added", PlanNodeID: "source-new", Operation: "Source", Column: "new", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "stable", SourceInputIndex: 0}, {From: "root", To: "added", SourceInputIndex: 1}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	beforeKeys := make(map[string]string)
+	for _, id := range []string{"root", "stable", "obsolete"} {
+		key, err := TableLineageGraphNodeResultCacheKey(before, id, "ctx")
+		if err != nil { t.Fatal(err) }
+		beforeKeys[id] = key
+		cache.Set(key, id)
+	}
+	result, err := InvalidateRemovedTableLineageGraphRevisionNodes(cache, before, after, "ctx", "revision_advanced")
+	if err != nil { t.Fatal(err) }
+	if result.Requested != 2 || result.Removed != 2 || result.Reason != "revision_advanced" {
+		t.Fatalf("unexpected cleanup result: %#v", result)
+	}
+	for _, id := range []string{"root", "obsolete"} {
+		if _, ok := cache.Get(beforeKeys[id]); ok { t.Fatalf("obsolete cache entry %q survived", id) }
+	}
+	if value, ok := cache.Get(beforeKeys["stable"]); !ok || value != "stable" {
+		t.Fatalf("shared unchanged dependency was removed: %v, %v", value, ok)
+	}
+}
+
+func TestInvalidateRemovedRevisionNodesRetainsRegeneratedSemanticIdentity(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "old-id"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "old-id", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "new-id"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "new-id", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	key, err := TableLineageGraphNodeResultCacheKey(before, "old-id", "ctx")
+	if err != nil { t.Fatal(err) }
+	cache.Set(key, "reusable")
+	result, err := InvalidateRemovedTableLineageGraphRevisionNodes(cache, before, after, "ctx", "revision_advanced")
+	if err != nil { t.Fatal(err) }
+	if result.Requested != 0 || result.Removed != 0 {
+		t.Fatalf("regenerated semantic node should not be purged: %#v", result)
+	}
+	if value, ok := cache.Get(key); !ok || value != "reusable" {
+		t.Fatalf("regenerated semantic cache entry lost: %v, %v", value, ok)
+	}
+}
+
+func TestInvalidateRemovedRevisionNodesValidatesInputs(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "root", PlanNodeID: "p", Operation: "Source", Column: "out", Terminal: true}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	if _, err := InvalidateRemovedTableLineageGraphRevisionNodes(nil, graph, graph, "ctx", "test"); err == nil { t.Fatal("expected nil cache error") }
+	if _, err := InvalidateRemovedTableLineageGraphRevisionNodes(cache, graph, graph, "", "test"); err == nil { t.Fatal("expected empty context error") }
+	invalid := graph
+	invalid.Nodes = append(invalid.Nodes, ColumnLineageGraphNode{ID: "broken"})
+	if _, err := InvalidateRemovedTableLineageGraphRevisionNodes(cache, invalid, graph, "ctx", "test"); err == nil { t.Fatal("expected invalid before graph error") }
+}
