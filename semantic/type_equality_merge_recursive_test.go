@@ -51,3 +51,11 @@ func TestTypesEqualHandlesRecursiveRecordGraphs(t *testing.T) {
 	right.Open = true
 	if TypesEqual(left, right) { t.Fatal("record openness must remain significant") }
 }
+
+func TestTypesEqualHandlesRecursiveFunctionParameterTypes(t *testing.T) {
+	left := Type{Kind:TypeFunction}
+	right := Type{Kind:TypeFunction}
+	left.Parameters = []FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeList, Item:&left}}}
+	right.Parameters = []FunctionTypeParameter{{Name:"y", Type:Type{Kind:TypeList, Item:&right}}}
+	if !TypesEqual(left, right) { t.Fatal("equivalent recursive function parameter types should be equal") }
+}
