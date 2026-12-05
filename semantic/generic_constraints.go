@@ -615,13 +615,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// instead of allocating a hash map for every SCC and polarity.
 	queued := make([]bool, len(arcs))
 	for _, upper := range []bool{false, true} {
-		componentOrder := append([]int(nil), componentGraph.TopologicalOrder...)
-		if upper {
-			for left, right := 0, len(componentOrder)-1; left < right; left, right = left+1, right-1 {
-				componentOrder[left], componentOrder[right] = componentOrder[right], componentOrder[left]
+		// Traverse the condensation order backwards for upper bounds without
+		// allocating a copied and reversed component slice.
+		for orderIndex := 0; orderIndex < len(componentGraph.TopologicalOrder); orderIndex++ {
+			componentIndex := componentGraph.TopologicalOrder[orderIndex]
+			if upper {
+				componentIndex = componentGraph.TopologicalOrder[len(componentGraph.TopologicalOrder)-1-orderIndex]
 			}
-		}
-		for _, componentIndex := range componentOrder {
 			// First consume incoming arcs from already-finalized components.
 			// These arcs are visited exactly once for this polarity.
 			for _, arcIndex := range incomingCross[componentIndex] {
