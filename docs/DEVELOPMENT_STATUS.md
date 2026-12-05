@@ -8750,3 +8750,8 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `TableLineageRevision.Commit`: publishes result entries and invalidates obsolete keys under one generation fence, then closes/releases the revision only on success.
 - Invalid batches and stale generations leave cache state unchanged. Existing cache implementations remain compatible but must implement the optional capability to use the transactional barrier.
 - Tests cover successful commit, closed-state enforcement, failed-batch rollback, superseded generation, and multiple coordinators sharing one cache. Exact-HEAD CI validation pending.
+
+
+## Lifecycle cancellation semantics correction (2026-12-05)
+
+Parent-context cancellation is externally controlled and is observed at operation boundaries. It is not claimed to serialize with an operation that has already passed its cancellation check; cache transactions remain atomic and generation-fenced. Explicit revision cancellation, supersession, Finish, and Commit use coordinator/revision lock ordering.
