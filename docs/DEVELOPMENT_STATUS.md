@@ -8859,3 +8859,14 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for renew/expire/reclaim, stale-worker fencing, legacy bypass rejection, argument validation, and recovery.
 - Fencing is enforced by the scheduler only. External side-effect sinks must independently validate tokens or idempotency keys; multi-process claims require a shared transactional/CAS coordinator.
 - CI and local Go test/race/vet/gofmt results remain unverified until the commit executes on a runner.
+
+
+## P7-749 — Shared task lease persistence and idempotency identity (2026-12-05)
+
+- Added the shared `TableIncrementalTaskLeaseStore` contract, memory reference implementation, and durable checksummed file implementation.
+- File lease records preserve a per-task fencing-token high-water mark across expiry and process/store recreation. Cross-instance claims use the existing per-run lock-file protocol, restrictive permissions, atomic replacement, and fsync.
+- Added scheduler APIs to claim, renew, and validate leases through a shared store.
+- Added stable `TableIncrementalTaskIdempotencyKey` derivation from RunID, task ID, and operation identity; attempts and worker identity are excluded so retries reuse the same key.
+- Added tests for competing file-store instances, token advancement, stale lease rejection, corrupt record fail-closed behavior, shared-store scheduler competition, renewal, and idempotency-key stability.
+- Deployment limits: file locking is for cooperating processes and supported local filesystem semantics, not distributed consensus or arbitrary network filesystems. Downstream side-effect sinks must atomically enforce fencing/idempotency; exactly-once external effects are not claimed.
+- GitHub Actions and local Go test/race/vet/gofmt validation remain unverified because recent CI jobs fail before runner steps execute.
