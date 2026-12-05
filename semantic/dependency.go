@@ -320,3 +320,66 @@ func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
 	case *ast.TableType: visitTypeEdges(node.Row, visit)
 	}
 }
+
+
+// DependentsOf returns the members whose evaluation directly depends on the
+// supplied member. Dependency edges point from a consumer to its dependency,
+// so this query deliberately walks the reverse direction. The result is
+// ordered by source position and contains no duplicates.
+func (g *DependencyGraph) DependentsOf(member *ast.SectionMember) []*ast.SectionMember {
+	if g == nil || member == nil {
+		return nil
+	}
+	var dependents []*ast.SectionMember
+	for candidate, node := range g.Nodes {
+		if candidate == nil || node == nil {
+			continue
+		}
+		for _, dependency := range node.Dependencies {
+			if dependency == member {
+				dependents = append(dependents, candidate)
+				break
+			}
+		}
+	}
+	sort.Slice(dependents, func(i, j int) bool {
+		return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
+	})
+	return dependents
+}
+
+// AffectedByChanges returns the transitive invalidation closure for changed
+// section members. A changed dependency invalidates its direct consumers and
+// all consumers further upstream. Changed members are included when they
+// belong to this graph; unknown and nil members are ignored. The result is
+// deterministic and each member appears at most once.
+func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*ast.SectionMember {
+	if g == nil || len(g.Nodes) == 0 || len(changed) == 0 {
+		return nil
+	}
+	seen := make(map[*ast.SectionMember]struct{}, len(changed))
+	queue := make([]*ast.SectionMember, 0, len(changed))
+	for _, member := range changed {
+		if member == nil || g.Nodes[member] == nil {
+			continue
+		}
+		if _, exists := seen[member]; exists {
+			continue
+		}
+		seen[member] = struct{}{}
+		queue = append(queue, member)
+	}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		for _, dependent := range g.DependentsOf(queue[cursor]) {
+			if _, exists := seen[dependent]; exists {
+				continue
+			}
+			seen[dependent] = struct{}{}
+			queue = append(queue, dependent)
+		}
+	}
+	sort.Slice(queue, func(i, j int) bool {
+		return queue[i].GetSpan().Start.Offset < queue[j].GetSpan().Start.Offset
+	})
+	return queue
+}
