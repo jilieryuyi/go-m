@@ -294,14 +294,15 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	} else {
 		name = backing.record[it.index].Name
 	}
-	value, found, err := it.record.FieldWithContext(name, context)
-	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
-	if !found { return Value{}, false, fmt.Errorf("Record.ToTable field %q disappeared", name) }
 	// A ToTable row retains two RecordField slots and a two-entry name
-	// index. Reserve the complete row before allocating its owned buffer.
+	// index. Reserve the complete row before forcing the source field: a
+	// budget rejection must not execute a lazy field that cannot be retained.
 	if err := reserveRecordOperationStorage(context, "Record.ToTable row", 2, 176); err != nil {
 		return Value{}, false, err
 	}
+	value, found, err := it.record.FieldWithContext(name, context)
+	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
+	if !found { return Value{}, false, fmt.Errorf("Record.ToTable field %q disappeared", name) }
 	fields := make([]RecordField, 2)
 	fields[0] = RecordField{Name:"Name", Value:TextValue(name)}
 	fields[1] = RecordField{Name:"Value", Value:value}
