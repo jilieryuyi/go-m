@@ -634,3 +634,89 @@ func TestUnifyTypeVariablesInfersFromNestedCallbackReturn(t *testing.T) {
 		t.Fatalf("T = %s, want %s", got, want)
 	}
 }
+
+
+func TestGenericConstraintSetSolvesLowerAndUpperBounds(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBound("T", AnyType()); err != nil { t.Fatal(err) }
+	got, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	if got["T"].String() != "number" { t.Fatalf("T = %s, want number", got["T"].String()) }
+}
+
+func TestGenericConstraintSetRejectsConflictingLowerBounds(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddLowerBound("T", primitive("number"))
+	_ = constraints.AddLowerBound("T", primitive("text"))
+	if _, err := constraints.Solve(); err == nil {
+		t.Fatal("incompatible lower bounds should fail")
+	}
+}
+
+func TestGenericConstraintSetChecksEveryUpperBound(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddLowerBound("T", primitive("number"))
+	_ = constraints.AddUpperBound("T", AnyType())
+	_ = constraints.AddUpperBound("T", primitive("text"))
+	if _, err := constraints.Solve(); err == nil {
+		t.Fatal("a lower bound violating one upper bound should fail")
+	}
+}
+
+func TestGenericConstraintSetPropagatesSubtypeRelations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddLowerBound("T", primitive("number"))
+	_ = constraints.AddSubtypeRelation("T", "U")
+	got, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	for _, name := range []string{"T", "U"} {
+		if got[name].String() != "number" {
+			t.Fatalf("%s = %s, want number (all: %#v)", name, got[name].String(), got)
+		}
+	}
+}
+
+func TestGenericConstraintSetPropagatesUpperBoundsAgainstSubtype(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddLowerBound("T", primitive("number"))
+	_ = constraints.AddUpperBound("U", primitive("text"))
+	_ = constraints.AddSubtypeRelation("T", "U")
+	if _, err := constraints.Solve(); err == nil {
+		t.Fatal("upper bound on supertype must constrain subtype")
+	}
+}
+
+func TestGenericConstraintSetLeavesUpperOnlyVariablesUnsolved(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddUpperBound("T", primitive("number"))
+	got, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	if _, exists := got["T"]; exists {
+		t.Fatalf("upper-only variable should remain unresolved: %#v", got)
+	}
+}
+
+func TestGenericConstraintSetRejectsEmptyNames(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound(" ", primitive("number")); err == nil {
+		t.Fatal("empty variable name should be rejected")
+	}
+	if err := constraints.AddSubtypeRelation("T", ""); err == nil {
+		t.Fatal("empty relation endpoint should be rejected")
+	}
+}
+
+func TestGenericConstraintSetDoesNotMutateStoredEvidenceDuringSolve(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	record := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("number")}}}
+	_ = constraints.AddLowerBound("T", record)
+	first, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	first["T"].Fields[0].Type = primitive("text")
+	second, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	if got, want := second["T"].String(), "record{Value: number}"; got != want {
+		t.Fatalf("stored constraint mutated through solution: %s, want %s", got, want)
+	}
+}
