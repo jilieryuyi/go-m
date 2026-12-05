@@ -11047,3 +11047,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Traversal is cycle-safe, deterministic, uses shortest paths, and skips ambiguous identities.
 - Added tests for transitive paths, branch paths, removed edges, cycles, deterministic output, detached slices, nil graphs, and ambiguous declarations.
 - Corrected the test fixture to model dependency direction explicitly. CI has not yet been confirmed; no test-pass claim is made.
+
+
+## P9-87 — Explainable incremental analysis plans (2026-12-06)
+
+- Extended `IncrementalAnalysisPlan` with `InvalidationPaths` populated from both graph snapshots.
+- Consumers can now inspect affected members, SCC scheduling, and the dependency path that caused invalidation from one plan object.
+- Added plan-level transitive provenance, empty-plan, and defensive-copy tests.
+- No Go test pass is claimed; the repository's Actions runner provisioning problem remains unresolved.
