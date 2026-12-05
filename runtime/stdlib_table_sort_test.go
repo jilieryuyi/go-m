@@ -34,14 +34,22 @@ func TestStandardLibraryTableSortDescendingAndStableTies(t *testing.T) {
 }
 
 func TestStandardLibraryTableSortRejectsInvalidCriteria(t *testing.T) {
-	for _, source := range []string{
-		`Table.Sort(Table.FromRecords({[id = 1]}), {})`,
-		`Table.Sort(Table.FromRecords({[id = 1]}), {{"id", 9}})`,
-		`Table.Sort(Table.FromRecords({[id = 1]}), {{"missing", Order.Ascending}})`,
-		`Table.Sort(Table.FromRecords({[id = 1]}), {{"id", Order.Ascending}, {"id", Order.Descending}})`,
-	} {
-		if _, err := evalWithStandardLibraryResult(source); err == nil {
-			t.Errorf("expected Table.Sort error for %s", source)
-		}
+	table, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	cases := []struct {
+		name string
+		criteria Value
+	}{
+		{name: "empty", criteria: ListValue()},
+		{name: "invalid order", criteria: ListValue(ListValue(TextValue("id"), NumberFromInt64(9)))},
+		{name: "unknown column", criteria: ListValue(ListValue(TextValue("missing"), NumberFromInt64(0)))},
+		{name: "duplicate column", criteria: ListValue(ListValue(TextValue("id"), NumberFromInt64(0)), ListValue(TextValue("id"), NumberFromInt64(1)))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := tableSort([]Value{TableValue(table), tc.criteria}, NewEvaluationContext()); err == nil {
+				t.Fatal("expected Table.Sort criteria error")
+			}
+		})
 	}
 }
