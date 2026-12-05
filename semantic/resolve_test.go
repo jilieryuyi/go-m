@@ -164,3 +164,36 @@ func TestSymbolSnapshotDetachesBuiltinMetadataAndPreservesCanonicalIdentity(t *t
 	again, ok := resolution.SymbolFor(reference)
 	if !ok || again != canonical { t.Fatal("SymbolFor no longer returns canonical pointer identity") }
 }
+
+func TestResolutionSnapshotDetachesIndexesAndPreservesBindingIdentity(t *testing.T) {
+	program := parseProgramForResolution(t, "section Main; A = 1; B = A;")
+	original := Resolve(program)
+	snapshot := original.Snapshot()
+	if snapshot == original || snapshot.Model == original.Model { t.Fatal("resolution snapshot reused source containers") }
+	if snapshot.Model.Program != program { t.Fatal("snapshot changed AST program identity") }
+	if len(snapshot.Bindings) != len(original.Bindings) { t.Fatal("snapshot lost identifier bindings") }
+	for node, binding := range snapshot.NodeBindings {
+		if binding == nil { continue }
+		if binding.Node != node { t.Fatal("binding node identity changed") }
+		if binding.Symbol != nil && binding.Scope != nil {
+			if binding.Scope.Symbols[binding.Symbol.Name] != binding.Symbol {
+				t.Fatalf("binding symbol %q is not canonical within snapshot scope", binding.Symbol.Name)
+			}
+		}
+	}
+	var identifier *ast.Identifier
+	for node := range original.Bindings { identifier = node; break }
+	if identifier != nil {
+		snapshot.Bindings[identifier] = nil
+		if original.Bindings[identifier] == nil { t.Fatal("binding map aliases source") }
+	}
+	for _, scope := range snapshot.Sections {
+		for name, symbol := range scope.Symbols {
+			symbol.Name = "Mutated"
+			if original.Sections[scope.OwnerSection].Symbols[name] == nil {
+				t.Fatal("snapshot scope unexpectedly lacks source symbol")
+			}
+			return
+		}
+	}
+}
