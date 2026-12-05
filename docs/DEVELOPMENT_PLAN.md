@@ -5447,3 +5447,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Fix `CyclicComponents` to detach both outer and inner component slices while preserving shared AST declaration pointers.
 - Add mutation-isolation regression coverage and document container ownership for dependency graph query results.
 - P10-40: audit semantic model and analysis outputs for exposed mutable maps/slices and cached type graph aliases; add detached accessors only where justified by concrete callers and tests.
+
+## P10-40 — Diagnostic snapshot ownership
+
+- Found nested slice aliasing in aggregated `Diagnostic.Related` values.
+- Added a shared diagnostic snapshot copier and applied it to resolver and inference aggregation APIs.
+- Added mutation-isolation tests covering model, resolver, and inference diagnostic sources.
+- P10-41: audit symbol metadata, lexical scope maps, and cached type graph values; preserve canonical symbol identity and add explicit snapshot accessors where needed.
