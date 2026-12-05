@@ -45,5 +45,5 @@ func TestJoinFunctionBranchTypesRecursivelyPreservesNestedNullability(t *testing
 	got, ok := joinFunctionBranchTypes(left, right)
 	if !ok { t.Fatal("expected nested nullable function branch join") }
 	if got.Parameters[0].Type.String() != "number" { t.Fatalf("parameter intersection = %s, want number", got.Parameters[0].Type.String()) }
-	if got.Return == nil || got.Return.String() != "list<nullable number>" { t.Fatalf("return join = %v, want list<nullable number>", got.Return) }
+	if got.Return == nil || got.Return.String() != "list<number?>" { t.Fatalf("return join = %v, want list<number?>", got.Return) }
 }
