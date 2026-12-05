@@ -2886,3 +2886,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Tightened sink receipt validation: exactly one of `Applied` or `Duplicate` must be true; ambiguous or empty outcomes are rejected.
 - Added tests for successful end-to-end audit, missing receipts, ambiguous receipt outcome, and missing sink evidence.
 - CI remains unresolved: Actions reports a failed job but omits step metadata and logs; the log endpoint returns BlobNotFound and no test-report artifact is published. No test pass is claimed.
+
+
+## P7-778 — Structural record selector inference (2026-12-05)
+
+- Field access now preserves known field types, accounts for optional fields/selectors, diagnoses absent fields on closed records, and remains conservative for open or unknown records.
+- Record projections now preserve the requested field order and structural types, diagnose absent fields and duplicate projected names, and produce closed projected shapes.
+- Field matching remains case-sensitive, consistent with M identifier semantics.
+- Added regression tests for known/missing/optional field access, projection shape and order, optional projections, and case sensitivity.
+- Verification is pending: GitHub Actions continues to fail without step details or downloadable logs; no test pass is claimed.
