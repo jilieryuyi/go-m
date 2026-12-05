@@ -9467,3 +9467,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - These tests complement the existing cyclic replacement rejection and shared-subtree acceptance cases. They validate the checked API boundary, not full M generic type compatibility.
 - Commit: `e77b9565e157cdc3b8c4baa705faf651c64f21c3`.
 - Exact-HEAD CI has not yet been observed; no test pass is claimed.
+
+## P3 deterministic generic validation diagnostics (2026-12-05)
+
+- Consolidated acyclic-graph validation for generic signatures and substitutions into one shared validation path used by both checked substitution and checked cached instantiation.
+- Checked cached instantiation now validates replacement names in sorted order, matching the deterministic diagnostic behavior of `SubstituteTypeChecked`; map iteration order can no longer select a different first invalid replacement.
+- Added a repeated regression test with two cyclic replacements to assert that the lexicographically first invalid binding (`A`) is always reported.
+- Commits: `a3ed35cda5370726875e84b5d5dfe9b4ea76ee24`, `8b95e8ac86dba2548230c03e9e7ca43cca8b4c4b`, `bdbe9b4807984b3957e640efcc5e120821b542f7`.
+- The preceding exact-HEAD workflow run #8431 failed; its job log was unavailable through the connector. The deterministic-validation commits are newer and require their own CI result. No test pass is claimed.
