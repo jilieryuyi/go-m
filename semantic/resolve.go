@@ -469,8 +469,9 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
 
 
  // recordMemberDependency adds a declaration-level edge for a bound member name.
-func (r *Resolution) recordMemberDependency(source, target *ast.SectionMember, reference ast.Node) {
+func (r *Resolution) recordMemberDependency(source, target *ast.SectionMember, reference ast.Node, kind MemberDependencyKind) {
 	if r == nil || source == nil || target == nil || reference == nil { return }
+	if kind == 0 { kind = MemberDependencyValue }
 	if r.memberDependencyReferences == nil {
 		r.memberDependencyReferences = make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node)
 	}
