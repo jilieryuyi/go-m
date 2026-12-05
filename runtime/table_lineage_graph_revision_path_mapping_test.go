@@ -57,10 +57,16 @@ func TestTableLineageGraphRevisionPathMappingsReportsAddedAndRemovedRoutes(t *te
 	}
 }
 
-func TestTableLineageGraphRevisionPathMappingsSkipsAddedAndRemovedOutputs(t *testing.T) {
+func TestTableLineageGraphRevisionPathMappingsIncludesAddedAndRemovedOutputs(t *testing.T) {
 	before:=TableLineageGraph{Roots:[]TableLineageRoot{{OutputName:"retired",NodeID:"r"}},Nodes:[]ColumnLineageGraphNode{{ID:"r",PlanNodeID:"p",Operation:"Source",Column:"retired",Terminal:true}}}
 	after:=TableLineageGraph{Roots:[]TableLineageRoot{{OutputName:"new",NodeID:"n"}},Nodes:[]ColumnLineageGraphNode{{ID:"n",PlanNodeID:"p",Operation:"Source",Column:"new",Terminal:true}}}
 	got,err:=TableLineageGraphRevisionPathMappings(TableLineageGraphRevisionImpact{Before:before,After:after,FinalStateAffectedOutputs:[]string{"new","retired"}})
 	if err!=nil { t.Fatal(err) }
-	if len(got.Paths)!=0 { t.Fatalf("added/removed outputs should not have paired paths: %#v",got.Paths) }
+	if len(got.Paths)!=2 { t.Fatalf("path mappings = %#v, want added and removed output paths",got.Paths) }
+	if got.Paths[0].OutputName!="new" || got.Paths[0].Kind!="added" || got.Paths[0].After==nil || got.Paths[0].After.NodeIDs[0]!="n" {
+		t.Fatalf("new output route not preserved as added: %#v",got.Paths[0])
+	}
+	if got.Paths[1].OutputName!="retired" || got.Paths[1].Kind!="removed" || got.Paths[1].Before==nil || got.Paths[1].Before.NodeIDs[0]!="r" {
+		t.Fatalf("retired output route not preserved as removed: %#v",got.Paths[1])
+	}
 }
