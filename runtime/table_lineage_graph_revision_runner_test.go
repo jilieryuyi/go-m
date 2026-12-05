@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func lineageRevisionRunnerFixture() TableLineageGraph {
