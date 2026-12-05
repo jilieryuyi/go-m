@@ -2679,3 +2679,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 ## CI observation
 
 - Go workflow run #7908 for the P7-759 regression-test commit concluded as failed. The job endpoint exposed no steps and no job-log URL, so the failure cause is unknown. No passing test result is claimed.
+
+
+## P7-760 — Concurrent recovery fault injection (2026-12-05)
+
+- Added a deterministic sink wrapper that applies a committed payload, then loses the acknowledgement once.
+- Verified that the failed wave does not advance scheduler state, while retry deduplicates the already-applied sink write and completes the task.
+- This covers ambiguous sink acknowledgement and idempotent replay, not OS process termination or power-loss durability.
+- Exact-HEAD Go tests/race/vet/gofmt/CI remain to be verified.
