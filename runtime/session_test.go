@@ -804,8 +804,8 @@ func TestEvaluationSessionMemberDependenciesExposeDirectInputs(t *testing.T) {
 	independent := semantic.MemberIdentity{Section: "Consumer", Member: "Independent"}
 	if len(got) != 4 { t.Fatalf("dependency snapshots contain %d members; want 4", len(got)) }
 	if inputs := got[result]; len(inputs) != 1 || inputs[0] != value { t.Fatalf("Result inputs = %#v; want Source!Value", inputs) }
-	if inputs := got[total]; len(inputs) != 1 || inputs[0] != result && inputs[0] != value {
-		t.Fatalf("Total inputs = %#v; want direct member references only", inputs)
+	if inputs := got[total]; len(inputs) != 2 || !containsMemberIdentity(inputs, result) || !containsMemberIdentity(inputs, value) {
+		t.Fatalf("Total inputs = %#v; want Result and Source!Value", inputs)
 	}
 	if inputs := got[independent]; len(inputs) != 0 { t.Fatalf("Independent inputs = %#v; want none", inputs) }
 	for index := range dependencies {
@@ -816,4 +816,13 @@ func TestEvaluationSessionMemberDependenciesExposeDirectInputs(t *testing.T) {
 			t.Fatalf("caller mutation changed Result dependency snapshot: %#v", snapshot.Dependencies)
 		}
 	}
+}
+
+func containsMemberIdentity(identities []semantic.MemberIdentity, target semantic.MemberIdentity) bool {
+	for _, identity := range identities {
+		if identity == target {
+			return true
+		}
+	}
+	return false
 }
