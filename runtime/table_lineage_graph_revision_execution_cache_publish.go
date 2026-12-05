@@ -10,6 +10,22 @@ import (
 // and are not written again. A batch-capable cache receives the complete set
 // through SetMany so readers cannot observe a partially published revision.
 func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan TableLineageGraphRevisionExecutionPlan, result TableLineageGraphExecutionResult) error {
+	return cacheTableLineageGraphExecutionResult(cache, plan, result, 0)
+}
+
+// CacheTableLineageGraphExecutionResultForRevision publishes only when the
+// supplied generation is still current for the plan's execution context.
+func CacheTableLineageGraphExecutionResultForRevision(cache TableLineageResultCache, plan TableLineageGraphRevisionExecutionPlan, result TableLineageGraphExecutionResult, generation uint64) error {
+	if generation == 0 {
+		return fmt.Errorf("revision generation must not be zero")
+	}
+	if _, ok := cache.(TableLineageResultCacheRevisionWriter); !ok {
+		return fmt.Errorf("lineage result cache does not support revision generation fencing")
+	}
+	return cacheTableLineageGraphExecutionResult(cache, plan, result, generation)
+}
+
+func cacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan TableLineageGraphRevisionExecutionPlan, result TableLineageGraphExecutionResult, generation uint64) error {
 	if isNilTableLineageResultCache(cache) {
 		return fmt.Errorf("lineage result cache must not be nil")
 	}
@@ -71,7 +87,12 @@ func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan T
 		}
 	}
 
-	if err := publishTableLineageCacheBatch(cache, entries); err != nil {
+	if generation != 0 {
+		writer := cache.(TableLineageResultCacheRevisionWriter)
+		if err := writer.SetManyForRevision(plan.ExecutionContext, generation, entries); err != nil {
+			return fmt.Errorf("publish lineage result cache batch for generation %d: %w", generation, err)
+		}
+	} else if err := publishTableLineageCacheBatch(cache, entries); err != nil {
 		return fmt.Errorf("publish lineage result cache batch: %w", err)
 	}
 	return nil
