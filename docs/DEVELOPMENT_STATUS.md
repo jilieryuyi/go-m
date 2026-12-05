@@ -8043,3 +8043,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Local Go tests have not run. GitHub Actions still fails before runner startup (runner ID 0, empty steps), so test execution remains unconfirmed.
 - See `docs/P8-107.md`.
 
+
+- Follow-up optimization: `Record.TransformFields` now processes its two-element shorthand directly, avoiding an unbudgeted temporary slice and wrapper ListValue. (P8-107)
