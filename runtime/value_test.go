@@ -54,13 +54,15 @@ func TestListAndRecordDefensiveCopies(t *testing.T) {
 		t.Fatal("list accessor exposed internal slice")
 	}
 
-	record, err := RecordValue(RecordField{Name: "A", Value: NumberFromInt64(2)})
+	recordFields := []RecordField{{Name: "A", Value: NumberFromInt64(2)}}
+	record, err := RecordValue(recordFields...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	recordFields[0] = RecordField{Name: "changed", Value: NullValue()}
 	field, ok := record.Field("A")
 	if !ok || field.String() != "2" {
-		t.Fatalf("record lookup = %v, %v", field, ok)
+		t.Fatalf("record constructor exposed input slice: %v, %v", field, ok)
 	}
 	fields, _ := record.Fields()
 	fields[0].Name = "changed"
