@@ -1131,6 +1131,9 @@ func mergeCanonicalGenericBoundSources(first, second string) (string, bool) {
 			right.advance()
 		}
 	}
+	if !left.ok || !right.ok {
+		return "", false
+	}
 	if previous == "" {
 		return "unspecified", true
 	}
@@ -1143,10 +1146,11 @@ type canonicalBoundSourceIterator struct {
 	value string
 	valid bool
 	previous string
+	ok bool
 }
 
 func newCanonicalBoundSourceIterator(source string) (*canonicalBoundSourceIterator, bool) {
-	iterator := &canonicalBoundSourceIterator{source: source}
+	iterator := &canonicalBoundSourceIterator{source: source, ok: true}
 	if source == "" || source == "unspecified" {
 		return iterator, true
 	}
@@ -1170,6 +1174,7 @@ func (i *canonicalBoundSourceIterator) advance() bool {
 	value := i.source[i.offset:end]
 	if value == "" || value == "unspecified" || strings.Contains(value, ";") || strings.TrimSpace(value) != value || (i.previous != "" && value <= i.previous) {
 		i.valid = false
+		i.ok = false
 		return false
 	}
 	i.previous = value
@@ -1178,7 +1183,7 @@ func (i *canonicalBoundSourceIterator) advance() bool {
 	i.offset = end
 	if i.offset < len(i.source) {
 		i.offset += 2
-		if i.offset >= len(i.source) { i.valid = false; return false }
+		if i.offset >= len(i.source) { i.valid = false; i.ok = false; return false }
 	}
 	return true
 }
