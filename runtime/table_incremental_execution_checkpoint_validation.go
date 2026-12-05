@@ -41,7 +41,7 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 		if hasLease {
 			if task.State != TableIncrementalTaskRunning || task.LeaseOwner == "" ||
 				task.LeaseToken == 0 || task.LeaseExpiresAt == nil ||
-				task.LeaseToken != uint64(task.Attempt) {
+				task.LeaseToken < uint64(task.Attempt) {
 				return fmt.Errorf("task %q has inconsistent lease metadata", task.PlanNodeID)
 			}
 		}
