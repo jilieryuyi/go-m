@@ -76,3 +76,34 @@ func TestListSortStopsWhenComparerCancelsContext(t *testing.T) {
 		t.Fatalf("List.Sort comparer error = %v, want context.Canceled", err)
 	}
 }
+
+func TestStandardLibraryListSortDefaultScalarOrdering(t *testing.T) {
+	tests := []struct {
+		name, source, want string
+	}{
+		{name: "null sorts first", source: `List.Sort({2, null, 1, null})`, want: "{null, null, 1, 2}"},
+		{name: "logical false before true", source: `List.Sort({true, false, true})`, want: "{false, true, true}"},
+		{name: "text ordinal order", source: `List.Sort({"pear", "Apple", "apple"})`, want: "{\\"Apple\\", \\"apple\\", \\"pear\\"}"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestStandardLibraryListSortRejectsMixedScalarKinds(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Sort({1, "one"})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatalf("install standard library: %v", err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected mixed scalar kinds to be incomparable")
+	}
+}
