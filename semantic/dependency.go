@@ -101,21 +101,28 @@ func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 	}
 	var cycles [][]*ast.SectionMember
 	for _, component := range g.Components {
+		if len(component) == 0 {
+			continue
+		}
+		valid := true
+		for _, member := range component {
+			if member == nil || g.Nodes[member] == nil {
+				valid = false
+				break
+			}
+		}
+		if !valid {
+			continue
+		}
 		if len(component) > 1 {
 			cycles = append(cycles, component)
 			continue
 		}
-		if len(component) == 1 {
-			member := component[0]
-			node := g.Nodes[member]
-			if node == nil {
-				continue
-			}
-			for _, dependency := range node.Dependencies {
-				if dependency == member {
-					cycles = append(cycles, component)
-					break
-				}
+		member := component[0]
+		for _, dependency := range g.Nodes[member].Dependencies {
+			if dependency == member {
+				cycles = append(cycles, component)
+				break
 			}
 		}
 	}
