@@ -2499,3 +2499,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-166: covered comparer cancellation after a duplicate decision, context migration on retry, no repeated comparer callback, continued distinct output, and exact cleanup.
+
+
+- P8-167: exercised comparer cancellation and cross-context recovery through the fused Project → Distinct iterator, verifying projected output shape, no duplicate comparer callback, and exact resource cleanup.
