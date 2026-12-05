@@ -16,6 +16,19 @@ type DependencyGraph struct {
 	// reverseDependencies maps each dependency to its direct consumers. The
 	// slices are source-ordered and built once with the graph.
 	reverseDependencies map[*ast.SectionMember][]*ast.SectionMember
+	identityMembers     map[MemberIdentity][]*ast.SectionMember
+}
+
+// MemberIdentity is the stable logical identity of a section member across
+// reparses. Names are decoded, case-sensitive M identifiers.
+type MemberIdentity struct {
+	Section string
+	Member  string
+}
+
+// String returns a human-readable representation of the identity.
+func (identity MemberIdentity) String() string {
+	return identity.Section + "!" + identity.Member
 }
 
 // DependencyNode is one member and its outgoing dependency edges.
@@ -86,13 +99,22 @@ func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution)
 		return graph
 	}
 	program := model.Program
+	graph.identityMembers = make(map[MemberIdentity][]*ast.SectionMember)
 	for _, section := range program.Sections {
 		if section == nil {
 			continue
 		}
+		sectionName := ""
+		if section.Name != nil {
+			sectionName = section.Name.Name
+		}
 		for _, member := range section.Members {
 			if member != nil {
 				graph.Nodes[member] = &DependencyNode{Member: member}
+				if member.Name != nil && sectionName != "" {
+					identity := MemberIdentity{Section: sectionName, Member: member.Name.Name}
+					graph.identityMembers[identity] = append(graph.identityMembers[identity], member)
+				}
 			}
 		}
 	}
@@ -417,4 +439,36 @@ func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*as
 		return queue[i].GetSpan().Start.Offset < queue[j].GetSpan().Start.Offset
 	})
 	return queue
+}
+
+
+// MembersWithIdentity returns all declarations matching identity. Multiple
+// results are possible for invalid programs containing duplicate declarations.
+// The returned slice is detached from the graph's internal index.
+func (g *DependencyGraph) MembersWithIdentity(identity MemberIdentity) []*ast.SectionMember {
+	if g == nil || g.identityMembers == nil {
+		return nil
+	}
+	return append([]*ast.SectionMember(nil), g.identityMembers[identity]...)
+}
+
+// AffectedByIdentities resolves stable member identities in this graph and
+// returns their transitive reverse-dependency closure. This lets an editor
+// carry changed-member identities from an older parse into a newly built graph.
+func (g *DependencyGraph) AffectedByIdentities(changed ...MemberIdentity) []*ast.SectionMember {
+	if g == nil || len(changed) == 0 {
+		return nil
+	}
+	members := make([]*ast.SectionMember, 0, len(changed))
+	seen := make(map[*ast.SectionMember]struct{}, len(changed))
+	for _, identity := range changed {
+		for _, member := range g.identityMembers[identity] {
+			if _, exists := seen[member]; exists {
+				continue
+			}
+			seen[member] = struct{}{}
+			members = append(members, member)
+		}
+	}
+	return g.AffectedByChanges(members...)
 }
