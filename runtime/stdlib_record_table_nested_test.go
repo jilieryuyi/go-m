@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -326,5 +328,106 @@ func TestNestedLazyTableListRetryPreservesPublishedPrefixAcrossRoundTrip(t *test
 	}
 	if tableFactoryCalls != 2 || generatorCalls != 2 {
 		t.Fatalf("replay calls: table factory=%d list generator=%d, want 2/2", tableFactoryCalls, generatorCalls)
+	}
+}
+
+
+func TestNestedLazyTableConcurrentTraversalsSharePublishedLazyListPrefix(t *testing.T) {
+	const workers = 24
+	var tableFactoryCalls atomic.Int32
+	var listProducerCalls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		listProducerCalls.Add(1)
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return TextValue("shared-prefix"), true, nil
+	}
+	payload := Value{kind: KindList, listGenerator: generator}
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "payload", Value: payload},
+	)
+	nestedTable, err := NewLazyTable(
+		[]TableColumn{{Name: "id"}, {Name: "payload"}},
+		func() (TableRowIterator, error) {
+			tableFactoryCalls.Add(1)
+			return &sliceTableIterator{rows: []Value{row}}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := RecordValue(RecordField{Name: "nested", Value: TableValue(nestedTable)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outerTable, err := recordToTable([]Value{outer}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := recordFromTable([]Value{outerTable}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedValue, found, err := decoded.FieldWithContext("nested", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("nested field: found=%v err=%v", found, err)
+	}
+	sharedTable, ok := nestedValue.Table()
+	if !ok || sharedTable == nil {
+		t.Fatalf("nested value kind=%v, want table", nestedValue.Kind())
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	var ready sync.WaitGroup
+	var done sync.WaitGroup
+	ready.Add(workers)
+	done.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func(worker int) {
+			defer done.Done()
+			iterator, err := sharedTable.Iterate()
+			if err != nil {
+				errs <- err
+				return
+			}
+			ready.Done()
+			<-start
+			row, more, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !more {
+				errs <- fmt.Errorf("worker %d table row: more=%v err=%v", worker, more, err)
+				_ = iterator.Close()
+				return
+			}
+			value, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+			if err != nil || !found {
+				errs <- fmt.Errorf("worker %d payload: found=%v err=%v", worker, found, err)
+				_ = iterator.Close()
+				return
+			}
+			item, err := value.ListItem(NewEvaluationContext(), 0)
+			if err != nil || item.String() != `"shared-prefix"` {
+				errs <- fmt.Errorf("worker %d item=(%v,%v)", worker, item, err)
+			}
+			if err := iterator.Close(); err != nil {
+				errs <- fmt.Errorf("worker %d close: %w", worker, err)
+			}
+		}(worker)
+	}
+	ready.Wait()
+	close(start)
+	done.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if got := tableFactoryCalls.Load(); got != workers {
+		t.Fatalf("table factories=%d, want %d independent traversals", got, workers)
+	}
+	if got := listProducerCalls.Load(); got != 1 {
+		t.Fatalf("shared list producer calls=%d, want one published prefix", got)
 	}
 }
