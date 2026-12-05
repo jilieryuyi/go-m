@@ -9744,3 +9744,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for lower/upper deduplication, insertion-order-independent representatives, merged provenance, and provenance surviving propagation into a downstream conflict.
 - Commit: `8cc6e86` (structural deduplication), `08e7cf8` (canonical provenance lookup), `7a07445` (representative and propagation handling), plus regression and documentation commits.
 - Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
+
+## P9-12 — Structural generic-bound provenance across set merges (2026-12-05)
+
+- Added a merge-specific regression for structurally equivalent function bounds whose formal parameter names differ.
+- The test merges independently collected evidence in both operand orders and asserts one deterministic representative, preservation and stable ordering of both provenance paths, and identical constraint fingerprints.
+- This closes a coverage gap between P9-09's general merge algebra tests and P9-11's representative/provenance migration tests: the canonicalization path is now exercised through the public Merge operation itself.
+- Test commits: 9cf59dd (regression) and 489ec3b (assert canonical provenance formatting).
+- Exact-HEAD Go tests, formatting, race, vet, and CI remain unverified. The latest observed Actions run (#8724) failed before exposing job steps or logs; do not interpret it as a source-level test failure or as a passing validation.
