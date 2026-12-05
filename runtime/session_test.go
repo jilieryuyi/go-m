@@ -681,6 +681,25 @@ func TestEvaluationSessionMemberStatusesAreNonForcingAndTrackLifecycle(t *testin
 		t.Fatal(err)
 	}
 	statuses := session.MemberStatuses()
+	var wantOrder []semantic.MemberIdentity
+	for _, component := range session.dependencyGraph.DependencyOrder() {
+		for _, member := range component {
+			if identity, ok := session.dependencyGraph.IdentityOf(member); ok {
+				wantOrder = append(wantOrder, identity)
+			}
+		}
+	}
+	if len(statuses) != len(wantOrder) {
+		t.Fatalf("member status count = %d; dependency order has %d identities", len(statuses), len(wantOrder))
+	}
+	for i := range wantOrder {
+		if statuses[i].Identity != wantOrder[i] {
+			t.Fatalf("member status order[%d] = %+v; want %+v", i, statuses[i].Identity, wantOrder[i])
+		}
+	}
+	if got := session.Stats().TotalMembers; got != len(wantOrder) {
+		t.Fatalf("Stats().TotalMembers = %d; want %d", got, len(wantOrder))
+	}
 	if len(statuses) != 3 {
 		t.Fatalf("initial member statuses = %#v; want three members", statuses)
 	}
