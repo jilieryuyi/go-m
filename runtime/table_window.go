@@ -88,7 +88,16 @@ type lastNTableIterator struct {
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	if it.loaded { return it.terminalErr }
 	if context == nil { context = NewEvaluationContext() }
-	it.context = context
+	if it.context != context {
+		// A transient budget/cancellation failure may be retried with another
+		// evaluation context. Transfer the retained ring reservation before
+		// changing ownership so the old context never leaks its reservation.
+		if it.retainedBytes > 0 {
+			if err := context.consumeBytes(it.retainedBytes); err != nil { return err }
+			it.context.releaseBytes(it.retainedBytes)
+		}
+		it.context = context
+	}
 	if it.count == 0 {
 		it.loaded = true
 		if it.inner != nil {
