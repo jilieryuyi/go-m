@@ -8956,3 +8956,6 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 - Supports context cancellation before each page and visitor call, plus immediate visitor-error propagation.
 - Returns a scan summary with snapshot ID, page count, and record count. This bounds consumer memory but does not create a transactional/distributed snapshot; writers should be fenced for exhaustive scans.
 - Added streaming, ordering, cancellation, early-stop, and argument-validation tests. Exact-HEAD tests/race/vet/gofmt/CI remain unverified.
+
+
+- P7-756 CI observation: Go workflow run #7880 failed without exposed job steps; fetching the job log returned BlobNotFound. Root cause unknown. Exact-HEAD Go tests, race, vet, and formatting remain unverified.
