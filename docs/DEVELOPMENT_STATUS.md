@@ -8400,3 +8400,13 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Retry under a new EvaluationContext transfers the retained Distinct reservation, avoids repeating the comparer or filter callback, and emits the next unique projected row.
 - EOF and Close assertions cover retained fallback release and exactly-once source cleanup.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-169 — Failed context-transfer atomicity and pipeline accounting (2026-12-05)
+
+- Added `TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats` to the composed Filter → Project → Distinct iterator path.
+- After a comparer completes a duplicate decision and cancellation interrupts the pipeline, the test retries with a destination EvaluationContext whose byte budget is deliberately smaller than the retained Distinct reservation.
+- It verifies failed migration leaves the original reservation owner/balance, fallback cursor/index, projected pending row, duplicate decision, upstream cursor, and callback counts unchanged.
+- Operator counter snapshots for Filter, Project, and Distinct are compared before/after the rejected transfer (elapsed time excluded); a later successful migration must resume without replaying callbacks.
+- Final assertions cover Filter/Project row accounting, EOF resource release, and exactly-once source Close.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
