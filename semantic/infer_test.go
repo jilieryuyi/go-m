@@ -757,9 +757,12 @@ func TestCollectGenericBoundsValidatesRecordFieldPresenceAndOptionality(t *testi
 		actualRecord := Type{Kind: TypeRecord}
 		pattern, actual := makeSignature(patternRecord, actualRecord)
 		constraints := NewGenericConstraintSet()
-		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
-			t.Fatal("missing required field should not cause generic evidence collection to fail here")
+		if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("missing required field must reject generic constraint collection")
 		}
+		substitutions, err := constraints.Solve()
+		if err != nil { t.Fatal(err) }
+		if len(substitutions) != 0 { t.Fatalf("failed collection leaked substitutions: %#v", substitutions) }
 	})
 
 	t.Run("optional actual field cannot satisfy required pattern", func(t *testing.T) {
