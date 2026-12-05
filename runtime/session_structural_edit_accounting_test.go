@@ -1,8 +1,6 @@
 package runtime
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestIncrementalCacheStructuralEditReportCategories(t *testing.T) {
 	baseSource := `section Main;
