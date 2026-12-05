@@ -8087,3 +8087,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Updated the retained-result budget regression to cover the new scratch reservation and ensure the output-list slot is still rejected before append.
 - Local formatting, unit tests, race detector, and vet remain unexecuted. Exact-HEAD CI status is pending.
 - See `docs/P8-111.md`.
+
+
+## Additional continuation (2026-12-05, P8-112)
+
+- `Table.ToColumns` detects plain materialized tables with an exact row count and no deferred operator source.
+- It atomically reserves the outer column slices plus all cell slots, then allocates each inner slice with exact row capacity rather than relying on geometric `append` growth.
+- Lazy/operator-backed tables retain incremental per-row reservation because their output count is not known in advance.
+- Added exact-budget success coverage at 224 bytes and verified a one-byte-short combined reservation consumes no budget.
+- Local Go formatting/tests/race/vet remain unexecuted; exact-HEAD CI still requires runner startup.
+- See `docs/P8-112.md`.
