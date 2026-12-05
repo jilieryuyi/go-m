@@ -37,9 +37,14 @@ type TableLineageGraphRevisionPathMapping struct {
 // from matching, allowing equivalent plans to survive regenerated IDs.
 // Output and route order follows the first-seen output order and graph edge order.
 func TableLineageGraphRevisionPathMappings(impact TableLineageGraphRevisionImpact) (TableLineageGraphRevisionPathMapping, error) {
-	names := append([]string(nil), impact.FinalStateAffectedOutputs...)
+	names := make([]string, 0, len(impact.FinalStateAffectedOutputs))
+	for _, name := range impact.FinalStateAffectedOutputs {
+		names = appendUniqueLineageName(names, name)
+	}
 	if len(names)==0 {
-		for _, change := range impact.FinalStateDiff.OutputChanges { names=appendUniqueLineageName(names,change.OutputName) }
+		for _, change := range impact.FinalStateDiff.OutputChanges {
+			names = appendUniqueLineageName(names, change.OutputName)
+		}
 	}
 	result:=TableLineageGraphRevisionPathMapping{Paths:make([]TableLineageRevisionPathMatch,0)}
 	for _, name := range names {
