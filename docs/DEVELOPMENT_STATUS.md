@@ -11007,3 +11007,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Cyclic members and members blocked by cycles are omitted from the evaluation order; independent members remain schedulable.
 - Added tests for cross-section and local dependencies, transitive ordering, multiple cycle forms, blocked members, and duplicate declaration ordering.
 - CI validation remains unverified because Actions runner provisioning fails before job steps.
+
+
+## P9-82 — Member dependency provenance and classification (2026-12-06)
+
+- Member dependency edges now distinguish value references from type references.
+- Each edge preserves its ordered AST reference nodes and per-reference dependency kind.
+- Type traversal marks references within TypeFromExpression as type dependencies; regular expression traversal remains value-based.
+- A single deduplicated graph edge can expose both value and type reference sets.
+- Added regression coverage for value-only, type-only, and mixed dependency cases.
+- CI validation remains unverified because Actions fails during runner provisioning, before test steps execute.
