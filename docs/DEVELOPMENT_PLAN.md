@@ -5060,3 +5060,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Added M-source text-sort and mixed-incomparable-value regression cases.
 - Next: inspect null ordering and comparer semantics against the M specification, add tests only where the runtime behavior is grounded; continue diagnosing CI failures with actual job logs.
+
+
+## P8-226 — Empty Table.Sort criteria
+
+- Treat an empty comparison-criteria list as a no-op and preserve the input table without materialization.
+- Add M-source regression coverage for unchanged row order.
+- Next: validate null ordering and comparer behavior against the M specification/reference behavior; do not infer culture or null semantics from Go ordering alone.
+- Run focused tests, race, vet, and exact-HEAD CI when a usable runner is available.
