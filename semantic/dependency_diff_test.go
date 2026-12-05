@@ -65,3 +65,87 @@ func TestCompareDependencyGraphsEdgeDiffIsStableAcrossDeclarationOrder(t *testin
 		}
 	}
 }
+
+
+func TestDependencyGraphDiffAffectedComponentsPreserveSCCAndOrder(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, `section Main;
+		A = B;
+		B = A;
+		C = B;
+		D = 1;
+		E = D + 1;`)
+	currentProgram := parseDependencyProgram(t, `section Main;
+		A = B + 1;
+		B = A;
+		C = B;
+		D = 1;
+		E = D + 1;`)
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+
+	components := diff.AffectedComponents(previous, current)
+	if len(components) != 2 {
+		t.Fatalf("affected components = %#v; want SCC(A,B), then C", components)
+	}
+	first := make(map[MemberIdentity]bool)
+	for _, identity := range components[0] { first[identity] = true }
+	a := MemberIdentity{Section: "Main", Member: "A"}
+	b := MemberIdentity{Section: "Main", Member: "B"}
+	c := MemberIdentity{Section: "Main", Member: "C"}
+	d := MemberIdentity{Section: "Main", Member: "D"}
+	if len(first) != 2 || !first[a] || !first[b] {
+		t.Fatalf("first component = %#v; want complete A/B SCC", components[0])
+	}
+	if len(components[1]) != 1 || components[1][0] != c {
+		t.Fatalf("second component = %#v; want C", components[1])
+	}
+	for _, component := range components {
+		for _, identity := range component {
+			if identity == d { t.Fatal("unaffected D leaked into invalidation schedule") }
+		}
+	}
+	components[0][0] = d
+	again := diff.AffectedComponents(previous, current)
+	for _, component := range again {
+		for _, identity := range component {
+			if identity == d { t.Fatal("caller mutation corrupted subsequent schedule") }
+		}
+	}
+}
+
+func TestDependencyGraphDiffAffectedComponentsRetainsConsumersOfRemovedMembers(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; C = A; D = 9;")
+	currentProgram := parseDependencyProgram(t, "section Main; A = Missing; C = A; D = 9;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+
+	components := diff.AffectedComponents(previous, current)
+	var got []MemberIdentity
+	for _, component := range components { got = append(got, component...) }
+	want := []MemberIdentity{
+		{Section: "Main", Member: "A"},
+		{Section: "Main", Member: "C"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("affected identities = %#v; want %#v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("affected[%d] = %s; want %s", index, got[index], want[index])
+		}
+	}
+}
+
+func TestDependencyGraphDiffAffectedComponentsNilAndEmpty(t *testing.T) {
+	var diff DependencyGraphDiff
+	if got := diff.AffectedComponents(nil, nil); got != nil {
+		t.Fatalf("nil graph schedule = %#v; want nil", got)
+	}
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if got := diff.AffectedComponents(graph, graph); len(got) != 0 {
+		t.Fatalf("empty diff schedule = %#v; want empty", got)
+	}
+}
