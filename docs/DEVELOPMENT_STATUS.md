@@ -8107,3 +8107,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added under-budget/exact-scratch regression coverage and updated incremental budget expectations.
 - See `docs/P8-113.md` and `docs/P8-114.md`.
 - Local Go validation remains unexecuted; CI runner startup remains unavailable.
+
+
+## Additional continuation (2026-12-05, P8-115)
+
+- `Table.FromRows` and `Table.FromColumns` now reserve all known retained output row slots before row materialization and allocate exact-capacity outer row slices.
+- Added overflow-safe shared row-slot reservation; per-row record/value storage remains incrementally reserved.
+- Added exact-budget success tests for both constructors and updated early-rejection budget expectations.
+- `Table.FromList` remains incremental because splitters and inferred width make its row materialization path data-dependent.
+- See `docs/P8-115.md`.
+- Local Go formatting/tests/race/vet remain unexecuted; CI runner startup remains unavailable.
