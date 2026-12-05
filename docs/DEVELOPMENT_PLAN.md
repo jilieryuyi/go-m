@@ -5574,3 +5574,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover all nested resolver reference indexes, adjacency slices, binding/symbol records, and lexical scope parent topology across snapshots.
 - Preserve AST identity while isolating mutable maps, slices, and records; include nil and empty partial resolution cases.
 - Next: P10-57 establish a semantic snapshot benchmark and allocation baseline on large synthetic programs before optimizing copy paths.
+
+
+## P10-57 — Semantic snapshot benchmark baseline
+
+- Add reproducible allocation-reporting benchmarks for resolver and complete analysis snapshots at two source sizes.
+- Establish measurements before optimization; do not invent numbers when no runner is available.
+- Next: P10-58 benchmark dependency graph snapshot cloning and repeated snapshot generations; require all P10-52–P10-56 ownership invariants to remain intact during optimization.
