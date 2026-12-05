@@ -4830,3 +4830,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Regression coverage: record, nested record, nullable field, list item, table row, and shape rejection.
 - Validation: exact-HEAD checks pending.
 - Next: P7-827 — strengthen nullable structural joins and define nested wrapper edge cases.
+
+## P7-827 — Nullable structural branch joins
+
+- Recursively merge nullable structural payloads and restore the outer nullable wrapper.
+- Refine nullable-unknown payloads from known compatible evidence without losing nullability.
+- Cover nullable records, nested nullable fields, nullable/non-null pairs, unknown payloads, and nested list cases.
+- Exact-HEAD validation remains pending.
+- Next: P7-828 — define record openness and optional/missing-field join semantics.
