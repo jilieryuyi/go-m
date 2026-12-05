@@ -454,6 +454,27 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
  	return append([]*ast.Section(nil), r.SectionDependents[section]...)
  }
 
+
+ // AffectedSections returns the changed section and all transitive dependents.
+ // Breadth-first traversal preserves deterministic first-seen dependency order.
+ func (r *Resolution) AffectedSections(changed *ast.Section) []*ast.Section {
+ 	if r == nil || changed == nil { return nil }
+ 	seen := map[*ast.Section]struct{}{changed: {}}
+ 	queue := []*ast.Section{changed}
+ 	result := make([]*ast.Section, 0, 1)
+ 	for len(queue) > 0 {
+ 		current := queue[0]
+ 		queue = queue[1:]
+ 		result = append(result, current)
+ 		for _, dependent := range r.SectionDependents[current] {
+ 			if _, exists := seen[dependent]; exists { continue }
+ 			seen[dependent] = struct{}{}
+ 			queue = append(queue, dependent)
+ 		}
+ 	}
+ 	return result
+ }
+
 // SymbolFor returns the canonical symbol bound to an AST node.
 func (r *Resolution) SymbolFor(node ast.Node) (*Symbol, bool) {
 	if r == nil || node == nil { return nil, false }
