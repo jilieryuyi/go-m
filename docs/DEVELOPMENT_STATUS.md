@@ -8799,5 +8799,5 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added run-level Revision binding and persisted execution-context/generation identity.
 - Added CancelWithRevision, AbortRevision, and CommitRevision; failed runs abort their revision, while cache commit is blocked until all DAG tasks succeed.
 - Added combined run + revision checkpoint contract, in-memory atomic reference store, and store-backed recovery.
-- Recovery validates schedule fingerprint and exact generation; stale generations are rejected rather than recreated.
+- Recovery validates schedule fingerprint and exact generation; stale generations are rejected rather than recreated. The legacy restore API refuses revision-bound snapshots so callers cannot accidentally bypass generation adoption.
 - Cross-store atomicity is not claimed: durable adapters must implement the combined store transaction or an idempotent recovery protocol. CI verification pending.
