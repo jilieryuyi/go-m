@@ -4328,3 +4328,7 @@ Add expression-level cancellation coverage across parser, evaluator, standard-li
 - P8-192: inspect and harden retry/cleanup boundaries for nested expansion, especially pending outer/nested row ownership and close behavior.
 - P8-193: audit recent M-source tests against parser, table constructors, and evaluation-context contracts; repair any mismatched expectations.
 - P8-194: restore actionable CI validation and expand end-to-end query conformance without marking unexecuted tests as passing.
+
+## P8-192 — Nested expansion pending-row ownership
+
+Audit the retry/cleanup boundary after a nested iterator yields a row but evaluation of one of its selected fields fails transiently. The iterator must retain the pending outer and nested rows so a healthy retry can resume without another source pull. Explicit Close must discard both retained values, clear ownership flags, and close nested and outer iterators exactly once. Regression coverage lives in `runtime/table_expand_table_column_pending_close_test.go`. Next: audit source-level tests and evaluation-context contracts, then restore actionable CI diagnostics before claiming validation.
