@@ -40,6 +40,8 @@ func TableLineageGraphRevisionIncrementalImpact(impact TableLineageGraphRevision
 	globalRecompute:=make(map[string]struct{})
 	globalReusable:=make(map[string]struct{})
 	globalRemoved:=make(map[string]struct{})
+	afterNodeIDs:=make(map[string]struct{},len(impact.After.Nodes))
+	for _, node := range impact.After.Nodes { afterNodeIDs[node.ID]=struct{}{} }
 	for _,match:=range mappings.Paths {
 		index,ok:=outputIndex[match.OutputName]
 		if !ok {
@@ -57,6 +59,7 @@ func TableLineageGraphRevisionIncrementalImpact(impact TableLineageGraphRevision
 		case "removed":
 			out.RemovedPathCount++
 			for _,id:=range match.Before.NodeIDs {
+				if _, stillPresent := afterNodeIDs[id]; stillPresent { continue }
 				out.RemovedNodeIDs=appendUniqueLineageName(out.RemovedNodeIDs,id)
 				globalRemoved[id]=struct{}{}
 			}
