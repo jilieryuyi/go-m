@@ -10122,3 +10122,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added atomic call/failure counters so concurrent callers can be observed without serializing the evaluation path.
 - Added an end-to-end test that forces a dependency chain, verifies completion counts, creates an incremental session, and verifies one unchanged scalar member is reused.
 - These counters describe session-level reuse and completion; they do not yet claim per-member recomputation timing or parallel scheduling.
+
+## P54 — Member thunk lifecycle observability (2026-12-05)
+
+- Exposed ThunkStatus and Thunk.Status() to inspect pending, evaluating, completed, and failed lifecycle states without forcing a computation.
+- Added EvaluationSession.MemberStatuses(), returning detached member identity/status/reuse snapshots in dependency-first SCC order.
+- Cached scalar values from a compatible prior session are reported as completed and Reused=true; changed members remain pending until demanded.
+- Added tests for non-forcing pending snapshots, successful dependency evaluation, permanent member failure, and incremental reuse versus recomputation.
+- This is an observation API over the existing lazy member thunks; it does not change evaluation order, cycle semantics, or introduce eager scheduling.
