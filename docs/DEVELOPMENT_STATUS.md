@@ -8463,3 +8463,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The first Group aggregation callback returns a value and cancels the active context; retry must reuse the completed aggregation result rather than replaying user code.
 - Verifies the following distinct group, aggregation callback counts, and clean EOF.
 - CI logs remain unavailable; local Go formatting, unit, race, and vet checks remain unverified.
+
+
+## P8-177 — Join → Distinct → Group recovery (2026-12-05)
+
+- Added a composed Join → Distinct → local streaming Group cancellation regression.
+- Duplicate joined rows are removed before aggregation; group counts prove the distinct boundary is effective.
+- Cancels after the first aggregation callback has returned. Retry must publish the pending group without replaying that callback.
+- Verifies physical plan shape, subsequent group, clean EOF, and exactly-once source cleanup.
+- CI logs remain unavailable; local gofmt, unit, race, and vet checks remain unverified.
