@@ -2359,3 +2359,10 @@ Validation remains a material limitation: local Go commands have not been run in
 `Table.ToList` no longer builds an unbudgeted per-row field map. It performs direct schema-based field lookup and accounts for the default text combiner's scratch slice before allocation. This is an internal allocation-accounting improvement; the conservative overall completion estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence). No language-compatibility percentage increase is warranted from this isolated hardening change.
 
 Local Go validation remains unavailable in this work session. The exact final HEAD's GitHub Actions result must be inspected before claiming tests pass.
+
+
+## P8-112 resource-accounting continuation (2026-12-05)
+
+`Table.ToColumns` now uses exact-capacity per-column slices for plain materialized tables and reserves the complete retained output atomically before allocation. Lazy/operator-backed sources retain incremental accounting. This remains runtime resource hardening; the conservative overall language-compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence). No compatibility progress increase is claimed.
+
+Local Go validation remains unexecuted in this work session. GitHub Actions must be checked against the final commit, and runner-startup failures must not be mistaken for passing tests or source-level test failures.
