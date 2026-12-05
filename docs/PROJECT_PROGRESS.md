@@ -2563,3 +2563,5 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - P7-728: added an end-to-end multi-output revision-runner regression proving that convergent outputs share one evaluation of each common dependency, both output roots consume the same shared value, and each unique node is published once. Hardened the plan builder and runner against typed-nil cache interfaces. CI/race validation pending.
 
 - P7-729: tightened cancellation observation at the execution-stage commit boundary and after cache-batch assembly immediately before publication. Added regressions for evaluators that cancel the caller context but still return success; cancelled work must not commit its stage, publish a new revision, or clean up the previous snapshot. CI/race validation pending.
+
+- P7-730: added 32-caller same-context coordinator contention coverage and a recovery test proving that a cancelled waiter cannot poison the key or prevent later cached reuse. CI/race-detector validation pending.
