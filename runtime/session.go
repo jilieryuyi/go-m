@@ -41,6 +41,12 @@ func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environmen
 		environment: environmentSnapshot,
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
+		if programSnapshot.Expression != nil {
+			if len(programSnapshot.Sections) != 0 {
+				return Value{}, ErrInvalidProgramShape
+			}
+			return evaluator.EvaluateWithContext(programSnapshot.Expression, environmentSnapshot, context)
+		}
 		return evaluator.EvaluateProgram(programSnapshot, environmentSnapshot)
 	})
 	return session, nil
@@ -62,8 +68,10 @@ func (s *EvaluationSession) Evaluate() (Value, error) {
 }
 
 // EvaluateWithContext evaluates this program version while preserving the
-// caller's cancellation, resource budgets, and active thunk chain. Concurrent
-// callers share result publication but retain their own evaluation contexts.
+// caller's cancellation, resource budgets, and active thunk chain for eager
+// expression documents. Section documents are initialized lazily; their
+// member thunks receive the context supplied later when those members are forced.
+// Concurrent callers share result publication but retain their own contexts.
 func (s *EvaluationSession) EvaluateWithContext(context *EvaluationContext) (Value, error) {
 	if s == nil || s.result == nil {
 		return Value{}, fmt.Errorf("nil M evaluation session")
