@@ -5655,3 +5655,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Document non-forcing status, member lifecycle, aggregate statistics, cache inheritance reports, and detached dependency snapshots.
 - Clarify top-level record initialization versus lazy member evaluation and candidate eligibility versus actual cache merge.
 - Next: P10-69 audit report accounting semantics and add invariants that candidate-level and aggregate metrics reconcile across multiple ancestors and environment rejection.
+
+
+## P10-69 — Cache inheritance report reconciliation
+
+- Reconcile candidate and aggregate cache metrics across duplicate ancestor candidates and environment rejection.
+- Clarify candidate-level structural eligibility versus aggregate actual merges.
+- Next: P10-70 add an internal cache report consistency validator for merge totals, environment rejection totals, and per-candidate category bounds, while allowing duplicate identities across ancestor snapshots.
