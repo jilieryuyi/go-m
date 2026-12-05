@@ -2523,3 +2523,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-714: optimized multi-output schedule materialization to append each topological node directly to its reachable outputs, avoiding a full stages × outputs membership scan. The reachability algorithm and execution semantics are unchanged. Project estimate remains approximately 38% (33–43%, low confidence); no test/benchmark pass or compatibility increase is claimed.
+
+
+- P7-715: fixed whole-output lifecycle handling in cross-revision path mapping. Added outputs now produce added route mappings and recompute candidates; retired outputs produce removed route mappings and cleanup candidates. Added path-mapping and incremental-impact regression tests. Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); tests are not yet verified on exact HEAD.
