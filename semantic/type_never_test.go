@@ -49,6 +49,26 @@ func TestNeverTypeIsIdentityForBranchJoin(t *testing.T) {
 	}
 }
 
+func TestNeverTypeFlowsThroughContainerJoins(t *testing.T) {
+	number:=primitive("number")
+	neverList:=Type{Kind:TypeList,Item:typePointer(NeverType())}
+	numberList:=Type{Kind:TypeList,Item:typePointer(number)}
+	joined,ok:=joinNestedBranchTypes(neverList,numberList)
+	if !ok || joined.String()!="list<number>" {
+		t.Fatalf("list branch join=%s (ok=%v),want list<number>",joined,ok)
+	}
+	if !IsAssignable(neverList,numberList) {
+		t.Fatal("list<never> should be assignable to list<number>")
+	}
+	row:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"id",Type:number}}}
+	neverTable:=Type{Kind:TypeTable,Row:typePointer(NeverType())}
+	numberTable:=Type{Kind:TypeTable,Row:typePointer(row)}
+	joined,ok=joinNestedBranchTypes(neverTable,numberTable)
+	if !ok || joined.String()!="table<record{id: number}>" {
+		t.Fatalf("table branch join=%s (ok=%v),want table<record{id: number}>",joined,ok)
+	}
+}
+
 func TestNeverTypeRepresentsProvablyEmptyIntersections(t *testing.T) {
 	number,textType:=primitive("number"),primitive("text")
 	cases:=[]struct{name string;left,right Type;want string}{
