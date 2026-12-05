@@ -81,3 +81,46 @@ func TestResolutionAllDiagnosticsDeduplicatesAnalyzerAndResolver(t *testing.T) {
 		t.Fatalf("nil resolution diagnostics = %#v", got)
 	}
 }
+
+func TestResolutionAllDiagnosticsDetachesRelatedInformation(t *testing.T) {
+	original := Diagnostic{
+		Code: DiagnosticDuplicateSection,
+		Message: "duplicate section",
+		Related: []RelatedInformation{{Message: "first declaration"}},
+	}
+	resolution := &Resolution{
+		Model: &SemanticModel{Diagnostics: []Diagnostic{original}},
+		Diagnostics: []Diagnostic{{
+			Code: DiagnosticUnknownMember,
+			Message: "unknown member",
+			Related: []RelatedInformation{{Message: "section declaration"}},
+		}},
+	}
+	first := resolution.AllDiagnostics()
+	if len(first) != 2 {
+		t.Fatalf("diagnostics = %#v; want model and resolver findings", first)
+	}
+	first[0].Related[0].Message = "caller mutation"
+	first[1].Related[0].Message = "caller mutation"
+	second := resolution.AllDiagnostics()
+	if second[0].Related[0].Message != "first declaration" {
+		t.Fatalf("model diagnostic was mutated through snapshot: %#v", second[0].Related)
+	}
+	if second[1].Related[0].Message != "section declaration" {
+		t.Fatalf("resolver diagnostic was mutated through snapshot: %#v", second[1].Related)
+	}
+}
+
+func TestInferenceAllDiagnosticsDetachesRelatedInformation(t *testing.T) {
+	inference := &TypeInference{Diagnostics: []Diagnostic{{
+		Code: DiagnosticTypeMismatch,
+		Message: "type mismatch",
+		Related: []RelatedInformation{{Message: "inference context"}},
+	}}}
+	first := inference.AllDiagnostics(nil)
+	first[0].Related[0].Message = "caller mutation"
+	second := inference.AllDiagnostics(nil)
+	if second[0].Related[0].Message != "inference context" {
+		t.Fatalf("inference diagnostic was mutated through snapshot: %#v", second[0].Related)
+	}
+}
