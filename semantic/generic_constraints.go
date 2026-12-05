@@ -296,6 +296,7 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
+	if c.orderIndex == nil { c.orderIndex = make(map[string]int) }
 	if _, exists := c.entries[key]; exists {
 		c.entries[key] = value
 		return
