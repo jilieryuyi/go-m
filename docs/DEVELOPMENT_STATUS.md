@@ -11170,3 +11170,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `AffectedByChanges` now filters nil, dangling, and stale reverse-index entries before enqueueing them, preventing invalid members from entering the closure or reaching source-order sorting.
 - Added regression coverage for nil, absent, and duplicate reverse-index candidates while preserving deterministic valid-member results.
 - Exact-HEAD execution remains unverified because GitHub Actions jobs continue failing before steps execute; no test pass is claimed.
+
+
+## P10-14 / P10-15 — Reverse-index and identity-index query integrity
+
+- `DependentsOf` now validates cached reverse-index candidates against the current graph, removes nil/stale/duplicate entries, and returns deterministic source order.
+- `MembersWithIdentity` and `IdentityCount` now operate on valid unique graph members; `AffectedByIdentities` uses the validated lookup; `IdentityOf` rejects stale member mappings.
+- Added regression tests for stale reverse indexes, stale identity members, duplicate entries, and identity-based invalidation.
+- Go test execution remains unverified because recent GitHub Actions runs fail before job steps start. No passing test result is claimed.
