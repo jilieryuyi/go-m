@@ -802,6 +802,8 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 			row, ok := narrowerFunctionParameterType(typeOrUnknown(a.Row), typeOrUnknown(b.Row))
 			if !ok { return Type{}, false }
 			return Type{Kind: TypeTable, Row: typePointer(row)}, true
+		case TypeRecord:
+			return narrowerRecordParameterType(a, b)
 		}
 	}
 	if IsAssignable(a, b) { return cloneType(a), true }
@@ -873,4 +875,46 @@ func (in *typeInferencer) addDiagnostic(message string, span ast.Span) {
 func isNilExpression(expr ast.Expr) bool {
 	value := reflect.ValueOf(expr)
 	return value.IsValid() && value.Kind() == reflect.Ptr && value.IsNil()
+}
+
+
+// narrowerRecordParameterType computes the intersection of two structural
+// record domains. Closed records exclude undeclared fields; open records
+// permit additional fields. Shared field domains are intersected recursively,
+// and a field is required when either input contract requires it.
+func narrowerRecordParameterType(a, b Type) (Type, bool) {
+	leftFields := make(map[string]TypeField, len(a.Fields))
+	rightFields := make(map[string]TypeField, len(b.Fields))
+	for _, field := range a.Fields { leftFields[field.Name] = field }
+	for _, field := range b.Fields { rightFields[field.Name] = field }
+
+	// A field declared on only one side is forbidden by the other side when
+	// that side is closed, making the intersection uninhabited.
+	for name := range leftFields {
+		if _, exists := rightFields[name]; !exists && !b.Open { return Type{}, false }
+	}
+	for name := range rightFields {
+		if _, exists := leftFields[name]; !exists && !a.Open { return Type{}, false }
+	}
+
+	result := Type{Kind: TypeRecord, Open: a.Open && b.Open}
+	seen := make(map[string]struct{}, len(a.Fields)+len(b.Fields))
+	for _, left := range a.Fields {
+		field := TypeField{Name: left.Name, Type: cloneType(left.Type), Optional: left.Optional}
+		if right, exists := rightFields[left.Name]; exists {
+			intersected, ok := narrowerFunctionParameterType(left.Type, right.Type)
+			if !ok { return Type{}, false }
+			field.Type = intersected
+			field.Optional = left.Optional && right.Optional
+		}
+		result.Fields = append(result.Fields, field)
+		seen[left.Name] = struct{}{}
+	}
+	for _, right := range b.Fields {
+		if _, exists := seen[right.Name]; exists { continue }
+		result.Fields = append(result.Fields, TypeField{
+			Name: right.Name, Type: cloneType(right.Type), Optional: right.Optional,
+		})
+	}
+	return result, true
 }
