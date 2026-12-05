@@ -8126,3 +8126,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Existing eager/lazy conversion order, field order, and iterator close behavior are preserved.
 - See `docs/P8-116.md`.
 - Local Go formatting/tests/race/vet remain unexecuted; CI runner startup remains unavailable.
+
+
+## Additional continuation (2026-12-05, P8-117)
+
+- `Record.ToTable` now reserves the complete retained `[Name, Value]` row before forcing the source record field.
+- The iterator index still advances only after row construction. A failed budget reservation can be retried with a larger-budget context without re-running or skipping the lazy field.
+- Added `TestRecordToTableReservesRowBeforeForcingLazyField` for atomic 175-byte rejection and exact 176-byte retry.
+- See `docs/P8-117.md`.
+- Local Go formatting/tests/race/vet remain unexecuted; Actions runner startup is unavailable.
