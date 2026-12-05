@@ -323,10 +323,9 @@ func TestExecuteRevisionWithCacheCleanupDoesNotDeleteAfterNewerRevisionStarts(t 
 	if cleanup.Requested != 0 || cleanup.Removed != 0 {
 		t.Fatalf("stale cleanup reported mutations: %#v", cleanup)
 	}
-	for _, key := range oldKeys {
-		if key == oldKeys[0] { // root fingerprint is shared and is retained regardless
-			continue
-		}
+	oldLeafKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldLeafKeys {
 		if value, ok := cache.Get(key); !ok || value != "old-snapshot" {
 			t.Fatalf("older lifecycle deleted old snapshot after newer start: %v, %v", value, ok)
 		}
