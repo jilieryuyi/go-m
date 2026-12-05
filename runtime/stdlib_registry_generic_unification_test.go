@@ -129,6 +129,11 @@ func bindBuiltinTypeVariable(variable, value builtinTypeTerm, bindings map[built
 		if key == valueKey {
 			return false, true
 		}
+		if builtinTypeTermContainsVariable(value, key, bindings, make(map[builtinTypeVisit]bool)) {
+			return true, false
+		}
+		bindings[key] = value
+		return false, true
 	}
 	if builtinTypeTermContainsVariable(value, key, bindings, make(map[builtinTypeVisit]bool)) {
 		return true, false
