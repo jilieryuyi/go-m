@@ -275,6 +275,10 @@ func TestGenericInferenceCacheCoalescesConcurrentSolves(t *testing.T) {
 	if got := cache.Len(); got != 1 {
 		t.Fatalf("cache Len() = %d, want 1", got)
 	}
+	stats := cache.Stats()
+	if stats.Coalesced != workers-1 || stats.SolveCalls != 1 || stats.SolveErrors != 0 {
+		t.Fatalf("unexpected coalescing statistics: %+v", stats)
+	}
 }
 
 func TestGenericInferenceCacheDoesNotRetainFailedInFlightSolve(t *testing.T) {
@@ -292,6 +296,10 @@ func TestGenericInferenceCacheDoesNotRetainFailedInFlightSolve(t *testing.T) {
 	}
 	if cache.Len() != 0 {
 		t.Fatalf("failed solves populated cache: %d entries", cache.Len())
+	}
+	stats := cache.Stats()
+	if stats.SolveCalls != 2 || stats.SolveErrors != 2 {
+		t.Fatalf("unexpected failed-solve statistics: %+v", stats)
 	}
 }
 
@@ -342,5 +350,75 @@ func TestGenericInferenceCacheCoalescedSolveRechecksCacheBeforeStarting(t *testi
 	}
 	if result["T"].String() != primitive("number").String() {
 		t.Fatalf("cached result = %s", result["T"])
+	}
+}
+
+
+func TestGenericInferenceCacheClearInvalidatesInFlightSolve(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := cache.solveCoalesced("clear-during-flight", func() (map[string]Type, error) {
+			close(started)
+			<-release
+			return map[string]Type{"T": primitive("number")}, nil
+		})
+		done <- err
+	}()
+	<-started
+	cache.Clear()
+	close(release)
+	if err := <-done; err != nil { t.Fatal(err) }
+	if cache.Len() != 0 {
+		t.Fatalf("Clear was undone by an older in-flight solve: %d entries", cache.Len())
+	}
+	result, err := cache.solveCoalesced("clear-during-flight", func() (map[string]Type, error) {
+		return map[string]Type{"T": primitive("text")}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if result["T"].String() != primitive("text").String() {
+		t.Fatalf("new solve result = %s", result["T"])
+	}
+	if cache.Len() != 1 { t.Fatalf("new solve did not populate cache: %d", cache.Len()) }
+}
+
+func TestGenericInferenceCacheDeleteInvalidatesInFlightSolve(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	key := constraints.Fingerprint()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := cache.solveCoalesced(key, func() (map[string]Type, error) {
+			close(started)
+			<-release
+			return map[string]Type{"T": primitive("number")}, nil
+		})
+		done <- err
+	}()
+	<-started
+	cache.Delete(constraints)
+	close(release)
+	if err := <-done; err != nil { t.Fatal(err) }
+	if cache.Len() != 0 {
+		t.Fatalf("Delete was undone by an older in-flight solve: %d entries", cache.Len())
+	}
+}
+
+func TestGenericInferenceCachePanicIncrementsSolveErrorStatistics(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = cache.solveCoalesced("panic-stats", func() (map[string]Type, error) {
+			panic("synthetic panic")
+		})
+	}()
+	stats := cache.Stats()
+	if stats.SolveCalls != 1 || stats.SolveErrors != 1 {
+		t.Fatalf("unexpected panic statistics: %+v", stats)
 	}
 }
