@@ -5531,3 +5531,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add an explicit options-based analysis entry point for builtins, optional dependency graphs, and validation.
 - Preserve the existing graph-free `AnalyzeProgram` contract and compatibility wrappers.
 - Next: P10-51 documents and tests the full parse → analyze → validate → snapshot → revalidate lifecycle.
+
+
+## P10-51 — End-to-end semantic analysis lifecycle
+
+- Cover parse → analyze with options → validate → snapshot → revalidate using a multi-section program with shared references and lexical scopes.
+- Verify graph and diagnostic snapshot isolation.
+- Next: P10-52 investigate Actions failures with no runner IDs/log URLs, restore executable CI, and verify the full test/vet/race/Unicode/fuzz matrix.
