@@ -29,7 +29,7 @@ func (it *p8200JoinDistinctSource) Close() error {
 }
 
 func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T) {
-	host, cancel := context.WithCancel(context.Background())
+	var cancelCurrent context.CancelFunc
 	idCalls, payloadCalls, predicateCalls := 0, 0, 0
 	makeLeftRow := func() Value {
 		return lazyRecordValue([]LazyRecordField{
@@ -39,8 +39,8 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 			})},
 			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 				payloadCalls++
-				if payloadCalls <= 2 {
-					cancel()
+				if payloadCalls <= 2 && cancelCurrent != nil {
+					cancelCurrent()
 				}
 				return TextValue("same-payload"), nil
 			})},
@@ -103,7 +103,11 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 	}
 	defer iterator.Close()
 	for attempt := 1; attempt <= 2; attempt++ {
+		host, cancel := context.WithCancel(context.Background())
+		cancelCurrent = cancel
 		_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+		cancelCurrent = nil
+		cancel()
 		if ok || !errors.Is(nextErr, context.Canceled) {
 			t.Fatalf("attempt %d: ok=%t err=%v, want cancellation during projected payload", attempt, ok, nextErr)
 		}
