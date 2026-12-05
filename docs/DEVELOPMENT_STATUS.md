@@ -9506,3 +9506,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added integration coverage for model/resolution identity, an inference diagnostic flowing into the unified result, and nil-program behavior.
 - Commits: `25567e52cf39cb2ad11c576cafaee2e125937a92`, `c75a005fd26c511d1369cf7fb824e9e9556c5221`.
 - Validation: no local test execution; exact-HEAD CI result recorded below when available.
+
+## P3 positive type-test flow refinement (2026-12-05)
+
+- Added conservative flow-sensitive refinement for the then-branch of `if value is T then ...`. Direct identifiers (including parenthesized forms) bound to lexical declarations can be refined from `any`/`unknown` to `T`, nullable values to their compatible non-null inner type, or retain an already narrower compatible type.
+- Refinement is scoped to the then-branch and restored afterward; unrelated concrete types are not rewritten. The implementation intentionally does not invent union types or claim full control-flow analysis.
+- Added tests asserting the then-branch expression receives the refined type while incompatible branch joins remain `unknown` under the existing conservative common-type policy.
+- Commits: `07a29993f136552c2d81e6b43c8556556d0e4ea5`, `d475665b0f1fff814e49e59c69ae9454b7487df6`, `4dee93a3d99ccee6dcf939556f87ca8cf38537fb`.
+- No local Go test execution; exact-HEAD CI is checked separately.
