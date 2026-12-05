@@ -90,14 +90,14 @@ func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path str
 	previousKey := genericBoundKey(bounds.lower, lower)
 	bounds.lower = appendUniqueGenericTypes(bounds.lower, lower)
 	s.variables[name] = bounds
+	key := genericBoundKey(s.variables[name].lower, lower)
+	if previousKey != key && s.lowerSources[name] != nil {
+		s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], s.lowerSources[name][previousKey])
+		delete(s.lowerSources[name], previousKey)
+	}
 	if path != "" {
 		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
 		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
-		key := genericBoundKey(s.variables[name].lower, lower)
-		if previousKey != key {
-			s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], s.lowerSources[name][previousKey])
-			delete(s.lowerSources[name], previousKey)
-		}
 		s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], path)
 	}
 	return nil
@@ -120,14 +120,14 @@ func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path str
 	previousKey := genericBoundKey(bounds.upper, upper)
 	bounds.upper = appendUniqueGenericTypes(bounds.upper, upper)
 	s.variables[name] = bounds
+	key := genericBoundKey(s.variables[name].upper, upper)
+	if previousKey != key && s.upperSources[name] != nil {
+		s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], s.upperSources[name][previousKey])
+		delete(s.upperSources[name], previousKey)
+	}
 	if path != "" {
 		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
 		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
-		key := genericBoundKey(s.variables[name].upper, upper)
-		if previousKey != key {
-			s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], s.upperSources[name][previousKey])
-			delete(s.upperSources[name], previousKey)
-		}
 		s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], path)
 	}
 	return nil
