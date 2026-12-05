@@ -1348,3 +1348,24 @@ func TestJoinNestedBranchTypesMatrixInvariants(t *testing.T) {
 		})
 	}
 }
+
+func TestInferTypesFieldAccessOnWidenedConditionalRecordIsNullable(t *testing.T) {
+	program, inferred := inferSource(t, `(if true then [A = 1] else [B = "text"])[A]`)
+	if got := inferred.Types[program.Expression].String(); got != "number?" {
+		t.Fatalf("field access type = %s, want number?; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("optional field access on widened record should be valid: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesProjectionOnWidenedConditionalRecordPreservesOptionality(t *testing.T) {
+	program, inferred := inferSource(t, `(if true then [A = 1] else [B = "text"])[[A]]`)
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 1 || !got.Fields[0].Optional || got.Fields[0].Type.String() != "number" {
+		t.Fatalf("projection type = %#v; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("projection of a known optional field should not diagnose: %#v", inferred.Diagnostics)
+	}
+}
