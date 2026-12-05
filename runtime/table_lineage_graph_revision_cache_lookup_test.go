@@ -45,3 +45,12 @@ func TestTableLineageGraphRevisionCacheLookupsRejectMissingContextAndCache(t *te
 	if _,err:=TableLineageGraphRevisionCacheLookups(graph,graph,"",cache);err==nil { t.Fatal("expected empty context error") }
 	if _,err:=TableLineageGraphNodeResultCacheKey(graph,"missing","context");err==nil { t.Fatal("expected missing node error") }
 }
+
+
+func TestTableLineageGraphRevisionCacheLookupsRejectsTypedNilCache(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	var cache *MemoryTableLineageResultCache
+	if _, err := TableLineageGraphRevisionCacheLookups(before, after, "ctx", cache); err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
