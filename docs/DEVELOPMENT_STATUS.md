@@ -11319,3 +11319,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - The target validates fresh semantic results and detached snapshots, including model/resolution identity and dependency graph snapshot isolation/version.
 - Added a dedicated 1-minute semantic fuzz campaign to the Go Actions workflow; normal unit tests execute the seed corpus.
 - CI execution is not yet verified; recent hosted jobs failed before usable logs were available. No test or fuzz pass is claimed.
+
+
+## P10-48 — Analysis snapshot corruption fuzzing
+
+- Added `FuzzAnalysisResultValidationRejectsCorruption`, mutating only detached snapshots across five identifier-binding corruption modes.
+- Each fuzz case requires the original result to validate, the corrupted snapshot to fail, and the original result to remain valid.
+- Added a dedicated 1-minute corruption fuzz campaign to CI.
+- Hosted execution remains unverified; no test/fuzz success is claimed.
