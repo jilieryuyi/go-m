@@ -54,10 +54,14 @@ func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraph
 	if previous == current {
 		// The graph is immutable after construction. A self-comparison has no
 		// declaration or edge changes; only duplicate identities remain
-		// diagnostically relevant.
-		_, ambiguous := uniqueMembers(previous)
-		for identity := range ambiguous {
-			diff.Ambiguous = append(diff.Ambiguous, identity)
+		// diagnostically relevant. Scan the identity index directly to avoid
+		// allocating the two temporary maps used by uniqueMembers.
+		if previous != nil {
+			for identity, declarations := range previous.identityMembers {
+				if len(declarations) != 1 || declarations[0] == nil {
+					diff.Ambiguous = append(diff.Ambiguous, identity)
+				}
+			}
 		}
 		sortIdentities(diff.Ambiguous)
 		return diff
