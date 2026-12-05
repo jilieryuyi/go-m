@@ -55,3 +55,16 @@ func TestFileStoreAuditSnapshotRejectsMalformedReport(t *testing.T) {
 		t.Fatal("expected malformed report to be rejected")
 	}
 }
+
+func TestFileStorePersistsEmptyAuditSnapshot(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-empty")
+	report, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	if len(report.Tasks) != 0 || report.CommittedOperationCount != 0 { t.Fatalf("expected empty audit report: %#v", report) }
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatal(err) }
+	loaded, err := store.LoadAuditSnapshot(report.RunID, report.SnapshotDigest)
+	if err != nil { t.Fatal(err) }
+	if len(loaded.Tasks) != 0 || loaded.CommittedOperationCount != 0 { t.Fatalf("loaded empty report = %#v", loaded) }
+}
