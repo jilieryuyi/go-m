@@ -5,12 +5,14 @@ package semantic
 func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	candidate := make(map[string]Type, len(variables))
 	for name, typ := range variables { candidate[name] = cloneType(typ) }
+	constraints := NewGenericConstraintSet()
 	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) { return false }
 		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) { return false }
 	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
 		return false
 	}
-	if !solveGenericSubstitutionConstraints(candidate) {
+	if !solveGenericSubstitutionConstraints(candidate, constraints) {
 		return false
 	}
 	for name := range variables { delete(variables, name) }
@@ -22,8 +24,8 @@ func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 // the bound solver before publishing a unification result. Alias bindings are
 // represented as equality (two subtype edges), allowing evidence discovered
 // for either variable to resolve the other without choosing an arbitrary type.
-func solveGenericSubstitutionConstraints(candidate map[string]Type) bool {
-	constraints := NewGenericConstraintSet()
+func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints *GenericConstraintSet) bool {
+	if constraints == nil { constraints = NewGenericConstraintSet() }
 	for name, typ := range candidate {
 		resolved := substituteTypeVariables(typ, candidate)
 		switch resolved.Kind {
