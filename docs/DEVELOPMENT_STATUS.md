@@ -11272,3 +11272,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Each candidate and oracle graph must pass `Validate`; semantic comparison must be empty; previous snapshots must remain valid and unchanged.
 - This validates the correctness-first rebuild path, not an incremental in-place updater or a performance claim.
 - Exact-HEAD CI remains unverified: hosted jobs are failing without step/log metadata.
+
+
+## P10-31 / P10-32 — Snapshot identity and stale-plan protection
+
+- Builder-created dependency graphs receive process-local non-zero snapshot versions; snapshot clones preserve the version, independent builds do not.
+- Incremental analysis plans capture both source versions and expose `ValidateSnapshots` to reject stale, missing, or unversioned graph inputs before plan consumption.
+- Tests cover clone identity, equivalent-but-distinct rebuilds, correct-pair acceptance, and stale-pair rejection.
+- Versions are process-local and are not persistence IDs or content hashes. Callers must explicitly validate before applying a stored plan.
+- Exact-HEAD Go test execution remains pending CI diagnostics.
