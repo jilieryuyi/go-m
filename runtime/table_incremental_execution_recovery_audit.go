@@ -96,13 +96,11 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	sort.Slice(report.Tasks, func(i, j int) bool { return report.Tasks[i].PlanNodeID < report.Tasks[j].PlanNodeID })
 	// Include the complete journal records (including opaque result bytes) in
 	// the digest so consumers can identify the exact audited point-in-time set.
-	digestRecords := append([]TableIncrementalTaskExecutionResult(nil), records...)
-	sort.Slice(digestRecords, func(i, j int) bool { return digestRecords[i].IdempotencyKey < digestRecords[j].IdempotencyKey })
-	journalBytes, err := json.Marshal(digestRecords)
-	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("encode audit journal digest input: %w", err) }
-	journalSum := sha256.Sum256(journalBytes)
+	digestRecords := canonicalTaskExecutionJournalRecords(records)
+	journalDigest, err := tableIncrementalTaskJournalDigest(digestRecords)
+	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, err }
 	report.JournalRecordCount = len(digestRecords)
-	report.JournalDigest = hex.EncodeToString(journalSum[:])
+	report.JournalDigest = journalDigest
 	digestInput, err := json.Marshal(struct {
 		Version int
 		Report TableIncrementalTaskCompletionAuditReport
@@ -112,4 +110,19 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	sum := sha256.Sum256(digestInput)
 	report.SnapshotDigest = hex.EncodeToString(sum[:])
 	return report, nil
+}
+
+
+// canonicalTaskExecutionJournalRecords returns a detached, deterministic copy.
+func canonicalTaskExecutionJournalRecords(records []TableIncrementalTaskExecutionResult) []TableIncrementalTaskExecutionResult {
+	canonical := append([]TableIncrementalTaskExecutionResult(nil), records...)
+	sort.Slice(canonical, func(i, j int) bool { return canonical[i].IdempotencyKey < canonical[j].IdempotencyKey })
+	return canonical
+}
+
+func tableIncrementalTaskJournalDigest(records []TableIncrementalTaskExecutionResult) (string, error) {
+	data, err := json.Marshal(canonicalTaskExecutionJournalRecords(records))
+	if err != nil { return "", fmt.Errorf("encode audit journal digest input: %w", err) }
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
