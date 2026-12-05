@@ -70,24 +70,32 @@ func TableLineageGraphRevisionIncrementalImpact(impact TableLineageGraphRevision
 			return TableLineageIncrementalImpact{},fmt.Errorf("unknown revision path match kind %q",match.Kind)
 		}
 	}
-	// A node appearing on both a matched and a newly added route is
-	// conservatively invalidated, both within one output and across outputs.
+	// Invalidation is global: a node shared by outputs cannot be reported as
+	// reusable for one output when another output introduces a route through it.
+	// Apply the global decision to every per-output view before aggregating.
 	for i := range result.Outputs {
 		output := &result.Outputs[i]
 		for _, id := range output.RecomputeNodeIDs {
 			result.RecomputeNodeIDs = appendUniqueLineageName(result.RecomputeNodeIDs, id)
-			filtered := output.ReusableNodeIDs[:0]
-			for _, reusableID := range output.ReusableNodeIDs {
-				if reusableID != id { filtered = append(filtered, reusableID) }
-			}
-			output.ReusableNodeIDs = filtered
 		}
+		filtered := output.ReusableNodeIDs[:0]
+		for _, id := range output.ReusableNodeIDs {
+			if _, invalidated := globalRecompute[id]; invalidated {
+				continue
+			}
+			filtered = append(filtered, id)
+		}
+		output.ReusableNodeIDs = filtered
 	}
-	for id:=range globalReusable {
-		if _,invalidated:=globalRecompute[id];invalidated { continue }
-		result.ReusableNodeIDs=append(result.ReusableNodeIDs,id)
+	for id := range globalReusable {
+		if _, invalidated := globalRecompute[id]; invalidated {
+			continue
+		}
+		result.ReusableNodeIDs = append(result.ReusableNodeIDs, id)
 	}
-	for id:=range globalRemoved { result.RemovedNodeIDs=append(result.RemovedNodeIDs,id) }
+	for id := range globalRemoved {
+		result.RemovedNodeIDs = append(result.RemovedNodeIDs, id)
+	}
 	// Sort aggregate sets for deterministic serialization independent of map iteration.
 	sort.Strings(result.RecomputeNodeIDs)
 	sort.Strings(result.ReusableNodeIDs)
