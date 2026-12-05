@@ -175,3 +175,18 @@ func memberByNameInSection(t *testing.T, program *ast.Program, sectionName, memb
 	t.Fatalf("member %s!%s not found", sectionName, memberName)
 	return nil
 }
+
+
+func TestDependencyGraphStableIdentityRetainsDuplicateDeclarations(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; A = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	identity := MemberIdentity{Section: "Main", Member: "A"}
+	members := graph.MembersWithIdentity(identity)
+	if len(members) != 2 {
+		t.Fatalf("MembersWithIdentity(Main!A) = %d declarations, want 2", len(members))
+	}
+	affected := graph.AffectedByIdentities(identity)
+	if len(affected) != 2 {
+		t.Fatalf("AffectedByIdentities(Main!A) = %d declarations, want 2", len(affected))
+	}
+}
