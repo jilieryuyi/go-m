@@ -10777,3 +10777,7 @@ Added semantic inference and registry v5 signatures for `Table.NestedJoin` and `
 ## P9-41 — Table.Combine and Table.Group schema inference (2026-12-06)
 
 Added `Table.Combine` union-schema inference and `Table.Group` grouped-row inference. Combine preserves first-seen field order, marks absent fields optional/nullable, and widens conflicting types conservatively. Group retains static keys and uses declared aggregation types or known callback return types. Registry is v7; source-level and direct schema tests added. Exact-HEAD Actions currently fails across all four jobs; job logs are unavailable, so no test success is claimed.
+
+## P9-42 — Repair Table builtin schema-inference dispatch (2026-12-06)
+
+The P9-41 integration left an unintended nested `switch` in `semantic/table_builtin_inference.go`. This prevented the `Table.Group` branch and the subsequent Table schema-specialization cases from sharing the intended dispatch. Removed the extra switch opener so `Table.Group`, column transforms, expansion, joins, and index/add-column inference are handled by one switch. This is a semantic dispatch repair, not a new compatibility claim. Exact-HEAD CI rerun was requested; results must be checked before treating tests as passing.
