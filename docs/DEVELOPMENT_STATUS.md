@@ -8213,3 +8213,9 @@ Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub A
 Added a table-driven lifecycle suite in `runtime/table_iterator_close_lifecycle_test.go`. It covers validating, filter, fused-filter, projection/filter fusion, transform, Distinct, project-Distinct, and TransformColumns iterators. Every wrapper is closed twice; assertions require exactly one upstream Close call and verify that pending row graphs, callback/configuration references, Distinct comparison state, and upstream iterator references are released. No production behavior or public API changed. See `docs/P8-128.md`.
 
 Validation remains unresolved: local gofmt/tests/race/vet were not run. Recent GitHub Actions failures still expose no step details or logs through the available API.
+
+## P8-129 Table iterator diagnostic-reference cleanup (2026-12-05)
+
+The P8-128 audit found that several optimized Table iterator wrappers still retained execution diagnostics after closure. Updated `runtime/table_iterator.go` to clear `TableExecutionStats` pointers and node-ID maps/identifiers from fused filter, projection/filter, row-transform, Distinct, and project-Distinct iterators. Extended `runtime/table_iterator_close_lifecycle_test.go` to assert these references are released in addition to upstream iterators, pending values, callbacks, and Distinct state. The separately returned stats collector remains usable; only the closed iterator's redundant reference is removed. See `docs/P8-129.md`.
+
+Validation: local gofmt/tests/race/vet were not run. GitHub Actions job summaries remain unavailable, and the log download returned BlobNotFound; CI failure cause remains unknown.
