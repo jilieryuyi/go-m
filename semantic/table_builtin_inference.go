@@ -43,16 +43,34 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		columns, static := staticTextList(columnArgument.Value)
 		if !static { return fallback }
 		if name == "Table.SelectColumns" {
-			result, err = SelectTableColumns(source, columns)
+			result, err = SelectTableColumnsWithMissingPolicy(source, columns, staticMissingFieldPolicy(byName["missingField"]))
 		} else {
-			result, err = RemoveTableColumns(source, columns)
+			result, err = RemoveTableColumnsWithMissingPolicy(source, columns, staticMissingFieldPolicy(byName["missingField"]))
 		}
 	case "Table.RenameColumns":
 		renameArgument := byName["renames"]
 		if renameArgument == nil { return fallback }
 		renames, static := staticTextPairs(renameArgument.Value)
 		if !static { return fallback }
-		result, err = RenameTableColumns(source, renames)
+		result, err = RenameTableColumnsWithMissingPolicy(source, renames, staticMissingFieldPolicy(byName["missingField"]))
+	case "Table.TransformColumnTypes":
+		transformArgument := byName["typeTransformations"]
+		if transformArgument == nil { return fallback }
+		changes, static := staticTypeChanges(transformArgument.Value)
+		if !static { return fallback }
+		result, err = TransformTableColumnTypesWithMissingPolicy(source, changes, staticMissingFieldPolicy(byName["missingField"]))
+	case "Table.ReorderColumns":
+		orderArgument := byName["columnOrder"]
+		if orderArgument == nil { return fallback }
+		columns, static := staticTextList(orderArgument.Value)
+		if !static { return fallback }
+		result, err = ReorderTableColumnsWithMissingPolicy(source, columns, staticMissingFieldPolicy(byName["missingField"]))
+	case "Table.AddIndexColumn":
+		nameArgument := byName["newColumnName"]
+		if nameArgument == nil { return fallback }
+		columnName, static := staticText(nameArgument.Value)
+		if !static { return fallback }
+		result, err = AddTableIndexColumn(source, columnName)
 	case "Table.AddColumn":
 		nameArgument := byName["newColumnName"]
 		generatorArgument := byName["columnGenerator"]
@@ -150,4 +168,11 @@ func unwrapParenthesized(expression ast.Expr) ast.Expr {
 		if !ok || parenthesized == nil { return expression }
 		expression = parenthesized.Expression
 	}
+}
+
+func staticMissingFieldPolicy(argument *ast.Argument) string {
+	if argument == nil { return "" }
+	value, ok := staticIdentifier(argument.Value)
+	if !ok { return "" }
+	return value
 }
