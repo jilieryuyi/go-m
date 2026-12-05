@@ -792,3 +792,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-101 — Account retained index memory in List.IsDistinct](docs/P8-101.md)
 
 - [P8-102 — Transfer owned list buffers in structural snapshots](docs/P8-102.md)
+
+- [P8-103 — Transfer owned record snapshot buffers](docs/P8-103.md)
