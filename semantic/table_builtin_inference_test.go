@@ -191,3 +191,9 @@ func TestTableBuiltinInferenceCombineWithExplicitColumns(t *testing.T) {
 	want := "table<record{Name: nullable text, ID: number, Missing: any}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+func TestTableBuiltinInferenceGroupWithDeclaredAggregationType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.Group(Table.FromRecords({[Category = "A", Amount = 10]}), {"Category"}, {{"Total", each 1, Int64.Type}})`)
+	want := "table<record{Category: text, Total: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
