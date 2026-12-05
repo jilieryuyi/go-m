@@ -2895,3 +2895,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Field matching remains case-sensitive, consistent with M identifier semantics.
 - Added regression tests for known/missing/optional field access, projection shape and order, optional projections, and case sensitivity.
 - Verification is pending: GitHub Actions continues to fail without step details or downloadable logs; no test pass is claimed.
+
+
+## P7-779 — List/table item selection inference (2026-12-05)
+
+- Item selection now validates numeric indices, infers list element types, and infers table row types from the table schema.
+- Optional item selection and selection from nullable containers produce nullable element types when the element type is known.
+- Statically known non-list/non-table targets now produce a targeted type diagnostic instead of silently returning unknown.
+- Record literal inference now diagnoses duplicate field names and preserves optional field declarations in the inferred record shape.
+- Added regression tests for ordinary and optional list item access, invalid index types, scalar selection rejection, and duplicate record fields.
+- Verification remains pending: GitHub Actions has not yet provided a usable test log; no passing test claim is made.
