@@ -178,3 +178,44 @@ func BenchmarkExecuteTableLineageGraphRevisionWideDAG(b *testing.B) {
 		}
 	}
 }
+
+
+func BenchmarkBuildTableLineageGraphRevisionExecutionScheduleManyOutputs(b *testing.B) {
+	const outputCount = 32
+	const width = 256
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, 0, outputCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, outputCount+width),
+		Edges: make([]ColumnLineageGraphEdge, 0, outputCount*width),
+	}
+	plan := TableLineageGraphRevisionExecutionPlan{
+		Recompute: make([]TableLineageNodeExecutionDecision, 0, outputCount+width),
+	}
+	for i := 0; i < width; i++ {
+		id := fmt.Sprintf("leaf-%04d", i)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: id, PlanNodeID: "plan-" + id, Operation: "Source", Column: "value", Terminal: true,
+		})
+		plan.Recompute = append(plan.Recompute, TableLineageNodeExecutionDecision{NodeID: id})
+	}
+	for output := 0; output < outputCount; output++ {
+		id := fmt.Sprintf("root-%02d", output)
+		graph.Roots = append(graph.Roots, TableLineageRoot{OutputName: fmt.Sprintf("out-%02d", output), NodeID: id})
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: id, PlanNodeID: "plan-" + id, Operation: "Aggregate", Column: "out",
+		})
+		plan.Recompute = append(plan.Recompute, TableLineageNodeExecutionDecision{NodeID: id})
+		for input := 0; input < width; input++ {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: id, To: fmt.Sprintf("leaf-%04d", input), SourceInputIndex: input,
+			})
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := BuildTableLineageGraphRevisionExecutionSchedule(graph, plan); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
