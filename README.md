@@ -1007,3 +1007,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-236 — Sort comparer cancellation and stability](docs/P8-236.md)
 
 - [P9-32 — Generic evidence propagation and constraint-set algebra](docs/P9-32.md)
+
+- [P9-33 — Public generic function signature inference API](docs/P9-33.md)
