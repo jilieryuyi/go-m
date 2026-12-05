@@ -1,0 +1,59 @@
+package runtime
+
+import "testing"
+
+func TestEvaluationSessionStatsReportCacheReuseAndEviction(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	v1, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil { t.Fatal(err) }
+	value, err := v1.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
+
+	v2, _, _, err := NewIncrementalEvaluationSessionWithOptions(v1, program, environment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 2})
+	if err != nil { t.Fatal(err) }
+	value, err = v2.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
+
+	v3, _, report, err := NewIncrementalEvaluationSessionWithOptions(v2, program, environment, 3, EvaluationSessionOptions{MaxCacheHistoryVersions: 1})
+	if err != nil { t.Fatal(err) }
+	if len(report.CandidateReports) != 2 {
+		t.Fatalf("candidate reports = %d; want parent and ancestor", len(report.CandidateReports))
+	}
+	stats := v3.Stats()
+	if stats.CacheCandidatesExamined != 2 {
+		t.Fatalf("cache candidates = %d; want 2", stats.CacheCandidatesExamined)
+	}
+	if stats.CacheEligibleValues != 2 || stats.CacheReusedValues != 1 {
+		t.Fatalf("cache eligible/reused = %d/%d; want 2/1 (older duplicate is eligible but not merged)", stats.CacheEligibleValues, stats.CacheReusedValues)
+	}
+	if stats.CacheHistoryEvictedVersions != 1 || stats.CacheHistoryEvictedEntries != 1 || stats.CacheHistoryEvictedBytes == 0 {
+		t.Fatalf("eviction stats = versions:%d entries:%d bytes:%d; want 1/1/nonzero",
+			stats.CacheHistoryEvictedVersions, stats.CacheHistoryEvictedEntries, stats.CacheHistoryEvictedBytes)
+	}
+	if stats.CacheHistoryVersions != 1 {
+		t.Fatalf("retained history versions = %d; want 1", stats.CacheHistoryVersions)
+	}
+}
+
+func TestEvaluationSessionStatsReportZeroLimitEvictions(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil { t.Fatal(err) }
+	value, err := parent.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
+
+	child, _, _, err := NewIncrementalEvaluationSessionWithOptions(parent, program, environment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 0})
+	if err != nil { t.Fatal(err) }
+	stats := child.Stats()
+	if stats.CacheHistoryVersions != 0 || stats.CacheHistoryEvictedVersions != 1 || stats.CacheHistoryEvictedEntries != 1 {
+		t.Fatalf("zero-limit history metrics = %+v; want no retained history and one evicted snapshot/entry", stats)
+	}
+	if stats.CacheReusedValues != 1 {
+		t.Fatalf("immediate-parent reuse = %d; want 1", stats.CacheReusedValues)
+	}
+}
