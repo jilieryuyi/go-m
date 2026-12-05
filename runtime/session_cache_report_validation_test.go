@@ -19,6 +19,7 @@ func TestMemberValueCacheRetentionReportValidateAcceptsDirectAndAncestorReports(
 		Invalidated: 1,
 		MissingCurrent: 1,
 		EnvironmentRejected: 1,
+		EnvironmentMatched: true,
 		CandidatesExamined: 2,
 		CandidateReports: []MemberValueCacheCandidateReport{
 			{
@@ -41,6 +42,7 @@ func TestMemberValueCacheRetentionReportValidateRejectsInconsistentAccounting(t 
 		PreviousValues: 2,
 		Retained: 1,
 		Invalidated: 1,
+		EnvironmentMatched: true,
 		CandidatesExamined: 1,
 		CandidateReports: []MemberValueCacheCandidateReport{{
 			PreviousValues: 2, Retained: 1, Invalidated: 1,
