@@ -1029,3 +1029,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-41 — Table.Combine and Table.Group schema inference](docs/P9-41.md)
 
 - [P9-60 — Runtime signature contract checks](docs/P9-60.md)
+
+- [P9-74 — Collection signature graph validation and parameter-order correction](docs/P9-74.md)
