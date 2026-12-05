@@ -10443,3 +10443,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exercises explicit early Close after the first output row in a streaming Group → Filter → Project → Distinct pipeline.
 - Verifies the upstream Close failure propagates, repeated Close preserves the original cause, the source is not advanced to EOF, and cleanup occurs exactly once.
 - Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-205.md`.
+
+## P8-206 — Preserve read and cleanup failures through a table pipeline
+
+- Added `runtime/table_filter_project_distinct_dual_failure_test.go`.
+- Injects distinct non-transient source-read and source-Close failures beneath Filter → Project → Distinct.
+- Asserts both causes remain discoverable with errors.Is, repeated Next preserves both terminal causes, and upstream cleanup occurs exactly once.
+- Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-206.md`.
