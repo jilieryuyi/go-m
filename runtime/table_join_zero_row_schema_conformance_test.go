@@ -83,3 +83,93 @@ func TestJoinLazyPreservesDeclaredSchemaForZeroRowInputs(t *testing.T) {
 		t.Fatal("JoinLazy mutated source Optional metadata")
 	}
 }
+
+// P7-924: an empty side must not erase the populated side's rows or the
+// declared schema; outer joins synthesize NULLs only for the absent side.
+func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	leftColumns := []TableColumn{
+		{Name: "leftID", TypeName: number.String(), Type: &number},
+		{Name: "leftValue", TypeName: textType.String(), Type: &textType},
+	}
+	rightColumns := []TableColumn{
+		{Name: "rightID", TypeName: number.String(), Type: &number},
+		{Name: "rightValue", TypeName: textType.String(), Type: &textType},
+	}
+	emptyLeft, err := NewTable(leftColumns, nil)
+	if err != nil { t.Fatal(err) }
+	emptyRight, err := NewTable(rightColumns, nil)
+	if err != nil { t.Fatal(err) }
+	leftPopulated, err := NewTable(leftColumns, []Value{
+		mustRecord(t,
+			RecordField{Name: "leftID", Value: NumberFromInt64(7)},
+			RecordField{Name: "leftValue", Value: TextValue("left-row")},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+	rightPopulated, err := NewTable(rightColumns, []Value{
+		mustRecord(t,
+			RecordField{Name: "rightID", Value: NumberFromInt64(9)},
+			RecordField{Name: "rightValue", Value: TextValue("right-row")},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	cases := []struct {
+		name string
+		kind JoinKind
+		leftEmpty, rightEmpty bool
+		wantRows int
+		wantLeftNull, wantRightNull bool
+	}{
+		{"empty left inner", JoinKindInner, true, false, 0, false, false},
+		{"empty left left outer", JoinKindLeftOuter, true, false, 0, false, false},
+		{"empty left right outer", JoinKindRightOuter, true, false, 1, true, false},
+		{"empty left full outer", JoinKindFullOuter, true, false, 1, true, false},
+		{"empty left left anti", JoinKindLeftAnti, true, false, 0, false, false},
+		{"empty left right anti", JoinKindRightAnti, true, false, 1, false, false},
+		{"empty right inner", JoinKindInner, false, true, 0, false, false},
+		{"empty right left outer", JoinKindLeftOuter, false, true, 1, false, true},
+		{"empty right right outer", JoinKindRightOuter, false, true, 0, false, false},
+		{"empty right full outer", JoinKindFullOuter, false, true, 1, false, true},
+		{"empty right left anti", JoinKindLeftAnti, false, true, 1, false, false},
+		{"empty right right anti", JoinKindRightAnti, false, true, 0, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			left, right := leftPopulated, rightPopulated
+			if tc.leftEmpty { left = emptyLeft }
+			if tc.rightEmpty { right = emptyRight }
+			joined, joinErr := left.JoinLazy(right, []string{"leftID"}, []string{"rightID"}, tc.kind)
+			if joinErr != nil { t.Fatal(joinErr) }
+			materialized, materializeErr := joined.Materialize(NewEvaluationContext(), 0)
+			if materializeErr != nil { t.Fatal(materializeErr) }
+			if materialized.RowCount() != tc.wantRows {
+				t.Fatalf("rows=%d; want %d", materialized.RowCount(), tc.wantRows)
+			}
+			if tc.kind == JoinKindLeftAnti {
+				if len(materialized.Columns()) != len(leftColumns) { t.Fatalf("left anti schema=%#v", materialized.Columns()) }
+			} else if tc.kind == JoinKindRightAnti {
+				if len(materialized.Columns()) != len(rightColumns) { t.Fatalf("right anti schema=%#v", materialized.Columns()) }
+			} else if len(materialized.Columns()) != len(leftColumns)+len(rightColumns) {
+				t.Fatalf("joined schema=%#v", materialized.Columns())
+			}
+			if tc.wantRows == 0 { return }
+			row := materialized.rows[0]
+			if tc.kind != JoinKindRightAnti {
+				value, found := row.Field("leftID")
+				if !found { t.Fatal("missing leftID") }
+				if tc.wantLeftNull && value.Kind() != KindNull { t.Fatalf("leftID=%s; want NULL", value) }
+				if !tc.wantLeftNull && value.Kind() == KindNull { t.Fatal("leftID unexpectedly NULL") }
+			}
+			if tc.kind != JoinKindLeftAnti {
+				value, found := row.Field("rightID")
+				if !found { t.Fatal("missing rightID") }
+				if tc.wantRightNull && value.Kind() != KindNull { t.Fatalf("rightID=%s; want NULL", value) }
+				if !tc.wantRightNull && value.Kind() == KindNull { t.Fatal("rightID unexpectedly NULL") }
+			}
+		})
+	}
+}
+
