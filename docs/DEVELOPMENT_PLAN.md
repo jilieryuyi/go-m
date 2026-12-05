@@ -5454,3 +5454,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added a shared diagnostic snapshot copier and applied it to resolver and inference aggregation APIs.
 - Added mutation-isolation tests covering model, resolver, and inference diagnostic sources.
 - P10-41: audit symbol metadata, lexical scope maps, and cached type graph values; preserve canonical symbol identity and add explicit snapshot accessors where needed.
+
+## P10-41 — Public detached semantic type snapshots
+
+- Exposed `CloneType` for callers that need detached semantic type graph values.
+- Reused the existing cycle-safe graph copier to preserve shared subgraphs and recursive pointer cycles.
+- Added regression coverage for slice isolation, shared-node topology, and cycle preservation.
+- P10-42: audit builtin registry descriptors and resolver symbol metadata for nested type pointer ownership and immutable registry lifetime.
