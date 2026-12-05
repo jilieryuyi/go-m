@@ -3,10 +3,11 @@
 		if list.Kind() != KindList {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
 		}
-		builders[listIndex], err = newListSetMembershipBuilder(list, context)
+		builder, err := newListSetMembershipBuilder(list, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
 		}
+		builders[listIndex] = builder
 	}
 	membership := make([]listValueSet, len(builders))
 	for listIndex := range builders {
