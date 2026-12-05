@@ -705,3 +705,87 @@ func TestDependencyScheduleCoverageRejectsDuplicateAndDanglingMembers(t *testing
 		})
 	}
 }
+
+
+func TestDependencyGraphValidateAcceptsBuiltGraphAndNilReceiver(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B + B; B = 1; C = A;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("built graph validation failed: %v", err)
+	}
+	var nilGraph *DependencyGraph
+	if err := nilGraph.Validate(); err != nil {
+		t.Fatalf("nil graph validation failed: %v", err)
+	}
+}
+
+func TestDependencyGraphValidateRejectsMalformedGraphStructures(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	base := BuildDependencyGraph(program, Resolve(program))
+	tests := []struct {
+		name string
+		mutate func(*DependencyGraph)
+	}{
+		{name: "nil node key", mutate: func(g *DependencyGraph) { g.Nodes[nil] = nil }},
+		{name: "nil node record", mutate: func(g *DependencyGraph) { g.Nodes[a] = nil }},
+		{name: "nil dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{nil} }},
+		{name: "dangling dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{memberByName(t, program, "A")} }},
+		{name: "duplicate dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{b, b} }},
+		{name: "stale reverse index", mutate: func(g *DependencyGraph) { g.reverseDependencies[a] = nil }},
+		{name: "stale identity member", mutate: func(g *DependencyGraph) { g.identityMembers[MemberIdentity{Section: "Main", Member: "A"}] = []*ast.SectionMember{memberByName(t, program, "B")} }},
+		{name: "stale reverse identity", mutate: func(g *DependencyGraph) { g.memberIdentities[memberByName(t, program, "A")] = MemberIdentity{Section: "Main", Member: "Missing"} }},
+		{name: "incomplete components", mutate: func(g *DependencyGraph) { g.Components = [][]*ast.SectionMember{{a}} }},
+		{name: "incomplete schedule", mutate: func(g *DependencyGraph) { g.dependencyOrder = [][]*ast.SectionMember{{a}} }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			graph := base.CloneSnapshot()
+			test.mutate(graph)
+			if err := graph.Validate(); err == nil {
+				t.Fatal("Validate() unexpectedly accepted malformed graph")
+			}
+		})
+	}
+}
+
+func TestDependencyGraphValidateDetectsDependencyScheduleOrderViolation(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	graph.dependencyOrder = [][]*ast.SectionMember{{a}, {b}}
+	if err := graph.Validate(); err == nil {
+		t.Fatal("Validate() accepted a consumer scheduled before its dependency")
+	}
+}
+
+func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyCollections(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	a := memberByName(t, program, "A")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a, Dependencies: nil, Edges: []DependencyEdge{}},
+		},
+		reverseDependencies: map[*ast.SectionMember][]*ast.SectionMember{a: nil},
+		identityMembers: map[MemberIdentity][]*ast.SectionMember{},
+		memberIdentities: map[*ast.SectionMember]MemberIdentity{},
+		Components: [][]*ast.SectionMember{{a}},
+		dependencyOrder: [][]*ast.SectionMember{{a}},
+	}
+	clone := graph.CloneSnapshot()
+	if clone.Nodes[a].Dependencies != nil {
+		t.Fatal("nil dependency slice was not preserved")
+	}
+	if clone.Nodes[a].Edges == nil {
+		t.Fatal("non-nil empty edge slice became nil")
+	}
+	if _, exists := clone.reverseDependencies[a]; !exists || clone.reverseDependencies[a] != nil {
+		t.Fatal("nil reverse-index value was not preserved")
+	}
+	if clone.identityMembers == nil || clone.memberIdentities == nil {
+		t.Fatal("non-nil empty identity maps were not preserved")
+	}
+	if err := clone.Validate(); err != nil {
+		t.Fatalf("cloned graph validation failed: %v", err)
+	}
+}
