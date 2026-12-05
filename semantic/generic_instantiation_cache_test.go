@@ -124,7 +124,7 @@ func TestGenericInstantiationCachePreservesRecursiveInstantiatedGraphs(t *testin
 	if got := cache.Stats(); got.Misses != 1 || got.Hits != 1 || got.Entries != 1 {
 		t.Fatalf("equivalent recursive signature did not reuse cache entry: %+v", got)
 	}
-	if second.Fields[0].Type.Item == nil || second.Fields[0].Type.Item.Item != second.Fields[0].Type.Item {
+	if second.Fields[0].Type.Item == nil || second.Fields[0].Type.Item.Fields[0].Type.Item != second.Fields[0].Type.Item {
 		t.Fatal("cached recursive record/list edge was not preserved")
 	}
 }
