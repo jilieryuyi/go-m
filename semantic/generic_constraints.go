@@ -890,8 +890,8 @@ func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[st
 // single solve. The callback runs without holding the cache mutex.
 func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[string]Type, error)) (map[string]Type, error) {
 	c.mu.Lock()
-	// Close the miss-to-flight race: another caller may have populated the
-	// cache after this caller's initial lookup but before it acquired the lock.
+	// Keep the entry check and flight registration under one lock so a
+	// concurrent Store cannot be missed between lookup and flight creation.
 	if value, ok := c.entries[key]; ok {
 		c.hits++
 		result := cloneGenericSubstitution(value)
