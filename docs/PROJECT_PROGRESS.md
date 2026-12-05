@@ -2425,3 +2425,6 @@ Validation is pending. The container could not resolve github.com for a local ch
 
 
 - P8-142 follow-up: `Table.ExpandListColumn` now follows the owned-iterator cleanup contract for explicit Close, EOF, and permanent read failure; transient context errors remain retryable. This is lifecycle hardening within the existing Table/query-engine workstream and does not justify increasing the whole-project estimate. Whole-project baseline remains approximately 38% (plausible range 33–43%, low confidence); exact-HEAD validation is still outstanding.
+
+
+P8-142 follow-up: permanent failures from list-field evaluation, list iteration, row expansion, and working-set admission now pass through the same failure boundary: transient context errors remain retryable, while permanent failures close the owned source and retain cleanup causes. This closes the non-outer-Next failure paths in the adapter.
