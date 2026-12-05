@@ -2481,3 +2481,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-160: added cancellation/retry regressions for Project -> Filter fused execution and custom-comparer Distinct. Both preserve a completed predicate/comparer decision across caller cancellation, avoid repeating callbacks, and avoid advancing the source twice. See `docs/P8-160.md`.
+
+
+- P8-161: added the complementary Filter → Project cancellation regression for a completed rejected predicate decision. Retry skips the rejected row without repeating the callback or advancing the source twice; full validation remains pending.
