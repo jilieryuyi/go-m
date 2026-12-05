@@ -3484,3 +3484,7 @@ P9-39 follow-up: common M type constants are mapped into the semantic type latti
 ## P9-40 (2026-12-06)
 
 Added Table.NestedJoin and Table.Join static row-schema inference, key validation, collision diagnostics, registry v5 signatures, and regression tests. CI is not yet confirmed; an earlier associated workflow run failed and logs could not be retrieved.
+
+## P9-41 (2026-12-06)
+
+Added static schema inference for Table.Combine and Table.Group, registry v7 signatures, and regression coverage. Current-HEAD Actions failed across four jobs; logs could not be retrieved. Local tests were not run, so validation remains unresolved.
