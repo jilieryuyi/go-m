@@ -527,3 +527,26 @@ func TestTableIterateClosesPartiallyInitializedFactoryIteratorAndJoinsErrors(t *
 		t.Fatalf("partial iterator Close calls = %d, want exactly one", partial.closeCalls)
 	}
 }
+
+
+func TestJoinNextPreservesExplicitCloseFailure(t *testing.T) {
+	closeFailure := errors.New("join probe close failed")
+	source := &p8130CloseErrorIterator{closeErr: closeFailure}
+	iterator := &streamJoinIterator{left: source}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close() = %v, want probe close failure", err)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("repeated Close() = %v, want cached probe close failure", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("Next() after failed Close = (ok=%v, err=%v), want cached close failure", ok, err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe Close calls = %d, want exactly one", source.closeCalls)
+	}
+	if iterator.left != nil || iterator.right != nil || iterator.materializedRight != nil ||
+		iterator.buckets != nil || iterator.indexReservation != nil || iterator.materializedRightReservation != nil {
+		t.Fatal("Join iterator retained owned resources after Close")
+	}
+}
