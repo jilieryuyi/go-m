@@ -10773,3 +10773,7 @@ P9-39 follow-up: static column type inference now recognizes common M type const
 ## P9-40 — Table join schema inference (2026-12-06)
 
 Added semantic inference and registry v5 signatures for `Table.NestedJoin` and `Table.Join`. Static text/list keys are validated; NestedJoin adds a nested right-table column, while Join merges row fields and coalesces same-named corresponding keys. Other name collisions are diagnosed. Dynamic keys and runtime join behavior remain outside this inference layer. Added source-level and direct schema tests. An earlier associated Actions run failed, and its logs were unavailable; latest follow-up run is pending/not yet visible. Do not claim validation success.
+
+## P9-41 — Table.Combine and Table.Group schema inference (2026-12-06)
+
+Added `Table.Combine` union-schema inference and `Table.Group` grouped-row inference. Combine preserves first-seen field order, marks absent fields optional/nullable, and widens conflicting types conservatively. Group retains static keys and uses declared aggregation types or known callback return types. Registry is v7; source-level and direct schema tests added. Exact-HEAD Actions currently fails across all four jobs; job logs are unavailable, so no test success is claimed.
