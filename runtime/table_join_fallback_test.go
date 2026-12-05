@@ -66,7 +66,10 @@ func TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellati
 	defer cancel()
 	produced := 0
 	leftKey := Value{kind: KindList, listGenerator: &listGeneratorData{
-		next: func(*EvaluationContext, int64) (Value, bool, error) {
+		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index > 0 {
+				return Value{}, false, nil
+			}
 			produced++
 			cancel()
 			return NumberFromInt64(7), true, nil
