@@ -1,6 +1,6 @@
 package semantic
 
-import (
+import (\n\t\"sort\"
     "errors"
 	"fmt"
     "math/rand"
