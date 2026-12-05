@@ -2544,3 +2544,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-721: hardened revision lifecycle failure handling with tests for batch publication rejection and cancellation. Documented all-or-nothing `SetMany` requirements and clarified the current external-serialization requirement for competing same-context revisions. Overall M compatibility estimate unchanged (~38%, 33–43%, low confidence); tests unverified.
+
+
+- P7-723: hardened lineage-cache API boundaries against typed-nil implementations. A nil pointer stored in a non-nil cache interface previously passed ordinary nil checks; lifecycle cleanup could then panic or report a misleading successful no-op depending on the implementation. Added a shared nil-interface/typed-nil guard to revision publication cleanup and graph-node invalidation, with regression tests proving rejection occurs before evaluator execution. The change does not alter cache key semantics or project compatibility estimates. Exact-HEAD CI remains unverified because recent workflow runs terminate as failed without exposing job steps or downloadable logs.
