@@ -11372,3 +11372,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added a regression test asserting canonical shared-symbol pointer identity across model indexes, ordered symbols, global/section scopes, declaration indexes, and section-access bindings.
 - Verifies two snapshot generations remain internally consistent, retain canonical AST program identity, and isolate mutable symbol metadata from each other and the original.
 - Test is committed but unexecuted; Actions still fails before exposing runner IDs, steps, or logs. No Go test pass is claimed.
+
+
+## P10-55 — Dependency graph nested snapshot isolation
+
+- Added nested aliasing coverage for dependency node records, edge slices, reverse indexes, identity indexes, SCC partitions, and dependency order.
+- Confirms AST source/target pointers remain canonical while mutable containers detach, and source graph remains valid after snapshot mutations.
+- Test committed but not executed; Actions still fails before runner-step evidence. No Go test pass is claimed.
