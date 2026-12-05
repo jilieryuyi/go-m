@@ -178,6 +178,12 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), binding.argument.GetSpan())
 				}
 			}
+			boundArguments := make(map[*ast.Argument]struct{}, len(bindings))
+			for _, binding := range bindings { if binding.argument != nil { boundArguments[binding.argument] = struct{}{} } }
+			for _, argument := range n.Arguments {
+				if argument == nil { continue }
+				if _, checked := boundArguments[argument]; !checked { in.infer(argument.Value) }
+			}
 			if fn.Return != nil { typ = *fn.Return }
 		} else {
 			for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
