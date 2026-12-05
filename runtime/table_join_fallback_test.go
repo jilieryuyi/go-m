@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestJoinLazySemanticFallbackDoesNotAllocateCandidateIndexes(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))})
@@ -54,5 +58,59 @@ func TestJoinLazyMixedScalarAndCompositeKeysKeepHashIndex(t *testing.T) {
 		value, _ := result.rows[i].Field("value")
 		got, _ := value.Text()
 		if got != expected { t.Fatalf("row %d value=%q want %q",i,got,expected) }
+	}
+}
+
+func TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	produced := 0
+	leftKey := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(*EvaluationContext, int64) (Value, bool, error) {
+			produced++
+			cancel()
+			return NumberFromInt64(7), true, nil
+		},
+	}}
+	leftRow := mustRecord(t, RecordField{Name: "key", Value: leftKey})
+	rightRows := []Value{
+		mustRecord(t,
+			RecordField{Name: "key2", Value: ListValue(NumberFromInt64(7))},
+			RecordField{Name: "value", Value: TextValue("matched")),
+		),
+	}
+	right, err := TableFromRecords(rightRows)
+	if err != nil { t.Fatal(err) }
+	source := &countingJoinIterator{rows: []Value{leftRow}}
+	iterator := &streamJoinIterator{
+		left: source, right: right,
+		leftKeys: []string{"key"}, rightKeys: []string{"key2"},
+		kind: JoinKindInner,
+		leftColumns: []TableColumn{{Name: "key"}},
+	}
+
+	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during fallback comparison", ok, got)
+	}
+	if iterator.candidateIndex != 0 || !iterator.haveLeft {
+		t.Fatalf("fallback comparison committed candidate: index=%d haveLeft=%t", iterator.candidateIndex, iterator.haveLeft)
+	}
+	if produced != 1 || source.nextCalls != 1 {
+		t.Fatalf("before retry: list producer=%d source reads=%d, want 1/1", produced, source.nextCalls)
+	}
+
+	row, ok, got := iterator.Next(NewEvaluationContext())
+	if got != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want joined row", ok, got)
+	}
+	value, found, fieldErr := row.FieldWithContext("value", NewEvaluationContext())
+	if fieldErr != nil || !found || value.String() != "matched" {
+		t.Fatalf("joined value = (%v, found=%t, err=%v), want matched", value, found, fieldErr)
+	}
+	if produced != 1 || source.nextCalls != 1 || iterator.candidateIndex != 1 {
+		t.Fatalf("after retry: list producer=%d source reads=%d candidate=%d, want 1/1/1", produced, source.nextCalls, iterator.candidateIndex)
+	}
+	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
+		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, got)
 	}
 }
