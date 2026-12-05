@@ -8032,3 +8032,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Local Go tests have not been executed. GitHub Actions has continued to fail before runner startup (runner ID 0, no steps), so test execution is unconfirmed.
 - See `docs/P8-106.md`.
 
+
+## Latest continuation (2026-12-05, P8-107)
+
+- `Record.ReorderFields` now reserves its field index, duplicate set, ordering arrays, and output buffer as one checked budget operation before allocation.
+- `Record.TransformFields` now reserves parsed operation/index structures and a conservative output thunk/closure allowance before creating maps, slices, or closures.
+- Added overflow-safe `reserveRecordOperationStorage`; reorder output now uses explicit make/copy rather than append growth.
+- Added exact-budget and one-byte-short regression tests for both operations.
+- Byte estimates are conservative accounting values; semantic behavior and lazy field evaluation remain unchanged.
+- Local Go tests have not run. GitHub Actions still fails before runner startup (runner ID 0, empty steps), so test execution remains unconfirmed.
+- See `docs/P8-107.md`.
+
