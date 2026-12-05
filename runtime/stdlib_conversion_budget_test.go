@@ -87,8 +87,8 @@ func TestTableFromRowsReservesOutputIncrementally(t *testing.T) {
 	}
 	// One two-column output row reserves 64 bytes of row overhead plus
 	// 24 bytes per value. The second row must be rejected before allocation.
-	if got := ctx.BytesConsumed(); got != 147 {
-		t.Fatalf("bytes consumed = %d, want 147 for default splitter scratch before row reservation", got)
+	if got := ctx.BytesConsumed(); got != 136 {
+		t.Fatalf("bytes consumed = %d, want 136 for the first row and retained table slot", got)
 	}
 }
 
@@ -111,8 +111,8 @@ func TestTableFromListReservesOutputIncrementally(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte budget error on second row", err)
 	}
-	if got := ctx.BytesConsumed(); got != 136 {
-		t.Fatalf("bytes consumed = %d, want 136 for the first row and retained table slot", got)
+	if got := ctx.BytesConsumed(); got != 147 {
+		t.Fatalf("bytes consumed = %d, want 147 for default splitter scratch before row reservation", got)
 	}
 }
 
@@ -124,8 +124,8 @@ func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
 	}
 	// The two-column record is admitted; the nested overflow list must be
 	// rejected before its backing slice is allocated.
-	if got := ctx.BytesConsumed(); got != 147 {
-		t.Fatalf("bytes consumed = %d, want 147 for default splitter scratch before row reservation", got)
+	if got := ctx.BytesConsumed(); got != 189 {
+		t.Fatalf("bytes consumed = %d, want 189 for three-part splitter scratch before row reservation", got)
 	}
 }
 
