@@ -2606,3 +2606,13 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-743: integrated incremental DAG runs with lineage Revision identity, cancellation, generation-fenced commit, combined checkpoints, exact-generation recovery, failed-run revision abort, and a guard against uncoordinated restore.
+
+
+## P7-754 — Run-wide committed task recovery (2026-12-05)
+
+- Added optional journal enumeration by RunID for memory and file stores; existing result-store adapters remain source-compatible.
+- File scans fail closed on malformed, oversized, checksum-invalid, identity-invalid, or incorrectly named journal records.
+- Added run-wide committed-output recovery with dependency-aware scheduling, sink receipt validation, scheduler repair, and a single checkpoint after successful reconciliation.
+- Recovery skips non-committed journal states and relies on sink idempotency for replay after partial progress. Enumeration is not a distributed snapshot; writers must be fenced/quiesced for exhaustive recovery.
+- Added store and end-to-end recovery regressions, including dependent tasks and duplicate sink replay.
+- Validation is pending on the exact main HEAD; no test pass is claimed.
