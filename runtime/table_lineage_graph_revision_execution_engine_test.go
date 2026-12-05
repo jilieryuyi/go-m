@@ -250,3 +250,31 @@ func TestExecuteTableLineageGraphRevisionExternalCancellationDoesNotCommitStage(
 		t.Fatal("execution did not stop after evaluator returned")
 	}
 }
+
+
+func TestExecuteTableLineageGraphRevisionCancellationAtSuccessfulStageReturnDoesNotCommit(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := atomic.Int32{}
+	result, err := ExecuteTableLineageGraphRevision(ctx, graph, plan, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			calls.Add(1)
+			// Simulate an evaluator whose external operation succeeds at the
+			// same moment the caller abandons the revision.
+			cancel()
+			return "late-success", nil
+		})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", calls.Load())
+	}
+	if len(result.Values) != 0 {
+		t.Fatalf("cancelled stage leaked values: %#v", result.Values)
+	}
+	if result.Stats.SuccessfulEvaluationCount != 1 || result.Stats.CommittedNodeCount != 0 {
+		t.Fatalf("cancellation boundary stats = %#v", result.Stats)
+	}
+}
