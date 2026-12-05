@@ -5245,3 +5245,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - The summary closure now expands changed roots through the previous snapshot first, then uses that closure as additional roots in the current snapshot. This preserves the two-stage semantics required when a declaration disappears from the current graph but its former consumers still lead to current downstream work.
 - Added a regression test for a removed declaration whose former consumer is now the root of a current downstream chain.
 - The result remains a sorted identity union; duplicate roots are compacted after sorting.
+
+
+## P10-07 / P10-08 — Lightweight incremental plan and shared schedule construction
+
+- Added `IncrementalAnalysisOptions` and `PlanIncrementalAnalysisWithOptions`. Callers can omit detailed invalidation paths while retaining the same affected-member worklist, dependency-first SCC schedule, cyclic-component metadata, and detached diff.
+- Kept `PlanIncrementalAnalysis` backward compatible: it explicitly requests detailed invalidation paths, preserving its prior result shape.
+- Extracted `affectedComponentsForMembers` so plan construction computes the affected-member closure once instead of independently recomputing it for the SCC schedule.
+- Added equivalence tests for light/full scheduling and current-worklist coverage by the invalidation summary.
+- Added `BenchmarkIncrementalPlanModes` comparing light and full plans at 100 and 250 members. Benchmark execution is pending; no performance claim is made.
