@@ -8536,3 +8536,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Exercises the M-source `Table.NestedJoin → Table.ExpandTableColumn` path with a lazy nested payload that returns `context.Canceled` once and succeeds on retry.
 - Verifies the expansion iterator retains its pending nested row, publishes the value after a healthy retry, and does not replay the successful payload during EOF handling.
 - This is committed coverage, not a claimed passing test: no local Go execution was available and Actions diagnostics remain unavailable.
+
+## P8-192 — Nested expansion pending-row ownership (2026-12-05)
+
+- Added `runtime/table_expand_table_column_pending_close_test.go`.
+- Forces a transient cancellation after the nested iterator has yielded a row but before expansion can publish it.
+- Verifies the iterator retains the pending outer/nested rows for retry, while explicit Close clears both retained values and ownership flags.
+- Verifies nested and outer iterators are both closed exactly once, including repeated Close.
+- This is committed regression coverage; no local Go test execution is claimed. GitHub Actions diagnostics remain the outstanding exact-HEAD validation issue.
