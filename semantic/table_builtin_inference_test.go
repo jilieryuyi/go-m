@@ -179,3 +179,15 @@ func TestTableBuiltinInferenceJoinRejectsColumnCollision(t *testing.T) {
 	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
 	if len(inferred.Diagnostics) == 0 { t.Fatal("expected duplicate output column diagnostic") }
 }
+
+func TestTableBuiltinInferenceCombine(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.Combine({Table.FromRecords({[ID = 1, Name = "Ada"]}), Table.FromRecords({[ID = 2, Active = true]})})`)
+	want := "table<record{ID: number, Name: nullable text, optional Active: nullable logical}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceCombineWithExplicitColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.Combine({Table.FromRecords({[ID = 1, Name = "Ada"]}), Table.FromRecords({[ID = 2, Active = true]})}, {"Name", "ID", "Missing"})`)
+	want := "table<record{Name: nullable text, ID: number, Missing: any}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
