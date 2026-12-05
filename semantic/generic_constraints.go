@@ -450,8 +450,14 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// with it as well; otherwise conflicts at downstream variables lose context.
 	lowerSources := cloneGenericConstraintSources(s.lowerSources)
 	upperSources := cloneGenericConstraintSources(s.upperSources)
-	lowerRoutes := initialGenericConstraintRoutes(bounds, false)
-	upperRoutes := initialGenericConstraintRoutes(bounds, true)
+	lowerIndexes := make(map[string]*genericBoundIndex, len(bounds))
+	upperIndexes := make(map[string]*genericBoundIndex, len(bounds))
+	for name, current := range bounds {
+		lowerIndexes[name] = newGenericBoundIndex(current.lower)
+		upperIndexes[name] = newGenericBoundIndex(current.upper)
+	}
+	lowerRoutes := initialGenericConstraintRoutes(bounds, false, lowerIndexes)
+	upperRoutes := initialGenericConstraintRoutes(bounds, true, upperIndexes)
 	ensureSource := func(sources map[string]map[string]string, name string) map[string]string {
 		if sources[name] == nil { sources[name] = make(map[string]string) }
 		return sources[name]
@@ -518,7 +524,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				sourceValues = source.upper
 				targetValues = target.upper
 			}
-			oldTargetKey := genericBoundKey(targetValues, bound)
+			targetIndex := lowerIndexes[arc.target]
+			if arc.upper { targetIndex = upperIndexes[arc.target] }
+			oldTargetKey := targetIndex.key(bound)
 			var next []Type
 			var added bool
 			if arc.upper {
@@ -530,7 +538,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				if added { target.lower = next }
 				targetValues = target.lower
 			}
-			targetKey := genericBoundKey(targetValues, bound)
+			targetKey := targetIndex.key(bound)
+			if added { targetIndex.add(bound) }
 			if added { changed = true }
 			if oldTargetKey != targetKey {
 				targetOrigins[targetKey] = combineGenericBoundSources(targetOrigins[targetKey], targetOrigins[oldTargetKey])
@@ -543,7 +552,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				}
 				changed = true
 			}
-			sourceKey := genericBoundKey(sourceValues, bound)
+			sourceIndex := lowerIndexes[arc.source]
+			if arc.upper { sourceIndex = upperIndexes[arc.source] }
+			sourceKey := sourceIndex.key(bound)
 			if merged := combineGenericBoundSources(targetOrigins[targetKey], sourceOrigins[sourceKey]); merged != targetOrigins[targetKey] {
 				targetOrigins[targetKey] = merged
 				changed = true
@@ -621,15 +632,16 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 
 // initialGenericConstraintRoutes seeds each bound with its owning variable.
 // Routes are extended only when a bound crosses a subtype relation.
-func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upper bool) map[string]map[string]string {
+func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upper bool, indexes map[string]*genericBoundIndex) map[string]map[string]string {
 	routes := make(map[string]map[string]string, len(bounds))
 	for name, current := range bounds {
 		values := current.lower
 		if upper { values = current.upper }
 		if len(values) == 0 { continue }
 		routes[name] = make(map[string]string, len(values))
+		index := indexes[name]
 		for _, bound := range values {
-			routes[name][genericBoundKey(values, bound)] = name
+			routes[name][index.key(bound)] = name
 		}
 	}
 	return routes
@@ -676,6 +688,41 @@ func genericBoundKey(bounds []Type, candidate Type) string {
 		}
 	}
 	return candidate.String()
+}
+
+// genericBoundIndex memoizes structural fingerprints for the bounds owned by
+// one variable during a single Solve call. It is deliberately solve-local:
+// callers may mutate constraint sets between solves without invalidation logic.
+type genericBoundIndex struct {
+	keys map[string]string
+}
+
+func newGenericBoundIndex(bounds []Type) *genericBoundIndex {
+	index := &genericBoundIndex{keys: make(map[string]string, len(bounds))}
+	for _, bound := range bounds {
+		encoding := string(encodeTypeFingerprint(bound))
+		display := bound.String()
+		if previous, exists := index.keys[encoding]; !exists || display < previous {
+			index.keys[encoding] = display
+		}
+	}
+	return index
+}
+
+func (index *genericBoundIndex) key(candidate Type) string {
+	encoding := string(encodeTypeFingerprint(candidate))
+	if display, exists := index.keys[encoding]; exists {
+		return display
+	}
+	return candidate.String()
+}
+
+func (index *genericBoundIndex) add(candidate Type) {
+	encoding := string(encodeTypeFingerprint(candidate))
+	display := candidate.String()
+	if previous, exists := index.keys[encoding]; !exists || display < previous {
+		index.keys[encoding] = display
+	}
 }
 
 func validateGenericConstraintName(name string) error {
