@@ -192,7 +192,6 @@ func validateSemanticBuiltinTypeShape(value semantic.Type, path string, active m
 		}
 	case semantic.TypeFunction:
 		seen := make(map[string]struct{}, len(value.Parameters))
-		optionalSeen := false
 		for index, parameter := range value.Parameters {
 			if parameter.Name == "" {
 				return fmt.Errorf("%s.parameters[%d] has an empty name", path, index)
@@ -201,11 +200,6 @@ func validateSemanticBuiltinTypeShape(value semantic.Type, path string, active m
 				return fmt.Errorf("%s has duplicate parameter %q", path, parameter.Name)
 			}
 			seen[parameter.Name] = struct{}{}
-			if parameter.Optional {
-				optionalSeen = true
-			} else if optionalSeen {
-				return fmt.Errorf("%s required parameter %q follows an optional parameter", path, parameter.Name)
-			}
 			if err := validateSemanticBuiltinTypeShape(parameter.Type, path+".parameter."+parameter.Name, active); err != nil {
 				return err
 			}
@@ -265,7 +259,6 @@ func TestSemanticBuiltinTypeShapeRejectsMalformedGraphs(t *testing.T) {
 		{"duplicate record field", semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "x", Type: number}, {Name: "x", Type: number}}}},
 		{"empty function parameter", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: number}}, Return: &number}},
 		{"duplicate function parameter", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}, {Name: "x", Type: number}}, Return: &number}},
-		{"required parameter after optional", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "optional", Type: number, Optional: true}, {Name: "required", Type: number}}, Return: &number}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -273,6 +266,21 @@ func TestSemanticBuiltinTypeShapeRejectsMalformedGraphs(t *testing.T) {
 				t.Fatal("expected malformed type graph to be rejected")
 			}
 		})
+	}
+}
+
+func TestSemanticBuiltinTypeShapeAllowsRequiredParameterAfterOptional(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	signature := semantic.Type{
+		Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{
+			{Name: "optionalValue", Type: number, Optional: true},
+			{Name: "requiredValue", Type: number},
+		},
+		Return: &number,
+	}
+	if err := validateSemanticBuiltinTypeShape(signature, "test", make(map[*semantic.Type]bool)); err != nil {
+		t.Fatalf("valid named-argument signature rejected: %v", err)
 	}
 }
 
