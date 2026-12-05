@@ -813,3 +813,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-135 — Join close after transient index admission failure](docs/P8-135.md)
 - [P8-136 — Early close across nested Join/Distinct/Group](docs/P8-136.md)
 - [P8-137 — Partial iterator factory rollback](docs/P8-137.md)
+- [P8-138 — Preserve explicit Close failures in Table.Combine](docs/P8-138.md)
