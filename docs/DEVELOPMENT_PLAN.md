@@ -4803,3 +4803,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Attach the first structural mismatch path to `GenericUnificationError` for function parameters/results, nested callback shape/results, nullable/list/table structure, and record fields.
 - Keep nested callback parameter domains out of inference evidence while still checking their signature shape and optionality.
 - Add path assertions to the detailed diagnostic tests.
+
+
+## P7-804 — Semantic analyzer integration
+
+- Replace bool-only generic unification at ordinary invocation argument sites with detailed errors and retain structural provenance in user-facing diagnostics.
+- Add an error-returning callback inference API without changing its variance contract or the legacy bool wrapper.
+- Surface callback shape, optionality, and result mismatch paths from invocation inference.
+- Test the full analyzer path, not only internal solver helpers; ensure failed inference remains transactional and avoids duplicate diagnostics.
+- Follow-up: attach exact AST source spans to individual structural path segments and reconcile all generic inference diagnostics with callback assignability rules.
