@@ -9844,3 +9844,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exact-HEAD gofmt, Go tests, race, vet, and benchmark measurements remain unverified. The latest Actions run is queued; prior runs failed before allocating a runner (runner_id=0, no job steps), so they do not establish a source-level test failure.
 
 - Follow-up hardening: the canonical-list iterator now distinguishes normal exhaustion from malformed later entries and rejects the entire fast path if a trailing token is invalid; this prevents partial-list results from being accepted. Commit: c3d19a5.
+
+
+## P9-23 — Differential fuzzing for provenance merge (2026-12-05)
+
+- Added a deliberately simple reference normalizer and a Go fuzz target that compares `combineGenericBoundSources` against it for arbitrary input strings.
+- Seed corpus covers empty and unspecified sources, canonical overlaps, disjoint sets, unsorted paths, duplicates, whitespace variants, empty components, and malformed separators. This checks both optimized fast paths and fallback normalization against the prior set/sort semantics.
+- Expanded provenance merge benchmarks with canonical sorted-list inputs at 16, 64, and 256 entries per side, alongside existing single-path and compound cases; each case compares optimized and reference implementations and reports allocations.
+- Commits: fuzz regression `029b048`, helper isolation `05c2426`, benchmark expansion `b8a16a4`.
+- Validation remains blocked by GitHub Actions infrastructure: latest run `47514221226` failed before runner allocation (`runner_id=0`, no steps). No test pass or benchmark numbers are claimed.
