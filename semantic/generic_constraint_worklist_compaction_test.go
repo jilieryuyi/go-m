@@ -1,19 +1,22 @@
 package semantic
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestGenericConstraintSolveCompactsLongReverseWorklist(t *testing.T) {
 	const count = 2048
 	constraints := NewGenericConstraintSet()
 	for index := 0; index < count-1; index++ {
-		if err := constraints.AddSubtypeRelation(genericTestVariableName(index), genericTestVariableName(index+1)); err != nil {
+		if err := constraints.AddSubtypeRelation(fmt.Sprintf("T%d", index), genericTestVariableName(index+1)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := constraints.AddLowerBound(genericTestVariableName(0), primitive("number")); err != nil {
+	if err := constraints.AddLowerBound(fmt.Sprintf("T%d", 0), primitive("number")); err != nil {
 		t.Fatal(err)
 	}
-	if err := constraints.AddUpperBound(genericTestVariableName(count-1), AnyType()); err != nil {
+	if err := constraints.AddUpperBound(fmt.Sprintf("T%d", count-1), AnyType()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := constraints.Solve()
