@@ -15,8 +15,10 @@ func tableSort(args []Value, ctx *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.Sort comparisonCriteria: %w", err)
 	}
+	// An empty criteria list contains no ordering keys, so the input table
+	// is already in the requested order. Preserve its lazy execution plan.
 	if len(criteriaValues) == 0 {
-		return Value{}, fmt.Errorf("Table.Sort comparisonCriteria must not be empty")
+		return args[0], nil
 	}
 	criteria := make([]SortCriterion, 0, len(criteriaValues))
 	for index, item := range criteriaValues {
