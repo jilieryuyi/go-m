@@ -111,9 +111,13 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			columnName, nameStatic := staticText(parts[0])
 			if !nameStatic { return fallback }
 			field, fieldExists := findTypeField(row.Fields, columnName)
-			if !fieldExists { return fallback }
 			clearInferredExpressionTypes(in.result, parts[1])
-			callback := in.inferArgument(parts[1], callbackContextType(field.Type))
+			var callback Type
+			if fieldExists {
+				callback = in.inferArgument(parts[1], callbackContextType(field.Type))
+			} else {
+				callback = in.infer(parts[1])
+			}
 			if callback.Kind != TypeFunction || callback.Return == nil { return fallback }
 			columnType := cloneType(*callback.Return)
 			if len(parts) == 3 {
@@ -125,14 +129,16 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			transforms = append(transforms, TableColumnTransform{Name: columnName, Type: columnType})
 		}
 		if defaultArgument := byName["defaultTransformation"]; defaultArgument != nil {
-			defaultCallback, exists := actualTypes[defaultArgument]
-			if !exists { defaultCallback = in.infer(defaultArgument.Value) }
-			if defaultCallback.Kind != TypeFunction || defaultCallback.Return == nil { return fallback }
-			row, rowErr := tableRowRecord(source)
-			if rowErr != nil { return fallback }
-			for _, field := range row.Fields {
-				if _, explicitlyTransformed := transformedNames[field.Name]; explicitlyTransformed { continue }
-				transforms = append(transforms, TableColumnTransform{Name: field.Name, Type: cloneType(*defaultCallback.Return)})
+			defaultType, exists := actualTypes[defaultArgument]
+			if !exists { defaultType = in.infer(defaultArgument.Value) }
+			if defaultType.Kind != TypeNull {
+				for _, field := range row.Fields {
+					if _, explicitlyTransformed := transformedNames[field.Name]; explicitlyTransformed { continue }
+					clearInferredExpressionTypes(in.result, defaultArgument.Value)
+					defaultCallback := in.inferArgument(defaultArgument.Value, callbackContextType(field.Type))
+					if defaultCallback.Kind != TypeFunction || defaultCallback.Return == nil { return fallback }
+					transforms = append(transforms, TableColumnTransform{Name: field.Name, Type: cloneType(*defaultCallback.Return)})
+				}
 			}
 		}
 		result, err = TransformTableColumnSchemasWithMissingPolicy(source, transforms, staticMissingFieldPolicy(byName["missingField"]))
