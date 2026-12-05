@@ -4580,3 +4580,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Close/release a revision only after successful commit; preserve it on validation failure.
 - Keep the transaction capability optional for third-party cache compatibility.
 - Validation status: committed; exact-HEAD Actions and Go checks pending.
+
+
+## P7-740 — Revision-bound checkpoints
+
+- Persist checkpoint identity by execution context and generation.
+- Record running/prepared/committed/cancelled phases and opaque caller metadata.
+- Provide in-memory store, deterministic listing, defensive copies, and terminal-state validation.
+- Keep cross-resource cache/checkpoint atomicity explicit; durable adapters require idempotent recovery.
+- Validation status: committed; exact-HEAD Actions and Go checks pending.
