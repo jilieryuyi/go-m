@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -850,5 +851,111 @@ func TestDependencyPartitionsEqualIgnoresComponentAndMemberOrder(t *testing.T) {
 	actual := [][]*ast.SectionMember{{c}, {b, a}}
 	if !dependencyPartitionsEqual(expected, actual) {
 		t.Fatal("equivalent SCC partitions were treated as different")
+	}
+}
+
+
+func scanAffectedByChanges(graph *DependencyGraph, changed ...*ast.SectionMember) []*ast.SectionMember {
+	if graph == nil {
+		return nil
+	}
+	seen := make(map[*ast.SectionMember]struct{})
+	queue := make([]*ast.SectionMember, 0, len(changed))
+	for _, member := range changed {
+		if member == nil || graph.Nodes[member] == nil {
+			continue
+		}
+		if _, exists := seen[member]; exists {
+			continue
+		}
+		seen[member] = struct{}{}
+		queue = append(queue, member)
+	}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		current := queue[cursor]
+		for consumer, node := range graph.Nodes {
+			if consumer == nil || node == nil {
+				continue
+			}
+			for _, dependency := range node.Dependencies {
+				if dependency != current {
+					continue
+				}
+				if _, exists := seen[consumer]; !exists {
+					seen[consumer] = struct{}{}
+					queue = append(queue, consumer)
+				}
+				break
+			}
+		}
+	}
+	sort.Slice(queue, func(i, j int) bool {
+		return queue[i].GetSpan().Start.Offset < queue[j].GetSpan().Start.Offset
+	})
+	return queue
+}
+
+func TestDependencyGraphIndexedInvalidationMatchesForwardScanOracle(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B + C; B = D; C = D; D = E; E = A; F = C; G = F + B; H = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	members := make([]*ast.SectionMember, 0, len(graph.Nodes))
+	for _, name := range []string{"A", "B", "C", "D", "E", "F", "G", "H"} {
+		members = append(members, memberByName(t, program, name))
+	}
+	for _, root := range members {
+		for _, second := range members {
+			indexed := graph.AffectedByChanges(root, second, root, nil)
+			want := scanAffectedByChanges(graph, root, second, root, nil)
+			if len(indexed) != len(want) {
+				t.Fatalf("roots %s,%s: indexed closure length=%d, scan=%d", root.Name.Name, second.Name.Name, len(indexed), len(want))
+			}
+			for index := range want {
+				if indexed[index] != want[index] {
+					t.Fatalf("roots %s,%s: indexed[%d]=%s, scan=%s", root.Name.Name, second.Name.Name, index, indexed[index].Name.Name, want[index].Name.Name)
+				}
+			}
+		}
+	}
+}
+
+func TestDependencyGraphValidateRejectsReverseIndexOmissionsAndExtras(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = A;")
+	b, c, d := memberByName(t, program, "B"), memberByName(t, program, "C"), memberByName(t, program, "D")
+	tests := []struct {
+		name string
+		mutate func(*DependencyGraph)
+	}{
+		{name: "missing consumer", mutate: func(g *DependencyGraph) { g.reverseDependencies[b] = nil }},
+		{name: "wrong consumer", mutate: func(g *DependencyGraph) { g.reverseDependencies[b] = []*ast.SectionMember{d} }},
+		{name: "extra reverse edge", mutate: func(g *DependencyGraph) { g.reverseDependencies[c] = append(g.reverseDependencies[c], d) }},
+		{name: "missing reverse key", mutate: func(g *DependencyGraph) { delete(g.reverseDependencies, c) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			graph := BuildDependencyGraph(program, Resolve(program)).CloneSnapshot()
+			test.mutate(graph)
+			if err := graph.Validate(); err == nil {
+				t.Fatal("Validate() accepted inconsistent reverse dependency index")
+			}
+		})
+	}
+}
+
+func TestDependencyGraphManualFallbackMatchesForwardScanOracle(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = A; E = D;")
+	built := BuildDependencyGraph(program, Resolve(program))
+	manual := &DependencyGraph{Nodes: built.Nodes}
+	for _, rootName := range []string{"A", "B", "C", "D", "E"} {
+		root := memberByName(t, program, rootName)
+		got := manual.AffectedByChanges(root)
+		want := scanAffectedByChanges(manual, root)
+		if len(got) != len(want) {
+			t.Fatalf("root %s: fallback closure length=%d, scan=%d", rootName, len(got), len(want))
+		}
+		for index := range want {
+			if got[index] != want[index] {
+				t.Fatalf("root %s: fallback[%d]=%s, scan=%s", rootName, index, got[index].Name.Name, want[index].Name.Name)
+			}
+		}
 	}
 }
