@@ -164,11 +164,12 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	currentGraph := semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
 	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
 	cache, report := previous.ExportCompletedMemberValues().RetainUnchangedWithReport(diff, previousGraph, currentGraph)
-	report.EnvironmentMatched = cache.MatchesEnvironment(environment)
+	environmentSnapshot := snapshotEnvironment(environment)
+	report.EnvironmentMatched = cache.MatchesEnvironment(environmentSnapshot)
 	if !report.EnvironmentMatched {
 		report.EnvironmentRejected = report.Retained
 	}
-	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environment, revision, cache, currentGraph)
+	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, cache, currentGraph)
 	if err != nil {
 		return nil, diff, report, err
 	}
