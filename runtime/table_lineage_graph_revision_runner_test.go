@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"sync/atomic"
+	"testing"
 )
 
 func lineageRevisionRunnerFixture() TableLineageGraph {
@@ -46,7 +46,7 @@ func TestRunTableLineageGraphRevisionExecutesAndCachesCompleteRevision(t *testin
 	calls.Store(0)
 	second, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "snapshot-v1", cache, 2,
 		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
-			calls++
+			calls.Add(1)
 			return nil, errors.New("cached node should not execute")
 		})
 	if err != nil {
