@@ -10879,3 +10879,10 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added specialized inference for static `List.Combine` inputs by flattening nested list item types; `List.Zip` preserves nested list shape when statically known.
 - Added source-list type preservation for list slicing/removal operations and regression tests for numeric lists.
 - These changes cover semantic signatures and static inference only; they do not claim runtime builtin implementations.
+
+
+## P9-56 — Runtime List cardinality regression coverage (2026-12-06)
+
+- Added M-source runtime tests for List.Count and List.IsEmpty, including empty lists, null elements, finite List.Generate cardinality, and short-circuit emptiness on an unbounded generated list.
+- Test-only change; no runtime behavior change is claimed.
+- Exact-HEAD formatting, package tests, full tests, race, vet, fuzz, and CI remain unverified.
