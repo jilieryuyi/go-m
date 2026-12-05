@@ -854,3 +854,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-713 — Generated multi-output DAG schedule conformance](docs/P7-713.md)
 
 - [P7-714 — Single-pass multi-output schedule materialization](docs/P7-714.md)
+
+- [P7-715 — Added and removed output path lifecycle](docs/P7-715.md)
