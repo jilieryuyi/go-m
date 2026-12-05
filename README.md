@@ -39,6 +39,7 @@ See:
 - [P7-191 — Repair fused table iterator source integrity](docs/P7-191.md)
 - [P7-192 — Fused table iterator EOF lifecycle](docs/P7-192.md)
 - [P7-193 — Fused iterator source-error lifecycle](docs/P7-193.md)
+- [P7-723 — Reject typed-nil lineage caches](docs/P7-723.md)
 - [P7-194 — Cancellation between fused stages](docs/P7-194.md)
 - [P7-195 — Project-first fused cancellation boundary](docs/P7-195.md)
 - [P7-196 — Fused Distinct fallback budget retry](docs/P7-196.md)
