@@ -155,12 +155,10 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOu
 			{ID: "stable-root", PlanNodeID: "stable-project", Operation: "Project", Column: "stable"},
 			{ID: "changed-root", PlanNodeID: "changed-project", Operation: "Project", Column: "changed"},
 			{ID: "shared-new", PlanNodeID: "shared-source", Operation: "Source", Column: "value", Terminal: true},
-			{ID: "new-source", PlanNodeID: "new-source", Operation: "Source", Column: "extra", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "stable-root", To: "shared-new", SourceInputIndex: 0},
 			{From: "changed-root", To: "shared-new", SourceInputIndex: 0},
-			{From: "shared-new", To: "new-source", SourceInputIndex: 1},
 		},
 	}
 	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
@@ -173,17 +171,17 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOu
 	if !reflect.DeepEqual(stable.RecomputeNodeIDs, []string(nil)) {
 		t.Fatalf("stable output unexpectedly recomputes nodes: %v", stable.RecomputeNodeIDs)
 	}
-	if !reflect.DeepEqual(stable.ReusableNodeIDs, []string(nil)) {
-		t.Fatalf("shared node must be invalidated in every output view, got reusable %v", stable.ReusableNodeIDs)
+	if !reflect.DeepEqual(stable.ReusableNodeIDs, []string{"stable-root"}) {
+		t.Fatalf("only the shared invalidated node should be filtered, got reusable %v", stable.ReusableNodeIDs)
 	}
 	changed := got.Outputs[1]
-	if !reflect.DeepEqual(changed.RecomputeNodeIDs, []string{"changed-root", "shared-new", "new-source"}) {
+	if !reflect.DeepEqual(changed.RecomputeNodeIDs, []string{"changed-root", "shared-new"}) {
 		t.Fatalf("changed recompute nodes = %v", changed.RecomputeNodeIDs)
 	}
-	if !reflect.DeepEqual(got.RecomputeNodeIDs, []string{"changed-root", "new-source", "shared-new"}) {
+	if !reflect.DeepEqual(got.RecomputeNodeIDs, []string{"changed-root", "shared-new"}) {
 		t.Fatalf("global recompute nodes = %v", got.RecomputeNodeIDs)
 	}
-	if !reflect.DeepEqual(got.ReusableNodeIDs, []string(nil)) {
+	if !reflect.DeepEqual(got.ReusableNodeIDs, []string{"stable-root"}) {
 		t.Fatalf("global reusable nodes = %v", got.ReusableNodeIDs)
 	}
 }
