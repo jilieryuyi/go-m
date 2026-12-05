@@ -1412,6 +1412,9 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if t.iteratorFactory != nil {
+		if err := reserveLazyProjectionSchema(context, len(columns), "Table.RenameColumns"); err != nil {
+			return nil, err
+		}
 		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 			inner, openErr := t.Iterate()
 			if openErr != nil { return nil, openErr }
