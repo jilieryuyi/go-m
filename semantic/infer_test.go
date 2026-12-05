@@ -644,3 +644,44 @@ func TestCollectGenericBoundsRejectsNestedCallbackOptionalityBeforeEvidence(t *t
 		t.Fatalf("rejected callback must not contribute partial generic evidence: %#v", substitutions)
 	}
 }
+
+func TestCollectGenericBoundsIsAtomicAcrossNestedCallbackFailure(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	nestedPattern := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+	}
+	nestedActual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
+	}
+	callbackPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "first", Type: uVar},
+		{Name: "nested", Type: nestedPattern},
+	}}
+	callbackActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "first", Type: primitive("text")},
+		{Name: "nested", Type: nestedActual},
+	}}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "seed", Type: tVar},
+		{Name: "mapper", Type: callbackPattern},
+	}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "seed", Type: primitive("number")},
+		{Name: "mapper", Type: callbackActual},
+	}}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("Keep", primitive("logical"), "preexisting"); err != nil {
+		t.Fatal(err)
+	}
+	if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("nested callback shape mismatch must reject collection")
+	}
+	substitutions, err := constraints.Solve()
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	if len(substitutions) != 1 || substitutions["Keep"].String() != "logical" {
+		t.Fatalf("failed collection leaked partial bounds or damaged prior state: %#v", substitutions)
+	}
+}
