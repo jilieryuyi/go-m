@@ -5393,3 +5393,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Bind incremental analysis plans to their previous/current source versions and provide an explicit stale-snapshot validation method.
 - Verify correct snapshot pairs, clone compatibility, and rejection of independently rebuilt equivalent snapshots.
 - P10-33: add plan invalidation helpers and tests for edit-session transitions, while keeping versions process-local and separate from semantic identity.
+
+
+## P10-33 — Target snapshot validation
+
+- Provide a target-only freshness guard for queued analysis plans.
+- Keep full provenance validation available when both source snapshots are retained.
+- Test exact target, snapshot clone, semantically equivalent independent rebuild, and missing target.
+- P10-34: exercise long edit-session sequences with plans retained across multiple rebuilds and prove stale plans are rejected after each publication.
