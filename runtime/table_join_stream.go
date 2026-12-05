@@ -343,7 +343,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	}
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, nil
+		return Value{}, false, it.closeErr
 	}
 	if ctx==nil {ctx=NewEvaluationContext()}
 	// Every terminal failure closes the probe source and drops retained build
