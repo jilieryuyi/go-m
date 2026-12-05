@@ -202,3 +202,8 @@ The SCC condensation graph is derived exclusively from subtype relations and is 
 ## P45 — Constraint propagation scheduling
 
 Propagation arcs are processed by a deterministic priority worklist ranked by bound direction and SCC condensation order. Lower-bound propagation follows the DAG forward; upper-bound propagation follows it backward. Cyclic components still use repeated local edge propagation until no bound or provenance improvement remains. Scheduling order must not alter inferred substitutions, conflict selection guarantees, or diagnostic provenance.
+
+
+## P46 — SCC differential coverage
+
+The semantic solver has reference tests for generated cyclic graphs and now includes a multi-component diamond-shaped condensation graph. The reference checks lower/upper reachability, deterministic conflict selection, propagation routes, and provenance. This is test coverage, not a claim that the solver already executes SCCs as independent local fixed-point regions.
