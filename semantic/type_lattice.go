@@ -96,7 +96,12 @@ func greatestLowerBoundRecords(left, right Type) Type {
 	// Closed records require an exact field set. An open operand can add
 	// constraints, but it cannot force a required field absent from a closed
 	// operand's shape.
-	if !left.Open && !right.Open && len(leftByName) != len(rightByName) { return NeverType() }
+	if !left.Open && !right.Open {
+		if len(leftByName) != len(rightByName) { return NeverType() }
+		for name := range leftByName {
+			if _, exists := rightByName[name]; !exists { return NeverType() }
+		}
+	}
 	if !left.Open {
 		for name, field := range rightByName {
 			if _, exists := leftByName[name]; !exists && !field.Optional { return NeverType() }
