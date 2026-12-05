@@ -327,7 +327,7 @@ func TestBuiltinTypeComparisonResolvesGenericAliasChains(t *testing.T) {
 	primitive := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 
 	leftT, leftU := variable("T"), variable("U")
-	rightT, rightU := variable("T"), variable("U")
+	rightU := variable("U")
 	left := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{
 			{Name: "first", Type: leftT},
