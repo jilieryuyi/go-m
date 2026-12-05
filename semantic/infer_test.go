@@ -1419,3 +1419,31 @@ func TestNarrowerFunctionParameterTypeIntersectsAnyDomain(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinNestedBranchTypesGenericVariableWithNull(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	null := Type{Kind: TypeNull}
+	cases := []struct {
+		name string
+		left Type
+		right Type
+		want string
+	}{
+		{name: "variable then null", left: tVar, right: null, want: "T?"},
+		{name: "null then variable", left: null, right: tVar, want: "T?"},
+		{name: "list variable and null element", left: Type{Kind: TypeList, Item: typePointer(tVar)}, right: Type{Kind: TypeList, Item: typePointer(null)}, want: "list<T?>"},
+		{name: "record variable and null field", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: null}}}, want: "record{value: T?}"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			forward, forwardOK := joinNestedBranchTypes(test.left, test.right)
+			reverse, reverseOK := joinNestedBranchTypes(test.right, test.left)
+			if !forwardOK || !reverseOK || forward.String() != test.want || reverse.String() != test.want {
+				t.Fatalf("forward=%s (%v), reverse=%s (%v); want %s", forward.String(), forwardOK, reverse.String(), reverseOK, test.want)
+			}
+			if !IsAssignable(test.left, forward) || !IsAssignable(test.right, forward) {
+				t.Fatalf("joined type %s must accept both branches", forward.String())
+			}
+		})
+	}
+}
