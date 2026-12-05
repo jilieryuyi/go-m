@@ -4983,3 +4983,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify retry publishes the retained row exactly once and preserves null-side fields and tail cursor state.
 - Next: extend the same matrix to Full Outer joins, matched-right bitmap commits, and candidate-comparison cancellation; run focused runtime/race suites when CI logs are available.
 - Do not treat missing runner step metadata as a passing test result.
+
+## P8-214 — Full Outer Join retry coverage
+
+- Verify right-side match bitmap and candidate cursor are committed only after a staged Full Outer output is published.
+- Exercise two context cancellations before a healthy retry; assert no duplicate lazy evaluation, probe reads, or unmatched-tail output.
+- Next: candidate-comparison cancellation on semantic fallback joins, plus Full Outer unmatched-left and unmatched-right cancellation matrix.
+- Do not claim tests pass without accessible runner step evidence.
