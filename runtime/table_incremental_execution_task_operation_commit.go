@@ -29,7 +29,7 @@ type TableIncrementalTaskCompletionManifestPublisher interface {
 // unsealed multi-operation task; the producer may retry with a valid lease.
 func (r *TableIncrementalExecutionRun) CommitTaskExecutionOperations(
 	store TableIncrementalTaskResultStore,
-	manifests TableIncrementalTaskCompletionManifestReadWriter,
+	manifests TableIncrementalTaskCompletionManifestPublisher,
 	lease TableIncrementalTaskLease,
 	operations []TableIncrementalTaskOperationInput,
 	now time.Time,
