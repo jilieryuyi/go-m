@@ -11094,3 +11094,8 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added tests comparing summary closure with detailed path closure, deterministic ordering, cycle safety, and missing reverse-index fallback.
 - Added summary-closure benchmarks at 100, 250, and 1,000 members under sparse and dense change distributions.
 - Benchmark and Go test execution remain pending; no measured speedup is claimed.
+
+
+### CI execution note (2026-12-06)
+
+- GitHub Actions created a push run for the current work, but every job ended before starting a step (`runner_id=0`, `steps=0`). This is runner provisioning/assignment failure, not a Go test result. No compilation, unit test, race, vet, fuzz, or benchmark command ran.
