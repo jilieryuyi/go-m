@@ -2490,3 +2490,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-163: added Distinct reservation migration failure coverage: insufficient destination budget preserves the old owner and balance, retry transfers successfully, and Close releases the correct reservation after either failed or successful migration. Validation pending.
+
+
+- P8-164: added a concrete Distinct-iterator regression for failed live hash-index reservation transfer, successful retry, continued row processing, and exact cleanup of the transferred balance.
