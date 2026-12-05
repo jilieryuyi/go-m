@@ -453,3 +453,53 @@ func TestJoinPermanentBuildInitializationFailureClosesAndReleasesState(t *testin
 		t.Fatal("repeated Next retried source cleanup")
 	}
 }
+
+func TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState(t *testing.T) {
+	probeCloseFailure := errors.New("join probe close after hash key failure")
+	probeSource := &p8131TerminalSourceIterator{closeErr: probeCloseFailure}
+	// Deliberately construct an invalid internal snapshot: public Table
+	// constructors reject non-record rows, while this exercises the defensive
+	// boundary between materialization and hash-index construction.
+	right := &Table{
+		columns: []TableColumn{{Name: "right"}},
+		rows: []Value{TextValue("not a record")},
+	}
+	stats := newTableExecutionStats()
+	iterator := &streamJoinIterator{
+		left: probeSource,
+		right: right,
+		leftKeys: []string{"left"},
+		rightKeys: []string{"right"},
+		leftColumns: []TableColumn{{Name: "left"}},
+		kind: JoinKindInner,
+		stats: stats,
+		nodeID: "join-hash-key-failure-node",
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || firstErr == nil || !errors.Is(firstErr, probeCloseFailure) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want hash-key and probe-close failures", ok, firstErr)
+	}
+	if !iterator.closed || iterator.terminalErr == nil {
+		t.Fatal("permanent hash-key failure did not terminate Join")
+	}
+	if iterator.left != nil || iterator.right != nil || iterator.rightRows != nil ||
+		iterator.materializedRight != nil || iterator.buckets != nil ||
+		iterator.leftKeys != nil || iterator.rightKeys != nil ||
+		iterator.leftColumns != nil || iterator.stats != nil || iterator.nodeID != "" {
+		t.Fatal("hash-index failure retained Join source, index, schema, or diagnostic references")
+	}
+	if probeSource.closeCalls != 1 {
+		t.Fatalf("probe Close calls = %d, want exactly once", probeSource.closeCalls)
+	}
+	if got := stats.Snapshot().Operators["Join"].ElapsedNanoseconds; got == 0 {
+		t.Fatal("final Join elapsed metric was lost during hash-index failure cleanup")
+	}
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedErr != iterator.terminalErr {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
+	}
+	if probeSource.closeCalls != 1 {
+		t.Fatal("repeated Next retried probe cleanup")
+	}
+}
