@@ -2659,7 +2659,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 ## P7-758 — Concurrent DAG recovery (2026-12-05)
 
 - Added `ReconcileCommittedRunConcurrent(ctx, now, maxConcurrency)` to recover committed task outputs in bounded DAG waves.
-- Independent nodes in one ready wave apply sink writes concurrently; a later wave starts only after all receipts in the current wave validate and scheduler state advances.
+- Independent nodes in one ready wave apply sink writes through a fixed-size worker pool, bounding goroutines and active writes; a later wave starts only after all receipts in the current wave validate and scheduler state advances.
 - Added context cancellation, worker-limit validation, receipt validation, and one final checkpoint after reconciliation.
 - Custom sinks must be concurrency-safe for this opt-in API; built-in memory/file sinks serialize their internal state. Serial recovery remains available.
 - Added a multi-stage DAG concurrency test and invalid-worker-limit test. Exact-HEAD test/race/vet/gofmt/CI remains unverified.
+
+
+- P7-758 CI observation: Go workflow run #7898 failed without exposed job steps or a retrievable job log URL. Root cause unknown. A follow-up fix changed per-task goroutine fan-out to a fixed-size worker pool; exact-HEAD tests/race/vet/gofmt remain unverified.
