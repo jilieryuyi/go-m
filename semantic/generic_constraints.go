@@ -1064,6 +1064,9 @@ func combineGenericBoundSources(first, second string) string {
 			return secondSingle + "; " + firstSingle
 		}
 	}
+	if merged, ok := mergeCanonicalGenericBoundSources(first, second); ok {
+		return merged
+	}
 
 	paths := make(map[string]struct{})
 	for _, source := range []string{first, second} {
@@ -1086,4 +1089,96 @@ func genericSingleBoundSource(source string) (string, bool) {
 	if source == "" || source == "unspecified" { return "", true }
 	if strings.Contains(source, ";") || strings.TrimSpace(source) != source { return "", false }
 	return source, true
+}
+
+
+// mergeCanonicalGenericBoundSources merges already-canonical sorted source lists
+// without allocating a map or split slices. Non-canonical inputs are left to the
+// normalization fallback above.
+func mergeCanonicalGenericBoundSources(first, second string) (string, bool) {
+	left, leftOK := newCanonicalBoundSourceIterator(first)
+	right, rightOK := newCanonicalBoundSourceIterator(second)
+	if !leftOK || !rightOK {
+		return "", false
+	}
+
+	var builder strings.Builder
+	var previous string
+	write := func(path string) {
+		if previous != "" {
+			builder.WriteString("; ")
+		}
+		builder.WriteString(path)
+		previous = path
+	}
+	for left.valid || right.valid {
+		switch {
+		case !right.valid:
+			write(left.value)
+			left.advance()
+		case !left.valid:
+			write(right.value)
+			right.advance()
+		case left.value < right.value:
+			write(left.value)
+			left.advance()
+		case right.value < left.value:
+			write(right.value)
+			right.advance()
+		default:
+			write(left.value)
+			left.advance()
+			right.advance()
+		}
+	}
+	if previous == "" {
+		return "unspecified", true
+	}
+	return builder.String(), true
+}
+
+type canonicalBoundSourceIterator struct {
+	source string
+	offset int
+	value string
+	valid bool
+	previous string
+}
+
+func newCanonicalBoundSourceIterator(source string) (*canonicalBoundSourceIterator, bool) {
+	iterator := &canonicalBoundSourceIterator{source: source}
+	if source == "" || source == "unspecified" {
+		return iterator, true
+	}
+	if !iterator.advance() {
+		return nil, false
+	}
+	return iterator, true
+}
+
+func (i *canonicalBoundSourceIterator) advance() bool {
+	if i == nil || i.offset >= len(i.source) {
+		if i != nil { i.valid = false }
+		return false
+	}
+	end := strings.Index(i.source[i.offset:], "; ")
+	if end < 0 {
+		end = len(i.source)
+	} else {
+		end += i.offset
+	}
+	value := i.source[i.offset:end]
+	if value == "" || value == "unspecified" || strings.TrimSpace(value) != value || (i.previous != "" && value <= i.previous) {
+		i.valid = false
+		return false
+	}
+	i.previous = value
+	i.value = value
+	i.valid = true
+	i.offset = end
+	if i.offset < len(i.source) {
+		i.offset += 2
+		if i.offset >= len(i.source) { i.valid = false; return false }
+	}
+	return true
 }
