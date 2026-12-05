@@ -355,3 +355,63 @@ func TestUnifyTypeVariablesRejectsRecursiveReverseAliasPropagation(t *testing.T)
 		t.Fatalf("recursive alias propagation changed substitutions: %#v", variables)
 	}
 }
+
+
+func TestUnifyTypeVariablesMergesNullableEvidence(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, primitive("number"), variables) {
+		t.Fatal("first numeric constraint should bind")
+	}
+	if !unifyTypeVariables(variable, NullableType(primitive("number")), variables) {
+		t.Fatal("nullable numeric evidence should widen the generic binding")
+	}
+	if got := variables["T"].String(); got != "number?" {
+		t.Fatalf("T = %s, want number?", got)
+	}
+}
+
+func TestUnifyTypeVariablesMergesCompatibleRecordEvidence(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "A", Type: primitive("number")},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "A", Type: primitive("number")},
+		{Name: "B", Type: primitive("text")},
+	}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, left, variables) || !unifyTypeVariables(variable, right, variables) {
+		t.Fatal("compatible record evidence should merge")
+	}
+	got := variables["T"]
+	if got.Kind != TypeRecord || len(got.Fields) != 2 || !got.Fields[1].Optional {
+		t.Fatalf("merged T = %#v, want record with optional B", got)
+	}
+}
+
+func TestUnifyTypeVariablesRejectsIncompatibleEvidenceAtomically(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, primitive("number"), variables) {
+		t.Fatal("initial binding failed")
+	}
+	if unifyTypeVariables(variable, primitive("text"), variables) {
+		t.Fatal("number and text evidence must conflict")
+	}
+	if got := variables["T"].String(); got != "number" {
+		t.Fatalf("failed constraint changed T to %s", got)
+	}
+}
+
+func TestUnifyTypeVariablesExplicitAnyRemainsValidEvidence(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(variable, primitive("number"), variables) ||
+		!unifyTypeVariables(variable, AnyType(), variables) {
+		t.Fatal("explicit any should be accepted as generic evidence")
+	}
+	if variables["T"].Kind != TypeAny {
+		t.Fatalf("T = %s, want any", variables["T"].String())
+	}
+}
