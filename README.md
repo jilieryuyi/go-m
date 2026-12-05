@@ -43,6 +43,7 @@ See:
 - [P7-195 — Project-first fused cancellation boundary](docs/P7-195.md)
 - [P7-196 — Fused Distinct fallback budget retry](docs/P7-196.md)
 - [P7-197 — Fused/composed lifecycle differential matrix](docs/P7-197.md)
+- [P8-170 — Partial projection recovery in Project → Distinct](docs/P8-170.md)
 - [P8-169 — Failed context-transfer atomicity and pipeline accounting](docs/P8-169.md)
 - [P8-168 — Filter → Project → Distinct recovery pipeline](docs/P8-168.md)
 - [P8-167 — Fused Project → Distinct cancellation recovery](docs/P8-167.md)
