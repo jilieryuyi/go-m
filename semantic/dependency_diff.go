@@ -570,7 +570,24 @@ type invalidationQueueItem struct {
 }
 
 func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, snapshot InvalidationSnapshot) []InvalidationPath {
-	if graph == nil { return nil }
+	if graph == nil || len(roots) == 0 { return nil }
+
+	// Reverse adjacency is immutable after graph construction. Sort it once per
+	// snapshot, not once for every changed root that reaches the same member.
+	// This removes repeated sorting and DependentsOf slice copies from the
+	// root-by-root BFS while preserving shortest-path tie breaking.
+	orderedDependents := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.reverseDependencies))
+	for dependency, dependents := range graph.reverseDependencies {
+		ordered := append([]*ast.SectionMember(nil), dependents...)
+		sort.Slice(ordered, func(i, j int) bool {
+			left, leftOK := graph.IdentityOf(ordered[i])
+			right, rightOK := graph.IdentityOf(ordered[j])
+			if leftOK != rightOK { return leftOK }
+			if leftOK && left != right { return identityLess(left, right) }
+			return ordered[i].GetSpan().Start.Offset < ordered[j].GetSpan().Start.Offset
+		})
+		orderedDependents[dependency] = ordered
+	}
 	var result []InvalidationPath
 	for _, root := range roots {
 		if graph.IdentityCount(root) != 1 { continue }
@@ -586,15 +603,7 @@ func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, s
 				Snapshot: snapshot, Root: root, Affected: identity,
 				Path: append([]MemberIdentity(nil), item.path...),
 			})
-			dependents := graph.DependentsOf(item.member)
-			sort.Slice(dependents, func(i, j int) bool {
-				left, leftOK := graph.IdentityOf(dependents[i])
-				right, rightOK := graph.IdentityOf(dependents[j])
-				if leftOK != rightOK { return leftOK }
-				if leftOK && left != right { return identityLess(left, right) }
-				return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
-			})
-			for _, dependent := range dependents {
+			for _, dependent := range orderedDependents[item.member] {
 				if dependent == nil { continue }
 				if _, exists := seen[dependent]; exists { continue }
 				dependentIdentity, exists := graph.IdentityOf(dependent)
