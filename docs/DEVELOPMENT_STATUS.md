@@ -10288,6 +10288,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P7-931 — Multi-level NestedJoin schema propagation
+
+- Added a direct Runtime API test that constructs two independent NestedJoin columns, expands the first, verifies the second nested table's declared row schema remains intact, then expands the second.
+- Verifies nullable types, Optional flags, TypeName synchronization, and final row cardinality across base and nested schemas.
+- Runtime execution and exact-HEAD CI validation are pending; no test pass is claimed. See `runtime/table_nested_join_multi_level_schema_test.go`.
+
 ## P7-930 — Multi-level NestedJoin and complete table pipeline
 
 - Added M-source coverage with two independent NestedJoin operations followed by two successive ExpandTableColumn operations.
