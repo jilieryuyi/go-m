@@ -201,7 +201,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 
 
 // MemberDependentSnapshot describes one member and its direct section-member consumers.
- // Dependents preserve source order and the snapshot never evaluates a member.
+// Dependents preserve source order and the snapshot never evaluates a member.
 type MemberDependentSnapshot struct {
 	Identity   semantic.MemberIdentity
 	Dependents []semantic.MemberIdentity
