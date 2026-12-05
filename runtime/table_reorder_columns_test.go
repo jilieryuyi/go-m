@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTableReorderColumns(t *testing.T) {
@@ -28,6 +29,9 @@ func TestStandardLibraryTableReorderColumnsUseNullMarksSynthesizedColumnOptional
 	if len(columns) != 2 { t.Fatalf("columns = %#v", columns) }
 	if columns[0].Name != "missing" || !columns[0].Optional {
 		t.Fatalf("synthesized column metadata = %#v; want Optional=true", columns[0])
+	}
+	if columns[0].Type == nil || columns[0].Type.Kind != semantic.TypeAny || columns[0].TypeName != "any" {
+		t.Fatalf("synthesized column type = %#v; want structural any type", columns[0])
 	}
 	if columns[1].Name != "id" || columns[1].Optional {
 		t.Fatalf("existing column metadata changed: %#v", columns[1])
