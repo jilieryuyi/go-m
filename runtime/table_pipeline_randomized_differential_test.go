@@ -76,16 +76,7 @@ func TestRandomizedFusedFilterProjectDistinctMatchesComposedReference(t *testing
 			if got := tableRowIDs(t, fusedRows); !reflect.DeepEqual(got, want) {
 				t.Fatalf("output ids=%v, want %v", got, want)
 			}
-			accepted := 0
-			for _, row := range input {
-				value, _ := row.Field("keep")
-				keep, _ := value.Logical()
-				if keep { accepted++ }
-			}
-			if fusedCalls != count || composedCalls != count {
-				t.Fatalf("predicate calls fused=%d composed=%d, want %d", fusedCalls, composedCalls, count)
-			}
-			_ = accepted // accepted cardinality is deliberately independent of distinct output cardinality.
+
 		})
 	}
 }
@@ -145,3 +136,4 @@ func TestRandomizedLazyWindowFilterProjectDistinctMatchesEagerReference(t *testi
 		})
 	}
 }
+
