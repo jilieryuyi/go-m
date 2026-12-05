@@ -261,7 +261,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				// cleanup closes this accumulator even when its factory cancels.
 				if err := context.HostContext().Err(); err != nil { return nil, err }
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
-					retained := memory.RetainedBytes()
+					retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
+					if memoryErr != nil { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback: %w", aggregation.Name, memoryErr) }
 					if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 					if aggregation.InitialRetainedBytes > 0 && retained > aggregation.InitialRetainedBytes {
@@ -308,7 +309,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		for i, aggregation := range aggregations {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			accumulator := groups[match].accumulators[i]
-			if addErr := accumulator.Add(row, context); addErr != nil {
+			if addErr := invokeTableAccumulatorAdd(accumulator, row, context); addErr != nil {
 				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 			}
 			stats.addOperator("GroupIncremental", TableOperatorStats{AccumulatorAdds:1})
@@ -317,7 +318,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// all invocation-owned accumulators instead of continuing silently.
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			if memory, ok := accumulator.(TableAccumulatorMemory); ok {
-				retained := memory.RetainedBytes()
+				retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
+				if memoryErr != nil { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback: %w", aggregation.Name, memoryErr) }
 				if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 				if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 				previous := groups[match].accountedAccumulatorBytes[i]
@@ -346,7 +348,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name: key, Value: group.keys[i]}) }
 		for i, aggregation := range aggregations {
-			value, aggregationErr := group.accumulators[i].Result(context)
+			value, aggregationErr := invokeTableAccumulatorResult(group.accumulators[i], context)
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
 			// Result can finish successfully while canceling the host context.
 			// Do not publish its value (or invoke later results) in that turn.
@@ -355,7 +357,11 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// retained-byte estimate before invoking the next accumulator so
 			// later results observe the correct working-set budget.
 			if memory, ok := group.accumulators[i].(TableAccumulatorMemory); ok {
-				retained := memory.RetainedBytes()
+				retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
+				if memoryErr != nil {
+					if aggregationErr != nil { return nil, errors.Join(fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr), memoryErr) }
+					return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback after Result: %w", aggregation.Name, memoryErr)
+				}
 				if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 				if retained < 0 {
 					memoryErr := fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes after Result", aggregation.Name)
@@ -489,4 +495,40 @@ func invokeTableAccumulatorClose(closer TableAccumulatorCloser) (err error) {
 		}
 	}()
 	return closer.Close()
+}
+
+
+// invokeTableAccumulatorAdd converts an Add callback panic into an evaluation
+// error. The caller owns the accumulator and its deferred cleanup remains active.
+func invokeTableAccumulatorAdd(accumulator TableAccumulator, row Value, context *EvaluationContext) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("Add panicked: %v", recovered)
+		}
+	}()
+	return accumulator.Add(row, context)
+}
+
+// invokeTableAccumulatorResult isolates Result callback panics while preserving
+// the ordinary error-return contract used by GroupIncremental.
+func invokeTableAccumulatorResult(accumulator TableAccumulator, context *EvaluationContext) (value Value, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			value = Value{}
+			err = fmt.Errorf("Result panicked: %v", recovered)
+		}
+	}()
+	return accumulator.Result(context)
+}
+
+// invokeTableAccumulatorRetainedBytes protects the optional accounting
+// callback: a panic must abort the operator rather than bypass owned cleanup.
+func invokeTableAccumulatorRetainedBytes(memory TableAccumulatorMemory) (retained int64, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			retained = 0
+			err = fmt.Errorf("RetainedBytes panicked: %v", recovered)
+		}
+	}()
+	return memory.RetainedBytes(), nil
 }
