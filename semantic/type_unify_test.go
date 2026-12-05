@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -831,6 +832,16 @@ func TestGenericConstraintSetReportsStructuralBoundOrigins(t *testing.T) {
 	_, err := constraints.Solve()
 	if err == nil {
 		t.Fatal("incompatible bounds should fail")
+	}
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error type = %T, want *GenericConstraintError", err)
+	}
+	if constraintErr.Variable != "T" || constraintErr.First.String() != "number" || constraintErr.Second.String() != "text" {
+		t.Fatalf("unexpected typed diagnostic: %#v", constraintErr)
+	}
+	if constraintErr.FirstPath != "parameter.values.item" || constraintErr.SecondPath != "parameter.mapper.callback.item" {
+		t.Fatalf("unexpected typed diagnostic paths: %#v", constraintErr)
 	}
 	message := err.Error()
 	for _, want := range []string{"parameter.values.item", "parameter.mapper.callback.item"} {
