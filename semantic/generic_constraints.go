@@ -244,7 +244,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					if cursor > 1024 && cursor*2 >= len(queue) {
 						remaining := copy(queue, queue[cursor:])
 						queue = queue[:remaining]
-						cursor = 0
+						// The loop increments cursor after this arc finishes; use -1
+						// so the first retained pending entry is not skipped.
+						cursor = -1
 					}
 					queue = append(queue, nextArc)
 					inQueue[nextArc] = true
