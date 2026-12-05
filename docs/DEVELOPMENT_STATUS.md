@@ -9907,3 +9907,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Expanded BenchmarkGenericConstraintFingerprint with paired with-provenance and without-provenance cases at 8, 64, and 256 variables, using the same nested record shape.
 - Commits: implementation 6504228; benchmark  cb1bacf.
 - Test and benchmark execution remains pending because hosted Actions jobs fail before runner allocation.
+
+
+## P9-30 — Reduce canonical fingerprint key allocations (2026-12-05)
+
+- Replaced per-bound stringified structural encodings as map keys with fixed-size SHA-256 digest keys. Full encoded bytes remain in collision buckets and are compared with bytes.Equal, so digest collisions cannot merge distinct structural types.
+- Provenance aggregation remains attached to the exact structural encoding; equivalent function types with different parameter names still canonicalize to one bound while retaining both diagnostic source paths.
+- Added a regression for equivalent function signatures and provenance merging. Existing provenance/no-provenance and relation-order benchmarks continue to cover surrounding paths.
+- Commits: implementation b2868c5; regression 9beb961.
+- Test/benchmark execution remains pending: hosted Actions jobs fail before runner allocation.
