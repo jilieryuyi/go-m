@@ -1273,7 +1273,7 @@ func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *test
 	const children = 8
 	grandchildProgram := parseSessionProgram(t, `section Main; shared A = 11;`)
 	var wait sync.WaitGroup
-	errors := make(chan error, children)
+	errors := make(chan error, children*2)
 	for i := 0; i < children; i++ {
 		wait.Add(1)
 		go func(revision uint64) {
