@@ -9205,3 +9205,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verification: implementation and tests committed; exact-HEAD gofmt, semantic package tests, full suite, race detector, vet, and CI are pending.
 
 - CI retry for P7-798 source/test commit `808b038`: re-ran failed job in workflow #8228. The retry also completed as failed and again returned no steps or log URL. This repeated metadata-only failure still does not identify a source-level test failure; exact-HEAD local verification remains necessary.
+
+
+## P7-799 — Bound solver integration into generic unification (2026-12-05)
+
+- Integrated the P7-798 bound solver into the transactional `unifyTypeVariables` publication path. Candidate substitutions are checked/normalized through a detached constraint set before they are committed to the caller's map.
+- Existing alias chains are resolved against the candidate substitution before collecting concrete lower-bound evidence; unresolved/cyclic aliases are not forced into arbitrary concrete types.
+- Added a regression proving that evidence for U resolves an earlier T=U alias, plus a cyclic subtype-relation convergence test.
+- Verification: implementation and tests committed; exact-HEAD gofmt, `go test ./semantic`, full suite, race detector, vet, and CI are pending. Previous CI metadata-only failures are not treated as test results.
