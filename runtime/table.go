@@ -593,8 +593,13 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
 	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	if len(keyComparers) > 1 {
+		return nil, fmt.Errorf("Table.NestedJoin accepts at most one keyEqualityComparers list")
+	}
 	var comparers []Value
-	if len(keyComparers) > 0 { comparers = keyComparers[0] }
+	if len(keyComparers) == 1 {
+		comparers = keyComparers[0]
+	}
 	if len(comparers) > 0 && len(comparers) != len(leftKeys) {
 		return nil, fmt.Errorf("Table.NestedJoin keyEqualityComparers must contain one comparer per key column")
 	}
