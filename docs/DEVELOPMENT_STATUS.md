@@ -9145,3 +9145,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for valid preflight, missing checkpoint, unresolved executing operation, and side-effect absence.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified.
 
+
+
+## P7-773 — Deterministic recovery plan and durable publication (2026-12-05)
+
+- Added BuildRecoveryPlan: successful read-only preflight plus a second strict audit, with digest/count comparison to reject journal drift.
+- Emits one sorted apply_committed_output action per committed operation for tasks not already marked successful; it does not execute actions or mutate runtime state.
+- Plan identity is a SHA-256 content ID over run/checkpoint/audit/journal identity and the sorted action set. CreatedAt derives from the durable checkpoint timestamp (or run snapshot fallback), making repeated builds stable for unchanged state.
+- Added immutable checksummed file storage with hashed run paths, bounded reads/writes, private temporary files, fsync, atomic rename, directory sync, idempotent publication, and strict load validation.
+- Added deterministic generation, blocked-preflight, round-trip, idempotence, detached-load, corruption, content-mutation, and path-safety tests.
+- Recovery action execution and durable per-action progress are intentionally not implemented in this phase; execution must revalidate plan digests immediately before side effects.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified.
+
