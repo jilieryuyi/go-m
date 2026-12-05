@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 )
 
 func TestBuildRecoveryPlanIsDeterministicAndContainsCommittedActions(t *testing.T) {
@@ -72,5 +71,4 @@ func TestRecoveryPlanPathUsesHashedRunIdentity(t *testing.T) {
 	plan := TableIncrementalExecutionRecoveryPlan{RunID:"../unsafe/run",PlanID:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	path := store.recoveryPlanPath(plan.RunID,plan.PlanID)
 	if filepath.Dir(path) != store.directory { t.Fatalf("plan path escaped store directory: %s",path) }
-	_ = time.Second
 }
