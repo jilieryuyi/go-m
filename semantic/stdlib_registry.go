@@ -104,6 +104,30 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 				optionalParam("columnType", primitive("type")),
 			}, table(t))),
 		},
+		{
+			Name: "Table.TransformColumnTypes", Category: "Table",
+			Description: "Changes the declared types of selected table columns.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("typeTransformations", list(AnyType())),
+				optionalParam("culture", primitive("text")), optionalParam("missingField", AnyType()),
+			}, table(t))),
+		},
+		{
+			Name: "Table.ReorderColumns", Category: "Table",
+			Description: "Moves selected columns to the requested order.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("columnOrder", list(primitive("text"))),
+				optionalParam("missingField", AnyType()),
+			}, table(t))),
+		},
+		{
+			Name: "Table.AddIndexColumn", Category: "Table",
+			Description: "Adds a numeric index column.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("newColumnName", primitive("text")),
+				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")),
+			}, table(t))),
+		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v2", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v3", descriptors)
 }
