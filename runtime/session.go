@@ -42,6 +42,7 @@ type memberValueCacheVersion struct {
 	revision uint64
 	graph    *semantic.DependencyGraph
 	cache    *MemberValueCache
+	stats    MemberValueCacheStats
 }
 
 const maxMemberValueCacheHistory = 8
@@ -194,9 +195,8 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 		if version.cache == nil {
 			continue
 		}
-		cacheStats := version.cache.Stats()
-		stats.CacheHistoryEntries += cacheStats.Entries
-		stats.CacheHistoryEstimatedBytes += cacheStats.EstimatedBytes
+		stats.CacheHistoryEntries += version.stats.Entries
+		stats.CacheHistoryEstimatedBytes += version.stats.EstimatedBytes
 	}
 	return stats
 }
@@ -261,6 +261,7 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		graph:    previousGraph,
 		cache:    previous.ExportCompletedMemberValues(),
 	})
+	candidates[0].stats = candidates[0].cache.Stats()
 	ancestorLimit := options.MaxCacheHistoryVersions
 	if ancestorLimit > len(previous.cacheHistory) {
 		ancestorLimit = len(previous.cacheHistory)
@@ -371,6 +372,7 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		revision: previous.revision,
 		graph:    previousGraph,
 		cache:    candidates[0].cache,
+		stats:    candidates[0].stats,
 	})
 	allHistory = append(allHistory, previous.cacheHistory...)
 	keep := limit
@@ -383,9 +385,8 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		if evicted.cache == nil {
 			continue
 		}
-		footprint := evicted.cache.Stats()
-		session.cacheHistoryEvictedEntries += footprint.Entries
-		session.cacheHistoryEvictedBytes += footprint.EstimatedBytes
+		session.cacheHistoryEvictedEntries += evicted.stats.Entries
+		session.cacheHistoryEvictedBytes += evicted.stats.EstimatedBytes
 	}
 	return session, selectedDiff, selectedReport, nil
 }
