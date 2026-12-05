@@ -2837,3 +2837,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This advances execution/recovery infrastructure, not M language feature coverage; compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
 
+
+
+## P7-774 — Revalidate recovery plans before side effects (2026-12-05)
+
+- Added a read-only validation gate that verifies plan content identity, run identity, and a freshly rebuilt plan from current preflight/audit/journal state.
+- Repeats preflight after rebuilding and rejects stale plans before callers can begin sink writes.
+- Added regressions for current-plan acceptance, stale-plan rejection after scheduler/checkpoint reconciliation, and foreign-run rejection.
+- Added `docs/P7-774.md` with the contract and P7-775 continuation.
+- Validation status: implementation and tests committed; exact-HEAD gofmt, unit, race, vet, and CI remain unverified.
