@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"testing"
 	"strings"
+	"sync"
 )
 
 type countingTableIterator struct {
@@ -2124,4 +2125,63 @@ func TestLazyTableTraversalsOwnIndependentIteratorLifecycles(t *testing.T) {
 	if sources[0].closeCalls != 1 || sources[1].closeCalls != 1 {
 		t.Fatalf("source close calls=(%d,%d), want (1,1)", sources[0].closeCalls, sources[1].closeCalls)
 	}
+}
+
+
+func TestNestedLazyFactoriesCanOpenIndependentTraversalsConcurrently(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)}),
+	}
+	var factoryMu sync.Mutex
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryMu.Lock()
+		factoryCalls++
+		factoryMu.Unlock()
+		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	keep := FunctionValue(&NativeFunction{
+		Name: "KeepAll",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := source.SelectRowsLazy(keep)
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	transformed, err := filtered.TransformColumnsLazy([]TableColumnTransform{{
+		Column: "id", Function: identity, TypeName: "number",
+	}}, NullValue())
+	if err != nil { t.Fatal(err) }
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			iterator, openErr := transformed.Iterate()
+			if openErr != nil { errs <- openErr; return }
+			row, ok, nextErr := iterator.Next(NewEvaluationContext())
+			closeErr := iterator.Close()
+			if nextErr != nil { errs <- nextErr; return }
+			if closeErr != nil { errs <- closeErr; return }
+			if !ok { errs <- errors.New("concurrent traversal returned no row"); return }
+			id, found := row.Field("id")
+			if !found || id.String() != "11" { errs <- errors.New("concurrent traversal returned incorrect row") }
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Error(err) }
+	factoryMu.Lock()
+	gotCalls := factoryCalls
+	factoryMu.Unlock()
+	if gotCalls != workers { t.Fatalf("source factory calls=%d, want %d", gotCalls, workers) }
 }
