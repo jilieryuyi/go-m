@@ -8372,3 +8372,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - A later context successfully takes over the reservation, accepts the second value, and then correctly rejects the third as a duplicate using the preserved fallback index.
 - EOF releases fallback values and the reservation and closes the source exactly once.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-166 — Pending fallback decision across context switch (2026-12-05)
+
+- Added a comparer-backed Distinct regression where the comparer confirms a duplicate and cancels the active context before the decision is committed.
+- The iterator retains the completed duplicate decision and fallback cursor; a retry under a fresh EvaluationContext transfers the retained reservation and commits the decision without invoking the comparer again.
+- The following distinct row is still emitted, proving source progress and fallback state remain consistent after recovery.
+- Close releases fallback values and the transferred reservation and closes the source exactly once.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
