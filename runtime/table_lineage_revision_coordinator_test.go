@@ -341,3 +341,35 @@ func TestTableLineageRevisionCommitRejectsSupersededGeneration(t *testing.T) {
 		t.Fatalf("current revision was affected by stale commit: %v", err)
 	}
 }
+
+
+func TestTableLineageRevisionCommitUsesSharedCacheGenerationFence(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	cache.Set("obsolete-shared", "retain")
+	firstCoordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondCoordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := firstCoordinator.Begin(context.Background(), "tenant-shared-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = secondCoordinator.Begin(context.Background(), "tenant-shared-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Commit([]TableLineageCacheEntry{{Key: "stale-shared", Value: true}}, []string{"obsolete-shared"}, "stale")
+	if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+		t.Fatalf("shared-cache stale commit error = %v, want ErrTableLineageRevisionSuperseded", err)
+	}
+	if _, ok := cache.Get("stale-shared"); ok {
+		t.Fatal("stale shared-cache commit published a value")
+	}
+	if value, ok := cache.Get("obsolete-shared"); !ok || value != "retain" {
+		t.Fatalf("stale shared-cache commit removed obsolete value: %v, present=%v", value, ok)
+	}
+}
