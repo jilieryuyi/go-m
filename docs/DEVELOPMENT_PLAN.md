@@ -4888,5 +4888,5 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Apply null-branch widening before rejecting unresolved generic-variable pairs.
 - Preserve identity for `T + T`; reject `T + U` and `T + concrete` without explicit constraints/substitution.
-- Verify operand-order symmetry and recursive behavior in List and Record members.
+- Verify operand-order symmetry and recursive behavior in List, Record, Table, and Function return members.
 - Exact-HEAD Go tests and CI diagnostics remain pending.
