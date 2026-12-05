@@ -122,6 +122,59 @@ func TypeFromAST(source ast.TypeExpr) Type {
 
 func typePointer(value Type) *Type { return &value }
 
+
+// SubstituteType replaces generic variables throughout a semantic type tree.
+// The operation is simultaneous: a replacement type is cloned as supplied
+// and is not recursively rewritten by other entries in the same substitution.
+func SubstituteType(source Type, substitution map[string]Type) Type {
+	if source.Kind == TypeVariable {
+		if replacement, exists := substitution[source.Name]; exists {
+			return cloneType(replacement)
+		}
+		return cloneType(source)
+	}
+	result := source
+	if source.Item != nil {
+		item := SubstituteType(*source.Item, substitution)
+		result.Item = &item
+	}
+	if source.Row != nil {
+		row := SubstituteType(*source.Row, substitution)
+		result.Row = &row
+	}
+	if source.Return != nil {
+		returned := SubstituteType(*source.Return, substitution)
+		result.Return = &returned
+	}
+	if source.Fields != nil {
+		result.Fields = make([]TypeField, len(source.Fields))
+		for index, field := range source.Fields {
+			result.Fields[index] = TypeField{
+				Name: field.Name,
+				Type: SubstituteType(field.Type, substitution),
+				Optional: field.Optional,
+			}
+		}
+	}
+	if source.Parameters != nil {
+		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
+		for index, parameter := range source.Parameters {
+			result.Parameters[index] = FunctionTypeParameter{
+				Name: parameter.Name,
+				Type: SubstituteType(parameter.Type, substitution),
+				Optional: parameter.Optional,
+			}
+		}
+	}
+	return result
+}
+
+// InstantiateGenericType applies a generic substitution to a complete type
+// signature and returns a detached instantiated type.
+func InstantiateGenericType(signature Type, substitution map[string]Type) Type {
+	return SubstituteType(signature, substitution)
+}
+
 // IsAssignable reports whether a value of source type can be assigned to a
 // location accepting target type. Unknown types are permissive to avoid
 // cascading errors before inference is available.
