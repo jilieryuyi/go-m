@@ -3229,3 +3229,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Fingerprint canonicalization now avoids constructing diagnostic type strings when there are no provenance entries, and returns immediately for empty bound lists.
 - Added paired provenance/no-provenance benchmarks for nested record bounds at 8, 64, and 256 variables. Runtime and allocation measurements are pending.
+
+
+## P9-30 — Fixed-size digest indexing for canonical bounds
+
+- Canonical bound indexing now uses fixed-size SHA-256 keys instead of allocating a second large string for each structural encoding. Full encodings are retained and byte-compared within digest buckets, preserving collision-safe structural equality.
+- Added coverage that equivalent function types with distinct diagnostic parameter names merge their provenance paths correctly.
+- Performance measurements and test execution remain pending runner availability.
