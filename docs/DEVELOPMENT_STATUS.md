@@ -9085,3 +9085,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Guarantee applies only when producer and auditor use the same in-memory run object and producers publish through `CommitTaskExecutionOperations`. It is not a cross-process lock and does not cover direct result-store writes or separate run instances.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
+
+
+## P7-768 — Cross-process file-backed run barrier (2026-12-05)
+
+- Added a shared run-scoped lock-file protocol for producer batches and strict audits when both task-result and completion-manifest stores are file-backed.
+- Producer and audit acquire the same lock derived from run ID, before taking their existing per-operation/per-manifest locks.
+- Independent store instances/processes using the same durable root therefore serialize operation-log plus manifest publication against audit enumeration and verification.
+- Rejects mismatched file-store roots; avoids silently claiming cross-process consistency when stores cannot share one lock namespace.
+- Reuses existing O_EXCL lock acquisition, bounded wait, and fail-closed stale-lock timeout behavior. A crashed process may leave a stale lock requiring operator inspection; no automatic stale-lock stealing is attempted.
+- Added tests for independent instance contention/release and different-root rejection.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
