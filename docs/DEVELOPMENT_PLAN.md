@@ -4598,3 +4598,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Reject stale, terminal, and unsupported-cache recovery attempts.
 - Keep evaluator continuation metadata interpretation in the host integration layer; durable adapters must persist generation fences.
 - Validation status: committed; CI pending.
+
+
+## P7-742 — Revision concurrency stress tests
+
+- Stress concurrent Begin and verify newest-generation-only publication.
+- Stress independent coordinators sharing a cache.
+- Race checkpoint persistence with cancellation.
+- Race checkpoint resume with a newer Begin and verify stale writes are fenced.
+- Validation status: committed; exact-HEAD CI pending.
