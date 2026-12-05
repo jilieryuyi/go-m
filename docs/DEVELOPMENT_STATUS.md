@@ -9360,3 +9360,4 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regressions for a multi-edge relation chain, a cyclic relation graph, and repeated solving to verify both original diagnostic paths and source-map immutability.
 - Implementation commit: `6d64b6f`; regression commit: `925b995`.
 - Verification remains pending: the repository's Actions jobs have not exposed readable logs, and no local Go execution is available in this session.
+- Additional fixed-point regression: a compatible two-variable cycle with a propagated upper bound resolves both variables consistently (`28e3522`).
