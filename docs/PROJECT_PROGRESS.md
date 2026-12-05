@@ -3045,3 +3045,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added explicit generic type-variable identity rules to recursive branch joining.
 - Added same-variable, distinct-variable, concrete-type, and nullable-variable regression tests.
 - Exact-HEAD test execution remains unconfirmed.
+
+## P7-833 — Function parameter-domain intersection with Any (2026-12-05)
+
+- Fixed an inconsistency that rejected concrete/Any function parameter domains despite tests requiring their common domain.
+- Added symmetric tests for concrete, generic-variable, and Any parameter domains.
+- Exact-HEAD Go validation remains unconfirmed.
