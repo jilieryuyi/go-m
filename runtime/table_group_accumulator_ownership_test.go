@@ -149,3 +149,72 @@ func TestGroupIncrementalContinuesCleanupAfterAccumulatorClosePanic(t *testing.T
 		t.Fatalf("temporary GroupIncremental bytes after Close panic=%d, want 0",got)
 	}
 }
+
+
+type callbackPanicAccumulator struct {
+	ownershipTrackingAccumulator
+	panicAdd bool
+	panicResult bool
+	panicRetained bool
+}
+func (a *callbackPanicAccumulator) Add(Value, *EvaluationContext) error {
+	a.addCalls++
+	if a.panicAdd { panic("add callback panic") }
+	return nil
+}
+func (a *callbackPanicAccumulator) Result(*EvaluationContext) (Value, error) {
+	if a.panicResult { panic("result callback panic") }
+	return NumberFromInt64(a.addCalls), nil
+}
+func (a *callbackPanicAccumulator) RetainedBytes() int64 {
+	if a.panicRetained { panic("retained callback panic") }
+	return 0
+}
+
+func TestGroupIncrementalRecoversAccumulatorAddPanicAndCloses(t *testing.T) {
+	source, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"key", Value:TextValue("x")})})
+	if err != nil { t.Fatal(err) }
+	acc := &callbackPanicAccumulator{panicAdd:true}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after Add panic", result) }
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "Add panicked: add callback panic") {
+		t.Fatalf("error=%v, want recovered Add panic", gotErr)
+	}
+	if acc.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", acc.closeCalls) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes=%d, want 0", got) }
+}
+
+func TestGroupIncrementalRecoversAccumulatorResultPanicAndCloses(t *testing.T) {
+	source, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"key", Value:TextValue("x")})})
+	if err != nil { t.Fatal(err) }
+	acc := &callbackPanicAccumulator{panicResult:true}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after Result panic", result) }
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "Result panicked: result callback panic") {
+		t.Fatalf("error=%v, want recovered Result panic", gotErr)
+	}
+	if acc.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", acc.closeCalls) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes=%d, want 0", got) }
+}
+
+func TestGroupIncrementalRecoversAccumulatorRetainedBytesPanicAndCloses(t *testing.T) {
+	source, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"key", Value:TextValue("x")})})
+	if err != nil { t.Fatal(err) }
+	acc := &callbackPanicAccumulator{panicRetained:true}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after RetainedBytes panic", result) }
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "RetainedBytes panicked: retained callback panic") {
+		t.Fatalf("error=%v, want recovered RetainedBytes panic", gotErr)
+	}
+	if acc.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", acc.closeCalls) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes=%d, want 0", got) }
+}
