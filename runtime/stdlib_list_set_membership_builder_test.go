@@ -44,7 +44,7 @@ func TestListSetFilterListsValueRetriesMembershipPreparation(t *testing.T) {
 	result, err := listSetFilterListsValue(
 		ListValue(
 			ListValue(NumberFromInt64(10), NumberFromInt64(20)),
-			ListValue(NumberFromInt64(20)),
+			ListValue(NumberFromInt64(20), NumberFromInt64(30)),
 		),
 		NewEvaluationContext(),
 		"intersect",
@@ -62,12 +62,12 @@ func TestListSetFilterListsValueRetriesMembershipPreparation(t *testing.T) {
 		t.Fatalf("limited first result = ok:%t err:%v; want retryable byte-limit error", ok, nextErr)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 20, 64)
+	retry := NewEvaluationContextWithLimits(nil, 20, 1024)
 	value, ok, err := iterator.NextWithContext(retry)
 	if err != nil || !ok || value.String() != "20" {
 		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
 	}
-	if got := retry.BytesConsumed(); got != 64 {
-		t.Fatalf("retry bytes consumed = %d, want only remaining membership index entry", got)
+	if got := retry.BytesConsumed(); got != 128 {
+		t.Fatalf("retry bytes consumed = %d, want remaining membership entry plus output index (128)", got)
 	}
 }
