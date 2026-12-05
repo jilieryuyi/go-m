@@ -6,9 +6,26 @@ import (
 	"encoding/hex"
 	"encoding/binary"
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 )
+
+// isNilTableLineageResultCache detects both a nil interface and an interface
+// containing a nil pointer/map/etc. A typed-nil cache must never pass lifecycle
+// validation and silently turn invalidation into a successful no-op.
+func isNilTableLineageResultCache(cache TableLineageResultCache) bool {
+	if cache == nil {
+		return true
+	}
+	value := reflect.ValueOf(cache)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
+}
 
 // TableLineageResultCache stores computed values by a caller-supplied,
 // versioned cache key. Values are opaque to the cache implementation.
@@ -251,7 +268,7 @@ func TableLineageGraphAffectedCacheNodes(graph TableLineageGraph,changedNodeIDs 
 // and every output/dependent node whose result includes them. The cache must
 // support batch invalidation; generic read/write-only caches are not mutated.
 func InvalidateTableLineageGraphNodes(cache TableLineageResultCache,graph TableLineageGraph,changedNodeIDs []string,executionContext,reason string) (TableLineageCacheInvalidation,error) {
-	if cache==nil { return TableLineageCacheInvalidation{},fmt.Errorf("lineage result cache must not be nil") }
+	if isNilTableLineageResultCache(cache) { return TableLineageCacheInvalidation{},fmt.Errorf("lineage result cache must not be nil") }
 	if executionContext=="" { return TableLineageCacheInvalidation{},fmt.Errorf("execution context must not be empty") }
 	batch,ok:=cache.(interface { DeleteMany([]string,string) TableLineageCacheInvalidation })
 	if !ok { return TableLineageCacheInvalidation{},fmt.Errorf("lineage result cache does not support batch invalidation") }
