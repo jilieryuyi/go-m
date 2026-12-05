@@ -9680,3 +9680,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for canonical fingerprints/rendering, nullable joins, and nullable generic evidence from optional function parameters.
 - Commits: `6da87dd`, `8623753`, `ade347f`, `0fcd3c0`, `218b574`, `da7b47e`, `a01f07a`, `f9960e7`, `aa3189f`, plus documentation commits.
 - Exact-HEAD tests, gofmt, vet, and race checks remain unverified while Actions jobs fail before runner allocation.
+
+
+## P9-06 — Type merge algebraic properties (2026-12-05)
+
+- Added a semantic-equivalence helper in regression coverage, defined as mutual assignability rather than presentation-string equality.
+- Added idempotence checks for primitive, nullable, null, Any, Unknown, list, record, open-record, table, and function types.
+- Added pairwise commutativity checks across the same structural families, including record field-order permutations and optional function parameters with implicit nullable domains.
+- Existing merge tests continue to verify that both input types are assignable to each merged result.
+- No implementation behavior was changed in this step; it establishes executable laws before altering merge semantics.
+- Commits: `35b4a14`, plus documentation commits.
+- Exact-HEAD tests, gofmt, vet, and race checks remain unverified until Actions allocates a runner.
