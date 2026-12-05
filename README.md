@@ -932,3 +932,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-826 — Structural conditional branch joins](docs/P7-826.md)
 - [P7-827 — Nullable structural branch joins](docs/P7-827.md)
 - [P7-828 — Record shape and optional-field joins](docs/P7-828.md)
+- [P7-830 — Function branch joins with variance](docs/P7-830.md)
