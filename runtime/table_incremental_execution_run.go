@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -247,12 +248,18 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 		return TableIncrementalTaskLease{}, false, nil
 	}
 	now := time.Now().UTC()
-	candidates := make([]string, 0)
+	expired := make([]string, 0)
+	ready := make([]string, 0)
 	for _, status := range r.snapshot.Tasks {
-		if status.State == TableIncrementalTaskReady ||
-			(status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now)) {
-			candidates = append(candidates, status.PlanNodeID)
+		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
+			expired = append(expired, status.PlanNodeID)
+		} else if status.State == TableIncrementalTaskReady {
+			ready = append(ready, status.PlanNodeID)
 		}
+	}
+	candidates := expired
+	if len(candidates) == 0 {
+		candidates = ready
 	}
 	sort.Strings(candidates)
 	if len(candidates) == 0 {
@@ -354,8 +361,8 @@ func (r *TableIncrementalExecutionRun) validateTaskLeaseLocked(lease TableIncrem
 }
 
 var (
-	ErrTableIncrementalTaskLeaseFenced = fmt.Errorf("incremental task lease fenced")
-	ErrTableIncrementalTaskLeaseExpired = fmt.Errorf("incremental task lease expired")
+	ErrTableIncrementalTaskLeaseFenced = errors.New("incremental task lease fenced")
+	ErrTableIncrementalTaskLeaseExpired = errors.New("incremental task lease expired")
 )
 
 func cloneIncrementalTaskStatus(in TableIncrementalTaskStatus)TableIncrementalTaskStatus {
