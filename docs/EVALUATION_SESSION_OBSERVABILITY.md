@@ -60,6 +60,9 @@ if err != nil {
 
 inheritance := next.CacheInheritanceStats()
 sessionStats := next.Stats()
+if err := report.Validate(); err != nil {
+    return fmt.Errorf("inconsistent cache inheritance report: %w", err)
+}
 
 // report contains candidate-level detail; inheritance contains aggregate
 // direct-parent/ancestor contributions and rejection categories.
