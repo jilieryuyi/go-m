@@ -9752,3 +9752,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This closes a coverage gap between P9-09's general merge algebra tests and P9-11's representative/provenance migration tests: the canonicalization path is now exercised through the public Merge operation itself.
 - Test commits: 9cf59dd (regression) and 489ec3b (assert canonical provenance formatting).
 - Exact-HEAD Go tests, formatting, race, vet, and CI remain unverified. The latest observed Actions run (#8724) failed before exposing job steps or logs; do not interpret it as a source-level test failure or as a passing validation.
+
+## P9-13 — Upper-bound provenance under structural merges (2026-12-05)
+
+- Extended the structural-equivalence merge regression to upper-bound evidence, not only lower-bound evidence.
+- Independently collected function bounds with different formal parameter names are merged in both operand orders.
+- The regression checks deterministic representative selection, preservation and stable ordering of both source paths, and merge-order-independent fingerprints.
+- This covers both provenance indexes through the public Merge API; no solver or cache behavior is changed in this step.
+- Commit: 11271eb0ce8924c54b5366b6ef29fdd749674a5a.
+- Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified; repository Actions results must be inspected before claiming validation.
