@@ -8057,3 +8057,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 
 - P8-108 follow-up: moved the `Record.HasFields` and list-based `Record.FromList` name-buffer reservations ahead of `textList` materialization, closing the temporary name-copy accounting gap. Updated the FromList exact-budget test accordingly.
+
+- P8-108 finalization: `Record.FromList` now validates counts before allocation and reserves the name copy, duplicate index, and lazy field/thunk storage in a single atomic budget operation.
