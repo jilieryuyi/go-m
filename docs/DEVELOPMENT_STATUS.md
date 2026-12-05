@@ -11531,3 +11531,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Confirmed active workflow includes `FuzzMemberValueCacheRetentionReportValidation`; existing unit, vet/race, Unicode, parser/lexer fuzz, and runner-smoke jobs remain.
 - Latest run `47582078431` for HEAD `861e6d78` failed all five jobs. Job records have `started_at` equal to creation time but `runner_id` is `0`, `runner_name` is empty, and `steps` is empty; smoke log returns 404 BlobNotFound and the run has no artifacts.
 - Root cause remains unconfirmed. No Go test/vet/race/fuzz/Unicode/benchmark pass is claimed.
+
+
+## P10-76 — Repository Actions metadata and check-suite audit
+
+- Repository metadata confirms private visibility, main default branch, and admin/maintain/push/pull permissions for the linked account; Actions billing/policy settings remain unavailable through the integration.
+- Latest inspected run: all five Go jobs have runner_id 0, empty runner names and steps; started_at equals creation time; smoke log is BlobNotFound; no artifacts.
+- Separate Netlify/Cursor check suites are queued with zero latest runs and are distinct from the Go workflow.
+- Root cause remains unconfirmed; no speculative Actions permission change made. No test pass claimed.
