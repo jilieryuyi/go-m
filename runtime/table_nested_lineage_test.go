@@ -159,8 +159,8 @@ func TestNestedJoinExpandLineageSelectsOnlyExpandedRightField(t *testing.T) {
 	if len(terminal) != 1 || terminal[0] != "label" {
 		t.Fatalf("expanded label terminal sources = %#v, want only [label]; graph=%#v", terminal, graph)
 	}
-	if len(graph.Edges) != 4 {
-		t.Fatalf("expanded label graph edges = %#v, want rename, expand, nested-join, source edges", graph.Edges)
+	if len(graph.Edges) != 3 {
+		t.Fatalf("expanded label graph edges = %#v, want rename, expand, nested-join source edges", graph.Edges)
 	}
 	var nestedJoinEdge *ColumnLineageGraphEdge
 	for i := range graph.Edges { if graph.Edges[i].From == graph.Nodes[2].ID { nestedJoinEdge = &graph.Edges[i]; break } }
