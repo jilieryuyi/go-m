@@ -13,6 +13,17 @@ import (
 	"time"
 )
 
+// TableIncrementalTaskIdempotencyKey returns a stable key for one logical
+// task operation. Worker identity, attempt, and fencing token are deliberately
+// excluded so retries target the same downstream idempotency slot.
+func TableIncrementalTaskIdempotencyKey(runID, planNodeID, operationIdentity string) (string, error) {
+	if runID == "" || planNodeID == "" || operationIdentity == "" {
+		return "", fmt.Errorf("run ID, plan node ID, and operation identity must not be empty")
+	}
+	sum := sha256.Sum256([]byte(runID + "\x00" + planNodeID + "\x00" + operationIdentity))
+	return hex.EncodeToString(sum[:]), nil
+}
+
 // ErrTableIncrementalTaskLeaseHeld means another worker owns an unexpired lease.
 var ErrTableIncrementalTaskLeaseHeld = errors.New("incremental task lease is held")
 
