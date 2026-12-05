@@ -4926,3 +4926,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify repeated Close returns the stable terminal cause and does not close the source twice.
 - Exact-HEAD runtime tests and CI validation are pending.
 - Next: extend the same explicit-close matrix to nested/branching table adapters, then run the full package and race suites before accepting the lifecycle slice.
+
+## P8-206 — Preserve read and cleanup failures through a table pipeline
+
+- Verify a non-transient upstream Next error and a distinct upstream Close error survive Filter → Project → Distinct composition.
+- Preserve both causes for errors.Is and keep them stable across repeated Next calls.
+- Assert exactly-once upstream cleanup.
+- Exact-HEAD runtime tests and CI validation are pending.
+- Next: broaden dual-failure coverage to Group and nested table adapters, then validate the complete lifecycle matrix.
