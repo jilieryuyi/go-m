@@ -3294,3 +3294,7 @@ Replaced the global propagation heap with SCC-local fixed-point processing, comp
 Added 60 generated condensation-DAG differential cases with stable SCC boundaries, reverse insertion-order checks, and independent diagnostics/path expectations. Overall project completion estimate remains approximately 38% (33–43%, low confidence); the new work improves confidence in semantic scheduling, not overall language coverage.
 
 P48 follow-up optimization: local adjacency now excludes cross-component arcs, and singleton SCCs without internal edges bypass local queue allocation. This is an allocation/dispatch optimization only; benchmark evidence is pending.
+
+## P8-205 follow-up (2026-12-06)
+
+Added a composed table-pipeline regression for explicit early-close failure propagation through Group → Filter → Project → Distinct. This strengthens resource-lifecycle correctness but does not add a new M-language feature or broaden language conformance. The overall completion estimate therefore remains approximately 38% (33–43%, low confidence); runtime execution and exact-HEAD CI evidence are still required.
