@@ -57,7 +57,7 @@ func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type)
 func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints *GenericConstraintSet) error {
 	if constraints == nil { constraints = NewGenericConstraintSet() }
 	for name, typ := range candidate {
-		resolved := substituteTypeVariables(typ, candidate)
+		resolved := substituteKnownTypeVariables(typ, candidate)
 		switch resolved.Kind {
 		case TypeUnknown:
 			// Preserve unresolved/cyclic aliases as-is; the occurs check and
@@ -495,6 +495,32 @@ func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type
 	default:
 		return pattern.Kind == actual.Kind
 	}
+}
+
+// substituteKnownTypeVariables resolves aliases that have bindings while
+// preserving unbound generic variables. Constraint solving must not turn a
+// partially known structure such as list<U> into list<unknown>, because U may
+// receive evidence later or remain a meaningful unresolved type parameter.
+func substituteKnownTypeVariables(source Type, variables map[string]Type) Type {
+	return substituteKnownTypeVariablesSeen(source, variables, make(map[string]bool))
+}
+
+func substituteKnownTypeVariablesSeen(source Type, variables map[string]Type, active map[string]bool) Type {
+	if source.Kind == TypeVariable {
+		value, ok := variables[source.Name]
+		if !ok || active[source.Name] { return cloneType(source) }
+		active[source.Name] = true
+		resolved := substituteKnownTypeVariablesSeen(value, variables, active)
+		delete(active, source.Name)
+		return resolved
+	}
+	result := cloneType(source)
+	if result.Item != nil { item := substituteKnownTypeVariablesSeen(*result.Item, variables, active); result.Item = &item }
+	if result.Row != nil { row := substituteKnownTypeVariablesSeen(*result.Row, variables, active); result.Row = &row }
+	if result.Return != nil { returned := substituteKnownTypeVariablesSeen(*result.Return, variables, active); result.Return = &returned }
+	for index := range result.Fields { result.Fields[index].Type = substituteKnownTypeVariablesSeen(result.Fields[index].Type, variables, active) }
+	for index := range result.Parameters { result.Parameters[index].Type = substituteKnownTypeVariablesSeen(result.Parameters[index].Type, variables, active) }
+	return result
 }
 
 // substituteTypeVariables returns a detached type tree with all known generic
