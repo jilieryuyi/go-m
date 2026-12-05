@@ -5662,3 +5662,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Reconcile candidate and aggregate cache metrics across duplicate ancestor candidates and environment rejection.
 - Clarify candidate-level structural eligibility versus aggregate actual merges.
 - Next: P10-70 add an internal cache report consistency validator for merge totals, environment rejection totals, and per-candidate category bounds, while allowing duplicate identities across ancestor snapshots.
+
+
+## P10-70 — Cache inheritance report invariant validation
+
+- Add a report validator that reconciles candidate totals with aggregate merged/rejected counts while allowing duplicate observations across ancestors.
+- Run the validator before publishing an incremental child session; add valid and corrupted report tests.
+- Next: P10-71 audit whether report validation adds meaningful construction overhead; benchmark the report checker and consider keeping it as a cheap invariant gate.
