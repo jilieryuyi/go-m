@@ -478,10 +478,11 @@ func TestNewIncrementalEvaluationSessionRejectsCacheAfterHostMutation(t *testing
 		t.Fatalf("previous A = %v, %v, %v; want 11", got, found, err)
 	}
 
-	if err := environment.Define("Host", NumberFromInt64(20)); err != nil {
+	nextEnvironment := NewEnvironment(environment)
+	if err := nextEnvironment.Define("Host", NumberFromInt64(20)); err != nil {
 		t.Fatal(err)
 	}
-	next, diff, err := NewIncrementalEvaluationSession(previous, program, environment, 2)
+	next, diff, err := NewIncrementalEvaluationSession(previous, program, nextEnvironment, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
