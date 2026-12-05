@@ -70,7 +70,7 @@ func TestFilterProjectDistinctResumesPartialProjectionAcrossCancellation(t *test
 	}
 	id, foundID := result.Field("id")
 	tag, foundTag := result.Field("tag")
-	if !foundID || id.String() != "172" || !foundTag || tag.String() != ""stable"" {
+	if !foundID || id.String() != "172" || !foundTag || tag.String() != "\\"stable\\"" {
 		t.Fatalf("retry row fields: id=%v found=%t tag=%v found=%t", id, foundID, tag, foundTag)
 	}
 	if idCalls != 1 || tagCalls != 2 || predicateCalls != 1 || consumed != 1 {
