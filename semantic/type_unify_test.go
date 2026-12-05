@@ -42,3 +42,22 @@ func TestSubstituteTypeVariablesLeavesUnresolvedVariablesUnknown(t *testing.T) {
 	resolved := substituteTypeVariables(Type{Kind:TypeList, Item:typePointer(variable)}, nil)
 	if resolved.String() != "list<unknown>" { t.Fatalf("resolved = %s", resolved.String()) }
 }
+
+func TestUnifyTypeVariablesRollsBackPartialBindingsOnFailure(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"U"}
+	pattern := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"A", Type:variable}, {Name:"B", Type:primitive("text")}}}
+	actual := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"A", Type:primitive("number")}, {Name:"B", Type:primitive("logical")}}}
+	variables := map[string]Type{"T":primitive("number")}
+	if unifyTypeVariables(pattern, actual, variables) { t.Fatal("expected structural constraint failure") }
+	if len(variables) != 1 || variables["T"].String() != "number" { t.Fatalf("failed unification leaked bindings: %#v", variables) }
+	if _, exists := variables["U"]; exists { t.Fatal("partial U binding leaked after failure") }
+}
+
+func TestTypeVariablesAreNotAssignableWildcards(t *testing.T) {
+	tVariable := Type{Kind:TypeVariable, Name:"T"}
+	uVariable := Type{Kind:TypeVariable, Name:"U"}
+	if !IsAssignable(tVariable, tVariable) { t.Fatal("same type variable should be assignable") }
+	if IsAssignable(tVariable, uVariable) { t.Fatal("distinct type variables must not be interchangeable") }
+	if IsAssignable(AnyType(), tVariable) { t.Fatal("any must not satisfy an uninstantiated type variable") }
+	if !IsAssignable(tVariable, AnyType()) { t.Fatal("a type variable should be accepted by any") }
+}
