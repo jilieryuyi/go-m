@@ -655,3 +655,54 @@ func TestDependencyGraphIdentityOfRejectsStaleMemberEntries(t *testing.T) {
 		t.Fatalf("IdentityOf(valid member) = %v, %v; want %v, true", got, ok, identity)
 	}
 }
+
+
+func TestDependencyGraphDependencyOrderRepairsStaleCachedMembership(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1; C = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b, c := memberByName(t, program, "A"), memberByName(t, program, "B"), memberByName(t, program, "C")
+	delete(graph.Nodes, b)
+
+	order := graph.DependencyOrder()
+	seen := make(map[*ast.SectionMember]int)
+	for componentIndex, component := range order {
+		for _, member := range component {
+			if member == nil {
+				t.Fatal("schedule contains nil member")
+			}
+			seen[member]++
+			if seen[member] > 1 {
+				t.Fatalf("member %s appears more than once", member.Name.Name)
+			}
+		}
+	}
+	if len(seen) != 2 || seen[a] != 1 || seen[c] != 1 || seen[b] != 0 {
+		t.Fatalf("schedule membership = %#v; want only A and C", seen)
+	}
+	_ = componentIndex
+}
+
+func TestDependencyScheduleCoverageRejectsDuplicateAndDanglingMembers(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	graph := &DependencyGraph{Nodes: map[*ast.SectionMember]*DependencyNode{
+		a: {Member: a},
+		b: {Member: b},
+	}}
+	cases := []struct {
+		name string
+		order [][]*ast.SectionMember
+	}{
+		{name: "duplicate", order: [][]*ast.SectionMember{{a}, {a, b}}},
+		{name: "dangling", order: [][]*ast.SectionMember{{a}, {nil}}},
+		{name: "missing", order: [][]*ast.SectionMember{{a}}},
+		{name: "empty component", order: [][]*ast.SectionMember{{a}, {}}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if dependencyScheduleCoversGraph(graph, test.order) {
+				t.Fatalf("schedule %#v unexpectedly passed coverage validation", test.order)
+			}
+		})
+	}
+}
