@@ -42,7 +42,9 @@ func TestIncrementalSessionAcceptsCacheFromSameHostEnvironmentLineage(t *testing
 	if err := environment.Define("Host", NumberFromInt64(10)); err != nil { t.Fatal(err) }
 	parent, err := NewEvaluationSession(nil, program, environment, 1)
 	if err != nil { t.Fatal(err) }
-	if _, err := parent.Evaluate(); err != nil { t.Fatal(err) }
+	parentValue, err := parent.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := parentValue.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
 
 	child, _, report, err := NewIncrementalEvaluationSessionWithOptions(
 		parent, program, environment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 2},
