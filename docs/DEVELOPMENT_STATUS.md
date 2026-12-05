@@ -10886,3 +10886,12 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added M-source runtime tests for List.Count and List.IsEmpty, including empty lists, null elements, finite List.Generate cardinality, and short-circuit emptiness on an unbounded generated list.
 - Test-only change; no runtime behavior change is claimed.
 - Exact-HEAD formatting, package tests, full tests, race, vet, fuzz, and CI remain unverified.
+
+
+## P9-57 — Runtime/semantic List API alignment (2026-12-06)
+
+- Added runtime implementations for `List.NonNullCount` and `List.Buffer`, which were previously present in semantic signatures but absent from runtime registration.
+- `List.NonNullCount` counts only non-null elements using `ListIterator.NextWithContext`, preserving cancellation and row-budget checks.
+- `List.Buffer` materializes the source through `Value.ListWithContext` and returns a concrete `ListValue`; this is eager and finite materialization, not a lazy view.
+- Advanced `StandardLibraryVersion` to 80 and added runtime regression cases.
+- Formatting, tests, race, vet, fuzz, and exact-HEAD CI have not been run in this session.
