@@ -468,3 +468,59 @@ func TestInferTypesGenericSelectConstrainsCallbackReturn(t *testing.T) {
 	}
 	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
 }
+
+
+func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) {
+	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => [Items = {value}, Next = (ignored as logical) => \"mapped\"])")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	variableV := Type{Kind: TypeVariable, Name: "V"}
+	variableW := Type{Kind: TypeVariable, Name: "W"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	callbackResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(variableU)}},
+		{Name: "Next", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "ignored", Type: variableV}},
+			Return: typePointer(variableW),
+		}},
+	}}
+	mapper := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: variableT}},
+		Return: typePointer(callbackResult),
+	}
+	result := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(variableU)}},
+		{Name: "Next", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "ignored", Type: variableV}},
+			Return: typePointer(variableW),
+		}},
+	}}
+	transform := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "values", Type: listT},
+			{Name: "mapper", Type: mapper},
+		},
+		Return: typePointer(Type{Kind: TypeList, Item: typePointer(result)}),
+	}
+	registry, err := NewBuiltinRegistry("nested-generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeList || got.Item == nil || got.Item.Kind != TypeRecord {
+		t.Fatalf("nested generic result = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("nested callback result diagnostics = %#v", inferred.Diagnostics)
+	}
+	if got.Item.Fields[0].Type.String() != "list<number>" {
+		t.Fatalf("nested list result field = %s", got.Item.Fields[0].Type.String())
+	}
+	if got.Item.Fields[1].Type.Kind != TypeFunction || got.Item.Fields[1].Type.Return == nil || got.Item.Fields[1].Type.Return.String() != "text" {
+		t.Fatalf("nested callback result field = %s", got.Item.Fields[1].Type.String())
+	}
+}
