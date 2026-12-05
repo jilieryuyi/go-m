@@ -403,3 +403,52 @@ func TestDependencyGraphIdentityCountMatchesDetachedMemberLookup(t *testing.T) {
 		t.Fatalf("nil graph IdentityCount = %d; want 0", got)
 	}
 }
+
+
+func TestDependencyGraphCloneSnapshotDetachesGraphOwnedCollections(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	clone := graph.CloneSnapshot()
+	if clone == nil { t.Fatal("clone is nil") }
+	if len(clone.Nodes) != len(graph.Nodes) { t.Fatalf("clone nodes=%d, original=%d", len(clone.Nodes), len(graph.Nodes)) }
+
+	var member *ast.SectionMember
+	for candidate := range graph.Nodes { member = candidate; break }
+	originalNode, cloneNode := graph.Nodes[member], clone.Nodes[member]
+	if cloneNode == originalNode { t.Fatal("node pointer was shared") }
+	if len(originalNode.Dependencies) > 0 {
+		cloneNode.Dependencies[0] = nil
+		if graph.Nodes[member].Dependencies[0] == nil { t.Fatal("dependency slice aliases original") }
+	}
+	clone.Components = append(clone.Components, []*ast.SectionMember{nil})
+	clone.dependencyOrder = append(clone.dependencyOrder, []*ast.SectionMember{nil})
+	if len(clone.Components) == len(graph.Components) || len(clone.dependencyOrder) == len(graph.dependencyOrder) {
+		t.Fatal("component or schedule outer slice aliases original")
+	}
+	for dependency, dependents := range clone.reverseDependencies {
+		if len(dependents) == 0 { continue }
+		original := graph.reverseDependencies[dependency][0]
+		dependents[0] = nil
+		if graph.reverseDependencies[dependency][0] != original { t.Fatal("reverse index slice aliases original") }
+		break
+	}
+	for identity, members := range clone.identityMembers {
+		if len(members) == 0 { continue }
+		original := graph.identityMembers[identity][0]
+		members[0] = nil
+		if graph.identityMembers[identity][0] != original { t.Fatal("identity index slice aliases original") }
+		break
+	}
+	if got := clone.DependencyOrder(); len(got) != len(graph.DependencyOrder()) {
+		t.Fatalf("clone schedule length=%d, original=%d", len(got), len(graph.DependencyOrder()))
+	}
+}
+
+func TestDependencyGraphCloneSnapshotNilAndManualGraph(t *testing.T) {
+	var graph *DependencyGraph
+	if graph.CloneSnapshot() != nil { t.Fatal("nil graph clone should be nil") }
+	manual := &DependencyGraph{Nodes: map[*ast.SectionMember]*DependencyNode{}}
+	clone := manual.CloneSnapshot()
+	if clone == nil || clone.Nodes == nil { t.Fatalf("manual empty graph clone = %#v", clone) }
+	if len(clone.Nodes) != 0 { t.Fatalf("manual clone nodes = %d", len(clone.Nodes)) }
+}
