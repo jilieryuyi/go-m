@@ -3388,3 +3388,7 @@ Expanded M-facing Table.Sort coverage to include text ordering and explicit reje
 ## P8-226 follow-up (2026-12-06)
 
 Adjusted M-facing `Table.Sort` so an empty comparison-criteria list is a no-op that preserves the input table and its lazy plan. Added a source-level regression. This is a small compatibility correction rather than a new major language feature; the previous rough 38%-39% estimate is unchanged and remains low-confidence. Validation is pending.
+
+## P8-227 follow-up (2026-12-06)
+
+Hardened the M-facing Table.Sort wrapper to require exactly two arguments and added a regression test for rejected extra arguments. This is an API-boundary correctness fix, not a new language feature; the rough 38%-39% overall estimate remains low-confidence. Executable validation remains pending.
