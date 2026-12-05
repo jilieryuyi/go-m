@@ -9987,3 +9987,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a 24-worker stress test covering Store, Get, Delete, Clear, and Stats interleavings.
 - Verified in the regression that caller mutation of returned type graphs cannot alter the cached snapshot.
 - CI execution remains unverified; do not interpret runner-allocation failures as passing tests.
+
+
+## P39 — Recursive type fingerprint back-reference identity (2026-12-05)
+
+- Replaced the fingerprint encoder's boolean active-pointer set with deterministic traversal IDs.
+- Recursive back-edges now encode the exact active ancestor they target, rather than a generic cycle marker.
+- Preserved canonical record-field ordering, allocation-independent output, and structural expansion of shared but inactive subgraphs.
+- Added `TestTypeFingerprintDistinguishesRecursiveBackReferenceTargets` alongside the existing recursive stability, field-order, and recursive/acyclic regressions.
+- The generic constraint store continues to reject cyclic concrete bounds; recursive bound solving is not claimed.
+- Implementation commit: `f5d919f`; regression commit: `7d3fad3`; documentation commit: `1a4e3eb`.
+- Exact-HEAD CI for `1a4e3eb` failed before runner allocation (`runner_id=0`, no executed steps). No Go test, race, vet, or fuzz pass is claimed.
