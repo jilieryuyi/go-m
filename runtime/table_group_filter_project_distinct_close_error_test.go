@@ -24,7 +24,7 @@ func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) 
 	predicate := FunctionValue(&NativeFunction{
 		Name: "P8204KeepGroup",
 		Parameters: []NativeParameter{{Name: "row"}},
-		Body: func(args []Value) (Value, error) { return LogicalValue(true), nil },
+		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
 	if err != nil {
