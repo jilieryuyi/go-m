@@ -1216,15 +1216,14 @@ func TestJoinStructuralBranchTypesRejectsShapeWidening(t *testing.T) {
 
 func TestJoinNullableStructuralBranchTypes(t *testing.T) {
 	number := primitive("number")
-	textType := primitive("text")
 	numberRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: number}}}
-	textRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: textType}}}
+	nullableFieldRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: Type{Kind: TypeNullable, Item: typePointer(number)}}}}
 	nullableNumberRecord := Type{Kind: TypeNullable, Item: typePointer(numberRecord)}
-	nullableTextRecord := Type{Kind: TypeNullable, Item: typePointer(textRecord)}
+	nullableFieldRecordWrapper := Type{Kind: TypeNullable, Item: typePointer(nullableFieldRecord)}
 
-	joined, ok := joinStructuralBranchTypes(nullableNumberRecord, nullableTextRecord)
-	if !ok || joined.String() != "record{Value: number}?" {
-		t.Fatalf("nullable record join = %s, ok=%v; want record{Value: number}?", joined.String(), ok)
+	joined, ok := joinStructuralBranchTypes(nullableNumberRecord, nullableFieldRecordWrapper)
+	if !ok || joined.String() != "record{Value: number?}?" {
+		t.Fatalf("nullable record join = %s, ok=%v; want record{Value: number?}?", joined.String(), ok)
 	}
 
 	joined, ok = joinStructuralBranchTypes(nullableNumberRecord, numberRecord)
