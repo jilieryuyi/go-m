@@ -10895,3 +10895,10 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - `List.Buffer` materializes the source through `Value.ListWithContext` and returns a concrete `ListValue`; this is eager and finite materialization, not a lazy view.
 - Advanced `StandardLibraryVersion` to 80 and added runtime regression cases.
 - Formatting, tests, race, vet, fuzz, and exact-HEAD CI have not been run in this session.
+
+
+## P9-57 validation follow-up
+
+- The semantic registry version assertion was stale (`v8`); updated it to the current `v12` in `semantic/stdlib_registry_test.go`.
+- Exact-HEAD workflow runs 10014 and 10015 reported failures across multiple jobs. The GitHub job-log endpoint returned `BlobNotFound`, so diagnostics are unavailable through the current integration. Treat tests and static analysis as failing/unverified until rerun with accessible logs and resolved.
+- P9-57 runtime implementations are committed, but must not be marked validated.
