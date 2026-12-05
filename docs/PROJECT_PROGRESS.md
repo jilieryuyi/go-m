@@ -3302,3 +3302,7 @@ Added a composed table-pipeline regression for explicit early-close failure prop
 ## P8-206 follow-up (2026-12-06)
 
 Added a regression for preserving both an upstream row-read failure and a distinct cleanup failure through a composed Filter → Project → Distinct pipeline. This strengthens error observability and exactly-once cleanup guarantees; it does not add a new M-language feature. The overall completion estimate remains approximately 38% (33–43%, low confidence) until executable validation and broader language/runtime conformance progress.
+
+## P8-207 follow-up (2026-12-06)
+
+Added direct dual-failure regression coverage for GroupLocalStreaming, extending P8-206 beyond generic Filter → Project → Distinct wrappers. This improves operator-specific lifecycle coverage but adds no new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is still required.
