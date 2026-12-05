@@ -4703,3 +4703,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate journal digest and count invariants; test both matching and drifted journals.
 - Validation status: code and regression tests committed; exact-HEAD Go checks pending.
 
+
+
+## P7-772 — Read-only cross-store recovery preflight
+
+- Assess current scheduler state, durable checkpoint, task journal, and completion manifests before recovery writes.
+- Validate checkpoint/schedule identity and task membership.
+- Classify journal states, identify unresolved operations, and determine whether committed tasks are recoverable or already reconciled.
+- Verify strict manifest audit and compare journal fingerprints across the audit interval.
+- Keep preflight read-only and fail closed through Ready=false plus structured Issues.
+- Validation status: implementation and regression tests committed; exact-HEAD Go checks pending.
+
