@@ -32,9 +32,6 @@ func InvalidateRemovedTableLineageGraphRevisionNodes(cache TableLineageResultCac
 	}
 	removedIDs := make([]string, 0)
 	for id := range beforeIndex.NodeFingerprints {
-		if _, sameID := afterIndex.NodeFingerprints[id]; sameID {
-			continue
-		}
 		removedIDs = append(removedIDs, id)
 	}
 	sort.Strings(removedIDs)
