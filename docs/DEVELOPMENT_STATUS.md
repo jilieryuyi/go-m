@@ -9252,3 +9252,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Changed the internal candidate constraint-solving path to return errors rather than collapsing every solver failure to `false`; `GenericConstraintError` now reaches detailed callers unchanged.
 - Added tests for typed constraint-error propagation, atomic rollback, structural failure classification, and deterministic first-conflict selection by sorted generic variable name.
 - Exact-HEAD Go formatting/tests/race/vet and CI remain unverified; recent Actions jobs have failed without accessible step logs.
+
+
+### P7-803 follow-up — Structural mismatch paths
+
+- `GenericUnificationError.Path` now identifies the first mismatch in root function parameters/returns, nested callback shape/returns, list items, table rows, nullable items, and record fields (including optionality).
+- Nested callback parameter domains remain shape-only and are not recursively treated as generic evidence, preserving the established callback inference contract.
+- Regression coverage asserts a nested list-item mismatch path (`type.item`).
+- Workflow #8259 for the detailed-unification code commit failed with no retrievable job steps/logs/artifacts. No local Go test execution has been established.
