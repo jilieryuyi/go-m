@@ -1009,3 +1009,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-32 — Generic evidence propagation and constraint-set algebra](docs/P9-32.md)
 
 - [P9-33 — Public generic function signature inference API](docs/P9-33.md)
+
+- [P9-34 — Generic invocation conformance for named and bound callbacks](docs/P9-34.md)
