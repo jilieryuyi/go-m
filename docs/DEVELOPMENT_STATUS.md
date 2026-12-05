@@ -11073,3 +11073,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Members without any stable identity are reported separately from ambiguous duplicate identities.
 - Added regression coverage for incorrect dependency order.
 - The implementation and tests remain unverified by a Go runner; the latest commit has no confirmed CI result.
+
+
+## P10-01 / P10-02 — Invalidation traversal performance (2026-12-06)
+
+- Optimized invalidation provenance generation by sorting reverse adjacency once per graph snapshot and reusing it for each changed root.
+- Removed repeated `DependentsOf` slice copies and repeated sorting from the BFS inner loop.
+- Preserved deterministic identity ordering and the fallback for manually assembled dependency graphs without `reverseDependencies`.
+- Added `BenchmarkInvalidationPaths` for 100/250-member chains under sparse/dense changed-root distributions.
+- Added a regression test for manual graphs without reverse indexes.
+- Benchmark and Go test execution remain pending; no measured speedup is claimed. Full provenance output is still proportional to the number and length of returned paths.
