@@ -671,3 +671,76 @@ func TestEvaluationSessionStatsTrackReuseCompletionAndCalls(t *testing.T) {
 		t.Fatalf("incremental stats = %+v; want one reused member out of two", nextStats)
 	}
 }
+
+func TestEvaluationSessionMemberStatusesAreNonForcingAndTrackLifecycle(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 1; shared C = Missing;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := session.MemberStatuses()
+	if len(statuses) != 3 {
+		t.Fatalf("initial member statuses = %#v; want three members", statuses)
+	}
+	for _, status := range statuses {
+		if status.State != ThunkPending || status.Reused {
+			t.Fatalf("initial member status = %+v; want pending and not reused", status)
+		}
+	}
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("B", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force B: found=%v err=%v", found, err)
+	}
+	if _, found, err := value.FieldWithContext("C", NewEvaluationContext()); err == nil || !found {
+		t.Fatalf("force C: found=%v err=%v; want unresolved-name error", found, err)
+	}
+	byName := make(map[string]MemberEvaluationStatus)
+	for _, status := range session.MemberStatuses() {
+		byName[status.Identity.Member] = status
+	}
+	if byName["A"].State != ThunkCompleted || byName["B"].State != ThunkCompleted || byName["C"].State != ThunkFailed {
+		t.Fatalf("member lifecycle statuses = %#v", byName)
+	}
+}
+
+func TestIncrementalMemberStatusesIdentifyReusedMembers(t *testing.T) {
+	environment := NewEnvironment(nil)
+	previousProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 1;`)
+	previous, err := NewEvaluationSession(nil, previousProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("B", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force B: found=%v err=%v", found, err)
+	}
+	currentProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 2;`)
+	next, _, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := next.MemberStatuses()
+	if len(statuses) != 2 {
+		t.Fatalf("incremental statuses = %#v; want two members", statuses)
+	}
+	for _, status := range statuses {
+		switch status.Identity.Member {
+		case "A":
+			if !status.Reused || status.State != ThunkCompleted {
+				t.Fatalf("A status = %+v; want completed reused value", status)
+			}
+		case "B":
+			if status.Reused || status.State != ThunkPending {
+				t.Fatalf("B status = %+v; want pending recomputation", status)
+			}
+		default:
+			t.Fatalf("unexpected member status: %+v", status)
+		}
+	}
+}
