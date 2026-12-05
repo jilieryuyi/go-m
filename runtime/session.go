@@ -200,6 +200,47 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 }
 
 
+// AffectedDependencyComponents returns the dependency-first SCC schedule
+// restricted to the transitive reverse-dependency closure of changed members.
+// Unknown identities are ignored, duplicate identities are collapsed, and an
+// affected SCC is always returned in full. The result is detached.
+func (s *EvaluationSession) AffectedDependencyComponents(changed ...semantic.MemberIdentity) [][]semantic.MemberIdentity {
+	if s == nil || s.dependencyGraph == nil || len(changed) == 0 {
+		return nil
+	}
+	affectedMembers := s.dependencyGraph.AffectedByIdentities(changed...)
+	if len(affectedMembers) == 0 {
+		return nil
+	}
+	affected := make(map[*ast.SectionMember]struct{}, len(affectedMembers))
+	for _, member := range affectedMembers {
+		affected[member] = struct{}{}
+	}
+	var result [][]semantic.MemberIdentity
+	for _, component := range s.dependencyGraph.DependencyOrder() {
+		componentAffected := false
+		for _, member := range component {
+			if _, ok := affected[member]; ok {
+				componentAffected = true
+				break
+			}
+		}
+		if !componentAffected {
+			continue
+		}
+		identities := make([]semantic.MemberIdentity, 0, len(component))
+		for _, member := range component {
+			if identity, ok := s.dependencyGraph.IdentityOf(member); ok {
+				identities = append(identities, identity)
+			}
+		}
+		if len(identities) != 0 {
+			result = append(result, identities)
+		}
+	}
+	return result
+}
+
 // DependencyComponents returns the session's immutable dependency schedule as
 // stable member identities. Each inner slice is one strongly connected
 // component; dependencies precede their consumers. The returned slices are
