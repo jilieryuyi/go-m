@@ -3298,3 +3298,7 @@ P48 follow-up optimization: local adjacency now excludes cross-component arcs, a
 ## P8-205 follow-up (2026-12-06)
 
 Added a composed table-pipeline regression for explicit early-close failure propagation through Group → Filter → Project → Distinct. This strengthens resource-lifecycle correctness but does not add a new M-language feature or broaden language conformance. The overall completion estimate therefore remains approximately 38% (33–43%, low confidence); runtime execution and exact-HEAD CI evidence are still required.
+
+## P8-206 follow-up (2026-12-06)
+
+Added a regression for preserving both an upstream row-read failure and a distinct cleanup failure through a composed Filter → Project → Distinct pipeline. This strengthens error observability and exactly-once cleanup guarantees; it does not add a new M-language feature. The overall completion estimate remains approximately 38% (33–43%, low confidence) until executable validation and broader language/runtime conformance progress.
