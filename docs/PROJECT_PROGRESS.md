@@ -3631,3 +3631,8 @@ Added an end-to-end source-level regression for `List.Distinct`. The test parses
 ## P9-86 (2026-12-06)
 
 List.Union now always uses its iterator-backed implementation. This closes a gap where ordinary lazy-list thunks were forced by an eager outer-list probe before any output was requested. Added a parser/evaluator/stdlib end-to-end regression covering demand order, duplicate suppression, and EOF. Exact-HEAD CI and local validation remain pending. Next: audit List.Intersect and List.Difference on ordinary lazy first inputs.
+
+
+## P9-87 (2026-12-06)
+
+List.Intersect and List.Difference now defer outer-list evaluation until the consumer requests output, then prepare later inputs as membership indexes and stream the first input. Added source-level tests for both expressions with thunk-backed ordinary lists. Exact-HEAD CI and local validation remain pending. Next: strengthen retry behavior and edge-case coverage for empty and one-input set operations.
