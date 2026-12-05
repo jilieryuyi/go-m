@@ -9122,3 +9122,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added round-trip, idempotence, list, detached-copy, malformed identity, and corruption tests.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
+
+
+## P7-771 — Journal identity and historical audit comparison (2026-12-05)
+
+- Strict audit reports now include JournalRecordCount and JournalDigest, where the digest covers the complete deterministically ordered journal record set, including non-committed states.
+- SnapshotDigest continues to bind the normalized task/operation report to the complete journal records, including opaque result bytes and metadata.
+- Added CompareAuditSnapshot to load/verify a persisted immutable report and compare it against a freshly computed audit; a valid mismatch is returned as Matches=false, not treated as a storage error.
+- Validation now requires a valid journal digest and consistent journal/committed-operation counts.
+- Added matching-history and journal-metadata drift tests.
+- Exact-HEAD Go formatting, unit tests, race detector, vet, and CI remain unverified.
+
