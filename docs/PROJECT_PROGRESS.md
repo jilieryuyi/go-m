@@ -3306,3 +3306,7 @@ Added a regression for preserving both an upstream row-read failure and a distin
 ## P8-207 follow-up (2026-12-06)
 
 Added direct dual-failure regression coverage for GroupLocalStreaming, extending P8-206 beyond generic Filter → Project → Distinct wrappers. This improves operator-specific lifecycle coverage but adds no new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is still required.
+
+## P8-208 follow-up (2026-12-06)
+
+Fixed a cleanup-error retention gap in ExpandTableColumn: EOF-triggered nested iterator Close failures are now retained and combined with outer iterator cleanup failures, including on later explicit Close calls. Added regression assertions for error identity and exactly-once cleanup. This is a runtime reliability fix, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation remains pending.
