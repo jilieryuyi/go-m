@@ -83,8 +83,8 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 	result := TableLineageGraph{}
 	nodeIndexes := make(map[string]int)
 	edgeIndexes := make(map[string]bool)
-	var visit func(TablePlanNode, string, int) (string, error)
-	visit = func(node TablePlanNode, column string, depth int) (string, error) {
+	var visit func(TablePlanNode, string, int, []string) (string, error)
+	visit = func(node TablePlanNode, column string, depth int, requestedPath []string) (string, error) {
 		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
 		if !containsPlanColumn(node.OutputColumns, column) { return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation) }
 		id := node.ID + "::" + column
@@ -108,7 +108,7 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			if inputIndex < 0 || inputIndex >= len(node.Children) { return fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID) }
 			child := node.Children[inputIndex]
 			if !containsPlanColumn(child.OutputColumns, sourceColumn) { return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID) }
-			to, err := visit(child, sourceColumn, depth+1)
+			to, err := visit(child, sourceColumn, depth+1, sourcePath)
 			if err != nil { return err }
 			if len(sourcePath) > 0 && len(result.Nodes[nodeIndex].SourcePath) == 0 { result.Nodes[nodeIndex].SourcePath = append([]string(nil), sourcePath...) }
 			key := fmt.Sprintf("%s\x00%s\x00%d\x00%q", id, to, inputIndex, sourcePath)
@@ -128,7 +128,27 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			return nil
 		}
 		if mapping != nil && len(mapping.Sources) > 0 {
-			for _, source := range mapping.Sources {
+			sources := mapping.Sources
+			// A nested-table expansion arrives here with the selected nested
+			// field path. Restrict the nested operator's multi-source mapping
+			// to that field instead of attributing every field in the nested
+			// table to each expanded output.
+			if len(requestedPath) > 0 {
+				filtered := make([]ColumnLineageSource, 0, len(sources))
+				for _, source := range sources {
+					if len(source.Path) != len(requestedPath) { continue }
+					matches := true
+					for i := range source.Path {
+						if source.Path[i] != requestedPath[i] { matches = false; break }
+					}
+					if matches { filtered = append(filtered, source) }
+				}
+				if len(filtered) == 0 {
+					return "", fmt.Errorf("nested source path %q does not resolve column %q at plan node %s", strings.Join(requestedPath, "."), column, node.ID)
+				}
+				sources = filtered
+			}
+			for _, source := range sources {
 				if err := addEdge(source.InputIndex, source.ColumnName, source.Path); err != nil { return "", err }
 			}
 			return id, nil
@@ -158,7 +178,7 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 		return id, nil
 	}
 	for _, column := range t.columns {
-		rootID, err := visit(plan, column.Name, 1)
+		rootID, err := visit(plan, column.Name, 1, nil)
 		if err != nil { return TableLineageGraph{}, fmt.Errorf("trace column %q: %w", column.Name, err) }
 		result.Roots = append(result.Roots, TableLineageRoot{OutputName:column.Name, NodeID:rootID})
 	}
