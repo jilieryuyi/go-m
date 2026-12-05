@@ -158,7 +158,8 @@ type IncrementalAnalysisPlan struct {
 // Clone returns an independent copy of the plan's mutable containers.
 // AST member pointers in the diff and affected-member worklist remain shared
 // references to their source snapshots; callers must retain those ASTs and
-// keep them immutable for as long as either plan may be used.
+// keep them immutable for as long as either plan may be used. Snapshot versions
+// are preserved, so the clone remains bound to the same logical snapshot pair.
 func (plan IncrementalAnalysisPlan) Clone() IncrementalAnalysisPlan {
 	clone := plan
 	clone.Diff = cloneDependencyGraphDiff(plan.Diff)
