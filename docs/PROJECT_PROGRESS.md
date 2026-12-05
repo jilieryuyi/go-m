@@ -3021,3 +3021,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - One-sided fields become optional; different field sets produce an open result; shared field types are recursively joined.
 - Added regression tests for record shape differences and source assignability.
 - Exact-HEAD test execution remains unverified because Actions exposed no runner steps or logs.
+
+## P7-830 — Function branch joins with variance (2026-12-05)
+
+- Added function-type conditional joins with contravariant parameter handling and covariant return handling.
+- Preserved named argument identifiers and safe optional-parameter semantics.
+- Added variance and incompatibility regression tests.
+- Exact-HEAD tests and CI remain unverified.
