@@ -22,6 +22,8 @@ type TableIncrementalTaskCompletionAuditReport struct {
 	RunID string
 	SnapshotVersion int
 	SnapshotDigest string
+	JournalRecordCount int
+	JournalDigest string
 	CommittedOperationCount int
 	Tasks []TableIncrementalTaskCompletionAuditEntry
 }
@@ -96,6 +98,11 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	// the digest so consumers can identify the exact audited point-in-time set.
 	digestRecords := append([]TableIncrementalTaskExecutionResult(nil), records...)
 	sort.Slice(digestRecords, func(i, j int) bool { return digestRecords[i].IdempotencyKey < digestRecords[j].IdempotencyKey })
+	journalBytes, err := json.Marshal(digestRecords)
+	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("encode audit journal digest input: %w", err) }
+	journalSum := sha256.Sum256(journalBytes)
+	report.JournalRecordCount = len(digestRecords)
+	report.JournalDigest = hex.EncodeToString(journalSum[:])
 	digestInput, err := json.Marshal(struct {
 		Version int
 		Report TableIncrementalTaskCompletionAuditReport
