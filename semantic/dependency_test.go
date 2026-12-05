@@ -1125,3 +1125,60 @@ func TestDependencyOrderRefreshDoesNotRepairReverseIndex(t *testing.T) {
 		t.Fatal("Validate() accepted stale reverse index after schedule refresh")
 	}
 }
+
+
+func TestRebuildDependencyGraphPublishesConsistentNewSnapshot(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; D = 4;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	if err := previous.Validate(); err != nil {
+		t.Fatalf("previous graph invalid before rebuild: %v", err)
+	}
+
+	currentProgram := parseDependencyProgram(t, "section Main; A = C; B = 2; C = 3;")
+	current, diff, err := RebuildDependencyGraph(previous, currentProgram, Resolve(currentProgram))
+	if err != nil {
+		t.Fatalf("RebuildDependencyGraph() error = %v", err)
+	}
+	if current == nil || current == previous {
+		t.Fatal("rebuild must return a distinct snapshot")
+	}
+	if err := current.Validate(); err != nil {
+		t.Fatalf("rebuilt graph is invalid: %v", err)
+	}
+	if err := previous.Validate(); err != nil {
+		t.Fatalf("rebuild mutated previous snapshot: %v", err)
+	}
+
+	if len(diff.Added) != 1 || diff.Added[0].Identity != (MemberIdentity{Section: "Main", Member: "C"}) {
+		t.Fatalf("added changes = %#v; want C", diff.Added)
+	}
+	if len(diff.Removed) != 1 || diff.Removed[0].Identity != (MemberIdentity{Section: "Main", Member: "D"}) {
+		t.Fatalf("removed changes = %#v; want D", diff.Removed)
+	}
+	if len(diff.Modified) != 2 {
+		t.Fatalf("modified changes = %#v; want A and B", diff.Modified)
+	}
+	if len(diff.DependenciesChanged) != 1 || diff.DependenciesChanged[0].Identity != (MemberIdentity{Section: "Main", Member: "A"}) {
+		t.Fatalf("dependency changes = %#v; want A", diff.DependenciesChanged)
+	}
+
+	a := memberByName(t, currentProgram, "A")
+	c := memberByName(t, currentProgram, "C")
+	if got := current.Nodes[a].Dependencies; len(got) != 1 || got[0] != c {
+		t.Fatalf("rebuilt A dependencies = %#v; want C", got)
+	}
+}
+
+func TestRebuildDependencyGraphWithNilPreviousProducesInitialSnapshot(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	current, diff, err := RebuildDependencyGraph(nil, program, Resolve(program))
+	if err != nil {
+		t.Fatalf("RebuildDependencyGraph() error = %v", err)
+	}
+	if err := current.Validate(); err != nil {
+		t.Fatalf("initial snapshot invalid: %v", err)
+	}
+	if len(diff.Added) != 1 || diff.Added[0].Identity != (MemberIdentity{Section: "Main", Member: "A"}) {
+		t.Fatalf("initial diff = %#v; want one added A", diff)
+	}
+}
