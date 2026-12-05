@@ -66,13 +66,22 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 		fieldNameBytes += nameBytes
 	}
 	fieldCount := int64(len(it.columns))
-	if err := reserveRecordOperationStorage(context, "Table.FromRecords row",
+	reservationBytes, err := recordOperationStorageBytes("Table.FromRecords row",
 		1, 64,
 		fieldCount, 24,
 		fieldCount, 112,
-		1, fieldNameBytes); err != nil {
+		1, fieldNameBytes)
+	if err != nil { return Value{}, false, err }
+	if err := context.consumeBytes(reservationBytes); err != nil {
 		return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation: %w", it.index, err)
 	}
+	// The row is not retained until every selected field has been evaluated.
+	// Roll back its reservation on any failure so transient errors can retry
+	// without accumulating charges for unpublished row buffers.
+	published := false
+	defer func() {
+		if !published { context.releaseBytes(reservationBytes) }
+	}()
 	fields := make([]RecordField, len(it.columns))
 	for columnIndex, column := range it.columns {
 		value, found, fieldErr := record.FieldWithContext(column.Name, context)
@@ -91,6 +100,7 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	}
 	row, err := recordValueOwned(fields)
 	if err != nil { return it.fail(fmt.Errorf("Table.FromRecords item %d: %w", it.index, err)) }
+	published = true
 	it.index++
 	return row, true, nil
 }
