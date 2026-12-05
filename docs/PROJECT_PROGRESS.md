@@ -2538,3 +2538,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-719: added semantic-reachability-based cache cleanup across graph revisions. Old fingerprints are removed only when absent from the entire final graph; regenerated node IDs and still-shared dependencies retain cache entries. Cleanup is separated from execution planning so rollback/retry state is not prematurely destroyed. Compatibility estimate remains ~38% (33–43%, low confidence); tests are unverified.
+
+
+- P7-720: added a revision lifecycle helper that publishes recomputed final-snapshot values before removing obsolete old-snapshot cache entries. Failed/cancelled evaluation preserves old cache state; successful publication gates cleanup. Compatibility estimate remains ~38% (33–43%, low confidence); test execution unverified.
