@@ -204,7 +204,10 @@ func TestGenericConstraintBoundsDeduplicateByStructuralFingerprintAndMergeProven
 	if got := reversed.Fingerprint(); got != fingerprint {
 		t.Fatalf("equivalent bounds with reversed insertion order changed fingerprint: %s != %s", got, fingerprint)
 	}
-	if got := reversed.lowerSources["T"][reversed.variables["T"].lower[0].String()]; got != "callback.first | callback.second" {
+	if got, want := reversed.variables["T"].lower[0].String(), first.String(); got != want {
+		t.Fatalf("canonical display representative = %q, want %q", got, want)
+	}
+	if got := reversed.lowerSources["T"][reversed.variables["T"].lower[0].String()]; got != "callback.first; callback.second" {
 		t.Fatalf("reversed provenance = %q", got)
 	}
 }
