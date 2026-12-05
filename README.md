@@ -833,3 +833,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-148 — Join terminal replay and Group close semantics](docs/P8-148.md)
 
 - [P8-149 — GroupIncremental cleanup error matrix](docs/P8-149.md)
+
+- [P8-150 — Incremental accumulator ownership and factory panic safety](docs/P8-150.md)
