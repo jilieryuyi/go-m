@@ -8390,3 +8390,13 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Retrying under a fresh EvaluationContext transfers the Distinct reservation, commits the duplicate decision without repeating the comparer callback, and emits the next projected distinct row.
 - Assertions cover projection shape, source cursor, fallback index, reservation ownership, and exactly-once upstream Close.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-168 — Filter → Project → Distinct recovery pipeline (2026-12-05)
+
+- Added an end-to-end iterator composition: `filterProjectTableIterator` feeds `projectDistinctTableIterator`, exercising Filter → Project → Distinct across real iterator boundaries.
+- Input includes a rejected row, a first unique row, a duplicate, and a final unique row. The filter callback and comparer callback are counted independently.
+- Cancellation occurs after the comparer confirms the duplicate. The test verifies that the fused Project/Distinct wrapper retains the projected row and completed duplicate decision while the upstream Filter/Project stage has advanced exactly once.
+- Retry under a new EvaluationContext transfers the retained Distinct reservation, avoids repeating the comparer or filter callback, and emits the next unique projected row.
+- EOF and Close assertions cover retained fallback release and exactly-once source cleanup.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
