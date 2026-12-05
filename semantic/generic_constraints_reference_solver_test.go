@@ -329,7 +329,7 @@ func TestGenericConstraintGeneratedGraphDiagnosticsMatchShortestPathReference(t 
 func TestGenericBoundIndexMatchesStructuralLookupAndTracksAddedBounds(t *testing.T) {
 	initial := []Type{
 		primitive("number"),
-		ListType(primitive("number")),
+		Type{Kind: TypeList, Item: typePointer(primitive("number"))},
 		NullableType(primitive("text")),
 	}
 	index := newGenericBoundIndex(initial)
