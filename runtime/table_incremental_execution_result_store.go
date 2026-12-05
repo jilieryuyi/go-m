@@ -285,7 +285,10 @@ func taskExecutionResultEqual(a,b TableIncrementalTaskExecutionResult)bool{
 // current worker/token before it starts producing an external result.
 func (r *TableIncrementalExecutionRun) BeginTaskExecutionResult(store TableIncrementalTaskResultStore, lease TableIncrementalTaskLease, operationIdentity string, now time.Time) (TableIncrementalTaskExecutionResult, bool, error) {
 	if r == nil || store == nil { return TableIncrementalTaskExecutionResult{}, false, fmt.Errorf("execution run and task result store are required") }
-	if lease.RunID != r.Snapshot().RunID { return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskResultFenced }
+	r.mu.Lock()
+	_, leaseErr := r.validateTaskLeaseLocked(lease, now)
+	r.mu.Unlock()
+	if leaseErr != nil { return TableIncrementalTaskExecutionResult{}, false, leaseErr }
 	key, err := TableIncrementalTaskIdempotencyKey(lease.RunID, lease.PlanNodeID, operationIdentity)
 	if err != nil { return TableIncrementalTaskExecutionResult{}, false, err }
 	return store.Begin(lease, key, now)
@@ -296,7 +299,10 @@ func (r *TableIncrementalExecutionRun) BeginTaskExecutionResult(store TableIncre
 // scheduler checkpoint is repaired by ApplyCommittedTaskExecutionResult.
 func (r *TableIncrementalExecutionRun) CommitTaskExecutionResult(store TableIncrementalTaskResultStore, lease TableIncrementalTaskLease, operationIdentity string, result []byte, now time.Time) (TableIncrementalTaskExecutionResult, error) {
 	if r == nil || store == nil { return TableIncrementalTaskExecutionResult{}, fmt.Errorf("execution run and task result store are required") }
-	if lease.RunID != r.Snapshot().RunID { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskResultFenced }
+	r.mu.Lock()
+	_, leaseErr := r.validateTaskLeaseLocked(lease, now)
+	r.mu.Unlock()
+	if leaseErr != nil { return TableIncrementalTaskExecutionResult{}, leaseErr }
 	key, err := TableIncrementalTaskIdempotencyKey(lease.RunID, lease.PlanNodeID, operationIdentity)
 	if err != nil { return TableIncrementalTaskExecutionResult{}, err }
 	return store.Commit(lease, key, result, now)
