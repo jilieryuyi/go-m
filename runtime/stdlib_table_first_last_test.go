@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -68,6 +69,7 @@ type countingFirstIterator struct {
 	rows []Value
 	index int
 	reads *int
+	closeErr error
 }
 
 func (it *countingFirstIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -79,4 +81,16 @@ func (it *countingFirstIterator) Next(context *EvaluationContext) (Value, bool, 
 	return row, true, nil
 }
 
-func (it *countingFirstIterator) Close() error { return nil }
+func (it *countingFirstIterator) Close() error { return it.closeErr }
+
+func TestTableFirstPreservesIteratorCloseFailure(t *testing.T) {
+	closeFailure := errors.New("close failed")
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return &countingFirstIterator{rows: []Value{row}, closeErr: closeFailure}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = tableFirst([]Value{TableValue(table), NullValue()}, []bool{true, false}, NewEvaluationContext())
+	if !errors.Is(err, closeFailure) { t.Fatalf("close error = %v; want %v", err, closeFailure) }
+}
