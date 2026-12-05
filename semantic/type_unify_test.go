@@ -520,3 +520,21 @@ func TestGenericCallbackEvidenceNamesFollowCovariantResultsOnly(t *testing.T) {
 		t.Fatalf("callback result evidence variables = %#v, want [U W]", got)
 	}
 }
+
+
+func TestGenericConstraintMismatchPathUsesCovariantFunctionReturn(t *testing.T) {
+ tVariable := Type{Kind: TypeVariable, Name: "T"}
+ left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}}, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: tVariable}}})}
+ right := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("text")}}, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("logical")}}})}
+ if got, want := genericConstraintMismatchPath(left, right), "return.Value"; got != want {
+  t.Fatalf("mismatch path = %q, want %q", got, want)
+ }
+}
+
+func TestGenericConstraintMismatchPathDoesNotUseFunctionParameterDomain(t *testing.T) {
+ left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}}, Return: typePointer(primitive("logical"))}
+ right := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("text")}}, Return: typePointer(primitive("logical"))}
+ if got := genericConstraintMismatchPath(left, right); got != "" {
+  t.Fatalf("contravariant parameter mismatch must not be reported as result evidence, got %q", got)
+ }
+}
