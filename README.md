@@ -10,6 +10,7 @@ The repository is in active frontend development. A source-position-aware lexer,
 
 See:
 - [P39 — Recursive type fingerprint back-reference identity](docs/P39-RECURSIVE-FINGERPRINT-BACKREFERENCES.md)
+- [P40 — Subtype-cycle propagation invariants](docs/P40-SUBTYPE-CYCLE-PROPAGATION.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
