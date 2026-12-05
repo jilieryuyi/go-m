@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // TableIncrementalExecutionCheckpoint is one atomic persistence unit joining
@@ -103,7 +104,7 @@ func (r *TableIncrementalExecutionRun) BindRevision(revision *TableLineageRevisi
 	r.revision = revision
 	r.snapshot.RevisionExecutionContext = revision.ExecutionContext()
 	r.snapshot.RevisionGeneration = revision.Generation()
-	r.snapshot.UpdatedAt = timeNowUTC()
+	r.snapshot.UpdatedAt = time.Now().UTC()
 	return nil
 }
 
