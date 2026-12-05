@@ -26,6 +26,7 @@ type EvaluationSession struct {
 	memberThunks              map[semantic.MemberIdentity]*Thunk
 	dependencyGraph           *semantic.DependencyGraph
 	dependencyComponents      int
+	memberStatusOrder         []semantic.MemberIdentity
 	cacheHistory              []memberValueCacheVersion
 	cacheHistoryLimit         int
 	cacheInheritanceReport    MemberValueCacheRetentionReport
@@ -82,28 +83,21 @@ func (s *EvaluationSession) MemberStatuses() []MemberEvaluationStatus {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	components := s.dependencyGraph.DependencyOrder()
-	statuses := make([]MemberEvaluationStatus, 0, len(s.dependencyGraph.Nodes))
-	for _, component := range components {
-		for _, member := range component {
-			identity, ok := s.dependencyGraph.IdentityOf(member)
-			if !ok {
-				continue
-			}
-			if _, reused := s.memberValues[identity]; reused {
-				statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkCompleted, Reused: true})
-				continue
-			}
-			thunk := s.memberThunks[identity]
-			if thunk == nil {
-				// A member thunk is allocated only when evaluation first
-				// reaches that member. Before then, the member is pending,
-				// not absent from the session's lifecycle snapshot.
-				statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkPending})
-				continue
-			}
-			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: thunk.Status()})
+	statuses := make([]MemberEvaluationStatus, 0, len(s.memberStatusOrder))
+	for _, identity := range s.memberStatusOrder {
+		if _, reused := s.memberValues[identity]; reused {
+			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkCompleted, Reused: true})
+			continue
 		}
+		thunk := s.memberThunks[identity]
+		if thunk == nil {
+			// A member thunk is allocated only when evaluation first
+			// reaches that member. Before then, the member is pending,
+			// not absent from the session's lifecycle snapshot.
+			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkPending})
+			continue
+		}
+		statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: thunk.Status()})
 	}
 	return statuses
 }
@@ -152,13 +146,9 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.dependencyGraph != nil {
-		stats.TotalMembers = len(s.dependencyGraph.Nodes)
+		stats.TotalMembers = len(s.memberStatusOrder)
 		stats.DependencyComponents = s.dependencyComponents
-		for _, member := range s.dependencyGraph.Nodes {
-			identity, ok := s.dependencyGraph.IdentityOf(member)
-			if !ok {
-				continue
-			}
+		for _, identity := range s.memberStatusOrder {
 			if _, reused := s.memberValues[identity]; reused {
 				stats.ReusedMembers++
 				stats.CompletedMembers++
@@ -429,7 +419,16 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 	// component count once instead of allocating a dependency-order snapshot
 	// on every Stats() call.
 	if session.dependencyGraph != nil {
-		session.dependencyComponents = len(session.dependencyGraph.DependencyOrder())
+		components := session.dependencyGraph.DependencyOrder()
+		session.dependencyComponents = len(components)
+		session.memberStatusOrder = make([]semantic.MemberIdentity, 0, len(session.dependencyGraph.Nodes))
+		for _, component := range components {
+			for _, member := range component {
+				if identity, ok := session.dependencyGraph.IdentityOf(member); ok {
+					session.memberStatusOrder = append(session.memberStatusOrder, identity)
+				}
+			}
+		}
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
