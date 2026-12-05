@@ -63,6 +63,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		row, rowErr := tableRowRecord(source)
 		if rowErr != nil { return fallback }
 		context := callbackContextType(row)
+		clearInferredExpressionTypes(in.result, transformArgument.Value)
 		transform := in.inferArgument(transformArgument.Value, context)
 		if transform.Kind != TypeFunction || transform.Return == nil { return fallback }
 		return Type{Kind: TypeList, Item: typePointer(cloneType(*transform.Return))}
@@ -111,6 +112,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			if !nameStatic { return fallback }
 			field, fieldExists := findTypeField(row.Fields, columnName)
 			if !fieldExists { return fallback }
+			clearInferredExpressionTypes(in.result, parts[1])
 			callback := in.inferArgument(parts[1], callbackContextType(field.Type))
 			if callback.Kind != TypeFunction || callback.Return == nil { return fallback }
 			columnType := cloneType(*callback.Return)
@@ -326,5 +328,57 @@ func callbackContextType(parameter Type) Type {
 		Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "_", Type: cloneType(parameter)}},
 		Return: typePointer(UnknownType()),
+	}
+}
+
+ 
+// clearInferredExpressionTypes invalidates a previously context-free inference
+// of a callback subtree so that its implicit parameter can be rebound safely.
+func clearInferredExpressionTypes(result *TypeInference, expression ast.Expr) {
+	if result == nil || expression == nil { return }
+	delete(result.Types, expression)
+	switch node := expression.(type) {
+	case *ast.ParenthesizedExpr:
+		clearInferredExpressionTypes(result, node.Expression)
+	case *ast.LetExpr:
+		for _, binding := range node.Bindings { if binding != nil { clearInferredExpressionTypes(result, binding.Value) } }
+		clearInferredExpressionTypes(result, node.In)
+	case *ast.IfExpr:
+		clearInferredExpressionTypes(result, node.Condition); clearInferredExpressionTypes(result, node.Then); clearInferredExpressionTypes(result, node.Else)
+	case *ast.UnaryExpr:
+		clearInferredExpressionTypes(result, node.Operand)
+	case *ast.BinaryExpr:
+		clearInferredExpressionTypes(result, node.Left); clearInferredExpressionTypes(result, node.Right)
+	case *ast.EachExpr:
+		clearInferredExpressionTypes(result, node.Expression)
+	case *ast.FunctionExpr:
+		clearInferredExpressionTypes(result, node.Body)
+	case *ast.InvokeExpr:
+		clearInferredExpressionTypes(result, node.Function)
+		for _, argument := range node.Arguments { if argument != nil { clearInferredExpressionTypes(result, argument.Value) } }
+	case *ast.FieldAccessExpr:
+		clearInferredExpressionTypes(result, node.Target)
+	case *ast.ProjectionExpr:
+		clearInferredExpressionTypes(result, node.Target)
+	case *ast.ItemAccessExpr:
+		clearInferredExpressionTypes(result, node.Target); clearInferredExpressionTypes(result, node.Item)
+	case *ast.ListExpr:
+		for _, item := range node.Items { clearInferredExpressionTypes(result, item) }
+	case *ast.ListRangeExpr:
+		clearInferredExpressionTypes(result, node.Start); clearInferredExpressionTypes(result, node.End)
+	case *ast.RecordExpr:
+		for _, field := range node.Fields { if field != nil { clearInferredExpressionTypes(result, field.Value) } }
+	case *ast.MetadataExpr:
+		clearInferredExpressionTypes(result, node.Expression); clearInferredExpressionTypes(result, node.Metadata)
+	case *ast.AsExpr:
+		clearInferredExpressionTypes(result, node.Expression)
+	case *ast.IsExpr:
+		clearInferredExpressionTypes(result, node.Expression)
+	case *ast.ErrorExpr:
+		clearInferredExpressionTypes(result, node.Reason)
+	case *ast.TryExpr:
+		clearInferredExpressionTypes(result, node.Expression); clearInferredExpressionTypes(result, node.Otherwise); clearInferredExpressionTypes(result, node.Catch)
+	case *ast.SectionAccessExpr:
+		clearInferredExpressionTypes(result, node.Section)
 	}
 }
