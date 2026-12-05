@@ -38,6 +38,21 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, list(s))),
 		},
 		{
+			Name: "List.Count", Category: "List",
+			Description: "Returns the number of elements in a list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
+		},
+		{
+			Name: "List.IsEmpty", Category: "List",
+			Description: "Returns whether a list contains no elements.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("logical"))),
+		},
+		{
+			Name: "List.NonNullCount", Category: "List",
+			Description: "Returns the number of non-null elements in a list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
+		},
+		{
 			Name: "List.Reverse", Category: "List",
 			Description: "Returns the elements of a list in reverse order.",
 			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
@@ -239,5 +254,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v11", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v12", descriptors)
 }
