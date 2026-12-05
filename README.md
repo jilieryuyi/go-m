@@ -927,3 +927,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-771 — Journal identity and historical audit comparison](docs/P7-771.md)
 - [P7-772 — Read-only cross-store recovery preflight](docs/P7-772.md)
 - [P7-773 — Deterministic recovery plan and durable publication](docs/P7-773.md)
+
+- [P7-825 — Nullability-preserving conditional type joins](docs/P7-825.md)
