@@ -5116,3 +5116,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Centralized validation so List.Sort and Table.SortBy require exact integer -1/0/1 results.
 - Next: verify current commits through a usable CI run; then review comparer consistency requirements (antisymmetry/transitivity) and whether to expose additional comparer APIs at the M level.
+
+## P8-236 — Sort comparer boundaries
+
+- Added Table.SortBy cancellation and stable-tie tests; reviewed the existing List.Sort cancellation checks.
+- Next: inspect current CI failure diagnostics through an available runner/log route, then add sorting conformance cases for multiple criteria and descending order. Date/time scalar comparison waits for corresponding runtime value kinds.
