@@ -281,7 +281,10 @@ func NewGenericInferenceCache(maxEntries ...int) *GenericInferenceCache {
 // Get returns a detached cached substitution when the constraint fingerprint exists.
 func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[string]Type, bool) {
 	if c == nil { return nil, false }
-	key := constraints.Fingerprint()
+	return c.getFingerprint(constraints.Fingerprint())
+}
+
+func (c *GenericInferenceCache) getFingerprint(key string) (map[string]Type, bool) {
 	c.mu.Lock()
 	value, ok := c.entries[key]
 	if !ok {
@@ -298,30 +301,7 @@ func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[stri
 // Store records a detached substitution and evicts the oldest entry when full.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
 	if c == nil { return }
-	key := constraints.Fingerprint()
-	value := cloneGenericSubstitution(substitution)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
-	if c.orderIndex == nil { c.orderIndex = make(map[string]int) }
-	if _, exists := c.entries[key]; exists {
-		c.entries[key] = value
-		return
-	}
-	if c.capacity <= 0 { c.capacity = 256 }
-	for len(c.entries) >= c.capacity {
-		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex)
-		if !ok {
-			break
-		}
-		if _, exists := c.entries[oldest]; exists {
-			delete(c.entries, oldest)
-			c.evictions++
-		}
-	}
-	c.entries[key] = value
-	c.orderIndex[key] = len(c.order)
-	c.order = append(c.order, key)
+	c.storeFingerprint(constraints.Fingerprint(), substitution)
 }
 
 // Delete removes the entry associated with constraints.
@@ -701,7 +681,7 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[string]Type, error) {
 	if cache == nil { return s.Solve() }
 	key := s.Fingerprint()
-	if result, ok := cache.Get(s); ok { return result, nil }
+	if result, ok := cache.getFingerprint(key); ok { return result, nil }
 	return cache.solveCoalesced(key, func() (map[string]Type, error) {
 		result, err := s.Solve()
 		if err != nil { return nil, err }
