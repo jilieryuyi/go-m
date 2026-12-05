@@ -5075,3 +5075,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add regression coverage for unsupported extra arguments.
 - Next: audit comparison semantics against the M specification and reference implementation, especially null ordering, type ordering, and culture-sensitive text comparison. Keep the Go runtime comparer API distinct from the M standard-library signature.
 - Run focused tests, race, vet, and exact-HEAD CI when a usable runner is available.
+
+## P8-228 — Table.Sort regression consistency
+
+- Keep empty criteria as a no-op and ensure invalid-criteria tests do not contradict that contract.
+- Cover both missing and extra argument arity.
+- Run the full suite, race detector, vet, and CI against the exact updated HEAD before declaring this area stable.
