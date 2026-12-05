@@ -77,7 +77,7 @@ Result = let local = Consumer!Derived in (arg) => local + arg;
 
 	var sourceBinding, clonedBinding *Binding
 	for node, binding := range original.NodeBindings {
-		if binding != nil && binding.Kind == BindingIdentifier && binding.Scope != nil && binding.Scope.Kind == ScopeLet {
+		if binding != nil && binding.Kind == BindingIdentifier && binding.Scope != nil && binding.Scope.Kind == ScopeFunction {
 			sourceBinding = binding
 			clonedBinding = snapshot.NodeBindings[node]
 			break
@@ -93,11 +93,12 @@ Result = let local = Consumer!Derived in (arg) => local + arg;
 	if clonedBinding.Node != sourceBinding.Node {
 		t.Fatal("snapshot did not preserve canonical AST node identity")
 	}
-	if clonedBinding.Scope.Parent == nil || clonedBinding.Scope.Parent.Kind != ScopeSection {
+	if clonedBinding.Scope.Parent == nil || clonedBinding.Scope.Parent.Kind != ScopeLet {
 		t.Fatal("let scope parent topology was not preserved")
 	}
-	if clonedBinding.Scope.Parent.Parent != snapshot.Global {
-		t.Fatal("let scope does not lead to cloned global scope")
+	if clonedBinding.Scope.Parent.Parent == nil || clonedBinding.Scope.Parent.Parent.Kind != ScopeSection ||
+		clonedBinding.Scope.Parent.Parent.Parent != snapshot.Global {
+		t.Fatal("function/let scopes do not lead to cloned section and global scopes")
 	}
 
 	// Mutate every nested map/slice family and one binding/scope/symbol record.
@@ -112,7 +113,7 @@ Result = let local = Consumer!Derived in (arg) => local + arg;
 	snapshot.MemberDependencies[derived][0] = nil
 	snapshot.MemberDependents[base][0] = nil
 	clonedBinding.Kind = 0
-	clonedBinding.Scope.Symbols["local"] = nil
+	clonedBinding.Scope.Symbols[clonedBinding.Symbol.Name] = nil
 	clonedBinding.Symbol.Name = "mutated"
 
 	if original.dependencyReferences[consumer][provider][0] != originalSectionRefs[0] ||
