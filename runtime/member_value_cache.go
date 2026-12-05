@@ -87,6 +87,9 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 		if len(members) != 1 {
 			continue
 		}
+		if previousGraph != nil && len(previousGraph.MembersWithIdentity(identity)) != 1 {
+			continue
+		}
 		if safe, ok := cloneReusableScalar(value); ok {
 			result.values[identity] = safe
 		}
