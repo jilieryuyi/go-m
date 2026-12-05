@@ -2747,3 +2747,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exact-HEAD Go validation and CI remain pending.
 
 - Added file-store reopen coverage and an end-to-end crash-window test: unsealed committed operations are rejected; after retry seals the manifest, recovery completes both outputs.
+
+
+## P7-766 — Strict committed-run recovery consistency audit (2026-12-05)
+
+- Added a read-only audit API that verifies every committed operation is named exactly once by its task completion manifest.
+- Audit checks record identity/state, fencing token, unique idempotency keys, manifest identity/count, and exact key-set equality.
+- Added tests for valid deterministic reports, no side effects, missing single-operation manifests, and missing/extra keys.
+- Audit intentionally requires manifests for single-operation tasks too; normal recovery retains legacy compatibility.
+- Whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence); this recovery infrastructure work does not materially change M language-specification coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
