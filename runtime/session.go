@@ -341,6 +341,9 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		selectedDiff = semantic.CompareDependencyGraphs(previousGraph, currentGraph)
 		selectedReport.SourceRevision = previous.revision
 	}
+	if err := selectedReport.Validate(); err != nil {
+		return nil, selectedDiff, selectedReport, fmt.Errorf("cache inheritance report: %w", err)
+	}
 
 	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, selectedCache, currentGraph)
 	if err != nil {
