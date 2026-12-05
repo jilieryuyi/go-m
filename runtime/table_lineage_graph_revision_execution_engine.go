@@ -122,6 +122,12 @@ func ExecuteTableLineageGraphRevision(
 		wg.Wait()
 		cancel()
 
+		// External cancellation aborts the whole stage. Even if an evaluator
+		// ignored its context and returned a value, no partial stage is committed.
+		if err := ctx.Err(); err != nil {
+			return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, err
+		}
+
 		// Results are inspected in the deterministic schedule order, not in
 		// goroutine completion order, so concurrent failures are reproducible.
 		// Prefer the originating evaluator/dependency error over cancellation
