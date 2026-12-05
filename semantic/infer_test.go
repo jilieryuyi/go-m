@@ -1213,3 +1213,35 @@ func TestJoinStructuralBranchTypesRejectsShapeWidening(t *testing.T) {
 		t.Fatal("records with different field optionality must not be structurally joined")
 	}
 }
+
+func TestJoinNullableStructuralBranchTypes(t *testing.T) {
+	number := primitive("number")
+	textType := primitive("text")
+	numberRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: number}}}
+	textRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: textType}}}
+	nullableNumberRecord := Type{Kind: TypeNullable, Item: typePointer(numberRecord)}
+	nullableTextRecord := Type{Kind: TypeNullable, Item: typePointer(textRecord)}
+
+	joined, ok := joinStructuralBranchTypes(nullableNumberRecord, nullableTextRecord)
+	if !ok || joined.String() != "record{Value: number}?" {
+		t.Fatalf("nullable record join = %s, ok=%v; want record{Value: number}?", joined.String(), ok)
+	}
+
+	joined, ok = joinStructuralBranchTypes(nullableNumberRecord, numberRecord)
+	if !ok || joined.String() != "record{Value: number}?" {
+		t.Fatalf("nullable/non-null record join = %s, ok=%v; want record{Value: number}?", joined.String(), ok)
+	}
+
+	joined, ok = joinNestedBranchTypes(Type{Kind: TypeNullable}, numberRecord)
+	if !ok || joined.String() != "record{Value: number}?" {
+		t.Fatalf("nullable unknown record join = %s, ok=%v; want record{Value: number}?", joined.String(), ok)
+	}
+
+	joined, ok = joinNestedBranchTypes(
+		Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeNullable, Item: typePointer(numberRecord)})},
+		Type{Kind: TypeList, Item: typePointer(numberRecord)},
+	)
+	if !ok || joined.String() != "list<record{Value: number}?>" {
+		t.Fatalf("nested nullable list join = %s, ok=%v", joined.String(), ok)
+	}
+}
