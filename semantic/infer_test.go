@@ -315,3 +315,26 @@ func TestInferTypesEachUsesHostSuppliedHigherOrderSignature(t *testing.T) {
 		t.Fatalf("contextual each type = %s", callbackType.String())
 	}
 }
+
+
+func TestInferTypesFunctionCallbackUsesExpectedParameterTypes(t *testing.T) {
+	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => value + 1)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	number := primitive("number")
+	listOfNumbers := Type{Kind:TypeList, Item:typePointer(number)}
+	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:number}}, Return:typePointer(number)}
+	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listOfNumbers}, {Name:"mapper", Type:callback}}, Return:typePointer(listOfNumbers)}
+	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
+		t.Fatalf("higher-order invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	invocation := program.Expression.(*ast.InvokeExpr)
+	function := invocation.Arguments[1].Value.(*ast.FunctionExpr)
+	got := inferred.Types[function]
+	if got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Type.String() != "number" || got.Return == nil || got.Return.String() != "number" {
+		t.Fatalf("contextual function type = %s", got.String())
+	}
+}
