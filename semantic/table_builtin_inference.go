@@ -91,6 +91,9 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		}
 		result, err = GroupTableSchema(source, keys, aggregations)
 	case "Table.TransformColumns":
+		if missingArgument := byName["missingField"]; missingArgument != nil {
+			if _, static := staticIdentifier(missingArgument.Value); !static { return fallback }
+		}
 		operationsArgument := byName["transformOperations"]
 		if operationsArgument == nil { return fallback }
 		items, static := staticListItems(operationsArgument.Value)
