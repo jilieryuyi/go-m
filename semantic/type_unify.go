@@ -483,6 +483,11 @@ func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type
 		if len(pattern.Parameters) != len(actual.Parameters) {
 			return false
 		}
+		for index := range pattern.Parameters {
+			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
+				return false
+			}
+		}
 		if (pattern.Return == nil) != (actual.Return == nil) {
 			return false
 		}
