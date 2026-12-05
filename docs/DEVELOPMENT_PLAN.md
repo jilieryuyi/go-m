@@ -4203,3 +4203,8 @@ Extend the successful cross-context reservation regression with a destination-bu
 ## P8-163 — Distinct reservation transfer rollback
 
 Verify that a failed destination reservation does not replace or release the old reservation. Cover successful retry with a new context, Close immediately after failed transfer, Close after successful retry, and repeated Close. Continue with real iterator-level context switching and fused Filter → Project → Distinct cancellation recovery.
+
+
+## P8-164 — Distinct iterator live-index transfer failure
+
+Move beyond helper-only tests: create retained hash-index state through actual Distinct.Next calls, reject a cross-context transfer under an insufficient budget without advancing the source, retry with a new context, and verify correct output and cleanup. Follow with fallback-index and fused-operator variants.
