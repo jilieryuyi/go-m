@@ -8312,3 +8312,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added combined source plus multiple accumulator Close failure coverage; every cleanup cause must remain discoverable and partial results are rejected.
 - Added coverage that one accumulator Close failure does not stop cleanup of remaining accumulators.
 - Tests committed; local Go formatting/tests/race/vet remain unexecuted.
+
+
+## P8-150 — Accumulator ownership and factory panic safety (2026-12-05)
+
+- Factory panic is converted into an error and existing deferred cleanup remains active.
+- Typed-nil pointer accumulators are rejected.
+- Reused pointer-backed accumulator instances are rejected across groups/aggregations, preventing state aliasing and duplicate Close.
+- Public lifecycle comments and regression tests updated.
+- Local formatting and Go test/race/vet validation remain pending.
