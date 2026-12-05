@@ -399,28 +399,27 @@ func TestBuiltinTypeComparisonAllowsUnresolvedVariableAliases(t *testing.T) {
 }
 
 
-func TestBuiltinTypeComparisonTerminatesOnCyclicGenericAliases(t *testing.T) {
+func TestBuiltinTypeComparisonRejectsCyclicGenericAliasSubstitutions(t *testing.T) {
 	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
-	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
-	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	leftListT := semantic.Type{Kind: semantic.TypeList, Item: &leftT}
 	left := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{
-			{Name: "first", Type: leftT},
-			{Name: "second", Type: leftU},
+			{Name: "bind-forward", Type: leftT},
+			{Name: "create-cycle", Type: leftListT},
 		},
 		Return: &leftT,
 	}
 	right := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{
-			{Name: "first", Type: rightU},
-			{Name: "second", Type: rightT},
+			{Name: "bind-forward", Type: rightU},
+			{Name: "create-cycle", Type: rightU},
 		},
 		Return: &rightU,
 	}
 
 	comparable, matches := compareBuiltinTypeWithBindings(left, right)
-	if comparable || !matches {
-		t.Fatalf("cyclic generic aliases = (%t, %t), want (false, true)", comparable, true)
+	if !comparable || matches {
+		t.Fatalf("cyclic generic alias substitution = (%t, %t), want (true, false)", comparable, false)
 	}
 }
