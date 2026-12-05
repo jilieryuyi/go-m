@@ -328,7 +328,15 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
 	}
+	if context == nil { context = NewEvaluationContext() }
 	for {
+		// Check before reading even when the upstream iterator is supplied by a
+		// host and does not observe the evaluation context itself.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+
 		var row Value
 		if it.hasPendingRow {
 			row = it.pendingRow
@@ -343,6 +351,14 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 			if !ok { return Value{}, false, it.finish(nil) }
 			it.pendingRow = row
 			it.hasPendingRow = true
+		}
+
+		// A host iterator may return a row and cancel the context as part of
+		// the same read. Keep that row pending so a later call can resume
+		// without advancing the source or losing data.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
 		}
 		if it.passed {
 			it.pendingRow = Value{}
