@@ -4312,3 +4312,11 @@ Add expression-level cancellation coverage across parser, evaluator, standard-li
 - Added parsed-M coverage for all six Table.Join kinds, checking result cardinality and output schema on asymmetric inputs.
 - P8-189: extend the same source-level conformance to NestedJoin and ExpandTableColumn, including empty matches and unmatched rows.
 - P8-190: continue broad standard-library acceptance and diagnose CI failures once step-level diagnostics become available.
+
+
+## P8-189–P8-190 — NestedJoin and query composition
+
+- P8-189: M-source coverage for NestedJoin + ExpandTableColumn, including empty right input with declared schema, unmatched left rows, and repeatable nested-table enumeration.
+- P8-190: composed M-source acceptance pipeline through NestedJoin, expansion, filtering, grouping, and row conversion.
+- P8-191: audit recent M-source tests for API/semantic assumptions and close gaps found by inspection.
+- P8-192: continue query-engine acceptance coverage and obtain actionable CI diagnostics; do not treat missing logs as successful validation.
