@@ -33,6 +33,10 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	if !ok {
 		return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("task result store does not support run enumeration")
 	}
+	// Exclude producer batches until their journal records and immutable manifest
+	// are both visible. Producers using CommitTaskExecutionOperations take RLock.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
 	runID := c.Run.Snapshot().RunID
 	records, err := lister.ListByRun(runID)
 	if err != nil {
