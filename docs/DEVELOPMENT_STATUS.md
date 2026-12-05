@@ -11055,3 +11055,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Consumers can now inspect affected members, SCC scheduling, and the dependency path that caused invalidation from one plan object.
 - Added plan-level transitive provenance, empty-plan, and defensive-copy tests.
 - No Go test pass is claimed; the repository's Actions runner provisioning problem remains unresolved.
+
+
+## P9-88 / P9-90 — Incremental plan consistency validation (2026-12-06)
+
+- Added `IncrementalPlanValidation` and `ValidateIncrementalAnalysisPlan`.
+- Cross-checks worklist membership, SCC schedule coverage, and previous/current invalidation path edges.
+- Reports missing paths, missing schedule identities, provenance outside the worklist, duplicate scheduled identities, unverifiable identities, and malformed paths.
+- Added tests for valid plans, missing provenance/schedule, forged paths, unexpected provenance, duplicate schedule entries, and nil/empty plans.
+- Test fixture now distinguishes a forged edge from a valid path omitted from the worklist.
+- Go formatting, compilation, unit tests, race, and vet remain unverified; no passing CI result is available.
