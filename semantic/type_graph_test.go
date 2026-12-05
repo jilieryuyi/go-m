@@ -130,3 +130,36 @@ func TestInstantiateGenericTypeCachedCheckedReportsInvalidReplacementDeterminist
 		}
 	}
 }
+
+func TestCloneTypeDetachesSlicesAndPreservesGraphTopology(t *testing.T) {
+	shared := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "id", Type: primitive("number")}}}
+	root := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "left", Type: Type{Kind: TypeList, Item: &shared}},
+			{Name: "right", Type: Type{Kind: TypeTable, Row: &shared}},
+		},
+		Return: &shared,
+	}
+	cloned := CloneType(root)
+	if cloned.Parameters[0].Type.Item == &shared ||
+		cloned.Parameters[1].Type.Row == &shared ||
+		cloned.Return == &shared {
+		t.Fatal("cloned graph retained pointers into source graph")
+	}
+	if cloned.Parameters[0].Type.Item != cloned.Parameters[1].Type.Row ||
+		cloned.Parameters[0].Type.Item != cloned.Return {
+		t.Fatal("clone did not preserve shared subgraph identity")
+	}
+	cloned.Parameters[0].Type.Item.Fields[0].Name = "changed"
+	if shared.Fields[0].Name != "id" {
+		t.Fatal("mutating cloned type changed source graph")
+	}
+
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	cycleClone := CloneType(recursive)
+	if cycleClone.Item == &recursive || cycleClone.Item != &cycleClone {
+		t.Fatal("clone did not detach and preserve recursive pointer cycle")
+	}
+}
