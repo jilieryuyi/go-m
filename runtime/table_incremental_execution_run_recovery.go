@@ -140,11 +140,16 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	}
 	receipts := make([]TableIncrementalRunRecoveryReceipt, 0)
 	pending := make([]TableIncrementalTaskExecutionResult, 0)
+	seenTasks := make(map[string]struct{})
 	for _, record := range records {
 		if record.State == TableIncrementalTaskResultCommitted {
 			if record.RunID != runID || record.PlanNodeID == "" || record.IdempotencyKey == "" || record.FencingToken == 0 {
 				return receipts, fmt.Errorf("task result journal contains an invalid identity for run %q", runID)
 			}
+			if _, exists := seenTasks[record.PlanNodeID]; exists {
+				return receipts, fmt.Errorf("multiple committed result records found for task %q; operation-level recovery is ambiguous", record.PlanNodeID)
+			}
+			seenTasks[record.PlanNodeID] = struct{}{}
 			pending = append(pending, record)
 		}
 	}
