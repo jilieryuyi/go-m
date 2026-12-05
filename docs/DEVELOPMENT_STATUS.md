@@ -10969,3 +10969,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Preserved the compatibility `Bindings` map for identifier nodes.
 - Added regression tests for reverse-reference coverage, shared symbol identity, defensive-copy behavior, and section/let/parameter declaration lookup.
 - Exact-HEAD tests and static analysis remain unverified because Actions jobs continue to fail before runner assignment (`runner_id=0`, zero steps).
+
+
+## P9-78 — Section dependency graph and invalidation queries (2026-12-06)
+
+- Added owning-section identity to lexical scopes and ensured every first-wins section declaration is represented in the canonical declaration-symbol index.
+- Added direct Section dependency and reverse-dependent indexes. Cross-section explicit accesses and unqualified shared-member references contribute edges; same-section references are excluded.
+- Edges are deduplicated while preserving deterministic first-seen traversal order, and retain the AST reference sites that justify them.
+- Added defensive-copy APIs `DependenciesOf` and `DependentsOf`, plus cycle-safe breadth-first `AffectedSections` for transitive invalidation.
+- Added tests for direct/reverse edges, multiple references per edge, bare shared references, defensive copies, declaration indexing, transitive ordering, independent sections, and cycles.
+- Tests and static analysis are not verified: GitHub Actions has repeatedly failed before runner assignment (`runner_id=0`, no steps); no successful test claim is made.
