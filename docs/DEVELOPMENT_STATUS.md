@@ -9060,3 +9060,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression coverage for manifest publication failure/retry, committed-value preservation, exact manifest keys, and invalid/duplicate operation inputs.
 - This is a recoverable ordered protocol, not a cross-file transaction. A crash before manifest publication leaves an unsealed task that recovery rejects.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
+- Extended regression coverage to reopen file-backed result/manifest stores and to prove unsealed multi-operation recovery fails closed until the producer retries and publishes the manifest.
