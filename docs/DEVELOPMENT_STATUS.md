@@ -11643,3 +11643,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Intersect/Difference now resume membership preparation after transient row/byte budget errors rather than rebuilding completed index entries.
 - Split membership preparation from first-input streaming so output generation reuses the prepared indexes.
 - Added retry tests for partial membership construction. Exact-HEAD CI remains unverified because Actions jobs fail before exposing executed steps or logs.
+
+
+### P9-89 — Set-operation edge coverage (2026-12-06)
+
+- Added source-level tests for empty outer lists, singleton inputs with duplicates, empty first inputs, and empty later membership inputs for both Intersect and Difference.
+- Expected stable ordering and duplicate suppression are asserted at the public M-expression boundary.
+- CI reruns remain pending/unverified; no test pass is claimed.
