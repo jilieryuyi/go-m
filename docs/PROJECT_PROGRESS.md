@@ -2805,3 +2805,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase improves auditability/persistence rather than M language feature coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+## P7-771 — Journal identity and historical audit comparison (2026-12-05)
+
+- Audit reports now retain complete journal record count and deterministic SHA-256 digest.
+- Added historical snapshot comparison API that distinguishes a matching audit from a valid but changed journal.
+- Added validation of journal identity/count invariants and tests for metadata drift detection.
+- This strengthens execution recovery observability and does not materially change M language feature compatibility; estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
+
