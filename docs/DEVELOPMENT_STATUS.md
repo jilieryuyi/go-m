@@ -8654,3 +8654,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added a multi-terminal partial-change regression: unchanged sibling routes remain reusable, replaced routes produce added/removed impacts, shared ancestors on new routes are invalidated, and only absent final node IDs are retired.
 - Deduplicated explicit affected-output names in first-seen order before path enumeration, preventing duplicate route counts and repeated work.
 - Added duplicate-output regression coverage. Tests, race, and vet are not yet verified on exact HEAD.
+
+
+## P7-717 — Explicit invalidation overrides cache reuse
+
+- Added `BuildTableLineageGraphRevisionExecutionPlanWithInvalidation`; the existing plan builder remains source-compatible and delegates with an empty invalidation set.
+- Explicitly invalidated final nodes are recomputed even when semantic matching finds a cache hit. Cache keys are retained for diagnostics; stale invalidation IDs are rejected.
+- Added tests proving an invalidated root is scheduled while an unaffected cached dependency remains reusable, plus stale-ID rejection and plan-partition validation.
+- Exact-HEAD tests, race, and vet remain unverified.
