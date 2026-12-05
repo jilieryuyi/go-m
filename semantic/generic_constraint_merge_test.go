@@ -114,3 +114,51 @@ func TestGenericConstraintSetMergeIsCommutativeAssociativeAndIdempotent(t *testi
 		}
 	}
 }
+
+func TestGenericConstraintSetMergeCanonicalizesEquivalentFunctionBoundsAndProvenance(t *testing.T) {
+	functionBound := func(parameterName string) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: parameterName, Type: primitive("number")}},
+			Return: typePointer(primitive("text")),
+		}
+	}
+	build := func(parameterName, source string) *GenericConstraintSet {
+		set := NewGenericConstraintSet()
+		if err := set.AddLowerBoundAt("T", functionBound(parameterName), source); err != nil {
+			t.Fatalf("AddLowerBoundAt(%q): %v", source, err)
+		}
+		return set
+	}
+	assertMerged := func(name string, merged *GenericConstraintSet) {
+		t.Helper()
+		bounds := merged.variables["T"].lower
+		if len(bounds) != 1 {
+			t.Fatalf("%s lower-bound count = %d, want 1", name, len(bounds))
+		}
+		if got, want := bounds[0].String(), functionBound("alpha").String(); got != want {
+			t.Fatalf("%s representative = %q, want canonical %q", name, got, want)
+		}
+		if got, want := merged.lowerSources["T"][bounds[0].String()], "argument.alpha;argument.zeta"; got != want {
+			t.Fatalf("%s provenance = %q, want %q", name, got, want)
+		}
+	}
+
+	alpha := build("alpha", "argument.alpha")
+	zeta := build("zeta", "argument.zeta")
+
+	alphaThenZeta := alpha.Clone()
+	if err := alphaThenZeta.Merge(zeta); err != nil {
+		t.Fatalf("alpha.Merge(zeta): %v", err)
+	}
+	zetaThenAlpha := zeta.Clone()
+	if err := zetaThenAlpha.Merge(alpha); err != nil {
+		t.Fatalf("zeta.Merge(alpha): %v", err)
+	}
+
+	assertMerged("alpha then zeta", alphaThenZeta)
+	assertMerged("zeta then alpha", zetaThenAlpha)
+	if got, want := alphaThenZeta.Fingerprint(), zetaThenAlpha.Fingerprint(); got != want {
+		t.Fatalf("merge order changed fingerprint: %s != %s", got, want)
+	}
+}
