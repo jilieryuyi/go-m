@@ -5476,3 +5476,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added `TypeInference.TypeFor`, `TypesSnapshot`, and `Snapshot` to return detached semantic type graphs.
 - Added ownership regression tests for model indexes and inference type maps.
 - P10-44: design a top-level analysis snapshot spanning diagnostics, bindings, and dependency metadata while preserving cross-pass identity.
+
+## P10-44 — Unified analysis-result snapshots
+
+- Added `Resolution.Snapshot` for detached scopes, bindings, symbol indexes, reference lists, dependency indexes, and diagnostics.
+- Added `AnalysisResult.Snapshot` to compose detached model, resolution, inference, and diagnostics.
+- Preserved cross-pass pointer identity for the shared model and symbols while retaining canonical AST pointers.
+- Added regression tests for resolution and unified analysis snapshot ownership.
+- P10-45: broaden snapshot conformance coverage across nil/partial results, nested scopes, duplicate declarations, builtin symbols, and dependency-rich programs.
