@@ -8520,3 +8520,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/m_source_table_join_kinds_test.go`: evaluates all six JoinKind constants through parsed M source and verifies row counts and output schemas for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
 - This covers the standard-library enum dispatch and output-shape contract in addition to the cancellation path added in P8-187.
 - Validation remains unverified: no local Go test run; Actions jobs still return no step summaries, logs, or artifacts.
+
+
+## P8-189–P8-190 — M-source NestedJoin and composed query coverage (2026-12-05)
+
+- Added `runtime/m_source_nested_join_expand_test.go`: checks M `Table.NestedJoin` and `Table.ExpandTableColumn` with matched/unmatched rows, an empty but schema-preserving right table, nested row counts, and repeated enumeration.
+- Added `runtime/m_source_nested_join_pipeline_test.go`: exercises `NestedJoin → ExpandTableColumn → SelectRows → Group → ToRows` and validates grouped results after filtering.
+- Corrected the earlier cancellation fix to alias the imported standard context package as `stdcontext`, avoiding collision with the evaluator's `context *EvaluationContext` parameter.
+- Local Go tests were not run. Actions still expose failures without step logs, summaries, or artifacts, so exact-HEAD validation remains pending.
