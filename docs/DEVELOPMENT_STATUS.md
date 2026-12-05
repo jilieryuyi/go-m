@@ -8069,3 +8069,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Local Go tests remain unexecuted; GitHub Actions still fails before runner startup (runner ID 0, no steps).
 - See `docs/P8-109.md`.
 
+
+
+## Additional continuation (2026-12-05, P8-110)
+
+- `Table.FromRecords` now reserves the complete output row and record storage atomically: row wrapper, field slots, record field/index structures, and copied field-name bytes.
+- Output rows use an exact-length field slice and transfer ownership through `recordValueOwned`, avoiding the second defensive copy while preserving the public `RecordValue` contract.
+- Added exact-budget and one-byte-short coverage. A 201-byte budget rejects without consumption or source-field forcing; 202 bytes succeeds.
+- Source review completed. Local formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-110.md`.
