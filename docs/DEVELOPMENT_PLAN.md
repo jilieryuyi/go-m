@@ -4520,3 +4520,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Made graph vertex identity selector-aware. Multiple expanded outputs that traverse the same NestedJoin node through different nested field paths now retain independent source edges and cannot suppress one another through node de-duplication.
 - Added an end-to-end NestedJoin → ExpandTableColumn (two selected fields) → RenameColumns regression. It verifies each output reaches only its corresponding original right-side field, preserves the right input index and nested source path, validates the graph, and checks the full dependency matrix.
 - Validation status: implementation and regression committed; Actions status is checked separately. No local test execution is claimed.
+## P8-221 — Composable nested lineage selector paths
+
+- Extended nested multi-source matching from exact path equality to path-prefix matching. A selector such as `payload.profile.name` can now resolve the NestedJoin source selector `payload`, while forwarding the remaining `profile.name` path into the right input lineage.
+- Separated the path recorded on the current graph edge from the remaining selector passed into the child traversal. This preserves the operator-local selector while allowing deeper nested expansions to continue resolving upstream.
+- Expansion mappings now carry their own source selector together with any remaining nested selector, so chained ExpandTableColumn / ExpandRecordColumn operations can compose paths without collapsing distinct path-specific graph vertices.
+- Added an end-to-end NestedJoin → ExpandTableColumn → ExpandRecordColumn → ExpandRecordColumn regression over a nested right-side record. It checks graph validity, the terminal right-side source column, and the NestedJoin right-input selector.
+- Validation status: source, regression, and plan updates committed. CI status is checked after the latest commit; no local test execution is claimed.
