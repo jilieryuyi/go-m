@@ -2445,3 +2445,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-148: hardened Join permanent-error replay and EOF cleanup; fixed GroupLazy explicit-close error replay. Targeted regression tests added; full validation pending.
+
+
+- P8-149: added GroupIncremental combined cleanup-error and continue-cleanup regression coverage; validation pending.
