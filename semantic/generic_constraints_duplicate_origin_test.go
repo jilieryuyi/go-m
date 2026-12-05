@@ -25,3 +25,24 @@ func TestGenericConstraintSetPreservesRepeatedBoundOriginsAtCollection(t *testin
 		t.Fatalf("lower provenance = %q, want %q", got, want)
 	}
 }
+
+func TestGenericConstraintSetPreservesRepeatedUpperBoundOriginsAtCollection(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "argument.value"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"declared.first", "declared.second", "declared.first"} {
+		if err := constraints.AddUpperBoundAt("T", primitive("text"), path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error = %v, want *GenericConstraintError", err)
+	}
+	if got, want := constraintErr.SecondPath, "declared.first; declared.second"; got != want {
+		t.Fatalf("upper provenance = %q, want %q", got, want)
+	}
+}
