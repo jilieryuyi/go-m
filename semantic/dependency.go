@@ -65,6 +65,9 @@ func (g *DependencyGraph) Validate() error {
 			if _, exists := valid[edge.To]; !exists {
 				return fmt.Errorf("dependency graph node %q edge %d targets a member outside the graph", memberIdentityLabel(g, member), edgeIndex)
 			}
+			if _, exists := seen[edge.To]; !exists {
+				return fmt.Errorf("dependency graph node %q edge %d is missing from compact dependencies", memberIdentityLabel(g, member), edgeIndex)
+			}
 			if edge.From == nil {
 				return fmt.Errorf("dependency graph node %q edge %d has a nil source", memberIdentityLabel(g, member), edgeIndex)
 			}
