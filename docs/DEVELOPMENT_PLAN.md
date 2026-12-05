@@ -4385,3 +4385,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure `MissingField.UseNull` produces a complete structural `any` type, not only the legacy `TypeName` string, in `Table.SelectColumns` and `Table.ReorderColumns`.
 - Assert `Type`, `TypeName`, and `Optional` agree for synthesized columns; preserve existing source-column metadata and lazy row behavior.
 - Next: verify nested expansion metadata through RenameColumns and ReorderColumns, then audit schema propagation in nested projection paths and M-source acceptance.
+
+## P8-202–P8-203 — Expanded schema through column reordering
+
+- Add an end-to-end runtime regression for ExpandTableColumn → ReorderColumns.
+- Assert expanded nested primitive types and Optional metadata remain unchanged after reordering.
+- Verify optional nested fields absent from physical rows are materialized as null while their Optional schema marker remains intact.
+- Assert output field order, row values, and lazy plan operation identities.
+- Next: add rename coverage using the repository's actual RenameColumns implementation, then extend to multi-level nested projections and Table.Schema source-level assertions.
