@@ -2992,4 +2992,4 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - P7-823: added a bounded generic instantiation cache keyed by a complete structural signature plus sorted substitutions, with copy isolation, FIFO eviction, statistics, and cached instantiation API. Regression coverage added; verification pending.
 
-- P7-824: added semantic type graph cycle validation and checked generic substitution/instantiation APIs; shared acyclic subtrees remain supported. Regression coverage added; verification pending.
+- P7-824: added semantic type graph cycle validation and checked generic substitution/instantiation APIs and a cycle-safe cached instantiation entry point; shared acyclic subtrees remain supported. Regression coverage added; verification pending.
