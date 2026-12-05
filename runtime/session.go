@@ -27,6 +27,10 @@ type EvaluationSession struct {
 	dependencyGraph           *semantic.DependencyGraph
 	cacheHistory              []memberValueCacheVersion
 	cacheHistoryLimit         int
+	cacheInheritanceReport    MemberValueCacheRetentionReport
+	cacheHistoryEvictedVersions int
+	cacheHistoryEvictedEntries int
+	cacheHistoryEvictedBytes   uint64
 	evaluationCalls           atomic.Uint64
 	evaluationFailures        atomic.Uint64
 }
@@ -116,6 +120,14 @@ type EvaluationSessionStats struct {
 	CacheHistoryVersions     int
 	CacheHistoryEntries      int
 	CacheHistoryEstimatedBytes uint64
+	CacheCandidatesExamined    int
+	CacheEligibleValues        int
+	CacheReusedValues          int
+	CacheInvalidatedValues     int
+	CacheEnvironmentRejected   int
+	CacheHistoryEvictedVersions int
+	CacheHistoryEvictedEntries int
+	CacheHistoryEvictedBytes   uint64
 }
 
 // Stats returns a consistent snapshot of session counters and completed member
@@ -145,6 +157,16 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 			stats.CompletedMembers++
 		}
 	}
+	stats.CacheCandidatesExamined = s.cacheInheritanceReport.CandidatesExamined
+	stats.CacheReusedValues = s.cacheInheritanceReport.Retained
+	stats.CacheInvalidatedValues = s.cacheInheritanceReport.Invalidated
+	stats.CacheEnvironmentRejected = s.cacheInheritanceReport.EnvironmentRejected
+	for _, candidate := range s.cacheInheritanceReport.CandidateReports {
+		stats.CacheEligibleValues += candidate.Retained
+	}
+	stats.CacheHistoryEvictedVersions = s.cacheHistoryEvictedVersions
+	stats.CacheHistoryEvictedEntries = s.cacheHistoryEvictedEntries
+	stats.CacheHistoryEvictedBytes = s.cacheHistoryEvictedBytes
 	stats.CacheHistoryVersions = len(s.cacheHistory)
 	for _, version := range s.cacheHistory {
 		if version.cache == nil {
@@ -302,24 +324,31 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 	if err != nil {
 		return nil, selectedDiff, selectedReport, err
 	}
-	// Keep a bounded, detached chain. A zero limit deliberately disables
-	// ancestor history while preserving immediate-parent cache inheritance.
+	// Keep a bounded, detached chain. Versions beyond the configured limit
+	// are explicitly accounted for rather than silently disappearing.
 	limit := options.MaxCacheHistoryVersions
 	session.cacheHistoryLimit = limit
-	if limit > 0 {
-		history := make([]memberValueCacheVersion, 0, limit)
-		history = append(history, memberValueCacheVersion{
-			revision: previous.revision,
-			graph:    previousGraph,
-			cache:    previous.ExportCompletedMemberValues(),
-		})
-		for _, ancestor := range previous.cacheHistory {
-			if len(history) == limit {
-				break
-			}
-			history = append(history, ancestor)
+	session.cacheInheritanceReport = selectedReport
+	allHistory := make([]memberValueCacheVersion, 0, 1+len(previous.cacheHistory))
+	allHistory = append(allHistory, memberValueCacheVersion{
+		revision: previous.revision,
+		graph:    previousGraph,
+		cache:    previous.ExportCompletedMemberValues(),
+	})
+	allHistory = append(allHistory, previous.cacheHistory...)
+	keep := limit
+	if keep > len(allHistory) {
+		keep = len(allHistory)
+	}
+	session.cacheHistory = append([]memberValueCacheVersion(nil), allHistory[:keep]...)
+	for _, evicted := range allHistory[keep:] {
+		session.cacheHistoryEvictedVersions++
+		if evicted.cache == nil {
+			continue
 		}
-		session.cacheHistory = history
+		footprint := evicted.cache.Stats()
+		session.cacheHistoryEvictedEntries += footprint.Entries
+		session.cacheHistoryEvictedBytes += footprint.EstimatedBytes
 	}
 	return session, selectedDiff, selectedReport, nil
 }
