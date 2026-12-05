@@ -888,3 +888,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-739 — Atomic revision commit barrier](docs/P7-739.md)
 
 - [P7-740 — Revision-bound checkpoints](docs/P7-740.md)
+
+- [P7-741 — Checkpoint recovery](docs/P7-741.md)
