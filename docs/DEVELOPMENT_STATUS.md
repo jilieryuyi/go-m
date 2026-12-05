@@ -9475,3 +9475,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a repeated regression test with two cyclic replacements to assert that the lexicographically first invalid binding (`A`) is always reported.
 - Commits: `a3ed35cda5370726875e84b5d5dfe9b4ea76ee24`, `8b95e8ac86dba2548230c03e9e7ca43cca8b4c4b`, `bdbe9b4807984b3957e640efcc5e120821b542f7`.
 - The preceding exact-HEAD workflow run #8431 failed; its job log was unavailable through the connector. The deterministic-validation commits are newer and require their own CI result. No test pass is claimed.
+
+## P2 semantic AST type-conversion hardening (2026-12-05)
+
+- Hardened `TypeFromAST` against typed-nil pointers for primitive, nullable, list, record, function, and table type nodes. Go interfaces containing typed nil pointers are non-nil, so the previous type switch could dereference nil and panic during recovery or host-built AST conversion.
+- Each typed-nil node now normalizes to `UnknownType`, matching the existing nil-interface and unsupported-expression fallback policy.
+- Added table-driven regression coverage for all six concrete pointer node kinds.
+- Commits: `a56455397df62d2d4c2d105f397af105139bad76`, `d921dda0ac9ada3517cc8290d53aad1f893945b2`.
+- No local Go test execution is available in this workflow. CI result for the latest HEAD is checked separately; no test pass is claimed without a completed successful run.
