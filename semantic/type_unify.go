@@ -29,8 +29,8 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 				return true
 			}
 		}
+		if typeContainsVariableThroughBindings(actual, pattern.Name, variables, make(map[string]bool)) { return false }
 		actual = substituteTypeVariables(actual, variables)
-		if typeContainsVariable(actual, pattern.Name) { return false }
 		if previous, exists := variables[pattern.Name]; exists {
 			previous = substituteTypeVariables(previous, variables)
 			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
@@ -96,6 +96,33 @@ func typeContainsVariable(typ Type, name string) bool {
 	}
 	for _, parameter := range typ.Parameters {
 		if typeContainsVariable(parameter.Type, name) { return true }
+	}
+	return false
+}
+
+// typeContainsVariableThroughBindings follows existing aliases while
+// checking for an occurs condition. Unlike substitution, it must preserve
+// unresolved variable identity: replacing an unbound T with unknown here
+// would hide an indirect recursive binding.
+func typeContainsVariableThroughBindings(typ Type, name string, variables map[string]Type, active map[string]bool) bool {
+	if typ.Kind == TypeVariable {
+		if typ.Name == name { return true }
+		if active[typ.Name] { return false }
+		bound, ok := variables[typ.Name]
+		if !ok { return false }
+		active[typ.Name] = true
+		found := typeContainsVariableThroughBindings(bound, name, variables, active)
+		delete(active, typ.Name)
+		return found
+	}
+	if typ.Item != nil && typeContainsVariableThroughBindings(*typ.Item, name, variables, active) { return true }
+	if typ.Row != nil && typeContainsVariableThroughBindings(*typ.Row, name, variables, active) { return true }
+	if typ.Return != nil && typeContainsVariableThroughBindings(*typ.Return, name, variables, active) { return true }
+	for _, field := range typ.Fields {
+		if typeContainsVariableThroughBindings(field.Type, name, variables, active) { return true }
+	}
+	for _, parameter := range typ.Parameters {
+		if typeContainsVariableThroughBindings(parameter.Type, name, variables, active) { return true }
 	}
 	return false
 }
