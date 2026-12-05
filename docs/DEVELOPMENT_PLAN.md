@@ -5461,3 +5461,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Reused the existing cycle-safe graph copier to preserve shared subgraphs and recursive pointer cycles.
 - Added regression coverage for slice isolation, shared-node topology, and cycle preservation.
 - P10-42: audit builtin registry descriptors and resolver symbol metadata for nested type pointer ownership and immutable registry lifetime.
+
+## P10-42 — Builtin registry and symbol metadata ownership
+
+- Centralized deep descriptor copying through `cloneBuiltinDescriptor` and public `CloneType`.
+- Ensured registry construction, lookup, and ordered enumeration detach nested semantic signature graphs.
+- Added `Symbol.Snapshot` for detached builtin metadata without changing canonical `SymbolFor` pointer identity.
+- Added nested graph mutation-isolation tests for registry and resolver symbol snapshots.
+- P10-43: audit semantic model and inference result map/slice ownership; add explicit snapshots without changing canonical AST identity.
