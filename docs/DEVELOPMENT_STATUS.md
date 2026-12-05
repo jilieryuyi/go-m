@@ -10690,3 +10690,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exposed `Value.Compare(other Value) (int, error)` as the public entry point to the shared scalar comparator.
 - Added direct tests for Null, Logical, Number, Text, mixed-kind rejection, and unsupported compound values.
 - See `docs/P8-232.md`; CI validation pending.
+
+## P8-233 — Value.Compare ordering laws (2026-12-06)
+
+- Added deterministic property-style checks for antisymmetry, equality consistency, and transitivity across comparable Null, Logical, Number, and Text values.
+- The checks explicitly skip mixed non-null kinds because those comparisons are intentionally undefined.
+- CI logs for the preceding comparison commits remain unavailable (BlobNotFound); no test pass is claimed. See `docs/P8-233.md`.
