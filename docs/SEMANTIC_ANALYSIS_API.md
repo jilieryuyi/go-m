@@ -72,3 +72,6 @@ The semantic package includes allocation-reporting benchmarks for resolver-only 
 
 
 The benchmark suite also covers dependency graph cloning and repeated analysis snapshot generations. To establish a comparable baseline, record the exact commit, Go version, GOOS/GOARCH, and the standard benchmark columns (`ns/op`, `B/op`, `allocs/op`). Results should only be compared across runs with matching environment metadata.
+
+
+For reproducible benchmark commands, environment capture, output interpretation, and optimization acceptance criteria, see `docs/SEMANTIC_SNAPSHOT_BENCHMARKS.md`. The chained-generation benchmark snapshots the preceding result repeatedly; it does not retain every intermediate generation simultaneously.
