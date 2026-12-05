@@ -5,19 +5,19 @@ import "testing"
 func TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics(t *testing.T) {
 	tests := []struct {
 		name string
-		rightRows string
+		rightExpr string
 		want string
 		wantNestedRows string
 	}{
 		{
 			name: "one match and one unmatched left row",
-			rightRows: `{[key = 1, value = "hit"]}`,
+			rightExpr: `Table.FromRecords({[key = 1, value = "hit"]})`,
 			want: `{{1, "hit"}}`,
 			wantNestedRows: `{1, 0}`,
 		},
 		{
 			name: "empty right input",
-			rightRows: `{}`,
+			rightExpr: `Table.FromRows({}, {"key", "value"})`,
 			want: `{}`,
 			wantNestedRows: `{0, 0}`,
 		},
@@ -26,7 +26,7 @@ func TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics(t *testin
 		t.Run(test.name, func(t *testing.T) {
 			source := `let
 				left = Table.FromRecords({[id = 1], [id = 2]}),
-				right = Table.FromRecords(` + test.rightRows + `),
+				right = ` + test.rightExpr + `,
 				joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
 				expanded = Table.ExpandTableColumn(joined, "matches", {"value"}, {"rightValue"}),
 				unmatchedCount = Table.RowCount(joined{1}[matches])
