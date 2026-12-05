@@ -10436,3 +10436,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Extended all-six-kind tests for empty-left and empty-right joins with structural type, Nullable, Optional, output-width, and retained-payload assertions.
 - Reviewed existing JOIN budget coverage: exact output charge boundaries, build-side budget preflight, estimate/runtime accounting reconciliation, cancellation, retry, and reservation release are already represented by dedicated tests.
 - Local runtime execution remains pending. P7-924's GitHub Actions run failed across four jobs; log retrieval returned BlobNotFound, so root cause is unresolved. See `docs/P7-925.md`.
+
+## P8-205 — Explicit-close error propagation through a composed table pipeline
+
+- Added `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`.
+- Exercises explicit early Close after the first output row in a streaming Group → Filter → Project → Distinct pipeline.
+- Verifies the upstream Close failure propagates, repeated Close preserves the original cause, the source is not advanced to EOF, and cleanup occurs exactly once.
+- Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-205.md`.
