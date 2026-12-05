@@ -2745,3 +2745,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Crash consistency remains explicit: journal and manifest are separate files, so recovery fails closed on unsealed multi-operation tasks.
 - Whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence); this infrastructure work does not materially increase language-specification coverage.
 - Exact-HEAD Go validation and CI remain pending.
+
+- Added file-store reopen coverage and an end-to-end crash-window test: unsealed committed operations are rejected; after retry seals the manifest, recovery completes both outputs.
