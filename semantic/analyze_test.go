@@ -271,3 +271,30 @@ func TestAnalyzeProgramNilInputReturnsUsableEmptyResult(t *testing.T) {
 		t.Fatalf("nil input diagnostics = %#v", result.Diagnostics)
 	}
 }
+
+func TestAnalysisResultSnapshotPreservesCrossPassIdentity(t *testing.T) {
+	program := parseProgramForResolution(t, "section Main; shared Answer = 42; Result = Answer;")
+	original := AnalyzeProgram(program, nil)
+	snapshot := original.Snapshot()
+	if snapshot == original || snapshot.Model == original.Model { t.Fatal("analysis snapshot reused source result") }
+	if snapshot.Model != snapshot.Resolution.Model { t.Fatal("model and resolution do not share one snapshot model") }
+	if snapshot.Model.Program != program || snapshot.Resolution.Model.Program != program {
+		t.Fatal("snapshot changed canonical AST program identity")
+	}
+	for _, symbol := range snapshot.Model.OrderedShared {
+		if symbol == nil { continue }
+		if snapshot.Resolution.DeclarationSymbols[symbol.Declaration] != symbol {
+			t.Fatalf("shared symbol %q lost cross-pass identity", symbol.Name)
+		}
+	}
+	for _, binding := range snapshot.Resolution.NodeBindings {
+		if binding == nil || binding.Symbol == nil { continue }
+		if binding.Scope != nil && binding.Scope.Symbols[binding.Symbol.Name] != binding.Symbol {
+			t.Fatalf("binding %q does not reference the cloned scope symbol", binding.Symbol.Name)
+		}
+	}
+	if len(snapshot.Diagnostics) > 0 {
+		snapshot.Diagnostics[0].Message = "changed"
+		if original.Diagnostics[0].Message == "changed" { t.Fatal("diagnostics alias source") }
+	}
+}
