@@ -199,10 +199,10 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		},
 		{
 			Name: "Table.AddIndexColumn", Category: "Table",
-			Description: "Adds a numeric index column.",
+			Description: "Adds a numeric index column using an optional initial value and increment.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("newColumnName", primitive("text")),
-				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")), optionalParam("columnType", primitive("type")),
+				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")),
 			}, table(t))),
 		},
 		{
@@ -242,6 +242,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 				param("table1", table(t)), param("key1", AnyType()),
 				param("table2", table(u)), param("key2", AnyType()),
 				param("newColumnName", primitive("text")), optionalParam("joinKind", AnyType()),
+				optionalParam("keyEqualityComparers", AnyType()),
 			}, table(t))),
 		},
 		{
@@ -254,5 +255,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v12", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v13", descriptors)
 }
