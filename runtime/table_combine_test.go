@@ -686,6 +686,7 @@ func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
 type combineCloseFailureIterator struct {
 	returned bool
 	closeErr error
+	closeCalls int
 }
 
 func (it *combineCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -695,12 +696,13 @@ func (it *combineCloseFailureIterator) Next(*EvaluationContext) (Value, bool, er
 	return row, err == nil, err
 }
 
-func (it *combineCloseFailureIterator) Close() error { return it.closeErr }
+func (it *combineCloseFailureIterator) Close() error { it.closeCalls++; return it.closeErr }
 
 func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	closeFailure := errors.New("combine input close failed")
+	sourceIterator := &combineCloseFailureIterator{closeErr: closeFailure}
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		return &combineCloseFailureIterator{closeErr: closeFailure}, nil
+		return sourceIterator, nil
 	})
 	if err != nil {
 		t.Fatalf("NewLazyTable: %v", err)
@@ -728,5 +730,8 @@ func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeFailure) {
 		t.Fatalf("Next() after failed Close = (ok=%v, err=%v), want cached close failure", ok, err)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want exactly once", sourceIterator.closeCalls)
 	}
 }
