@@ -76,7 +76,7 @@ func TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellati
 	rightRows := []Value{
 		mustRecord(t,
 			RecordField{Name: "key2", Value: ListValue(NumberFromInt64(7))},
-			RecordField{Name: "value", Value: TextValue("matched")),
+			RecordField{Name: "value", Value: TextValue("matched")},
 		),
 	}
 	right, err := TableFromRecords(rightRows)
