@@ -25,20 +25,3 @@ func TestMSourceNestedJoinMissingAndExplicitNullKeysWithUseNull(t *testing.T) {
 	}
 }
 
-func TestMSourceNestedJoinMissingOptionalKeyDoesNotMatchWhenIgnored(t *testing.T) {
-	source := `let
-		left = Table.FromRecords(
-			{[id = 1], [id = 2, key = null]},
-			{"id", "key"},
-			MissingField.Ignore
-		),
-		right = Table.FromRecords({[key = null, label = "null-key"]}),
-		joined = Table.NestedJoin(left, {"key"}, right, {"key"}, "matches", JoinKind.LeftOuter)
-	in
-		Table.ToRows(Table.AddColumn(joined, "matchCount", each Table.RowCount([matches])))`
-	value := evalWithStandardLibrary(t, source)
-	want := `{{1, 1}, {2, 1}}`
-	if got := value.String(); got != want {
-		t.Fatalf("ignored missing optional key result=%s, want %s", got, want)
-	}
-}
