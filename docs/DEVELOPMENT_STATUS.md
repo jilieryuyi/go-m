@@ -9703,3 +9703,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - No merge implementation behavior was changed; this step makes associativity regressions observable before algorithm changes.
 - Commit: `f84c50c`, plus documentation commits.
 - Exact-HEAD Go tests, gofmt, vet and race checks remain unverified until Actions allocates a runner.
+
+
+## P9-08 — Canonical generic-bound fingerprints (2026-12-05)
+
+- Fixed generic constraint fingerprints to canonicalize lower and upper bound collections by structural type encoding rather than counting duplicate diagnostic spellings separately.
+- Structurally identical bounds are represented once in the cache key; provenance paths are merged, deduplicated and sorted, preserving diagnostic-sensitive cache identity.
+- Added a regression where function bounds differ only in formal parameter names and insertion order; equivalent constraint sets now share a fingerprint.
+- Added a cache regression proving the equivalent set hits the stored inference result, while a change in provenance remains distinguishable.
+- Commit: `a4920bb` (implementation), `9c5b63e` (tests), plus documentation commits.
+- Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
