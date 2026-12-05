@@ -225,3 +225,36 @@ func TestMSourceTableJoinDuplicateKeysAcrossAllJoinKinds(t *testing.T) {
 		t.Fatalf("duplicate-key JoinKind results=%s, want %s", got, want)
 	}
 }
+
+// P7-921: composite join keys compare components positionally and preserve
+// the complete stable Cartesian match set for duplicate composite keys.
+func TestMSourceTableJoinCompositeKeysPreserveMultiplicityAndOrder(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{1, "east", "L1"}, {1, "east", "L2"}, {1, "west", "L3"}, {2, "east", "L4"}}, {"id", "region", "leftValue"}),
+		right = Table.FromRows({{"east", 1, "R1"}, {"east", 1, "R2"}, {"west", 1, "R3"}, {"north", 1, "R4"}}, {"zone", "otherId", "rightValue"}),
+		joined = Table.Join(left, {"id", "region"}, right, {"otherId", "zone"}, JoinKind.Inner)
+	in
+		Table.ToRows(joined)`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{1, "east", "L1", "east", 1, "R1"}, {1, "east", "L1", "east", 1, "R2"}, {1, "east", "L2", "east", 1, "R1"}, {1, "east", "L2", "east", 1, "R2"}, {1, "west", "L3", "west", 1, "R3"}}`
+	if got != want {
+		t.Fatalf("composite-key duplicate join=%s, want %s", got, want)
+	}
+}
+
+// P7-921: a composite key is an ordered tuple; swapping the key-column
+// sequence must not silently turn a positional mismatch into a match.
+func TestMSourceTableJoinCompositeKeyComponentOrderMatters(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{1, "east"}}, {"id", "region"}),
+		right = Table.FromRows({{"east", 1}}, {"zone", "otherId"}),
+		ordered = Table.Join(left, {"id", "region"}, right, {"otherId", "zone"}, JoinKind.Inner),
+		reversed = Table.Join(left, {"region", "id"}, right, {"otherId", "zone"}, JoinKind.Inner)
+	in
+		{Table.RowCount(ordered), Table.RowCount(reversed)}`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{1, 0}`
+	if got != want {
+		t.Fatalf("composite key component order result=%s, want %s", got, want)
+	}
+}
