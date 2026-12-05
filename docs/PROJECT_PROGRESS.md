@@ -2877,3 +2877,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a concurrent-executor regression: exactly one invocation may complete the plan; the second must reject the now-stale plan.
 - Cross-process fencing is available only when file-backed journal and manifest stores share the same directory and use the repository's cooperating lock protocol. Arbitrary external adapters still need their own distributed coordination.
 - Verification remains pending: Actions job metadata currently has no step details/log URL, and the log endpoint returns BlobNotFound. No claim of passing tests is made.
+
+
+## P7-777 — Cross-store recovery receipt audit (2026-12-05)
+
+- Added `TableIncrementalExecutionRecoveryExecutor.AuditActionReceipts`, a read-only audit that checks the immutable plan against the complete committed journal/manifest audit, then validates each journal record, plan-scoped receipt, and current sink payload.
+- Receipt audit takes the producer commit gate and cooperating file barrier for its complete cross-store verification window, and rechecks the canonical journal digest before reading receipts and sink evidence.
+- Tightened sink receipt validation: exactly one of `Applied` or `Duplicate` must be true; ambiguous or empty outcomes are rejected.
+- Added tests for successful end-to-end audit, missing receipts, ambiguous receipt outcome, and missing sink evidence.
+- CI remains unresolved: Actions reports a failed job but omits step metadata and logs; the log endpoint returns BlobNotFound and no test-report artifact is published. No test pass is claimed.
