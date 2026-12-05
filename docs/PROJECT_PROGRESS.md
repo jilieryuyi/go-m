@@ -3466,3 +3466,7 @@ Added a versioned generic standard-library registry for selected higher-order Li
 ## P9-36 (2026-12-06)
 
 Implemented immutable semantic schema primitives for Table column selection, removal, rename, and addition. Added tests for order, optionality, open-row behavior, collisions, missing fields, defensive copies, and atomic errors. Dynamic AST invocation specialization and runtime integration remain future work. Validation is pending.
+
+## P9-37 (2026-12-06)
+
+Integrated Table column schema transforms into M expression inference for statically known column lists. Covered SelectColumns, RemoveColumns, RenameColumns, and AddColumn including callback return type and declared column type. Dynamic column expressions remain conservative; MissingField policy semantics are not yet specialized. Tests added; validation pending.
