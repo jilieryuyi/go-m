@@ -110,6 +110,46 @@ func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraph
 	return diff
 }
 
+// AffectedComponents returns the current graph's dependency-first SCC schedule
+// restricted to the invalidation closure of this diff. Components are kept
+// intact, identities are stable, and every returned slice is detached.
+func (diff DependencyGraphDiff) AffectedComponents(previous, current *DependencyGraph) [][]MemberIdentity {
+	if current == nil {
+		return nil
+	}
+	affectedMembers := diff.AffectedMembers(previous, current)
+	if len(affectedMembers) == 0 {
+		return nil
+	}
+	affected := make(map[*ast.SectionMember]struct{}, len(affectedMembers))
+	for _, member := range affectedMembers {
+		affected[member] = struct{}{}
+	}
+	var result [][]MemberIdentity
+	for _, component := range current.DependencyOrder() {
+		intersects := false
+		for _, member := range component {
+			if _, ok := affected[member]; ok {
+				intersects = true
+				break
+			}
+		}
+		if !intersects {
+			continue
+		}
+		identities := make([]MemberIdentity, 0, len(component))
+		for _, member := range component {
+			if identity, ok := current.IdentityOf(member); ok {
+				identities = append(identities, identity)
+			}
+		}
+		if len(identities) != 0 {
+			result = append(result, identities)
+		}
+	}
+	return result
+}
+
 // AffectedMembers returns the members in current that must be reconsidered.
 // It combines old-graph and new-graph closures before translating identities,
 // which preserves consumers of deleted declarations whose new references no
