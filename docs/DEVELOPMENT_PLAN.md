@@ -4372,3 +4372,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Treat a NULL table-valued cell and an empty nested table as zero-row expansion inputs without discarding declared row schema.
 - Preserve the distinction between required nullable fields and optional fields that are absent from a physical nested record.
 - Next: test missing required nested fields as deterministic errors, then verify type metadata survives ExpandTableColumn followed by SelectColumns and TransformColumns.
+
+## P8-200 — Required-field cleanup and schema pipeline
+
+- Verify missing Required nested fields fail deterministically and release nested/outer iterator ownership exactly once.
+- Verify expanded field type and Optional metadata survive SelectColumns, then are updated only when TransformColumns declares a new output type.
+- Next: audit schema metadata propagation through RenameColumns, ReorderColumns, and nested projection paths; keep runtime semantics and schema metadata aligned.
