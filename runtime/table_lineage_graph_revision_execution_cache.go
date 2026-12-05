@@ -65,16 +65,8 @@ func ExecuteTableLineageGraphRevisionWithCache(
 		}
 		entries = append(entries, TableLineageCacheEntry{Key: keys[decision.NodeID], Value: value})
 	}
-	if batchWriter, ok := cache.(TableLineageResultCacheBatchWriter); ok {
-		if err := batchWriter.SetMany(entries); err != nil {
-			return result, fmt.Errorf("publish lineage result cache batch: %w", err)
-		}
-		return result, nil
-	}
-	// Generic cache implementations retain compatibility through the base
-	// interface. All entries have already been validated before this fallback.
-	for _, entry := range entries {
-		cache.Set(entry.Key, entry.Value)
+	if err := publishTableLineageCacheBatch(cache, entries); err != nil {
+		return result, fmt.Errorf("publish lineage result cache batch: %w", err)
 	}
 	return result, nil
 }
