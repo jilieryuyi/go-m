@@ -1394,3 +1394,28 @@ func TestJoinNestedBranchTypesPreservesGenericVariableIdentity(t *testing.T) {
 		t.Fatalf("nullable generic variable join = %s, ok=%v; want T?", joined.String(), ok)
 	}
 }
+
+func TestNarrowerFunctionParameterTypeIntersectsAnyDomain(t *testing.T) {
+	number := primitive("number")
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	cases := []struct {
+		name string
+		left Type
+		right Type
+		want string
+	}{
+		{name: "number with any", left: number, right: Type{Kind: TypeAny}, want: "number"},
+		{name: "any with number", left: Type{Kind: TypeAny}, right: number, want: "number"},
+		{name: "variable with any", left: tVar, right: Type{Kind: TypeAny}, want: "T"},
+		{name: "any with variable", left: Type{Kind: TypeAny}, right: tVar, want: "T"},
+		{name: "any with any", left: Type{Kind: TypeAny}, right: Type{Kind: TypeAny}, want: "any"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := narrowerFunctionParameterType(test.left, test.right)
+			if !ok || got.String() != test.want {
+				t.Fatalf("narrower parameter domain = %s, ok=%v; want %s", got.String(), ok, test.want)
+			}
+		})
+	}
+}
