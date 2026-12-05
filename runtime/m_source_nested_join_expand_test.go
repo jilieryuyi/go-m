@@ -64,3 +64,33 @@ func TestMSourceNestedJoinRepeatedNestedTableEnumeration(t *testing.T) {
 		t.Fatalf("repeated nested enumeration=%s, want %s", got, want)
 	}
 }
+
+func TestMSourceNestedJoinSupportsEveryJoinKind(t *testing.T) {
+	tests := []struct {
+		name string
+		kind string
+		want string
+	}{
+		{name: "inner", kind: "JoinKind.Inner", want: `{{1, 1}}`},
+		{name: "left outer", kind: "JoinKind.LeftOuter", want: `{{1, 1}, {2, 0}}`},
+		{name: "right outer", kind: "JoinKind.RightOuter", want: `{{1, 1}, {null, 1}}`},
+		{name: "full outer", kind: "JoinKind.FullOuter", want: `{{1, 1}, {2, 0}, {null, 1}}`},
+		{name: "left anti", kind: "JoinKind.LeftAnti", want: `{{2, 0}}`},
+		{name: "right anti", kind: "JoinKind.RightAnti", want: `{{null, 1}}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			source := `let
+				left = Table.FromRows({{1}, {2}}, {"id"}),
+				right = Table.FromRows({{1}, {3}}, {"key"}),
+				joined = Table.NestedJoin(left, "id", right, "key", "matches", ` + test.kind + `),
+				counted = Table.AddColumn(joined, "matchCount", each Table.RowCount([matches]))
+			in
+				Table.ToRows(Table.SelectColumns(counted, {"id", "matchCount"}))`
+			value := evalWithStandardLibrary(t, source)
+			if got := value.String(); got != test.want {
+				t.Fatalf("M NestedJoin %s result=%s, want %s", test.name, got, test.want)
+			}
+		})
+	}
+}
