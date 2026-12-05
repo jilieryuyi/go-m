@@ -8734,3 +8734,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Finish serializes with revision starts and cache operations, closes the capability, cancels its derived context, and releases its coordinator slot only if it is still the active revision.
 - Publish and Cleanup reject completed revisions. Tests cover idempotence, slot reuse, closed-operation rejection, and finishing a superseded revision without affecting the newer one.
 - Exact-HEAD formatting, unit, race, vet, and Actions validation remains pending.
+
+
+## P7-738 — Cancellation and coordinator slot release (2026-12-05)
+
+- Revision-level cancellation now routes through the coordinator and releases its active slot.
+- Added coordinator-level cancellation by execution-context key, returning whether an active revision was cancelled.
+- Active-map removal is identity-checked so stale cancellation cannot unregister or cancel a newer revision.
+- Tests cover slot reuse, post-cancellation publication rejection, stale cancellation isolation, and idempotent coordinator cancellation. Exact-HEAD CI validation pending.
