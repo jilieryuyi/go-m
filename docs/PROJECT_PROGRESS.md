@@ -3525,3 +3525,8 @@ Registered semantic signatures for `List.Count`, `List.IsEmpty`, and `List.NonNu
 ## P9-56 (2026-12-06)
 
 Added runtime M-source regression coverage for List.Count and List.IsEmpty on empty/populated inputs and generated lists. The tests distinguish null elements from empty lists, exercise full lazy cardinality demand, and check first-item short-circuiting on an unbounded generated list. Test-only change; no runtime behavior changed. Exact-HEAD validation remains pending.
+
+
+## P9-57 (2026-12-06)
+
+Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, matching the existing semantic signatures. NonNullCount traverses through the context-aware list iterator and excludes null values; Buffer materializes the input under the active evaluation context and returns a finite list value. Runtime standard-library version advanced from 79 to 80. Added execution tests for null handling, generated-list counting, and buffering. Go tests and exact-HEAD CI remain unverified.
