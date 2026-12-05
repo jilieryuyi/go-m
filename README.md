@@ -985,3 +985,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-209 — Join build/probe cleanup error aggregation](docs/P8-209.md)
 
 - [P8-210 — Join build cancellation and cleanup retry](docs/P8-210.md)
+
+- [P8-211 — Preserve probe row across cancellation](docs/P8-211.md)
