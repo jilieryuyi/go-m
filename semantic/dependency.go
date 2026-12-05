@@ -20,6 +20,7 @@ type DependencyGraph struct {
 	reverseDependencies map[*ast.SectionMember][]*ast.SectionMember
 	identityMembers     map[MemberIdentity][]*ast.SectionMember
 	memberIdentities     map[*ast.SectionMember]MemberIdentity
+	dependencyOrder      [][]*ast.SectionMember
 }
 
 // MemberIdentity is the stable logical identity of a section member across
@@ -139,6 +140,7 @@ func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution)
 	}
 	graph.reverseDependencies = buildReverseDependencyIndex(graph)
 	graph.Components = stronglyConnectedComponents(graph)
+	graph.dependencyOrder = graph.computeDependencyOrder()
 	return graph
 }
 
@@ -497,6 +499,20 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 	if g == nil || len(g.Nodes) == 0 {
 		return nil
 	}
+	order := g.dependencyOrder
+	if order == nil {
+		order = g.computeDependencyOrder()
+	}
+	return cloneDependencyOrder(order)
+}
+
+// computeDependencyOrder builds the dependency-first SCC schedule. Graphs
+// produced by BuildDependencyGraphFromModel compute this once during creation;
+// manually assembled graphs retain the on-demand fallback.
+func (g *DependencyGraph) computeDependencyOrder() [][]*ast.SectionMember {
+	if g == nil || len(g.Nodes) == 0 {
+		return nil
+	}
 	components := g.Components
 	if len(components) == 0 {
 		components = stronglyConnectedComponents(g)
@@ -548,6 +564,17 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 		}
 	}
 	return order
+}
+
+func cloneDependencyOrder(order [][]*ast.SectionMember) [][]*ast.SectionMember {
+	if len(order) == 0 {
+		return nil
+	}
+	cloned := make([][]*ast.SectionMember, len(order))
+	for index, component := range order {
+		cloned[index] = append([]*ast.SectionMember(nil), component...)
+	}
+	return cloned
 }
 
 // dependencyComponentQueue is a min-heap ordered by each SCC's first source
