@@ -195,11 +195,29 @@ func (r *TableLineageRevision) SaveCheckpoint(store TableLineageRevisionCheckpoi
 	if store == nil {
 		return fmt.Errorf("revision checkpoint store must not be nil")
 	}
-	checkpoint, err := r.Checkpoint(state, metadata)
-	if err != nil {
+	if r == nil {
+		return fmt.Errorf("lineage revision must not be nil")
+	}
+	checkpoint := TableLineageRevisionCheckpoint{
+		ExecutionContext: r.executionContext,
+		Generation:       r.generation,
+		State:            state,
+		Metadata:         metadata,
+	}
+	if err := validateTableLineageRevisionCheckpoint(checkpoint); err != nil {
 		return err
 	}
-	return store.Save(checkpoint)
+	// Hold the revision lock through persistence so an explicit Cancel,
+	// Finish, or Commit cannot overtake this checkpoint write.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed && state != r.terminalState {
+		return ErrTableLineageRevisionClosed
+	}
+	if err := r.ctx.Err(); err != nil && state != TableLineageRevisionCheckpointCancelled && !(r.closed && state == r.terminalState) {
+		return err
+	}
+	return store.Save(cloneTableLineageRevisionCheckpoint(checkpoint))
 }
 
 
