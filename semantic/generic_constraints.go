@@ -2,11 +2,11 @@ package semantic
 
 import (
 	"crypto/sha256"
-	"sync"
 	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // GenericConstraintError describes a failed pair of generic type constraints.
@@ -225,15 +225,20 @@ func (s *GenericConstraintSet) Fingerprint() string {
 }
 
 
+// GenericInferenceCache stores successful generic substitutions by constraint fingerprint.
+// Its methods are safe for concurrent use; constraint sets should not be mutated
+// concurrently with a cache operation.
 type GenericInferenceCache struct {
 	mu sync.RWMutex
 	entries map[string]map[string]Type
 }
 
+// NewGenericInferenceCache creates an empty inference-result cache.
 func NewGenericInferenceCache() *GenericInferenceCache {
 	return &GenericInferenceCache{entries: make(map[string]map[string]Type)}
 }
 
+// Get returns a detached cached substitution when the constraint fingerprint exists.
 func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[string]Type, bool) {
 	if c == nil { return nil, false }
 	key := constraints.Fingerprint()
@@ -248,6 +253,7 @@ func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[stri
 	return result, true
 }
 
+// Store records a detached substitution for the supplied constraint state.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
 	if c == nil { return }
 	key := constraints.Fingerprint()
@@ -258,6 +264,7 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 	c.mu.Unlock()
 }
 
+// Delete removes the entry associated with constraints.
 func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	if c == nil { return }
 	key := constraints.Fingerprint()
@@ -266,6 +273,7 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	c.mu.Unlock()
 }
 
+// Clear removes all cached inference results.
 func (c *GenericInferenceCache) Clear() {
 	if c == nil { return }
 	c.mu.Lock()
@@ -273,6 +281,7 @@ func (c *GenericInferenceCache) Clear() {
 	c.mu.Unlock()
 }
 
+// Len returns the number of cached inference results.
 func (c *GenericInferenceCache) Len() int {
 	if c == nil { return 0 }
 	c.mu.RLock()
