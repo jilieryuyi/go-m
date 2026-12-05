@@ -304,13 +304,19 @@ func TestLazySelectColumnsRejectsZeroColumnsOnlyWhenRowsExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	emptyProjection, err := empty.SelectColumnsWithContext(NewEvaluationContext(), nil)
+	emptyLazy, err := NewLazyTable(empty.Columns(), func() (TableRowIterator, error) {
+		return empty.Iterate()
+	})
 	if err != nil {
-		t.Fatalf("zero-column projection of empty table: %v", err)
+		t.Fatal(err)
+	}
+	emptyProjection, err := emptyLazy.SelectColumnsWithContext(NewEvaluationContext(), nil)
+	if err != nil {
+		t.Fatalf("zero-column projection of lazy empty table: %v", err)
 	}
 	materialized, err := emptyProjection.Materialize(NewEvaluationContext(), 0)
 	if err != nil {
-		t.Fatalf("materialize empty zero-column projection: %v", err)
+		t.Fatalf("materialize lazy empty zero-column projection: %v", err)
 	}
 	if materialized.RowCount() != 0 || len(materialized.Columns()) != 0 {
 		t.Fatalf("empty projection schema/rows = %d/%d; want 0/0", len(materialized.Columns()), materialized.RowCount())
