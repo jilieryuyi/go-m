@@ -433,3 +433,61 @@ func TestMemoryTableLineageResultCacheRejectsSupersededRevisionCleanup(t *testin
 		t.Fatalf("unrequested current entry changed: %v, %v", got, ok)
 	}
 }
+
+
+func TestMemoryTableLineageResultCacheConcurrentBeginAndCleanupIsLinearizable(t *testing.T) {
+	const iterations = 128
+	for i := 0; i < iterations; i++ {
+		cache := NewMemoryTableLineageResultCache()
+		context := fmt.Sprintf("ctx-%d", i)
+		oldGeneration, err := cache.BeginRevision(context)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cache.SetManyForRevision(context, oldGeneration, []TableLineageCacheEntry{
+			{Key: context + "/old", Value: "old"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		start := make(chan struct{})
+		var cleanupErr error
+		var cleanupResult TableLineageCacheInvalidation
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			cleanupResult, cleanupErr = cache.DeleteManyForRevision(
+				context, oldGeneration, []string{context + "/old"}, "racing_cleanup",
+			)
+		}()
+
+		close(start)
+		newGeneration, err := cache.BeginRevision(context)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+
+		if cleanupErr != nil && !errors.Is(cleanupErr, ErrTableLineageRevisionSuperseded) {
+			t.Fatalf("iteration %d: unexpected cleanup error: %v", i, cleanupErr)
+		}
+		if cleanupErr == nil && cleanupResult.Removed != 1 {
+			t.Fatalf("iteration %d: cleanup linearized before BeginRevision but removed %d entries", i, cleanupResult.Removed)
+		}
+		if errors.Is(cleanupErr, ErrTableLineageRevisionSuperseded) && cleanupResult.Removed != 0 {
+			t.Fatalf("iteration %d: superseded cleanup partially removed %d entries", i, cleanupResult.Removed)
+		}
+
+		newKey := context + "/new"
+		if err := cache.SetManyForRevision(context, newGeneration, []TableLineageCacheEntry{
+			{Key: newKey, Value: i},
+		}); err != nil {
+			t.Fatalf("iteration %d: current publication failed: %v", i, err)
+		}
+		if got, ok := cache.Get(newKey); !ok || got != i {
+			t.Fatalf("iteration %d: current publication missing or changed: got %v, present=%v", i, got, ok)
+		}
+	}
+}
