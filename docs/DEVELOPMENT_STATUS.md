@@ -9938,3 +9938,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Matching names are retained; differing names normalize to an empty structural parameter name.
 - Added regression tests for differing and matching formal names, including assignability of the resulting intersection.
 - Exact-HEAD CI remains unverified pending a runner that actually executes the Go test job.
+
+## P22 — Canonical generic instantiation cache identity
+
+- Unified generic-instantiation cache type keys with the semantic structural fingerprint encoder.
+- Record field declaration order and function formal parameter names no longer cause redundant cache entries when the underlying semantic type is equivalent.
+- Added a regression test proving equivalent nested Record/function signatures share one cache entry.
+- Exact-HEAD Go test execution remains unverified because Actions jobs continue failing before runner allocation.
