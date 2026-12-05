@@ -41,6 +41,9 @@ func (r *TableIncrementalExecutionRun) CommitTaskExecutionOperations(
 	// take the exclusive side, so they cannot observe a partial producer batch.
 	r.operationCommitGate.RLock()
 	defer r.operationCommitGate.RUnlock()
+	unlockFileBarrier, err := acquireTaskOperationRunFileBarrier(store, manifests, lease.RunID)
+	if err != nil { return nil, err }
+	defer unlockFileBarrier()
 	if len(operations) == 0 {
 		return nil, fmt.Errorf("at least one task operation is required")
 	}
