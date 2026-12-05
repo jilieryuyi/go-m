@@ -441,3 +441,80 @@ func (diff DependencyGraphDiff) ChangedIdentities() []MemberIdentity {
 	sortIdentities(identities)
 	return identities
 }
+
+
+// MemberChangeSummary groups all known reasons for reconsidering one member.
+// Slices returned by DependencyGraphDiff.ChangeSummaries are detached.
+type MemberChangeSummary struct {
+	Identity MemberIdentity
+	Kinds []MemberChangeKind
+	ModificationKinds MemberModificationKind
+	AddedDependencies []MemberIdentity
+	RemovedDependencies []MemberIdentity
+}
+
+// ChangeSummaries returns one deterministic summary per changed member.
+// A member may have multiple change kinds in manually assembled diffs; the
+// method merges them without losing the finer-grained modification flags or
+// direct dependency edge details.
+func (diff DependencyGraphDiff) ChangeSummaries() []MemberChangeSummary {
+	byIdentity := make(map[MemberIdentity]*MemberChangeSummary,
+		len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged))
+	add := func(change MemberChange) *MemberChangeSummary {
+		summary := byIdentity[change.Identity]
+		if summary == nil {
+			summary = &MemberChangeSummary{Identity: change.Identity}
+			byIdentity[change.Identity] = summary
+		}
+		for _, kind := range summary.Kinds {
+			if kind == change.Kind {
+				summary.ModificationKinds |= change.ModificationKinds
+				return summary
+			}
+		}
+		summary.Kinds = append(summary.Kinds, change.Kind)
+		summary.ModificationKinds |= change.ModificationKinds
+		return summary
+	}
+	for _, changes := range [][]MemberChange{diff.Added, diff.Removed, diff.Modified, diff.DependenciesChanged} {
+		for _, change := range changes {
+			add(change)
+		}
+	}
+	for _, edge := range diff.AddedEdges {
+		add(MemberChange{Identity: edge.Consumer, Kind: MemberDependenciesChanged}).AddedDependencies =
+			append(byIdentity[edge.Consumer].AddedDependencies, edge.Dependency)
+	}
+	for _, edge := range diff.RemovedEdges {
+		add(MemberChange{Identity: edge.Consumer, Kind: MemberDependenciesChanged}).RemovedDependencies =
+			append(byIdentity[edge.Consumer].RemovedDependencies, edge.Dependency)
+	}
+	if len(byIdentity) == 0 {
+		return nil
+	}
+	result := make([]MemberChangeSummary, 0, len(byIdentity))
+	for _, summary := range byIdentity {
+		sort.Slice(summary.Kinds, func(i, j int) bool { return summary.Kinds[i] < summary.Kinds[j] })
+		sortIdentities(summary.AddedDependencies)
+		sortIdentities(summary.RemovedDependencies)
+		summary.AddedDependencies = uniqueSortedIdentities(summary.AddedDependencies)
+		summary.RemovedDependencies = uniqueSortedIdentities(summary.RemovedDependencies)
+		result = append(result, *summary)
+	}
+	sort.Slice(result, func(i, j int) bool { return identityLess(result[i].Identity, result[j].Identity) })
+	return result
+}
+
+func uniqueSortedIdentities(identities []MemberIdentity) []MemberIdentity {
+	if len(identities) < 2 {
+		return identities
+	}
+	write := 1
+	for read := 1; read < len(identities); read++ {
+		if identities[read] != identities[write-1] {
+			identities[write] = identities[read]
+			write++
+		}
+	}
+	return identities[:write]
+}
