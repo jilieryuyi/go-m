@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -79,6 +80,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
 	createdAccumulators := make([]TableAccumulator, 0)
+	createdAccumulatorPointers := make(map[uintptr]struct{})
 	defer func() {
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
@@ -230,8 +232,22 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 			var legacyInitialBytes int64
 			for i, aggregation := range aggregations {
-				state.accumulators[i] = aggregation.NewAccumulator()
+				state.accumulators[i], err = invokeTableAccumulatorFactory(aggregation.NewAccumulator)
+				if err != nil {
+					return nil, fmt.Errorf("group aggregation %q factory: %w", aggregation.Name, err)
+				}
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
+				// Pointer accumulators represent owned mutable resources. A
+				// factory must return a fresh instance for every group/output;
+				// accepting an alias would mix group state and close it twice.
+				accumulatorValue := reflect.ValueOf(state.accumulators[i])
+				if accumulatorValue.Kind() == reflect.Ptr {
+					pointer := accumulatorValue.Pointer()
+					if _, exists := createdAccumulatorPointers[pointer]; exists {
+						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
+					}
+					createdAccumulatorPointers[pointer] = struct{}{}
+				}
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				// Register ownership before observing cancellation so the deferred
 				// cleanup closes this accumulator even when its factory cancels.
@@ -439,4 +455,18 @@ func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool,
 		if err != nil || !equal { return equal, err }
 	}
 	return true, nil
+}
+
+ 
+// invokeTableAccumulatorFactory converts a factory panic into an ordinary
+// evaluation failure so GroupIncremental's deferred ownership cleanup runs.
+func invokeTableAccumulatorFactory(factory func() TableAccumulator) (accumulator TableAccumulator, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			accumulator = nil
+			err = fmt.Errorf("factory panicked: %v", recovered)
+		}
+	}()
+	accumulator = factory()
+	return accumulator, nil
 }
