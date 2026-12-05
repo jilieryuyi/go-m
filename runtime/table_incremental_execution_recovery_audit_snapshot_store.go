@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 )
 
 // TableIncrementalTaskCompletionAuditSnapshotEnvelope is a checksummed,
@@ -87,6 +89,35 @@ func (s *TableIncrementalExecutionFileStore) LoadAuditSnapshot(runID, digest str
 	}
 	if err := validateAuditSnapshotReport(envelope.Report); err != nil { return TableIncrementalTaskCompletionAuditReport{}, err }
 	return cloneTaskCompletionAuditReport(envelope.Report), nil
+}
+
+// ListAuditSnapshots returns sorted snapshot digests for a run. It lists
+// immutable identities only; callers use LoadAuditSnapshot to verify contents.
+func (s *TableIncrementalExecutionFileStore) ListAuditSnapshots(runID string) ([]string, error) {
+	if s == nil { return nil, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return nil, err }
+	defer unlock()
+	runHash := sha256.Sum256([]byte(runID))
+	prefix := hex.EncodeToString(runHash[:]) + ".audit."
+	entries, err := os.ReadDir(s.directory)
+	if err != nil {
+		if os.IsNotExist(err) { return []string{}, nil }
+		return nil, fmt.Errorf("list audit snapshots: %w", err)
+	}
+	digests := make([]string, 0)
+	for _, entry := range entries {
+		if entry.IsDir() { continue }
+		name := entry.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".json") { continue }
+		digest := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ".json")
+		if validAuditSnapshotDigest(digest) { digests = append(digests, digest) }
+	}
+	sort.Strings(digests)
+	return digests, nil
 }
 
 func (s *TableIncrementalExecutionFileStore) auditSnapshotPath(runID, digest string) string {
