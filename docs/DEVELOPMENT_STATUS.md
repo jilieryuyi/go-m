@@ -9157,3 +9157,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Recovery action execution and durable per-action progress are intentionally not implemented in this phase; execution must revalidate plan digests immediately before side effects.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified.
 
+
+
+## P7-795 — Variance-aware generic conflict paths (2026-12-05)
+
+- Extended structural generic mismatch-path reporting through function return types, including nested record fields.
+- Function parameter domains are intentionally excluded from callback-result evidence paths because they are contravariant; this avoids attributing a result-inference conflict to a callback input annotation.
+- Added regression tests for nested covariant return paths and parameter-domain exclusion.
+- Verification: implementation and tests committed; exact-HEAD gofmt, unit tests, race detector, vet, and CI have not yet been verified. No passing test claim is made.
