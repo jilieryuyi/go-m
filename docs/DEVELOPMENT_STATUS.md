@@ -9038,3 +9038,14 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 
 
 CI observation: Go workflow #7953 for the multi-operation regression tests concluded as failed. The job metadata exposed no steps and no job log URL; a log retrieval attempt returned BlobNotFound. The failure cause is therefore unknown, and no passing test result is claimed.
+
+
+## P7-764 — Durable task completion manifest store (2026-12-05)
+
+- Added a file-backed implementation of the P7-763 immutable completion-manifest contract.
+- Persisted manifests use a versioned envelope, SHA-256 integrity check, bounded reads/writes, atomic temporary-file replacement, file and directory sync, and the existing cooperating-process lock protocol.
+- Identical publication is idempotent; conflicting operation-key sets are rejected. Loads fail closed for invalid identity, duplicate/empty keys, unsupported versions, oversized content, and checksum corruption.
+- Added round-trip, defensive-copy, immutable-publication, independent-instance concurrency, corruption, and invalid-input tests.
+- The producer must still commit all operation journal entries before publishing the manifest; journal-plus-manifest publication is not one cross-file transaction.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified. No test pass is claimed.
+
