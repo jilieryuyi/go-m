@@ -8045,3 +8045,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 
 - Follow-up optimization: `Record.TransformFields` now processes its two-element shorthand directly, avoiding an unbudgeted temporary slice and wrapper ListValue. (P8-107)
+
+## Latest continuation (2026-12-05, P8-108)
+
+- `Record.HasFields` now reserves its field-membership map and requested-name workspace before allocation.
+- `Record.FromList` now budgets record-type field-name copies, duplicate-name tracking, and retained lazy field/thunk wrappers before allocation.
+- Added exact-budget and one-byte-short regression tests for both operations.
+- Duplicate-name validation, value-count checks, and lazy list-item evaluation remain unchanged.
+- Local Go tests remain unexecuted. GitHub Actions has failed before runner startup (runner ID 0, no steps), so CI test results remain unconfirmed.
+- See `docs/P8-108.md`.
+
