@@ -8338,3 +8338,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The test asserts predicate invocation count, upstream cursor position, output shape, and exactly-once source cleanup.
 - This complements P8-160's Project → Filter coverage; both fused orders now have explicit post-callback cancellation regressions.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted. The latest exact-HEAD Actions run failed before exposing job steps; validation must not be reported as passing.
+
+
+## P8-162 — Distinct reservation context transfer (2026-12-05)
+
+- Added a regression proving that rebinding a Distinct iterator to a new EvaluationContext transfers the complete retained-byte balance, even when the incremental reservation is zero.
+- Verified old-reservation release, same-context idempotence, and idempotent state cleanup.
+- Local formatting, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
