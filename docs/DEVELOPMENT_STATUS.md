@@ -8528,3 +8528,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/m_source_nested_join_pipeline_test.go`: exercises `NestedJoin → ExpandTableColumn → SelectRows → Group → ToRows` and validates grouped results after filtering.
 - Corrected the earlier cancellation fix to alias the imported standard context package as `stdcontext`, avoiding collision with the evaluator's `context *EvaluationContext` parameter.
 - Local Go tests were not run. Actions still expose failures without step logs, summaries, or artifacts, so exact-HEAD validation remains pending.
+
+
+## P8-191 — M-source NestedJoin expansion cancellation recovery (2026-12-05)
+
+- Added `runtime/m_source_nested_join_expand_cancel_retry_test.go`.
+- Exercises the M-source `Table.NestedJoin → Table.ExpandTableColumn` path with a lazy nested payload that returns `context.Canceled` once and succeeds on retry.
+- Verifies the expansion iterator retains its pending nested row, publishes the value after a healthy retry, and does not replay the successful payload during EOF handling.
+- This is committed coverage, not a claimed passing test: no local Go execution was available and Actions diagnostics remain unavailable.
