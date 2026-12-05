@@ -72,3 +72,46 @@ func TestRecoveryPlanPathUsesHashedRunIdentity(t *testing.T) {
 	path := store.recoveryPlanPath(plan.RunID,plan.PlanID)
 	if filepath.Dir(path) != store.directory { t.Fatalf("plan path escaped store directory: %s",path) }
 }
+
+func TestValidateRecoveryPlanAcceptsCurrentPlanAndRejectsStalePlan(t *testing.T) {
+	coordinator, results, _, _ := prepareAuditFixture(t, "recovery-plan-revalidation", "rows", "schema")
+	if err := coordinator.Run.Checkpoint(coordinator.Checkpoints); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := coordinator.BuildRecoveryPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report, err := coordinator.ValidateRecoveryPlan(plan); err != nil || !report.Ready {
+		t.Fatalf("current plan rejected: report=%#v err=%v", report, err)
+	}
+
+	record, err := results.Load(plan.Actions[0].IdempotencyKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyCommittedTaskResultByKey(coordinator.Run, record, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if err := coordinator.Run.Checkpoint(coordinator.Checkpoints); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coordinator.ValidateRecoveryPlan(plan); err == nil {
+		t.Fatal("stale plan accepted after scheduler/checkpoint reconciliation")
+	}
+}
+
+func TestValidateRecoveryPlanRejectsForeignRunBeforeAudit(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "recovery-plan-foreign-run", "rows")
+	if err := coordinator.Run.Checkpoint(coordinator.Checkpoints); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := coordinator.BuildRecoveryPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.RunID = "another-run"
+	if _, err := coordinator.ValidateRecoveryPlan(plan); err == nil {
+		t.Fatal("foreign-run plan accepted")
+	}
+}
