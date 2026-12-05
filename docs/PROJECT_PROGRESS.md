@@ -3470,3 +3470,7 @@ Implemented immutable semantic schema primitives for Table column selection, rem
 ## P9-37 (2026-12-06)
 
 Integrated Table column schema transforms into M expression inference for statically known column lists. Covered SelectColumns, RemoveColumns, RenameColumns, and AddColumn including callback return type and declared column type. Dynamic column expressions remain conservative; MissingField policy semantics are not yet specialized. Tests added; validation pending.
+
+## P9-38 (2026-12-06)
+
+Expanded Table schema inference with column type transformations, reordering, index column addition, and static MissingField policy behavior. Standard library registry advanced to v3. Dynamic expressions and runtime execution remain outside this batch. Added regression coverage; CI result pending.
