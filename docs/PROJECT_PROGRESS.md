@@ -2514,3 +2514,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-171: added a multi-stage Filter → Project → Distinct recovery regression covering two independent cancellations, failed then successful context transfer, no repeated callbacks, EOF resource release, and exactly-once source cleanup.
+
+
+- P7-712: added multi-output scheduler regressions for shared recompute dependencies, shared cached dependencies, exact per-output schedules, and deterministic results under reversed graph storage order. This improves evidence for the incremental lineage execution subsystem, not the language-compatibility score. Overall project estimate remains approximately 38% (33–43%, low confidence) pending broader specification conformance and exact-HEAD validation.
