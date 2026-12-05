@@ -3,7 +3,6 @@ package runtime
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -117,4 +116,4 @@ func TestTaskIdempotencyKeyStableAcrossAttemptsAndWorkers(t *testing.T) {
 	if _, err := TableIncrementalTaskIdempotencyKey("", "node", "op"); err == nil { t.Fatal("empty run ID must be rejected") }
 }
 
-func workerName(i int) string { return filepath.Base(string(rune('A'+i))) }
+func workerName(i int) string { return string(rune('A' + i)) }
