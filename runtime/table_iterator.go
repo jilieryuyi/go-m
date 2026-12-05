@@ -919,7 +919,15 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		}
 		rows = append(rows, row)
 	}
-	return &Table{columns: columns, rows: rows}, reservation, statsSnapshot, nil
+	materialized := &Table{columns: columns, rows: rows}
+	// Materialization changes the storage strategy, not the semantic origin
+	// of the columns. Keep the complete provenance and retain the source node
+	// so downstream eager operators can trace through this snapshot boundary.
+	materialized.columnLineage = cloneColumnLineage(t.columnLineage)
+	materialized.planOperation = "Materialize"
+	materialized.planDetails = fmt.Sprintf("rows=%d", len(rows))
+	materialized.planSources = []*Table{t}
+	return materialized, reservation, statsSnapshot, nil
 }
 
 // Buffer eagerly materializes a table into an independent snapshot.
