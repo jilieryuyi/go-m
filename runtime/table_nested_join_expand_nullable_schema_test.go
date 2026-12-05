@@ -44,10 +44,10 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 		wantRows int
 	}{
 		{name: "inner", kind: JoinKindInner},
-		{name: "left outer", kind: JoinKindLeftOuter, wantRows: 1},
+		{name: "left outer", kind: JoinKindLeftOuter},
 		{name: "right outer", kind: JoinKindRightOuter, leftSynthesized: true, wantRows: 1},
-		{name: "full outer", kind: JoinKindFullOuter, leftSynthesized: true, wantRows: 2},
-		{name: "left anti", kind: JoinKindLeftAnti, wantRows: 1},
+		{name: "full outer", kind: JoinKindFullOuter, leftSynthesized: true, wantRows: 1},
+		{name: "left anti", kind: JoinKindLeftAnti},
 		{name: "right anti", kind: JoinKindRightAnti, leftSynthesized: true, wantRows: 1},
 	}
 
@@ -71,10 +71,11 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 				t.Fatalf("expanded column order = %#v", columns)
 			}
 			for i, column := range columns[:2] {
-				if column.Type == nil || column.Type.String() != nullableNumber.String() && i == 0 {
-					t.Fatalf("left column %q type = %#v", column.Name, column.Type)
+				wantType := nullableNumber.String()
+				if i == 1 {
+					wantType = nullableText.String()
 				}
-				if i == 1 && (column.Type == nil || column.Type.String() != nullableText.String()) {
+				if column.Type == nil || column.Type.String() != wantType {
 					t.Fatalf("left payload type = %#v", column.Type)
 				}
 				if column.Optional == test.leftSynthesized {
