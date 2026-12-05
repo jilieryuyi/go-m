@@ -18,9 +18,7 @@ func (s *GenericConstraintSet) RelationComponents() [][]string {
 	}
 	for _, relation := range s.relations {
 		adjacency[relation.Sub] = appendUniqueString(adjacency[relation.Sub], relation.Super)
-		adjacency[relation.Super] = appendUniqueString(adjacency[relation.Super], relation.Sub)
 		reverse[relation.Super] = appendUniqueString(reverse[relation.Super], relation.Sub)
-		reverse[relation.Sub] = appendUniqueString(reverse[relation.Sub], relation.Super)
 	}
 	names := make([]string, 0, len(adjacency))
 	for name := range adjacency {
