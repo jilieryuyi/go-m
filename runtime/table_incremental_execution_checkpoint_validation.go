@@ -11,6 +11,9 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 	if !validIncrementalRunState(snapshot.State) {
 		return fmt.Errorf("snapshot has invalid run state %q", snapshot.State)
 	}
+	if (snapshot.RevisionExecutionContext == "") != (snapshot.RevisionGeneration == 0) {
+		return fmt.Errorf("snapshot has incomplete lineage revision identity")
+	}
 
 	seen := make(map[string]struct{}, len(snapshot.Tasks))
 	allTerminal := true
