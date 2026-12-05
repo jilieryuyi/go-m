@@ -324,3 +324,23 @@ func TestGenericInferenceCacheCleansUpPanickedFlight(t *testing.T) {
 		t.Fatalf("retry result = %s", result["T"])
 	}
 }
+
+
+func TestGenericInferenceCacheCoalescedSolveRechecksCacheBeforeStarting(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	cache.storeFingerprint("already-cached", map[string]Type{"T": primitive("number")})
+	called := false
+	result, err := cache.solveCoalesced("already-cached", func() (map[string]Type, error) {
+		called = true
+		return nil, errors.New("solver should not run for cached key")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("solver ran despite a cached result")
+	}
+	if result["T"].String() != primitive("number").String() {
+		t.Fatalf("cached result = %s", result["T"])
+	}
+}
