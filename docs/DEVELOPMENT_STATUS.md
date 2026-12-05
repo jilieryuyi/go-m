@@ -9133,3 +9133,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added matching-history and journal-metadata drift tests.
 - Exact-HEAD Go formatting, unit tests, race detector, vet, and CI remain unverified.
 
+
+
+## P7-772 — Read-only cross-store recovery preflight (2026-12-05)
+
+- Added PreflightRecovery to assess the scheduler snapshot, durable checkpoint, full task result journal, and strict completion manifest audit before recovery side effects.
+- Validates checkpoint invariants and run/schedule/version identity; compares checkpoint task identities with the current run.
+- Reports journal state counts, unresolved operation keys, committed task count, recoverable committed tasks, already reconciled tasks, and blockers.
+- Includes strict audit and journal digests; compares a journal fingerprint taken before the audit with the audit digest to detect journal changes during the preflight interval, including same-count changes.
+- The method is read-only: it does not call the sink, mutate scheduler state, or write checkpoints.
+- Added tests for valid preflight, missing checkpoint, unresolved executing operation, and side-effect absence.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified.
+
