@@ -8277,3 +8277,14 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Transient cancellation and evaluation-budget failures remain retryable.
 - Added `runtime/table_transform_rows_terminal_followup_test.go` for open failure replay, read/close aggregation, and repeated EOF demand.
 - Local Go validation has not been run; exact-HEAD CI remains required.
+
+
+## P8-146 — Shared transform iterator lifecycle (2026-12-05)
+
+- `transformTableIterator` now routes per-row working-set reservation failures through its permanent/transient failure classifier.
+- Permanent failures close the source exactly once and cache the original plus cleanup errors.
+- Transient callback failures remain retryable with the pending row retained.
+- EOF close errors are surfaced and replayed.
+- Added `runtime/table_transform_iterator_lifecycle_followup_test.go` for callback/close aggregation, EOF close replay, and transient retry.
+- This shared adapter is used by `Table.ExpandRecordColumn`, so the fix benefits that operator without duplicating lifecycle code.
+- Local Go validation remains pending; exact-HEAD CI required.
