@@ -667,10 +667,10 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 	return UnknownType()
 }
 
-// joinStructuralBranchTypes computes a conservative least common shape for
-// lists, tables, and records. It only joins records with identical field sets,
-// ordering, openness, and optionality; broader shape widening is intentionally
-// left to a separate rule so this helper cannot silently weaken record contracts.
+// joinStructuralBranchTypes computes a common structural shape for
+// lists, tables, functions, and records. Record joins preserve shared field
+// contracts, widen one-sided fields to optional, and open the result when
+// required to keep both source record shapes assignable.
 func joinStructuralBranchTypes(a, b Type) (Type, bool) {
 	// Nullable wrappers are part of the structural contract: unwrap them,
 	// join their payloads recursively, then restore nullability.
@@ -771,6 +771,14 @@ func joinNestedBranchTypes(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
 	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
+	// Type variables carry identity, not merely a placeholder shape. Only the
+	// same variable can be preserved without solving its generic constraints.
+	if a.Kind == TypeVariable || b.Kind == TypeVariable {
+		if a.Kind == TypeVariable && b.Kind == TypeVariable && a.Name == b.Name {
+			return cloneType(a), true
+		}
+		return Type{}, false
+	}
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
 		if b.Kind == TypeNullable { return cloneType(b), true }
