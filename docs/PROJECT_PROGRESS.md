@@ -2654,3 +2654,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Resume validates the snapshot/cursor pair and relies on the pager to reject stale or cross-run cursors.
 - Cancellation/visitor errors return the last completed page boundary. Delivery is at-least-once: a partially consumed page may be replayed, so visitors must be idempotent.
 - Added resume-boundary, continuation, partial-page error, and invalid-identity tests. Exact-HEAD test/race/vet/gofmt/CI status remains unverified.
+
+
+## P7-758 — Concurrent DAG recovery (2026-12-05)
+
+- Added `ReconcileCommittedRunConcurrent(ctx, now, maxConcurrency)` to recover committed task outputs in bounded DAG waves.
+- Independent nodes in one ready wave apply sink writes concurrently; a later wave starts only after all receipts in the current wave validate and scheduler state advances.
+- Added context cancellation, worker-limit validation, receipt validation, and one final checkpoint after reconciliation.
+- Custom sinks must be concurrency-safe for this opt-in API; built-in memory/file sinks serialize their internal state. Serial recovery remains available.
+- Added a multi-stage DAG concurrency test and invalid-worker-limit test. Exact-HEAD test/race/vet/gofmt/CI remains unverified.
