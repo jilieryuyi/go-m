@@ -129,7 +129,7 @@ func TestLineageRevisionExecutionCacheRoundTripReusesPublishedValues(t *testing.
 	if len(firstPlan.Recompute) != 2 || len(firstPlan.Reusable) != 0 {
 		t.Fatalf("initial plan should recompute all nodes: %#v", firstPlan)
 	}
-	firstResult, err := ExecuteTableLineageGraphRevision(t.Context(), graph, firstPlan, 2,
+	firstResult, err := ExecuteTableLineageGraphRevision(context.Background(), graph, firstPlan, 2,
 		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
 			if node.ID == "leaf" { return "leaf-value", nil }
 			if inputs["leaf"] != "leaf-value" { t.Fatalf("root inputs = %#v", inputs) }
@@ -144,7 +144,7 @@ func TestLineageRevisionExecutionCacheRoundTripReusesPublishedValues(t *testing.
 		t.Fatalf("second plan should reuse the complete revision: %#v", secondPlan)
 	}
 	called := false
-	secondResult, err := ExecuteTableLineageGraphRevision(t.Context(), graph, secondPlan, 2,
+	secondResult, err := ExecuteTableLineageGraphRevision(context.Background(), graph, secondPlan, 2,
 		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
 			called = true
 			return nil, errors.New("evaluator must not run for fully cached graph")
