@@ -4432,3 +4432,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep MissingField.UseNull synthesized fields excluded from physical source lineage.
 - When an upstream lineage entry is absent, retain the existing direct-lineage fallback.
 - Full Go test execution and CI diagnosis remain outstanding; current Actions job metadata does not expose step logs.
+
+
+## P8-209 — Eager column-transform lineage parity
+
+- Eager `RenameColumnsWithContext` and `SelectColumnsWithContext` now preserve upstream column-lineage entries rather than returning a new table with empty provenance.
+- Preserve nested source paths through eager materialization followed by rename and projection; record the eager operators and their input table in the execution plan.
+- Rename lineage entries are deep-cloned so mutating output path/source slices cannot alias the input table's provenance.
+- Added an eager nested-lineage regression covering ExpandTableColumn → Materialize → RenameColumns → SelectColumns and validating the traced lineage graph.
+- CI remains failing with inaccessible job logs; no claim of local test success is made.
