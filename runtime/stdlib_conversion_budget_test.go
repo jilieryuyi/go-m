@@ -138,15 +138,15 @@ func TestTableToListChargesRetainedResultItems(t *testing.T) {
 	program, diagnostics := parser.Parse("Table.ToList(input)")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 130)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 247)
 	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit for retained result-list item", err)
 	}
-	// The row's two-column temporary storage is admitted (112 bytes), but
-	// the 24-byte output-list slot is rejected before append.
-	if got := ctx.BytesConsumed(); got != 136 {
-		t.Fatalf("bytes consumed = %d, want 136", got)
+	// The two-column Value slice and text-combiner scratch are admitted
+	// (112 bytes each); the 24-byte output-list slot is rejected before append.
+	if got := ctx.BytesConsumed(); got != 224 {
+		t.Fatalf("bytes consumed = %d, want 224", got)
 	}
 }
 
