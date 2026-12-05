@@ -4285,3 +4285,8 @@ Verify Join → Distinct → local streaming Group resource ownership across Eva
 - P8-181 audit: existing Group EOF-cancellation test covers durable EOF, deferred aggregation, and exactly-once source close.
 - P8-182: add parser-to-evaluator-to-standard-library-to-table integration coverage using an M source query with FromRows → Join → Distinct → Group → RowCount. Validate the materialized schema and values.
 - Next focus: close remaining gaps between expression-level M execution and lazy table execution, especially context cancellation and error propagation across standard-library boundaries.
+
+
+## P8-183 — M-source lazy Filter cancellation retry
+
+Add expression-level cancellation coverage across parser, evaluator, standard-library invocation, and lazy table iteration. A contextual host function returns a predicate decision while canceling the active context; retry must commit the pending row without replaying either the callback or upstream source pull. Next: extend this pattern to M-source Group aggregations and Join build/probe cancellation, then address the failing Actions diagnostics so exact-HEAD validation can be restored.
