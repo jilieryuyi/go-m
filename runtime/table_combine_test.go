@@ -683,10 +683,24 @@ func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
 }
 
 
+type combineCloseFailureIterator struct {
+	returned bool
+	closeErr error
+}
+
+func (it *combineCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.returned { return Value{}, false, nil }
+	it.returned = true
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberValue(1)})
+	return row, err == nil, err
+}
+
+func (it *combineCloseFailureIterator) Close() error { return it.closeErr }
+
 func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	closeFailure := errors.New("combine input close failed")
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		return &p8130CloseErrorIterator{closeErr: closeFailure}, nil
+		return &combineCloseFailureIterator{closeErr: closeFailure}, nil
 	})
 	if err != nil {
 		t.Fatalf("NewLazyTable: %v", err)
@@ -702,6 +716,9 @@ func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	iterator, err := combined.Iterate()
 	if err != nil {
 		t.Fatalf("Iterate: %v", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want one row before explicit Close", ok, err)
 	}
 	if err := iterator.Close(); !errors.Is(err, closeFailure) {
 		t.Fatalf("Close() = %v, want source close failure", err)
