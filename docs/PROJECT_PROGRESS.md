@@ -3252,3 +3252,8 @@ Recursive type fingerprints now encode deterministic back-reference target IDs, 
 ## P40 follow-up (2026-12-05)
 
 Added regression coverage for lower/upper bound propagation and deterministic diagnostics inside cyclic subtype-relation components. This validates an existing solver capability and does not add coinductive recursive concrete-bound solving. The overall completion estimate remains approximately 38% (33–43%, low confidence); no progress percentage increase is justified by this test-hardening milestone.
+
+
+## P41 follow-up (2026-12-05)
+
+Added an independent graph-theory oracle for SCC decomposition and condensation-DAG correctness. This is verification groundwork, not yet a solver scheduling optimization or new M-language capability. Overall completion remains approximately 38% (33–43%, low confidence); no percentage increase is justified.
