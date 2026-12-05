@@ -83,6 +83,37 @@ func (c *MemberValueCache) Lookup(identity semantic.MemberIdentity) (Value, bool
 	return copy, ok
 }
 
+// MemberValueCacheStats describes retained cache payload. EstimatedBytes is a
+// deterministic payload estimate, not a measurement of Go heap allocation.
+type MemberValueCacheStats struct {
+	Entries        int
+	EstimatedBytes uint64
+}
+
+// Stats returns a detached, non-mutating summary of cached scalar payload.
+func (c *MemberValueCache) Stats() MemberValueCacheStats {
+	if c == nil {
+		return MemberValueCacheStats{}
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	stats := MemberValueCacheStats{Entries: len(c.values)}
+	for identity, value := range c.values {
+		stats.EstimatedBytes += uint64(len(identity.Section) + len(identity.Member) + 16)
+		switch value.kind {
+		case KindLogical, KindNull:
+			stats.EstimatedBytes++
+		case KindText:
+			stats.EstimatedBytes += uint64(len(value.text))
+		case KindNumber:
+			if value.number != nil {
+				stats.EstimatedBytes += uint64((value.number.Num().BitLen()+7)/8 + (value.number.Denom().BitLen()+7)/8)
+			}
+		}
+	}
+	return stats
+}
+
 // MemberValueCacheRetentionReport explains the outcome of projecting a
 // completed-value cache onto a new dependency graph. Counts are per cached
 // identity and mutually exclusive; Retained is the number eligible for reuse
