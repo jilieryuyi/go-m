@@ -224,3 +224,47 @@ func TestJoinDistinctGroupPipelineCloseBeforeFirstNextDoesNotAcquireSources(t *t
 		t.Fatalf("source closes after repeated Close=(%d,%d), want neither source acquired", leftCloses, rightCloses)
 	}
 }
+
+// P7-919: verify the observable cardinality change across Join -> Distinct -> Group.
+// The input deliberately repeats identical left rows, so the join produces two
+// copies per region; Distinct must collapse them before the grouped count runs.
+func TestJoinDistinctThenGroupUsesDistinctJoinCardinality(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLazy([]string{"region"}, []TableAggregation{joinGroupCountAggregation()}, GroupKindGlobal)
+	if err != nil { t.Fatalf("GroupLazy: %v", err) }
+
+	plan := grouped.Plan()
+	if plan.Operation != "Group" || len(plan.Children) != 1 || plan.Children[0].Operation != "Distinct" {
+		t.Fatalf("expected Group -> Distinct plan, got %#v", plan)
+	}
+	if len(plan.Children[0].Children) != 1 || plan.Children[0].Children[0].Operation != "Join" {
+		t.Fatalf("expected Distinct -> Join plan, got %#v", plan.Children[0])
+	}
+	if leftOpens != 0 || rightOpens != 0 {
+		t.Fatalf("planning opened sources: left=%d right=%d", leftOpens, rightOpens)
+	}
+
+	result, err := grouped.Materialize(NewEvaluationContextWithRowLimit(nil, 128), 0)
+	if err != nil { t.Fatalf("materialize: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("group rows=%d, want 2", result.RowCount()) }
+	want := []struct { region, count string }{{"North", "1"}, {"South", "1"}}
+	for i, expected := range want {
+		region, found, err := result.rows[i].FieldWithContext("region", NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("row %d region found=%t err=%v", i, found, err) }
+		regionText, _ := region.Text()
+		count, found, err := result.rows[i].FieldWithContext("rowCount", NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("row %d rowCount found=%t err=%v", i, found, err) }
+		if regionText != expected.region || count.String() != expected.count {
+			t.Fatalf("group %d=(%q,%s), want (%q,%s)", i, regionText, count, expected.region, expected.count)
+		}
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
