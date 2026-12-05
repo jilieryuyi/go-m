@@ -10288,6 +10288,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-203 — Local streaming Group EOF close-error stability
+
+- Added `runtime/table_group_local_streaming_close_error_test.go` for the contiguous streaming Group iterator.
+- Verifies the first group is emitted, the subsequent EOF surfaces an upstream Close failure, and later Next/explicit Close preserve the terminal cause without retrying upstream cleanup.
+- Asserts exactly two source Next calls (one row plus EOF) and exactly one Close call. Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-203.md`.
+
 ## P8-202 — Distinct terminal cleanup and retained-budget release
 
 - Added `runtime/table_distinct_terminal_close_budget_test.go` for both standalone Distinct and fused Project → Distinct iterators.
