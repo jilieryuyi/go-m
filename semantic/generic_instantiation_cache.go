@@ -61,9 +61,12 @@ func (c *GenericInstantiationCache) Get(signature Type, substitution map[string]
 		return Type{}, false
 	}
 	c.hits++
-	result := cloneTypeGraph(value)
+	// Stored values are immutable snapshots: Store clones caller-owned graphs
+	// before publishing them and replaces entries atomically under the mutex.
+	// Capture the snapshot under lock, then perform the potentially expensive
+	// graph clone after unlocking so readers do not serialize writers.
 	c.mu.Unlock()
-	return result, true
+	return cloneTypeGraph(value), true
 }
 
 // Store records a detached instantiated type and evicts the oldest entry when
