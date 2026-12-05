@@ -4501,3 +4501,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Routed SelectColumns and ReorderColumns through the same composition helper. Synthesized MissingField.UseNull fields remain absent from physical-source lineage.
 - Added a multi-operator regression covering Rename → Select → Rename → Reorder. It checks original source names and operations, validates the resulting lineage graph, and checks the dependency matrix.
 - Validation status: implementation and regression committed. GitHub Actions run #7430 reports failure; job logs/steps are not available through the connector, so the cause and exact test result remain unknown.
+
+## P8-218 — Multi-input lineage composition regression
+
+- Audited the existing multi-input lineage representation used by Join and Combine. Both operators already record explicit input indexes and source-column identities; the recursive graph tracer follows those references into each input plan.
+- Added an end-to-end Table.Combine regression where two independent inputs rename different physical fields (left_id, right_id) to the same output name (key). The resulting lineage graph must branch to both original source columns, retain input indexes 0 and 1, validate successfully, and expose both terminal references in the dependency matrix.
+- This batch intentionally strengthens executable evidence before changing established multi-input lineage structures; no speculative schema change was made to Join/Combine metadata.
+- Validation status: regression committed; exact test execution is pending. Prior Actions failures remain unresolved because job logs are unavailable.
