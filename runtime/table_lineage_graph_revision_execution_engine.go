@@ -178,12 +178,12 @@ func ExecuteTableLineageGraphRevision(
 		// errors caused in sibling goroutines after that failure.
 		for _, result := range results {
 			if result.err != nil && !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
-				return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, result.err
+				return makeResult(), result.err
 			}
 		}
 		for _, result := range results {
 			if result.err != nil {
-				return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, result.err
+				return makeResult(), result.err
 			}
 		}
 		for _, result := range results {
@@ -194,7 +194,7 @@ func ExecuteTableLineageGraphRevision(
 	}
 
 	if err := ctx.Err(); err != nil {
-		return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, err
+		return makeResult(), err
 	}
 	return makeResult(), nil
 }
