@@ -54,23 +54,32 @@ func TestRecoveryExecutorRecoversSinkCommitBeforeReceiptCrash(t *testing.T) {
 }
 
 func TestRecoveryExecutorRejectsMissingOrCorruptSinkEvidenceForExistingReceipt(t *testing.T) {
-	coordinator, _, _, _ := prepareAuditFixture(t, "recovery-executor-corrupt-sink", "rows")
+	coordinator, results, _, _ := prepareAuditFixture(t, "recovery-executor-corrupt-sink", "rows")
 	if err := coordinator.Run.Checkpoint(coordinator.Checkpoints); err != nil { t.Fatal(err) }
 	plan, err := coordinator.BuildRecoveryPlan()
 	if err != nil { t.Fatal(err) }
-	receipts:=NewMemoryTableIncrementalExecutionActionReceiptStore()
-	executor:=TableIncrementalExecutionRecoveryExecutor{Coordinator:coordinator,Receipts:receipts}
-	if _,err:=executor.Execute(plan,time.Now().UTC());err!=nil{t.Fatal(err)}
-	action:=plan.Actions[0]
-	// Removing the durable sink record must not allow a receipt alone to claim
-	// that the external output is still present.
-	switch sink:=coordinator.Sink.(type) {
-	case *MemoryTableIncrementalTransactionalSink:
-		sink.mu.Lock(); delete(sink.records,action.IdempotencyKey); sink.mu.Unlock()
-	default:
-		t.Skip("fixture does not expose memory sink")
+	receipts := NewMemoryTableIncrementalExecutionActionReceiptStore()
+	action := plan.Actions[0]
+	record, err := results.Load(action.IdempotencyKey)
+	if err != nil { t.Fatal(err) }
+	sinkReceipt, err := coordinator.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+	if err != nil { t.Fatal(err) }
+	receipt := TableIncrementalExecutionActionReceipt{
+		Version:1, RunID:plan.RunID, PlanID:plan.PlanID, PlanNodeID:action.PlanNodeID,
+		IdempotencyKey:action.IdempotencyKey, PayloadHash:sinkPayloadHash(record.Result),
+		Sink:sinkReceipt, RecordedAt:time.Now().UTC(),
 	}
-	if _,err:=executor.Execute(plan,time.Now().Add(time.Second));err==nil{t.Fatal("receipt without sink evidence accepted")}
+	if err := receipts.SaveActionReceipt(receipt); err != nil { t.Fatal(err) }
+	sink, ok := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink)
+	if !ok { t.Skip("fixture does not expose memory sink") }
+	sink.mu.Lock()
+	delete(sink.records, action.IdempotencyKey)
+	sink.mu.Unlock()
+
+	executor := TableIncrementalExecutionRecoveryExecutor{Coordinator:coordinator,Receipts:receipts}
+	if _, err := executor.Execute(plan,time.Now().Add(time.Second)); err == nil {
+		t.Fatal("receipt without durable sink evidence accepted")
+	}
 }
 
 func TestRecoveryExecutorRejectsStalePlanBeforeAnySinkWrite(t *testing.T) {
