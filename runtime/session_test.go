@@ -638,3 +638,36 @@ func TestExpressionSessionHasNoSectionDependencyComponents(t *testing.T) {
 		t.Fatalf("expression dependency components = %#v; want nil", got)
 	}
 }
+
+func TestEvaluationSessionStatsTrackReuseCompletionAndCalls(t *testing.T) {
+	environment := NewEnvironment(nil)
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 1;`)
+	previous, err := NewEvaluationSession(nil, oldProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := previous.Stats()
+	if initial.TotalMembers != 2 || initial.DependencyComponents != 2 || initial.ReusedMembers != 0 || initial.CompletedMembers != 0 || initial.EvaluationCalls != 0 {
+		t.Fatalf("initial stats = %+v", initial)
+	}
+	value, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("B", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force B: found=%v err=%v", found, err)
+	}
+	completed := previous.Stats()
+	if completed.CompletedMembers != 2 || completed.EvaluationCalls != 1 || completed.EvaluationFailures != 0 {
+		t.Fatalf("completed stats = %+v; want 2 completed, 1 call, 0 failures", completed)
+	}
+	newProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 2;`)
+	next, _, err := NewIncrementalEvaluationSession(previous, newProgram, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextStats := next.Stats()
+	if nextStats.ReusedMembers != 1 || nextStats.CompletedMembers != 1 || nextStats.TotalMembers != 2 {
+		t.Fatalf("incremental stats = %+v; want one reused member out of two", nextStats)
+	}
+}
