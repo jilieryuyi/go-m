@@ -1310,3 +1310,41 @@ func TestJoinNestedBranchTypesIncludesFunctionTypes(t *testing.T) {
 		t.Fatalf("nested function join = %s, ok=%v", joined.String(), ok)
 	}
 }
+
+func TestJoinNestedBranchTypesMatrixInvariants(t *testing.T) {
+	number := primitive("number")
+	textType := primitive("text")
+	nullableNumber := Type{Kind: TypeNullable, Item: typePointer(number)}
+	cases := []struct {
+		name string
+		left Type
+		right Type
+		wantJoin bool
+	}{
+		{name:"same primitive", left:number, right:number, wantJoin:true},
+		{name:"nullable primitive", left:number, right:Type{Kind:TypeNull}, wantJoin:true},
+		{name:"list element widening", left:Type{Kind:TypeList, Item:typePointer(number)}, right:Type{Kind:TypeList, Item:typePointer(nullableNumber)}, wantJoin:true},
+		{name:"record field union", left:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"A", Type:number}}}, right:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"B", Type:textType}}}, wantJoin:true},
+		{name:"function variance", left:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:number}}, Return:typePointer(number)}}, right:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(nullableNumber)}, wantJoin:true},
+		{name:"incompatible primitives", left:number, right:textType, wantJoin:false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			forward, forwardOK := joinNestedBranchTypes(test.left, test.right)
+			reverse, reverseOK := joinNestedBranchTypes(test.right, test.left)
+			if forwardOK != test.wantJoin || reverseOK != test.wantJoin {
+				t.Fatalf("join success forward=%v reverse=%v, want %v", forwardOK, reverseOK, test.wantJoin)
+			}
+			if !test.wantJoin { return }
+			if !IsAssignable(test.left, forward) || !IsAssignable(test.right, forward) {
+				t.Fatalf("forward result %s does not accept both branches", forward.String())
+			}
+			if !IsAssignable(test.left, reverse) || !IsAssignable(test.right, reverse) {
+				t.Fatalf("reverse result %s does not accept both branches", reverse.String())
+			}
+			if !IsAssignable(forward, reverse) || !IsAssignable(reverse, forward) {
+				t.Fatalf("join is not symmetric up to assignability: forward=%s reverse=%s", forward.String(), reverse.String())
+			}
+		})
+	}
+}
