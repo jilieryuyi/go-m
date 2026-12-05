@@ -8,9 +8,9 @@ import (
 )
 
 
-// compareDeclaredBuiltinType checks only concrete, non-generic declarations.
-// Unknown runtime metadata and semantic type variables are intentionally
-// treated as uncovered metadata rather than guessed from executable validators.
+// compareDeclaredBuiltinType recursively compares declarations that are
+// concrete on both sides. Generic variables and unknown nodes are uncovered,
+// not mismatches; concrete descendants are still checked.
 func compareDeclaredBuiltinType(expected, actual semantic.Type) (comparable bool, matches bool) {
 	if expected.Kind == semantic.TypeUnknown || expected.Kind == semantic.TypeVariable ||
 		actual.Kind == semantic.TypeUnknown || actual.Kind == semantic.TypeVariable {
@@ -19,15 +19,108 @@ func compareDeclaredBuiltinType(expected, actual semantic.Type) (comparable bool
 	if expected.Kind != actual.Kind {
 		return true, false
 	}
+	compare := func(left, right semantic.Type) (bool, bool) {
+		return compareDeclaredBuiltinType(left, right)
+	}
+	merge := func(c1, m1, c2, m2 bool) (bool, bool) {
+		return c1 || c2, m1 && m2
+	}
 	switch expected.Kind {
 	case semantic.TypePrimitive:
 		return true, expected.Name == actual.Name
 	case semantic.TypeAny, semantic.TypeNull, semantic.TypeNever:
 		return true, true
+	case semantic.TypeNullable, semantic.TypeList:
+		if expected.Item == nil || actual.Item == nil {
+			return true, expected.Item == nil && actual.Item == nil
+		}
+		return compare(*expected.Item, *actual.Item)
+	case semantic.TypeTable:
+		if expected.Row == nil || actual.Row == nil {
+			return true, expected.Row == nil && actual.Row == nil
+		}
+		return compare(*expected.Row, *actual.Row)
+	case semantic.TypeRecord:
+		if expected.Open != actual.Open || len(expected.Fields) != len(actual.Fields) {
+			return true, false
+		}
+		actualFields := make(map[string]semantic.TypeField, len(actual.Fields))
+		for _, field := range actual.Fields {
+			actualFields[field.Name] = field
+		}
+		comparable, matches := false, true
+		for _, field := range expected.Fields {
+			other, ok := actualFields[field.Name]
+			if !ok || field.Optional != other.Optional {
+				return true, false
+			}
+			childComparable, childMatches := compare(field.Type, other.Type)
+			comparable, matches = merge(comparable, matches, childComparable, childMatches)
+		}
+		return comparable, matches
+	case semantic.TypeFunction:
+		if len(expected.Parameters) != len(actual.Parameters) {
+			return true, false
+		}
+		comparable, matches := false, true
+		for index, parameter := range expected.Parameters {
+			other := actual.Parameters[index]
+			if parameter.Name != other.Name || parameter.Optional != other.Optional {
+				return true, false
+			}
+			childComparable, childMatches := compare(parameter.Type, other.Type)
+			comparable, matches = merge(comparable, matches, childComparable, childMatches)
+		}
+		if expected.Return == nil || actual.Return == nil {
+			if expected.Return != nil || actual.Return != nil {
+				return true, false
+			}
+			return comparable, matches
+		}
+		childComparable, childMatches := compare(*expected.Return, *actual.Return)
+		return merge(comparable, matches, childComparable, childMatches)
 	default:
-		// Composite and polymorphic types require structural generic unification;
-		// defer those comparisons until the registry has explicit type variables.
-		return false, true
+		return true, expected.Kind == actual.Kind
+	}
+}
+
+// TestBuiltinTypeComparatorExercisesNestedShapes guards the structural
+// comparator independently from the current standard-library coverage.
+func TestBuiltinTypeComparatorExercisesNestedShapes(t *testing.T) {
+	primitive := func(name string) semantic.Type {
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: name}
+	}
+	list := func(item semantic.Type) semantic.Type {
+		return semantic.Type{Kind: semantic.TypeList, Item: &item}
+	}
+	table := func(row semantic.Type) semantic.Type {
+		return semantic.Type{Kind: semantic.TypeTable, Row: &row}
+	}
+	record := func(fields ...semantic.TypeField) semantic.Type {
+		return semantic.Type{Kind: semantic.TypeRecord, Fields: fields}
+	}
+	function := func(parameters []semantic.FunctionTypeParameter, result semantic.Type) semantic.Type {
+		return semantic.Type{Kind: semantic.TypeFunction, Parameters: parameters, Return: &result}
+	}
+	tests := []struct {
+		name string
+		expected, actual semantic.Type
+		wantComparable, wantMatch bool
+	}{
+		{"nested list match", list(list(primitive("number"))), list(list(primitive("number"))), true, true},
+		{"nullable mismatch", semantic.NullableType(primitive("text")), semantic.NullableType(primitive("number")), true, false},
+		{"table row mismatch", table(record(semantic.TypeField{Name:"id", Type:primitive("number")})), table(record(semantic.TypeField{Name:"id", Type:primitive("text")})), true, false},
+		{"record optional mismatch", record(semantic.TypeField{Name:"x", Type:primitive("number"), Optional:true}), record(semantic.TypeField{Name:"x", Type:primitive("number")}), true, false},
+		{"nested function mismatch", function([]semantic.FunctionTypeParameter{{Name:"f", Type:function([]semantic.FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, primitive("text"))}}, primitive("logical")), function([]semantic.FunctionTypeParameter{{Name:"f", Type:function([]semantic.FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, primitive("number"))}}, primitive("logical")), true, false},
+		{"generic node deferred", list(semantic.Type{Kind:semantic.TypeVariable, Name:"T"}), list(primitive("number")), false, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			comparable, matches := compareDeclaredBuiltinType(test.expected, test.actual)
+			if comparable != test.wantComparable || matches != test.wantMatch {
+				t.Fatalf("compareDeclaredBuiltinType() = (%t, %t), want (%t, %t)", comparable, matches, test.wantComparable, test.wantMatch)
+			}
+		})
 	}
 }
 
