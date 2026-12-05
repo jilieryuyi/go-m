@@ -373,9 +373,9 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		name, ok := nameValue.Text()
 		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex) }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name) }
-		value, found, fieldErr := row.FieldWithContext("Value", context)
-		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
-		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
+		// Reserve retained field/name storage immediately after validating
+		// the key. Do this before forcing Value: a rejected allocation must not
+		// trigger user-visible work in a lazy value expression.
 		if materialized {
 			if err := context.consumeBytes(int64(len(name))); err != nil {
 				return Value{}, fmt.Errorf("Record.FromTable row %d field %q name allocation: %w", rowIndex, name, err)
@@ -383,6 +383,9 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		} else if err := reserveRecordFieldStorage(context, name, "Record.FromTable"); err != nil {
 			return Value{}, fmt.Errorf("Record.FromTable row %d field %q: %w", rowIndex, name, err)
 		}
+		value, found, fieldErr := row.FieldWithContext("Value", context)
+		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
+		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
 		seen[name] = struct{}{}
 		fields = append(fields, RecordField{Name:name, Value:value})
 	}
