@@ -1063,8 +1063,6 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 	case TypeRecord:
 		actualFields := make(map[string]int, len(actual.Fields))
 		for index := range actual.Fields { actualFields[actual.Fields[index].Name] = index }
-		actualFieldPointers := make(map[string]*TypeField, len(actual.Fields))
-		for index := range actual.Fields { actualFieldPointers[actual.Fields[index].Name] = &actual.Fields[index] }
 		if !recordUnificationShapeCompatible(pattern, actual, func() map[string]TypeField {
 			fields := make(map[string]TypeField, len(actual.Fields))
 			for index := range actual.Fields { fields[actual.Fields[index].Name] = actual.Fields[index] }
@@ -1075,7 +1073,6 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 			otherIndex, exists := actualFields[field.Name]
 			if !exists { continue }
 			other := &actual.Fields[otherIndex]
-			_ = actualFieldPointers
 			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active) { return false }
 		}
 		return true
