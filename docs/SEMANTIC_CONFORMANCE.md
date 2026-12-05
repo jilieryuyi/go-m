@@ -182,3 +182,8 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Verified condensation-DAG edges, duplicate-edge elimination, topological ordering, and insertion-order stability.
 - The solver continues to use its existing provenance-aware arc worklist; SCC-based scheduling is not yet enabled.
 - Exact-HEAD Go test execution remains pending due to GitHub Actions runner-allocation failures.
+
+
+## P42 — SCC-topological propagation scheduling
+
+Propagation direction follows subtype polarity: lower evidence moves from subtype to supertype, while upper evidence moves from supertype to subtype. The solver orders SCC regions accordingly, but does not assume that an SCC can be solved in one pass; the existing worklist still computes its internal fixed point.
