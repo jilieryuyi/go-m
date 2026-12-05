@@ -9966,3 +9966,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verifies lower-bound forward propagation and upper-bound reverse propagation across the long chain.
 - Checks values immediately before, at, and after the compaction boundary and at the terminal variable.
 - Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
+
+## P26 — Deeply nested generic constraint evidence
+
+- Added nested Record → Table Row → Record → List Item inference coverage.
+- Verified concrete generic substitution and exact structural provenance path.
+- Added conflicting nested evidence coverage for mismatch-path reporting and preservation of both source paths.
+- Tests are committed; execution remains unverified while Actions jobs fail before runner allocation.
