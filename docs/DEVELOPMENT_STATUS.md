@@ -11264,3 +11264,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added regression coverage for initial construction and a multi-change transition (addition, removal, value modifications, dependency rewire), including validation of both old and new snapshots.
 - This is a correctness-first full rebuild boundary. Structural sharing and partial mutation are deferred pending equivalence tests and measured evidence.
 - Exact-HEAD Go test execution is not yet verified.
+
+
+## P10-30 — Rebuild equivalence
+
+- Added independent full-build oracle tests for declaration add/remove, dependency rewiring, cycle introduction, and cycle removal.
+- Each candidate and oracle graph must pass `Validate`; semantic comparison must be empty; previous snapshots must remain valid and unchanged.
+- This validates the correctness-first rebuild path, not an incremental in-place updater or a performance claim.
+- Exact-HEAD CI remains unverified: hosted jobs are failing without step/log metadata.
