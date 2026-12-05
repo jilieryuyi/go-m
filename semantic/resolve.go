@@ -871,3 +871,117 @@ type diagnosticKey struct {
 	start int
 	end int
 }
+
+
+// Snapshot returns an independently mutable resolution container. AST nodes
+// retain canonical identity; scopes, symbols, bindings, dependency indexes,
+// and diagnostics are copied. Shared symbols keep one cloned identity across
+// the model, scope tables, declaration indexes, and binding records.
+func (r *Resolution) Snapshot() *Resolution {
+	if r == nil { return nil }
+	result := &Resolution{
+		Model: r.Model.Snapshot(),
+		Sections: make(map[*ast.Section]*Scope, len(r.Sections)),
+		Bindings: make(map[*ast.Identifier]*Symbol, len(r.Bindings)),
+		NodeBindings: make(map[ast.Node]*Binding, len(r.NodeBindings)),
+		DeclarationSymbols: make(map[ast.Node]*Symbol, len(r.DeclarationSymbols)),
+		References: make(map[ast.Node][]ast.Node, len(r.References)),
+		SectionDependencies: cloneSectionSliceMap(r.SectionDependencies),
+		SectionDependents: cloneSectionSliceMap(r.SectionDependents),
+		dependencyReferences: cloneSectionNodeMap(r.dependencyReferences),
+		MemberDependencies: cloneMemberSliceMap(r.MemberDependencies),
+		MemberDependents: cloneMemberSliceMap(r.MemberDependents),
+		memberDependencyReferences: cloneMemberNodeMap(r.memberDependencyReferences),
+		memberDependencyValueReferences: cloneMemberNodeMap(r.memberDependencyValueReferences),
+		memberDependencyTypeReferences: cloneMemberNodeMap(r.memberDependencyTypeReferences),
+		memberDependencyReferenceDetails: cloneMemberReferenceDetailsMap(r.memberDependencyReferenceDetails),
+		currentMember: r.currentMember,
+		currentDependencyKind: r.currentDependencyKind,
+		Diagnostics: cloneDiagnostics(r.Diagnostics),
+	}
+	symbols := make(map[*Symbol]*Symbol)
+	cloneSymbol := func(source *Symbol) *Symbol {
+		if source == nil { return nil }
+		if cloned, ok := symbols[source]; ok { return cloned }
+		value := source.Snapshot()
+		cloned := &value
+		symbols[source] = cloned
+		return cloned
+	}
+	if r.Model != nil {
+		for index, source := range r.Model.OrderedShared {
+			if source != nil && index < len(result.Model.OrderedShared) {
+				symbols[source] = result.Model.OrderedShared[index]
+			}
+		}
+	}
+	// Clone the complete lexical scope graph before copying bindings.
+	scopes := make(map[*Scope]*Scope)
+	var cloneScope func(*Scope) *Scope
+	cloneScope = func(source *Scope) *Scope {
+		if source == nil { return nil }
+		if cloned, ok := scopes[source]; ok { return cloned }
+		cloned := &Scope{Kind: source.Kind, OwnerSection: source.OwnerSection, Symbols: make(map[string]*Symbol, len(source.Symbols))}
+		scopes[source] = cloned
+		cloned.Parent = cloneScope(source.Parent)
+		for name, symbol := range source.Symbols { cloned.Symbols[name] = cloneSymbol(symbol) }
+		return cloned
+	}
+	result.Global = cloneScope(r.Global)
+	for section, scope := range r.Sections { result.Sections[section] = cloneScope(scope) }
+	for identifier, symbol := range r.Bindings { result.Bindings[identifier] = cloneSymbol(symbol) }
+	for node, symbol := range r.DeclarationSymbols { result.DeclarationSymbols[node] = cloneSymbol(symbol) }
+	for node, binding := range r.NodeBindings {
+		if binding == nil { result.NodeBindings[node] = nil; continue }
+		result.NodeBindings[node] = &Binding{Node: binding.Node, Symbol: cloneSymbol(binding.Symbol), Kind: binding.Kind, Scope: cloneScope(binding.Scope)}
+	}
+	for declaration, references := range r.References { result.References[declaration] = append([]ast.Node(nil), references...) }
+	return result
+}
+
+func cloneSectionSliceMap(source map[*ast.Section][]*ast.Section) map[*ast.Section][]*ast.Section {
+	if source == nil { return nil }
+	result := make(map[*ast.Section][]*ast.Section, len(source))
+	for key, values := range source { result[key] = append([]*ast.Section(nil), values...) }
+	return result
+}
+
+func cloneMemberSliceMap(source map[*ast.SectionMember][]*ast.SectionMember) map[*ast.SectionMember][]*ast.SectionMember {
+	if source == nil { return nil }
+	result := make(map[*ast.SectionMember][]*ast.SectionMember, len(source))
+	for key, values := range source { result[key] = append([]*ast.SectionMember(nil), values...) }
+	return result
+}
+
+func cloneSectionNodeMap(source map[*ast.Section]map[*ast.Section][]ast.Node) map[*ast.Section]map[*ast.Section][]ast.Node {
+	if source == nil { return nil }
+	result := make(map[*ast.Section]map[*ast.Section][]ast.Node, len(source))
+	for key, nested := range source {
+		cloned := make(map[*ast.Section][]ast.Node, len(nested))
+		for target, nodes := range nested { cloned[target] = append([]ast.Node(nil), nodes...) }
+		result[key] = cloned
+	}
+	return result
+}
+
+func cloneMemberNodeMap(source map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node) map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node {
+	if source == nil { return nil }
+	result := make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node, len(source))
+	for key, nested := range source {
+		cloned := make(map[*ast.SectionMember][]ast.Node, len(nested))
+		for target, nodes := range nested { cloned[target] = append([]ast.Node(nil), nodes...) }
+		result[key] = cloned
+	}
+	return result
+}
+
+func cloneMemberReferenceDetailsMap(source map[*ast.SectionMember]map[*ast.SectionMember][]MemberDependencyReference) map[*ast.SectionMember]map[*ast.SectionMember][]MemberDependencyReference {
+	if source == nil { return nil }
+	result := make(map[*ast.SectionMember]map[*ast.SectionMember][]MemberDependencyReference, len(source))
+	for key, nested := range source {
+		cloned := make(map[*ast.SectionMember][]MemberDependencyReference, len(nested))
+		for target, details := range nested { cloned[target] = append([]MemberDependencyReference(nil), details...) }
+		result[key] = cloned
+	}
+	return result
+}
