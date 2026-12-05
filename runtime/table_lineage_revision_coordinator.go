@@ -110,6 +110,9 @@ func (c *TableLineageRevisionCoordinator) Resume(parent context.Context, checkpo
 	if parent == nil {
 		return nil, fmt.Errorf("parent context must not be nil")
 	}
+	if err := parent.Err(); err != nil {
+		return nil, err
+	}
 	if err := validateTableLineageRevisionCheckpoint(checkpoint); err != nil {
 		return nil, err
 	}
@@ -128,10 +131,19 @@ func (c *TableLineageRevisionCoordinator) Resume(parent context.Context, checkpo
 		return nil, ErrTableLineageRevisionCheckpointStale
 	}
 	if active := c.active[checkpoint.ExecutionContext]; active != nil {
-		if active.generation == checkpoint.Generation && !active.closed && active.ctx.Err() == nil {
+		if active.generation != checkpoint.Generation {
+			return nil, fmt.Errorf("execution context %q already has active generation %d", checkpoint.ExecutionContext, active.generation)
+		}
+		if !active.closed && active.ctx.Err() == nil {
 			return active, nil
 		}
-		return nil, fmt.Errorf("execution context %q already has an active revision", checkpoint.ExecutionContext)
+		// A parent context may have been cancelled without an explicit
+		// coordinator cancellation. Retire that dead slot before adoption.
+		active.mu.Lock()
+		active.cancel()
+		active.terminalState = TableLineageRevisionCheckpointCancelled
+		active.mu.Unlock()
+		delete(c.active, checkpoint.ExecutionContext)
 	}
 	ctx, cancel := context.WithCancel(parent)
 	revision := &TableLineageRevision{
