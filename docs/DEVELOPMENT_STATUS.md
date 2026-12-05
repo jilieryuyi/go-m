@@ -10266,3 +10266,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added M-level composite-key regressions with differently named/right-side-positioned key columns, duplicate-key Cartesian multiplicity, and stable row ordering.
 - Added a positional tuple-order check: reversing only one side's key component sequence must not match.
 - Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-921.md`.
+
+## P7-922 — Deterministic composite JOIN oracle
+
+- Added a fixed-seed, 80-case randomized full-outer JOIN regression for two-component keys containing NULLs and duplicates.
+- Compared production JOIN rows against an independent nested-loop oracle, including stable match order and unmatched right rows.
+- Inputs intentionally remain non-empty because the current record-based constructor infers schema from rows; empty-input schema behavior remains a separate test target.
+- Runtime execution and CI validation are pending. See `docs/P7-922.md`.
