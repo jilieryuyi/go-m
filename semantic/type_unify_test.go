@@ -913,3 +913,35 @@ func TestGenericConstraintSetSelectsConflictsDeterministically(t *testing.T) {
 		}
 	}
 }
+
+
+func TestUnifyCallbackTypeVariablesDetailedReportsShapeAndResultPaths(t *testing.T) {
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "item", Type: primitive("number")},
+	}, Return: typePointer(Type{Kind: TypeList, Item: typePointer(primitive("number"))})}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: primitive("number")},
+	}, Return: typePointer(Type{Kind: TypeList, Item: typePointer(primitive("text"))})}
+	variables := map[string]Type{"Existing": primitive("logical")}
+	err := unifyCallbackTypeVariablesDetailed(pattern, actual, variables)
+	var unificationErr *GenericUnificationError
+	if !errors.As(err, &unificationErr) {
+		t.Fatalf("error = %T (%v), want *GenericUnificationError", err, err)
+	}
+	if unificationErr.Path != "callback.return.item" {
+		t.Fatalf("path = %q, want callback.return.item", unificationErr.Path)
+	}
+	if len(variables) != 1 || variables["Existing"].String() != "logical" {
+		t.Fatalf("failed callback inference leaked bindings: %#v", variables)
+	}
+}
+
+func TestUnifyCallbackTypeVariablesDetailedReportsOptionalityPath(t *testing.T) {
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	err := unifyCallbackTypeVariablesDetailed(pattern, actual, map[string]Type{})
+	var unificationErr *GenericUnificationError
+	if !errors.As(err, &unificationErr) || unificationErr.Path != "callback.parameter.item.optional" {
+		t.Fatalf("error = %#v, want callback optionality path", err)
+	}
+}
