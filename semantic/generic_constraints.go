@@ -177,16 +177,19 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		current := bounds[name]
 		if len(current.lower) == 0 { continue }
 		candidate := cloneType(current.lower[0])
+		candidateSource := genericBoundSource(lowerSources, name, candidate)
 		for _, evidence := range current.lower[1:] {
+			evidenceSource := genericBoundSource(lowerSources, name, evidence)
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: genericBoundSource(lowerSources, name, candidate), SecondPath: genericBoundSource(lowerSources, name, evidence), Constraint: "has incompatible lower bounds"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: candidateSource, SecondPath: evidenceSource, Constraint: "has incompatible lower bounds"}
 			}
 			candidate = merged
+			candidateSource = combineGenericBoundSources(candidateSource, evidenceSource)
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: genericBoundSource(lowerSources, name, candidate), SecondPath: genericBoundSource(upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
 			}
 		}
 		result[name] = cloneType(candidate)
@@ -365,3 +368,12 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		return true
 	}
 }
+
+ // combineGenericBoundSources retains the origins of every lower-bound item
+ // that contributed to a merged candidate. Looking up the merged type itself
+ // is insufficient because its structural form may not equal any input type.
+ func combineGenericBoundSources(first, second string) string {
+	if first == "" || first == "unspecified" { return second }
+	if second == "" || second == "unspecified" || first == second { return first }
+	return first + "; " + second
+ }
