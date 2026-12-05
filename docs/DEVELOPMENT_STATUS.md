@@ -9625,3 +9625,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression coverage for conflicting nested Record fields inside Lists and for primitive conflicts without a structural path.
 - Commits: `7c4ddef7e6f6c4dc771bbfe5efa69ec4f3477dfc`, `d1652ecfaa715013621eca26197a9dfa4e89d415`.
 - Exact-HEAD Go validation remains unconfirmed because Actions does not expose runner steps/logs.
+
+## P7-836 — Nested upper-bound mismatch diagnostics (2026-12-05)
+
+- Upper-bound validation failures now populate `GenericConstraintError.MismatchPath` when a nested structural divergence can be identified.
+- Lower/lower and lower/upper generic conflicts now share consistent structural diagnostics.
+- Added a nested List/Record regression test verifying `Meta.Count` and both evidence-origin paths.
+- Commits: `d65c30755e5dc18ec321059f259d335442fc6108`, `c546c6ece3b75363f41bd4558aba23c2e6d82d1f`.
+- Exact-HEAD test execution remains unverified because the Actions job exposes no runner steps or logs.
