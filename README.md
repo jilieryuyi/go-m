@@ -794,3 +794,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-102 — Transfer owned list buffers in structural snapshots](docs/P8-102.md)
 
 - [P8-103 — Transfer owned record snapshot buffers](docs/P8-103.md)
+
+- [P8-104 — Budget Record.FromTable materialization](docs/P8-104.md)
