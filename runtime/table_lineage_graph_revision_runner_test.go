@@ -94,3 +94,81 @@ func TestRunTableLineageGraphRevisionRejectsMissingDependenciesBeforeExecution(t
 		t.Fatal("evaluator ran for invalid graph")
 	}
 }
+
+
+func TestRunTableLineageGraphRevisionEvaluatesSharedMultiOutputDependenciesOnce(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "out-a", NodeID: "root-a"},
+			{OutputName: "out-b", NodeID: "root-b"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root-a", PlanNodeID: "project-a", Operation: "Project", Column: "a"},
+			{ID: "root-b", PlanNodeID: "project-b", Operation: "Project", Column: "b"},
+			{ID: "shared", PlanNodeID: "shared-transform", Operation: "Transform", Column: "shared"},
+			{ID: "leaf", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root-a", To: "shared", SourceInputIndex: 0},
+			{From: "root-b", To: "shared", SourceInputIndex: 0},
+			{From: "shared", To: "leaf", SourceInputIndex: 0},
+		},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	var counts [4]atomic.Int32
+	nodeIndex := map[string]int{"root-a": 0, "root-b": 1, "shared": 2, "leaf": 3}
+	result, err := RunTableLineageGraphRevision(
+		context.Background(), graph, graph, "multi-output-snapshot", cache, 4,
+		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
+			counts[nodeIndex[node.ID]].Add(1)
+			switch node.ID {
+			case "leaf":
+				return "leaf-value", nil
+			case "shared":
+				if inputs["leaf"] != "leaf-value" {
+					return nil, errors.New("shared node did not receive its dependency")
+				}
+				return "shared-value", nil
+			case "root-a", "root-b":
+				if inputs["shared"] != "shared-value" {
+					return nil, errors.New("output root did not receive shared dependency")
+				}
+				return node.ID + "-value", nil
+			default:
+				return nil, errors.New("unexpected node")
+			}
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, index := range nodeIndex {
+		if got := counts[index].Load(); got != 1 {
+			t.Fatalf("node %q evaluated %d times; want exactly once", id, got)
+		}
+	}
+	if len(result.Plan.Recompute) != 4 || len(result.Execution.Values) != 4 {
+		t.Fatalf("multi-output run did not cover the unique graph nodes: plan=%#v values=%#v", result.Plan, result.Execution.Values)
+	}
+	if result.Execution.Values["root-a"] != "root-a-value" || result.Execution.Values["root-b"] != "root-b-value" {
+		t.Fatalf("output values = %#v", result.Execution.Values)
+	}
+	if stats := cache.Stats(); stats.Entries != 4 || stats.Writes != 4 {
+		t.Fatalf("shared nodes should be published once: %#v", stats)
+	}
+}
+
+func TestRunTableLineageGraphRevisionRejectsTypedNilCache(t *testing.T) {
+	var cache *MemoryTableLineageResultCache
+	graph := lineageRevisionRunnerFixture()
+	_, err := RunTableLineageGraphRevision(
+		context.Background(), graph, graph, "ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			t.Fatal("evaluator must not run with a typed-nil cache")
+			return nil, nil
+		},
+	)
+	if err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
