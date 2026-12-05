@@ -13,7 +13,7 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 	writeTypeFingerprintValue(dst, typ, make(map[*Type]bool))
 }
 
-// typeFingerprint returns the canonical structural encoding used to order
+// encodeTypeFingerprint returns the canonical structural encoding used to order
 // bounds. The caller can hash these bytes directly after sorting, avoiding a
 // second traversal of every type graph.
 func encodeTypeFingerprint(typ Type) []byte {
