@@ -11459,3 +11459,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added tests asserting cloned declaration ownership, graph-node/edge pointer identity, and parent/child AST generation separation.
 - Clarified that caller ASTs must not be mutated concurrently with session construction; published session AST/graph state is immutable.
 - Test/docs committed but unexecuted; no test/race/vet/fuzz pass is claimed.
+
+
+## P10-66 — Concurrent session environment capture
+
+- Added 24-way concurrent incremental child construction racing with host binding initialization.
+- Each child must capture either the pre-initialized or post-initialized environment generation, with matching fingerprint and corresponding lazy member behavior; the parent snapshot remains unchanged.
+- Stress test committed but unexecuted; intended for race-detector execution when Runner access is restored. No pass is claimed.
