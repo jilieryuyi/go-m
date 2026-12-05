@@ -2380,3 +2380,10 @@ Local Go validation has not been run in this session. CI runner startup must be 
 `Table.FromRows` and `Table.FromColumns` now allocate exact-capacity retained row slices after atomically reserving their known outer row slots. Per-row record/value storage remains incremental. These changes harden memory-budget behavior; they do not add new language features, so the conservative compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
 
 Local Go validation has not been run in this session. GitHub Actions runner startup needs repair before its results can validate source changes.
+
+
+## P8-116 Record/Table conversion boundary (2026-12-05)
+
+`Record.FromTable` now reserves the retained field/name storage before forcing a potentially lazy `Value` cell. This ensures a memory-budget rejection does not execute a user expression whose result cannot be retained. Regression coverage checks both atomic rejection and exact-budget success. This is a semantic/resource-safety correction, not a broad compatibility feature; the conservative overall estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
+
+Local Go validation remains unexecuted; CI runner startup must be restored before Actions can validate source changes.
