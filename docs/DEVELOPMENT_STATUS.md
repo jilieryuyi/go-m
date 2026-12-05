@@ -9890,3 +9890,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Kept provenance in the fingerprint: cached substitutions contain no diagnostics, but the fingerprint is also the cache identity for a complete constraint state and preserving source-sensitive separation avoids future stale diagnostic coupling.
 - Commit: fingerprint invariant tests `bdd754c`.
 - Tests have not been executed locally or in Actions because the current Actions jobs fail before runner allocation; no test pass is claimed.
+
+
+## P9-28 — Avoid redundant relation sorting during fingerprinting (2026-12-05)
+
+- GenericConstraintSet.Fingerprint now checks whether subtype relations are already in canonical (Sub, Super) order. If so, it hashes the existing slice directly without allocating a copy or invoking sort; otherwise it sorts a detached copy exactly as before.
+- Added a regression ensuring fingerprint generation never mutates the constraint set's insertion order. Existing insertion-order canonicalization coverage continues to verify equivalent fingerprints for differently ordered relation sets.
+- Added sorted/reverse relation fingerprint benchmarks at 64, 256, and 1024 relations to quantify the fast path and fallback separately.
+- Commits: implementation 77fa46a, regression 4a79752, benchmarks 85924e0.
+- Tests and benchmark timings have not been executed; GitHub Actions is still failing before runner allocation.
