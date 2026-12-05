@@ -5315,3 +5315,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve and test nil/empty distinctions for graph-owned snapshot collections.
 - Add one structural validation API for nodes, forward/reverse edges, identity indexes, SCC partitions, and cached schedules.
 - Next: P10-19 will add targeted topology/index mutation diagnostics and define the boundary between structural validation and immutable snapshot semantics; P10-20 will exercise incremental invalidation against validated graph states.
+
+
+## P10-19 — SCC partition validation against current topology
+
+- Validate cached SCC partitions against a fresh decomposition of current forward edges.
+- Validate cached schedules preserve SCC units, not merely node coverage and topological ordering.
+- P10-20: add mutation-oriented tests for stale forward/reverse indexes and incremental invalidation closure.
+- P10-21: document snapshot immutability boundaries and expose actionable validation diagnostics.
