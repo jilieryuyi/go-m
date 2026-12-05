@@ -26,7 +26,8 @@ The new SCC/equivalence tests verify:
 
 - every condensation edge points forward in the returned topological order;
 - each component occurs exactly once in that order;
-- solver substitutions do not depend on the insertion order of equivalent subtype relations.
+- solver substitutions do not depend on the insertion order of equivalent subtype relations;
+- a generated graph with chains, cross edges, a recursive region, and a disconnected component produces exactly the substitutions predicted by directed reachability.
 
 Existing tests continue to cover cycle convergence, diamond provenance merging, and deterministic shortest propagation routes.
 
