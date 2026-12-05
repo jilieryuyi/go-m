@@ -1048,3 +1048,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-87 — Defer Intersect and Difference outer-input evaluation](docs/P9-87.md)
 
 - [P9-88 — Resumable set-membership preparation](docs/P9-88.md)
+
+- [P9-89 — Set-operation empty and singleton edge cases](docs/P9-89.md)
