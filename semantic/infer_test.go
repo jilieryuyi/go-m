@@ -291,3 +291,27 @@ func TestInferTypesTableItemAccessReturnsRowType(t *testing.T) {
 	}
 	if len(result.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", result.Diagnostics) }
 }
+
+
+func TestInferTypesEachUsesHostSuppliedHigherOrderSignature(t *testing.T) {
+	program, diagnostics := parser.Parse("Transform({1, 2}, each _ + 1)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	number := primitive("number")
+	listOfNumbers := Type{Kind:TypeList, Item:typePointer(number)}
+	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:number}}, Return:typePointer(number)}
+	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listOfNumbers}, {Name:"mapper", Type:callback}}, Return:typePointer(listOfNumbers)}
+	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
+	if err != nil { t.Fatal(err) }
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
+		t.Fatalf("higher-order invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	invocation := program.Expression.(*ast.InvokeExpr)
+	each := invocation.Arguments[1].Value.(*ast.EachExpr)
+	callbackType := inferred.Types[each]
+	if callbackType.Kind != TypeFunction || callbackType.Parameters[0].Type.String() != "number" || callbackType.Return == nil || callbackType.Return.String() != "number" {
+		t.Fatalf("contextual each type = %s", callbackType.String())
+	}
+}
