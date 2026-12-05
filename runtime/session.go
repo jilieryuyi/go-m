@@ -217,7 +217,11 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		graph:    previousGraph,
 		cache:    previous.ExportCompletedMemberValues(),
 	})
-	candidates = append(candidates, previous.cacheHistory...)
+	ancestorLimit := options.MaxCacheHistoryVersions
+	if ancestorLimit > len(previous.cacheHistory) {
+		ancestorLimit = len(previous.cacheHistory)
+	}
+	candidates = append(candidates, previous.cacheHistory[:ancestorLimit]...)
 
 	selectedCache := NewMemberValueCache()
 	selectedCache.bindEnvironmentFingerprint(environmentSnapshot.Fingerprint())
