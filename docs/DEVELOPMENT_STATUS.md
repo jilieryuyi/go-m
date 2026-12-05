@@ -10260,3 +10260,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression that traverses the same Join → Distinct → Group → Filter query twice.
 - Verifies identical ordered output, deferred source acquisition, fresh source iterators per traversal, and exactly-once cleanup for each acquired iterator.
 - Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-920.md`.
+
+## P7-921 — Composite JOIN key ordering and multiplicity
+
+- Added M-level composite-key regressions with differently named/right-side-positioned key columns, duplicate-key Cartesian multiplicity, and stable row ordering.
+- Added a positional tuple-order check: reversing only one side's key component sequence must not match.
+- Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-921.md`.
