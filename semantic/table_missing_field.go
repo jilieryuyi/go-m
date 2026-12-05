@@ -1,0 +1,64 @@
+package semantic
+
+import "fmt"
+
+func SelectTableColumnsWithMissingPolicy(source Type, columns []string, policy string) (Type, error) {
+	ignore, useNull, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	seen := make(map[string]struct{}, len(columns))
+	result := Type{Kind:TypeRecord}
+	for _, name := range columns {
+		if _, duplicate := seen[name]; duplicate { return Type{}, fmt.Errorf("duplicate selected column %q", name) }
+		seen[name] = struct{}{}
+		field, exists := findTypeField(row.Fields, name)
+		if exists { result.Fields = append(result.Fields, cloneTypeField(field)); continue }
+		if ignore { continue }
+		if useNull { result.Fields = append(result.Fields, TypeField{Name:name, Type:NullableType(AnyType())}); continue }
+		return Type{}, fmt.Errorf("table schema has no column %q", name)
+	}
+	return Type{Kind:TypeTable, Row:typePointer(result)}, nil
+}
+
+func RemoveTableColumnsWithMissingPolicy(source Type, columns []string, policy string) (Type, error) {
+	ignore, _, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	remove := make(map[string]struct{}, len(columns))
+	for _, name := range columns {
+		if _, duplicate := remove[name]; duplicate { return Type{}, fmt.Errorf("duplicate removed column %q", name) }
+		if _, exists := findTypeField(row.Fields, name); !exists && !ignore { return Type{}, fmt.Errorf("table schema has no column %q", name) }
+		remove[name] = struct{}{}
+	}
+	result := Type{Kind:TypeRecord, Open:row.Open}
+	for _, field := range row.Fields { if _, excluded := remove[field.Name]; !excluded { result.Fields = append(result.Fields, cloneTypeField(field)) } }
+	return Type{Kind:TypeTable, Row:typePointer(result)}, nil
+}
+
+func RenameTableColumnsWithMissingPolicy(source Type, renames [][2]string, policy string) (Type, error) {
+	ignore, _, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	filtered := make([][2]string, 0, len(renames))
+	for _, pair := range renames {
+		if _, exists := findTypeField(row.Fields, pair[0]); !exists && ignore { continue }
+		filtered = append(filtered, pair)
+	}
+	return RenameTableColumns(source, filtered)
+}
+
+func ReorderTableColumnsWithMissingPolicy(source Type, columns []string, policy string) (Type, error) {
+	ignore, _, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	filtered := make([]string, 0, len(columns))
+	for _, name := range columns {
+		if _, exists := findTypeField(row.Fields, name); !exists && ignore { continue }
+		filtered = append(filtered, name)
+	}
+	return ReorderTableColumns(source, filtered)
+}
