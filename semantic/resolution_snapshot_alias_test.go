@@ -130,8 +130,9 @@ Result = let local = Consumer!Derived in (arg) => local + arg;
 		original.MemberDependents[base][0] != originalMemberDependents[0] {
 		t.Fatal("mutating adjacency snapshot changed source resolution")
 	}
-	if sourceBinding.Kind != BindingIdentifier || sourceBinding.Symbol.Name == "mutated" ||
-		sourceBinding.Scope.Symbols[sourceBinding.Symbol.Name] != sourceBinding.Symbol {
+	resolvedSourceSymbol, found := sourceBinding.Scope.Lookup(sourceBinding.Symbol.Name)
+	if sourceBinding.Kind != BindingIdentifier || sourceBinding.Symbol.Name == "mutated" || !found ||
+		resolvedSourceSymbol != sourceBinding.Symbol {
 		t.Fatal("mutating cloned binding, scope, or symbol changed source resolution")
 	}
 	if err := (&AnalysisResult{Model: original.Model, Resolution: original}).Validate(); err != nil {
