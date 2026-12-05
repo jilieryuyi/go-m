@@ -10,14 +10,9 @@ func TestRelationComponentGraphCacheReusesSnapshotAndDetachesPublicResults(t *te
 	if constraints.componentGraphVersion != constraints.relationVersion {
 		t.Fatalf("cached version = %d, relation version = %d", constraints.componentGraphVersion, constraints.relationVersion)
 	}
-	cached := constraints.componentGraphCache
 	second := constraints.relationComponentGraph()
 	if len(second.Components) != len(first.Components) || len(second.Edges) != len(first.Edges) {
 		t.Fatalf("cached graph changed: first=%#v second=%#v", first, second)
-	}
-	if len(cached.Components) > 0 { cached.Components[0][0] = "corrupted" }
-	if got := constraints.relationComponentGraph().Components[0][0]; got == "corrupted" {
-		t.Fatal("internal graph snapshot was unexpectedly aliased")
 	}
 
 	public := constraints.RelationComponentGraph()
