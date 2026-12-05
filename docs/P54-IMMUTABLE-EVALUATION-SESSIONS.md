@@ -11,7 +11,7 @@ P54 introduces an execution-version boundary for M documents. A session owns a c
 - `NewEvaluationSession(evaluator, program, environment, revision)` creates the version.
 - `Revision()` returns the caller-supplied revision identifier.
 - `Evaluate()` evaluates with a fresh evaluation context.
-- `EvaluateWithContext(context)` preserves caller cancellation, resource budgets, and active-thunk tracking.
+- `EvaluateWithContext(context)` preserves caller cancellation, resource budgets, and active-thunk tracking for eager expression documents. Section documents are initialized lazily; their member thunks use the context supplied when members are later forced.
 
 A nil evaluator selects `NewEvaluator()`. Nil and syntax-damaged programs are rejected before a session is published.
 
@@ -27,7 +27,7 @@ The session snapshots the host binding table, but intentionally retains the iden
 
 ## Tests
 
-Coverage includes AST and environment mutation isolation, lazy member behavior, repeated initialization reuse, cancellation followed by retry, and invalid program rejection.
+Coverage includes AST and environment mutation isolation, lazy member behavior, repeated initialization reuse, cancellation and resource-budget failures followed by retry, context forwarding, and invalid program rejection.
 
 ## Scope and next step
 
