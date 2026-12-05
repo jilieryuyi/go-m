@@ -17,6 +17,7 @@ See:
 - [P44 — Versioned SCC condensation cache](docs/P44-VERSIONED-SCC-CACHE.md)
 - [P45 — SCC-priority propagation worklist](docs/P45-SCC-PRIORITY-WORKLIST.md)
 - [P46 — SCC DAG differential validation](docs/P46-SCC-DIFFERENTIAL-VALIDATION.md)
+- [P47 — SCC-local fixed-point solver](docs/P47-SCC-LOCAL-SOLVER.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
