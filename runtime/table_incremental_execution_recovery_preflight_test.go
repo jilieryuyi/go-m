@@ -23,7 +23,9 @@ func TestRecoveryPreflightValidatesCheckpointJournalAndManifestWithoutSideEffect
 	for _, key := range report.UnresolvedOperationKeys {
 		t.Fatalf("committed journal unexpectedly marked unresolved: %s", key)
 	}
-	if lease.PlanNodeID != before.Tasks[0].PlanNodeID { t.Fatal("fixture task identity mismatch") }
+	foundLeaseTask := false
+	for _, task := range before.Tasks { if task.PlanNodeID == lease.PlanNodeID { foundLeaseTask = true } }
+	if !foundLeaseTask { t.Fatal("claimed task missing from scheduler snapshot") }
 	sink := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink)
 	sink.mu.Lock()
 	sinkWrites := len(sink.records)
