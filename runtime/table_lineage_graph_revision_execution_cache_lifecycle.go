@@ -19,7 +19,7 @@ func ExecuteTableLineageGraphRevisionWithCacheCleanup(
 	evaluate TableLineageNodeEvaluator,
 	reason string,
 ) (TableLineageGraphExecutionResult, TableLineageCacheInvalidation, error) {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return TableLineageGraphExecutionResult{}, TableLineageCacheInvalidation{}, fmt.Errorf("lineage result cache must not be nil")
 	}
 	if executionContext == "" {
