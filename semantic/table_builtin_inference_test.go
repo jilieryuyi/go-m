@@ -339,3 +339,17 @@ func TestTableSelectRowsConditionUsesSourceRowContext(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want missing row-field diagnostic", inferred.Diagnostics) }
 }
+
+
+func TestTableAddColumnGeneratorChecksContextualFieldType(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`Table.AddColumn(Table.FromRecords({[ID = 1]}), "Flag", each if [ID] then true else false)`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "if condition must have type logical") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want contextual field-type diagnostic", inferred.Diagnostics) }
+}
