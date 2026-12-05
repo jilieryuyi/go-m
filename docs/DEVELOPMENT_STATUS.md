@@ -8916,3 +8916,13 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for end-to-end recovery, duplicate replay, checkpoint failure/retry, and rejection of uncommitted results before sink access.
 - The coordinator reconciles a specified task operation; it does not yet enumerate all committed entries because the result-store interface has no safe List/Scan contract.
 - Cross-store atomicity still depends on each durable backend's own idempotency/fencing transaction. CI has not yet demonstrated executed Go test steps; no passing test claim is made.
+
+
+## P7-754 — Run-wide committed task recovery (2026-12-05)
+
+- Added optional `TableIncrementalTaskResultLister` capability and deterministic `ListByRun` implementations for memory and file-backed journals without changing the base result-store interface.
+- File enumeration validates record size, envelope version/checksum, record identity, hashed filename, and regular-file type; corrupt journal records fail closed.
+- Added `ReconcileCommittedRun`: committed records are applied to the idempotent sink, scheduler tasks are repaired in dependency-ready order, and one run checkpoint is saved after the recovery pass.
+- Non-committed records are not promoted. The scan is not a distributed snapshot; callers must fence/quiesce writers before treating it as exhaustive.
+- Added tests for run filtering, deterministic ordering, defensive copies, corrupt-record rejection, dependency-order recovery, checkpointing, and duplicate-safe replay.
+- Exact-HEAD tests, race, vet, gofmt, and Actions remain unverified until the current commit reaches an executing runner.
