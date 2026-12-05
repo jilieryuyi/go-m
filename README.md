@@ -817,3 +817,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-139 — Preserve explicit Close failures in streaming Join](docs/P8-139.md)
 - [P8-140 — Verify Table.Combine terminal and cleanup error aggregation](docs/P8-140.md)
 - [P8-141 — Preserve ExpandTableColumn cleanup failures after Close](docs/P8-141.md)
+
+- [P8-142 — Preserve ExpandListColumn iterator cleanup failures](docs/P8-142.md)
