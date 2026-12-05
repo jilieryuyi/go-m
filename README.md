@@ -873,3 +873,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-730 — Revision coordinator contention and recovery stress](docs/P7-730.md)
 - [P7-731 — Generation-fenced revision cache publication](docs/P7-731.md)
 - [P7-732 — Generation-fenced obsolete-cache cleanup](docs/P7-732.md)
+
+- [P7-733 — Lineage revision generation exhaustion](docs/P7-733.md)
