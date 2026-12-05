@@ -5546,3 +5546,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Document semantic entry points, lifecycle, AST pointer identity, snapshot and concurrency ownership, and compatibility boundaries.
 - Track Actions runner failure separately: latest retry failed across all jobs without runner IDs, executed steps, or retrievable logs; do not misclassify as a source-code failure.
 - Next: P10-53 expands semantic API conformance tests for nil/partial results and retained snapshot generations while CI recovery remains an infrastructure blocker.
+
+
+## P10-53 — Partial-result and snapshot-generation conformance
+
+- Expand snapshot coverage across independently present model, resolution, inference, dependency, and diagnostic passes.
+- Include typed-nil corruption and repeated snapshot generations.
+- Next: P10-54 assert cross-generation mutable-container isolation and within-generation canonical Symbol identity.
