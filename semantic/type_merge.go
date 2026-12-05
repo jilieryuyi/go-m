@@ -7,6 +7,19 @@ import "sort"
 // incompatible shapes to any. The operation is intended for schema inference
 // and table-column reconciliation, not as a replacement for IsAssignable.
 func MergeTypes(left, right Type) Type {
+	// Equal recursive graphs can be preserved exactly. When distinct cyclic
+	// graphs are merged, widen conservatively rather than expanding forever or
+	// manufacturing a recursive result whose variance has not been proven.
+	if TypesEqual(left, right) {
+		return cloneTypeGraph(left)
+	}
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
+		return AnyType()
+	}
+	return mergeAcyclicTypes(left, right)
+}
+
+func mergeAcyclicTypes(left, right Type) Type {
 	if left.Kind == TypeAny || right.Kind == TypeAny || left.Kind == TypeUnknown || right.Kind == TypeUnknown {
 		return AnyType()
 	}
