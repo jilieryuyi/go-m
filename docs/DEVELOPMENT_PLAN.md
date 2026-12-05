@@ -4616,3 +4616,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Persist run and revision state as one combined checkpoint unit.
 - Restore only against the exact schedule fingerprint and current cache generation; reject the legacy restore path for revision-bound snapshots.
 - Validation status: implementation and tests committed; CI pending.
+
+
+## P7-764 — Durable task completion manifest store
+
+- Persist P7-763 task completion manifests through a file-backed store.
+- Use versioned, checksummed envelopes, bounded decoding, atomic file replacement, fsync, and cooperating-process locking.
+- Preserve immutable publication semantics: exact repeats are idempotent and conflicting operation sets fail closed.
+- Add round-trip, corruption, identity, immutable-write, and multi-instance concurrency tests.
+- Keep the producer ordering contract explicit: commit all operation journal records before publishing the manifest. Cross-file atomic publication remains a separate follow-up.
+- Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
+
