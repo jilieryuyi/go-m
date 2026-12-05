@@ -356,3 +356,31 @@ func TestGenericBoundIndexMatchesStructuralLookupAndTracksAddedBounds(t *testing
 	}
 }
 
+func TestAppendUniqueGenericTypeIndexedMatchesLinearSemantics(t *testing.T) {
+	tests := []struct {
+		name string
+		initial []Type
+		candidate Type
+		wantAdded bool
+	}{
+		{name:"append", initial:[]Type{primitive("number")}, candidate:primitive("text"), wantAdded:true},
+		{name:"duplicate", initial:[]Type{primitive("number")}, candidate:primitive("number"), wantAdded:false},
+		{name:"canonical replacement", initial:[]Type{{Kind:TypePrimitive,Name:"NUMBER"}}, candidate:primitive("number"), wantAdded:true},
+	}
+	for _, test := range tests {
+		t.Run(test.name,func(t *testing.T) {
+			index := newGenericBoundIndex(test.initial)
+			got, added := appendUniqueGenericTypeIndexed(test.initial,test.candidate,index)
+			want, wantAdded := appendUniqueGenericType(test.initial,test.candidate)
+			if added != test.wantAdded { t.Fatalf("indexed added = %v, want %v",added,test.wantAdded) }
+			if added != wantAdded { t.Fatalf("added mismatch: indexed=%v linear=%v",added,wantAdded) }
+			if !reflect.DeepEqual(got,want) { t.Fatalf("indexed result %#v differs from linear %#v",got,want) }
+			for position,bound := range got {
+				key := string(encodeTypeFingerprint(bound))
+				if indexedPosition,ok := index.positions[key]; !ok || indexedPosition != position {
+					t.Fatalf("index position for %s = %d, %v; want %d",bound.String(),indexedPosition,ok,position)
+				}
+			}
+		})
+	}
+}
