@@ -1038,6 +1038,33 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 // duplicate-free representation. It is used during graph propagation as well
 // as after lower-bound merging, so cycles cannot grow the provenance forever.
 func combineGenericBoundSources(first, second string) string {
+	// The propagation hot path commonly combines one structural origin with
+	// itself or with an as-yet unspecified origin. Keep those cases allocation
+	// free and avoid building a temporary set and sorting a one/two-item slice.
+	if first == second {
+		if first == "" || first == "unspecified" { return "unspecified" }
+		if !strings.Contains(first, ";") && strings.TrimSpace(first) == first {
+			return first
+		}
+	}
+	firstSingle, firstOK := genericSingleBoundSource(first)
+	secondSingle, secondOK := genericSingleBoundSource(second)
+	if firstOK && secondOK {
+		switch {
+		case firstSingle == "":
+			if secondSingle == "" { return "unspecified" }
+			return secondSingle
+		case secondSingle == "":
+			return firstSingle
+		case firstSingle == secondSingle:
+			return firstSingle
+		case firstSingle < secondSingle:
+			return firstSingle + "; " + secondSingle
+		default:
+			return secondSingle + "; " + firstSingle
+		}
+	}
+
 	paths := make(map[string]struct{})
 	for _, source := range []string{first, second} {
 		for _, path := range strings.Split(source, ";") {
@@ -1051,4 +1078,12 @@ func combineGenericBoundSources(first, second string) string {
 	for path := range paths { ordered = append(ordered, path) }
 	sort.Strings(ordered)
 	return strings.Join(ordered, "; ")
+}
+
+// genericSingleBoundSource recognizes a canonical single provenance path.
+// Empty and "unspecified" both represent the absence of a concrete origin.
+func genericSingleBoundSource(source string) (string, bool) {
+	if source == "" || source == "unspecified" { return "", true }
+	if strings.Contains(source, ";") || strings.TrimSpace(source) != source { return "", false }
+	return source, true
 }
