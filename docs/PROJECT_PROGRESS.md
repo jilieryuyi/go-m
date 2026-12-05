@@ -3189,3 +3189,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added fuzz-based equivalence checks against an independent normalization reference for arbitrary provenance input strings.
 - Added allocation-reporting benchmark cases for canonical sorted provenance lists with 16, 64, and 256 entries per input.
 - Source and tests committed. Exact-HEAD test execution and performance measurements remain unverified because Actions jobs fail before runner allocation.
+
+
+## P9-24 — Evidence-seeded constraint propagation (2026-12-05)
+
+- Solve now starts propagation only from arcs whose source has lower/upper evidence for that direction. Newly populated variables still schedule their outgoing arcs, preserving fixed-point propagation while avoiding initial scans of disconnected evidence-free edges.
+- Added a sparse-graph benchmark (64 active chain nodes plus 4,096 disconnected edges) and fixed the benchmark's reference-normalizer symbol after fuzz helper isolation.
+- Source and benchmark changes committed. CI cannot validate because runners are not allocated; performance measurements remain pending.
