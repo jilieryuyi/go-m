@@ -250,7 +250,10 @@ func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolut
 		return
 	}
 	if symbol, ok := scope.Lookup(identifier.Name); ok {
-	result.bindReference(identifier, symbol, BindingIdentifier, scope)
+		result.bindReference(identifier, symbol, BindingIdentifier, scope)
+		if member, ok := symbol.Declaration.(*ast.SectionMember); ok {
+			result.recordSectionDependency(scope, memberSection(member, symbol), identifier)
+		}
 		return
 	}
 	if definitions := shared[identifier.Name]; len(definitions) > 1 {
@@ -261,6 +264,11 @@ func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolut
 			Related: sharedRelated(shared[identifier.Name]),
 		})
 	}
+}
+
+func memberSection(member *ast.SectionMember, symbol *Symbol) *ast.Section {
+	if symbol != nil && symbol.Section != nil { return symbol.Section }
+	return nil
 }
 
 func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[string][]*Symbol, sections map[string]*Symbol) {
