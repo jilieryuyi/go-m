@@ -10988,3 +10988,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Sections blocked by a cycle are omitted from the returned evaluation order rather than being exposed in an invalid order.
 - Added regression coverage for dependency-first ordering, independent sections, cycle-blocked dependents, and multiple independent cycles.
 - Implementation and tests are committed; test/race/vet status remains unverified because Actions runner provisioning fails before job steps (`runner_id=0`, zero steps).
+
+
+## P9-80 — Member-level dependency indexing and invalidation (2026-12-06)
+
+- Added forward/reverse member dependency indexes, preserving first-seen edge order and all reference sites.
+- Resolver records member-to-member edges from bound identifiers, covering local members, cross-section shared members, and explicit section member access.
+- Added defensive-copy APIs MemberDependenciesOf and MemberDependentsOf, plus cycle-safe transitive AffectedMembers.
+- Self-reference edges are retained for future member-level cycle diagnostics.
+- Added tests for same/cross-section edges, reverse references, transitive invalidation, cycles, self-references, and defensive copies.
+- CI test/race/vet status remains unverified because GitHub Actions jobs fail before runner assignment (runner_id=0, zero steps).
