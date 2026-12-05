@@ -11154,3 +11154,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `CyclicComponents` now skips nil node records in one-member components; only an explicit self-dependency establishes a self-cycle.
 - Added regression tests for mismatched node metadata, detached cloned dependency slices, nil node records, and genuine self-cycle preservation.
 - Exact-HEAD Go execution remains unverified. The latest known Actions run failed before any job step (`runner_id=0`, `steps=0`); no test, race, vet, fuzz, or benchmark pass is claimed.
+
+
+## P10-12 — SCC traversal over incomplete dependency graphs
+
+- Hardened Tarjan SCC traversal against nil member keys, nil node records, nil dependency targets, and dangling edges outside the graph snapshot.
+- SCC construction now traverses only valid in-snapshot nodes; malformed edges are ignored rather than creating implicit vertices or panicking.
+- `CyclicComponents` now rejects empty and malformed component records, including components containing nil or absent members.
+- Added regression tests for incomplete graph traversal, valid cycles with dangling edges, dependency-order construction, and malformed component data.
+- Exact-HEAD execution remains unverified; the repository's recent Actions jobs have failed before step execution due to runner assignment/provisioning. No Go test pass is claimed.
