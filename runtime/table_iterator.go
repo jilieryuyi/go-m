@@ -17,15 +17,20 @@ const distinctFallbackEntryBytes = int64(unsafe.Sizeof(Value{}))*2 + 64
 
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
 
-// TableRowIterator yields one record at a time. Implementations must be safe to
-// close after exhaustion, cancellation, or an earlier error.
+// TableRowIterator yields one record at a time. Each iterator is a single-consumer
+// object: callers must not invoke Next concurrently, or race Next against Close.
+// Implementations must remain safe to close after exhaustion, cancellation, or
+// an earlier error. A caller that needs parallel traversal must create a distinct
+// iterator from the owning Table for each worker.
 type TableRowIterator interface {
 	Next(context *EvaluationContext) (Value, bool, error)
 	Close() error
 }
 
 // TableIteratorFactory creates an independent iterator for each table
-// traversal. A factory must not share mutable cursor state between calls.
+// traversal. A factory must not share mutable cursor state between calls. The
+// factory itself must be safe for concurrent invocation if its Table is traversed
+// concurrently; returned iterators remain single-consumer objects.
 type TableIteratorFactory func() (TableRowIterator, error)
 
 type sliceTableIterator struct {
