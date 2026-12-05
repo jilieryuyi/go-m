@@ -404,3 +404,19 @@ func TestNilEnvironmentSessionExportsReusableCache(t *testing.T) {
 		t.Fatalf("nil-environment reuse = %v, %v, %v; want 5", got, found, err)
 	}
 }
+
+
+func TestMemberValueCacheRejectsDifferentEnvironmentLineage(t *testing.T) {
+	first := NewEnvironment(nil)
+	second := NewEnvironment(nil)
+	if err := first.Define("Base", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Define("Base", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	cache := NewMemberValueCache().BindEnvironment(first)
+	if cache.MatchesEnvironment(second) {
+		t.Fatal("different environment lineages must not share a cache")
+	}
+}
