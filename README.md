@@ -1039,3 +1039,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-79 — Preserve incremental evaluation in List.Distinct](docs/P9-77.md)
 
 - [P9-84 — Defer List.Distinct resource charges until demand](docs/P9-84.md)
+
+
+- [P9-85 — Verify List.Distinct laziness through M source execution](docs/P9-85.md)
