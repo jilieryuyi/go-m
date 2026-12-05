@@ -2949,3 +2949,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Generic callback unification ignores lambda-local parameter names while retaining positional type and optionality constraints. This allows `(value) => ...` to satisfy a host callback contract whose descriptive parameter is named `item`.
 - Added tests for rollback after a late structural mismatch, variable assignability boundaries, and callback-local parameter naming.
 - Verification remains pending: Actions continues to fail without exposing step logs; local Go formatting/tests are unavailable in this workflow.
+
+
+## P7-783 — Generic invocation isolation and callback contracts (2026-12-05)
+
+- Added regression coverage proving generic substitutions are local to each invocation: two calls to the same generic Transform builtin can independently infer list<number> and list<text> in one let expression.
+- Added a generic Select-style signature test in which the callback's logical return contract is checked while the result preserves the original list element type.
+- Added callback-specific compatibility checking: callback parameter names are local to the lambda and do not have to match the host signature's descriptive names; positional parameter type, optionality, and return compatibility remain checked.
+- Verification remains pending because GitHub Actions reports failure without usable job steps/logs; no local Go test run is available.
