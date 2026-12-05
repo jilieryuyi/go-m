@@ -11451,3 +11451,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - No production change was needed.
 - Added concurrent parent/child mutation coverage: 200 definitions per scope while snapshots are captured; each captured scope must have a revision counter matching its copied local binding count and preserve parent topology.
 - Test committed but unexecuted; no race-detector pass is claimed.
+
+
+## P10-65 — Session program/graph generation consistency
+
+- Audited full and incremental constructors: both build the dependency graph from the exact cloned AST generation passed to the session.
+- Added tests asserting cloned declaration ownership, graph-node/edge pointer identity, and parent/child AST generation separation.
+- Clarified that caller ASTs must not be mutated concurrently with session construction; published session AST/graph state is immutable.
+- Test/docs committed but unexecuted; no test/race/vet/fuzz pass is claimed.
