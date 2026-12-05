@@ -302,6 +302,11 @@ func (t *Table) SkipRowsLazy(count int) (*Table, error) {
 
 
 
+// ErrTablePredicateInterrupted reports that a table predicate began executing
+// but its outcome could not be observed. Retrying could repeat host side effects,
+// so the condition iterator is terminated rather than resumed ambiguously.
+var ErrTablePredicateInterrupted = errors.New("table predicate interrupted with unknown outcome")
+
 type conditionTableIterator struct {
 	inner TableRowIterator
 	predicate Value
@@ -365,10 +370,17 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 			it.hasPendingRow = false
 			return row, true, nil
 		}
+		// Once invocation begins, a transient error has an ambiguous outcome:
+		// a native predicate may have performed host side effects before its
+		// post-call cancellation check. Replaying it would violate at-most-once
+		// invocation. Treat this boundary as terminal instead of retryable.
 		result, invokeErr := invokeHostFunction(it.predicate, []Value{row}, context)
 		if invokeErr != nil {
+			if isTransientEvaluationError(invokeErr) {
+				unknown := fmt.Errorf("%w at row %d", ErrTablePredicateInterrupted, it.index)
+				return Value{}, false, it.finish(unknown)
+			}
 			wrapped := fmt.Errorf("table condition row %d: %w", it.index, invokeErr)
-			if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)
 		}
 		keep, valid := result.Logical()
