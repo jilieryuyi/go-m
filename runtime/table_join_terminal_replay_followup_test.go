@@ -79,3 +79,52 @@ func TestStreamJoinSuccessfulEOFClosesProbeExactlyOnce(t *testing.T) {
 		t.Fatalf("source calls Next=%d Close=%d, want 1/1",source.nextCalls,source.closeCalls)
 	}
 }
+
+func TestStreamJoinAggregatesBuildReadAndCloseWithProbeCloseFailures(t *testing.T) {
+	buildReadErr := errors.New("join build-side read failed")
+	buildCloseErr := errors.New("join build-side close failed")
+	probeCloseErr := errors.New("join probe-side close failed")
+
+	buildSource := &failingCloseJoinIterator{readErr: buildReadErr, closeErr: buildCloseErr}
+	probeSource := &closeTrackingJoinIterator{closeErr: probeCloseErr}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return probeSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		return buildSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(nextErr, buildReadErr) ||
+			!errors.Is(nextErr, buildCloseErr) || !errors.Is(nextErr, probeCloseErr) {
+			t.Fatalf("Next #%d = (ok=%v, err=%v), want build read, build close, and probe close failures",
+				attempt+1, ok, nextErr)
+		}
+	}
+	if buildSource.closeCalls != 1 || probeSource.closeCalls != 1 {
+		t.Fatalf("source close calls build=%d probe=%d, want exactly once each",
+			buildSource.closeCalls, probeSource.closeCalls)
+	}
+	if closeErr := iterator.Close(); !errors.Is(closeErr, probeCloseErr) {
+		t.Fatalf("Close() after terminal failure = %v, want cached probe close failure", closeErr)
+	}
+	if buildSource.closeCalls != 1 || probeSource.closeCalls != 1 {
+		t.Fatalf("repeated cleanup changed close counts build=%d probe=%d",
+			buildSource.closeCalls, probeSource.closeCalls)
+	}
+}
