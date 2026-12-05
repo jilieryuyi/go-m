@@ -4638,3 +4638,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep manifest publication as a distinct capability from recovery reads.
 - Add failure/retry and manifest exactness regression tests.
 - Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
+
+
+## P7-766 — Strict committed-run recovery consistency audit
+
+- Add a read-only run audit joining committed journal entries to immutable task completion manifests.
+- Reject invalid record identity/state, duplicate keys, missing manifests, and manifests with missing/extra/mismatched operation keys.
+- Keep strict audit semantics separate from legacy recovery compatibility for single-operation records.
+- Return deterministic task-level audit details without touching the sink, scheduler, or checkpoints.
+- Add regression coverage for valid sets, missing manifests, key-set divergence, and side-effect freedom.
+- Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
+
