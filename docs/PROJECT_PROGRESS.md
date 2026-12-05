@@ -3034,3 +3034,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a table-driven regression matrix for structural and function type joins.
 - Added symmetry and assignability invariants, including rejection checks.
 - CI currently exposes a failed test job without runner steps/logs; local test execution is not available in this session.
+
+## P7-829 — Optional field access after record joins (2026-12-05)
+
+- Added regressions for direct access and projection of optional fields created by conditional Record joins.
+- Verified expected inferred types in test assertions; execution has not yet been confirmed.
