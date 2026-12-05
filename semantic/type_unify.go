@@ -37,10 +37,10 @@ func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type)
 			return &GenericUnificationError{Stage: "constraint collection", Cause: fmt.Errorf("function signature shape or optionality mismatch")}
 		}
 		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) {
-			return &GenericUnificationError{Stage: "structural unification", Cause: fmt.Errorf("function signature types are incompatible")}
+			return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("function signature types are incompatible")}
 		}
 	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
-		return &GenericUnificationError{Stage: "structural unification", Cause: fmt.Errorf("pattern %s is incompatible with actual %s", pattern.String(), actual.String())}
+		return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("pattern %s is incompatible with actual %s", pattern.String(), actual.String())}
 	}
 	if err := solveGenericSubstitutionConstraints(candidate, constraints); err != nil {
 		return err
@@ -525,4 +525,72 @@ func callbackAssignable(actual, expected Type) bool {
 		if !functionParameterDomainAssignable(expectedParameter.Type, actualParameter.Type) { return false }
 	}
 	return functionReturnTypeAssignable(typeOrUnknown(actual.Return), typeOrUnknown(expected.Return))
+}
+
+
+// genericUnificationMismatchPath locates the first structural mismatch while
+// respecting the inference rule that nested callback parameter domains are
+// shape-checked but are not generic evidence.
+func genericUnificationMismatchPath(pattern, actual Type) string {
+	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
+		if len(pattern.Parameters) != len(actual.Parameters) { return "parameters" }
+		for index := range pattern.Parameters {
+			p, a := pattern.Parameters[index], actual.Parameters[index]
+			path := "parameter." + p.Name
+			if p.Optional != a.Optional { return path + ".optional" }
+			if p.Type.Kind == TypeFunction && a.Type.Kind == TypeFunction {
+				if len(p.Type.Parameters) != len(a.Type.Parameters) { return path + ".callback.parameters" }
+				for callbackIndex := range p.Type.Parameters {
+					if p.Type.Parameters[callbackIndex].Optional != a.Type.Parameters[callbackIndex].Optional {
+						return path + ".callback.parameter." + p.Type.Parameters[callbackIndex].Name + ".optional"
+					}
+				}
+				if (p.Type.Return == nil) != (a.Type.Return == nil) { return path + ".callback.return" }
+				if p.Type.Return != nil {
+					if mismatch := genericUnificationTypeMismatchPath(*p.Type.Return, *a.Type.Return, path+".callback.return"); mismatch != "" { return mismatch }
+				}
+				continue
+			}
+			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, path); mismatch != "" { return mismatch }
+		}
+		if (pattern.Return == nil) != (actual.Return == nil) { return "return" }
+		if pattern.Return != nil { return genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, "return") }
+		return ""
+	}
+	if mismatch := genericUnificationTypeMismatchPath(pattern, actual, "type"); mismatch != "" { return mismatch }
+	return "type"
+}
+
+func genericUnificationTypeMismatchPath(pattern, actual Type, path string) string {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown || pattern.Kind == TypeAny || actual.Kind == TypeAny { return "" }
+	if pattern.Kind != actual.Kind {
+		if pattern.Kind == TypeNullable && pattern.Item != nil && actual.Kind != TypeNull {
+			return genericUnificationTypeMismatchPath(*pattern.Item, actual, path+".item")
+		}
+		return path
+	}
+	switch pattern.Kind {
+	case TypeNullable, TypeList:
+		if pattern.Item == nil || actual.Item == nil { return "" }
+		return genericUnificationTypeMismatchPath(*pattern.Item, *actual.Item, path+".item")
+	case TypeTable:
+		if pattern.Row == nil || actual.Row == nil { return "" }
+		return genericUnificationTypeMismatchPath(*pattern.Row, *actual.Row, path+".row")
+	case TypeRecord:
+		actualFields := make(map[string]TypeField, len(actual.Fields))
+		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		for _, field := range pattern.Fields {
+			other, ok := actualFields[field.Name]
+			if !ok {
+				if !field.Optional { return path+".field."+field.Name }
+				continue
+			}
+			if !field.Optional && other.Optional { return path+".field."+field.Name+".optional" }
+			if mismatch := genericUnificationTypeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
+		}
+		return ""
+	case TypePrimitive:
+		if pattern.Name != actual.Name { return path }
+	}
+	return ""
 }
