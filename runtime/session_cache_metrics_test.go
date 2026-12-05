@@ -57,3 +57,63 @@ func TestEvaluationSessionStatsReportZeroLimitEvictions(t *testing.T) {
 		t.Fatalf("immediate-parent reuse = %d; want 1", stats.CacheReusedValues)
 	}
 }
+
+
+func TestEvaluationSessionStatsClassifyRejectedCacheValues(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Host", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Later", NumberFromInt64(2)); err != nil {
+		t.Fatal(err)
+	}
+	child, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := child.Stats()
+	if stats.CacheCandidatesExamined != 1 || stats.CacheEligibleValues != 1 ||
+		stats.CacheEnvironmentRejected != 1 || stats.CacheReusedValues != 0 {
+		t.Fatalf("environment rejection stats = %+v; want 1 candidate, 1 eligible, 1 rejected, 0 reused", stats)
+	}
+}
+
+func TestEvaluationSessionStatsClassifyDependencyInvalidation(t *testing.T) {
+	environment := NewEnvironment(nil)
+	parentProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 1;`)
+	parent, err := NewEvaluationSession(nil, parentProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"A", "B"} {
+		if _, _, err := value.FieldWithContext(name, NewEvaluationContext()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changedProgram := parseSessionProgram(t, `section Main; shared A = 20; shared B = A + 1;`)
+	child, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, changedProgram, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := child.Stats()
+	if stats.CacheCandidatesExamined != 1 || stats.CacheInvalidatedValues != 2 ||
+		stats.CacheReusedValues != 0 {
+		t.Fatalf("dependency invalidation stats = %+v; want 1 candidate, 2 invalidated, 0 reused", stats)
+	}
+}
