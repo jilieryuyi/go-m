@@ -3314,3 +3314,7 @@ Fixed a cleanup-error retention gap in ExpandTableColumn: EOF-triggered nested i
 ## P8-209 follow-up (2026-12-06)
 
 Added a cross-component regression test for streaming Join when the build-side read fails, build-side materialization cleanup fails, and probe-side cleanup also fails. All three error causes must remain discoverable and each source must close exactly once. This is contract hardening, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is pending.
+
+## P8-210 follow-up (2026-12-06)
+
+Added an end-to-end Join regression for cancellation during build-side materialization when iterator cleanup also fails. The test checks combined error identity, retryability, source reopening, and reservation release. This hardens resource-lifecycle behavior without adding a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is pending.
