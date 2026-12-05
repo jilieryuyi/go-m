@@ -8926,3 +8926,8 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Non-committed records are not promoted. The scan is not a distributed snapshot; callers must fence/quiesce writers before treating it as exhaustive.
 - Added tests for run filtering, deterministic ordering, defensive copies, corrupt-record rejection, dependency-order recovery, checkpointing, and duplicate-safe replay.
 - Exact-HEAD tests, race, vet, gofmt, and Actions remain unverified until the current commit reaches an executing runner.
+
+
+## P7-754 validation note
+
+The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing any executed steps or logs. The failure cause is unknown; this is neither a passing test result nor evidence of a source-level test failure. A later regression adjustment deliberately places the join key before the source key to verify dependency-aware recovery. Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
