@@ -157,6 +157,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		}
 	}
 
+	// Build every section scope before resolving any member expression.
+	// This makes forward Section!Member references bind to the exact symbol
+	// object stored in the target section's lexical scope.
 	for _, section := range program.Sections {
 		if section == nil {
 			continue
@@ -170,6 +173,13 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 				Declaration: member, Section: section, Shared: member.Shared,
 			})
 		}
+	}
+	// Resolve expressions only after the complete section-scope graph exists.
+	for _, section := range program.Sections {
+		if section == nil {
+			continue
+		}
+		scope := result.Sections[section]
 		for _, member := range section.Members {
 			if member != nil {
 				resolveExpr(member.Value, scope, result, shared, sectionSymbols)
@@ -297,12 +307,8 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 			result.Bindings[sectionName] = sectionSymbol
 			result.NodeBindings[sectionName] = &Binding{Node: sectionName, Symbol: sectionSymbol, Kind: BindingIdentifier, Scope: scope}
 			target := sectionSymbol.Section
-			for _, member := range target.Members {
-				if member != nil && member.Name != nil && member.Name.Name == node.Member.Name {
-					symbol := &Symbol{
-						Name: member.Name.Name, Kind: SymbolSectionMember,
-						Declaration: member, Section: target, Shared: member.Shared,
-					}
+			if targetScope := result.Sections[target]; targetScope != nil {
+				if symbol, exists := targetScope.Symbols[node.Member.Name]; exists {
 					result.Bindings[node.Member] = symbol
 					result.NodeBindings[node.Member] = &Binding{Node: node.Member, Symbol: symbol, Kind: BindingIdentifier, Scope: scope}
 					result.NodeBindings[node] = &Binding{Node: node, Symbol: symbol, Kind: BindingSectionAccess, Scope: scope}
