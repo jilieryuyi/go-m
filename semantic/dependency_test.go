@@ -1034,8 +1034,14 @@ func BenchmarkIncrementalPlanVsFullGraphRebuild(b *testing.B) {
 						fmt.Fprintf(&newSource, "M%d = %d; ", index, value)
 					}
 				}
-				oldProgram := parseDependencyProgram(b, oldSource.String())
-				newProgram := parseDependencyProgram(b, newSource.String())
+				oldProgram, oldDiagnostics := parser.Parse(oldSource.String())
+				if len(oldDiagnostics) != 0 {
+					b.Fatalf("parse old benchmark program: %v", oldDiagnostics)
+				}
+				newProgram, newDiagnostics := parser.Parse(newSource.String())
+				if len(newDiagnostics) != 0 {
+					b.Fatalf("parse new benchmark program: %v", newDiagnostics)
+				}
 				oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
 				newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
 
