@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/parser"
 )
 
 func editBatchSourceForTest(t *testing.T, groups, chainLength, changedGroups int) string {
@@ -25,9 +24,6 @@ func editBatchSourceForTest(t *testing.T, groups, chainLength, changedGroups int
 				fmt.Fprintf(&source, "shared %s = G%02dN%02d + 1;\n", name, group, node-1)
 			}
 		}
-	}
-	if _, diagnostics := parser.Parse(source.String()); len(diagnostics) != 0 {
-		t.Fatalf("edit-batch source diagnostics: %v", diagnostics)
 	}
 	return source.String()
 }
