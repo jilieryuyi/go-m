@@ -87,6 +87,38 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	}
 }
 
+// genericConstraintMismatchPath reports the first structural location at which
+// two concrete pieces of generic evidence disagree. An empty result means
+// the conflict is not attributable to a record field.
+func genericConstraintMismatchPath(left, right Type) string {
+ return genericConstraintMismatchPathAt(left, right, "")
+}
+
+func genericConstraintMismatchPathAt(left, right Type, path string) string {
+ if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny { return "" }
+ if left.Kind == TypeNullable && left.Item != nil { left = *left.Item }
+ if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
+ if left.Kind != right.Kind { return path }
+ switch left.Kind {
+ case TypeList:
+  if left.Item != nil && right.Item != nil { return genericConstraintMismatchPathAt(*left.Item, *right.Item, path) }
+ case TypeTable:
+  if left.Row != nil && right.Row != nil { return genericConstraintMismatchPathAt(*left.Row, *right.Row, path) }
+ case TypeRecord:
+  rightFields := make(map[string]TypeField, len(right.Fields))
+  for _, field := range right.Fields { rightFields[field.Name] = field }
+  for _, field := range left.Fields {
+   other, ok := rightFields[field.Name]
+   if !ok { continue }
+   next := field.Name
+   if path != "" { next = path + "." + field.Name }
+   if mismatch := genericConstraintMismatchPathAt(field.Type, other.Type, next); mismatch != "" { return mismatch }
+  }
+ case TypePrimitive:
+  if left.Name != right.Name { return path }
+ }
+ return ""
+}
 // mergeGenericConstraintTypes combines independent pieces of evidence for
 // one generic variable. Nullable evidence widens a non-nullable type, and
 // compatible structural evidence is merged recursively. A fallback to any
