@@ -31,7 +31,7 @@ func TestSnapshotDistinctValueChargesNestedListBackingStorage(t *testing.T) {
 	if got := snapshot.String(); got != "{{1}}" {
 		t.Fatalf("snapshot = %s, want {{1}}", got)
 	}
-	if got := ctx.BytesConsumed(); got != 96 {
+	if got := ctx.BytesConsumed(); got != 48 {
 		t.Fatalf("bytes consumed = %d, want 48", got)
 	}
 }
@@ -113,7 +113,7 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 	if _, err := state.snapshot(firstContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first snapshot error = %v, want byte-limit error", err)
 	}
-	if got := firstContext.BytesConsumed(); got != 144 {
+	if got := firstContext.BytesConsumed(); got != 72 {
 		t.Fatalf("first context consumed %d bytes, want 72", got)
 	}
 
