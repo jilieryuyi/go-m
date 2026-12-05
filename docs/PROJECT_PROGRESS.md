@@ -3488,3 +3488,9 @@ Added Table.NestedJoin and Table.Join static row-schema inference, key validatio
 ## P9-41 (2026-12-06)
 
 Added static schema inference for Table.Combine and Table.Group, registry v7 signatures, and regression coverage. Current-HEAD Actions failed across four jobs; logs could not be retrieved. Local tests were not run, so validation remains unresolved.
+
+## P9-50 (2026-12-06)
+
+Added contextual callback inference for `Table.AddColumn` and `Table.SelectRows`. AddColumn generator `_` now receives the source row record type, allowing field access and declared result-type checks to use concrete column types. SelectRows condition callbacks receive the same row context with a logical return contract; the table result retains its source schema. Added source-level regressions for successful field arithmetic, invalid logical-condition use of a numeric field, and missing row-field diagnostics.
+
+Progress accounting: whole-project engineering completion remains approximately 38% (range 33–43%, low confidence); this semantic-inference increment does not justify changing the broad estimate because runtime/specification breadth and exact-HEAD validation remain substantial. Current P9 table-callback contextualization milestone is approximately 65% (provisional): TransformRows, TransformColumns, Group, AddColumn, and SelectRows have contextual paths; broader table callbacks, List higher-order functions, lexical scope interactions, and unified callback-context architecture remain open. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI are unverified.
