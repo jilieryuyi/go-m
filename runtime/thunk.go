@@ -288,6 +288,21 @@ func NewThunk(evaluator ThunkEvaluator) *Thunk {
 	return t
 }
 
+// CompletedValue returns a snapshot only after successful evaluation. It never
+// forces a pending thunk and never exposes a failed or in-progress computation.
+func (t *Thunk) CompletedValue() (Value, bool) {
+	if t == nil {
+		return Value{}, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state != thunkEvaluated {
+		return Value{}, false
+	}
+	value, ok := cloneReusableScalar(t.value)
+	return value, ok
+}
+
 // Force evaluates the thunk at most once. Errors are memoized as well as
 // successful values. Panics are recovered and cached as evaluation errors.
 func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
