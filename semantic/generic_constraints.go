@@ -187,9 +187,12 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		values := source.lower
 		if arc.upper { values = source.upper }
 		for _, bound := range values {
-			next, added := appendUniqueGenericType(target.lower, bound)
+			var next []Type
+			var added bool
 			if arc.upper {
 				next, added = appendUniqueGenericType(target.upper, bound)
+			} else {
+				next, added = appendUniqueGenericType(target.lower, bound)
 			}
 			if added {
 				if arc.upper { target.upper = next } else { target.lower = next }
