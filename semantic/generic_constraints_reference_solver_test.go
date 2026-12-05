@@ -1,13 +1,13 @@
 package semantic
 
 import (
+	"errors"
+	"fmt"
+	"math/rand"
+	"reflect"
 	"sort"
 	"strings"
-    "errors"
-	"fmt"
-    "math/rand"
-    "reflect"
-    "testing"
+	"testing"
 )
 
 // referenceGenericConstraintReachability deliberately uses repeated full scans.
