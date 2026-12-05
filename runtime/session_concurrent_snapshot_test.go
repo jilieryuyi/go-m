@@ -73,3 +73,66 @@ func BenchmarkEvaluationSessionConcurrentSnapshots(b *testing.B) {
 		}
 	})
 }
+
+func TestIncrementalSessionCreationDuringParentMemberEvaluation(t *testing.T) {
+	const members = 64
+	program := benchmarkSessionProgramForTest(t, members)
+	environment := NewEnvironment(nil)
+	parent, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentValue, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	forceDone := make(chan error, 1)
+	go func() {
+		<-start
+		context := NewEvaluationContext()
+		for i := 0; i < members; i++ {
+			if _, found, err := parentValue.FieldWithContext(fmt.Sprintf("Value%d", i), context); err != nil {
+				forceDone <- err
+				return
+			} else if !found {
+				forceDone <- fmt.Errorf("Value%d was not found", i)
+				return
+			}
+		}
+		forceDone <- nil
+	}()
+
+	close(start)
+	child, _, report, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, 2)
+	if err != nil {
+		t.Fatalf("create child while parent members are being forced: %v", err)
+	}
+	if err := <-forceDone; err != nil {
+		t.Fatalf("force parent members concurrently with child creation: %v", err)
+	}
+
+	if child.Revision() != 2 {
+		t.Fatalf("child revision = %d; want 2", child.Revision())
+	}
+	if report.CandidatesExamined == 0 {
+		t.Fatal("child cache inheritance examined no candidates")
+	}
+	if got := child.Stats().CacheHistoryVersions; got != 1 {
+		t.Fatalf("child cache history versions = %d; want 1", got)
+	}
+	for i, status := range child.MemberStatuses() {
+		if status.Identity.Member == "" {
+			t.Fatalf("child member status %d has empty identity: %+v", i, status)
+		}
+	}
+
+	// A child created during parent evaluation must remain independently
+	// evaluable even if some values were or were not ready at the snapshot.
+	forceSessionMembers(t, child, members)
+	stats := child.Stats()
+	if stats.TotalMembers != members || stats.CompletedMembers != members {
+		t.Fatalf("child stats after forcing = %+v; want %d completed members", stats, members)
+	}
+}
