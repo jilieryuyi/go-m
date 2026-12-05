@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"errors"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -200,5 +202,83 @@ func TestGenericConstraintSetRejectsRecursiveBounds(t *testing.T) {
 	}
 	if got := constraints.Fingerprint(); got == "" {
 		t.Fatal("empty fingerprint")
+	}
+}
+
+
+func TestGenericInferenceCacheCoalescesConcurrentSolves(t *testing.T) {
+	cache := NewGenericInferenceCache(8)
+	const workers = 24
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var solveMu sync.Mutex
+	solveCalls := 0
+	var wait sync.WaitGroup
+	wait.Add(workers)
+	results := make(chan map[string]Type, workers)
+	errors := make(chan error, workers)
+
+	for index := 0; index < workers; index++ {
+		go func() {
+			defer wait.Done()
+			result, err := cache.solveCoalesced("same-fingerprint", func() (map[string]Type, error) {
+				solveMu.Lock()
+				solveCalls++
+				solveMu.Unlock()
+				select {
+				case started <- struct{}{}:
+				default:
+				}
+				<-release
+				return map[string]Type{"T": primitive("number")}, nil
+			})
+			results <- result
+			errors <- err
+		}()
+	}
+	<-started
+	// Give all callers a chance to join the in-flight operation before it is
+	// released; the callback itself remains blocked during this interval.
+	for index := 0; index < workers*100; index++ {
+		runtime.Gosched()
+	}
+	close(release)
+	wait.Wait()
+	close(results)
+	close(errors)
+	for err := range errors {
+		if err != nil { t.Fatalf("coalesced solve error: %v", err) }
+	}
+	for result := range results {
+		if result["T"].String() != primitive("number").String() {
+			t.Fatalf("unexpected coalesced result: %#v", result)
+		}
+	}
+	solveMu.Lock()
+	gotCalls := solveCalls
+	solveMu.Unlock()
+	if gotCalls != 1 {
+		t.Fatalf("solve callback ran %d times, want 1", gotCalls)
+	}
+	if got := cache.Len(); got != 1 {
+		t.Fatalf("cache Len() = %d, want 1", got)
+	}
+}
+
+func TestGenericInferenceCacheDoesNotRetainFailedInFlightSolve(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	calls := 0
+	for attempt := 0; attempt < 2; attempt++ {
+		_, err := cache.solveCoalesced("failing-fingerprint", func() (map[string]Type, error) {
+			calls++
+			return nil, errors.New("synthetic solve failure")
+		})
+		if err == nil { t.Fatal("expected solve failure") }
+	}
+	if calls != 2 {
+		t.Fatalf("failed solve callback ran %d times, want retry on second call", calls)
+	}
+	if cache.Len() != 0 {
+		t.Fatalf("failed solves populated cache: %d entries", cache.Len())
 	}
 }
