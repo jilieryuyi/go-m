@@ -2463,3 +2463,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-154: protected lazy TableIteratorFactory initialization against panics; partial iterators returned alongside factory errors are closed through the panic-safe cleanup boundary, with initialization and cleanup errors preserved. Added factory panic and partial cleanup regression tests. Exact-HEAD validation pending.
+
+
+- P8-155: audited direct Table iterator consumers; Materialize, CountRows, and Table.ToRecords now use shared panic-safe Next/Close boundaries. The records adapter detaches its iterator even when Close panics. Added an exactly-once cleanup regression. Concurrent Next/Close remains outside the documented iterator contract.
