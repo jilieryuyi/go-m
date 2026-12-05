@@ -68,6 +68,35 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Constructs a table from records sharing a common row type.",
 			Signature: typePointer(fn([]FunctionTypeParameter{param("records", list(t))}, table(t))),
 		},
+		{
+			Name: "Table.SelectColumns", Category: "Table",
+			Description: "Selects a set of columns while preserving their row field types.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("columns", list(primitive("text"))),
+			}, table(t))),
+		},
+		{
+			Name: "Table.RemoveColumns", Category: "Table",
+			Description: "Removes a set of columns while preserving the remaining row field types.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("columns", list(primitive("text"))),
+			}, table(t))),
+		},
+		{
+			Name: "Table.RenameColumns", Category: "Table",
+			Description: "Renames columns while preserving row field types and order.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("renames", list(list(primitive("text")))),
+			}, table(t))),
+		},
+		{
+			Name: "Table.AddColumn", Category: "Table",
+			Description: "Adds a column whose type is inferred from the column generator.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("newColumnName", primitive("text")),
+				param("columnGenerator", fn([]FunctionTypeParameter{param("row", t)}, u)),
+			}, table(t))),
+		},
 	}
 	return NewBuiltinRegistry("go-m-standard-library-generic-v1", descriptors)
 }
