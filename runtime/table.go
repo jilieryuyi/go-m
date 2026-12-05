@@ -1551,10 +1551,55 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
+		columnsByName := make(map[string]TableColumn, len(t.columns))
+		for _, column := range t.columns { columnsByName[column.Name] = column }
+		columns := make([]TableColumn, len(names))
+		outputNames := append([]string(nil), names...)
+		seen := make(map[string]struct{}, len(names))
+		for i, name := range outputNames {
+			column, exists := columnsByName[name]
+			if !exists { return nil, fmt.Errorf("unknown column %q", name) }
+			if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("duplicate selected column %q", name) }
+			seen[name] = struct{}{}
+			columns[i] = column
+		}
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := reserveLazyProjectionSchema(context, len(columns), "Table.SelectColumns"); err != nil { return nil, err }
+		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+			inner, openErr := t.Iterate()
+			if openErr != nil { return nil, openErr }
+			return &transformTableIterator{
+				inner: inner,
+				label: "Table.SelectColumns",
+				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+					if fieldErr := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
+						return Value{}, fieldErr
+					}
+					fields := make([]RecordField, len(outputNames))
+					for i, name := range outputNames {
+						value, found, fieldErr := row.FieldWithContext(name, rowContext)
+						if fieldErr != nil { return Value{}, fieldErr }
+						if !found { return Value{}, fmt.Errorf("source row is missing column %q", name) }
+						fields[i] = RecordField{Name: name, Value: value}
+					}
+					return RecordValue(fields...)
+				},
+			}, nil
+		})
 		if err != nil { return nil, err }
-		defer snapshotReservation.Release()
-		return materialized.SelectColumnsWithContext(context, names)
+		result.planOperation = "SelectColumns"
+		result.planDetails = fmt.Sprintf("columns=%v", outputNames)
+		result.planSources = []*Table{t}
+		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
+		for _, name := range outputNames {
+			if item, exists := lineageByOutput[name]; exists {
+				result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+			} else {
+				result.columnLineage = append(result.columnLineage, directColumnLineage(name, name, t.planNode().Operation))
+			}
+		}
+		return result, nil
 	}
 	columnsByName := make(map[string]TableColumn, len(t.columns))
 	for _, column := range t.columns { columnsByName[column.Name] = column }
