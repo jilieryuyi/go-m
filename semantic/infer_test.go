@@ -211,3 +211,49 @@ func TestInferTypesFieldAccessIsCaseSensitive(t *testing.T) {
 		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesListItemAccess(t *testing.T) {
+	program, inferred := inferSource(t, "{\"a\", \"b\"}{0}")
+	if got := inferred.Types[program.Expression]; got.String() != "text" {
+		t.Fatalf("list item type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesOptionalListItemAccess(t *testing.T) {
+	program, inferred := inferSource(t, "{1, 2}{0}?")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeNullable || got.Item == nil || got.Item.String() != "number" {
+		t.Fatalf("optional item type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesListItemAccessRequiresNumericIndex(t *testing.T) {
+	program, inferred := inferSource(t, "{\"a\"}{\"first\"}")
+	if inferred.Types[program.Expression].String() != "text" {
+		t.Fatalf("item type = %s", inferred.Types[program.Expression].String())
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "list item index must have type number, got text" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesRejectsItemSelectionOnScalar(t *testing.T) {
+	_, inferred := inferSource(t, "1{0}")
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "item selection requires a list or table, got number" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesDuplicateRecordField(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\", Name = \"Grace\"]")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Type.String() != "text" {
+		t.Fatalf("record type = %#v", got)
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "duplicate record field: Name" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
