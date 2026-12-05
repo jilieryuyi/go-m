@@ -155,3 +155,81 @@ func TestGenericConstraintSolveUsesStableStructuralOrderForEquivalentFunctionBou
 		t.Fatalf("structural solve ordering changed diagnostic:\nforward: %v\nreverse: %v", forward, reverse)
 	}
 }
+
+
+func TestGenericConstraintBoundsDeduplicateByStructuralFingerprintAndMergeProvenance(t *testing.T) {
+	makeFunction := func(parameterName string) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: parameterName, Type: primitive("number")}},
+			Return: typePointer(primitive("text")),
+		}
+	}
+	first, second := makeFunction("first"), makeFunction("second")
+	if first.String() == second.String() {
+		t.Fatal("fixture requires distinct diagnostic strings")
+	}
+	if string(encodeTypeFingerprint(first)) != string(encodeTypeFingerprint(second)) {
+		t.Fatal("fixture function types should have identical structural fingerprints")
+	}
+
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("T", first, "callback.first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", second, "callback.second"); err != nil {
+		t.Fatal(err)
+	}
+	bounds := constraints.variables["T"].lower
+	if len(bounds) != 1 {
+		t.Fatalf("structurally equivalent bounds retained %d entries, want 1", len(bounds))
+	}
+	key := bounds[0].String()
+	if len(constraints.lowerSources["T"]) != 1 {
+		t.Fatalf("provenance entries = %#v, want one canonical entry", constraints.lowerSources["T"])
+	}
+	if got, want := constraints.lowerSources["T"][key], "callback.first | callback.second"; got != want {
+		t.Fatalf("merged provenance = %q, want %q", got, want)
+	}
+
+	fingerprint := constraints.Fingerprint()
+	reversed := NewGenericConstraintSet()
+	if err := reversed.AddLowerBoundAt("T", second, "callback.second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reversed.AddLowerBoundAt("T", first, "callback.first"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reversed.Fingerprint(); got != fingerprint {
+		t.Fatalf("equivalent bounds with reversed insertion order changed fingerprint: %s != %s", got, fingerprint)
+	}
+	if got := reversed.lowerSources["T"][reversed.variables["T"].lower[0].String()]; got != "callback.first | callback.second" {
+		t.Fatalf("reversed provenance = %q", got)
+	}
+}
+
+func TestGenericConstraintPropagationMergesProvenanceForStructuralDuplicates(t *testing.T) {
+	makeFunction := func(parameterName string) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: parameterName, Type: primitive("number")}},
+			Return: typePointer(primitive("text")),
+		}
+	}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", makeFunction("left"), "source.left"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", makeFunction("right"), "source.right"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := constraints.Solve(); err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	if got := len(constraints.variables["T"].lower); got != 1 {
+		t.Fatalf("source structural duplicates = %d, want 1", got)
+	}
+}
