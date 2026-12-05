@@ -66,6 +66,9 @@ func RestoreTableIncrementalExecutionRun(
 	schedule TableIncrementalExecutionSchedule,
 	options TableIncrementalExecutionRecoveryOptions,
 ) (*TableIncrementalExecutionRun,error) {
+	if snapshot.RevisionExecutionContext != "" || snapshot.RevisionGeneration != 0 {
+		return nil, fmt.Errorf("snapshot is revision-bound; use RestoreTableIncrementalExecutionRunWithRevision")
+	}
 	if err := validateIncrementalRunSnapshot(snapshot); err != nil { return nil, err }
 	fingerprint,err:=tableIncrementalScheduleFingerprint(schedule)
 	if err!=nil{return nil,err}
