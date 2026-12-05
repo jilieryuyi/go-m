@@ -8410,3 +8410,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Operator counter snapshots for Filter, Project, and Distinct are compared before/after the rejected transfer (elapsed time excluded); a later successful migration must resume without replaying callbacks.
 - Final assertions cover Filter/Project row accounting, EOF resource release, and exactly-once source Close.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-170 — Partial projection recovery in Project → Distinct (2026-12-05)
+
+- Added `TestProjectDistinctResumesPartialProjectionAcrossContextSwitch` using lazy record fields that deterministically fail once during the second projected field.
+- The test verifies the first field remains committed, the projection cursor and pending row survive the transient error, and retry under a different EvaluationContext resumes at the failed field rather than re-evaluating the first field or re-reading the source.
+- It also checks retained reservation ownership migration, exact lazy-field evaluation counts, source cursor stability, and cleanup.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
