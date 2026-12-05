@@ -1,0 +1,132 @@
+package semantic
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
+)
+
+// specializeTableBuiltinInvocation refines the generic table<T> result when
+// the invocation has statically-known column arguments. Dynamic arguments
+// deliberately retain the conservative generic result.
+func (in *typeInferencer) specializeTableBuiltinInvocation(
+	invocation *ast.InvokeExpr,
+	parameters []FunctionTypeParameter,
+	actualTypes map[*ast.Argument]Type,
+	fallback Type,
+) Type {
+	name, identifier := builtinInvocationName(invocation)
+	if name == "" || in.resolution == nil { return fallback }
+	binding := in.resolution.NodeBindings[identifier]
+	if binding == nil || binding.Symbol == nil || binding.Symbol.Kind != SymbolBuiltin || binding.Symbol.Builtin == nil {
+		return fallback
+	}
+	arguments, _, _ := bindInvocationArguments(invocation.Arguments, parameters)
+	byName := make(map[string]*ast.Argument, len(arguments))
+	for _, argument := range arguments {
+		if argument.argument != nil && argument.parameter >= 0 && argument.parameter < len(parameters) {
+			byName[parameters[argument.parameter].Name] = argument.argument
+		}
+	}
+	tableArgument := byName["table"]
+	if tableArgument == nil { return fallback }
+	source, ok := actualTypes[tableArgument]
+	if !ok { source = in.infer(tableArgument.Value) }
+
+	var result Type
+	var err error
+	switch name {
+	case "Table.SelectColumns", "Table.RemoveColumns":
+		columnArgument := byName["columns"]
+		if columnArgument == nil { return fallback }
+		columns, static := staticTextList(columnArgument.Value)
+		if !static { return fallback }
+		if name == "Table.SelectColumns" {
+			result, err = SelectTableColumns(source, columns)
+		} else {
+			result, err = RemoveTableColumns(source, columns)
+		}
+	case "Table.RenameColumns":
+		renameArgument := byName["renames"]
+		if renameArgument == nil { return fallback }
+		renames, static := staticTextPairs(renameArgument.Value)
+		if !static { return fallback }
+		result, err = RenameTableColumns(source, renames)
+	case "Table.AddColumn":
+		nameArgument := byName["newColumnName"]
+		generatorArgument := byName["columnGenerator"]
+		if nameArgument == nil || generatorArgument == nil { return fallback }
+		columnName, static := staticText(nameArgument.Value)
+		if !static { return fallback }
+		generator, ok := actualTypes[generatorArgument]
+		if !ok { return fallback }
+		if generator.Kind != TypeFunction || generator.Return == nil { return fallback }
+		result, err = AddTableColumn(source, columnName, *generator.Return)
+	default:
+		return fallback
+	}
+	if err != nil {
+		in.addDiagnostic(fmt.Sprintf("%s schema inference failed: %v", name, err), invocation.GetSpan())
+		return UnknownType()
+	}
+	return result
+}
+
+func builtinInvocationName(invocation *ast.InvokeExpr) (string, *ast.Identifier) {
+	if invocation == nil { return "", nil }
+	expression := invocation.Function
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	identifier, ok := expression.(*ast.Identifier)
+	if !ok || identifier == nil { return "", nil }
+	return identifier.Name, identifier
+}
+
+func staticText(expression ast.Expr) (string, bool) {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	literal, ok := expression.(*ast.Literal)
+	if !ok || literal == nil || literal.Kind != token.Text { return "", false }
+	return literal.Value, true
+}
+
+func staticTextList(expression ast.Expr) ([]string, bool) {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	list, ok := expression.(*ast.ListExpr)
+	if !ok || list == nil { return nil, false }
+	result := make([]string, 0, len(list.Items))
+	for _, item := range list.Items {
+		value, ok := staticText(item)
+		if !ok { return nil, false }
+		result = append(result, value)
+	}
+	return result, true
+}
+
+func staticTextPairs(expression ast.Expr) ([][2]string, bool) {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	list, ok := expression.(*ast.ListExpr)
+	if !ok || list == nil { return nil, false }
+	result := make([][2]string, 0, len(list.Items))
+	for _, item := range list.Items {
+		pair, ok := staticTextList(item)
+		if !ok || len(pair) != 2 { return nil, false }
+		result = append(result, [2]string{pair[0], pair[1]})
+	}
+	return result, true
+}
