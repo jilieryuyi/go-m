@@ -54,10 +54,26 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 		return it.fail(fmt.Errorf("Table.FromRecords item %d: %w: expected record", it.index, ErrTypeMismatch))
 	}
 
-	if err := reserveTableConversionBytes(context, 1, int64(len(it.columns)), "Table.FromRecords row"); err != nil {
+	// Reserve the row wrapper, field slots, record-name index, and copied
+	// field-name bytes in one operation. Transfer this owned slice directly
+	// into the record to avoid RecordValue's defensive second copy.
+	var fieldNameBytes int64
+	for columnIndex, column := range it.columns {
+		nameBytes := int64(len(column.Name))
+		if nameBytes > int64(^uint64(0)>>1)-fieldNameBytes {
+			return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation size overflow", it.index)
+		}
+		fieldNameBytes += nameBytes
+	}
+	fieldCount := int64(len(it.columns))
+	if err := reserveRecordOperationStorage(context, "Table.FromRecords row",
+		1, 64,
+		fieldCount, 24,
+		fieldCount, 112,
+		1, fieldNameBytes); err != nil {
 		return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation: %w", it.index, err)
 	}
-	fields := make([]RecordField, 0, len(it.columns))
+	fields := make([]RecordField, len(it.columns))
 	for _, column := range it.columns {
 		value, found, fieldErr := record.FieldWithContext(column.Name, context)
 		if fieldErr != nil {
@@ -71,9 +87,9 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 			// of whether the declared field is optional.
 			value = NullValue()
 		}
-		fields = append(fields, RecordField{Name: column.Name, Value: value})
+		fields[columnIndex] = RecordField{Name: column.Name, Value: value}
 	}
-	row, err := RecordValue(fields...)
+	row, err := recordValueOwned(fields)
 	if err != nil { return it.fail(fmt.Errorf("Table.FromRecords item %d: %w", it.index, err)) }
 	it.index++
 	return row, true, nil
