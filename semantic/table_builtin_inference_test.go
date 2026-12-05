@@ -429,3 +429,28 @@ func TestListTransformManyReportsUnknownOuterRecordField(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want missing outer-record field diagnostic", inferred.Diagnostics) }
 }
+
+
+func TestListCombineFlattensStaticListTypes(t *testing.T) {
+	got := inferWithStandardLibrary(t, `List.Combine({{1, 2}, {3, 4}})`)
+	want := "list<number>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestListZipPreservesNestedListType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `List.Zip({{1, 2}, {3, 4}})`)
+	want := "list<list<number>>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestListFirstNAndSkipPreserveElementType(t *testing.T) {
+	for _, source := range []string{
+		`List.FirstN({1, 2, 3}, 2)`,
+		`List.Skip({1, 2, 3}, 1)`,
+		`List.LastN({1, 2, 3}, 2)`,
+		`List.RemoveItems({1, 2, 3}, {2})`,
+	} {
+		got := inferWithStandardLibrary(t, source)
+		if got.String() != "list<number>" { t.Errorf("%s: type = %s, want list<number>", source, got.String()) }
+	}
+}
