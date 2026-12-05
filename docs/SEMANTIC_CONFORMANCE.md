@@ -192,3 +192,8 @@ Propagation direction follows subtype polarity: lower evidence moves from subtyp
 ## P43 — SCC graph construction
 
 SCC decomposition deduplicates forward and reverse adjacency through per-vertex membership sets, then sorts adjacency lists before traversal. The optimization changes graph-construction complexity characteristics without changing component membership or public ordering.
+
+
+## P44 — Relation graph cache contract
+
+The SCC condensation graph is derived exclusively from subtype relations and is cached against a relation version. Adding bound evidence does not alter graph topology. New relations invalidate the snapshot. Public graph results are detached copies; callers cannot mutate the internal cache through returned slices. The constraint set remains externally synchronized mutable state, not a concurrent-mutation-safe object.
