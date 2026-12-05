@@ -9,7 +9,7 @@ import (
 func TestStandardLibraryRegistryProvidesGenericListSignatures(t *testing.T) {
 	registry, err := StandardLibraryRegistry()
 	if err != nil { t.Fatal(err) }
-	if registry.Version() != "go-m-standard-library-generic-v2" {
+	if registry.Version() != "go-m-standard-library-generic-v3" {
 		t.Fatalf("registry version = %q", registry.Version())
 	}
 
@@ -69,5 +69,17 @@ func TestStandardLibraryRegistryLookupReturnsDetachedSignatures(t *testing.T) {
 	if !ok { t.Fatal("List.Transform not registered on second lookup") }
 	if second.Signature.Parameters[0].Type.Item.Name != "T" {
 		t.Fatalf("registry signature was mutated through lookup: %#v", second.Signature.Parameters[0].Type)
+	}
+}
+
+func TestStandardLibraryRegistryIncludesExpandedTableBuiltins(t *testing.T) {
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	for _, name := range []string{"Table.TransformColumnTypes", "Table.ReorderColumns", "Table.AddIndexColumn"} {
+		descriptor, ok := registry.Lookup(name)
+		if !ok { t.Errorf("missing builtin %s", name); continue }
+		if descriptor.Signature == nil || descriptor.Signature.Kind != TypeFunction {
+			t.Errorf("builtin %s has no function signature", name)
+		}
 	}
 }
