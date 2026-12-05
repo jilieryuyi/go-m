@@ -11029,3 +11029,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Removed declarations remain in the diff while the worklist only contains current declarations.
 - Added tests for change classification, source-movement stability, SCC scheduling, empty inputs, and detached diff slices.
 - CI test execution remains unverified pending successful Actions runner provisioning.
+
+
+## P9-85 — Incremental change summaries (2026-12-06)
+
+- Added a public per-member change summary API that merges declaration-level and dependency-edge changes.
+- Preserved multiple change categories and bitwise modification details instead of flattening them into a single label.
+- Added direct added/removed dependency identities to each summary, with stable ordering and deduplication.
+- Added regression tests for merged reasons, edge-only diffs, duplicate edges, empty diffs, and detached result slices.
+- GitHub Actions push workflow was observed queued for the implementation commit; final result is pending. No passing test claim is made until the run completes.
