@@ -372,3 +372,35 @@ func TestExportedMemberCacheFeedsNextSessionAfterGraphDiff(t *testing.T) {
 		t.Fatalf("recomputed B = %v, %v, %v; want 30", got, found, err)
 	}
 }
+
+
+func TestNilEnvironmentSessionExportsReusableCache(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = 5;`)
+	first, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := first.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	cache := first.ExportCompletedMemberValues()
+	if !cache.MatchesEnvironment(nil) {
+		t.Fatal("exported cache should match nil host environment")
+	}
+	second, err := NewEvaluationSessionWithMemberCache(nil, program, nil, 2, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondValue, err := second.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := secondValue.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "5" {
+		t.Fatalf("nil-environment reuse = %v, %v, %v; want 5", got, found, err)
+	}
+}
