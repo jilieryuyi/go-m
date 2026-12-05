@@ -2914,3 +2914,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for standalone `each _ + 1` and immediate invocation `(each _ + 1)(2)`.
 
 - Added a direct semantic regression confirming table item access yields the table row record type.
+
+
+## P7-780 — Host-typed higher-order call inference (2026-12-05)
+
+- Extended `BuiltinDescriptor` with an optional explicit function signature. This keeps the standard-library inventory host/version supplied instead of guessing M builtins in the core package.
+- Builtin signatures are validated as function types and defensively deep-copied on registry construction and lookup.
+- Invocation inference now checks arguments against their parameter types before finalizing callback inference; `each` expressions receive the expected callback parameter type, allowing `_` and the callback result to be inferred from the host signature.
+- Unmatched invocation arguments are still inferred conservatively, preserving diagnostics and nested expression coverage.
+- Added tests for a typed higher-order transform builtin, contextual `each` parameter/body inference, invalid signatures, and registry signature immutability.
+- Verification is pending; GitHub Actions failures still do not expose usable logs, and no test pass is claimed.
