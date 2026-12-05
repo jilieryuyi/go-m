@@ -145,3 +145,69 @@ func TestInvalidSyntaxNodeProducesUnknownTypeWithoutSecondaryDiagnostics(t *test
 		t.Fatalf("invalid syntax produced secondary semantic diagnostics: %v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesRecordFieldAccess(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\", Age = 37][Age]")
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("field access type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesMissingRecordFieldIsDiagnosed(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\"][Missing]")
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("missing field type = %s, want unknown", inferred.Types[program.Expression].String())
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "record has no field named Missing" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesOptionalRecordFieldAccess(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\"][Missing]?")
+	if inferred.Types[program.Expression].Kind != TypeAny {
+		t.Fatalf("optional missing field type = %s, want any fallback", inferred.Types[program.Expression].String())
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("optional field access diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesRecordProjectionPreservesRequestedShape(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\", Age = 37, Active = true][[Age], [Name]]")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 2 || got.Fields[0].Name != "Age" || got.Fields[1].Name != "Name" {
+		t.Fatalf("projection type = %#v; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if got.Fields[0].Type.String() != "number" || got.Fields[1].Type.String() != "text" {
+		t.Fatalf("projection field types = %#v", got.Fields)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesProjectionRejectsMissingField(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\"][[Missing]]")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 0 {
+		t.Fatalf("projection type = %#v, want empty record", got)
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "record has no field named Missing" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesProjectionAllowsOptionalMissingField(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\"][[Missing]]?")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 1 || !got.Fields[0].Optional {
+		t.Fatalf("optional projection type = %#v", got)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesFieldAccessIsCaseSensitive(t *testing.T) {
+	_, inferred := inferSource(t, "[Name = \"Ada\"][name]")
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "record has no field named name" {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
