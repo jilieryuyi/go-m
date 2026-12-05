@@ -4320,3 +4320,11 @@ Add expression-level cancellation coverage across parser, evaluator, standard-li
 - P8-190: composed M-source acceptance pipeline through NestedJoin, expansion, filtering, grouping, and row conversion.
 - P8-191: audit recent M-source tests for API/semantic assumptions and close gaps found by inspection.
 - P8-192: continue query-engine acceptance coverage and obtain actionable CI diagnostics; do not treat missing logs as successful validation.
+
+
+## P8-191–P8-194 — Nested expansion recovery and validation
+
+- P8-191: M-source NestedJoin + ExpandTableColumn cancellation recovery with a lazy nested payload.
+- P8-192: inspect and harden retry/cleanup boundaries for nested expansion, especially pending outer/nested row ownership and close behavior.
+- P8-193: audit recent M-source tests against parser, table constructors, and evaluation-context contracts; repair any mismatched expectations.
+- P8-194: restore actionable CI validation and expand end-to-end query conformance without marking unexecuted tests as passing.
