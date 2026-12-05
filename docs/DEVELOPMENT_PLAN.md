@@ -5600,3 +5600,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Extend incremental runtime differential correctness from single-root changes to multi-component edit batches.
 - Benchmark 1, 10, and 50 edited chains in a 1,000-member program, including cache reuse/invalidation metrics.
 - Next: P10-61 assert cache-accounting boundaries for unchanged independent components versus changed roots and descendants; assess explainability of cache rejection reasons.
+
+
+## P10-61 — Incremental edit-batch cache accounting
+
+- Assert exact cache accounting boundaries between changed dependency components and untouched independent components.
+- Cross-check candidate-level and aggregate inheritance metrics.
+- Next: P10-62 cover structural add/remove/rename/rewire edits and environment fingerprint changes, including report category exclusivity and full-evaluation equivalence.
