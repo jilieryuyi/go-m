@@ -754,6 +754,7 @@ func callbackAssignable(actual, expected Type) bool {
 // respecting the inference rule that nested callback parameter domains are
 // shape-checked but are not generic evidence.
 func genericUnificationMismatchPath(pattern, actual Type) string {
+	if typeGraphHasCycle(pattern) || typeGraphHasCycle(actual) { return "recursive" }
 	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
 		if len(pattern.Parameters) != len(actual.Parameters) { return "parameters" }
 		for index := range pattern.Parameters {
