@@ -5220,3 +5220,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify the exact dependency-first SCC schedule, not only whether affected identities appear somewhere in it.
 - Report affected AST members without stable identities separately from duplicate/ambiguous identities.
 - Preserve the distinction between invalid graph paths, missing provenance, and provenance omitted from the worklist.
+
+
+## P10-01 / P10-02 — Invalidation traversal performance
+
+- Reuse a deterministic, identity-ordered reverse-adjacency snapshot across all changed roots within one graph snapshot.
+- Avoid repeated dependent-slice copies and per-root sorting during provenance BFS.
+- Preserve fallback traversal for manually assembled graphs without a reverse index.
+- Add benchmarks for 100/250-member dependency chains with sparse and dense changed-root sets.
+- Next: measure with `go test ./semantic -bench=InvalidationPaths -benchmem`; use the results to decide whether a compact predecessor representation or shared traversal index is warranted. Full path materialization remains output-sensitive and can dominate allocation when many roots reach long chains.
