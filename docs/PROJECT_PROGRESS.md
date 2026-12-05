@@ -3257,3 +3257,8 @@ Added regression coverage for lower/upper bound propagation and deterministic di
 ## P41 follow-up (2026-12-05)
 
 Added an independent graph-theory oracle for SCC decomposition and condensation-DAG correctness. This is verification groundwork, not yet a solver scheduling optimization or new M-language capability. Overall completion remains approximately 38% (33–43%, low confidence); no percentage increase is justified.
+
+
+## P42 follow-up (2026-12-05)
+
+The solver now uses SCC condensation topological order to prioritize lower-bound propagation and reverse topological order for upper-bound propagation, while retaining local worklist fixed-point processing inside cyclic components. This is an architectural scheduling improvement, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence) pending executable test evidence and broader runtime implementation.
