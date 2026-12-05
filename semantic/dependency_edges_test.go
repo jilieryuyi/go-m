@@ -41,3 +41,34 @@ func TestDependencyEdgesMarkExplicitSectionAccess(t *testing.T) {
 		t.Fatalf("edge source = %T; want *ast.SectionAccessExpr", edges[0].From)
 	}
 }
+
+func TestDependencyGraphCloneSnapshotSharesASTNodesButDetachesEdgeRecords(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	originalNode := graph.Nodes[a]
+	if len(originalNode.Edges) != 1 {
+		t.Fatalf("fixture edges = %#v; want one edge", originalNode.Edges)
+	}
+
+	clone := graph.CloneSnapshot()
+	clonedNode := clone.Nodes[a]
+	if clonedNode == originalNode {
+		t.Fatal("snapshot clone reused mutable dependency node record")
+	}
+	if clonedNode.Member != originalNode.Member || clonedNode.Member != a {
+		t.Fatal("snapshot clone should retain the original AST declaration pointer")
+	}
+	if len(clonedNode.Edges) != 1 || clonedNode.Edges[0].From != originalNode.Edges[0].From ||
+		clonedNode.Edges[0].To != b {
+		t.Fatal("snapshot clone should retain AST source and target references")
+	}
+	clonedNode.Edges[0].Explicit = true
+	if originalNode.Edges[0].Explicit {
+		t.Fatal("mutating cloned edge record changed original graph")
+	}
+	clonedNode.Dependencies[0] = a
+	if originalNode.Dependencies[0] != b {
+		t.Fatal("mutating cloned adjacency changed original graph")
+	}
+}
