@@ -133,27 +133,6 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if list.listGenerator == nil {
-		items, err := list.ListWithContext(context)
-		if err != nil { return Value{}, err }
-		out := make([]Value, 0)
-		seen := &listValueSet{}
-		for index, item := range items {
-			cursor := 0
-			duplicate, compareErr := seen.contains(item, context, &cursor)
-			if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, compareErr) }
-			if !duplicate {
-				snapshot, snapshotErr := snapshotDistinctValue(item, context)
-				if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, snapshotErr) }
-				if err := reserveListOutputBytesScaled(context, 1, 2, "List.Distinct"); err != nil {
-					return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, err)
-				}
-				if err := seen.addWithContext(snapshot, context, fmt.Sprintf("List.Distinct item %d", index)); err != nil { return Value{}, err }
-				out = append(out, snapshot)
-			}
-		}
-		return Value{kind: KindList, list: out}, nil
-	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Distinct: %w", err)
