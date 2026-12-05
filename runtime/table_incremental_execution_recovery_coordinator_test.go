@@ -1,0 +1,68 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+type failingIncrementalRunStore struct { err error; saved int }
+func (s *failingIncrementalRunStore) Save(snapshot TableIncrementalExecutionRunSnapshot)error{
+	if s.err!=nil{return s.err};s.saved++;return nil
+}
+func (s *failingIncrementalRunStore) Load(runID string)(TableIncrementalExecutionRunSnapshot,error){
+	return TableIncrementalExecutionRunSnapshot{},errors.New("not implemented")
+}
+
+func prepareCommittedRecovery(t *testing.T, runID string)(*TableIncrementalExecutionRun,*MemoryTableIncrementalTaskResultStore,TableIncrementalTaskLease,time.Time){
+	t.Helper()
+	run,err:=NewTableIncrementalExecutionRun(runID,incrementalTestSchedule());if err!=nil{t.Fatal(err)}
+	now:=time.Now().UTC()
+	lease,ok,err:=run.ClaimReadyTaskWithLease("worker",time.Minute);if err!=nil||!ok{t.Fatalf("claim=%#v ok=%v err=%v",lease,ok,err)}
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	if _,replay,err:=run.BeginTaskExecutionResult(results,lease,"write-output",now);err!=nil||replay{t.Fatalf("begin replay=%v err=%v",replay,err)}
+	if _,err:=run.CommitTaskExecutionResult(results,lease,"write-output",[]byte("durable-output"),now.Add(time.Second));err!=nil{t.Fatal(err)}
+	return run,results,lease,now
+}
+
+func TestRecoveryCoordinatorPublishesThenCheckpointsAndReplays(t *testing.T){
+	run,results,lease,now:=prepareCommittedRecovery(t,"coordinator-replay")
+	sink:=NewMemoryTableIncrementalTransactionalSink()
+	checkpoints:=NewTableIncrementalExecutionMemoryStore()
+	coordinator:=&TableIncrementalExecutionRecoveryCoordinator{Run:run,Results:results,Sink:sink,Checkpoints:checkpoints}
+	first,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(2*time.Second))
+	if err!=nil||!first.TaskMarkedSucceeded||!first.CheckpointSaved||!first.Sink.Applied{t.Fatalf("first=%#v err=%v",first,err)}
+	second,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(3*time.Second))
+	if err!=nil||!second.Sink.Duplicate||!second.CheckpointSaved{t.Fatalf("second=%#v err=%v",second,err)}
+	snapshot,err:=checkpoints.Load("coordinator-replay");if err!=nil{t.Fatal(err)}
+	found:=false
+	for _,task:=range snapshot.Tasks{if task.PlanNodeID==lease.PlanNodeID{found=true;if task.State!=TableIncrementalTaskSucceeded{t.Fatalf("checkpoint task=%#v",task)}}}
+	if !found{t.Fatal("task missing from checkpoint")}
+}
+
+func TestRecoveryCoordinatorRetriesCheckpointFailureWithoutReapplyingOutput(t *testing.T){
+	run,results,lease,now:=prepareCommittedRecovery(t,"coordinator-checkpoint-retry")
+	sink:=NewMemoryTableIncrementalTransactionalSink()
+	checkpoints:=&failingIncrementalRunStore{err:errors.New("checkpoint unavailable")}
+	coordinator:=&TableIncrementalExecutionRecoveryCoordinator{Run:run,Results:results,Sink:sink,Checkpoints:checkpoints}
+	first,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(2*time.Second))
+	if err==nil||first.CheckpointSaved||!first.TaskMarkedSucceeded||!first.Sink.Applied{t.Fatalf("first=%#v err=%v",first,err)}
+	checkpoints.err=nil
+	second,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(3*time.Second))
+	if err!=nil||!second.Sink.Duplicate||!second.CheckpointSaved{t.Fatalf("second=%#v err=%v",second,err)}
+}
+
+func TestRecoveryCoordinatorRejectsUncommittedResultBeforeSink(t *testing.T){
+	run,err:=NewTableIncrementalExecutionRun("coordinator-uncommitted",incrementalTestSchedule());if err!=nil{t.Fatal(err)}
+	now:=time.Now().UTC();lease,ok,err:=run.ClaimReadyTaskWithLease("worker",time.Minute);if err!=nil||!ok{t.Fatal("claim failed")}
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	if _,_,err:=run.BeginTaskExecutionResult(results,lease,"write-output",now);err!=nil{t.Fatal(err)}
+	sink:=NewMemoryTableIncrementalTransactionalSink()
+	coordinator:=&TableIncrementalExecutionRecoveryCoordinator{Run:run,Results:results,Sink:sink,Checkpoints:NewTableIncrementalExecutionMemoryStore()}
+	if _,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now);err==nil{t.Fatal("uncommitted result accepted")}
+	if _,_,err:=sink.Load(TableIncrementalTaskIdempotencyKeyMustForTest(t,lease,"write-output"));!errors.Is(err,os.ErrNotExist){t.Fatalf("sink unexpectedly contains output: %v",err)}
+}
+
+func TableIncrementalTaskIdempotencyKeyMustForTest(t *testing.T,lease TableIncrementalTaskLease,operation string)string{
+	t.Helper();key,err:=TableIncrementalTaskIdempotencyKey(lease.RunID,lease.PlanNodeID,operation);if err!=nil{t.Fatal(err)};return key
+}
