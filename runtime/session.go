@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -24,6 +25,51 @@ type EvaluationSession struct {
 	memberValues              map[semantic.MemberIdentity]Value
 	memberThunks              map[semantic.MemberIdentity]*Thunk
 	dependencyGraph           *semantic.DependencyGraph
+	evaluationCalls           atomic.Uint64
+	evaluationFailures        atomic.Uint64
+}
+
+// EvaluationSessionStats is a point-in-time, read-only view of session reuse
+// and evaluation activity. CompletedMembers counts successfully completed
+// scalar member values; it never forces pending members.
+type EvaluationSessionStats struct {
+	Revision                 uint64
+	TotalMembers             int
+	DependencyComponents     int
+	ReusedMembers            int
+	CompletedMembers         int
+	EvaluationCalls          uint64
+	EvaluationFailures       uint64
+}
+
+// Stats returns a consistent snapshot of session counters and completed member
+// state. It does not trigger evaluation or mutate cached values.
+func (s *EvaluationSession) Stats() EvaluationSessionStats {
+	if s == nil {
+		return EvaluationSessionStats{}
+	}
+	stats := EvaluationSessionStats{
+		Revision: s.revision,
+		EvaluationCalls: s.evaluationCalls.Load(),
+		EvaluationFailures: s.evaluationFailures.Load(),
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	stats.ReusedMembers = len(s.memberValues)
+	stats.CompletedMembers = len(s.memberValues)
+	if s.dependencyGraph != nil {
+		stats.TotalMembers = len(s.dependencyGraph.Nodes)
+		stats.DependencyComponents = len(s.dependencyGraph.DependencyOrder())
+	}
+	for identity, thunk := range s.memberThunks {
+		if _, reused := s.memberValues[identity]; reused {
+			continue
+		}
+		if _, ok := thunk.CompletedValue(); ok {
+			stats.CompletedMembers++
+		}
+	}
+	return stats
 }
 
 // NewEvaluationSession creates an isolated execution version. The program
@@ -161,7 +207,12 @@ func (s *EvaluationSession) EvaluateWithContext(context *EvaluationContext) (Val
 	if s == nil || s.result == nil {
 		return Value{}, fmt.Errorf("nil M evaluation session")
 	}
-	return s.result.Force(context)
+	s.evaluationCalls.Add(1)
+	value, err := s.result.Force(context)
+	if err != nil {
+		s.evaluationFailures.Add(1)
+	}
+	return value, err
 }
 
 
