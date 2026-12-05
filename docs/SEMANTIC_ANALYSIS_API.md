@@ -75,3 +75,6 @@ The benchmark suite also covers dependency graph cloning and repeated analysis s
 
 
 For reproducible benchmark commands, environment capture, output interpretation, and optimization acceptance criteria, see `docs/SEMANTIC_SNAPSHOT_BENCHMARKS.md`. The chained-generation benchmark snapshots the preceding result repeatedly; it does not retain every intermediate generation simultaneously.
+
+
+Session constructors clone the caller-owned AST and build the dependency graph from that same cloned program generation. The caller must not mutate the input AST concurrently with session construction; after publication, treat the session's AST and graph as immutable. Incremental child sessions own a new AST generation rather than reusing declaration pointers from their parent.
