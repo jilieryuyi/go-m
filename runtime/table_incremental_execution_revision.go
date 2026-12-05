@@ -134,6 +134,9 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 		}
 	}
 	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
+		if previous.Version == ^uint64(0) {
+			return fmt.Errorf("incremental execution checkpoint version exhausted")
+		}
 		copy.Version = previous.Version + 1
 	} else {
 		copy.Version = 1
