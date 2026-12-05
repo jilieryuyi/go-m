@@ -147,6 +147,7 @@ type IncrementalAnalysisPlan struct {
 	AffectedMembers []*ast.SectionMember
 	Components [][]MemberIdentity
 	CyclicComponents [][]MemberIdentity
+	InvalidationPaths []InvalidationPath
 }
 
 // PlanIncrementalAnalysis builds the minimal current-snapshot worklist and its
@@ -171,6 +172,7 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *Depen
 		Diff: cloneDependencyGraphDiff(diff),
 		AffectedMembers: diff.AffectedMembers(previous, current),
 		Components: diff.AffectedComponents(previous, current),
+		InvalidationPaths: diff.InvalidationPaths(previous, current),
 	}
 	if current == nil || len(plan.Components) == 0 { return plan }
 	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
