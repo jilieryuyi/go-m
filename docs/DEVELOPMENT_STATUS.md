@@ -11108,3 +11108,14 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - The result remains a sorted identity union; duplicate roots are compacted after sorting.
 
 - CI runner provisioning remains unavailable; the regression test has been added but has not yet executed.
+
+
+## P10-07 / P10-08 — Lightweight incremental plan and shared schedule construction
+
+- Added `IncrementalAnalysisOptions` and `PlanIncrementalAnalysisWithOptions`. Callers can omit detailed invalidation paths while retaining the same affected-member worklist, dependency-first SCC schedule, cyclic-component metadata, and detached diff.
+- Kept `PlanIncrementalAnalysis` backward compatible: it explicitly requests detailed invalidation paths, preserving its prior result shape.
+- Extracted `affectedComponentsForMembers` so plan construction computes the affected-member closure once instead of independently recomputing it for the SCC schedule.
+- Added equivalence tests for light/full scheduling and current-worklist coverage by the invalidation summary.
+- Added `BenchmarkIncrementalPlanModes` comparing light and full plans at 100 and 250 members. Benchmark execution is pending; no performance claim is made.
+
+- GitHub Actions runner allocation has repeatedly failed before job steps begin; code compilation and tests remain unverified.
