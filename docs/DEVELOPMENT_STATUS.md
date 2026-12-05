@@ -9566,3 +9566,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added parser and direct semantic tests for disjoint fields, required/optional fields, open/closed records, and source-to-result assignability.
 - Commits: `dde7c554285e61d9218fcc9dbf74fafe5efbdea7`, `cccb48be06baf8ea169683f2927b593416296107`, `4cb65779f528860ed3454ccebb5f30951e8c2a66`.
 - GitHub Actions reports failure with no runner/step details; exact-HEAD Go validation remains unconfirmed.
+
+## P7-830 — Function branch joins with variance (2026-12-05)
+
+- Conditional structural joins now support function types with equal arity and matching named-parameter identifiers.
+- Parameter domains use a conservative contravariant meet: choose the narrower assignable domain; reject unrelated domains instead of inventing an intersection.
+- A joined parameter remains optional only when both branch functions accept omission.
+- Return types use recursive covariant branch joining, including nullable and structural returns.
+- Added tests for variance, nullable return joins, optionality, incompatible domains, named parameter mismatch, and nested function joins.
+- Commits: `23f2f7000e54b4470cb1379d720ebbb6051251b7`, `8988a6bd314d8e8cbff64730ec6372c44995aa12`.
+- Exact-HEAD Go validation remains unconfirmed due to Actions runner failures without step/log output.
