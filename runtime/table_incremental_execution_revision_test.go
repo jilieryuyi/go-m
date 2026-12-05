@@ -226,3 +226,43 @@ func TestIncrementalExecutionRunAbortRevisionAfterFailure(t *testing.T) {
 		t.Fatalf("failed run checkpoint mismatch: run=%q revision=%q", checkpoint.Run.State, checkpoint.Revision.State)
 	}
 }
+
+
+func TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "checkpoint-identity")
+	run, err := NewTableIncrementalExecutionRun("checkpoint-identity-run", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := run.CheckpointWithRevision(store, TableLineageRevisionCheckpointRunning, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	checkpoint, found, err := store.LoadCheckpoint("checkpoint-identity-run")
+	if err != nil || !found {
+		t.Fatalf("LoadCheckpoint = found %v, err %v", found, err)
+	}
+	checkpoint.Revision.Generation++
+	if err := store.SaveCheckpoint(checkpoint); !errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict) {
+		t.Fatalf("identity rebinding error = %v", err)
+	}
+
+	// A terminal revision checkpoint cannot be replaced with a resumable one.
+	checkpoint, _, _ = store.LoadCheckpoint("checkpoint-identity-run")
+	checkpoint.Run.State = TableIncrementalRunCancelled
+	checkpoint.Revision.State = TableLineageRevisionCheckpointCancelled
+	if err := store.SaveCheckpoint(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, _, _ = store.LoadCheckpoint("checkpoint-identity-run")
+	checkpoint.Run.State = TableIncrementalRunPending
+	checkpoint.Revision.State = TableLineageRevisionCheckpointRunning
+	if err := store.SaveCheckpoint(checkpoint); !errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict) {
+		t.Fatalf("terminal checkpoint reopen error = %v", err)
+	}
+}
