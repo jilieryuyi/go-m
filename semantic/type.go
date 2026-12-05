@@ -227,77 +227,74 @@ func InstantiateGenericType(signature Type, substitution map[string]Type) Type {
 }
 
 // IsAssignable reports whether a value of source type can be assigned to a
-// location accepting target type. Unknown types are permissive to avoid
-// cascading errors before inference is available.
+// location accepting target type. Recursive structural types are compared
+// coinductively: revisiting an active source/target node pair closes that
+// comparison branch instead of recursing forever.
 func IsAssignable(source, target Type) bool {
-	if source.Kind == TypeUnknown || target.Kind == TypeUnknown {
-		return true
+	return isAssignableGraph(&source, &target, make(map[typePair]bool))
+}
+
+type typePair struct {
+	source *Type
+	target *Type
+}
+
+func isAssignableGraph(source, target *Type, active map[typePair]bool) bool {
+	if source == nil || target == nil { return source == target }
+	pair := typePair{source: source, target: target}
+	if active[pair] { return true }
+	active[pair] = true
+	defer delete(active, pair)
+
+	s, t := *source, *target
+	if s.Kind == TypeUnknown || t.Kind == TypeUnknown { return true }
+	if s.Kind == TypeNever { return true }
+	if t.Kind == TypeNever { return false }
+	if s.Kind == TypeVariable || t.Kind == TypeVariable {
+		return s.Kind == TypeVariable && t.Kind == TypeVariable && s.Name == t.Name
 	}
-	// Never has no values: it is assignable to every type, while only Never
-	// itself can satisfy a location that requires Never.
-	if source.Kind == TypeNever { return true }
-	if target.Kind == TypeNever { return false }
-	// A type variable is not a wildcard. It is compatible only with the
-	// same variable; generic signatures must be instantiated before ordinary
-	// assignment checks are performed.
-	if source.Kind == TypeVariable || target.Kind == TypeVariable {
-		return source.Kind == TypeVariable && target.Kind == TypeVariable && source.Name == target.Name
-	}
-	if target.Kind == TypeAny || source.Kind == TypeAny {
-		return true
-	}
-	if source.Kind == TypeNull {
-		return target.Kind == TypeNull || target.Kind == TypeNullable
-	}
-	if target.Kind == TypeNullable {
-		if source.Kind == TypeNull { return true }
-		if target.Item == nil { return true }
-		if source.Kind == TypeNullable {
-			if source.Item == nil { return true }
-			return IsAssignable(*source.Item, *target.Item)
+	if t.Kind == TypeAny || s.Kind == TypeAny { return true }
+	if s.Kind == TypeNull { return t.Kind == TypeNull || t.Kind == TypeNullable }
+	if t.Kind == TypeNullable {
+		if s.Kind == TypeNull { return true }
+		if t.Item == nil { return true }
+		if s.Kind == TypeNullable {
+			if s.Item == nil { return true }
+			return isAssignableGraph(s.Item, t.Item, active)
 		}
-		return IsAssignable(source, *target.Item)
+		return isAssignableGraph(source, t.Item, active)
 	}
-	if source.Kind == TypeNullable { return false }
-	if source.Kind != target.Kind { return false }
+	if s.Kind == TypeNullable { return false }
+	if s.Kind != t.Kind { return false }
 
-	switch source.Kind {
+	switch s.Kind {
 	case TypePrimitive:
-		return source.Name == target.Name
+		return s.Name == t.Name
 	case TypeList:
-		return IsAssignable(typeOrUnknown(source.Item), typeOrUnknown(target.Item))
+		return isAssignableGraph(s.Item, t.Item, active)
 	case TypeRecord:
-		return recordAssignable(source, target)
+		return recordAssignableGraph(s, t, active)
 	case TypeTable:
-		return IsAssignable(typeOrUnknown(source.Row), typeOrUnknown(target.Row))
+		return isAssignableGraph(s.Row, t.Row, active)
 	case TypeFunction:
-		return functionAssignable(source, target)
+		return functionAssignableGraph(s, t, active)
 	default:
-		return source.Kind == target.Kind
+		return s.Kind == t.Kind
 	}
 }
 
-func typeOrUnknown(value *Type) Type {
-	if value == nil { return UnknownType() }
-	return *value
-}
-
-func recordAssignable(source, target Type) bool {
+func recordAssignableGraph(source, target Type, active map[typePair]bool) bool {
 	sourceFields := make(map[string]TypeField, len(source.Fields))
 	for _, field := range source.Fields { sourceFields[field.Name] = field }
 	for _, expected := range target.Fields {
 		actual, exists := sourceFields[expected.Name]
 		if !exists {
 			if expected.Optional { continue }
-			if source.Open { return false }
 			return false
 		}
-		// A required target field cannot be guaranteed by an optional source field.
 		if !expected.Optional && actual.Optional { return false }
-		if !IsAssignable(actual.Type, expected.Type) { return false }
+		if !isAssignableGraph(&actual.Type, &expected.Type, active) { return false }
 	}
-	// An open source record may contain arbitrary additional fields, so it
-	// cannot satisfy a closed target shape even when its known fields match.
 	if source.Open && !target.Open { return false }
 	if !target.Open {
 		targetNames := make(map[string]struct{}, len(target.Fields))
@@ -310,46 +307,30 @@ func recordAssignable(source, target Type) bool {
 }
 
 // Function parameter types are contravariant; return types are covariant.
-func functionAssignable(source, target Type) bool {
+func functionAssignableGraph(source, target Type, active map[typePair]bool) bool {
 	if len(source.Parameters) != len(target.Parameters) { return false }
-	for i := range source.Parameters {
-		sp, tp := source.Parameters[i], target.Parameters[i]
-		// A caller typed against the target may omit an optional target
-		// parameter. The source function must therefore also accept omission.
+	for index := range source.Parameters {
+		sp, tp := source.Parameters[index], target.Parameters[index]
 		if tp.Optional && !sp.Optional { return false }
-		// M function-type conformance ignores formal parameter names.
-		// Names still matter when invoking a concrete function with named
-		// arguments, but they are not part of its compatibility signature.
-		targetParameterType := effectiveFunctionParameterType(tp)
-		sourceParameterType := effectiveFunctionParameterType(sp)
-		if !functionParameterDomainAssignable(targetParameterType, sourceParameterType) { return false }
+		targetDomain := effectiveFunctionParameterType(tp)
+		sourceDomain := effectiveFunctionParameterType(sp)
+		if !functionParameterDomainAssignableGraph(targetDomain, sourceDomain, active) { return false }
 	}
-	return functionReturnTypeAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
+	return functionReturnTypeAssignableGraph(typeOrUnknown(source.Return), typeOrUnknown(target.Return), active)
 }
 
-
-// functionParameterDomainAssignable checks contravariant parameter safety.
-// Any is permissive for ordinary value assignment, but a function accepting
-// only a concrete type cannot satisfy a contract that allows callers to pass
-// arbitrary values. Unknown remains permissive for incomplete inference.
-func functionParameterDomainAssignable(targetArgument, sourceParameter Type) bool {
+func functionParameterDomainAssignableGraph(targetArgument, sourceParameter Type, active map[typePair]bool) bool {
 	if targetArgument.Kind == TypeUnknown || sourceParameter.Kind == TypeUnknown { return true }
-	if targetArgument.Kind == TypeAny {
-		return sourceParameter.Kind == TypeAny
-	}
+	if targetArgument.Kind == TypeAny { return sourceParameter.Kind == TypeAny }
 	if sourceParameter.Kind == TypeAny { return true }
-	return IsAssignable(targetArgument, sourceParameter)
+	return isAssignableGraph(&targetArgument, &sourceParameter, active)
 }
 
-// functionReturnTypeAssignable checks covariant return compatibility. Any is
-// permissive during ordinary expression assignment, but a function returning
-// arbitrary values cannot promise a concrete return type. Unknown remains
-// permissive while inference is incomplete.
-func functionReturnTypeAssignable(sourceResult, targetResult Type) bool {
+func functionReturnTypeAssignableGraph(sourceResult, targetResult Type, active map[typePair]bool) bool {
 	if sourceResult.Kind == TypeUnknown || targetResult.Kind == TypeUnknown { return true }
 	if targetResult.Kind == TypeAny { return true }
 	if sourceResult.Kind == TypeAny { return targetResult.Kind == TypeAny }
-	return IsAssignable(sourceResult, targetResult)
+	return isAssignableGraph(&sourceResult, &targetResult, active)
 }
 
 // String returns a stable, human-readable representation for diagnostics.
