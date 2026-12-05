@@ -57,6 +57,33 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	var result Type
 	var err error
 	switch name {
+	case "Table.Group":
+		keyArgument, aggregateArgument := byName["key"], byName["aggregatedColumns"]
+		if keyArgument == nil || aggregateArgument == nil { return fallback }
+		keys, keysStatic := staticTextOrList(keyArgument.Value)
+		aggregateItems, aggregatesStatic := staticListItems(aggregateArgument.Value)
+		if !keysStatic || !aggregatesStatic { return fallback }
+		aggregations := make([]TableGroupColumn, 0, len(aggregateItems))
+		for _, item := range aggregateItems {
+			parts, valid := staticListItems(item)
+			if !valid || (len(parts) != 2 && len(parts) != 3) { return fallback }
+			columnName, nameStatic := staticText(parts[0])
+			if !nameStatic { return fallback }
+			columnType := UnknownType()
+			if len(parts) == 3 {
+				var typeStatic bool
+				columnType, typeStatic = staticMType(parts[2])
+				if !typeStatic { return fallback }
+			} else {
+				callback := in.infer(parts[1])
+				if callback.Kind == TypeFunction && callback.Return != nil {
+					columnType = cloneType(*callback.Return)
+				}
+			}
+			aggregations = append(aggregations, TableGroupColumn{Name:columnName, Type:columnType})
+		}
+		result, err = GroupTableSchema(source, keys, aggregations)
+	switch name {
 	case "Table.SelectColumns", "Table.RemoveColumns":
 		columnArgument := byName["columns"]
 		if columnArgument == nil { return fallback }
