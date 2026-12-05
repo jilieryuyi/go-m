@@ -3330,3 +3330,7 @@ Added a multi-phase Join retry regression that crosses lazy probe-key evaluation
 ## P8-213 follow-up (2026-12-06)
 
 Added two outer-join cancellation regressions: left-only output construction and right-only tail output construction. Both test pending-row retention and exactly-once publication/evaluation. Estimated project completion remains approximately 38% (low confidence); test execution is not yet independently verified.
+
+## P8-214 follow-up (2026-12-06)
+
+Added a Full Outer Join regression for successive cancellation during lazy key preparation and output construction. It checks deferred right-match bitmap commit and prevents duplicate unmatched-tail output. Completion estimate remains approximately 38% (low confidence); execution validation is pending.
