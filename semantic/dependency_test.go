@@ -495,3 +495,56 @@ func TestDependencyGraphCyclicComponentsToleratesNilNodeRecords(t *testing.T) {
 		t.Fatalf("cycles = %#v; want the explicit self-cycle", cycles)
 	}
 }
+
+
+func TestDependencyGraphSCCIgnoresNilAndDanglingNodes(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	c := memberByName(t, program, "C")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			nil: nil,
+			a: {Member: a, Dependencies: []*ast.SectionMember{nil, c}},
+			b: nil,
+		},
+	}
+
+	components := stronglyConnectedComponents(graph)
+	if len(components) != 1 || len(components[0]) != 1 || components[0][0] != a {
+		t.Fatalf("SCCs = %#v; want only valid node A", components)
+	}
+	order := graph.DependencyOrder()
+	if len(order) != 1 || len(order[0]) != 1 || order[0][0] != a {
+		t.Fatalf("dependency order = %#v; want only valid node A", order)
+	}
+	if cycles := graph.CyclicComponents(); len(cycles) != 0 {
+		t.Fatalf("cycles = %#v; dangling edge must not create a cycle", cycles)
+	}
+}
+
+func TestDependencyGraphSCCPreservesCyclesAmongValidNodesWithDanglingEdges(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	c := memberByName(t, program, "C")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a, Dependencies: []*ast.SectionMember{b, c}},
+			b: {Member: b, Dependencies: []*ast.SectionMember{a}},
+			c: {Member: c},
+		},
+	}
+	components := stronglyConnectedComponents(graph)
+	if len(components) != 2 {
+		t.Fatalf("SCC count = %d; want cyclic A/B and isolated C: %#v", len(components), components)
+	}
+	cycles := graph.CyclicComponents()
+	if len(cycles) != 0 {
+		t.Fatalf("uncomputed Components must not report cycles: %#v", cycles)
+	}
+	order := graph.DependencyOrder()
+	if len(order) != 2 {
+		t.Fatalf("dependency order = %#v; want two components", order)
+	}
+}
