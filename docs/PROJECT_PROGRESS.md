@@ -2642,3 +2642,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added context cancellation and visitor-error early termination. The API avoids accumulating all journal records in consumer memory.
 - Added tests for multi-page ordering, scan summary, cancellation, visitor errors, and invalid arguments.
 - This is not a distributed snapshot; storage-side rescans remain a known performance limitation. Exact-HEAD validation remains pending.
+
+
+- P7-756 validation: Go workflow run #7880 reported failure but provided no job steps or retrievable logs (BlobNotFound); cause unknown, no passing validation claimed.
