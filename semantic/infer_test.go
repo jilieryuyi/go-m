@@ -338,3 +338,20 @@ func TestInferTypesFunctionCallbackUsesExpectedParameterTypes(t *testing.T) {
 		t.Fatalf("contextual function type = %s", got.String())
 	}
 }
+
+
+func TestInferTypesDistinctBuiltinSignaturesDoNotShareCacheEntries(t *testing.T) {
+	program, diagnostics := parser.Parse("let a = First(1), b = Second(\"x\") in [A = a, B = b]")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	number, textType := primitive("number"), primitive("text")
+	first := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:number}}, Return:typePointer(number)}
+	second := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:textType}}, Return:typePointer(textType)}
+	registry, err := NewBuiltinRegistry("typed-v1", []BuiltinDescriptor{{Name:"First", Signature:&first}, {Name:"Second", Signature:&second}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 2 || got.Fields[0].Type.String() != "number" || got.Fields[1].Type.String() != "text" {
+		t.Fatalf("record type = %#v; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
