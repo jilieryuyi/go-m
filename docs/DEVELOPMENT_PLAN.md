@@ -5524,3 +5524,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve distinct findings at distinct source spans and ensure snapshot detachment includes nested related information.
 - Keep partial results supported and validation read-only.
 - Next: P10-50 adds an explicit configurable semantic analysis pipeline without changing the graph-free default API.
+
+
+## P10-50 — Configurable semantic analysis pipeline
+
+- Add an explicit options-based analysis entry point for builtins, optional dependency graphs, and validation.
+- Preserve the existing graph-free `AnalyzeProgram` contract and compatibility wrappers.
+- Next: P10-51 documents and tests the full parse → analyze → validate → snapshot → revalidate lifecycle.
