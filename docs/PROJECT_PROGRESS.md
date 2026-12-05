@@ -3373,3 +3373,8 @@ Added runtime-level Join → SortBy → Distinct composition coverage, including
 ## P8-223 follow-up (2026-12-06)
 
 Added the M-facing `Table.Sort` standard-library function with multi-column ascending/descending criteria, backed by the existing stable, budget-aware runtime sorter. This is a concrete M surface capability, but it does not yet include custom M comparer support. Overall completion estimate remains approximately 38%-39% (low confidence); the estimate should be recalibrated against the full feature inventory rather than commit count.
+
+
+## P8-224 follow-up (2026-12-06)
+
+Added an M-source end-to-end regression for NestedJoin, expansion, multi-key Table.Sort, Distinct, and Group aggregation. This validates the newly added M-facing sort function in a realistic composition. Custom comparer remains available at the Go runtime API level but is not yet exposed by the M Table.Sort wrapper. Overall estimate remains approximately 38%-39% (low confidence).
