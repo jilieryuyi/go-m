@@ -5683,3 +5683,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate candidate count/depth and environment metadata in addition to category/merge reconciliation.
 - Preserve valid empty candidate records and duplicate observations across ancestors.
 - Next: P10-73 add fuzz coverage for valid cache reports and generated counter/metadata corruption.
+
+
+## P10-73 — Cache report validation fuzzing
+
+- Fuzz candidate count/depth, aggregate counters, candidate partitions, merge counts, and environment outcome flags.
+- Integrate the runtime report fuzz campaign into CI.
+- Next: P10-74 test zero-value and empty-candidate reports, including all-empty ancestor chains and aggregate environment flags.
