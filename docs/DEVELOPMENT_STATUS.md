@@ -8144,3 +8144,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Successful field thunks remain memoized; retry evaluates only the field whose transient evaluation did not complete.
 - Added transient- and permanent-failure regression tests; see `docs/P8-118.md`.
 - Local Go validation remains unexecuted; Actions runner startup is unavailable.
+
+
+## Additional continuation (2026-12-05, P8-119)
+
+- `Record.FromTable` now treats output storage reservations as a conversion transaction.
+- If a later row is malformed, a field name is duplicated, a lazy `Value` fails, or evaluation is canceled before record publication, all reservations for the unpublished record are released.
+- Materialized-table exact-capacity accounting and lazy/operator-backed per-field accounting remain intact.
+- Added regression coverage for missing values, duplicate names, and lazy value failures; see `docs/P8-119.md`.
+- Local Go validation remains unexecuted; recent Actions jobs have no assigned runner.
