@@ -98,3 +98,46 @@ func TestConditionIteratorPreservesRowWhenHostCancelsDuringRead(t *testing.T) {
 		t.Fatalf("source close calls after Close = %d; want 1", source.closeCalls)
 	}
 }
+
+func TestConditionIteratorDoesNotReplayPredicateInterruptedByCancellation(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	source := &windowCancelAfterReadIterator{rows: rows}
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "CancelDuringPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &conditionTableIterator{inner: source, predicate: predicate, takeWhile: true}
+	ctx := NewEvaluationContextWithContext(host)
+
+	_, ok, err := iterator.Next(ctx)
+	if ok || !errors.Is(err, ErrTablePredicateInterrupted) {
+		t.Fatalf("Next = (ok:%t, err:%v); want ErrTablePredicateInterrupted", ok, err)
+	}
+	if errors.Is(err, context.Canceled) {
+		t.Fatalf("ambiguous predicate outcome must not be exposed as retryable cancellation: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls = %d; want 1", calls)
+	}
+	if source.index != 1 || source.closeCalls != 1 || !iterator.closed {
+		t.Fatalf("terminal state: reads=%d closes=%d closed=%t; want 1/1/true", source.index, source.closeCalls, iterator.closed)
+	}
+
+	_, ok, again := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(again, ErrTablePredicateInterrupted) {
+		t.Fatalf("Next after terminal interruption = (ok:%t, err:%v); want cached interruption", ok, again)
+	}
+	if calls != 1 || source.index != 1 || source.closeCalls != 1 {
+		t.Fatalf("terminal retry replayed work: predicate=%d reads=%d closes=%d", calls, source.index, source.closeCalls)
+	}
+}
