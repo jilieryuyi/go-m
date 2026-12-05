@@ -940,3 +940,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-834 — Nullable joins for generic type variables](docs/P7-834.md)
 - [P7-835 — Nested structural paths in generic constraint conflicts](docs/P7-835.md)
 - [P7-836 — Nested upper-bound mismatch diagnostics](docs/P7-836.md)
+- [P7-837 — Nested generic variable identity](docs/P7-837.md)
