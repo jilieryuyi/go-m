@@ -29,6 +29,12 @@ func RunTableLineageGraphRevision(
 	if isNilTableLineageResultCache(cache) {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage result cache must not be nil")
 	}
+	if ctx == nil {
+		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return TableLineageGraphRevisionRunResult{}, err
+	}
 	if executionContext == "" {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be empty")
 	}
