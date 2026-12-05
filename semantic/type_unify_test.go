@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUnifyTypeVariablesAcrossNestedGenericShapes(t *testing.T) {
 	tVariable := Type{Kind:TypeVariable, Name:"T"}
@@ -803,5 +806,26 @@ func TestUnifyTypeVariablesAcceptsCallbackParameterWhenLowerBoundFits(t *testing
 	}
 	if got := variables["T"].String(); got != "number" {
 		t.Fatalf("T = %s, want number", got)
+	}
+}
+
+
+func TestGenericConstraintSetReportsStructuralBoundOrigins(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "parameter.values.item"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("T", primitive("text"), "parameter.mapper.callback.item"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := constraints.Solve()
+	if err == nil {
+		t.Fatal("incompatible bounds should fail")
+	}
+	message := err.Error()
+	for _, want := range []string{"parameter.values.item", "parameter.mapper.callback.item"} {
+		if !strings.Contains(message, want) {
+			t.Fatalf("diagnostic %q does not include source path %q", message, want)
+		}
 	}
 }
