@@ -3182,3 +3182,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Retained the existing normalization fallback for non-canonical diagnostic inputs.
 - Added regression cases for overlap, disjoint lists, single/list merging, unspecified values, malformed ordering, duplicate entries, whitespace, and separators.
 - Implementation and tests are committed; performance and test results remain pending a usable CI runner.
+
+
+## P9-23 — Provenance merge differential fuzzing and scale benchmarks (2026-12-05)
+
+- Added fuzz-based equivalence checks against an independent normalization reference for arbitrary provenance input strings.
+- Added allocation-reporting benchmark cases for canonical sorted provenance lists with 16, 64, and 256 entries per input.
+- Source and tests committed. Exact-HEAD test execution and performance measurements remain unverified because Actions jobs fail before runner allocation.
