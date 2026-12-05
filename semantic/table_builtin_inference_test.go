@@ -319,3 +319,23 @@ func TestTableGroupAggregationCallbackUsesGroupedTableType(t *testing.T) {
 	want := "table<record{Category: text, Rows: table<record{Category: text, Amount: number}>}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+
+func TestTableAddColumnGeneratorUsesSourceRowContext(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.AddColumn(Table.FromRecords({[ID = 1]}), "Next", each [ID] + 1)`)
+	want := "table<record{ID: number, Next: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableSelectRowsConditionUsesSourceRowContext(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`Table.SelectRows(Table.FromRecords({[ID = 1]}), each [Missing] > 0)`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "record has no field named Missing") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want missing row-field diagnostic", inferred.Diagnostics) }
+}
