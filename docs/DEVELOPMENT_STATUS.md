@@ -9203,3 +9203,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Variables with upper bounds only remain unresolved rather than being incorrectly inferred as the upper bound.
 - Solve returns detached substitutions and does not mutate stored evidence. Added tests for success, conflicting lower/upper bounds, relation propagation, unresolved variables, invalid names, and detached results.
 - Verification: implementation and tests committed; exact-HEAD gofmt, semantic package tests, full suite, race detector, vet, and CI are pending.
+
+- CI retry for P7-798 source/test commit `808b038`: re-ran failed job in workflow #8228. The retry also completed as failed and again returned no steps or log URL. This repeated metadata-only failure still does not identify a source-level test failure; exact-HEAD local verification remains necessary.
