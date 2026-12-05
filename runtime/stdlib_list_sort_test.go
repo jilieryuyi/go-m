@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -38,5 +40,39 @@ func TestStandardLibraryListSortRejectsInvalidComparerResult(t *testing.T) {
 	}
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 		t.Fatal("expected List.Sort to reject a non-numeric comparer result")
+	}
+}
+
+func TestListSortStopsWhenKeySelectorCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	selector := FunctionValue(&NativeFunction{
+		Name: "cancelingKeySelector",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(1), nil
+		},
+	})
+	_, err := listSortValue(ListValue(NumberFromInt64(1)), selector, NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("List.Sort key selector error = %v, want context.Canceled", err)
+	}
+}
+
+func TestListSortStopsWhenComparerCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparer := FunctionValue(&NativeFunction{
+		Name: "cancelingComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(-1), nil
+		},
+	})
+	_, err := listSortValue(ListValue(NumberFromInt64(2), NumberFromInt64(1)), comparer, NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("List.Sort comparer error = %v, want context.Canceled", err)
 	}
 }
