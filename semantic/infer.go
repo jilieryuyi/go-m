@@ -291,6 +291,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			}
 			if fn.Return != nil { typ = substituteTypeVariables(*fn.Return, variables) }
 			typ = in.specializeTableBuiltinInvocation(n, fn.Parameters, actualTypes, typ)
+			typ = in.specializeListBuiltinInvocation(n, fn.Parameters, actualTypes, typ)
 		} else {
 			for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		}
