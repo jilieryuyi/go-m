@@ -11017,3 +11017,5 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - A single deduplicated graph edge can expose both value and type reference sets.
 - Added regression coverage for value-only, type-only, and mixed dependency cases.
 - CI validation remains unverified because Actions fails during runner provisioning, before test steps execute.
+
+- Added `AffectedMembersByKind` for minimal transitive invalidation closures filtered by value/type dependency kinds; unmatching dependent branches are excluded at every traversal hop.
