@@ -979,3 +979,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-206 — Preserve read and cleanup failures through a table pipeline](docs/P8-206.md)
 
 - [P8-207 — Preserve dual failures in local streaming Group](docs/P8-207.md)
+
+- [P8-208 — Retain nested ExpandTableColumn cleanup failures](docs/P8-208.md)
