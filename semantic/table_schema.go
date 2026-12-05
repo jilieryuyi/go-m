@@ -107,3 +107,26 @@ func tableRowRecord(source Type) (Type, error) {
 func cloneTypeField(field TypeField) TypeField {
 	return TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:field.Optional}
 }
+
+
+// TableColumnTransform describes one statically known column transformation.
+type TableColumnTransform struct {
+	Name string
+	Type Type
+}
+
+// TransformTableColumnSchemas returns a detached table schema with transformed field types.
+func TransformTableColumnSchemas(source Type, transforms []TableColumnTransform) (Type, error) {
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	byName := make(map[string]Type, len(transforms))
+	for _, transform := range transforms {
+		if strings.TrimSpace(transform.Name) == "" { return Type{}, fmt.Errorf("transformed column name must not be empty") }
+		if _, duplicate := byName[transform.Name]; duplicate { return Type{}, fmt.Errorf("column %q is transformed more than once", transform.Name) }
+		if _, exists := findTypeField(row.Fields, transform.Name); !exists { return Type{}, fmt.Errorf("table schema has no column %q", transform.Name) }
+		byName[transform.Name] = cloneType(transform.Type)
+	}
+	result := cloneType(row)
+	for i := range result.Fields { if typ, ok := byName[result.Fields[i].Name]; ok { result.Fields[i].Type = typ } }
+	return Type{Kind: TypeTable, Row: typePointer(result)}, nil
+}
