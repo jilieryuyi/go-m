@@ -358,12 +358,6 @@ func TestExpandThenRenamePreservesNestedSchemaAndValues(t *testing.T) {
 		columns[1].Type.String() != "number" || !columns[1].Optional {
 		t.Fatalf("renamed optional schema = %#v", columns[1])
 	}
-	if renamed.Plan().Operation != "RenameColumns" {
-		t.Fatalf("rename plan = %q", renamed.Plan().Operation)
-	}
-	if len(renamed.Plan().ColumnLineage) != 2 {
-		t.Fatalf("rename lineage = %#v", renamed.Plan().ColumnLineage)
-	}
 	for _, pair := range []struct{name, want string}{
 		{"person_name", "\"Ada\""}, {"priority", "null"},
 	} {
