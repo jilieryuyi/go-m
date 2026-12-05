@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -64,7 +65,7 @@ func TestTransformTableIteratorReplaysEOFCloseFailure(t *testing.T) {
 
 func TestTransformTableIteratorKeepsTransientCallbackRetryable(t *testing.T) {
 	row:=retryTestRow(9)
-	transient:=errors.New("temporary transform callback failure")
+	transient:=context.Canceled
 	calls:=0
 	source:=&transformLifecycleSource{row:row}
 	iterator:=&transformTableIterator{
