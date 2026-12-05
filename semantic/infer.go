@@ -640,14 +640,11 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 	if b.Kind == TypeUnknown { return a }
 
 	// Any is the top type for branch joins. IsAssignable intentionally treats
-	// Any permissively, so checking it before the directional assignability
-	// tests prevents (any, null) from being incorrectly narrowed to null.
+	// Any permissively, so check it before directional assignment.
 	if a.Kind == TypeAny || b.Kind == TypeAny {
 		return Type{Kind: TypeAny}
 	}
 
-	// Null is a value that can inhabit a nullable type. Preserve that fact in
-	// conditional results instead of reporting an incompatible-branch error.
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull { return Type{Kind: TypeNull} }
 		if b.Kind == TypeNullable { return b }
@@ -658,10 +655,86 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 		return Type{Kind: TypeNullable, Item: typePointer(a)}
 	}
 
+	// Prefer an explicit structural join when both branches have the same
+	// record/table/list shape. Directional assignability alone would select
+	// one branch and lose useful field-level type information.
+	if joined, ok := joinStructuralBranchTypes(a, b); ok {
+		return joined
+	}
 	if IsAssignable(a, b) { return b }
 	if IsAssignable(b, a) { return a }
 	in.addDiagnostic("incompatible expression branch types: "+a.String()+" and "+b.String(), span)
 	return UnknownType()
+}
+
+// joinStructuralBranchTypes computes a conservative least common shape for
+// lists, tables, and records. It only joins records with identical field sets,
+// ordering, openness, and optionality; broader shape widening is intentionally
+// left to a separate rule so this helper cannot silently weaken record contracts.
+func joinStructuralBranchTypes(a, b Type) (Type, bool) {
+	if a.Kind != b.Kind { return Type{}, false }
+	switch a.Kind {
+	case TypeList:
+		left, right := typeOrUnknown(a.Item), typeOrUnknown(b.Item)
+		joined, ok := joinNestedBranchTypes(left, right)
+		if !ok { return Type{}, false }
+		return Type{Kind: TypeList, Item: typePointer(joined)}, true
+	case TypeTable:
+		left, right := typeOrUnknown(a.Row), typeOrUnknown(b.Row)
+		joined, ok := joinNestedBranchTypes(left, right)
+		if !ok { return Type{}, false }
+		return Type{Kind: TypeTable, Row: typePointer(joined)}, true
+	case TypeRecord:
+		if a.Open != b.Open || len(a.Fields) != len(b.Fields) { return Type{}, false }
+		joined := Type{Kind: TypeRecord, Open: a.Open, Fields: make([]TypeField, len(a.Fields))}
+		for index, left := range a.Fields {
+			right := b.Fields[index]
+			if left.Name != right.Name || left.Optional != right.Optional { return Type{}, false }
+			fieldType, ok := joinNestedBranchTypes(left.Type, right.Type)
+			if !ok { return Type{}, false }
+			joined.Fields[index] = TypeField{Name: left.Name, Type: fieldType, Optional: left.Optional}
+		}
+		return joined, true
+	default:
+		return Type{}, false
+	}
+}
+
+func joinNestedBranchTypes(a, b Type) (Type, bool) {
+	if a.Kind == TypeUnknown { return cloneType(b), true }
+	if b.Kind == TypeUnknown { return cloneType(a), true }
+	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
+	if a.Kind == TypeNull {
+		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
+		if b.Kind == TypeNullable { return cloneType(b), true }
+		return Type{Kind: TypeNullable, Item: typePointer(b)}, true
+	}
+	if b.Kind == TypeNull {
+		if a.Kind == TypeNullable { return cloneType(a), true }
+		return Type{Kind: TypeNullable, Item: typePointer(a)}, true
+	}
+	if a.Kind == TypeNullable && b.Kind == TypeNullable {
+		left, right := typeOrUnknown(a.Item), typeOrUnknown(b.Item)
+		item, ok := joinNestedBranchTypes(left, right)
+		if !ok { return Type{}, false }
+		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
+	}
+	if a.Kind == TypeNullable {
+		if a.Item == nil { return Type{}, false }
+		item, ok := joinNestedBranchTypes(*a.Item, b)
+		if !ok { return Type{}, false }
+		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
+	}
+	if b.Kind == TypeNullable {
+		if b.Item == nil { return Type{}, false }
+		item, ok := joinNestedBranchTypes(a, *b.Item)
+		if !ok { return Type{}, false }
+		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
+	}
+	if joined, ok := joinStructuralBranchTypes(a, b); ok { return joined, true }
+	if IsAssignable(a, b) { return cloneType(b), true }
+	if IsAssignable(b, a) { return cloneType(a), true }
+	return Type{}, false
 }
 
 func (in *typeInferencer) requireOperand(actual Type, expected string, span ast.Span) {
