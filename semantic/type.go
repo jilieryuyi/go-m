@@ -365,8 +365,10 @@ func typeStringValue(t Type, active map[*Type]bool) string {
 	case TypeNull: return "null"
 	case TypePrimitive: return t.Name
 	case TypeNullable:
+		if t.Item == nil { return "nullable<unknown>" }
 		return typeStringPointer(t.Item, active) + "?"
 	case TypeList:
+		if t.Item == nil { return "list<unknown>" }
 		return "list<" + typeStringPointer(t.Item, active) + ">"
 	case TypeRecord:
 		parts := make([]string, 0, len(t.Fields))
@@ -379,6 +381,7 @@ func typeStringValue(t Type, active map[*Type]bool) string {
 		if t.Open { open = ", ..." }
 		return "record{" + strings.Join(parts, ", ") + open + "}"
 	case TypeTable:
+		if t.Row == nil { return "table<unknown>" }
 		return "table<" + typeStringPointer(t.Row, active) + ">"
 	case TypeFunction:
 		parts := make([]string, 0, len(t.Parameters))
