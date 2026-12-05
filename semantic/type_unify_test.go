@@ -105,3 +105,54 @@ func TestCallbackAssignableAllowsMorePermissiveOptionalParameter(t *testing.T) {
 		t.Fatal("callback requiring an argument must not satisfy an optional-argument host contract")
 	}
 }
+
+
+func TestUnifyCallbackTypeVariablesTraversesNestedCovariantResults(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	vVariable := Type{Kind: TypeVariable, Name: "V"}
+	// Host callback returns record{items: list<T>, next: () => U}.
+	// The supplied callback returns the same shape with concrete types,
+	// while its nested callback parameter annotation must not infer V.
+	patternResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: Type{Kind: TypeList, Item: typePointer(tVariable)}},
+		{Name: "next", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "ignored", Type: vVariable}}, Return: typePointer(uVariable)}},
+	}}
+	actualResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "next", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "local", Type: primitive("logical")}}, Return: typePointer(primitive("text"))}},
+	}}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "source", Type: primitive("any")}}, Return: typePointer(patternResult)}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("any")}}, Return: typePointer(actualResult)}
+	variables := map[string]Type{"V": primitive("date")}
+	if !unifyCallbackTypeVariables(pattern, actual, variables) {
+		t.Fatal("nested covariant callback result should unify")
+	}
+	if variables["T"].String() != "number" || variables["U"].String() != "text" {
+		t.Fatalf("nested result variables not inferred: %#v", variables)
+	}
+	if variables["V"].String() != "date" {
+		t.Fatalf("nested callback parameter changed invariant binding: %#v", variables)
+	}
+}
+
+func TestUnifyCallbackTypeVariablesRollsBackNestedPartialBindings(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	patternResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "first", Type: tVariable},
+		{Name: "second", Type: primitive("text")},
+	}}
+	actualResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "first", Type: primitive("number")},
+		{Name: "second", Type: primitive("logical")},
+	}}
+	pattern := Type{Kind: TypeFunction, Return: typePointer(patternResult)}
+	actual := Type{Kind: TypeFunction, Return: typePointer(actualResult)}
+	variables := map[string]Type{"Existing": primitive("date")}
+	if unifyCallbackTypeVariables(pattern, actual, variables) {
+		t.Fatal("incompatible nested callback return must fail")
+	}
+	if len(variables) != 1 || variables["Existing"].String() != "date" {
+		t.Fatalf("failed nested inference leaked bindings: %#v", variables)
+	}
+}
