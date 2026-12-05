@@ -98,6 +98,7 @@ func TestTableLineageRevisionCoordinatorResumeCheckpointLoadsStore(t *testing.T)
 	if err := revision.SaveCheckpoint(store, TableLineageRevisionCheckpointRunning, map[string]string{"offset": "42"}); err != nil {
 		t.Fatal(err)
 	}
+	revision.Cancel()
 	resumed, found, err := coordinator.ResumeCheckpoint(context.Background(), store, revision.ExecutionContext(), revision.Generation())
 	if err != nil || !found {
 		t.Fatalf("ResumeCheckpoint() = (%v,%v), want revision", found, err)
