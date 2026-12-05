@@ -2619,3 +2619,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-754 validation follow-up: workflow run #7854 exposed no executed steps or logs, so the failure cause is unknown and no test pass is claimed. The integration fixture now orders journal keys so dependency-aware deferral is exercised rather than accidentally relying on lexical topological order.
+
+
+- P7-754 latest validation: workflow run #7865 failed before exposing any job steps or logs; the cause is unknown. No test pass is claimed.
