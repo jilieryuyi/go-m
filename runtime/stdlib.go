@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 79
+const StandardLibraryVersion = 80
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -349,6 +349,25 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err) }
 				return LogicalValue(!ok), nil
 			}), []string{"list"}, "logical"),
+			typedNativeNames(stdlibFunction("List.NonNullCount", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.NonNullCount: %w", err) }
+				var count int64
+				for index := int64(0); ; index++ {
+					item, ok, nextErr := iterator.NextWithContext(ctx)
+					if nextErr != nil { return Value{}, fmt.Errorf("List.NonNullCount item %d: %w", index, nextErr) }
+					if !ok { return NumberFromInt64(count), nil }
+					if item.Kind() != KindNull {
+						if count == int64(^uint64(0)>>1) { return Value{}, ErrListTooLarge }
+						count++
+					}
+				}
+			}), []string{"list"}, "number"),
+			typedNativeNames(stdlibFunction("List.Buffer", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.Buffer: %w", err) }
+				return ListValue(items...), nil
+			}), []string{"list"}, "list"),
 			typedNativeNames(stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
