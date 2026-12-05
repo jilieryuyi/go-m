@@ -294,3 +294,33 @@ func TestGenericInferenceCacheDoesNotRetainFailedInFlightSolve(t *testing.T) {
 		t.Fatalf("failed solves populated cache: %d entries", cache.Len())
 	}
 }
+
+
+func TestGenericInferenceCacheCleansUpPanickedFlight(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	func() {
+		defer func() {
+			if recovered := recover(); recovered == nil {
+				t.Fatal("expected solver panic to propagate to leader")
+			}
+		}()
+		_, _ = cache.solveCoalesced("panic-fingerprint", func() (map[string]Type, error) {
+			panic("synthetic panic")
+		})
+	}()
+	cache.mu.Lock()
+	_, remains := cache.flights["panic-fingerprint"]
+	cache.mu.Unlock()
+	if remains {
+		t.Fatal("panicked flight remained registered")
+	}
+	result, err := cache.solveCoalesced("panic-fingerprint", func() (map[string]Type, error) {
+		return map[string]Type{"T": primitive("number")}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result["T"].String() != primitive("number").String() {
+		t.Fatalf("retry result = %s", result["T"])
+	}
+}
