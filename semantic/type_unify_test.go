@@ -61,3 +61,12 @@ func TestTypeVariablesAreNotAssignableWildcards(t *testing.T) {
 	if IsAssignable(AnyType(), tVariable) { t.Fatal("any must not satisfy an uninstantiated type variable") }
 	if !IsAssignable(tVariable, AnyType()) { t.Fatal("a type variable should be accepted by any") }
 }
+
+func TestUnifyTypeVariablesIgnoresCallbackLocalParameterNames(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	pattern := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:variable}}, Return:typePointer(variable)}
+	actual := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:primitive("number")}}, Return:typePointer(primitive("number"))}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) { t.Fatal("callback-local parameter names must not block generic inference") }
+	if variables["T"].String() != "number" { t.Fatalf("T = %s", variables["T"].String()) }
+}
