@@ -10833,3 +10833,11 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - This enables nested callbacks such as `each Table.SelectRows(_, each [Amount] > 0)` to infer both the grouped table argument and its row fields.
 - Added an end-to-end schema inference test for a grouped table-valued aggregation.
 - This remains static inference; no M expression is executed.
+
+## P9-50 — Table.AddColumn and Table.SelectRows callback context (2026-12-06)
+
+- `Table.AddColumn` now re-infers its generator with the source row record schema bound to `_`, rather than relying on the context-free callback result gathered during generic invocation inference.
+- `Table.SelectRows` now binds its condition callback to the source row schema and a logical return contract, then preserves the source table schema.
+- Extracted a callback-context constructor that can express both input and return types.
+- Added source-level tests for AddColumn field arithmetic, AddColumn logical-condition type errors, and SelectRows unknown-field diagnostics.
+- Static semantic inference only; runtime behavior is unchanged. Exact-HEAD formatting/tests/race/vet/CI remain unverified until a usable workflow result is available.
