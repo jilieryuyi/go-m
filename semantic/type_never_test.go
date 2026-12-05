@@ -227,7 +227,7 @@ func TestGenericConstraintEvidenceMergesNeutralTypesRecursively(t *testing.T) {
 			name: "unknown callback result",
 			left: Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeList, Item: typePointer(unknown)})},
 			right: Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeList, Item: typePointer(number)})},
-			want: "function -> list<number>",
+			want: "function() as list<number>",
 		},
 		{
 			name: "nil nullable payload is neutral",
