@@ -404,23 +404,32 @@ func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
 func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, error) {
 	backing, ok := args[0].recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+
+	fieldCount := len(backing.record)
+	if backing.lazyFields != nil { fieldCount = len(backing.lazyFields) }
+	nameCount := int64(1)
+	if args[1].Kind() == KindList {
+		length, err := args[1].ListLengthWithContext(context)
+		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
+		nameCount = length
+	} else if _, ok := args[1].Text(); !ok {
+		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
+	}
+	// Reserve both the textList copy and membership index before either
+	// allocation. A scalar field name still uses a one-slot name slice.
+	if err := reserveRecordOperationStorage(context, "Record.HasFields",
+		int64(fieldCount), 64,
+		nameCount, 16); err != nil {
+		return Value{}, err
+	}
 	var names []string
 	if name, ok := args[1].Text(); ok {
 		names = []string{name}
-	} else if args[1].Kind() == KindList {
+	} else {
 		var err error
 		names, err = textList(args[1], context)
 		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
-	} else {
-		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
-	}
-	fieldCount := len(backing.record)
-	if backing.lazyFields != nil { fieldCount = len(backing.lazyFields) }
-	if context == nil { context = NewEvaluationContext() }
-	if err := reserveRecordOperationStorage(context, "Record.HasFields",
-		int64(fieldCount), 64,
-		int64(len(names)), 16); err != nil {
-		return Value{}, err
 	}
 	available := make(map[string]struct{}, fieldCount)
 	if backing.lazyFields != nil {
