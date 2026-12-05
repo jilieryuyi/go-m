@@ -35,8 +35,13 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		return Value{}, false, it.closeErr
 	}
 	if it.inner == nil { return Value{}, false, nil }
+	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Window", time.Since(started)) }() }
 	for it.skip > 0 {
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
 		_, ok, err := it.inner.Next(context)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
@@ -48,6 +53,10 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	}
 	if it.limited && it.remaining == 0 {
 		return Value{}, false, it.finish(nil)
+	}
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
 	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
