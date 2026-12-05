@@ -9344,3 +9344,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added table-driven regression coverage ensuring collection and final unification agree for closed records with extra fields, open patterns, and open actual records; failure cases also assert that caller substitutions remain unchanged.
 - Implementation commits: `0e45d1c`, `cd2557b`, `04380a6`; regression commit: `3a8a30c`.
 - Verification remains pending: no local Go toolchain execution is available. CI must be checked for the exact test commit.
+
+## P7-813 — Recursive mismatch paths through nested callbacks (2026-12-05)
+
+- Replaced the one-level nested-callback special case in function mismatch reporting with recursive traversal in `genericUnificationTypeMismatchPath`.
+- Recursive paths now descend through callback parameters and returns as well as List, Nullable, Table rows, and Record fields; callback parameter optionality is reported at its exact nested position.
+- Added regressions for a primitive mismatch inside two callback layers and a Table/Record path, plus optionality mismatch two callback layers deep.
+- Implementation commit: `32eda6c`; regression commit: `57dab8a`.
+- Verification is pending. No local Go execution is available, and the repository Actions job has so far returned no readable logs.
