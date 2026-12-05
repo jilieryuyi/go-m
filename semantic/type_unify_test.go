@@ -850,3 +850,45 @@ func TestGenericConstraintSetReportsStructuralBoundOrigins(t *testing.T) {
 		}
 	}
 }
+
+
+func TestUnifyTypeVariablesDetailedPropagatesConstraintErrorAtomically(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(variable)}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "item", Type: variable},
+		}}},
+	}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "item", Type: primitive("text")},
+		}}},
+	}}
+	variables := map[string]Type{"Existing": primitive("logical")}
+	err := unifyTypeVariablesDetailed(pattern, actual, variables)
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error = %T (%v), want *GenericConstraintError", err, err)
+	}
+	if constraintErr.FirstPath != "parameter.values.item" || constraintErr.SecondPath != "parameter.mapper.callback.item" {
+		t.Fatalf("unexpected paths: %#v", constraintErr)
+	}
+	if len(variables) != 1 || variables["Existing"].String() != "logical" {
+		t.Fatalf("failed detailed unification leaked substitutions: %#v", variables)
+	}
+}
+
+func TestUnifyTypeVariablesDetailedClassifiesStructuralFailure(t *testing.T) {
+	pattern := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	actual := Type{Kind: TypeList, Item: typePointer(primitive("text"))}
+	err := unifyTypeVariablesDetailed(pattern, actual, map[string]Type{})
+	var unificationErr *GenericUnificationError
+	if !errors.As(err, &unificationErr) {
+		t.Fatalf("error = %T (%v), want *GenericUnificationError", err, err)
+	}
+	if unificationErr.Stage != "structural unification" {
+		t.Fatalf("stage = %q, want structural unification", unificationErr.Stage)
+	}
+}
