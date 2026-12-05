@@ -879,8 +879,13 @@ type diagnosticKey struct {
 // the model, scope tables, declaration indexes, and binding records.
 func (r *Resolution) Snapshot() *Resolution {
 	if r == nil { return nil }
+	return r.snapshotWithModel(r.Model.Snapshot())
+}
+
+func (r *Resolution) snapshotWithModel(model *SemanticModel) *Resolution {
+	if r == nil { return nil }
 	result := &Resolution{
-		Model: r.Model.Snapshot(),
+		Model: model,
 		Sections: make(map[*ast.Section]*Scope, len(r.Sections)),
 		Bindings: make(map[*ast.Identifier]*Symbol, len(r.Bindings)),
 		NodeBindings: make(map[ast.Node]*Binding, len(r.NodeBindings)),
