@@ -4360,3 +4360,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep flat and nested join equality consistent when composite keys contain NULL.
 - Add coverage for comparer-driven composite keys and comparer errors/cancellation around NULL values.
 - Follow with schema propagation tests for nested table columns and expanded fields.
+
+## P8-198 — NestedJoin expansion schema
+
+- Preserve nested table row field types and Optional metadata through NestedJoin and ExpandTableColumn.
+- Keep required-nullable distinct from optional: NULL is a valid value for the former; an absent optional field is synthesized as NULL while retaining Optional in the schema.
+- Next audit: nullable nested-table values, missing required nested fields, and type propagation through subsequent projection/transform operators.
