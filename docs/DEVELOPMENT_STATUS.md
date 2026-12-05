@@ -10763,3 +10763,7 @@ Connected static `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColu
 ## P9-38 — Expanded Table schema inference (2026-12-06)
 
 Extended the standard library registry to v3 with `Table.TransformColumnTypes`, `Table.ReorderColumns`, and `Table.AddIndexColumn`. Connected static calls to source-level inference. Added static `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull` handling for the covered schema operations. Dynamic names/policies remain conservative. Added semantic and source-level tests. Existing Go CI workflow includes formatting, unit tests, vet, race, Unicode validation, and fuzz jobs; check actual run status before claiming validation.
+
+## P9-39 — Nested table column expansion (2026-12-06)
+
+Added static inference for `Table.ExpandRecordColumn` and `Table.ExpandListColumn`. Record expansion replaces the nested record column at its position, preserving nested field type and optional metadata; list expansion projects its element type onto the retained column. Updated registry to v4 and completed the `Table.AddIndexColumn` optional `columnType` declaration/inference. Added source-level and direct schema tests. Tests have not yet been executed; verify the Actions run for the final commit.
