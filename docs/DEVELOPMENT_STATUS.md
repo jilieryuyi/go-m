@@ -11038,3 +11038,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added direct added/removed dependency identities to each summary, with stable ordering and deduplication.
 - Added regression tests for merged reasons, edge-only diffs, duplicate edges, empty diffs, and detached result slices.
 - GitHub Actions push workflow was observed queued for the implementation commit; final result is pending. No passing test claim is made until the run completes.
+
+
+## P9-86 — Incremental invalidation path provenance (2026-12-06)
+
+- Added `InvalidationPath` with root, affected identity, ordered path, and previous/current snapshot marker.
+- Added `DependencyGraphDiff.InvalidationPaths` to trace reverse-dependency impact through both graph snapshots.
+- Traversal is cycle-safe, deterministic, uses shortest paths, and skips ambiguous identities.
+- Added tests for transitive paths, branch paths, removed edges, cycles, deterministic output, detached slices, nil graphs, and ambiguous declarations.
+- Corrected the test fixture to model dependency direction explicitly. CI has not yet been confirmed; no test-pass claim is made.
