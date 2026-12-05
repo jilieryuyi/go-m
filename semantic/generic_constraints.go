@@ -396,6 +396,15 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	return true
 }
 
+// Clone returns a fully detached copy of the constraint set.
+//
+// The clone can be extended independently and solved without changing the
+// original constraints, including their structural provenance and relations.
+// A nil receiver produces a new empty constraint set.
+func (s *GenericConstraintSet) Clone() *GenericConstraintSet {
+	return cloneGenericConstraintSet(s)
+}
+
 func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintSet {
 	clone := NewGenericConstraintSet()
 	if source == nil { return clone }
