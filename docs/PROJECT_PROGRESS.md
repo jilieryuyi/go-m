@@ -2478,3 +2478,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-159: added cancellation-after-success regressions for fused consecutive filters and TransformColumnsLazy. Completed predicate decisions and transform results are retained across a caller-context cancellation, so retry with a fresh EvaluationContext does not repeat already-completed callbacks. See `docs/P8-159.md`.
+
+
+- P8-160: added cancellation/retry regressions for Project -> Filter fused execution and custom-comparer Distinct. Both preserve a completed predicate/comparer decision across caller cancellation, avoid repeating callbacks, and avoid advancing the source twice. See `docs/P8-160.md`.
