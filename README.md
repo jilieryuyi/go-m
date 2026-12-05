@@ -938,3 +938,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-832 — Generic variable identity in branch joins](docs/P7-832.md)
 - [P7-833 — Function parameter-domain intersection with Any](docs/P7-833.md)
 - [P7-834 — Nullable joins for generic type variables](docs/P7-834.md)
+- [P7-835 — Nested structural paths in generic constraint conflicts](docs/P7-835.md)
