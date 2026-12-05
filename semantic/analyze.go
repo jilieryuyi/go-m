@@ -439,6 +439,16 @@ type AnalysisResult struct {
 // result. The model shared by Model and Resolution remains one object, and
 // symbols retain pointer identity across model indexes, scopes, and bindings.
 // AST nodes and declarations remain canonical shared identity references.
+// DiagnosticsSnapshot returns a detached copy of the aggregate diagnostic
+// stream, including each diagnostic's nested related-information slice.
+// The returned slice can be modified without changing the analysis result.
+func (a *AnalysisResult) DiagnosticsSnapshot() []Diagnostic {
+	if a == nil {
+		return nil
+	}
+	return cloneDiagnostics(a.Diagnostics)
+}
+
 func (a *AnalysisResult) Snapshot() *AnalysisResult {
 	if a == nil { return nil }
 	var model *SemanticModel
