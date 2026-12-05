@@ -8022,3 +8022,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Snapshot budget values and public defensive-copy behavior are unchanged.
 - Local Go tests have not been executed in this editing environment. Earlier GitHub Actions failures occurred before runner startup (`runner_id` 0, empty steps); exact-HEAD CI remains unconfirmed.
 - See `docs/P8-105.md`.
+
+## Latest continuation (2026-12-05, P8-106)
+
+- Record thunk snapshot/creation now receives the evaluation context, checks cancellation, and reserves retained storage before allocation.
+- Lazy field copies reserve 32 bytes per field; eager field wrappers reserve 96 bytes per field; `Record.FieldValues` reserves another 8 bytes per output slot.
+- Added exact-budget and one-byte-short tests for lazy/eager thunk construction and FieldValues output allocation.
+- These values are conservative accounting estimates; public immutability and lazy forcing behavior remain unchanged.
+- Local Go tests have not been executed. GitHub Actions has continued to fail before runner startup (runner ID 0, no steps), so test execution is unconfirmed.
+- See `docs/P8-106.md`.
+
