@@ -764,6 +764,24 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	// with a more specific domain yields that more specific domain.
 	if a.Kind == TypeAny { return cloneType(b), true }
 	if b.Kind == TypeAny { return cloneType(a), true }
+	// A nullable parameter accepts every value in its payload domain plus
+	// null. Intersecting it with the non-null payload domain therefore
+	// removes null instead of rejecting an otherwise safe common contract.
+	if a.Kind == TypeNullable && a.Item != nil {
+		if b.Kind == TypeNullable && b.Item != nil {
+			item, ok := narrowerFunctionParameterType(*a.Item, *b.Item)
+			if !ok { return Type{}, false }
+			return Type{Kind: TypeNullable, Item: typePointer(item)}, true
+		}
+		if IsAssignable(b, *a.Item) { return cloneType(b), true }
+		if IsAssignable(*a.Item, b) { return cloneType(*a.Item), true }
+		return Type{}, false
+	}
+	if b.Kind == TypeNullable && b.Item != nil {
+		if IsAssignable(a, *b.Item) { return cloneType(a), true }
+		if IsAssignable(*b.Item, a) { return cloneType(*b.Item), true }
+		return Type{}, false
+	}
 	if IsAssignable(a, b) { return cloneType(a), true }
 	if IsAssignable(b, a) { return cloneType(b), true }
 	return Type{}, false
