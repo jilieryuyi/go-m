@@ -9633,3 +9633,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a nested List/Record regression test verifying `Meta.Count` and both evidence-origin paths.
 - Commits: `d65c30755e5dc18ec321059f259d335442fc6108`, `c546c6ece3b75363f41bd4558aba23c2e6d82d1f`.
 - Exact-HEAD test execution remains unverified because the Actions job exposes no runner steps or logs.
+
+## P7-837 — Nested generic variable identity (2026-12-05)
+
+- Recursive generic evidence compatibility now compares nested type-variable names rather than accepting any two values with the same `TypeKind`.
+- Mismatch paths now include List `item` and Table `row` segments and compose with Record field paths.
+- Added regression tests for `list<T>` versus `list<U>`, repeated `list<T>`, and Table → Record → List paths.
+- Commits: `ef50ab356c1157ee2c93b544b6d1df76ea47bd22`, `c4269790b06857a35ef318df376691f1a5b9dfc4`.
+- Exact-HEAD Go validation remains unconfirmed.
