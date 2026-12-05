@@ -1011,3 +1011,51 @@ func TestGenericConstraintErrorReportsNestedUpperBoundMismatchPath(t *testing.T)
 		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
 	}
 }
+
+func TestGenericConstraintEvidencePreservesNestedTypeVariableIdentity(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("R", Type{Kind: TypeList, Item: typePointer(tVariable)}); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBound("R", Type{Kind: TypeList, Item: typePointer(uVariable)}); err != nil { t.Fatal(err) }
+
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error = %T (%v), want *GenericConstraintError", err, err)
+	}
+	if constraintErr.MismatchPath != "item" {
+		t.Fatalf("mismatch path = %q, want item", constraintErr.MismatchPath)
+	}
+}
+
+func TestGenericConstraintEvidenceAcceptsSameNestedTypeVariable(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	constraints := NewGenericConstraintSet()
+	for range 2 {
+		if err := constraints.AddLowerBound("R", Type{Kind: TypeList, Item: typePointer(tVariable)}); err != nil { t.Fatal(err) }
+	}
+	got, err := constraints.Solve()
+	if err != nil { t.Fatal(err) }
+	if got["R"].String() != "list<T>" {
+		t.Fatalf("R = %s, want list<T>", got["R"].String())
+	}
+}
+
+func TestGenericConstraintMismatchPathIncludesTableAndRecordNesting(t *testing.T) {
+	left := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Payload", Type: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})}},
+	}})}
+	right := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Payload", Type: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "U"})}},
+	}})}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("R", left); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBound("R", right); err != nil { t.Fatal(err) }
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) { t.Fatalf("error = %v, want typed conflict", err) }
+	if constraintErr.MismatchPath != "Payload.item" {
+		t.Fatalf("mismatch path = %q, want Payload.item", constraintErr.MismatchPath)
+	}
+}
