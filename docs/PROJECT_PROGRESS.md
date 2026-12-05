@@ -2439,3 +2439,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-146: unified the generic row-transform iterator's permanent-failure cleanup and retry boundary, covering the shared path used by ExpandRecordColumn. Targeted tests added; full validation pending.
+
+
+- P8-147: expanded lifecycle regression coverage to nested/outer and active-input iterator ownership in ExpandTableColumn and Combine. Full validation pending.
