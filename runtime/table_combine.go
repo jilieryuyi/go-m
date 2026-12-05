@@ -158,7 +158,7 @@ func (it *tableCombineIterator) finish(err error) error {
 func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, nil
+		return Value{}, false, it.closeErr
 	}
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
