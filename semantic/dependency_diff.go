@@ -155,6 +155,36 @@ type IncrementalAnalysisPlan struct {
 	InvalidationPaths []InvalidationPath
 }
 
+// Clone returns an independent copy of the plan's mutable containers.
+// AST member pointers in the diff and affected-member worklist remain shared
+// references to their source snapshots; callers must retain those ASTs and
+// keep them immutable for as long as either plan may be used.
+func (plan IncrementalAnalysisPlan) Clone() IncrementalAnalysisPlan {
+	clone := plan
+	clone.Diff = cloneDependencyGraphDiff(plan.Diff)
+	clone.AffectedMembers = append([]*ast.SectionMember(nil), plan.AffectedMembers...)
+	clone.Components = cloneIdentityComponents(plan.Components)
+	clone.CyclicComponents = cloneIdentityComponents(plan.CyclicComponents)
+	if plan.InvalidationPaths != nil {
+		clone.InvalidationPaths = make([]InvalidationPath, len(plan.InvalidationPaths))
+		for index, path := range plan.InvalidationPaths {
+			clone.InvalidationPaths[index] = cloneInvalidationPath(path)
+		}
+	}
+	return clone
+}
+
+func cloneIdentityComponents(components [][]MemberIdentity) [][]MemberIdentity {
+	if components == nil {
+		return nil
+	}
+	clone := make([][]MemberIdentity, len(components))
+	for index, component := range components {
+		clone[index] = append([]MemberIdentity(nil), component...)
+	}
+	return clone
+}
+
 // PlanIncrementalAnalysis builds the minimal current-snapshot worklist and its
 // dependency-first SCC schedule. Removed declarations are represented in Diff;
 // only declarations that still exist in current can appear in AffectedMembers.
