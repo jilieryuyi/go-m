@@ -5560,3 +5560,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify canonical symbol pointer identity within each result generation and detachment between generations.
 - Cover model indexes, lexical scopes, declaration indexes, and section-access bindings.
 - Next: P10-55 audit nested mutable maps/slices in resolver and dependency graph snapshots, with explicit edge-reference and reverse-index aliasing tests.
+
+
+## P10-55 — Dependency graph nested snapshot isolation
+
+- Audit and test mutable containers copied by dependency graph snapshots: node records, edges, reverse indexes, identity indexes, SCCs, and dependency order.
+- Preserve canonical AST source/target references while detaching mutable slices and records.
+- Next: P10-56 audit resolver nested dependency-reference maps, binding records, and scope-parent topology across snapshots.
