@@ -11401,3 +11401,8 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Extended the snapshot benchmark matrix with dependency graph cloning and repeated complete-analysis snapshot generations at 100 and 1,000 members.
 - Fixtures and initial analysis are outside timed loops; benchmarks report allocations.
 - No performance numbers are claimed. Latest workflow run for HEAD `518562b1` failed all five jobs without runner IDs, step records, or retrievable logs; this does not identify a source-code failure.
+
+
+### Latest CI observation (HEAD `c0189092bed62f18626cfae95a08c6401e48fc8a`)
+
+The latest workflow run failed in all five jobs, including the dedicated runner smoke job. Job records expose no runner IDs or step data; log retrieval returns BlobNotFound. This still does not establish a Go source failure or the infrastructure root cause.
