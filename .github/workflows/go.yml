@@ -14,6 +14,27 @@ permissions:
   contents: read
 
 jobs:
+  runner-smoke:
+    name: Runner and artifact smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report runner availability
+        run: |
+          set -eu
+          echo "runner-smoke: started"
+          date -u
+          uname -a
+          echo "runner-smoke: completed"
+          printf 'run=%s\ncommit=%s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" > /tmp/runner-smoke.txt
+      - name: Upload runner smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-smoke-report
+          path: /tmp/runner-smoke.txt
+          if-no-files-found: error
+          retention-days: 7
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-latest
