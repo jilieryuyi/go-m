@@ -4213,3 +4213,8 @@ Move beyond helper-only tests: create retained hash-index state through actual D
 ## P8-165 — Distinct fallback index context transfer
 
 Force comparer-backed fallback storage, preserve its retained values when a destination context cannot afford the full balance, retry under a fresh context, and prove subsequent duplicate detection remains correct. Follow with cancellation while a fallback comparison is pending and fused pipeline coverage.
+
+
+## P8-166 — Pending fallback decision across context switch
+
+Cancel the active context immediately after a comparer returns a duplicate decision. Retry under a fresh context and verify that the completed decision is committed once, the comparer is not called again for that row, the next unique row is delivered, and retained resources are released correctly.
