@@ -1165,3 +1165,70 @@ func TestEmbeddedDocumentValueRejectsIncompleteHandleWithoutPanicking(t *testing
 		t.Fatal("Field accepted an incomplete embedded handle")
 	}
 }
+
+
+func TestSectionEnvironmentMemberAccessIsTargetedAndMemoized(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Demo;
+		shared Result = Host + 1;
+		Private = 7;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse section: %v", diagnostics)
+	}
+	var attempts atomic.Int32
+	parent := NewEnvironment(nil)
+	if err := parent.DefineThunk("Host", NewThunk(func(*EvaluationContext) (Value, error) {
+		attempts.Add(1)
+		return NumberFromInt64(41), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	section, err := NewEvaluator().EvaluateSection(program.Sections[0], parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !section.HasMember("Result") || !section.HasMember("Private") || section.HasMember("Host") {
+		t.Fatal("HasMember must report only declarations owned by the section")
+	}
+	names := section.MemberNames()
+	if len(names) != 2 || names[0] != "Private" || names[1] != "Result" {
+		t.Fatalf("MemberNames() = %#v; want [Private Result]", names)
+	}
+	if got := attempts.Load(); got != 0 {
+		t.Fatalf("section initialization forced Host %d times; want 0", got)
+	}
+
+	context := NewEvaluationContext()
+	first, err := section.GetMemberWithContext("Result", context)
+	if err != nil || first.String() != "42" {
+		t.Fatalf("first Result = %v, %v; want 42", first, err)
+	}
+	second, err := section.GetMemberWithContext("Result", context)
+	if err != nil || second.String() != "42" {
+		t.Fatalf("second Result = %v, %v; want 42", second, err)
+	}
+	if got := attempts.Load(); got != 1 {
+		t.Fatalf("Host thunk attempts = %d, want 1", got)
+	}
+	private, err := section.GetMember("Private")
+	if err != nil || private.String() != "7" {
+		t.Fatalf("Private = %v, %v; want 7", private, err)
+	}
+	if _, err := section.GetMember("Host"); !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("GetMember(Host) error = %v, want ErrUnknownBinding", err)
+	}
+}
+
+func TestSectionEnvironmentMemberAccessHandlesNilAndUnknownSections(t *testing.T) {
+	var section *SectionEnvironment
+	if section.HasMember("A") || len(section.MemberNames()) != 0 {
+		t.Fatal("nil section should have no members")
+	}
+	if _, err := section.GetMember("A"); !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("nil section GetMember error = %v, want ErrUnknownBinding", err)
+	}
+	empty := &SectionEnvironment{}
+	if _, err := empty.GetMemberWithContext("A", nil); !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("empty section GetMemberWithContext error = %v, want ErrUnknownBinding", err)
+	}
+}
