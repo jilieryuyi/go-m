@@ -4472,3 +4472,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Strengthened the P8-212 regression so the valid empty-table case is exercised through NewLazyTable and its iterator factory, not only through a materialized table.
 - The test now verifies that a lazy empty source can be projected to an empty schema and materialized without producing rows or a false zero-column error.
 - Validation status: regression test committed; Go test execution and Actions result still need confirmation.
+## P8-214 — Lazy RenameColumns budget parity and regression coverage
+
+- Added a dedicated regression proving RenameColumns does not open an iterator-backed source during construction, preserves the renamed schema's structural type and Optional metadata, and remains repeatable across independent traversals.
+- Lazy RenameColumns now reserves schema budget before returning its projected table and reserves per-row output-field budget before rebuilding each record.
+- Reuses the existing retryable transform iterator so transient byte-budget failures retain the pending source row rather than dropping it.
+- Validation status: implementation and regression test committed; GitHub Actions job logs remain unavailable, so exact test outcome is not yet confirmed.
