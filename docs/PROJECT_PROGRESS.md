@@ -2526,3 +2526,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-715: fixed whole-output lifecycle handling in cross-revision path mapping. Added outputs now produce added route mappings and recompute candidates; retired outputs produce removed route mappings and cleanup candidates. Added path-mapping and incremental-impact regression tests. Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); tests are not yet verified on exact HEAD.
+
+
+- P7-716: strengthened incremental path semantics for partial branch replacement and normalized duplicate affected-output names. Regression tests assert sibling-route reuse, shared-ancestor invalidation, removed-node filtering, and one-time path accounting. Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no test pass or compatibility increase is claimed.
