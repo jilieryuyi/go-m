@@ -83,3 +83,59 @@ func TestDependencyGraphCanBeBuiltFromSemanticModel(t *testing.T) {
 		t.Fatalf("nil model graph = %#v", got)
 	}
 }
+
+
+func TestDependencyGraphPreservesReferenceOccurrencesAndDeduplicatesAdjacency(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B + B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	node := graph.Nodes[a]
+	if len(node.Dependencies) != 1 || node.Dependencies[0] != b {
+		t.Fatalf("deduplicated dependencies = %#v; want one B edge", node.Dependencies)
+	}
+	if len(node.Edges) != 2 {
+		t.Fatalf("reference occurrences = %d; want 2", len(node.Edges))
+	}
+	for index, edge := range node.Edges {
+		if edge.To != b || edge.From == nil || edge.Explicit {
+			t.Fatalf("edge %d = %#v; want ordinary reference to B", index, edge)
+		}
+	}
+}
+
+func TestDependencyGraphReverseClosureIsDeterministicAndDetached(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = A;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b, c, d := memberByName(t, program, "A"), memberByName(t, program, "B"), memberByName(t, program, "C"), memberByName(t, program, "D")
+
+	dependents := graph.DependentsOf(b)
+	if len(dependents) != 1 || dependents[0] != a {
+		t.Fatalf("direct dependents of B = %#v; want A", dependents)
+	}
+	dependents[0] = d
+	if got := graph.DependentsOf(b); len(got) != 1 || got[0] != a {
+		t.Fatalf("mutating returned dependents changed graph index: %#v", got)
+	}
+
+	affected := graph.AffectedByChanges(c, c, nil)
+	want := []*ast.SectionMember{a, b, c, d}
+	if len(affected) != len(want) {
+		t.Fatalf("affected closure length = %d; want %d", len(affected), len(want))
+	}
+	for index := range want {
+		if affected[index] != want[index] {
+			t.Fatalf("affected[%d] = %v; want %v", index, affected[index].Name.Name, want[index].Name.Name)
+		}
+	}
+}
+
+func TestDependencyGraphExplicitEdgesRetainOccurrenceKind(t *testing.T) {
+	program := parseDependencyProgram(t, "section Source; Value = 1; section Consumer; Result = Source!Value;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	result := memberByName(t, program, "Result")
+	edges := graph.Nodes[result].Edges
+	if len(edges) != 1 || !edges[0].Explicit || edges[0].To != memberByName(t, program, "Value") || edges[0].From != result.Value {
+		t.Fatalf("explicit dependency edges = %#v", edges)
+	}
+}
