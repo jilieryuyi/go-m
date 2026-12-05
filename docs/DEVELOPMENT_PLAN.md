@@ -4822,3 +4822,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add parser-to-semantic regression coverage for both branch orders and `any` interactions.
 - Validation: exact-HEAD Go checks and CI remain pending.
 - Next: P7-826 — structural conditional joins for compatible record/table branches, preserving open/closed and optional-field constraints.
+
+## P7-826 — Structural conditional branch joins
+
+- Implement recursive joins for compatible lists, tables, and records.
+- Preserve record field order, names, optionality, and openness; reject mismatched shapes.
+- Regression coverage: record, nested record, nullable field, list item, table row, and shape rejection.
+- Validation: exact-HEAD checks pending.
+- Next: P7-827 — strengthen nullable structural joins and define nested wrapper edge cases.
