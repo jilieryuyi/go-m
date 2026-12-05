@@ -4354,3 +4354,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve M equality behavior for NULL join keys consistently across flat `Table.Join` and nested `Table.NestedJoin`.
 - Extend conformance coverage to custom comparers, composite keys containing NULL, and equality-fallback values.
 - Continue auditing comparer error/cancellation propagation and nested output schema metadata.
+
+## P8-197 — Composite Join NULL components
+
+- Keep flat and nested join equality consistent when composite keys contain NULL.
+- Add coverage for comparer-driven composite keys and comparer errors/cancellation around NULL values.
+- Follow with schema propagation tests for nested table columns and expanded fields.
