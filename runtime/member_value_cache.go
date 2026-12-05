@@ -83,13 +83,44 @@ func (c *MemberValueCache) Lookup(identity semantic.MemberIdentity) (Value, bool
 	return copy, ok
 }
 
+// MemberValueCacheRetentionReport explains the outcome of projecting a
+// completed-value cache onto a new dependency graph. Counts are per cached
+// identity and mutually exclusive; Retained is the number eligible for reuse
+// before the destination environment fingerprint is checked.
+type MemberValueCacheRetentionReport struct {
+	PreviousValues int
+	Retained       int
+	Invalidated    int
+	MissingCurrent int
+	Ambiguous      int
+	MissingPrevious int
+}
+
 // RetainUnchanged creates a cache containing only values whose identities still
 // exist uniquely in currentGraph and are outside the diff's invalidation set.
 func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, previousGraph, currentGraph *semantic.DependencyGraph) *MemberValueCache {
+	result, _ := c.RetainUnchangedWithReport(diff, previousGraph, currentGraph)
+	return result
+}
+
+// RetainUnchangedWithReport applies the same conservative retention rules as
+// RetainUnchanged and additionally reports why each cached identity was not
+// carried forward. It never mutates the source cache.
+func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGraphDiff, previousGraph, currentGraph *semantic.DependencyGraph) (*MemberValueCache, MemberValueCacheRetentionReport) {
 	result := NewMemberValueCache()
-	if c == nil || previousGraph == nil || currentGraph == nil {
-		return result
+	var report MemberValueCacheRetentionReport
+	if c == nil {
+		return result, report
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	report.PreviousValues = len(c.values)
+	result.environmentFingerprint = c.environmentFingerprint
+	if previousGraph == nil || currentGraph == nil {
+		report.MissingCurrent = len(c.values)
+		return result, report
+	}
+
 	affected := make(map[semantic.MemberIdentity]struct{})
 	add := func(changes []semantic.MemberChange) {
 		for _, change := range changes {
@@ -105,25 +136,32 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 			affected[identity] = struct{}{}
 		}
 	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	result.environmentFingerprint = c.environmentFingerprint
+
 	for identity, value := range c.values {
 		if _, invalid := affected[identity]; invalid {
+			report.Invalidated++
 			continue
 		}
-		members := currentGraph.MembersWithIdentity(identity)
-		if len(members) != 1 {
+		currentMembers := currentGraph.MembersWithIdentity(identity)
+		if len(currentMembers) > 1 {
+			report.Ambiguous++
 			continue
 		}
-		if len(previousGraph.MembersWithIdentity(identity)) != 1 {
+		if len(currentMembers) == 0 {
+			report.MissingCurrent++
+			continue
+		}
+		previousMembers := previousGraph.MembersWithIdentity(identity)
+		if len(previousMembers) != 1 {
+			report.MissingPrevious++
 			continue
 		}
 		if safe, ok := cloneReusableScalar(value); ok {
 			result.values[identity] = safe
+			report.Retained++
 		}
 	}
-	return result
+	return result, report
 }
 
 func (c *MemberValueCache) snapshot(environmentFingerprint string) map[semantic.MemberIdentity]Value {
