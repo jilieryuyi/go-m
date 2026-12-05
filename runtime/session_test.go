@@ -111,7 +111,8 @@ func TestNewEvaluationSessionRejectsInvalidProgram(t *testing.T) {
 	if _, err := NewEvaluationSession(nil, nil, nil, 0); !errors.Is(err, ErrProgramHasNoExpression) {
 		t.Fatalf("nil program error = %v", err)
 	}
-	program := parseSessionProgram(t, `if true then 1 else`)
+	program, diagnostics := parser.Parse(`if true then 1 else`)
+	if len(diagnostics) == 0 { t.Fatal("expected syntax diagnostics") }
 	if _, err := NewEvaluationSession(nil, program, nil, 0); !errors.Is(err, ErrProgramHasSyntaxErrors) {
 		t.Fatalf("syntax-error program error = %v", err)
 	}
