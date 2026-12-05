@@ -967,3 +967,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-851 — Forward/reverse dependency adjacency consistency](docs/P7-851.md)
 - [P7-852 — Precise dependency edge diffs](docs/P7-852.md)
 - [P7-853 — Diff-driven SCC invalidation schedule](docs/P7-853.md)
+- [P7-854 — Dependency scheduling and diff hot-path optimization](docs/P7-854.md)
