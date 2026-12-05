@@ -187,3 +187,25 @@ func TestSplitColumnMapsGeneratedOutputsToOriginalSource(t *testing.T) {
 		t.Fatalf("SplitColumn dependency matrix = %#v", matrix)
 	}
 }
+
+func TestColumnLineageComposesAcrossRenameSelectReorderChain(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ReorderColumns(Table.RenameColumns(Table.SelectColumns(Table.RenameColumns(Table.FromRows({{7, "west"}}, {"id", "region"}), {{"id", "customer_id"}}), {"customer_id", "region"}), {{"customer_id", "account_id"}}), {"region", "account_id"})`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("column operation chain returned %v", value.Kind()) }
+	want := []ColumnLineage{
+		{OutputName: "region", SourceName: "region", SourceOperation: "Materialized"},
+		{OutputName: "account_id", SourceName: "id", SourceOperation: "Materialized"},
+	}
+	if !reflect.DeepEqual(table.Plan().ColumnLineage, want) {
+		t.Fatalf("composed column lineage = %#v, want %#v", table.Plan().ColumnLineage, want)
+	}
+	graph, err := table.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace composed lineage graph: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("validate composed lineage graph: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 2 ||
+		!reflect.DeepEqual(matrix[0].SourceColumns, []string{"region"}) ||
+		!reflect.DeepEqual(matrix[1].SourceColumns, []string{"id"}) {
+		t.Fatalf("composed dependency matrix = %#v", matrix)
+	}
+}
