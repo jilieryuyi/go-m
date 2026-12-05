@@ -917,3 +917,42 @@ func TestGenericRecordShapeRulesStayAlignedAcrossCollectionAndUnification(t *tes
 		})
 	}
 }
+
+func TestGenericUnificationMismatchPathTraversesNestedCallbacksAndContainers(t *testing.T) {
+	makeCallback := func(value Type) Type {
+		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: value}}}
+	}
+	patternRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "payload", Type: primitive("number")}}}
+	actualRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "payload", Type: primitive("text")}}}
+	patternNested := makeCallback(Type{Kind: TypeTable, Row: typePointer(patternRecord)})
+	actualNested := makeCallback(Type{Kind: TypeTable, Row: typePointer(actualRecord)})
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: makeCallback(patternNested)}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: makeCallback(actualNested)}}}
+
+	err := unifyTypeVariablesDetailed(pattern, actual, make(map[string]Type))
+	if err == nil { t.Fatal("incompatible deeply nested callback should fail") }
+	unificationErr, ok := err.(*GenericUnificationError)
+	if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+	want := "parameter.handler.callback.parameter.value.callback.parameter.value.row.field.payload"
+	if unificationErr.Path != want {
+		t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, want, err)
+	}
+}
+
+func TestGenericUnificationMismatchPathReportsDeepCallbackOptionality(t *testing.T) {
+	patternInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+	actualInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	patternCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "next", Type: patternInner}}}
+	actualCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "next", Type: actualInner}}}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: patternCallback}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: actualCallback}}}
+
+	err := unifyTypeVariablesDetailed(pattern, actual, make(map[string]Type))
+	if err == nil { t.Fatal("deep callback optionality mismatch should fail") }
+	unificationErr, ok := err.(*GenericUnificationError)
+	if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+	want := "parameter.handler.callback.parameter.next.callback.parameter.item.optional"
+	if unificationErr.Path != want {
+		t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, want, err)
+	}
+}
