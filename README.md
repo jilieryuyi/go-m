@@ -827,3 +827,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-145 — TransformRows terminal-state and replay contract](docs/P8-145.md)
 
 - [P8-146 — Shared transform iterator terminal cleanup](docs/P8-146.md)
+
+- [P8-147 — Multi-source iterator lifecycle matrix](docs/P8-147.md)
