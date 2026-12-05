@@ -1104,3 +1104,24 @@ func TestDependencyGraphValidateDiagnosesTopologyEditWithStaleIndexes(t *testing
 		t.Fatal("Validate() accepted edited topology with stale derived indexes")
 	}
 }
+
+
+func TestDependencyOrderRefreshDoesNotRepairReverseIndex(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program)).CloneSnapshot()
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	graph.Nodes[a].Dependencies = nil
+	graph.Nodes[a].Edges = nil
+
+	// Topology-derived SCC and schedule caches can refresh independently.
+	order := graph.DependencyOrder()
+	if len(order) != 2 || order[0][0] != a || order[1][0] != b {
+		t.Fatalf("refreshed dependency order = %#v; want source-ordered independent members", order)
+	}
+	// The reverse index is a separate derived structure and must not be
+	// mistaken for refreshed merely because DependencyOrder succeeded.
+	if err := graph.Validate(); err == nil {
+		t.Fatal("Validate() accepted stale reverse index after schedule refresh")
+	}
+}
