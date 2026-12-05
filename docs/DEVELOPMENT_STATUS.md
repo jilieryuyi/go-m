@@ -10959,3 +10959,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - The member identifier binding and section-access node binding now share that canonical symbol identity.
 - Added regression tests for forward references and pointer identity across binding records and scope indexes.
 - Implementation and tests are committed; GitHub Actions continues to fail before runner allocation (`runner_id=0`, no steps). No passing test or race/vet claim is made.
+
+
+## P9-77 — Declaration and reverse-reference indexes (2026-12-06)
+
+- Added a declaration-node-to-canonical-symbol index and a declaration-node-to-reference-node reverse index to semantic resolution.
+- Centralized declaration/reference binding registration and added `Resolution.SymbolFor` and `Resolution.ReferencesTo`; the latter returns a defensive copy.
+- Unified shared-member symbol identity between the global scope and owning Section scope, so bare shared references and explicit `Section!Member` references point to the same symbol.
+- Preserved the compatibility `Bindings` map for identifier nodes.
+- Added regression tests for reverse-reference coverage, shared symbol identity, defensive-copy behavior, and section/let/parameter declaration lookup.
+- Exact-HEAD tests and static analysis remain unverified because Actions jobs continue to fail before runner assignment (`runner_id=0`, zero steps).
