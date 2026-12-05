@@ -162,3 +162,15 @@ func validateSinkWrite(key string,token uint64,payload []byte)error{
 }
 func sinkPayloadHash(payload []byte)string{sum:=sha256.Sum256(payload);return hex.EncodeToString(sum[:])}
 func sinkReceipt(record tableIncrementalSinkRecord,duplicate bool)TableIncrementalSinkReceipt{return TableIncrementalSinkReceipt{IdempotencyKey:record.IdempotencyKey,FencingToken:record.FencingToken,PayloadHash:record.PayloadHash,Applied:!duplicate,Duplicate:duplicate}}
+
+
+// ApplyCommittedTableIncrementalTaskResultToSink forwards a committed journal
+// entry to a transactional sink using its stable key and fencing token. The
+// sink's atomic Apply operation is the final deduplication boundary.
+func ApplyCommittedTableIncrementalTaskResultToSink(results TableIncrementalTaskResultStore, sink TableIncrementalTransactionalSink, idempotencyKey string) (TableIncrementalSinkReceipt, error) {
+	if results == nil || sink == nil { return TableIncrementalSinkReceipt{}, fmt.Errorf("task result store and transactional sink are required") }
+	record, err := results.Load(idempotencyKey)
+	if err != nil { return TableIncrementalSinkReceipt{}, err }
+	if record.State != TableIncrementalTaskResultCommitted { return TableIncrementalSinkReceipt{}, fmt.Errorf("task result %q is not committed", idempotencyKey) }
+	return sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+}
