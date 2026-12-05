@@ -10097,3 +10097,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added coverage for a mutual cycle, downstream consumers, an isolated member, and repeat-call determinism.
 - This provides a scheduling primitive for future incremental evaluation; the runtime does not yet execute all section members through this order.
 - Exact-HEAD test execution remains pending GitHub Actions runner availability.
+
+## P51 — Dependency scheduling invariants and benchmark coverage (2026-12-05)
+
+- Added an invariant test that checks every graph member appears exactly once in the SCC dependency order and every dependency component is scheduled no later than its consumer.
+- Covered a mutual cycle, a self-cycle, a downstream consumer, and an isolated member in the same graph.
+- Verified returned component slices are detached: mutating a caller-owned result does not corrupt subsequent scheduling.
+- Added dependency-order benchmarks for 64, 256, and 1,024 members. The benchmark builds the graph outside the timed loop and measures only ordering.
+- Benchmark numbers and test execution are pending a functioning GitHub Actions runner; no performance improvement is claimed without measurements.
