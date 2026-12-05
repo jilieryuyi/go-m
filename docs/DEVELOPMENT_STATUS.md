@@ -8623,3 +8623,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Asserted exact stage grouping, per-output node membership, and reused-node reporting.
 - Added a storage-order invariance regression that reverses graph node and edge slices and requires an identical schedule.
 - This is scheduler conformance coverage; it does not increase the overall M compatibility estimate. Exact-HEAD Go test, race, and vet results remain unconfirmed.
+
+
+## P7-713 — Generated multi-output DAG schedule conformance
+
+- Added deterministic generated DAG fixtures with 24 shared dependency nodes and four output roots across five fixed seeds.
+- Checked unique scheduling, dependency-before-consumer stage order, independent per-root reachability traversal, and identical output under reversed node/edge storage order.
+- Added sparse and dense multi-output schedule benchmarks with allocation reporting.
+- These additions strengthen scheduler property coverage only. No M language compatibility percentage increase is claimed; exact-HEAD Go test, race, vet, and benchmark results remain unconfirmed.
