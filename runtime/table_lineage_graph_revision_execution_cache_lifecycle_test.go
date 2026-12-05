@@ -164,3 +164,25 @@ func TestExecuteRevisionWithCacheCleanupCancellationPreservesOldEntries(t *testi
 		}
 	}
 }
+
+
+func TestExecuteRevisionWithCacheCleanupRejectsTypedNilCache(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	var cache *MemoryTableLineageResultCache
+	called := false
+	_, _, err := ExecuteTableLineageGraphRevisionWithCacheCleanup(
+		context.Background(), before, after, TableLineageGraphRevisionExecutionPlan{ExecutionContext: "ctx"},
+		"ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return nil, nil
+		},
+		"revision_committed",
+	)
+	if err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+	if called {
+		t.Fatal("evaluator must not run with a typed-nil cache")
+	}
+}
