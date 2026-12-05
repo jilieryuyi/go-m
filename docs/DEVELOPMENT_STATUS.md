@@ -8607,3 +8607,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Both inputs contribute no output rows, while the declared nested row schema remains available to determine expanded output columns and types.
 - Kept required-nullable and optional nested fields distinct in the companion schema test: the required nullable field is physically present with NULL; the optional field is absent and synthesized as NULL.
 - CI runs are terminating almost immediately with a failed job that reports no steps and runner_id=0; this is consistent with runner provisioning/infrastructure failure, not evidence of a Go test failure. No local Go test execution is claimed.
+
+## P8-200 — Required-field failure cleanup and schema pipeline (2026-12-05)
+
+- Added a regression where a nested row physically omits a field declared Required by its nested table row schema.
+- Verifies ExpandTableColumn reports the missing required field and closes both the nested and outer iterators exactly once, including a subsequent explicit Close.
+- Added an M-source pipeline regression for ExpandTableColumn → SelectColumns → TransformColumns.
+- Verifies the expanded field's declared type remains visible through projection and is replaced by the explicit transform output type, while row values remain correct.
+- These are committed regression tests; no local Go test execution is claimed. GitHub Actions continues to fail before exposing any runner steps (runner_id=0).
