@@ -313,9 +313,9 @@ func functionAssignableGraph(source, target Type, active map[typePair]bool) bool
 	for index := range source.Parameters {
 		sp, tp := source.Parameters[index], target.Parameters[index]
 		if tp.Optional && !sp.Optional { return false }
-		targetDomain := effectiveFunctionParameterType(tp)
-		sourceDomain := effectiveFunctionParameterType(sp)
-		if !functionParameterDomainAssignableGraph(targetDomain, sourceDomain, active) { return false }
+		// Optionality is checked above; comparing the declared inner
+		// domains avoids allocating fresh nullable wrappers on recursive edges.
+		if !functionParameterDomainAssignableGraph(&target.Parameters[index].Type, &source.Parameters[index].Type, active) { return false }
 	}
 	if source.Return == nil || target.Return == nil {
 		return source.Return == nil && target.Return == nil || source.Return == nil && target.Return.Kind == TypeUnknown || target.Return == nil && source.Return.Kind == TypeUnknown
@@ -323,11 +323,12 @@ func functionAssignableGraph(source, target Type, active map[typePair]bool) bool
 	return functionReturnTypeAssignableGraph(source.Return, target.Return, active)
 }
 
-func functionParameterDomainAssignableGraph(targetArgument, sourceParameter Type, active map[typePair]bool) bool {
+func functionParameterDomainAssignableGraph(targetArgument, sourceParameter *Type, active map[typePair]bool) bool {
+	if targetArgument == nil || sourceParameter == nil { return targetArgument == sourceParameter }
 	if targetArgument.Kind == TypeUnknown || sourceParameter.Kind == TypeUnknown { return true }
 	if targetArgument.Kind == TypeAny { return sourceParameter.Kind == TypeAny }
 	if sourceParameter.Kind == TypeAny { return true }
-	return isAssignableGraph(&targetArgument, &sourceParameter, active)
+	return isAssignableGraph(targetArgument, sourceParameter, active)
 }
 
 func functionReturnTypeAssignableGraph(sourceResult, targetResult *Type, active map[typePair]bool) bool {
