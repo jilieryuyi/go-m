@@ -669,7 +669,7 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	// subtype relations into a constraint set that the caller may reuse.
 	staged := cloneGenericConstraintSet(constraints)
 	for index := range pattern.Parameters {
-		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
 		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, staged, "parameter."+pattern.Parameters[index].Name) {
 			return false
 		}
