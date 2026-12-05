@@ -128,3 +128,41 @@ func TestStreamJoinAggregatesBuildReadAndCloseWithProbeCloseFailures(t *testing.
 			buildSource.closeCalls, probeSource.closeCalls)
 	}
 }
+
+func TestStreamJoinEveryKindClosesProbeExactlyOnceAtEOF(t *testing.T) {
+	right := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{}}
+	kinds := []struct {
+		name string
+		kind JoinKind
+	}{
+		{"inner", JoinKindInner},
+		{"left outer", JoinKindLeftOuter},
+		{"right outer", JoinKindRightOuter},
+		{"full outer", JoinKindFullOuter},
+		{"left anti", JoinKindLeftAnti},
+		{"right anti", JoinKindRightAnti},
+	}
+
+	for _, test := range kinds {
+		t.Run(test.name, func(t *testing.T) {
+			source := &joinEOFCloseIterator{}
+			iterator := &streamJoinIterator{
+				left: source,
+				right: right,
+				kind: test.kind,
+				leftColumns: []TableColumn{{Name: "id"}},
+				initialized: true,
+				rightRows: right,
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				_, ok, err := iterator.Next(NewEvaluationContext())
+				if ok || err != nil {
+					t.Fatalf("Next #%d = (ok=%v, err=%v), want clean EOF", attempt+1, ok, err)
+				}
+			}
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want exactly 1/1", source.nextCalls, source.closeCalls)
+			}
+		})
+	}
+}
