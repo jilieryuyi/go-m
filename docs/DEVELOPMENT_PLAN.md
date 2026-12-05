@@ -4290,3 +4290,10 @@ Verify Join → Distinct → local streaming Group resource ownership across Eva
 ## P8-183 — M-source lazy Filter cancellation retry
 
 Add expression-level cancellation coverage across parser, evaluator, standard-library invocation, and lazy table iteration. A contextual host function returns a predicate decision while canceling the active context; retry must commit the pending row without replaying either the callback or upstream source pull. Next: extend this pattern to M-source Group aggregations and Join build/probe cancellation, then address the failing Actions diagnostics so exact-HEAD validation can be restored.
+
+
+## P8-184–P8-185 — M-source Group and error boundaries
+
+- P8-184: exercise Table.Group aggregation cancellation through parsed M source and a contextual host function; preserve the completed aggregation across retry.
+- P8-185: exercise a structured Error.Record raised from a lazy Table.AddColumn generator, forced by Table.ToRecords, and caught by M try.
+- Next: P8-186/187 extend cancellation and failure recovery to Join through M source where its eager/lazy boundary permits, then add broader query acceptance and verify the failing Actions workflow.
