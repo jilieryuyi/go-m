@@ -489,3 +489,42 @@ func TestDependencyGraphDiffInvalidationPathsSkipAmbiguousAndNilGraphs(t *testin
 	if got := diff.InvalidationPaths(graph, nil); len(got) != 0 { t.Fatalf("ambiguous paths = %#v, want none", got) }
 	if got := diff.InvalidationPaths(nil, nil); len(got) != 0 { t.Fatalf("nil graph paths = %#v, want none", got) }
 }
+
+
+func TestPlanIncrementalAnalysisIncludesInvalidationProvenance(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	currentProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	plan := diff.PlanIncrementalAnalysis(previous, current)
+	if len(plan.InvalidationPaths) == 0 {
+		t.Fatal("incremental plan omitted invalidation provenance")
+	}
+	found := false
+	for _, path := range plan.InvalidationPaths {
+		if path.Snapshot == InvalidationCurrent &&
+			path.Root == (MemberIdentity{Section: "Main", Member: "A"}) &&
+			path.Affected == (MemberIdentity{Section: "Main", Member: "C"}) &&
+			len(path.Path) == 3 {
+			found = true
+		}
+	}
+	if !found { t.Fatalf("plan lacks current A -> B -> C provenance: %#v", plan.InvalidationPaths) }
+	plan.InvalidationPaths[0].Path[0].Member = "mutated"
+	again := diff.PlanIncrementalAnalysis(previous, current)
+	for _, path := range again.InvalidationPaths {
+		if len(path.Path) > 0 && path.Path[0].Member == "mutated" {
+			t.Fatal("mutating plan invalidation paths changed subsequent plan")
+		}
+	}
+}
+
+func TestPlanIncrementalAnalysisEmptyHasNoInvalidationPaths(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	plan := (DependencyGraphDiff{}).PlanIncrementalAnalysis(graph, graph)
+	if len(plan.InvalidationPaths) != 0 {
+		t.Fatalf("empty plan paths = %#v", plan.InvalidationPaths)
+	}
+}
