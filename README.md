@@ -965,3 +965,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-850 — Direct member dependent snapshots](docs/P7-850.md)
 - [P7-851 — Forward/reverse dependency adjacency consistency](docs/P7-851.md)
+- [P7-852 — Precise dependency edge diffs](docs/P7-852.md)
