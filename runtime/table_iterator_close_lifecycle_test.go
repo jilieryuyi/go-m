@@ -153,3 +153,71 @@ func TestTableIteratorClosePreservesFinalElapsedMetrics(t *testing.T) {
 		}
 	})
 }
+
+type p8130CloseErrorIterator struct {
+	closeCalls int
+	closeErr error
+}
+
+func (it *p8130CloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p8130CloseErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableIteratorWrappersPreserveCloseErrorsAndDoNotRetry(t *testing.T) {
+	closeFailure := errors.New("upstream close failed")
+	builders := []struct {
+		name string
+		build func(*p8130CloseErrorIterator) TableRowIterator
+	}{
+		{"validating", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &validatingTableIterator{inner: source, columns: []TableColumn{{Name: "id"}}}
+		}},
+		{"filter", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &filterTableIterator{inner: source, predicate: TextValue("predicate")}
+		}},
+		{"fused filter", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &fusedFilterTableIterator{inner: source, predicates: []Value{TextValue("predicate")}}
+		}},
+		{"project filter", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &projectFilterTableIterator{inner: source, names: []string{"id"}}
+		}},
+		{"filter project", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &filterProjectTableIterator{inner: source, names: []string{"id"}}
+		}},
+		{"transform", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &transformTableIterator{inner: source, transform: func(v Value, _ *EvaluationContext) (Value, error) { return v, nil }}
+		}},
+		{"distinct", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &distinctTableIterator{inner: source}
+		}},
+		{"project distinct", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &projectDistinctTableIterator{inner: source}
+		}},
+		{"transform columns", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &transformColumnsTableIterator{inner: source}
+		}},
+	}
+
+	for _, test := range builders {
+		t.Run(test.name, func(t *testing.T) {
+			source := &p8130CloseErrorIterator{closeErr: closeFailure}
+			iterator := test.build(source)
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, closeFailure) {
+				t.Fatalf("first Close() = %v, want upstream close cause", firstErr)
+			}
+			secondErr := iterator.Close()
+			if !errors.Is(secondErr, closeFailure) {
+				t.Fatalf("second Close() = %v, want cached upstream close cause", secondErr)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls = %d, want exactly one", source.closeCalls)
+			}
+		})
+	}
+}
