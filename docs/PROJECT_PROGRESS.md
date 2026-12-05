@@ -2985,3 +2985,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-821: integrated the inference cache through GenericConstraintSet.SolveCached. Successful substitutions are reused with copy isolation; failed solves remain uncached. Added hit/miss/failure/fallback regressions; verification remains pending.
+
+
+- P7-822: added recursive generic type substitution and signature instantiation across all currently represented semantic type shapes, with simultaneous replacement and deep-copy isolation. Regression coverage added; verification remains pending.
