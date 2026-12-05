@@ -100,3 +100,28 @@ func TestMSourceMixedJoinKindsComposeWithExpandFilterAndGroup(t *testing.T) {
 		t.Fatalf("mixed Join pipeline result=%s, want %s", got, want)
 	}
 }
+
+func TestMSourceJoinSortDistinctGroupPipeline(t *testing.T) {
+	source := `let
+		customers = Table.FromRecords({
+			[id = 1, region = "North"],
+			[id = 2, region = "South"]
+		}),
+		orders = Table.FromRecords({
+			[customerId = 1, orderId = 10, category = "Book", amount = 5],
+			[customerId = 1, orderId = 10, category = "Book", amount = 5],
+			[customerId = 1, orderId = 11, category = "Tool", amount = 8],
+			[customerId = 2, orderId = 12, category = "Book", amount = 3]
+		}),
+		nested = Table.NestedJoin(customers, {"id"}, orders, {"customerId"}, "orders", JoinKind.Inner),
+		expanded = Table.ExpandTableColumn(nested, "orders", {"orderId", "category", "amount"}, {"orderId", "category", "amount"}),
+		sorted = Table.Sort(expanded, {{"region", Order.Ascending}, {"amount", Order.Descending}}),
+		distinct = Table.Distinct(sorted),
+		grouped = Table.Group(distinct, {"region"}, {{"total", each List.Sum([amount])}})
+	in
+		Table.ToRows(grouped)`
+	value := evalWithStandardLibrary(t, source)
+	if got, want := value.String(), `{{"North", 13}, {"South", 3}}`; got != want {
+		t.Fatalf("Join/Sort/Distinct/Group pipeline result=%s, want %s", got, want)
+	}
+}
