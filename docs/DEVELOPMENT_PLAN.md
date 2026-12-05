@@ -5143,3 +5143,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep `StandardLibraryVersion` aligned with the unchanged public API surface.
 - Test `List.Buffer` byte-budget accounting and cancellation; test cancellation propagation from `List.NonNullCount`.
 - CI blocker: current GitHub Actions jobs fail before runner assignment (`runner_id=0`, no steps); diagnose runner/workflow availability separately from source-level test failures.
+
+
+## P9-59 — semantic/runtime builtin conformance
+
+- Added `runtime/stdlib_registry_conformance_test.go`.
+- The test builds the versioned semantic builtin registry and the runtime standard library, then verifies every semantic descriptor resolves to a runtime module member of `KindFunction`.
+- This closes the gap between static semantic declarations and executable runtime exports for the registry's current List/Table surface.
+- Validation remains subject to the GitHub Actions runner provisioning issue; no local Go execution is claimed.
