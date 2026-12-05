@@ -584,15 +584,67 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 			t.Fatalf("trial %d row count=%d, oracle=%d (left=%v right=%v)",
 				trial, got.RowCount(), len(want), leftKeys, rightKeys)
 		}
-		for rowIndex, pair := range want {
-			row := got.rows[rowIndex]
-			leftIndex := readIndex(t, row, "leftIndex")
-			rightIndex := readIndex(t, row, "rightIndex")
-			if leftIndex != pair.left || rightIndex != pair.right {
-				t.Fatalf("trial %d row %d pair=(%d,%d), oracle=(%d,%d); left=%v right=%v",
-					trial, rowIndex, leftIndex, rightIndex, pair.left, pair.right, leftKeys, rightKeys)
+		assertPairs := func(kind JoinKind, expected []expectedPair) {
+			t.Helper()
+			actual, joinErr := left.Join(NewEvaluationContext(), right,
+				[]string{"a", "b"}, []string{"x", "y"}, kind)
+			if joinErr != nil { t.Fatalf("trial %d join kind %v: %v", trial, kind, joinErr) }
+			if actual.RowCount() != len(expected) {
+				t.Fatalf("trial %d kind %v rows=%d oracle=%d left=%v right=%v",
+					trial, kind, actual.RowCount(), len(expected), leftKeys, rightKeys)
+			}
+			for rowIndex, pair := range expected {
+				row := actual.rows[rowIndex]
+				if kind != JoinKindRightAnti {
+					leftIndex := readIndex(t, row, "leftIndex")
+					if leftIndex != pair.left {
+						t.Fatalf("trial %d kind %v row %d left index=%d oracle=%d",
+							trial, kind, rowIndex, leftIndex, pair.left)
+					}
+				}
+				if kind != JoinKindLeftAnti {
+					rightIndex := readIndex(t, row, "rightIndex")
+					if rightIndex != pair.right {
+						t.Fatalf("trial %d kind %v row %d right index=%d oracle=%d",
+							trial, kind, rowIndex, rightIndex, pair.right)
+					}
+				}
 			}
 		}
+		assertPairs(JoinKindFullOuter, want)
+
+		leftMatched := make([]bool, leftCount)
+		rightMatched := make([]bool, rightCount)
+		var innerPairs, leftPairs, rightPairs, leftAntiPairs, rightAntiPairs []expectedPair
+		for li, lk := range leftKeys {
+			for ri, rk := range rightKeys {
+				if !sameKey(lk, rk) { continue }
+				leftMatched[li], rightMatched[ri] = true, true
+				pair := expectedPair{left: li, right: ri}
+				innerPairs = append(innerPairs, pair)
+				leftPairs = append(leftPairs, pair)
+				rightPairs = append(rightPairs, pair)
+			}
+		}
+		for li, matched := range leftMatched {
+			if !matched {
+				pair := expectedPair{left: li, right: -1}
+				leftPairs = append(leftPairs, pair)
+				leftAntiPairs = append(leftAntiPairs, pair)
+			}
+		}
+		for ri, matched := range rightMatched {
+			if !matched {
+				pair := expectedPair{left: -1, right: ri}
+				rightPairs = append(rightPairs, pair)
+				rightAntiPairs = append(rightAntiPairs, pair)
+			}
+		}
+		assertPairs(JoinKindInner, innerPairs)
+		assertPairs(JoinKindLeftOuter, leftPairs)
+		assertPairs(JoinKindRightOuter, rightPairs)
+		assertPairs(JoinKindLeftAnti, leftAntiPairs)
+		assertPairs(JoinKindRightAnti, rightAntiPairs)
 	}
 }
 
