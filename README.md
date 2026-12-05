@@ -862,3 +862,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-717 — Explicit invalidation overrides cache reuse](docs/P7-717.md)
 
 - [P7-718 — Revision impact to execution-plan adapter](docs/P7-718.md)
+
+- [P7-719 — Revision cache cleanup by semantic reachability](docs/P7-719.md)
