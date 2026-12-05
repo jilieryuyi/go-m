@@ -21,6 +21,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	var closed bool
 	var closeErr error
 	var terminalErr error
+	var exhausted bool
 	transform := args[1]
 	var pendingRow *Value
 	pendingRowCharged := false
@@ -54,6 +55,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if terminalErr != nil {
 			return Value{}, false, terminalErr
 		}
+		if exhausted { return Value{}, false, nil }
 		if err := callCtx.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
@@ -75,6 +77,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				return Value{}, false, terminalErr
 			}
 			if !ok {
+				exhausted = true
 				if err := closeIterator(); err != nil {
 					terminalErr = fmt.Errorf("Table.TransformRows close: %w", err)
 					return Value{}, false, terminalErr
