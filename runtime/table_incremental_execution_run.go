@@ -58,6 +58,7 @@ type TableIncrementalExecutionRun struct {
 	dependencies map[string][]string
 	dependents map[string][]string
 	revision *TableLineageRevision
+	checkpointVersion uint64
 }
 
 // NewTableIncrementalExecutionRun creates an in-memory, concurrency-safe run
