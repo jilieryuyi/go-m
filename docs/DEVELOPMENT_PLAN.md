@@ -4336,3 +4336,7 @@ Audit the retry/cleanup boundary after a nested iterator yields a row but evalua
 ## P8-193 — ExpandTableColumn lifecycle test declaration audit
 
 The lifecycle follow-up test file was confirmed to start with a byte-for-byte copy of the original lifecycle test file, duplicating package-level declarations. Remove the redundant original and retain the follow-up superset, including its additional outer EOF, outer read/close aggregation, and nested EOF/outer cleanup tests. Continue auditing M-source fixtures and EvaluationContext assumptions. Validate the exact resulting HEAD with gofmt, go test, race, and vet when a functioning runner is available; do not infer test success from source inspection.
+
+## P8-193 follow-up — M-source JoinKind row-value assertions
+
+Strengthen the parsed-M `Table.Join` acceptance test to validate actual row values and order for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti. Include synthesized null values and anti-join side-only schemas. This complements lower-level stream-join tests by covering M standard-library dispatch and observable result values.
