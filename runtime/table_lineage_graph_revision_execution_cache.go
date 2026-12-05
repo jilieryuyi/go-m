@@ -65,6 +65,12 @@ func ExecuteTableLineageGraphRevisionWithCache(
 		}
 		entries = append(entries, TableLineageCacheEntry{Key: keys[decision.NodeID], Value: value})
 	}
+	// Execution and publication are separate phases. Re-check cancellation
+	// after assembling the batch so a cancellation observed in this gap never
+	// publishes a completed-but-now-abandoned revision.
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	if err := publishTableLineageCacheBatch(cache, entries); err != nil {
 		return result, fmt.Errorf("publish lineage result cache batch: %w", err)
 	}
