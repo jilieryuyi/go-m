@@ -1,7 +1,8 @@
 package semantic
 
 import (
-    "fmt"
+    "errors"
+	"fmt"
     "math/rand"
     "reflect"
     "testing"
@@ -72,4 +73,44 @@ func TestGenericConstraintWorklistReferenceIncludesCyclesAndDisconnectedVertices
     if err != nil { t.Fatal(err) }
     want := referenceGenericConstraintReachability(12, genericRelations, []string{"V000"})
     if !reflect.DeepEqual(got, want) { t.Fatalf("got %#v, want %#v", got, want) }
+}
+func TestGenericConstraintUpperWorklistMatchesReverseReachability(t *testing.T) {
+    const size = 36
+    for seed := int64(101); seed < 131; seed++ {
+        random := rand.New(rand.NewSource(seed))
+        constraints := NewGenericConstraintSet()
+        reverse := make([][]int, size)
+        for from := 0; from < size; from++ {
+            for to := 0; to < size; to++ {
+                if from == to || random.Intn(19) != 0 { continue }
+                sub := fmt.Sprintf("V%03d", from)
+                super := fmt.Sprintf("V%03d", to)
+                reverse[to] = append(reverse[to], from)
+                if err := constraints.AddSubtypeRelation(sub, super); err != nil { t.Fatal(err) }
+            }
+        }
+        target := random.Intn(size)
+        targetName := fmt.Sprintf("V%03d", target)
+        if err := constraints.AddUpperBoundAt(targetName, primitive("text"), "generated.upper"); err != nil { t.Fatal(err) }
+        for index := 0; index < size; index++ {
+            name := fmt.Sprintf("V%03d", index)
+            if err := constraints.AddLowerBoundAt(name, primitive("number"), "generated.lower"); err != nil { t.Fatal(err) }
+        }
+        reachesTarget := make([]bool, size)
+        queue := []int{target}
+        reachesTarget[target] = true
+        for cursor := 0; cursor < len(queue); cursor++ {
+            for _, previous := range reverse[queue[cursor]] {
+                if !reachesTarget[previous] { reachesTarget[previous] = true; queue = append(queue, previous) }
+            }
+        }
+        expected := ""
+        for index, reachable := range reachesTarget {
+            if reachable { expected = fmt.Sprintf("V%03d", index); break }
+        }
+        _, err := constraints.Solve()
+        var constraintErr *GenericConstraintError
+        if !errors.As(err, &constraintErr) { t.Fatalf("seed %d: error = %v, want generic conflict", seed, err) }
+        if constraintErr.Variable != expected { t.Fatalf("seed %d: conflict variable = %s, want %s", seed, constraintErr.Variable, expected) }
+    }
 }
