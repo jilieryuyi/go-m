@@ -9262,3 +9262,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Workflow #8259 for the detailed-unification code commit failed with no retrievable job steps/logs/artifacts. No local Go test execution has been established.
 
 - CI for structural-path code commit `947001b`: workflow #8264 failed; its only `test` job exposes no steps, no log URL, and no retrievable logs. A failed-job retry was requested; no successful verification is recorded.
+
+
+## P7-804 — Semantic analyzer diagnostic propagation (2026-12-05)
+
+- Migrated ordinary invocation argument inference in `semantic/infer.go` from the bool generic-unification API to `unifyTypeVariablesDetailed`.
+- Analyzer diagnostics now include the first structural mismatch path, or typed generic constraint variable/category and both recorded structural origins when available.
+- Added `unifyCallbackTypeVariablesDetailed`, retaining callback-specific variance and transactional candidate updates; callback shape/optionality/result failures now carry paths.
+- Migrated callback invocation inference to the detailed callback API.
+- Added regressions for callback result and optionality paths, callback rollback, and an end-to-end invocation diagnostic showing `type.item`.
+- Verification is pending: exact-HEAD formatting, semantic/full tests, race detector, vet, and CI. Prior Actions jobs have returned failures without steps/logs; no test pass is claimed.
