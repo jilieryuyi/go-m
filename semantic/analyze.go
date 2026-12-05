@@ -45,6 +45,23 @@ type Diagnostic struct {
 	Related     []RelatedInformation
 }
 
+// cloneDiagnostics detaches diagnostic records and their nested related
+// information while preserving immutable scalar source-position values.
+func cloneDiagnostics(diagnostics []Diagnostic) []Diagnostic {
+	if diagnostics == nil {
+		return nil
+	}
+	cloned := make([]Diagnostic, len(diagnostics))
+	copy(cloned, diagnostics)
+	for index := range cloned {
+		if diagnostics[index].Related != nil {
+			cloned[index].Related = append([]RelatedInformation(nil), diagnostics[index].Related...)
+		}
+	}
+	return cloned
+}
+
+
 func classifyDiagnostics(diagnostics []Diagnostic) []Diagnostic {
 	for i := range diagnostics {
 		diagnostics[i].Severity = SeverityError
