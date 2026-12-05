@@ -181,3 +181,34 @@ func cloneRecoveryPlan(plan TableIncrementalExecutionRecoveryPlan) TableIncremen
 	clone.Actions=append([]TableIncrementalExecutionRecoveryAction(nil),plan.Actions...)
 	return clone
 }
+
+// ValidateRecoveryPlan re-runs the read-only recovery preflight and strict
+// audit immediately before a caller performs any sink side effect. A plan is
+// accepted only while its content identity still matches the current durable
+// checkpoint, committed-output audit, and complete journal snapshot.
+func (c *TableIncrementalExecutionRecoveryCoordinator) ValidateRecoveryPlan(plan TableIncrementalExecutionRecoveryPlan) (TableIncrementalExecutionRecoveryPreflight, error) {
+	if err := validateRecoveryPlan(plan); err != nil {
+		return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("validate recovery plan: %w", err)
+	}
+	if c == nil || c.Run == nil {
+		return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("recovery coordinator and run are required")
+	}
+	if plan.RunID != c.Run.Snapshot().RunID {
+		return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("recovery plan belongs to run %q, not the current run", plan.RunID)
+	}
+	current, err := c.BuildRecoveryPlan()
+	if err != nil {
+		return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("revalidate recovery plan before execution: %w", err)
+	}
+	if current.PlanID != plan.PlanID {
+		return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("recovery plan is stale: current durable state has plan ID %s", current.PlanID)
+	}
+	preflight, err := c.PreflightRecovery()
+	if err != nil {
+		return preflight, fmt.Errorf("repeat recovery preflight: %w", err)
+	}
+	if !preflight.Ready {
+		return preflight, fmt.Errorf("recovery preflight is no longer ready: %v", preflight.Issues)
+	}
+	return preflight, nil
+}
