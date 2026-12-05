@@ -672,6 +672,11 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 // ordering, openness, and optionality; broader shape widening is intentionally
 // left to a separate rule so this helper cannot silently weaken record contracts.
 func joinStructuralBranchTypes(a, b Type) (Type, bool) {
+	// Nullable wrappers are part of the structural contract: unwrap them,
+	// join their payloads recursively, then restore nullability.
+	if a.Kind == TypeNullable || b.Kind == TypeNullable {
+		return joinNestedBranchTypes(a, b)
+	}
 	if a.Kind != b.Kind { return Type{}, false }
 	switch a.Kind {
 	case TypeList:
@@ -720,14 +725,12 @@ func joinNestedBranchTypes(a, b Type) (Type, bool) {
 		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
 	}
 	if a.Kind == TypeNullable {
-		if a.Item == nil { return Type{}, false }
-		item, ok := joinNestedBranchTypes(*a.Item, b)
+		item, ok := joinNestedBranchTypes(typeOrUnknown(a.Item), b)
 		if !ok { return Type{}, false }
 		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
 	}
 	if b.Kind == TypeNullable {
-		if b.Item == nil { return Type{}, false }
-		item, ok := joinNestedBranchTypes(a, *b.Item)
+		item, ok := joinNestedBranchTypes(a, typeOrUnknown(b.Item))
 		if !ok { return Type{}, false }
 		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
 	}
