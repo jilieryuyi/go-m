@@ -64,74 +64,44 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 		return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store")
 	}
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
-	if !ok {
-		return nil, fmt.Errorf("task result store does not support run enumeration")
-	}
+	if !ok { return nil, fmt.Errorf("task result store does not support run enumeration") }
 	runID := c.Run.Snapshot().RunID
 	records, err := lister.ListByRun(runID)
-	if err != nil {
-		return nil, err
-	}
+	if err != nil { return nil, err }
+	groups, err := groupCommittedTaskOperations(records, runID, c.CompletionManifests)
+	if err != nil { return nil, err }
+	pending := append([]committedTaskOperationGroup(nil), groups...)
 	receipts := make([]TableIncrementalRunRecoveryReceipt, 0)
-	pending := make([]TableIncrementalTaskExecutionResult, 0)
-	seenTasks := make(map[string]struct{})
-	for _, record := range records {
-		if record.State == TableIncrementalTaskResultCommitted {
-			if record.RunID != runID || record.PlanNodeID == "" || record.IdempotencyKey == "" || record.FencingToken == 0 {
-				return receipts, fmt.Errorf("task result journal contains an invalid identity for run %q", runID)
-			}
-			if _, exists := seenTasks[record.PlanNodeID]; exists {
-				return receipts, fmt.Errorf("multiple committed result records found for task %q; operation-level recovery is ambiguous", record.PlanNodeID)
-			}
-			seenTasks[record.PlanNodeID] = struct{}{}
-			pending = append(pending, record)
-		}
-	}
 	for len(pending) > 0 {
 		progress := false
-		next := pending[:0]
-		for _, record := range pending {
-			state, exists := incrementalTaskState(c.Run, record.PlanNodeID)
-			if !exists {
-				return receipts, fmt.Errorf("task result references unknown task %q", record.PlanNodeID)
-			}
-			if state == TableIncrementalTaskPending {
-				next = append(next, record)
-				continue
-			}
+		next := make([]committedTaskOperationGroup, 0, len(pending))
+		for _, group := range pending {
+			state, exists := incrementalTaskState(c.Run, group.PlanNodeID)
+			if !exists { return receipts, fmt.Errorf("task result references unknown task %q", group.PlanNodeID) }
+			if state == TableIncrementalTaskPending { next = append(next, group); continue }
 			if state != TableIncrementalTaskReady && state != TableIncrementalTaskRunning && state != TableIncrementalTaskSucceeded {
-				return receipts, fmt.Errorf("cannot recover committed task %q in scheduler state %q", record.PlanNodeID, state)
+				return receipts, fmt.Errorf("cannot recover committed task %q in scheduler state %q", group.PlanNodeID, state)
 			}
-			sinkReceipt, err := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
-			if err != nil {
-				return receipts, err
+			// Apply every committed operation before making the scheduler task
+			// successful. Partial sink progress is replayed by idempotency key.
+			groupReceipts := make([]TableIncrementalRunRecoveryReceipt, 0, len(group.Operations))
+			for _, record := range group.Operations {
+				sinkReceipt, applyErr := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+				if applyErr != nil { return receipts, applyErr }
+				if sinkReceipt.IdempotencyKey != record.IdempotencyKey || sinkReceipt.FencingToken < record.FencingToken || sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
+					return receipts, fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
+				}
+				groupReceipts = append(groupReceipts, TableIncrementalRunRecoveryReceipt{PlanNodeID:group.PlanNodeID, Result:cloneTaskExecutionResult(record), Sink:sinkReceipt})
 			}
-			if sinkReceipt.IdempotencyKey != record.IdempotencyKey ||
-				sinkReceipt.FencingToken < record.FencingToken ||
-				sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
-				return receipts, fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
-			}
-			if err := applyCommittedTaskResultByKey(c.Run, record, now); err != nil {
-				return receipts, err
-			}
-			receipts = append(receipts, TableIncrementalRunRecoveryReceipt{
-				PlanNodeID: record.PlanNodeID,
-				Result: cloneTaskExecutionResult(record),
-				Sink: sinkReceipt,
-			})
+			if err := applyCommittedTaskResultByKey(c.Run, group.Operations[0], now); err != nil { return receipts, err }
+			receipts = append(receipts, groupReceipts...)
 			progress = true
 		}
-		if !progress && len(next) > 0 {
-			return receipts, fmt.Errorf("committed task recovery is blocked by unresolved dependencies: %d task(s)", len(next))
-		}
-		pending = append([]TableIncrementalTaskExecutionResult(nil), next...)
+		if !progress && len(next) > 0 { return receipts, fmt.Errorf("committed task recovery is blocked by unresolved dependencies: %d task(s)", len(next)) }
+		pending = next
 	}
-	if len(receipts) == 0 {
-		return receipts, nil
-	}
-	if err := c.Run.Checkpoint(c.Checkpoints); err != nil {
-		return receipts, err
-	}
+	if len(receipts) == 0 { return receipts, nil }
+	if err := c.Run.Checkpoint(c.Checkpoints); err != nil { return receipts, err }
 	return receipts, nil
 }
 
