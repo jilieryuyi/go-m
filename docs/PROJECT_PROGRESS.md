@@ -2758,3 +2758,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence); this recovery infrastructure work does not materially change M language-specification coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+## P7-767 — Run-scoped producer/audit barrier (2026-12-05)
+
+- Added an in-memory per-run RW gate: producer batches hold a shared lock across all operation commits and manifest publication; strict audits hold the exclusive lock.
+- Audits now wait for active producer batches and prevent new producer batches from starting during the audit.
+- Added a synchronization test for the audit/producer gate interaction.
+- This does not provide cross-process consistency and does not cover direct result-store writes or multiple independent run objects.
+- Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase improves execution/recovery infrastructure rather than language-specification coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
