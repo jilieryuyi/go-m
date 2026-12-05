@@ -3108,3 +3108,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for equivalent recursive graphs, distinct cycle shapes, and shared acyclic subtrees.
 - This is cache-key robustness only; it does not authorize recursive types for semantic instantiation.
 - Exact-HEAD formatting and Go test execution remain unverified in this session.
+
+
+## P7-843 — Cycle-safe detached cache values (2026-12-05)
+
+- Added graph-aware cloning for generic instantiation cache values, preserving pointer cycles and shared subgraphs while detaching caller-owned memory.
+- Switched cache Store/Get and cached-instantiation return copies to the graph-aware clone.
+- Added a regression test that stores and retrieves a recursive value, checks cycle preservation, and verifies mutation isolation.
+- The checked instantiation entry point still rejects cyclic signature/replacement graphs; unchecked substitution remains intended for valid acyclic types.
+- Exact-HEAD formatting and Go tests have not been run in this session.
