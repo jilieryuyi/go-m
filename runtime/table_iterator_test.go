@@ -2356,3 +2356,44 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+
+func TestDistinctComparerCancellationAfterDecisionDoesNotRepeatComparison(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparisons := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelAfterEqual",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func([]Value) (Value, error) {
+			comparisons++
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	distinct, err := source.DistinctLazyWithComparer(comparer)
+	if err != nil { t.Fatal(err) }
+	iterator, err := distinct.Iterate()
+	if err != nil { t.Fatal(err) }
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first distinct row: ok=%t err=%v", ok, err) }
+	id, _ := first.Field("id")
+	if id.String() != "1" { t.Fatalf("first distinct id=%s, want 1", id) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled duplicate comparison: ok=%t err=%v", ok, nextErr)
+	}
+	if comparisons != 1 { t.Fatalf("comparer calls after cancellation=%d, want 1", comparisons) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("retry duplicate decision: ok=%t err=%v, want duplicate skipped and EOF", ok, err)
+	}
+	if comparisons != 1 { t.Fatalf("comparer calls after retry=%d, want still 1", comparisons) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
