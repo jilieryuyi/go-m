@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/binary"
 	"fmt"
 	"sort"
 	"sync"
@@ -188,7 +189,18 @@ func (c *MemoryTableLineageResultCache) Stats() TableLineageResultCacheStats {
 func TableLineageResultCacheKey(fingerprint,executionContext string) (string,error) {
 	if fingerprint=="" { return "",fmt.Errorf("lineage fingerprint must not be empty") }
 	if executionContext=="" { return "",fmt.Errorf("execution context must not be empty") }
-	payload:=[]byte("go-m-lineage-cache-v1\\x00"+fingerprint+"\\x00"+executionContext)
+	// v2 uses explicit byte lengths rather than sentinel separators. Both the
+	// semantic fingerprint and execution context are caller-controlled strings
+	// and may themselves contain any separator byte sequence.
+	payload := make([]byte, 0, len("go-m-lineage-cache-v2")+16+len(fingerprint)+len(executionContext))
+	payload = append(payload, "go-m-lineage-cache-v2"...)
+	var size [8]byte
+	binary.BigEndian.PutUint64(size[:], uint64(len(fingerprint)))
+	payload = append(payload, size[:]...)
+	payload = append(payload, fingerprint...)
+	binary.BigEndian.PutUint64(size[:], uint64(len(executionContext)))
+	payload = append(payload, size[:]...)
+	payload = append(payload, executionContext...)
 	sum:=sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:]),nil
 }
