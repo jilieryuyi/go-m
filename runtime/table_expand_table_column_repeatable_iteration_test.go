@@ -2,6 +2,12 @@ package runtime
 
 import "testing"
 
+type p8193CountingRowsIterator struct { rows []Value; onClose func() }
+func (it *p8193CountingRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+ if len(it.rows)==0 { return Value{}, false, nil }; row:=it.rows[0]; it.rows=it.rows[1:]; return row,true,nil
+}
+func (it *p8193CountingRowsIterator) Close() error { if it.onClose!=nil { it.onClose(); it.onClose=nil }; return nil }
+
 // P8-193 verifies that each traversal of a lazy ExpandTableColumn plan owns
 // fresh outer and nested cursors. An early Close must not poison later passes.
 func TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal(t *testing.T) {
@@ -10,7 +16,7 @@ func TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal(t *testin
 
 	nested, err := NewLazyTable([]TableColumn{{Name: "payload"}}, func() (TableRowIterator, error) {
 		nestedOpens++
-		return &multiSourceLifecycleIterator{
+		return &p8193CountingRowsIterator{
 			rows: []Value{mustRecord(t, RecordField{Name: "payload", Value: TextValue("kept")})},
 			onClose: func() { nestedCloses++ },
 		}, nil
