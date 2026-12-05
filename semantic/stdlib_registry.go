@@ -125,9 +125,24 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Adds a numeric index column.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("newColumnName", primitive("text")),
-				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")),
+				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")), optionalParam("columnType", primitive("type")),
+			}, table(t))),
+		},
+		{
+			Name: "Table.ExpandRecordColumn", Category: "Table",
+			Description: "Expands selected fields from a record-valued table column.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("column", primitive("text")),
+				param("fieldNames", list(primitive("text"))), optionalParam("newColumnNames", list(primitive("text"))),
+			}, table(t))),
+		},
+		{
+			Name: "Table.ExpandListColumn", Category: "Table",
+			Description: "Expands list values in a table column.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("column", primitive("text")),
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v3", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v4", descriptors)
 }
