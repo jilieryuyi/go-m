@@ -4762,3 +4762,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve unresolved aliases; resolve alias chains when concrete evidence arrives.
 - Validate cyclic subtype relation convergence and alias-to-concrete inference.
 - Next: extend variance-aware evidence collection to produce lower/upper bounds directly from nested structural positions, then verify exact-HEAD tests and CI diagnostics.
+
+
+## P7-800 — Variance-aware bound collection
+
+- Collect lower/upper constraints during structural traversal rather than reconstructing only lower evidence from completed substitutions.
+- Preserve root argument inference while reversing polarity inside nested function parameter domains.
+- Propagate polarity through List, Table, Nullable, Record and nested Function structures; encode variable relationships as subtype edges.
+- Solve collected constraints together with candidate substitutions before transactional publication.
+- Follow-up: add path-aware constraint diagnostics and broaden function assignability conformance around nested callbacks.
