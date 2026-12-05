@@ -117,3 +117,34 @@ func TestNewEvaluationSessionRejectsInvalidProgram(t *testing.T) {
 		t.Fatalf("syntax-error program error = %v", err)
 	}
 }
+
+
+func TestEvaluationSessionForwardsExpressionContextAndRetriesBudgetFailure(t *testing.T) {
+	program := parseSessionProgram(t, `Host`)
+	environment := NewEnvironment(nil)
+	var attempts atomic.Int32
+	if err := environment.DefineThunk("Host", NewThunk(func(context *EvaluationContext) (Value, error) {
+		attempts.Add(1)
+		if err := context.consumeRows(2); err != nil {
+			return Value{}, err
+		}
+		return NumberFromInt64(42), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	session, err := NewEvaluationSession(nil, program, environment, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	if _, err := session.EvaluateWithContext(limited); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited evaluation error = %v, want ErrEvaluationRowLimit", err)
+	}
+	value, err := session.Evaluate()
+	if err != nil || value.String() != "42" {
+		t.Fatalf("retry result = %v, %v; want 42", value, err)
+	}
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("Host attempts = %d, want 2", got)
+	}
+}
