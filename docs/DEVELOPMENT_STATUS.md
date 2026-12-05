@@ -9301,3 +9301,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression asserting that a required/optional callback parameter mismatch is rejected and leaves the generic substitution set without evidence for the callback's type variable.
 - Implementation commit: `e97aa60`; regression commit: `e67d380`.
 - Verification remains pending: no local Go toolchain execution was available in this session. Check the exact implementation/test commits in GitHub Actions before treating this change as passing.
+
+## P7-808 — Transactional generic constraint collection (2026-12-05)
+
+- Generic function-signature evidence is now collected into a detached staging constraint set.
+- Bounds, provenance paths, and subtype relations are committed to the caller's set only after the entire signature traversal succeeds.
+- Added a regression with an early ordinary argument and an earlier nested callback parameter that both contribute evidence before a later nested callback shape failure. The test asserts the failed collection preserves pre-existing constraints and leaks neither new generic binding.
+- Implementation commit: `0e8bea1`; regression commit: `7056d3d`.
+- Verification remains pending: this session cannot run Go locally. GitHub Actions must be checked for the exact commits; prior failures have exposed no actionable step logs.
