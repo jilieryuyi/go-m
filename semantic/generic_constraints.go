@@ -6,6 +6,23 @@ import (
 	"strings"
 )
 
+// GenericConstraintError describes a failed pair of generic type constraints.
+// Paths identify the structural positions that contributed the two types.
+type GenericConstraintError struct {
+	Variable string
+	First Type
+	Second Type
+	FirstPath string
+	SecondPath string
+	Constraint string
+}
+
+func (e *GenericConstraintError) Error() string {
+	if e == nil { return "generic constraint conflict" }
+	return fmt.Sprintf("generic %s %s: %s (%s) conflicts with %s (%s)",
+		e.Variable, e.Constraint, e.First.String(), e.FirstPath, e.Second.String(), e.SecondPath)
+}
+
 // GenericConstraintSet accumulates lower/upper type bounds and subtype
 // relations for generic variables. It is independent of AST traversal so
 // inference sites can collect evidence first and solve it atomically later.
@@ -142,13 +159,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		for _, evidence := range current.lower[1:] {
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, fmt.Errorf("generic %s has incompatible lower bounds %s (%s) and %s (%s)", name, candidate.String(), s.boundSource(s.lowerSources, name, candidate), evidence.String(), s.boundSource(s.lowerSources, name, evidence))
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: s.boundSource(s.lowerSources, name, candidate), SecondPath: s.boundSource(s.lowerSources, name, evidence), Constraint: "has incompatible lower bounds"}
 			}
 			candidate = merged
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, fmt.Errorf("generic %s lower bound %s (%s) is not assignable to upper bound %s (%s)", name, candidate.String(), s.boundSource(s.lowerSources, name, candidate), upper.String(), s.boundSource(s.upperSources, name, upper))
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: s.boundSource(s.lowerSources, name, candidate), SecondPath: s.boundSource(s.upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
 			}
 		}
 		result[name] = cloneType(candidate)
