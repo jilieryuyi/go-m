@@ -178,20 +178,20 @@ func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 		}
 		clone.Nodes[member] = &DependencyNode{
 			Member: node.Member,
-			Dependencies: append([]*ast.SectionMember(nil), node.Dependencies...),
-			Edges: append([]DependencyEdge(nil), node.Edges...),
+			Dependencies: cloneMemberSlice(node.Dependencies),
+			Edges: cloneDependencyEdges(node.Edges),
 		}
 	}
 	if g.reverseDependencies != nil {
 		clone.reverseDependencies = make(map[*ast.SectionMember][]*ast.SectionMember, len(g.reverseDependencies))
 		for member, dependents := range g.reverseDependencies {
-			clone.reverseDependencies[member] = append([]*ast.SectionMember(nil), dependents...)
+			clone.reverseDependencies[member] = cloneMemberSlice(dependents)
 		}
 	}
 	if g.identityMembers != nil {
 		clone.identityMembers = make(map[MemberIdentity][]*ast.SectionMember, len(g.identityMembers))
 		for identity, members := range g.identityMembers {
-			clone.identityMembers[identity] = append([]*ast.SectionMember(nil), members...)
+			clone.identityMembers[identity] = cloneMemberSlice(members)
 		}
 	}
 	if g.memberIdentities != nil {
@@ -903,13 +903,27 @@ func (g *DependencyGraph) computeDependencyOrder() [][]*ast.SectionMember {
 	return order
 }
 
+func cloneMemberSlice(members []*ast.SectionMember) []*ast.SectionMember {
+	if members == nil {
+		return nil
+	}
+	return append(make([]*ast.SectionMember, 0, len(members)), members...)
+}
+
+func cloneDependencyEdges(edges []DependencyEdge) []DependencyEdge {
+	if edges == nil {
+		return nil
+	}
+	return append(make([]DependencyEdge, 0, len(edges)), edges...)
+}
+
 func cloneDependencyOrder(order [][]*ast.SectionMember) [][]*ast.SectionMember {
 	if len(order) == 0 {
 		return nil
 	}
 	cloned := make([][]*ast.SectionMember, len(order))
 	for index, component := range order {
-		cloned[index] = append([]*ast.SectionMember(nil), component...)
+		cloned[index] = cloneMemberSlice(component)
 	}
 	return cloned
 }
