@@ -9724,3 +9724,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing deep-copy coverage for recursive substitution graphs, concurrent coalescing, invalidation, FIFO behavior and panic cleanup remains in place.
 - Commit: `be3be57` (merge algebra tests), `1322706` (cached/uncached differential tests), plus documentation commits.
 - Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
+
+
+## P9-10 — Structural ordering for generic constraint solving (2026-12-05)
+
+- Replaced Type.String()-only lower/upper evidence ordering in `Solve()` with canonical structural fingerprint ordering.
+- Kept diagnostic string formatting solely as a deterministic tie-breaker for distinct representations with identical semantic encodings, such as function parameter-name variants.
+- Added comparator coverage for primitive, list, record and function types.
+- Added an insertion-order regression that preserves bound-to-provenance association and checks stable conflict diagnostics.
+- Commit: `a5e02b0` (structural comparator), `2c65ce2` (ordering tests), `3e00a05` (provenance-correct test fixture), plus documentation commits.
+- Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
