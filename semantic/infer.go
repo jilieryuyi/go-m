@@ -638,6 +638,26 @@ func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type
 func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 	if a.Kind == TypeUnknown { return b }
 	if b.Kind == TypeUnknown { return a }
+
+	// Any is the top type for branch joins. IsAssignable intentionally treats
+	// Any permissively, so checking it before the directional assignability
+	// tests prevents (any, null) from being incorrectly narrowed to null.
+	if a.Kind == TypeAny || b.Kind == TypeAny {
+		return Type{Kind: TypeAny}
+	}
+
+	// Null is a value that can inhabit a nullable type. Preserve that fact in
+	// conditional results instead of reporting an incompatible-branch error.
+	if a.Kind == TypeNull {
+		if b.Kind == TypeNull { return Type{Kind: TypeNull} }
+		if b.Kind == TypeNullable { return b }
+		return Type{Kind: TypeNullable, Item: typePointer(b)}
+	}
+	if b.Kind == TypeNull {
+		if a.Kind == TypeNullable { return a }
+		return Type{Kind: TypeNullable, Item: typePointer(a)}
+	}
+
 	if IsAssignable(a, b) { return b }
 	if IsAssignable(b, a) { return a }
 	in.addDiagnostic("incompatible expression branch types: "+a.String()+" and "+b.String(), span)
