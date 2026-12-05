@@ -1,0 +1,118 @@
+package semantic
+
+import "sort"
+
+// RelationComponents returns the strongly connected components of the
+// generic-variable subtype graph. Components and their members are sorted by
+// variable name, and the returned slices do not alias constraint-set storage.
+// A component with multiple members represents mutually recursive bounds.
+func (s *GenericConstraintSet) RelationComponents() [][]string {
+	if s == nil {
+		return nil
+	}
+	adjacency := make(map[string][]string, len(s.variables))
+	reverse := make(map[string][]string, len(s.variables))
+	for name := range s.variables {
+		adjacency[name] = nil
+		reverse[name] = nil
+	}
+	for _, relation := range s.relations {
+		adjacency[relation.Sub] = appendUniqueString(adjacency[relation.Sub], relation.Super)
+		adjacency[relation.Super] = appendUniqueString(adjacency[relation.Super], relation.Sub)
+		reverse[relation.Super] = appendUniqueString(reverse[relation.Super], relation.Sub)
+		reverse[relation.Sub] = appendUniqueString(reverse[relation.Sub], relation.Super)
+	}
+	names := make([]string, 0, len(adjacency))
+	for name := range adjacency {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for name := range adjacency {
+		sort.Strings(adjacency[name])
+		sort.Strings(reverse[name])
+	}
+
+	// Iterative Kosaraju traversal avoids recursion depth depending on user
+	// supplied generic graph size.
+	visited := make(map[string]bool, len(names))
+	finishOrder := make([]string, 0, len(names))
+	type frame struct {
+		name string
+		next int
+	}
+	for _, root := range names {
+		if visited[root] {
+			continue
+		}
+		visited[root] = true
+		stack := []frame{{name: root}}
+		for len(stack) > 0 {
+			top := &stack[len(stack)-1]
+			neighbors := adjacency[top.name]
+			if top.next < len(neighbors) {
+				next := neighbors[top.next]
+				top.next++
+				if !visited[next] {
+					visited[next] = true
+					stack = append(stack, frame{name: next})
+				}
+				continue
+			}
+			finishOrder = append(finishOrder, top.name)
+			stack = stack[:len(stack)-1]
+		}
+	}
+
+	clear(visited)
+	components := make([][]string, 0, len(names))
+	for index := len(finishOrder) - 1; index >= 0; index-- {
+		root := finishOrder[index]
+		if visited[root] {
+			continue
+		}
+		visited[root] = true
+		component := make([]string, 0, 1)
+		stack := []string{root}
+		for len(stack) > 0 {
+			last := len(stack) - 1
+			name := stack[last]
+			stack = stack[:last]
+			component = append(component, name)
+			for _, next := range reverse[name] {
+				if !visited[next] {
+					visited[next] = true
+					stack = append(stack, next)
+				}
+			}
+		}
+		sort.Strings(component)
+		components = append(components, component)
+	}
+	sort.Slice(components, func(i, j int) bool {
+		return components[i][0] < components[j][0]
+	})
+	return components
+}
+
+// CyclicRelationComponents returns only components containing mutually
+// reachable variables. Self-relations are discarded by AddSubtypeRelation,
+// so every returned component has at least two members.
+func (s *GenericConstraintSet) CyclicRelationComponents() [][]string {
+	components := s.RelationComponents()
+	cycles := make([][]string, 0, len(components))
+	for _, component := range components {
+		if len(component) > 1 {
+			cycles = append(cycles, component)
+		}
+	}
+	return cycles
+}
+
+func appendUniqueString(values []string, candidate string) []string {
+	for _, value := range values {
+		if value == candidate {
+			return values
+		}
+	}
+	return append(values, candidate)
+}
