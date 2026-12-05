@@ -152,3 +152,64 @@ func TestBuildTableLineageGraphRevisionExecutionPlanRejectsStaleInvalidation(t *
 	_, err := BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(graph, graph, "ctx", NewMemoryTableLineageResultCache(), []string{"removed-node"})
 	if err == nil { t.Fatal("expected stale invalidation ID to be rejected") }
 }
+
+
+func TestBuildTableLineageGraphRevisionExecutionPlanFromImpactConnectsInvalidationAndCache(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "source-stable", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "stable", SourceInputIndex: 0}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "source-stable", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "added", PlanNodeID: "source-added", Operation: "Source", Column: "other", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "stable", SourceInputIndex: 0},
+			{From: "root", To: "added", SourceInputIndex: 1},
+		},
+	}
+	beforeIndex, err := NewTableLineageGraphIndex(before)
+	if err != nil { t.Fatal(err) }
+	afterIndex, err := NewTableLineageGraphIndex(after)
+	if err != nil { t.Fatal(err) }
+	impact, err := BuildTableLineageGraphRevisionImpact([]*TableLineageGraphIndex{beforeIndex, afterIndex})
+	if err != nil { t.Fatal(err) }
+
+	cache := NewMemoryTableLineageResultCache()
+	for _, id := range []string{"root", "stable"} {
+		key, err := TableLineageGraphNodeResultCacheKey(before, id, "ctx")
+		if err != nil { t.Fatal(err) }
+		cache.Set(key, "cached:"+id)
+	}
+	plan, incremental, err := BuildTableLineageGraphRevisionExecutionPlanFromImpact(impact, "ctx", cache)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(incremental.RecomputeNodeIDs, []string{"added", "root"}) {
+		t.Fatalf("incremental invalidation IDs = %v", incremental.RecomputeNodeIDs)
+	}
+	if len(plan.Recompute) != 2 || plan.Recompute[0].NodeID != "added" || plan.Recompute[1].NodeID != "root" {
+		t.Fatalf("expected added path and shared root to recompute: %#v", plan.Recompute)
+	}
+	for _, decision := range plan.Recompute {
+		if decision.NodeID == "root" && decision.Reason != "invalidated" {
+			t.Fatalf("shared ancestor should be explicitly invalidated, got %#v", decision)
+		}
+	}
+	if len(plan.Reusable) != 1 || plan.Reusable[0].AfterNodeID != "stable" || plan.Reusable[0].Value != "cached:stable" {
+		t.Fatalf("unchanged sibling route should retain cache reuse: %#v", plan.Reusable)
+	}
+	if err := ValidateTableLineageGraphRevisionExecutionPlan(impact.After, plan); err != nil {
+		t.Fatalf("adapter produced invalid execution plan: %v", err)
+	}
+	schedule, err := BuildTableLineageGraphRevisionExecutionSchedule(impact.After, plan)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(schedule.StagesNodes(), []string{"added", "root"}) {
+		t.Fatalf("unexpected recompute schedule: %v", schedule.StagesNodes())
+	}
+}
