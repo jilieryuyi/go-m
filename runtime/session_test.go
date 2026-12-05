@@ -519,3 +519,63 @@ func TestNewIncrementalEvaluationSessionValidatesInputs(t *testing.T) {
 		t.Fatalf("invalid next program error = %v; want ErrProgramHasSyntaxErrors", err)
 	}
 }
+
+
+func TestEvaluationSessionConcurrentReadersShareLazyMemberResult(t *testing.T) {
+	const workers = 24
+	program := parseSessionProgram(t, `section Main; shared Result = Host + 1;`)
+	environment := NewEnvironment(nil)
+	var hostCalls atomic.Int32
+	if err := environment.DefineThunk("Host", NewThunk(func(*EvaluationContext) (Value, error) {
+		hostCalls.Add(1)
+		return NumberFromInt64(41), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	session, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type outcome struct {
+		value string
+		err   error
+	}
+	results := make(chan outcome, workers)
+	start := make(chan struct{})
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			<-start
+			value, evalErr := session.EvaluateWithContext(NewEvaluationContext())
+			if evalErr != nil {
+				results <- outcome{err: evalErr}
+				return
+			}
+			field, found, fieldErr := value.FieldWithContext("Result", NewEvaluationContext())
+			if fieldErr != nil {
+				results <- outcome{err: fieldErr}
+				return
+			}
+			if !found {
+				results <- outcome{err: errors.New("Result field was not found")}
+				return
+			}
+			results <- outcome{value: field.String()}
+		}()
+	}
+	close(start)
+	for worker := 0; worker < workers; worker++ {
+		select {
+		case got := <-results:
+			if got.err != nil {
+				t.Fatalf("concurrent session reader: %v", got.err)
+			}
+			if got.value != "42" {
+				t.Fatalf("concurrent Result = %q; want 42", got.value)
+			}
+		}
+	}
+	if got := hostCalls.Load(); got != 1 {
+		t.Fatalf("Host thunk calls = %d; want exactly one shared evaluation", got)
+	}
+}
