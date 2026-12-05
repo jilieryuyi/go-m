@@ -311,3 +311,62 @@ func TestTableLineageGraphRevisionIncrementalImpactHandlesAddedAndRemovedOutputs
 		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
 	}
 }
+
+
+func TestTableLineageGraphRevisionIncrementalImpactRetainsUnchangedSiblingRoute(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "stable-source", Operation: "Source", Column: "stable", Terminal: true},
+			{ID: "old", PlanNodeID: "old-source", Operation: "Source", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "stable", SourceInputIndex: 0},
+			{From: "root", To: "old", SourceInputIndex: 1},
+		},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "stable", PlanNodeID: "stable-source", Operation: "Source", Column: "stable", Terminal: true},
+			{ID: "new", PlanNodeID: "new-source", Operation: "Source", Column: "new", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "stable", SourceInputIndex: 0},
+			{From: "root", To: "new", SourceInputIndex: 1},
+		},
+	}
+	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
+		Before: before, After: after, FinalStateAffectedOutputs: []string{"out"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Outputs) != 1 {
+		t.Fatalf("outputs = %#v", got.Outputs)
+	}
+	out := got.Outputs[0]
+	if out.MatchedPathCount != 1 || out.AddedPathCount != 1 || out.RemovedPathCount != 1 {
+		t.Fatalf("route counts = %#v", out)
+	}
+	if !reflect.DeepEqual(out.RecomputeNodeIDs, []string{"root", "new"}) {
+		t.Fatalf("recompute nodes = %v", out.RecomputeNodeIDs)
+	}
+	if !reflect.DeepEqual(out.ReusableNodeIDs, []string{"stable"}) {
+		t.Fatalf("unchanged sibling route should remain reusable: %v", out.ReusableNodeIDs)
+	}
+	if !reflect.DeepEqual(out.RemovedNodeIDs, []string{"old"}) {
+		t.Fatalf("removed nodes = %v", out.RemovedNodeIDs)
+	}
+	if !reflect.DeepEqual(got.RecomputeNodeIDs, []string{"new", "root"}) {
+		t.Fatalf("global recompute nodes = %v", got.RecomputeNodeIDs)
+	}
+	if !reflect.DeepEqual(got.ReusableNodeIDs, []string{"stable"}) {
+		t.Fatalf("global reusable nodes = %v", got.ReusableNodeIDs)
+	}
+	if !reflect.DeepEqual(got.RemovedNodeIDs, []string{"old"}) {
+		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
+	}
+}
