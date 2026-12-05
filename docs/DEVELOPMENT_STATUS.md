@@ -11343,3 +11343,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Zero-value options preserve the graph-free default. Validation errors return the analysis result for inspection.
 - Added tests for defaults, dependency-enabled validation, and explicit builtin registration.
 - Existing analysis entry points remain compatible; no external dependencies added. Hosted CI remains unverified.
+
+
+## P10-51 — End-to-end semantic analysis lifecycle
+
+- Added integration coverage for public parsing, options-based semantic analysis, dependency graph construction, validation, retained snapshots, and revalidation.
+- The test checks cross-pass model identity, dependency graph container isolation, and snapshot mutation isolation.
+- Hosted Actions jobs currently fail without runner IDs or log URLs; execution evidence is unavailable. No Go test pass is claimed.
