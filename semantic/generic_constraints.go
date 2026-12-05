@@ -251,7 +251,9 @@ func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string)
 		if !exists {
 			entry = fingerprintedGenericBound{encoding: encoding}
 		}
-		entry.source = combineGenericBoundSources(entry.source, sources[bound.String()])
+		if source := sources[bound.String()]; source != "" {
+			entry.source = combineGenericBoundSources(entry.source, source)
+		}
 		byEncoding[key] = entry
 	}
 	result := make([]fingerprintedGenericBound, 0, len(byEncoding))
