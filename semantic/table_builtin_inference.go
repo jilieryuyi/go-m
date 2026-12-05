@@ -62,7 +62,20 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		generator, ok := actualTypes[generatorArgument]
 		if !ok { return fallback }
 		if generator.Kind != TypeFunction || generator.Return == nil { return fallback }
-		result, err = AddTableColumn(source, columnName, *generator.Return)
+		columnType := cloneType(*generator.Return)
+		if declaredArgument := byName["columnType"]; declaredArgument != nil {
+			if typeValue, ok := unwrapParenthesized(declaredArgument.Value).(*ast.TypeValueExpr); ok && typeValue != nil {
+				declared := TypeFromAST(typeValue.Type)
+				if declared.Kind != TypeUnknown {
+					if !IsAssignable(*generator.Return, declared) {
+						in.addDiagnostic("Table.AddColumn generator result "+generator.Return.String()+" is not assignable to declared column type "+declared.String(), declaredArgument.GetSpan())
+						return UnknownType()
+					}
+					columnType = declared
+				}
+			}
+		}
+		result, err = AddTableColumn(source, columnName, columnType)
 	default:
 		return fallback
 	}
@@ -129,4 +142,12 @@ func staticTextPairs(expression ast.Expr) ([][2]string, bool) {
 		result = append(result, [2]string{pair[0], pair[1]})
 	}
 	return result, true
+}
+
+func unwrapParenthesized(expression ast.Expr) ast.Expr {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { return expression }
+		expression = parenthesized.Expression
+	}
 }
