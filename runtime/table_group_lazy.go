@@ -54,7 +54,7 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if stats := it.stats; stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
