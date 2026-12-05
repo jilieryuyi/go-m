@@ -6,8 +6,9 @@ import (
 )
 
 // ExecuteTableLineageGraphRevisionWithCacheCleanup executes and publishes a
-// final revision before evicting cache entries that are no longer reachable.
-// The before snapshot remains fully cached if evaluation or publication fails.
+// generation-fenced revision before evicting cache entries that are no longer
+// reachable. Both publication and cleanup are fenced by the same generation;
+// a newer run starting between those phases prevents stale cleanup.
 func ExecuteTableLineageGraphRevisionWithCacheCleanup(
 	ctx context.Context,
 	before TableLineageGraph,
