@@ -37,7 +37,9 @@ func (t *Table) RowsWithContext(context *EvaluationContext) ([]Value, error) {
 	if err := reserveTableSnapshotSlots(context, int64(len(t.rows)), "Table.Rows snapshot"); err != nil {
 		return nil, err
 	}
-	return append([]Value(nil), t.rows...), nil
+	rows := make([]Value, len(t.rows))
+	copy(rows, t.rows)
+	return rows, nil
 }
 
 func reserveTableSnapshotSlots(context *EvaluationContext, slots int64, operation string) error {
