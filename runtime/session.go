@@ -1,0 +1,72 @@
+package runtime
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+// EvaluationSession is an immutable execution version of one M program.
+// It owns snapshots of the syntax tree and host lexical environment while
+// sharing one memoizing result thunk between callers. Create a new session
+// when source or host bindings change; existing sessions remain valid for
+// evaluations already in flight.
+type EvaluationSession struct {
+	revision    uint64
+	evaluator   *Evaluator
+	program     *ast.Program
+	environment *Environment
+	result      *Thunk
+}
+
+// NewEvaluationSession creates an isolated execution version. The program
+// and visible host bindings are snapshotted before the session is published.
+// A nil evaluator selects the standard evaluator.
+func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, error) {
+	if program == nil {
+		return nil, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
+	}
+	if program.HasSyntaxErrors {
+		return nil, ErrProgramHasSyntaxErrors
+	}
+	if evaluator == nil {
+		evaluator = NewEvaluator()
+	}
+	programSnapshot := ast.CloneProgram(program)
+	environmentSnapshot := snapshotEnvironment(environment)
+	session := &EvaluationSession{
+		revision:    revision,
+		evaluator:   evaluator,
+		program:     programSnapshot,
+		environment: environmentSnapshot,
+	}
+	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
+		return evaluator.EvaluateProgram(programSnapshot, environmentSnapshot)
+	})
+	return session, nil
+}
+
+// Revision identifies the caller-supplied source version represented by this
+// session. It is metadata only; revisions are not globally allocated.
+func (s *EvaluationSession) Revision() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.revision
+}
+
+// Evaluate evaluates this program version with a fresh evaluation context.
+// The resulting top-level value is memoized by the session's result thunk.
+func (s *EvaluationSession) Evaluate() (Value, error) {
+	return s.EvaluateWithContext(NewEvaluationContext())
+}
+
+// EvaluateWithContext evaluates this program version while preserving the
+// caller's cancellation, resource budgets, and active thunk chain. Concurrent
+// callers share result publication but retain their own evaluation contexts.
+func (s *EvaluationSession) EvaluateWithContext(context *EvaluationContext) (Value, error) {
+	if s == nil || s.result == nil {
+		return Value{}, fmt.Errorf("nil M evaluation session")
+	}
+	return s.result.Force(context)
+}
