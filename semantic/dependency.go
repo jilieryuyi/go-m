@@ -458,7 +458,22 @@ func (g *DependencyGraph) DependentsOf(member *ast.SectionMember) []*ast.Section
 		return nil
 	}
 	if g.reverseDependencies != nil {
-		return append([]*ast.SectionMember(nil), g.reverseDependencies[member]...)
+		var dependents []*ast.SectionMember
+		seen := make(map[*ast.SectionMember]struct{}, len(g.reverseDependencies[member]))
+		for _, candidate := range g.reverseDependencies[member] {
+			if candidate == nil || g.Nodes[candidate] == nil {
+				continue
+			}
+			if _, exists := seen[candidate]; exists {
+				continue
+			}
+			seen[candidate] = struct{}{}
+			dependents = append(dependents, candidate)
+		}
+		sort.Slice(dependents, func(i, j int) bool {
+			return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
+		})
+		return dependents
 	}
 
 	// Preserve behavior for manually assembled DependencyGraph values that
@@ -534,7 +549,23 @@ func (g *DependencyGraph) MembersWithIdentity(identity MemberIdentity) []*ast.Se
 	if g == nil || g.identityMembers == nil {
 		return nil
 	}
-	return append([]*ast.SectionMember(nil), g.identityMembers[identity]...)
+	members := g.identityMembers[identity]
+	if len(members) == 0 {
+		return nil
+	}
+	valid := make([]*ast.SectionMember, 0, len(members))
+	seen := make(map[*ast.SectionMember]struct{}, len(members))
+	for _, member := range members {
+		if member == nil || g.Nodes[member] == nil {
+			continue
+		}
+		if _, exists := seen[member]; exists {
+			continue
+		}
+		seen[member] = struct{}{}
+		valid = append(valid, member)
+	}
+	return valid
 }
 
 // IdentityCount returns the number of declarations matching identity without
@@ -544,7 +575,19 @@ func (g *DependencyGraph) IdentityCount(identity MemberIdentity) int {
 	if g == nil || g.identityMembers == nil {
 		return 0
 	}
-	return len(g.identityMembers[identity])
+	count := 0
+	seen := make(map[*ast.SectionMember]struct{}, len(g.identityMembers[identity]))
+	for _, member := range g.identityMembers[identity] {
+		if member == nil || g.Nodes[member] == nil {
+			continue
+		}
+		if _, exists := seen[member]; exists {
+			continue
+		}
+		seen[member] = struct{}{}
+		count++
+	}
+	return count
 }
 
 // AffectedByIdentities resolves stable member identities in this graph and
@@ -557,7 +600,7 @@ func (g *DependencyGraph) AffectedByIdentities(changed ...MemberIdentity) []*ast
 	members := make([]*ast.SectionMember, 0, len(changed))
 	seen := make(map[*ast.SectionMember]struct{}, len(changed))
 	for _, identity := range changed {
-		for _, member := range g.identityMembers[identity] {
+		for _, member := range g.MembersWithIdentity(identity) {
 			if _, exists := seen[member]; exists {
 				continue
 			}
