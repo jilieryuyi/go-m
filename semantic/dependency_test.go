@@ -339,3 +339,41 @@ func TestDependencyGraphManualAdjacencyFallbackMatchesIndexedClosure(t *testing.
 		}
 	}
 }
+
+
+func TestDependencyOrderUsesDetachedPrecomputedSchedule(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B + C; B = 1; C = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if graph == nil || graph.dependencyOrder == nil {
+		t.Fatal("built graph did not precompute its dependency schedule")
+	}
+	first := graph.DependencyOrder()
+	if len(first) != 3 {
+		t.Fatalf("schedule has %d components; want 3", len(first))
+	}
+	first[0][0] = nil
+	first[1] = nil
+	second := graph.DependencyOrder()
+	if len(second) != 3 || len(second[0]) != 1 || second[0][0] == nil || len(second[1]) != 1 || second[1][0] == nil {
+		t.Fatalf("caller mutation corrupted cached schedule: %#v", second)
+	}
+}
+
+func TestDependencyOrderManualGraphRetainsOnDemandFallback(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	members := program.Sections[0].Members
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			members[0]: {Member: members[0], Dependencies: []*ast.SectionMember{members[1]}},
+			members[1]: {Member: members[1]},
+		},
+	}
+	first := graph.DependencyOrder()
+	second := graph.DependencyOrder()
+	if len(first) != 2 || len(second) != 2 {
+		t.Fatalf("manual graph schedules = %#v and %#v; want two components", first, second)
+	}
+	if first[0][0] != members[1] || second[0][0] != members[1] {
+		t.Fatalf("manual graph fallback lost dependency-first order: %#v", first)
+	}
+}
