@@ -32,7 +32,7 @@ No test result is claimed until the Go test suite runs. Required commands:
 
 ```sh
 go test ./...
-go test ./semantic -run 'TestGenericConstraint(SolveLongSCCChainsLocally|SCCScheduleMatchesReferenceAcrossComponentDAG|BidirectionalWorklistMatchesGeneratedCyclicReferenceGraphs|GeneratedGraphDiagnosticsMatchShortestPathReference)'
+go test ./semantic -run 'TestGenericConstraint(SolveLongSCCChainsLocally|SCCScheduleMatchesReferenceAcrossComponentDAG|SCCLocalSolverMatchesGeneratedCondensationDAGReference|BidirectionalWorklistMatchesGeneratedCyclicReferenceGraphs|GeneratedGraphDiagnosticsMatchShortestPathReference)'
 go test ./semantic -run '^$' -bench 'BenchmarkGenericConstraintSolve(SCCDiamond)?$' -benchmem
 ```
 
