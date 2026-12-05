@@ -9278,3 +9278,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Follow-up: analyzer-facing mismatch paths are now qualified with the declared parameter name (for example `parameter.values.type.item`), and the end-to-end test asserts the fully qualified path.
 
 - CI for the parameter-qualified-path code commit `d08681e`: workflow #8279 failed; job `test` has no retrievable steps or log URL. The same metadata-only failure pattern persists. No local Go execution is available in this session.
+
+## P7-805 — Callback generic constraint diagnostics (2026-12-05)
+
+- Callback invocation inference now preserves typed `GenericConstraintError` details instead of reducing every callback conflict to a generic “does not satisfy” message.
+- Diagnostics include the generic variable, violated constraint category, and both structural evidence paths when available, qualified by the callback parameter name in the surrounding message.
+- Existing `GenericUnificationError` structural mismatch paths remain unchanged.
+- Source commit: `c3f51d0`.
+- Verification remains pending: exact-HEAD gofmt, semantic/full tests, race detector, and vet have not been run in this session. The latest Actions run #8282 failed with a metadata-only job response (no steps or logs), so it does not establish a source-level failure or a passing test result.
