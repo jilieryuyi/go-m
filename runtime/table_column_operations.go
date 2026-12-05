@@ -16,15 +16,22 @@ func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, over
 	if source == nil { return nil }
 	sourceNames := make(map[string]struct{}, len(source.columns))
 	for _, column := range source.columns { sourceNames[column.Name] = struct{}{} }
+	upstream := make(map[string]ColumnLineage, len(source.columnLineage))
+	for _, item := range source.columnLineage { upstream[item.OutputName] = item }
 	sourceOperation := source.planNode().Operation
 	lineage := make([]ColumnLineage, 0, len(outputColumns))
 	for _, column := range outputColumns {
-		sourceName, exists := overrides[column.Name]
-		if !exists {
+		sourceName, overridden := overrides[column.Name]
+		if !overridden {
 			sourceName = column.Name
-			_, exists = sourceNames[sourceName]
 		}
-		if !exists { continue }
+		if _, exists := sourceNames[sourceName]; !exists { continue }
+		if item, exists := upstream[sourceName]; exists {
+			item = cloneColumnLineage([]ColumnLineage{item})[0]
+			item.OutputName = column.Name
+			lineage = append(lineage, item)
+			continue
+		}
 		lineage = append(lineage, directColumnLineage(column.Name, sourceName, sourceOperation))
 	}
 	return lineage
