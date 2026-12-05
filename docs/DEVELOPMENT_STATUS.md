@@ -11379,3 +11379,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added nested aliasing coverage for dependency node records, edge slices, reverse indexes, identity indexes, SCC partitions, and dependency order.
 - Confirms AST source/target pointers remain canonical while mutable containers detach, and source graph remains valid after snapshot mutations.
 - Test committed but not executed; Actions still fails before runner-step evidence. No Go test pass is claimed.
+
+
+## P10-56 — Resolver snapshot nested-index and scope-topology conformance
+
+- Added resolver snapshot regression coverage for nested section/member dependency-reference maps, value/type reference slices, detailed reference records, declaration reverse references, and adjacency indexes.
+- Verifies cloned Binding/Scope/Symbol records and lexical parent topology remain internally coherent, while AST identity is retained and all mutable containers are isolated.
+- Added nil receiver and empty Resolution/no-model snapshot coverage.
+- Tests are committed but unexecuted: Actions still has no usable runner-step records or downloadable logs. No test/vet/race/fuzz pass is claimed.
