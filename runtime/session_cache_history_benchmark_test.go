@@ -1,6 +1,9 @@
 package runtime
 
-import (\n\t"fmt"\n\t"testing"\n)
+import (
+	"fmt"
+	"testing"
+)
 
 func BenchmarkEvaluationSessionCachedHistoryFootprints(b *testing.B) {
 	const members = 512
