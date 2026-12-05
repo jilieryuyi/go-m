@@ -4771,3 +4771,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Propagate polarity through List, Table, Nullable, Record and nested Function structures; encode variable relationships as subtype edges.
 - Solve collected constraints together with candidate substitutions before transactional publication.
 - Follow-up: add path-aware constraint diagnostics and broaden function assignability conformance around nested callbacks.
+
+
+## P7-801 — Constraint provenance and diagnostics
+
+- Preserve the structural origin of each collected lower/upper bound.
+- Include both conflicting origins in solver diagnostics without changing existing AddLowerBound/AddUpperBound call sites.
+- Propagate diagnostic paths through parameter, list/table item, record field, nested callback parameter, and return positions.
+- Add collector-level regression coverage for cross-position bound conflicts.
+- Next: expose a typed diagnostic result through generic inference call sites and reconcile all collected constraints with function assignability semantics.
