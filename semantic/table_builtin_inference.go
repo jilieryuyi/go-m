@@ -88,10 +88,9 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if !static { return fallback }
 		columnType := primitive("number")
 		if typeArgument := byName["columnType"]; typeArgument != nil {
-			typeValue, ok := unwrapParenthesized(typeArgument.Value).(*ast.TypeValueExpr)
-			if !ok || typeValue == nil { return fallback }
-			columnType = TypeFromAST(typeValue.Type)
-			if columnType.Kind == TypeUnknown { return fallback }
+			var ok bool
+			columnType, ok = staticMType(typeArgument.Value)
+			if !ok { return fallback }
 		}
 		result, err = AddTableIndexColumnWithType(source, columnName, columnType)
 	case "Table.AddColumn":
@@ -105,8 +104,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if generator.Kind != TypeFunction || generator.Return == nil { return fallback }
 		columnType := cloneType(*generator.Return)
 		if declaredArgument := byName["columnType"]; declaredArgument != nil {
-			if typeValue, ok := unwrapParenthesized(declaredArgument.Value).(*ast.TypeValueExpr); ok && typeValue != nil {
-				declared := TypeFromAST(typeValue.Type)
+			if declared, ok := staticMType(declaredArgument.Value); ok {
 				if declared.Kind != TypeUnknown {
 					if !IsAssignable(*generator.Return, declared) {
 						in.addDiagnostic("Table.AddColumn generator result "+generator.Return.String()+" is not assignable to declared column type "+declared.String(), declaredArgument.GetSpan())
