@@ -1,0 +1,97 @@
+# Evaluation session observability
+
+Evaluation sessions expose read-only inspection APIs. These methods return detached snapshots or point-in-time counters and do not force pending member computations.
+
+## Observe before forcing members
+
+```go
+session, err := runtime.NewEvaluationSession(nil, program, environment, revision)
+if err != nil {
+    return err
+}
+
+// These calls do not evaluate the program or force a member.
+topLevel := session.EvaluationStatus()
+membersBefore := session.MemberStatuses()
+statsBefore := session.Stats()
+
+record, err := session.Evaluate()
+if err != nil {
+    return err
+}
+
+// For a section program, Evaluate initializes the top-level record. A field
+// remains lazy until it is read.
+value, found, err := record.FieldWithContext("Result", runtime.NewEvaluationContext())
+if err != nil {
+    return err
+}
+if !found {
+    return fmt.Errorf("Result was not found")
+}
+
+membersAfter := session.MemberStatuses()
+statsAfter := session.Stats()
+_ = topLevel
+_ = membersBefore
+_ = statsBefore
+_ = value
+_ = membersAfter
+_ = statsAfter
+```
+
+Interpretation:
+- `EvaluationStatus` describes the top-level result thunk.
+- `MemberStatuses` reports section members in dependency-first SCC order. Reused values appear completed with `Reused: true`; a member whose thunk has not yet been allocated remains pending.
+- `Stats` reports aggregate counts without forcing any member.
+- A top-level record can be successfully initialized while many of its fields remain pending.
+
+## Inspect incremental cache inheritance
+
+```go
+next, diff, report, err := runtime.NewIncrementalEvaluationSessionWithReport(
+    previous, editedProgram, environment, nextRevision,
+)
+if err != nil {
+    return err
+}
+
+inheritance := next.CacheInheritanceStats()
+sessionStats := next.Stats()
+
+// report contains candidate-level detail; inheritance contains aggregate
+// direct-parent/ancestor contributions and rejection categories.
+_ = diff
+_ = report
+_ = inheritance
+_ = sessionStats
+```
+
+The report distinguishes structural eligibility from final acceptance:
+- A candidate's `Retained` count is structurally eligible before environment validation.
+- A candidate's `EnvironmentRejected` count is eligible but not merged because its captured host-environment fingerprint differs.
+- A candidate's `Merged` count is the number of values that actually entered the destination cache after newer candidates took priority.
+- Aggregate `MergedValues` equals direct-parent plus ancestor contributions.
+- Candidate-level eligible/rejection counts may count the same logical identity more than once when it appears in multiple ancestor snapshots.
+
+## Snapshot-returning APIs
+
+The following APIs do not evaluate members:
+- `MemberStatuses`
+- `Stats`
+- `CacheInheritanceStats`
+- `CacheHistory`
+- `MemberDependencies`
+- `MemberDependents`
+- `DependencyComponents`
+- `AffectedDependencyComponents`
+
+Returned slices are detached and may be modified by the caller. AST references are not deep-cloned; session-owned AST and dependency graph state remains immutable.
+
+## Operational guidance
+
+- Use `MemberStatuses` when a UI needs per-member progress without accidentally triggering work.
+- Use `CacheInheritanceStats` and the candidate report when diagnosing reuse decisions.
+- Use `Stats` for lightweight aggregate telemetry.
+- Do not infer that a member was evaluated merely because the top-level session thunk completed.
+- Do not treat estimated cache payload bytes as Go heap measurements.
