@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -21,7 +22,7 @@ func TestMemberValueCacheRetainUnchangedEmptyCacheSkipsGraphWork(t *testing.T) {
 
 	retained, report := cache.RetainUnchangedWithReport(diff, previousGraph, currentGraph)
 	if retained.Len() != 0 { t.Fatalf("retained cache Len() = %d; want 0", retained.Len()) }
-	if report != (MemberValueCacheRetentionReport{}) { t.Fatalf("empty-cache report = %+v; want zero report", report) }
+	if !reflect.DeepEqual(report, MemberValueCacheRetentionReport{}) { t.Fatalf("empty-cache report = %+v; want zero report", report) }
 	if !retained.MatchesEnvironment(environment) { t.Fatal("empty retained cache did not preserve environment fingerprint") }
 }
 
