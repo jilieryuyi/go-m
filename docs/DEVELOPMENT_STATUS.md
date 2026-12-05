@@ -9614,6 +9614,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Fixed recursive branch joining so a generic variable paired with `null` becomes nullable rather than being rejected as an unresolved variable/concrete pair.
 - Operand order is symmetric: `T + null` and `null + T` both yield `T?`.
-- Added nested List and Record regressions, including source-to-result assignability assertions.
+- Added nested List, Record, Table, and Function-return regressions, including source-to-result assignability assertions.
 - Commits: `83ed164dafa94837cd9a386a3561480f131e45b6`, `5af3ba39c2fa001259bfb4a531f275d6c529f74c`.
 - Exact-HEAD validation remains unconfirmed; recent Actions jobs expose no runner steps/logs.
