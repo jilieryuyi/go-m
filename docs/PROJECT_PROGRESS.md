@@ -2394,3 +2394,10 @@ Local Go validation remains unexecuted; CI runner startup must be restored befor
 `Record.ToTable` now reserves its retained row before evaluating the source field thunk. If the budget is insufficient, the field expression is not run and the iterator position remains unchanged; a retry with a sufficient budget succeeds. This is a lazy evaluation/resource-safety correction rather than a new M feature, so the conservative compatibility estimate remains approximately **38%**.
 
 Local Go validation remains unexecuted. Recent Actions jobs fail before runner assignment (`runner_id=0`, no steps), so they provide no source-test result.
+
+
+## P8-118 Table.FromRecords reservation rollback (2026-12-05)
+
+The lazy records-to-table adapter now rolls back the complete row-storage reservation when a selected field fails before row publication. This prevents transient failures from consuming budget for a row that was never retained. Successful field thunks stay memoized across retries. The compatibility estimate remains approximately **38%**; this is a resource-lifecycle correction, not a new language feature.
+
+Local formatting/tests/race/vet remain unexecuted, and current Actions jobs have no assigned runner.
