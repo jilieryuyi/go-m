@@ -52,3 +52,31 @@ func TestFileTransactionalBatchSinkCorruptionAndBounds(t *testing.T){
 	if _,err:=sink.ApplyBatch("duplicate",1,[]TableIncrementalSinkWrite{{IdempotencyKey:"x"},{IdempotencyKey:"x"}});err==nil{t.Fatal("duplicate item key accepted")}
 	if _,err:=sink.ApplyBatch("too-large",1,[]TableIncrementalSinkWrite{{IdempotencyKey:"x",Payload:make([]byte,16*1024*1024+1)}});err==nil{t.Fatal("oversized batch accepted")}
 }
+
+
+func TestCommittedTaskResultsApplyAsAtomicBatch(t *testing.T){
+	now:=time.Now().UTC()
+	lease:=resultTestLease("worker",21,now)
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	for _,key:=range []string{"result-a","result-b"}{
+		if _,_,err:=results.Begin(lease,key,now);err!=nil{t.Fatal(err)}
+		if _,err:=results.Commit(lease,key,[]byte(key+"-payload"),now.Add(time.Second));err!=nil{t.Fatal(err)}
+	}
+	sink:=NewMemoryTableIncrementalTransactionalBatchSink()
+	first,err:=ApplyCommittedTableIncrementalTaskResultsAsBatch(results,sink,"publish-batch",21,[]string{"result-a","result-b"})
+	if err!=nil||!first.Applied||first.Items!=2{t.Fatalf("first=%#v err=%v",first,err)}
+	replay,err:=ApplyCommittedTableIncrementalTaskResultsAsBatch(results,sink,"publish-batch",21,[]string{"result-b","result-a"})
+	if err!=nil||!replay.Duplicate{t.Fatalf("replay=%#v err=%v",replay,err)}
+	if _,err:=ApplyCommittedTableIncrementalTaskResultsAsBatch(results,sink,"stale-batch",20,[]string{"result-a"});!errors.Is(err,ErrTableIncrementalBatchFenced){t.Fatalf("stale token=%v",err)}
+}
+
+func TestCommittedTaskResultsBatchRejectsPartialOrMixedAttempt(t *testing.T){
+	now:=time.Now().UTC();lease:=resultTestLease("worker",22,now)
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	if _,_,err:=results.Begin(lease,"committed",now);err!=nil{t.Fatal(err)}
+	if _,err:=results.Commit(lease,"committed",[]byte("ok"),now.Add(time.Second));err!=nil{t.Fatal(err)}
+	if _,_,err:=results.Begin(lease,"unfinished",now);err!=nil{t.Fatal(err)}
+	sink:=NewMemoryTableIncrementalTransactionalBatchSink()
+	if _,err:=ApplyCommittedTableIncrementalTaskResultsAsBatch(results,sink,"partial",22,[]string{"committed","unfinished"});err==nil{t.Fatal("partial batch accepted")}
+	if _,err:=ApplyCommittedTableIncrementalTaskResultsAsBatch(results,sink,"mixed",23,[]string{"committed"});!errors.Is(err,ErrTableIncrementalBatchFenced){t.Fatalf("mixed token error=%v",err)}
+}
