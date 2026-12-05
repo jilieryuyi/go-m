@@ -543,7 +543,7 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	found := false
 	for _, diagnostic := range inferred.Diagnostics {
-		if strings.Contains(diagnostic.Message, "conflicting record field: Meta.Count") {
+		if strings.Contains(diagnostic.Message, "conflicting record field: Meta.Count") && strings.Contains(diagnostic.Message, "conflicts with earlier evidence from parameter left") {
 			found = true
 			break
 		}
