@@ -1,0 +1,204 @@
+package semantic
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// GenericInstantiationCacheStats is a consistent snapshot of cache activity.
+type GenericInstantiationCacheStats struct {
+	Hits uint64
+	Misses uint64
+	Evictions uint64
+	Entries int
+	Capacity int
+}
+
+// GenericInstantiationCache stores detached instantiated types. Entries use
+// FIFO eviction and all methods are safe for concurrent use.
+type GenericInstantiationCache struct {
+	mu sync.Mutex
+	entries map[string]Type
+	order []string
+	capacity int
+	hits uint64
+	misses uint64
+	evictions uint64
+}
+
+// NewGenericInstantiationCache creates an empty cache. Its default capacity is
+// 256; an optional positive argument overrides the default.
+func NewGenericInstantiationCache(maxEntries ...int) *GenericInstantiationCache {
+	capacity := 256
+	if len(maxEntries) > 0 && maxEntries[0] > 0 {
+		capacity = maxEntries[0]
+	}
+	return &GenericInstantiationCache{
+		entries: make(map[string]Type),
+		capacity: capacity,
+	}
+}
+
+// Get returns a detached instantiated type for an exact signature/substitution
+// pair. A nil cache is treated as a miss.
+func (c *GenericInstantiationCache) Get(signature Type, substitution map[string]Type) (Type, bool) {
+	if c == nil {
+		return Type{}, false
+	}
+	key := genericInstantiationKey(signature, substitution)
+	c.mu.Lock()
+	value, ok := c.entries[key]
+	if !ok {
+		c.misses++
+		c.mu.Unlock()
+		return Type{}, false
+	}
+	c.hits++
+	result := cloneType(value)
+	c.mu.Unlock()
+	return result, true
+}
+
+// Store records a detached instantiated type and evicts the oldest entry when
+// the configured capacity is reached.
+func (c *GenericInstantiationCache) Store(signature Type, substitution map[string]Type, instantiated Type) {
+	if c == nil {
+		return
+	}
+	key := genericInstantiationKey(signature, substitution)
+	value := cloneType(instantiated)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.entries[key]; exists {
+		c.entries[key] = value
+		return
+	}
+	if c.capacity <= 0 {
+		c.capacity = 256
+	}
+	for len(c.entries) >= c.capacity && len(c.order) > 0 {
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		if _, exists := c.entries[oldest]; exists {
+			delete(c.entries, oldest)
+			c.evictions++
+		}
+	}
+	c.entries[key] = value
+	c.order = append(c.order, key)
+}
+
+// Delete removes the exact signature/substitution entry.
+func (c *GenericInstantiationCache) Delete(signature Type, substitution map[string]Type) {
+	if c == nil {
+		return
+	}
+	key := genericInstantiationKey(signature, substitution)
+	c.mu.Lock()
+	delete(c.entries, key)
+	for index, queued := range c.order {
+		if queued == key {
+			c.order = append(c.order[:index], c.order[index+1:]...)
+			break
+		}
+	}
+	c.mu.Unlock()
+}
+
+// Clear drops all entries while preserving cumulative counters.
+func (c *GenericInstantiationCache) Clear() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.entries = make(map[string]Type)
+	c.order = nil
+	c.mu.Unlock()
+}
+
+// Stats returns a point-in-time activity and occupancy snapshot.
+func (c *GenericInstantiationCache) Stats() GenericInstantiationCacheStats {
+	if c == nil {
+		return GenericInstantiationCacheStats{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return GenericInstantiationCacheStats{
+		Hits: c.hits, Misses: c.misses, Evictions: c.evictions,
+		Entries: len(c.entries), Capacity: c.capacity,
+	}
+}
+
+// InstantiateGenericTypeCached instantiates a signature and reuses an exact
+// cached result when possible. A nil cache performs an uncached instantiation.
+func InstantiateGenericTypeCached(signature Type, substitution map[string]Type, cache *GenericInstantiationCache) Type {
+	if cache == nil {
+		return InstantiateGenericType(signature, substitution)
+	}
+	if result, ok := cache.Get(signature, substitution); ok {
+		return result
+	}
+	result := InstantiateGenericType(signature, substitution)
+	cache.Store(signature, substitution, result)
+	return cloneType(result)
+}
+
+func genericInstantiationKey(signature Type, substitution map[string]Type) string {
+	var builder strings.Builder
+	write := func(value string) {
+		fmt.Fprintf(&builder, "%d:", len(value))
+		builder.WriteString(value)
+	}
+	write("generic-instantiation-v1")
+	writeTypeKey(&builder, signature)
+	names := make([]string, 0, len(substitution))
+	for name := range substitution {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	fmt.Fprintf(&builder, "%d:", len(names))
+	for _, name := range names {
+		write(name)
+		writeTypeKey(&builder, substitution[name])
+	}
+	sum := sha256.Sum256([]byte(builder.String()))
+	return hex.EncodeToString(sum[:])
+}
+
+func writeTypeKey(builder *strings.Builder, typ Type) {
+	fmt.Fprintf(builder, "K%d;", typ.Kind)
+	write := func(value string) {
+		fmt.Fprintf(builder, "%d:", len(value))
+		builder.WriteString(value)
+	}
+	write(typ.Name)
+	if typ.Open { builder.WriteByte('1') } else { builder.WriteByte('0') }
+	writeOptionalTypeKey(builder, typ.Item)
+	writeOptionalTypeKey(builder, typ.Row)
+	writeOptionalTypeKey(builder, typ.Return)
+	fmt.Fprintf(builder, "F%d;", len(typ.Fields))
+	for _, field := range typ.Fields {
+		write(field.Name)
+		if field.Optional { builder.WriteByte('1') } else { builder.WriteByte('0') }
+		writeTypeKey(builder, field.Type)
+	}
+	fmt.Fprintf(builder, "P%d;", len(typ.Parameters))
+	for _, parameter := range typ.Parameters {
+		write(parameter.Name)
+		if parameter.Optional { builder.WriteByte('1') } else { builder.WriteByte('0') }
+		writeTypeKey(builder, parameter.Type)
+	}
+}
+
+func writeOptionalTypeKey(builder *strings.Builder, typ *Type) {
+	if typ == nil {
+		builder.WriteByte('0')
+		return
+	}
+	builder.WriteByte('1')
+	writeTypeKey(builder, *typ)
+}
