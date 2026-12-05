@@ -9272,3 +9272,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Migrated callback invocation inference to the detailed callback API.
 - Added regressions for callback result and optionality paths, callback rollback, and an end-to-end invocation diagnostic showing `type.item`.
 - Verification is pending: exact-HEAD formatting, semantic/full tests, race detector, vet, and CI. Prior Actions jobs have returned failures without steps/logs; no test pass is claimed.
+
+- CI for analyzer-integration code commit `721c1cd`: workflow #8273 failed; job `test` again exposed no step summaries and no log URL. A failed-job retry was requested; outcome remains unverified. Exact-HEAD Go tests, formatting, race detector, and vet have not been confirmed.
