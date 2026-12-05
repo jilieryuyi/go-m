@@ -9584,3 +9584,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Incompatible primitive pairs must reject symmetrically.
 - Test commit: `b7221e2f4bf366f191af4dbbd9000a658af82f5a`; documentation commit: `b348a152f90f1493eed4c8c3bf77db3a79b6484b`.
 - Actions job remains failed without exposed runner steps/logs; exact-HEAD test execution is unconfirmed.
+
+## P7-829 — Optional field access after record joins (2026-12-05)
+
+- Added parser-to-inference coverage proving one-sided fields in widened conditional records remain optional.
+- Direct field access returns the nullable underlying field type; record projection preserves the field's optional marker and underlying type.
+- Added tests for both access and projection after a conditional Record join.
+- Test commit: `01f057969040dd2d45696425613f57ae9aaa4bd8`; documentation commit: `0a81f20ae5d75a5267fbec44b29a528c3b779d5a`.
+- Exact-HEAD Go test execution remains unconfirmed due to Actions test jobs failing without runner step/log details.
