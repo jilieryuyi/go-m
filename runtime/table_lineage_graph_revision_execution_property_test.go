@@ -73,26 +73,16 @@ func TestLineageRevisionRandomDAGExecutionAndCacheProperties(t *testing.T) {
 			if len(first.Execution.Values) != len(graph.Nodes) {
 				t.Fatalf("initial result values = %d, want %d", len(first.Execution.Values), len(graph.Nodes))
 			}
+			stageByNode := make(map[string]int, len(graph.Nodes))
 			for _, stage := range first.Execution.Schedule.Stages {
-				stageIndex := make(map[string]int, len(stage.Nodes))
 				for _, scheduled := range stage.Nodes {
-					stageIndex[scheduled.NodeID] = stage.Index
+					stageByNode[scheduled.NodeID] = stage.Index
 				}
-				for _, scheduled := range stage.Nodes {
-					for _, edge := range graph.Edges {
-						if edge.From != scheduled.NodeID {
-							continue
-						}
-						for _, dependencyStage := range first.Execution.Schedule.Stages {
-							for _, dependency := range dependencyStage.Nodes {
-								if dependency.NodeID == edge.To && dependencyStage.Index >= stage.Index {
-									t.Fatalf("dependency %s is not scheduled before consumer %s", edge.To, edge.From)
-								}
-							}
-						}
-					}
+			}
+			for _, edge := range graph.Edges {
+				if stageByNode[edge.To] >= stageByNode[edge.From] {
+					t.Fatalf("dependency %s is not scheduled before consumer %s", edge.To, edge.From)
 				}
-				_ = stageIndex
 			}
 			firstRoot := first.Execution.Values[graph.Roots[0].NodeID]
 
@@ -111,6 +101,34 @@ func TestLineageRevisionRandomDAGExecutionAndCacheProperties(t *testing.T) {
 	}
 }
 
+func TestLineageRevisionRandomDAGChangesInvalidateDependentFingerprints(t *testing.T) {
+	graph := generatedLineageDAG(20261205, 20)
+	cache := NewMemoryTableLineageResultCache()
+	_, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "source-v1", cache, 4,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			return node.ID, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := graph
+	changed.Nodes = append([]ColumnLineageGraphNode(nil), graph.Nodes...)
+	changed.Nodes[0].PlanNodeID += "-changed"
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(graph, changed, "source-v1", cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Recompute) != len(graph.Nodes) || len(plan.Reusable) != 0 {
+		t.Fatalf("terminal semantic change did not invalidate all dependent nodes: recompute=%d reusable=%d", len(plan.Recompute), len(plan.Reusable))
+	}
+	contextPlan, err := BuildTableLineageGraphRevisionExecutionPlan(graph, graph, "source-v2", cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(contextPlan.Recompute) != len(graph.Nodes) || len(contextPlan.Reusable) != 0 {
+		t.Fatalf("execution-context change reused stale values: recompute=%d reusable=%d", len(contextPlan.Recompute), len(contextPlan.Reusable))
+	}
+}
 func wideLineageDAG(width int) (TableLineageGraph, TableLineageGraphRevisionExecutionPlan) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
