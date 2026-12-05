@@ -9522,3 +9522,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression test verifying then=`text`, else=`null`, and the joined function result remains nullable text.
 - Commits: `d2d3e3397ae320ab31d269c6c8c14812ba89f402`, `4281f15eed5bb40a408fa980c81c955d12144658`.
 - No local Go test execution; exact-HEAD CI is checked separately.
+
+## P3 negated type-test flow facts (2026-12-05)
+
+- Unified direct `is` branch refinement into `inferBranchWithTypeTest`, shared by then/else inference.
+- Parenthesized `not (value is T)` now reverses branch polarity: for `nullable T`, the true branch narrows to `null` and the false branch narrows to `T`.
+- For `any` and other domains without an exactly representable complement, negative narrowing is intentionally skipped; the positive branch still narrows normally.
+- Added regression tests for both branches of a negated nullable type test and conservative handling of negated `any`.
+- Commits: `0dab823c867e8633677a5adbc9e00c7833848632`, `5172bafe05f0f16484191cd89ea2ede37ebec16f`.
+- No local Go test execution; CI is checked against the final documentation commit.
