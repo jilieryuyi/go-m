@@ -23,8 +23,16 @@ type GenericConstraintError struct {
 
 func (e *GenericConstraintError) Error() string {
 	if e == nil { return "generic constraint conflict" }
-	return fmt.Sprintf("generic %s %s: %s (%s) conflicts with %s (%s)",
-		e.Variable, e.Constraint, e.First.String(), e.FirstPath, e.Second.String(), e.SecondPath)
+	first := fmt.Sprintf("%s (%s)", e.First.String(), e.FirstPath)
+	second := fmt.Sprintf("%s (%s)", e.Second.String(), e.SecondPath)
+	if e.FirstPropagation != "" {
+		first += " via " + e.FirstPropagation
+	}
+	if e.SecondPropagation != "" {
+		second += " via " + e.SecondPropagation
+	}
+	return fmt.Sprintf("generic %s %s: %s conflicts with %s",
+		e.Variable, e.Constraint, first, second)
 }
 
 // GenericConstraintSet accumulates lower/upper type bounds and subtype
