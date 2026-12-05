@@ -971,3 +971,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-855 — Session evaluation lifecycle observability](docs/P7-855.md)
 - [P7-856 — Incremental cache retention diagnostics](docs/P7-856.md)
 - [P7-857 — Environment-aware cache inheritance diagnostics](docs/P7-857.md)
+- [P7-858 — Bounded multi-version member cache inheritance](docs/P7-858.md)
