@@ -9,6 +9,8 @@ import (
 
 // TableIncrementalExecutionCheckpoint is one atomic persistence unit joining
 // the scheduler snapshot with the exact lineage revision that owns its writes.
+var ErrTableIncrementalExecutionCheckpointConflict = fmt.Errorf("incremental execution checkpoint identity or lifecycle conflict")
+
 type TableIncrementalExecutionCheckpoint struct {
 	Run      TableIncrementalExecutionRunSnapshot
 	Revision TableLineageRevisionCheckpoint
@@ -68,6 +70,23 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoi
 	defer s.mu.Unlock()
 	if s.items == nil {
 		s.items = make(map[string]TableIncrementalExecutionCheckpoint)
+	}
+	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
+		if previous.Run.ScheduleFingerprint != checkpoint.Run.ScheduleFingerprint ||
+			previous.Run.BeforeVersionID != checkpoint.Run.BeforeVersionID ||
+			previous.Run.AfterVersionID != checkpoint.Run.AfterVersionID ||
+			previous.Revision.ExecutionContext != checkpoint.Revision.ExecutionContext ||
+			previous.Revision.Generation != checkpoint.Revision.Generation {
+			return ErrTableIncrementalExecutionCheckpointConflict
+		}
+		if !validTableLineageRevisionCheckpointTransition(previous.Revision.State, checkpoint.Revision.State) {
+			return fmt.Errorf("%w: revision state %s -> %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Revision.State, checkpoint.Revision.State)
+		}
+		if previous.Run.State == TableIncrementalRunSucceeded && checkpoint.Run.State != TableIncrementalRunSucceeded ||
+			previous.Run.State == TableIncrementalRunFailed && checkpoint.Run.State != TableIncrementalRunFailed ||
+			previous.Run.State == TableIncrementalRunCancelled && checkpoint.Run.State != TableIncrementalRunCancelled {
+			return fmt.Errorf("%w: terminal run state %s cannot be reopened as %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Run.State, checkpoint.Run.State)
+		}
 	}
 	s.items[checkpoint.Run.RunID] = copy
 	return nil
