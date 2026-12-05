@@ -107,7 +107,10 @@ func TestDependencyGraphResolvesStableMemberIdentitiesAcrossParses(t *testing.T)
 	oldA := memberByName(t, oldProgram, "A")
 	oldC := memberByName(t, oldProgram, "C")
 	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
-	oldIdentity := MemberIdentity{Section: "Main", Member: "C"}
+	oldIdentity, ok := oldGraph.IdentityOf(oldC)
+	if !ok || oldIdentity != (MemberIdentity{Section: "Main", Member: "C"}) {
+		t.Fatalf("IdentityOf(old C) = %#v, %v", oldIdentity, ok)
+	}
 	if got := oldGraph.MembersWithIdentity(oldIdentity); len(got) != 1 || got[0] != oldC {
 		t.Fatalf("old graph identity lookup = %#v; want old C", got)
 	}
