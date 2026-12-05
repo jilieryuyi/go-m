@@ -16,6 +16,7 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 		if pattern.Name == "" { return false }
 		if actual.Kind == TypeUnknown { return true }
 		if actual.Kind == TypeVariable { return actual.Name == pattern.Name }
+		if typeContainsVariable(actual, pattern.Name) { return false }
 		if previous, exists := variables[pattern.Name]; exists {
 			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
 			if actual.Kind == TypeUnknown { return true }
@@ -67,6 +68,25 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	}
 }
 
+
+// typeContainsVariable reports whether a type tree refers to the named
+// generic variable. Binding T to a structure containing T would create an
+// infinite recursive type and make substitution/formatting non-terminating.
+func typeContainsVariable(typ Type, name string) bool {
+	if typ.Kind == TypeVariable {
+		return typ.Name == name
+	}
+	if typ.Item != nil && typeContainsVariable(*typ.Item, name) { return true }
+	if typ.Row != nil && typeContainsVariable(*typ.Row, name) { return true }
+	if typ.Return != nil && typeContainsVariable(*typ.Return, name) { return true }
+	for _, field := range typ.Fields {
+		if typeContainsVariable(field.Type, name) { return true }
+	}
+	for _, parameter := range typ.Parameters {
+		if typeContainsVariable(parameter.Type, name) { return true }
+	}
+	return false
+}
 
 // unifyCallbackTypeVariables learns generic variables from a callback's return
 // type only. Callback parameter domains are checked separately by
