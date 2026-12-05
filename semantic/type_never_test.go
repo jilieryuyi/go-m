@@ -188,3 +188,77 @@ func TestNeverTypeIsIdentityForTypeEvidenceMerging(t *testing.T) {
 		}
 	})}
 }
+
+
+func TestGenericConstraintEvidenceMergesNeutralTypesRecursively(t *testing.T) {
+	number := primitive("number")
+	unknown := UnknownType()
+	never := NeverType()
+	tests := []struct {
+		name string
+		left, right Type
+		want string
+	}{
+		{
+			name: "unknown list item",
+			left: Type{Kind: TypeList, Item: typePointer(unknown)},
+			right: Type{Kind: TypeList, Item: typePointer(number)},
+			want: "list<number>",
+		},
+		{
+			name: "never list item",
+			left: Type{Kind: TypeList, Item: typePointer(never)},
+			right: Type{Kind: TypeList, Item: typePointer(number)},
+			want: "list<number>",
+		},
+		{
+			name: "unknown record field",
+			left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: unknown}}},
+			right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: number}}},
+			want: "record{value: number}",
+		},
+		{
+			name: "never table row field",
+			left: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: never}}})},
+			right: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: number}}})},
+			want: "table<record{value: number}>",
+		},
+		{
+			name: "unknown callback result",
+			left: Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeList, Item: typePointer(unknown)})},
+			right: Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeList, Item: typePointer(number)})},
+			want: "function -> list<number>",
+		},
+		{
+			name: "nil nullable payload is neutral",
+			left: Type{Kind: TypeNullable},
+			right: number,
+			want: "number",
+		},
+		{
+			name: "nil nullable nested payload is neutral",
+			left: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeNullable})},
+			right: Type{Kind: TypeList, Item: typePointer(number)},
+			want: "list<number>",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := mergeGenericConstraintTypes(test.left, test.right)
+			if !ok {
+				t.Fatalf("mergeGenericConstraintTypes(%s, %s) rejected compatible evidence", test.left, test.right)
+			}
+			if got.String() != test.want {
+				t.Fatalf("merged evidence = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestGenericConstraintEvidenceStillRejectsNestedConcreteConflicts(t *testing.T) {
+	left := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	right := Type{Kind: TypeList, Item: typePointer(primitive("text"))}
+	if _, ok := mergeGenericConstraintTypes(left, right); ok {
+		t.Fatal("nested concrete list conflict was accepted")
+	}
+}
