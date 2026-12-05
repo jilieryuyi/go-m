@@ -3433,3 +3433,24 @@ Extended Table.SortBy boundary coverage for comparer-triggered cancellation and 
 ## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-06)
 
 Added semantic conformance tests for generic evidence flowing through nullable table-row fields, nested callback parameter/return positions, and list-valued function returns. The suite also checks structural provenance, atomic rollback after nested record-shape failure, Merge associativity/commutativity/idempotence, failed-Merge atomicity, and deep Clone isolation. This batch strengthens verification of existing inference mechanisms; it does not claim complete expression-level type inference or justify increasing the whole-project estimate (approximately 38%, low confidence). Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
+# P9-33 — Public generic function signature inference API
+
+Date: 2026-12-06
+
+## Implementation
+
+Added `semantic.CollectFunctionSignatureGenericConstraints` as a public, documented entry point for collecting generic evidence from an actual function type against a declared generic function signature. It validates both type graphs, preserves the existing atomic-collection guarantee, and reports incompatible shapes as errors.
+
+Added `semantic.InferFunctionTypeArguments`, which performs collection followed by solving and optionally uses `GenericInferenceCache`. Successful cached substitutions are returned detached from the cache; failed collection or solving is not cached.
+
+## Regression coverage
+
+- Infers a shared generic parameter across a list input and nested callback parameter.
+- Infers a callback result generic through both callback return and outer function return positions.
+- Verifies cache reuse and mutation isolation of returned substitutions.
+- Verifies incompatible nested record shape does not mutate caller-owned constraints.
+- Rejects non-function inputs through the exported API.
+
+## Scope and validation
+
+This exposes the existing generic constraint solver as a usable semantic API; it does not yet wire generic constraint collection into every AST invocation path. Exact-HEAD formatting, package tests, full tests, race, vet, and GitHub Actions have not been confirmed. No overall completion percentage increase is claimed.
