@@ -100,11 +100,28 @@ type SectionDependency struct {
 	References []ast.Node
 }
 
+// MemberDependencyKind identifies why one member references another.
+type MemberDependencyKind uint8
+
+const (
+	MemberDependencyValue MemberDependencyKind = 1 << iota
+	MemberDependencyType
+)
+
+// MemberDependencyReference preserves the exact AST reference and its semantic role.
+type MemberDependencyReference struct {
+	Node ast.Node
+	Kind MemberDependencyKind
+}
+
 // MemberDependency describes one member's dependency on another declaration.
 type MemberDependency struct {
 	Source *ast.SectionMember
 	Target *ast.SectionMember
 	References []ast.Node
+	ValueReferences []ast.Node
+	TypeReferences []ast.Node
+	ReferenceDetails []MemberDependencyReference
 }
 
 type Resolution struct {
@@ -125,7 +142,11 @@ type Resolution struct {
 	MemberDependencies map[*ast.SectionMember][]*ast.SectionMember
 	MemberDependents map[*ast.SectionMember][]*ast.SectionMember
 	memberDependencyReferences map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node
+	memberDependencyValueReferences map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node
+	memberDependencyTypeReferences map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node
+	memberDependencyReferenceDetails map[*ast.SectionMember]map[*ast.SectionMember][]MemberDependencyReference
 	currentMember *ast.SectionMember
+	currentDependencyKind MemberDependencyKind
 	Diagnostics []Diagnostic
 }
 
@@ -158,6 +179,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		MemberDependencies: make(map[*ast.SectionMember][]*ast.SectionMember),
 		MemberDependents: make(map[*ast.SectionMember][]*ast.SectionMember),
 		memberDependencyReferences: make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node),
+		memberDependencyValueReferences: make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node),
+		memberDependencyTypeReferences: make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node),
+		memberDependencyReferenceDetails: make(map[*ast.SectionMember]map[*ast.SectionMember][]MemberDependencyReference),
 	}
 	if program == nil {
 		return result
@@ -383,6 +407,11 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 }
 
 func resolveType(typ ast.TypeExpr, scope *Scope, result *Resolution, shared map[string][]*Symbol, sections map[string]*Symbol) {
+	if result != nil {
+		previous := result.currentDependencyKind
+		result.currentDependencyKind = MemberDependencyType
+		defer func() { result.currentDependencyKind = previous }()
+	}
 	switch node := typ.(type) {
 	case *ast.TypeFromExpression:
 		resolveExpr(node.Expression, scope, result, shared, sections)
@@ -432,7 +461,7 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
 		r.References[symbol.Declaration] = append(r.References[symbol.Declaration], node)
 		if identifier, ok := node.(*ast.Identifier); ok {
 			if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
-				r.recordMemberDependency(r.currentMember, target, identifier)
+				r.recordMemberDependency(r.currentMember, target, identifier, r.currentDependencyKind)
 			}
 		}
 	}
@@ -453,6 +482,17 @@ func (r *Resolution) recordMemberDependency(source, target *ast.SectionMember, r
 		r.MemberDependents[target] = append(r.MemberDependents[target], source)
 	}
 	r.memberDependencyReferences[source][target] = append(r.memberDependencyReferences[source][target], reference)
+	if r.memberDependencyReferenceDetails[source] == nil { r.memberDependencyReferenceDetails[source] = make(map[*ast.SectionMember][]MemberDependencyReference) }
+	if r.memberDependencyReferenceDetails[source][target] == nil { r.memberDependencyReferenceDetails[source][target] = make([]MemberDependencyReference, 0, 1) }
+	r.memberDependencyReferenceDetails[source][target] = append(r.memberDependencyReferenceDetails[source][target], MemberDependencyReference{Node: reference, Kind: kind})
+	if kind&MemberDependencyType != 0 {
+		if r.memberDependencyTypeReferences[source] == nil { r.memberDependencyTypeReferences[source] = make(map[*ast.SectionMember][]ast.Node) }
+		r.memberDependencyTypeReferences[source][target] = append(r.memberDependencyTypeReferences[source][target], reference)
+	}
+	if kind&MemberDependencyValue != 0 {
+		if r.memberDependencyValueReferences[source] == nil { r.memberDependencyValueReferences[source] = make(map[*ast.SectionMember][]ast.Node) }
+		r.memberDependencyValueReferences[source][target] = append(r.memberDependencyValueReferences[source][target], reference)
+	}
 }
 
 // MemberDependenciesOf returns direct member dependencies and their reference sites.
@@ -463,6 +503,9 @@ func (r *Resolution) MemberDependenciesOf(member *ast.SectionMember) []MemberDep
 		result = append(result, MemberDependency{
 			Source: member, Target: target,
 			References: append([]ast.Node(nil), r.memberDependencyReferences[member][target]...),
+			ValueReferences: append([]ast.Node(nil), r.memberDependencyValueReferences[member][target]...),
+			TypeReferences: append([]ast.Node(nil), r.memberDependencyTypeReferences[member][target]...),
+			ReferenceDetails: append([]MemberDependencyReference(nil), r.memberDependencyReferenceDetails[member][target]...),
 		})
 	}
 	return result
