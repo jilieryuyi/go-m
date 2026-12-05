@@ -315,6 +315,8 @@ type conditionTableIterator struct {
 	index int
 	pendingRow Value
 	hasPendingRow bool
+	pendingPredicateResult Value
+	hasPendingPredicateResult bool
 	closed bool
 	closeErr error
 	terminalErr error
@@ -370,24 +372,43 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 			it.hasPendingRow = false
 			return row, true, nil
 		}
-		// Once invocation begins, a transient error has an ambiguous outcome:
-		// a native predicate may have performed host side effects before its
-		// post-call cancellation check. Replaying it would violate at-most-once
-		// invocation. Treat this boundary as terminal instead of retryable.
-		result, invokeErr := invokeHostFunction(it.predicate, []Value{row}, context)
-		if invokeErr != nil {
-			if isTransientEvaluationError(invokeErr) {
-				unknown := fmt.Errorf("%w at row %d", ErrTablePredicateInterrupted, it.index)
-				return Value{}, false, it.finish(unknown)
+		var result Value
+		if it.hasPendingPredicateResult {
+			// The callback returned a result, but the host context was canceled
+			// before the iterator could publish the row. Reuse the known result
+			// rather than invoking a potentially side-effecting predicate again.
+			result = it.pendingPredicateResult
+		} else {
+			// Once invocation begins, a transient error has an ambiguous outcome:
+			// a native predicate may have performed host side effects before its
+			// post-call cancellation check. Replaying it would violate at-most-once
+			// invocation. Treat this boundary as terminal instead of retryable.
+			var invokeErr error
+			result, invokeErr = invokeHostFunction(it.predicate, []Value{row}, context)
+			if invokeErr != nil {
+				if isTransientEvaluationError(invokeErr) {
+					unknown := fmt.Errorf("%w at row %d", ErrTablePredicateInterrupted, it.index)
+					return Value{}, false, it.finish(unknown)
+				}
+				wrapped := fmt.Errorf("table condition row %d: %w", it.index, invokeErr)
+				return Value{}, false, it.finish(wrapped)
 			}
-			wrapped := fmt.Errorf("table condition row %d: %w", it.index, invokeErr)
-			return Value{}, false, it.finish(wrapped)
+			if err := context.HostContext().Err(); err != nil {
+				if isTransientEvaluationError(err) {
+					it.pendingPredicateResult = result
+					it.hasPendingPredicateResult = true
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
 		}
 		keep, valid := result.Logical()
 		if !valid { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
 		it.index++
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingPredicateResult = Value{}
+		it.hasPendingPredicateResult = false
 		if it.takeWhile {
 			if !keep { return Value{}, false, it.finish(nil) }
 			return row, true, nil
@@ -404,6 +425,8 @@ func (it *conditionTableIterator) Close() error {
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingPredicateResult = Value{}
+	it.hasPendingPredicateResult = false
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
