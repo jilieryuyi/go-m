@@ -11358,3 +11358,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added regression coverage for primary and nested mutation isolation, including nil receivers.
 - Added `docs/SEMANTIC_ANALYSIS_API.md` covering entry points, lifecycle, AST identity, snapshot ownership, concurrency, and compatibility boundaries.
 - Retried workflow run 47578967896; all five jobs failed again, including runner smoke, with no runner IDs or step records. Job log retrieval returns 404 BlobNotFound. Root cause remains unconfirmed; no Go test/vet/race/Unicode/fuzz pass is claimed.
+
+
+## P10-53 — Partial-result and snapshot-generation conformance
+
+- Added a table-driven matrix for empty, model-only, resolution-only, inference-only, dependency-only, diagnostics-only, and intentionally invalid typed-nil inference results.
+- Validates source results, first-generation snapshots, and second-generation snapshots; covers nil receiver behavior.
+- The test is committed but unexecuted because Actions continues to fail before exposing runner-step evidence. No Go test pass is claimed.
