@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -109,5 +110,48 @@ func TestCacheTableLineageGraphExecutionResultPropagatesBatchFailure(t *testing.
 	}
 	if stats := cache.Stats(); stats.Entries != 0 || stats.Writes != 0 {
 		t.Fatalf("failed batch changed cache: %#v", stats)
+	}
+}
+
+
+func TestLineageRevisionExecutionCacheRoundTripReusesPublishedValues(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "leaf", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "leaf", SourceInputIndex: 0}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	firstPlan, err := BuildTableLineageGraphRevisionExecutionPlan(graph, graph, "snapshot-v1", cache)
+	if err != nil { t.Fatal(err) }
+	if len(firstPlan.Recompute) != 2 || len(firstPlan.Reusable) != 0 {
+		t.Fatalf("initial plan should recompute all nodes: %#v", firstPlan)
+	}
+	firstResult, err := ExecuteTableLineageGraphRevision(t.Context(), graph, firstPlan, 2,
+		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
+			if node.ID == "leaf" { return "leaf-value", nil }
+			if inputs["leaf"] != "leaf-value" { t.Fatalf("root inputs = %#v", inputs) }
+			return "root-value", nil
+		})
+	if err != nil { t.Fatal(err) }
+	if err := CacheTableLineageGraphExecutionResult(cache, firstPlan, firstResult); err != nil { t.Fatal(err) }
+
+	secondPlan, err := BuildTableLineageGraphRevisionExecutionPlan(graph, graph, "snapshot-v1", cache)
+	if err != nil { t.Fatal(err) }
+	if len(secondPlan.Recompute) != 0 || len(secondPlan.Reusable) != 2 {
+		t.Fatalf("second plan should reuse the complete revision: %#v", secondPlan)
+	}
+	called := false
+	secondResult, err := ExecuteTableLineageGraphRevision(t.Context(), graph, secondPlan, 2,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return nil, errors.New("evaluator must not run for fully cached graph")
+		})
+	if err != nil { t.Fatal(err) }
+	if called { t.Fatal("evaluator ran despite complete cache hits") }
+	if secondResult.Values["root"] != "root-value" || secondResult.Values["leaf"] != "leaf-value" {
+		t.Fatalf("round-trip values = %#v", secondResult.Values)
 	}
 }
