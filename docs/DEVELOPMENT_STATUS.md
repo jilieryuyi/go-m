@@ -10490,3 +10490,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verifies all three causes survive terminal error replay and that both owned sources close exactly once.
 - Existing runtime cleanup paths already aggregate these errors; this task adds coverage without introducing redundant implementation changes.
 - Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-209.md`.
+
+### P8-209 CI observation
+
+- GitHub Actions Go workflow run #9631 for regression-test commit `7af285d8b06dc1a3b3d354b46d179b11a697163e` completed with failure.
+- As in recent runs, the available job metadata does not provide runner steps or actionable logs. It is not possible to determine whether compilation or test execution occurred.
+- Exact-HEAD validation remains unverified; no passing result is claimed.
