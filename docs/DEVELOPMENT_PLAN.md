@@ -4838,3 +4838,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover nullable records, nested nullable fields, nullable/non-null pairs, unknown payloads, and nested list cases.
 - Exact-HEAD validation remains pending.
 - Next: P7-828 — define record openness and optional/missing-field join semantics.
+
+## P7-828 — Record shape and optional-field joins
+
+- Define a conservative common record shape for branches with different field sets.
+- Preserve stable field order; join shared field types recursively; propagate optionality; make one-sided fields optional.
+- Widen to an open result when input openness differs or field sets differ, preserving assignability from both source shapes.
+- Reject incompatible shared-field types instead of masking them as `any`.
+- Validation pending because the latest Actions run failed before exposing runner steps/logs.
