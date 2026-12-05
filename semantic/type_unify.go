@@ -5,9 +5,41 @@ package semantic
 func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	candidate := make(map[string]Type, len(variables))
 	for name, typ := range variables { candidate[name] = cloneType(typ) }
-	if !unifyTypeVariablesInto(pattern, actual, candidate) { return false }
+	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
+		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) { return false }
+	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
+		return false
+	}
 	for name := range variables { delete(variables, name) }
 	for name, typ := range candidate { variables[name] = typ }
+	return true
+}
+
+// unifyFunctionSignatureTypeVariables unifies a function signature at the
+// root of a generic function-type constraint. Its declared parameter types
+// provide ordinary argument evidence; callback types nested within those
+// parameters use callback variance rules in unifyTypeVariablesInto.
+func unifyFunctionSignatureTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	if len(pattern.Parameters) != len(actual.Parameters) { return false }
+	for index := range pattern.Parameters {
+		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+		if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
+	}
+	if (pattern.Return == nil) != (actual.Return == nil) { return false }
+	if pattern.Return != nil { return unifyTypeVariablesInto(*pattern.Return, *actual.Return, variables) }
+	return true
+}
+
+// unifyNestedCallbackTypeVariables treats a function encountered inside
+// another type as a callback: parameter domains are checked for shape only,
+// while covariant return positions can contribute generic evidence.
+func unifyNestedCallbackTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	if len(pattern.Parameters) != len(actual.Parameters) { return false }
+	for index := range pattern.Parameters {
+		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+	}
+	if (pattern.Return == nil) != (actual.Return == nil) { return false }
+	if pattern.Return != nil { return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables) }
 	return true
 }
 
@@ -72,16 +104,7 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 		}
 		return true
 	case TypeFunction:
-		if len(pattern.Parameters) != len(actual.Parameters) { return false }
-		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
-		}
-		// A function nested inside an argument type is still a callback
-		// boundary: its parameter domains are contravariant and must not
-		// contribute covariant generic evidence. The return position does.
-		if (pattern.Return == nil) != (actual.Return == nil) { return false }
-		if pattern.Return != nil { return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables) }
-		return true
+		return unifyNestedCallbackTypeVariables(pattern, actual, variables)
 	case TypePrimitive:
 		return pattern.Name == actual.Name
 	default:
