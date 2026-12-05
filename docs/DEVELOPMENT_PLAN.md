@@ -5469,3 +5469,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added `Symbol.Snapshot` for detached builtin metadata without changing canonical `SymbolFor` pointer identity.
 - Added nested graph mutation-isolation tests for registry and resolver symbol snapshots.
 - P10-43: audit semantic model and inference result map/slice ownership; add explicit snapshots without changing canonical AST identity.
+
+## P10-43 — Semantic model and inference result snapshots
+
+- Added `SemanticModel.Snapshot` to detach model maps, slices, diagnostics, and symbol metadata while preserving AST pointer identity and symbol cross-index identity.
+- Added `TypeInference.TypeFor`, `TypesSnapshot`, and `Snapshot` to return detached semantic type graphs.
+- Added ownership regression tests for model indexes and inference type maps.
+- P10-44: design a top-level analysis snapshot spanning diagnostics, bindings, and dependency metadata while preserving cross-pass identity.
