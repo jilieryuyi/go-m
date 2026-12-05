@@ -64,7 +64,7 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	if err != nil {
 		return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("group committed task operations: %w", err)
 	}
-	report := TableIncrementalTaskCompletionAuditReport{RunID: runID}
+	report := TableIncrementalTaskCompletionAuditReport{RunID: runID, SnapshotVersion: 1}
 	for _, group := range groups {
 		manifest, err := c.CompletionManifests.LoadTaskCompletionManifest(runID, group.PlanNodeID)
 		if err != nil {
@@ -103,7 +103,6 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	}{Version: 1, Report: report, Records: digestRecords})
 	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("encode audit snapshot digest input: %w", err) }
 	sum := sha256.Sum256(digestInput)
-	report.SnapshotVersion = 1
 	report.SnapshotDigest = hex.EncodeToString(sum[:])
 	return report, nil
 }
