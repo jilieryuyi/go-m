@@ -884,3 +884,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-737 — Explicit revision completion and active-slot release](docs/P7-737.md)
 
 - [P7-738 — Cancellation and coordinator slot release](docs/P7-738.md)
+
+- [P7-739 — Atomic revision commit barrier](docs/P7-739.md)
