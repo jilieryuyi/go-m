@@ -3334,3 +3334,7 @@ Added two outer-join cancellation regressions: left-only output construction and
 ## P8-214 follow-up (2026-12-06)
 
 Added a Full Outer Join regression for successive cancellation during lazy key preparation and output construction. It checks deferred right-match bitmap commit and prevents duplicate unmatched-tail output. Completion estimate remains approximately 38% (low confidence); execution validation is pending.
+
+## P8-215 follow-up (2026-12-06)
+
+Fixed resource cleanup at EOF for streaming join kinds that do not track unmatched right rows. The probe iterator is now closed before EOF is returned, and cleanup failures remain observable/replayable. This is a lifecycle correctness fix, not a new M-language capability; overall completion remains approximately 38% (low confidence). Formatting, tests, race, vet, and exact-HEAD CI are unverified.
