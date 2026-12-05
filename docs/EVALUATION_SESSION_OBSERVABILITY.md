@@ -1,5 +1,7 @@
 # Evaluation session observability
 
+The snippets below are intended for placement inside a caller function. They assume `program`, `environment`, `revision`, `previous`, `editedProgram`, and `nextRevision` are already available. Import `fmt` and `github.com/jilieryuyi/go-m/runtime` where needed.
+
 Evaluation sessions expose read-only inspection APIs. These methods return detached snapshots or point-in-time counters and do not force pending member computations.
 
 ## Observe before forcing members
