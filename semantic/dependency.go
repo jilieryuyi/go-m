@@ -401,7 +401,11 @@ func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*as
 		queue = append(queue, member)
 	}
 	for cursor := 0; cursor < len(queue); cursor++ {
-		for _, dependent := range g.DependentsOf(queue[cursor]) {
+		dependents := g.reverseDependencies[queue[cursor]]
+		if g.reverseDependencies == nil {
+			dependents = g.DependentsOf(queue[cursor])
+		}
+		for _, dependent := range dependents {
 			if _, exists := seen[dependent]; exists {
 				continue
 			}
