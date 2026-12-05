@@ -5424,3 +5424,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep AST declaration pointers shared and document the AST lifetime/read-only requirement explicitly.
 - Add regression coverage for mutation isolation across every plan-owned container.
 - P10-37: audit other long-lived analysis values for shallow-copy hazards; execute the full suite and race-enabled semantic tests in CI before claiming validation.
+
+## P10-37 — Nil/empty fidelity in analysis snapshots
+
+- Audit found that append-to-nil slice copies collapse non-nil empty slices to nil.
+- Add a generic internal clone helper that preserves nilness and independently copies empty and populated slices.
+- Apply it consistently to incremental-plan diff collections, affected-member slices, nested SCC identities, and invalidation paths.
+- Extend regression tests to cover nil/empty distinctions and nested empty-container isolation.
+- P10-38: audit AST pointer ownership in graph/diff APIs, including edge-source references and source-AST retention; execute full and race-enabled suites in CI.
