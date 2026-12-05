@@ -4198,3 +4198,8 @@ Add a direct regression for the Filter → Project fused path when a predicate r
 ## P8-162 — Distinct reservation transfer failure paths
 
 Extend the successful cross-context reservation regression with a destination-budget failure case. A failed transfer must leave the old reservation and its balance untouched; a later retry after destination capacity is available must transfer exactly once. Also verify Close after failed transfer, idempotent cleanup, and balance release under the owning context.
+
+
+## P8-163 — Distinct reservation transfer rollback
+
+Verify that a failed destination reservation does not replace or release the old reservation. Cover successful retry with a new context, Close immediately after failed transfer, Close after successful retry, and repeated Close. Continue with real iterator-level context switching and fused Filter → Project → Distinct cancellation recovery.
