@@ -17,3 +17,5 @@ Coverage includes contextual typing of `each _ + 1` in a host-registered transfo
 ## Verification
 
 Committed to `main`. GitHub Actions currently fails without usable step details or downloadable logs. Local `gofmt` and `go test ./...` have not been run in this environment; no passing test claim is made.
+
+Contextual typing also applies to ordinary unannotated function expressions such as `(value) => value + 1`. Explicit parameter annotations take precedence; only parameters without a known AST type receive the expected callback parameter type. This context is active while inferring the callback body, so references to the parameter use the contextual type.
