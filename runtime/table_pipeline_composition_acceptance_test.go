@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -331,5 +332,56 @@ func TestWindowFilterProjectEarlyCloseAfterCancellationReleasesSource(t *testing
 	if err := iterator.Close(); err != nil { t.Fatalf("second Close: %v", err) }
 	if sourceIterator.closeCalls != 1 || predicateCalls != 0 {
 		t.Fatalf("state after close: predicates=%d closes=%d; want 0/1", predicateCalls, sourceIterator.closeCalls)
+	}
+}
+
+
+// P7-911: permanent source failures must retain both the read cause and the
+// cleanup cause as they cross Window, Filter, and Project wrappers.
+func TestWindowFilterProjectPreservesSourceAndCloseErrorChain(t *testing.T) {
+	sourceFailure := errors.New("pipeline source read failed")
+	closeFailure := errors.New("pipeline source close failed")
+	sourceIterator := &scriptedFusionSource{
+		nextErrors: []error{sourceFailure},
+		closeErr: closeFailure,
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(0, -1)
+	if err != nil { t.Fatal(err) }
+	filtered, err := window.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "NeverReached",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := projected.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(nextErr, sourceFailure) || !errors.Is(nextErr, closeFailure) {
+			t.Fatalf("Next attempt %d: ok=%t err=%v; want both source and close causes", attempt, ok, nextErr)
+		}
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close after terminal failure=%v, want cached close cause", err)
+	}
+	if sourceIterator.nextCalls != 1 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source calls: Next=%d Close=%d; want 1/1", sourceIterator.nextCalls, sourceIterator.closeCalls)
+	}
+	got := stats.Snapshot()
+	if got.NextCalls != 2 || got.NextErrors != 2 || got.RowsReturned != 0 || !got.Closed {
+		t.Fatalf("public stats after cached terminal error=%#v; want calls=2 errors=2 rows=0 closed", got)
+	}
+	if got.CloseError != closeFailure.Error() {
+		t.Fatalf("CloseError=%q, want %q", got.CloseError, closeFailure)
+	}
+	if !strings.Contains(got.LastError, sourceFailure.Error()) || !strings.Contains(got.LastError, closeFailure.Error()) {
+		t.Fatalf("LastError=%q; want both causal messages", got.LastError)
 	}
 }
