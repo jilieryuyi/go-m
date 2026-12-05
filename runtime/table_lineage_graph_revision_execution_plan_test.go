@@ -56,7 +56,7 @@ func TestBuildTableLineageGraphRevisionExecutionPlanMarksNewAndRemovedNodes(t *t
 	}
 	plan,err := BuildTableLineageGraphRevisionExecutionPlan(before,after,"snapshot-v2",NewMemoryTableLineageResultCache())
 	if err != nil { t.Fatal(err) }
-	if !reflect.DeepEqual(plan.RemovedNodeIDs,[]string{"old-source","root"}) {
+	if !reflect.DeepEqual(plan.RemovedNodeIDs,[]string{"old-source"}) {
 		t.Fatalf("removed nodes = %v",plan.RemovedNodeIDs)
 	}
 	if len(plan.Recompute)!=2 || plan.Recompute[0].Reason!="new_or_changed_node" || plan.Recompute[1].Reason!="new_or_changed_node" {
@@ -73,4 +73,32 @@ func TestBuildTableLineageGraphRevisionExecutionPlanRejectsInvalidInputs(t *test
 	cache:=NewMemoryTableLineageResultCache()
 	if _,err:=BuildTableLineageGraphRevisionExecutionPlan(graph,graph,"",cache);err==nil { t.Fatal("expected empty context error") }
 	if _,err:=BuildTableLineageGraphRevisionExecutionPlan(graph,graph,"ctx",nil);err==nil { t.Fatal("expected nil cache error") }
+}
+
+
+func TestBuildTableLineageGraphRevisionExecutionPlanDoesNotRemoveSurvivingChangedNode(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "old-leaf", PlanNodeID: "old-source", Operation: "Source", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "old-leaf", SourceInputIndex: 0}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project-v2", Operation: "Project", Column: "out"},
+			{ID: "new-leaf", PlanNodeID: "new-source", Operation: "Source", Column: "new", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "new-leaf", SourceInputIndex: 0}},
+	}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, "ctx", NewMemoryTableLineageResultCache())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(plan.RemovedNodeIDs, []string{"old-leaf"}) {
+		t.Fatalf("removed IDs must exclude nodes still present in final graph: %v", plan.RemovedNodeIDs)
+	}
+	if len(plan.Recompute) != 2 || plan.Recompute[0].NodeID != "new-leaf" || plan.Recompute[1].NodeID != "root" {
+		t.Fatalf("expected changed root and new leaf to recompute: %#v", plan.Recompute)
+	}
 }
