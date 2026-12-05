@@ -283,6 +283,14 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		return true
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
+		// Callback optionality is part of the function shape. Reject it before
+		// collecting any nested evidence so an incompatible callback cannot
+		// leave partial bounds in a constraint set reused by its caller.
+		for index := range pattern.Parameters {
+			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional {
+				return false
+			}
+		}
 		next := -polarity
 		for index := range pattern.Parameters {
 			if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, next, constraints, path+".callback."+pattern.Parameters[index].Name) { return false }
