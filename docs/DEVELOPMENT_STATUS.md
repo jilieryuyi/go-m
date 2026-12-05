@@ -10287,3 +10287,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified row cardinality, output schema width including anti joins, and NULL synthesis for unmatched outer-join sides.
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
+
+## P7-925 — One-sided empty JOIN schema metadata
+
+- Extended all-six-kind tests for empty-left and empty-right joins with structural type, Nullable, Optional, output-width, and retained-payload assertions.
+- Reviewed existing JOIN budget coverage: exact output charge boundaries, build-side budget preflight, estimate/runtime accounting reconciliation, cancellation, retry, and reservation release are already represented by dedicated tests.
+- Local runtime execution remains pending. P7-924's GitHub Actions run failed across four jobs; log retrieval returned BlobNotFound, so root cause is unresolved. See `docs/P7-925.md`.
