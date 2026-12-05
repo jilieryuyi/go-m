@@ -9812,5 +9812,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Routed propagation source/target key lookups and initial diagnostic-route seeding through the indexes. The index is scoped to one Solve call, so later mutations to a constraint set cannot leave stale cached fingerprints.
 - Added tests for initial entries, unseen entries, additions, and structurally equivalent clones; added linear-versus-indexed lookup benchmarks at 8, 64, and 256 bounds.
 - This is an optimization of lookup work only; it does not alter the structural fingerprint encoding or exported API.
-- Commits: implementation 232ab03, cleanup 7d87254, regression test 71cdf1d, lookup benchmark 0569341.
-- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified until a runner with usable job logs is available.
+- Commits: implementation 232ab03, cleanup 7d87254, regression test 71cdf1d, lookup benchmark 0569341; test constructor correction 1802f63.
+- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified. Actions run #8751 reports a failed test job but exposes no steps or job logs, so the failure cause cannot be attributed to source code.
