@@ -85,7 +85,7 @@ func unifyFunctionSignatureTypeVariables(pattern, actual Type, variables map[str
 	if len(pattern.Parameters) != len(actual.Parameters) { return false }
 	for index := range pattern.Parameters {
 		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
-		if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
+		if !unifyTypeVariablesInto(effectiveFunctionParameterType(pattern.Parameters[index]), effectiveFunctionParameterType(actual.Parameters[index]), variables) { return false }
 	}
 	if (pattern.Return == nil) != (actual.Return == nil) { return false }
 	if pattern.Return != nil { return unifyTypeVariablesInto(*pattern.Return, *actual.Return, variables) }
@@ -575,7 +575,7 @@ func genericUnificationMismatchPath(pattern, actual Type) string {
 			p, a := pattern.Parameters[index], actual.Parameters[index]
 			path := "parameter." + p.Name
 			if p.Optional && !a.Optional { return path + ".optional" }
-			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, path); mismatch != "" { return mismatch }
+			if mismatch := genericUnificationTypeMismatchPath(effectiveFunctionParameterType(p), effectiveFunctionParameterType(a), path); mismatch != "" { return mismatch }
 		}
 		if (pattern.Return == nil) != (actual.Return == nil) { return "return" }
 		if pattern.Return != nil { return genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, "return") }
@@ -627,7 +627,7 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 			p, a := pattern.Parameters[index], actual.Parameters[index]
 			parameterPath := path+".callback.parameter."+p.Name
 			if p.Optional && !a.Optional { return parameterPath+".optional" }
-			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, parameterPath); mismatch != "" { return mismatch }
+			if mismatch := genericUnificationTypeMismatchPath(effectiveFunctionParameterType(p), effectiveFunctionParameterType(a), parameterPath); mismatch != "" { return mismatch }
 		}
 		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
 		if pattern.Return != nil {
