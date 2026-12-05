@@ -200,6 +200,40 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 }
 
 
+// MemberDependentSnapshot describes one member and its direct section-member consumers.
+ // Dependents preserve source order and the snapshot never evaluates a member.
+type MemberDependentSnapshot struct {
+	Identity   semantic.MemberIdentity
+	Dependents []semantic.MemberIdentity
+}
+
+// MemberDependents returns a detached reverse-dependency snapshot for every
+// member in dependency-first SCC order. It does not evaluate any member.
+// Duplicate declaration identities remain separate entries because each
+// entry represents one concrete declaration in the session's syntax snapshot.
+func (s *EvaluationSession) MemberDependents() []MemberDependentSnapshot {
+	if s == nil || s.dependencyGraph == nil {
+		return nil
+	}
+	var result []MemberDependentSnapshot
+	for _, component := range s.dependencyGraph.DependencyOrder() {
+		for _, member := range component {
+			identity, ok := s.dependencyGraph.IdentityOf(member)
+			if !ok {
+				continue
+			}
+			snapshot := MemberDependentSnapshot{Identity: identity}
+			for _, dependent := range s.dependencyGraph.DependentsOf(member) {
+				if dependentIdentity, exists := s.dependencyGraph.IdentityOf(dependent); exists {
+					snapshot.Dependents = append(snapshot.Dependents, dependentIdentity)
+				}
+			}
+			result = append(result, snapshot)
+		}
+	}
+	return result
+}
+
 // MemberDependencySnapshot describes one member's direct section-member inputs.
 // Dependencies preserve the graph's source-expression discovery order.
 type MemberDependencySnapshot struct {
