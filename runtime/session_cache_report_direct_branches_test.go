@@ -32,7 +32,8 @@ func TestMemberValueCacheRetentionReportDirectBranchesValidate(t *testing.T) {
 		t.Fatalf("nil graph report validation: %v", err)
 	}
 
-	emptyGraph := semantic.BuildDependencyGraph(parseSessionProgram(t, `section Empty;`), nil)
+	emptyProgram := parseSessionProgram(t, `section Empty;`)
+	emptyGraph := semantic.BuildDependencyGraph(emptyProgram, semantic.Resolve(emptyProgram))
 	_, missingPreviousReport := cache.RetainUnchangedWithReport(semantic.DependencyGraphDiff{}, emptyGraph, graph)
 	if missingPreviousReport.MissingPrevious != 1 {
 		t.Fatalf("empty previous graph report = %+v; want one missing-previous value", missingPreviousReport)
