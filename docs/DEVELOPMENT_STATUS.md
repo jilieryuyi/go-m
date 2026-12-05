@@ -11256,3 +11256,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `Validate` continues to reject the stale reverse index, preventing schedule refresh from being mistaken for full snapshot repair.
 - Documented the distinction and retained full graph rebuild as the supported edit boundary.
 - CI execution remains unverified; no passing test result is claimed.
+
+
+## P10-29 — Controlled dependency graph rebuild API
+
+- Added `RebuildDependencyGraph(previous, program, resolution)`: build a candidate snapshot, validate all graph structures and indexes, then compute the diff; never mutate the previous snapshot.
+- Added regression coverage for initial construction and a multi-change transition (addition, removal, value modifications, dependency rewire), including validation of both old and new snapshots.
+- This is a correctness-first full rebuild boundary. Structural sharing and partial mutation are deferred pending equivalence tests and measured evidence.
+- Exact-HEAD Go test execution is not yet verified.
