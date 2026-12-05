@@ -3607,3 +3607,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Aligned Table.TransformColumnTypes semantic parameter name, arity, and optional culture with the actual runtime callable; removed unsupported `missingField`.
 - Bumped semantic registry revision to generic-v14 and added targeted parameter contract assertions.
 - Source-level only; no local Go test execution or formatting result is claimed.
+
+
+## P9-77 — Preserve incremental evaluation in List.Distinct
+
+- Removed the eager materialization branch for ordinary lists; all List.Distinct inputs now use the iterator-backed incremental result path.
+- Added a regression proving source thunks are not forced during construction and are evaluated only as distinct outputs are demanded, with duplicate skipping and stable EOF behavior.
+- Commits: 830c6f09a6f1cbd5148424fa2f7789fd3b36b5da and 066bce7cf80d71e032f9567076bccda3eeba7164. No local Go test run; CI runner allocation failed before steps.
