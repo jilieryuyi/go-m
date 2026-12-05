@@ -219,3 +219,44 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 		t.Fatalf("second context bytes after composed Close=%d, want emitted output charge %d", got, outputBytes)
 	}
 }
+
+
+func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	// The build snapshot (88 bytes) fits, but the first 64-byte index
+	// reservation does not. The transient failure must leave the iterator
+	// retryable while retaining only the completed snapshot.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, got := iterator.Next(ctx); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("Next = (ok=%v, err=%v), want transient index-admission failure", ok, got)
+	}
+	if got := ctx.BytesConsumed(); got != 88 {
+		t.Fatalf("bytes after failed index admission = %d, want retained 88-byte build snapshot", got)
+	}
+
+	// Closing instead of retrying must release the snapshot's original owner
+	// and must not leave a partially built index reservation behind.
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d, want all Join-owned reservations released", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d, want 0", got)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 100, 4096)); err != nil || ok {
+		t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed iterator", ok, err)
+	}
+}
