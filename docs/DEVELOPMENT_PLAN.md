@@ -5723,3 +5723,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Review new runtime fixtures and strengthen report validator for negative counters and generated corruptions.
 - Next: P10-78 cover direct cache report branches for nil/empty graphs, ambiguous identities, and malformed internal scalar cache values; verify all RetainUnchangedWithReport outputs satisfy direct-report accounting.
+
+
+## P10-78 — Direct cache report edge-branch coverage
+
+- Cover nil cache, nil/empty graphs, ambiguous identities, and malformed internal scalar cache state for direct retention reports.
+- Next: P10-79 audit all report Validate call sites and ensure session reports are validated before publication; allow direct projection callers to opt into validation without breaking the existing return signature.
