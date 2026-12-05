@@ -10767,3 +10767,5 @@ Extended the standard library registry to v3 with `Table.TransformColumnTypes`, 
 ## P9-39 — Nested table column expansion (2026-12-06)
 
 Added static inference for `Table.ExpandRecordColumn` and `Table.ExpandListColumn`. Record expansion replaces the nested record column at its position, preserving nested field type and optional metadata; list expansion projects its element type onto the retained column. Updated registry to v4 and completed the `Table.AddIndexColumn` optional `columnType` declaration/inference. Added source-level and direct schema tests. Tests have not yet been executed; verify the Actions run for the final commit.
+
+P9-39 follow-up: static column type inference now recognizes common M type constants (including numeric, text, logical, date/time, binary, and any types), not only `type ...` AST expressions. This is used by `Table.TransformColumnTypes`, `Table.AddIndexColumn`, and `Table.AddColumn` declared types.
