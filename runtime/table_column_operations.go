@@ -49,6 +49,28 @@ func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, over
  	return lineage
  }
  
+
+ // newLazyRecordProjectionIterator centralizes cancellation, row-budget
+ // reservation, and Record construction for schema-only table operators.
+ // The reservation happens before the output field slice is allocated.
+ func newLazyRecordProjectionIterator(inner TableRowIterator, operation string, outputFieldCount int, build func(Value, *EvaluationContext) ([]RecordField, error)) TableRowIterator {
+ 	return &transformTableIterator{
+ 		inner: inner,
+ 		label: operation,
+ 		transform: func(row Value, context *EvaluationContext) (Value, error) {
+ 			if context == nil { context = NewEvaluationContext() }
+ 			if err := context.HostContext().Err(); err != nil { return Value{}, err }
+ 			if err := reserveLazyProjectionRow(context, outputFieldCount, operation); err != nil { return Value{}, err }
+ 			fields, err := build(row, context)
+ 			if err != nil { return Value{}, err }
+ 			if len(fields) != outputFieldCount {
+ 				return Value{}, fmt.Errorf("%s produced %d fields; schema declares %d", operation, len(fields), outputFieldCount)
+ 			}
+ 			return RecordValue(fields...)
+ 		},
+ 	}
+ }
+
 func reserveLazyProjectionSchema(context *EvaluationContext, columnCount int, operation string) error {
 	if context == nil { return nil }
 	if int64(columnCount) > int64(^uint64(0)>>1)/48 {
