@@ -528,3 +528,72 @@ func TestPlanIncrementalAnalysisEmptyHasNoInvalidationPaths(t *testing.T) {
 		t.Fatalf("empty plan paths = %#v", plan.InvalidationPaths)
 	}
 }
+
+
+func TestValidateIncrementalAnalysisPlanAcceptsConsistentPlan(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if !validation.Valid() {
+		t.Fatalf("valid plan rejected: %+v", validation)
+	}
+}
+
+func TestValidateIncrementalAnalysisPlanFindsMissingProvenanceAndSchedule(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	plan.InvalidationPaths = nil
+	plan.Components = nil
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if len(validation.MissingInvalidationPaths) != 3 || len(validation.MissingSchedule) != 3 {
+		t.Fatalf("validation missed omissions: %+v", validation)
+	}
+	if validation.Valid() { t.Fatal("incomplete plan reported valid") }
+}
+
+func TestValidateIncrementalAnalysisPlanRejectsForgedAndUnexpectedPaths(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = 9;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = 9;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	forged := InvalidationPath{
+		Snapshot: InvalidationCurrent,
+		Root: MemberIdentity{Section: "Main", Member: "A"},
+		Affected: MemberIdentity{Section: "Main", Member: "C"},
+		Path: []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "C"}},
+	}
+	plan.InvalidationPaths = append(plan.InvalidationPaths, forged)
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if len(validation.InvalidPaths) != 1 || len(validation.UnexpectedInvalidationPaths) != 1 {
+		t.Fatalf("forged path not diagnosed: %+v", validation)
+	}
+}
+
+func TestValidateIncrementalAnalysisPlanDetectsDuplicateSchedule(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	plan.Components = append(plan.Components, append([]MemberIdentity(nil), plan.Components[0]...))
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if len(validation.DuplicateScheduled) == 0 {
+		t.Fatalf("duplicate schedule not diagnosed: %+v", validation)
+	}
+}
+
+func TestValidateIncrementalAnalysisPlanNilAndEmpty(t *testing.T) {
+	validation := ValidateIncrementalAnalysisPlan(nil, nil, IncrementalAnalysisPlan{})
+	if !validation.Valid() { t.Fatalf("empty nil plan invalid: %+v", validation) }
+}
