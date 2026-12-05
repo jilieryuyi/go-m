@@ -1,6 +1,6 @@
 # Project Progress
 
-Last assessed: 2026-12-01  
+Last assessed: 2026-12-05  
 Current baseline: **approximately 38% complete** (working estimate; plausible range 33–43%; low confidence).
 
 This is an engineering-coverage estimate against the full project goal: a broadly compatible, dependency-free Power Query M frontend and runtime in Go. It is **not** a Microsoft compatibility percentage, a test-pass rate, or a count of implemented functions. A substantial amount of specification conformance, compatibility testing, and release hardening remains.
@@ -2345,3 +2345,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added lazy, privacy, invalid-value, field-enumeration, and cancellation regression tests.
 - M-level Embedded.Value remains pending host payload/path semantics and a broader Value integration audit.
 - Overall compatibility estimate remains approximately 38% (33–43%, low confidence); tests have not yet been executed.
+
+
+## P8 resource-accounting continuation (2026-12-05)
+
+P8-109 and P8-110 extend the runtime allocation audit across both directions of Record/Table conversion. `Record.ToTable` and `Table.FromRecords` now reserve their per-row record structures before allocation and transfer exclusively owned field buffers without redundant copies. This is runtime hardening rather than a new language-surface milestone, so the overall conservative completion estimate remains **approximately 38%** (weighted capability arithmetic approximately 41%; low confidence). The estimate is not raised until broader conformance and exact-HEAD validation are available.
+
+Validation remains a material limitation: local Go commands have not been run in this environment, and prior Actions failures occurred before runner startup. No passing test or race result is claimed for this batch.
