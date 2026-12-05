@@ -3326,3 +3326,7 @@ Added a probe-side cancellation regression alongside P8-210's build-side cancell
 ## P8-212 follow-up (2026-12-06)
 
 Added a multi-phase Join retry regression that crosses lazy probe-key evaluation and pending output construction using separate canceled contexts. It asserts that the same row and unpublished output survive both cancellations without repeated source reads or thunk evaluation. Overall completion remains approximately 38% (low confidence); executable validation is pending.
+
+## P8-213 follow-up (2026-12-06)
+
+Added two outer-join cancellation regressions: left-only output construction and right-only tail output construction. Both test pending-row retention and exactly-once publication/evaluation. Estimated project completion remains approximately 38% (low confidence); test execution is not yet independently verified.
