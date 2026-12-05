@@ -53,3 +53,41 @@ func TestStandardLibraryTableSortRejectsInvalidCriteria(t *testing.T) {
 		})
 	}
 }
+
+func TestStandardLibraryTableSortTextValues(t *testing.T) {
+	source := `Table.ToRecords(Table.Sort(
+		Table.FromRecords({
+			[id = 1, name = "pear"],
+			[id = 2, name = "Apple"],
+			[id = 3, name = "banana"],
+			[id = 4, name = "apple"]
+		}),
+		{{"name", Order.Ascending}}
+	))`
+	want := `{[id = 2, name = "Apple"], [id = 4, name = "apple"], [id = 3, name = "banana"], [id = 1, name = "pear"]}`
+	if got := evalWithStandardLibrary(t, source).String(); got != want {
+		t.Fatalf("Table.Sort text = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryTableSortRejectsIncomparableMixedValues(t *testing.T) {
+	source := `Table.Sort(
+		Table.FromRecords({
+			[id = 1, key = 1],
+			[id = 2, key = "one"]
+		}),
+		{{"key", Order.Ascending}}
+	)`
+	program, err := Parse(source)
+	if err != nil {
+		t.Fatalf("parse M source: %v", err)
+	}
+	env, err := NewStandardLibraryEnvironment()
+	if err != nil {
+		t.Fatalf("create standard library environment: %v", err)
+	}
+	_, err = NewEvaluator().Evaluate(program, env)
+	if err == nil {
+		t.Fatal("expected incomparable mixed sort values to fail")
+	}
+}
