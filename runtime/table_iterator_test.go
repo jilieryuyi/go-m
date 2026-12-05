@@ -1987,3 +1987,55 @@ func TestNestedIteratorWrappersPreserveCloseErrorAndCloseSourceOnce(t *testing.T
 		t.Fatalf("source Close calls after Next=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+type panicCallbackTableIterator struct {
+	nextCalls int
+	closeCalls int
+	panicNext bool
+	panicClose bool
+}
+func (it *panicCallbackTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.panicNext { panic("source next exploded") }
+	return Value{}, false, nil
+}
+func (it *panicCallbackTableIterator) Close() error {
+	it.closeCalls++
+	if it.panicClose { panic("source close exploded") }
+	return nil
+}
+
+func TestLazyTableIteratorNextPanicIsReturnedAsErrorAndClosed(t *testing.T) {
+	sourceIterator := &panicCallbackTableIterator{panicNext:true}
+	table, err := NewLazyTable(nil, func() (TableRowIterator, error) { return sourceIterator, nil })
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok { t.Fatal("Next returned a row after source panic") }
+	if nextErr == nil || !strings.Contains(nextErr.Error(), "table iterator Next panicked: source next exploded") {
+		t.Fatalf("Next error=%v, want recovered source panic", nextErr)
+	}
+	if sourceIterator.nextCalls != 1 { t.Fatalf("source Next calls=%d, want 1", sourceIterator.nextCalls) }
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
+	if closeErr := iterator.Close(); closeErr != nil { t.Fatalf("repeated Close error=%v, want nil", closeErr) }
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls) }
+}
+
+func TestLazyTableIteratorClosePanicIsReturnedAndNotRetried(t *testing.T) {
+	sourceIterator := &panicCallbackTableIterator{panicClose:true}
+	table, err := NewLazyTable(nil, func() (TableRowIterator, error) { return sourceIterator, nil })
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	closeErr := iterator.Close()
+	if closeErr == nil || !strings.Contains(closeErr.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("Close error=%v, want recovered source close panic", closeErr)
+	}
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
+	if repeated := iterator.Close(); repeated == nil || !strings.Contains(repeated.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("repeated Close error=%v, want cached panic error", repeated)
+	}
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls) }
+}
