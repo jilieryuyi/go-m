@@ -9548,3 +9548,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added parser-to-inference coverage for records, nested records, list items, and table rows, plus conservative shape rejection tests.
 - Commit references: `e47bb788e2425158a65788219a7602dc6249083e`, `06d9f538c62858b2bec7b693532cdf6587bebcd3`, documentation `P7-826`.
 - Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
+
+## P7-827 — Nullable structural branch joins (2026-12-05)
+
+- Structural branch joining now unwraps and recursively merges nullable payloads, then restores nullability.
+- Nullable-with-unknown-payload can be refined by a known compatible structural payload while retaining nullability.
+- Added direct regression coverage for nullable records, nested nullable fields, nullable/non-null records, nullable-unknown payloads, and nullable records nested in lists.
+- Commit references: `5db603a05ba05bbdc215f276f138e2c22a8443f3`, `417838e6983bcbdddf0db665fce9ffd454521ac1`, `9707243362479ac8e0b59ed6fdf0554a3e2a0458`.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
