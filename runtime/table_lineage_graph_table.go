@@ -173,7 +173,7 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			return id, nil
 		}
 		if mapping != nil {
-			if err := addEdge(mapping.SourceInputIndex, mapping.SourceName, mapping.SourcePath, append(append([]string(nil), mapping.SourcePath...), requestedPath...)); err != nil { return "", err }
+			if err := addEdge(mapping.SourceInputIndex, mapping.SourceName, mapping.SourcePath, mapping.SourcePath); err != nil { return "", err }
 			return id, nil
 		}
 		childIndex := -1
