@@ -3383,3 +3383,8 @@ Added an M-source end-to-end regression for NestedJoin, expansion, multi-key Tab
 ## P8-225 follow-up (2026-12-06)
 
 Expanded M-facing Table.Sort coverage to include text ordering and explicit rejection of mixed incomparable value kinds. This strengthens semantic coverage without changing the public standard-library inventory. Overall completion estimate remains approximately 38%-39% (low confidence).
+
+
+## P8-226 follow-up (2026-12-06)
+
+Adjusted M-facing `Table.Sort` so an empty comparison-criteria list is a no-op that preserves the input table and its lazy plan. Added a source-level regression. This is a small compatibility correction rather than a new major language feature; the previous rough 38%-39% estimate is unchanged and remains low-confidence. Validation is pending.
