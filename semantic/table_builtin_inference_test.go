@@ -409,3 +409,23 @@ func TestListSelectRequiresLogicalPredicate(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want logical predicate mismatch", inferred.Diagnostics) }
 }
+
+
+func TestListTransformManyInfersBothCallbackContexts(t *testing.T) {
+	got := inferWithStandardLibrary(t, `List.TransformMany({[ID = 1]}, each { [ID], [ID] + 1 }, (outer, inner) => outer[ID] + inner)`)
+	want := "list<number>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestListTransformManyReportsUnknownOuterRecordField(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`List.TransformMany({[ID = 1]}, each { [ID] }, (outer, inner) => outer[Missing])`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "record has no field named Missing") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want missing outer-record field diagnostic", inferred.Diagnostics) }
+}
