@@ -1,6 +1,6 @@
-\t"sync"\npackage runtime
 
 import (
+	"sync"
 	"errors"
 	"fmt"
 	"reflect"
