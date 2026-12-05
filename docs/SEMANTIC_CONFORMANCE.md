@@ -154,3 +154,14 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Added an explicit open/closed record case to ensure the merged schema remains open when either input permits additional fields, while fields absent from one input remain optional.
 - Test commit: `03cb05159b15cadd36d645aa70159b1c136c3073`.
 - Validation: exact-HEAD GitHub Actions run is queued. Earlier recent runs failed before runner allocation (`runner_id=0`, no steps); these are not treated as Go test failures or passes. Do not mark this contract validated until the current run completes with an assigned runner and visible test steps.
+
+
+## P39 — Recursive type fingerprint back-reference identity
+
+- Structural fingerprints now assign deterministic traversal IDs to pointer-backed type nodes and encode the exact target ID for recursive back-edges.
+- Independently allocated equivalent recursive graphs remain canonical; record field order remains normalized.
+- Different cycle-closing targets no longer collapse to the same generic cycle marker.
+- Shared but inactive subgraphs are still expanded structurally, so allocation sharing alone does not affect semantic identity.
+- This does not expand the generic constraint store's accepted domain: cyclic lower/upper bounds remain rejected until recursive propagation and solving have a complete coinductive contract.
+- Regression: `TestTypeFingerprintDistinguishesRecursiveBackReferenceTargets`.
+- Implementation and test are committed; exact-HEAD validation remains pending.
