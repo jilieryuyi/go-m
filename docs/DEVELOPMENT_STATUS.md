@@ -9260,3 +9260,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Nested callback parameter domains remain shape-only and are not recursively treated as generic evidence, preserving the established callback inference contract.
 - Regression coverage asserts a nested list-item mismatch path (`type.item`).
 - Workflow #8259 for the detailed-unification code commit failed with no retrievable job steps/logs/artifacts. No local Go test execution has been established.
+
+- CI for structural-path code commit `947001b`: workflow #8264 failed; its only `test` job exposes no steps, no log URL, and no retrievable logs. A failed-job retry was requested; no successful verification is recorded.
