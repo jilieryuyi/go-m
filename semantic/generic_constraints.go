@@ -705,6 +705,20 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	c.flights[key] = flight
 	c.mu.Unlock()
 
+	// A panic must not strand waiters forever. Publish a diagnostic to current
+	// waiters, clean up the flight, then preserve the leader's panic semantics.
+	panicking := true
+	defer func() {
+		if !panicking { return }
+		recovered := recover()
+		c.mu.Lock()
+		flight.err = fmt.Errorf("generic inference solve panicked: %v", recovered)
+		delete(c.flights, key)
+		close(flight.done)
+		c.mu.Unlock()
+		if recovered != nil { panic(recovered) }
+	}()
+
 	result, err := solve()
 	if err == nil {
 		// Store the successful result before publishing completion. Store owns
@@ -717,6 +731,7 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	delete(c.flights, key)
 	close(flight.done)
 	c.mu.Unlock()
+	panicking = false
 	return cloneGenericSubstitution(result), err
 }
 
