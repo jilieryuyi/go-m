@@ -8901,7 +8901,7 @@ Parent-context cancellation is externally controlled and is observed at operatio
 
 - Added in-memory and file-backed `TableIncrementalTransactionalBatchSink` implementations.
 - Batch writes are committed as one immutable logical write set, keyed by stable batch key and guarded by a fencing token. Reordered identical retries are deduplicated; stale tokens and changed write sets are rejected.
-- Added bounded batch validation: non-empty, unique item keys, at most 10,000 items, and 16 MiB aggregate payload.
+- Added bounded batch validation: non-empty, unique item keys, at most 10,000 items, 4 KiB batch/item keys, and 16 MiB aggregate payload.
 - Added committed-result batch bridge. It refuses uncommitted records, duplicate result keys, and mixed/stale fencing tokens before invoking the batch sink.
 - Tests cover batch replay, concurrency, persistence, corruption, bounds, committed-result publishing, and failure rejection.
 - Atomicity is guaranteed only for the sink's own record/transaction. External database and broker adapters must atomically persist the idempotency ledger with their business writes using the target system's transaction facilities.
