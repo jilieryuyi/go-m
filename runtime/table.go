@@ -1572,6 +1572,13 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 				inner: inner,
 				label: "Table.SelectColumns",
 				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+					// The eager projection path rejects a zero-column projection
+					// when at least one row exists. A lazy source cannot know its
+					// cardinality until iteration, so defer the same error until
+					// the first row is observed instead of emitting empty records.
+					if len(outputNames) == 0 {
+						return Value{}, fmt.Errorf("cannot select zero columns from a non-empty table")
+					}
 					if fieldErr := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
 						return Value{}, fieldErr
 					}
