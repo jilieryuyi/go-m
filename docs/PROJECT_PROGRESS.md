@@ -3028,3 +3028,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Preserved named argument identifiers and safe optional-parameter semantics.
 - Added variance and incompatibility regression tests.
 - Exact-HEAD tests and CI remain unverified.
+
+## P7-831 — Type-join invariant matrix (2026-12-05)
+
+- Added a table-driven regression matrix for structural and function type joins.
+- Added symmetry and assignability invariants, including rejection checks.
+- CI currently exposes a failed test job without runner steps/logs; local test execution is not available in this session.
