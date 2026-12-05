@@ -121,3 +121,35 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestTableIteratorClosePreservesFinalElapsedMetrics(t *testing.T) {
+	t.Run("fused filter EOF", func(t *testing.T) {
+		stats := newTableExecutionStats()
+		iterator := &fusedFilterTableIterator{
+			inner: &countingTableIterator{},
+			stats: stats,
+			nodeIDs: map[string]string{"Filter": "filter-node"},
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+			t.Fatalf("Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+		}
+		if got := stats.Snapshot().Operators["Filter"].ElapsedNanoseconds; got == 0 {
+			t.Fatal("final EOF Next duration was lost when Close cleared iterator diagnostics")
+		}
+	})
+
+	t.Run("transform EOF", func(t *testing.T) {
+		stats := newTableExecutionStats()
+		iterator := &transformTableIterator{
+			inner: &countingTableIterator{},
+			stats: stats,
+			label: "Table.SelectColumns",
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+			t.Fatalf("Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+		}
+		if got := stats.Snapshot().Operators["Project"].ElapsedNanoseconds; got == 0 {
+			t.Fatal("final EOF Next duration was lost when Close cleared iterator diagnostics")
+		}
+	})
+}
