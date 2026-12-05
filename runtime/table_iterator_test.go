@@ -2200,3 +2200,50 @@ func TestTableCountRowsContainsIteratorClosePanic(t *testing.T) {
 	}
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+
+func TestValidatingIteratorCancellationCanRetryWithFreshContext(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(21)})
+	source := &countingTableIterator{rows: []Value{row}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(cancelled)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
+	}
+	if source.nextCalls != 0 { t.Fatalf("source Next calls after pre-cancel=%d, want 0", source.nextCalls) }
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	id, _ := got.Field("id")
+	if id.String() != "21" { t.Fatalf("retry row id=%s, want 21", id) }
+	if source.nextCalls != 1 { t.Fatalf("source Next calls=%d, want exactly 1", source.nextCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestValidatingIteratorRowBudgetFailureRetainsFetchedRowForRetry(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(34)})
+	source := &countingTableIterator{rows: []Value{row}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	exhausted := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	if err := exhausted.consumeRows(1); err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(exhausted); ok || !errors.Is(nextErr, ErrEvaluationRowLimit) {
+		t.Fatalf("budget-limited Next: ok=%t err=%v", ok, nextErr)
+	}
+	if source.nextCalls != 1 { t.Fatalf("source Next calls after budget failure=%d, want 1", source.nextCalls) }
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	id, _ := got.Field("id")
+	if id.String() != "34" { t.Fatalf("retry row id=%s, want 34", id) }
+	if source.nextCalls != 1 { t.Fatalf("source Next calls after retry=%d, want still 1 (no row loss or duplicate read)", source.nextCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
