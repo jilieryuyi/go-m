@@ -215,3 +215,6 @@ Constraint propagation is now scheduled by SCC condensation order. Lower evidenc
 
 
 P47 implementation detail: incoming cross-component arcs and internal SCC arcs are indexed by component, so the component traversal does not rescan the full relation set for each SCC.
+
+
+P48 adds generated condensation-DAG differential coverage with fixed SCC boundaries and randomized forward-only inter-component edges. The reference solver independently computes lower and upper reachability and shortest lexical paths; both normal and reversed relation insertion orders are checked.
