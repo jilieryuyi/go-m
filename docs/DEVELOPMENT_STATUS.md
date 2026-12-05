@@ -8447,3 +8447,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Verifies source consumption, Filter predicate, and the completed first projected field are not replayed; the interrupted field is retried and eventually completes.
 - Verifies the completed row is emitted and EOF is clean.
 - Validation remains pending; Actions reports failed jobs without step details or logs.
+
+
+## P8-175 — Group → Filter → Project recovery (2026-12-05)
+
+- Added an end-to-end lazy Group → Filter → Project regression using duplicate source keys and two resulting groups.
+- The Filter callback cancels its host context after returning a keep decision; retry must preserve that decision and emit the projected row without replaying the callback.
+- Asserts physical plan shape, both projected groups, callback counts, and clean EOF.
+- GitHub Actions continues to report failed jobs without step details/logs; local Go formatting, tests, race, and vet remain unverified.
