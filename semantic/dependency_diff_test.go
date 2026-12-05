@@ -2,6 +2,8 @@ package semantic
 
 import "testing"
 
+	"github.com/jilieryuyi/go-m/ast"
+
 func TestCompareDependencyGraphsReportsPreciseDirectEdgeChanges(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, `section Main;
 		A = B + C;
@@ -841,5 +843,97 @@ func TestIncrementalPlanMatchesFullAnalysisAcrossChangeClasses(t *testing.T) {
 				if _, ok := summarySet[identity]; !ok { t.Fatalf("summary omitted affected identity %s", identity) }
 			}
 		})
+	}
+}
+
+
+func TestValidateIncrementalAnalysisPlanRejectsForgedDiff(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+	plan.Diff.Modified = nil
+	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
+	if !validation.DiffMismatch {
+		t.Fatalf("forged diff was not diagnosed: %+v", validation)
+	}
+	if validation.Valid() {
+		t.Fatal("plan with forged diff reported valid")
+	}
+}
+
+func TestValidateIncrementalAnalysisPlanAcceptsIndependentEquivalentDiff(t *testing.T) {
+	oldSource := "section Main; A = 1; B = A; C = B;"
+	newSource := "section Main; A = 2; B = A; C = B;"
+	oldProgram := parseDependencyProgram(t, oldSource)
+	newProgram := parseDependencyProgram(t, newSource)
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	plan := CompareDependencyGraphs(oldGraph, newGraph).PlanIncrementalAnalysis(oldGraph, newGraph)
+	// Reparse the same text so the independently calculated diff carries
+	// different AST pointers but identical stable identities and semantics.
+	oldProgram2 := parseDependencyProgram(t, oldSource)
+	newProgram2 := parseDependencyProgram(t, newSource)
+	independentOld := BuildDependencyGraph(oldProgram2, Resolve(oldProgram2))
+	independentNew := BuildDependencyGraph(newProgram2, Resolve(newProgram2))
+	independentDiff := CompareDependencyGraphs(independentOld, independentNew)
+	if !sameDependencyGraphDiff(plan.Diff, independentDiff) {
+		t.Fatal("equivalent independently parsed diff compared unequal")
+	}
+	if !ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan).Valid() {
+		t.Fatal("plan with equivalent independently parsed diff should remain valid")
+	}
+}
+
+func TestIncrementalPlansMatchIndependentClosureAcrossEditSequence(t *testing.T) {
+	sources := []string{
+		"section Main; A = 1; B = A; C = B; D = 9;",
+		"section Main; A = 1; B = A; C = B; D = 9; E = C;",
+		"section Main; A = 2; B = A; C = B; D = 9; E = C;",
+		"section Main; A = 2; B = D; C = B; D = 9; E = C;",
+		"section Main; A = 2; B = D; C = B; D = C; E = C;",
+		"section Main; B = D; C = B; D = C; E = C;",
+		"section Main; B = D; C = B; D = 9; E = C;",
+	}
+	build := func(source string) *DependencyGraph {
+		program := parseDependencyProgram(t, source)
+		return BuildDependencyGraph(program, Resolve(program))
+	}
+	for step := 1; step < len(sources); step++ {
+		oldGraph, newGraph := build(sources[step-1]), build(sources[step])
+		diff := CompareDependencyGraphs(oldGraph, newGraph)
+		plan := diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
+		roots := diff.ChangedIdentities()
+		oldRoots := make([]*ast.SectionMember, 0, len(roots))
+		for _, identity := range roots {
+			members := oldGraph.MembersWithIdentity(identity)
+			if len(members) == 1 { oldRoots = append(oldRoots, members[0]) }
+		}
+		oldClosure := scanAffectedByChanges(oldGraph, oldRoots...)
+		currentIdentities := append([]MemberIdentity(nil), roots...)
+		for _, member := range oldClosure {
+			if identity, ok := oldGraph.IdentityOf(member); ok { currentIdentities = append(currentIdentities, identity) }
+		}
+		sort.Slice(currentIdentities, func(i, j int) bool { return identityLess(currentIdentities[i], currentIdentities[j]) })
+		currentIdentities = compactIdentities(currentIdentities)
+		currentRoots := make([]*ast.SectionMember, 0, len(currentIdentities))
+		for _, identity := range currentIdentities {
+			members := newGraph.MembersWithIdentity(identity)
+			if len(members) == 1 { currentRoots = append(currentRoots, members[0]) }
+		}
+		want := scanAffectedByChanges(newGraph, currentRoots...)
+		if len(plan.AffectedMembers) != len(want) {
+			t.Fatalf("edit step %d: worklist size=%d, independent closure=%d", step, len(plan.AffectedMembers), len(want))
+		}
+		for index := range want {
+			if plan.AffectedMembers[index] != want[index] {
+				t.Fatalf("edit step %d: worklist[%d] differs from independent closure", step, index)
+			}
+		}
+		if validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan); !validation.Valid() {
+			t.Fatalf("edit step %d: generated plan invalid: %+v", step, validation)
+		}
 	}
 }
