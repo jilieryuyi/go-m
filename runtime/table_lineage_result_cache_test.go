@@ -249,3 +249,20 @@ func TestInvalidateRemovedRevisionNodesValidatesInputs(t *testing.T) {
 	invalid.Nodes = append(invalid.Nodes, ColumnLineageGraphNode{ID: "broken"})
 	if _, err := InvalidateRemovedTableLineageGraphRevisionNodes(cache, invalid, graph, "ctx", "test"); err == nil { t.Fatal("expected invalid before graph error") }
 }
+
+
+func TestTableLineageResultCacheKeyUsesUnambiguousLengthEncoding(t *testing.T) {
+	// These pairs collided when the cache key used a caller-representable separator.
+	first, err := TableLineageResultCacheKey("left\\x00middle", "right")
+	if err != nil { t.Fatal(err) }
+	second, err := TableLineageResultCacheKey("left", "middle\\x00right")
+	if err != nil { t.Fatal(err) }
+	if first == second { t.Fatalf("distinct inputs produced the same key: %q", first) }
+
+	third, err := TableLineageResultCacheKey("left\x00middle", "right")
+	if err != nil { t.Fatal(err) }
+	fourth, err := TableLineageResultCacheKey("left", "middle\x00right")
+	if err != nil { t.Fatal(err) }
+	if third == fourth { t.Fatalf("embedded NUL bytes produced the same key: %q", third) }
+	if first == third || second == fourth { t.Fatal("literal escape text and NUL bytes must encode differently") }
+}
