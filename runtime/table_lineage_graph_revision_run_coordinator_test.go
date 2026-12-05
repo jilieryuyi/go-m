@@ -100,3 +100,65 @@ func TestRevisionRunCoordinatorRejectsNilAndEmptyInputs(t *testing.T) {
 		t.Fatal("expected empty execution context error")
 	}
 }
+
+
+func TestRevisionRunCoordinatorWaitCanBeCancelled(t *testing.T) {
+	graph := lineageRevisionRunnerFixture()
+	coordinator := &TableLineageGraphRevisionRunCoordinator{}
+	cache := NewMemoryTableLineageResultCache()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := coordinator.Run(context.Background(), graph, graph, "same-context", cache, 1,
+			func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+				if node.ID == "leaf" {
+					close(entered)
+					<-release
+				}
+				return node.ID, nil
+			})
+		firstDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("first revision did not enter evaluator")
+	}
+
+	waitCtx, cancel := context.WithCancel(context.Background())
+	waitDone := make(chan error, 1)
+	go func() {
+		_, err := coordinator.Run(waitCtx, graph, graph, "same-context", cache, 1,
+			func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+				t.Fatal("cancelled waiter must not evaluate")
+				return nil, nil
+			})
+		waitDone <- err
+	}()
+	cancel()
+	select {
+	case err := <-waitDone:
+		if err != context.Canceled {
+			t.Fatalf("waiting run error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled waiter remained blocked")
+	}
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRevisionRunCoordinatorRejectsAlreadyCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	graph := lineageRevisionRunnerFixture()
+	coordinator := &TableLineageGraphRevisionRunCoordinator{}
+	_, err := coordinator.Run(ctx, graph, graph, "ctx", NewMemoryTableLineageResultCache(), 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) { return nil, nil })
+	if err != context.Canceled {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+}
