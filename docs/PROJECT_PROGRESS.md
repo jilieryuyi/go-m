@@ -2493,3 +2493,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-164: added a concrete Distinct-iterator regression for failed live hash-index reservation transfer, successful retry, continued row processing, and exact cleanup of the transferred balance.
+
+
+- P8-165: covered comparer-backed Distinct fallback-index retention across a failed context transfer, successful retry, duplicate detection after migration, and EOF cleanup.
