@@ -284,3 +284,52 @@ func (it *pipelineCancelAtReadIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+
+// P7-910: closing a composed pipeline while Window retains a row after
+// source-side cancellation must release every wrapper without evaluating the
+// downstream predicate or closing the source more than once.
+func TestWindowFilterProjectEarlyCloseAfterCancellationReleasesSource(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	sourceIterator := &pipelineCancelAtReadIterator{
+		rows: rows,
+		cancelAt: map[int]context.CancelFunc{1: cancel},
+	}
+	predicateCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(0, -1)
+	if err != nil { t.Fatal(err) }
+	filtered, err := window.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "MustNotRunAfterCancellation",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	iterator, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next: ok=%t err=%v; want context.Canceled", ok, nextErr)
+	}
+	if sourceIterator.index != 1 || predicateCalls != 0 || sourceIterator.closeCalls != 0 {
+		t.Fatalf("state after cancellation: reads=%d predicates=%d closes=%d; want 1/0/0",
+			sourceIterator.index, predicateCalls, sourceIterator.closeCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("first Close: %v", err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("second Close: %v", err) }
+	if sourceIterator.closeCalls != 1 || predicateCalls != 0 {
+		t.Fatalf("state after close: predicates=%d closes=%d; want 0/1", predicateCalls, sourceIterator.closeCalls)
+	}
+}
