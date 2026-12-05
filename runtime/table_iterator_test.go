@@ -2669,3 +2669,98 @@ func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testi
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	comparisons := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CompareFallbackIDs",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparisons++
+			left, leftOK := args[0].Field("id")
+			right, rightOK := args[1].Field("id")
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("fallback comparer received a value without id")
+			}
+			return LogicalValue(left.String() == right.String()), nil
+		},
+	})
+	iterator := &distinctTableIterator{inner: source, comparer: comparer}
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" {
+		t.Fatalf("first row id=%s, want 1", firstID)
+	}
+	if len(iterator.fallback) != 1 || len(iterator.seen) != 0 {
+		t.Fatalf("first fallback state: fallback=%d hash=%d, want 1 and 0", len(iterator.fallback), len(iterator.seen))
+	}
+	if comparisons != 0 {
+		t.Fatalf("comparisons after first row=%d, want 0", comparisons)
+	}
+	oldReservation := iterator.resourceReservation
+	if oldReservation == nil || oldReservation.Bytes() <= 0 {
+		t.Fatal("first fallback row did not retain a positive reservation")
+	}
+	oldBytes := oldReservation.Bytes()
+
+	blockedContext := NewEvaluationContextWithLimits(nil, 10, oldBytes-1)
+	if _, ok, err := iterator.Next(blockedContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next with undersized context: ok=%t err=%v, want byte limit", ok, err)
+	}
+	if iterator.resourceReservation != oldReservation || oldReservation.Context() != firstContext || oldReservation.Bytes() != oldBytes {
+		t.Fatal("failed transfer changed fallback reservation ownership or balance")
+	}
+	if len(iterator.fallback) != 1 || comparisons != 0 || source.index != 1 {
+		t.Fatalf("failed transfer changed fallback state: entries=%d comparisons=%d source=%d, want 1, 0, 1", len(iterator.fallback), comparisons, source.index)
+	}
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	secondID, _ := second.Field("id")
+	if secondID.String() != "2" {
+		t.Fatalf("second row id=%s, want 2", secondID)
+	}
+	if len(iterator.fallback) != 2 {
+		t.Fatalf("fallback entries after second row=%d, want 2", len(iterator.fallback))
+	}
+	if iterator.resourceReservation == oldReservation || iterator.resourceReservation.Context() != retryContext {
+		t.Fatal("successful retry did not transfer fallback reservation")
+	}
+	if oldReservation.Bytes() != 0 {
+		t.Fatalf("old fallback reservation after retry=%d, want 0", oldReservation.Bytes())
+	}
+
+	if _, ok, err := iterator.Next(retryContext); err != nil || ok {
+		t.Fatalf("duplicate third row: ok=%t err=%v, want EOF", ok, err)
+	}
+	if comparisons != 3 {
+		t.Fatalf("comparer calls=%d, want 3 (2 vs 1; 1 vs 1)", comparisons)
+	}
+	if source.index != 3 {
+		t.Fatalf("source index=%d, want 3", source.index)
+	}
+	if iterator.resourceReservation != nil || iterator.fallback != nil {
+		t.Fatal("EOF did not release fallback index reservation and values")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after EOF: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
