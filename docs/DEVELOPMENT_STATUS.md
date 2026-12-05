@@ -11311,3 +11311,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Checks model/resolution snapshot identity, node-binding and lexical-scope symbol identity, compatibility identifier bindings, declaration-symbol mappings, typed-nil inference keys, and dependency graph integrity.
 - Empty and partial results remain supported; absent passes are skipped. Validation does not repair or mutate any pass.
 - Added regression tests for valid partial/full snapshots and corrupted cross-pass relationships. CI execution remains pending; no Go test pass is claimed.
+
+
+## P10-47 — Semantic analysis snapshot fuzzing
+
+- Added `FuzzAnalysisSnapshotValidate` with bounded source inputs and a seed corpus spanning references, shared members, lexical scopes, conditionals, records, try expressions, recursion, and function types.
+- The target validates fresh semantic results and detached snapshots, including model/resolution identity and dependency graph snapshot isolation/version.
+- Added a dedicated 1-minute semantic fuzz campaign to the Go Actions workflow; normal unit tests execute the seed corpus.
+- CI execution is not yet verified; recent hosted jobs failed before usable logs were available. No test or fuzz pass is claimed.
