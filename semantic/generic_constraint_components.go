@@ -17,6 +17,21 @@ func (s *GenericConstraintSet) RelationComponents() [][]string {
 		reverse[name] = nil
 	}
 	for _, relation := range s.relations {
+		// Relation-only variables must be vertices too. In particular, a
+		// variable that appears only as a supertype is a sink in the directed
+		// graph and would otherwise be omitted from the first-pass roots.
+		if _, exists := adjacency[relation.Sub]; !exists {
+			adjacency[relation.Sub] = nil
+		}
+		if _, exists := adjacency[relation.Super]; !exists {
+			adjacency[relation.Super] = nil
+		}
+		if _, exists := reverse[relation.Sub]; !exists {
+			reverse[relation.Sub] = nil
+		}
+		if _, exists := reverse[relation.Super]; !exists {
+			reverse[relation.Super] = nil
+		}
 		adjacency[relation.Sub] = appendUniqueString(adjacency[relation.Sub], relation.Super)
 		reverse[relation.Super] = appendUniqueString(reverse[relation.Super], relation.Sub)
 	}
