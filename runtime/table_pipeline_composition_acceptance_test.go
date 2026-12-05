@@ -522,6 +522,13 @@ func TestWindowFilterProjectDistinctRecoversAcrossRepeatedCancellations(t *testi
 	if sourceIterator.index != 1 || predicateCalls != 0 {
 		t.Fatalf("after first cancellation: reads=%d predicates=%d; want 1/0", sourceIterator.index, predicateCalls)
 	}
+	firstRow, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(hostTwo))
+	if nextErr != nil || !ok {
+		t.Fatalf("resume after first cancellation: ok=%t err=%v; want first row", ok, nextErr)
+	}
+	firstID, found := firstRow.Field("id")
+	if !found || firstID.String() != "1" { t.Fatalf("first resumed row id=%v found=%t", firstID, found) }
+
 	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(hostTwo)); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("second cancellation: ok=%t err=%v", ok, nextErr)
 	}
@@ -529,7 +536,7 @@ func TestWindowFilterProjectDistinctRecoversAcrossRepeatedCancellations(t *testi
 		t.Fatalf("after second cancellation: reads=%d predicates=%d; want 2/1", sourceIterator.index, predicateCalls)
 	}
 
-	var got []string
+	got := []string{firstID.String()}
 	for {
 		row, ok, nextErr := iterator.Next(NewEvaluationContext())
 		if nextErr != nil { t.Fatalf("resumed Next: %v", nextErr) }
