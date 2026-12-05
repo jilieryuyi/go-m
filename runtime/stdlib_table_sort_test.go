@@ -111,17 +111,24 @@ func TestStandardLibraryTableSortEmptyCriteriaPreservesTable(t *testing.T) {
 }
 
 
-func TestStandardLibraryTableSortRejectsExtraArguments(t *testing.T) {
+func TestStandardLibraryTableSortRejectsInvalidArgumentArity(t *testing.T) {
 	table, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tableSort([]Value{
-		TableValue(table),
-		ListValue(ListValue(TextValue("id"), NumberFromInt64(0))),
-		NullValue(),
-	}, NewEvaluationContext())
-	if err == nil {
-		t.Fatal("expected Table.Sort to reject an extra argument")
+	validCriteria := ListValue(ListValue(TextValue("id"), NumberFromInt64(0)))
+	cases := []struct {
+		name string
+		args []Value
+	}{
+		{name: "missing criteria", args: []Value{TableValue(table)}},
+		{name: "extra argument", args: []Value{TableValue(table), validCriteria, NullValue()}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := tableSort(tc.args, NewEvaluationContext()); err == nil {
+				t.Fatal("expected Table.Sort argument arity error")
+			}
+		})
 	}
 }
