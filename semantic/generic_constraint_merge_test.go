@@ -161,4 +161,27 @@ func TestGenericConstraintSetMergeCanonicalizesEquivalentFunctionBoundsAndProven
 	if got, want := alphaThenZeta.Fingerprint(), zetaThenAlpha.Fingerprint(); got != want {
 		t.Fatalf("merge order changed fingerprint: %s != %s", got, want)
 	}
+
+	// Upper-bound provenance uses the same structural representative rules.
+	upperAlpha := NewGenericConstraintSet()
+	if err := upperAlpha.AddUpperBoundAt("T", functionBound("alpha"), "return.alpha"); err != nil { t.Fatal(err) }
+	upperZeta := NewGenericConstraintSet()
+	if err := upperZeta.AddUpperBoundAt("T", functionBound("zeta"), "return.zeta"); err != nil { t.Fatal(err) }
+	upperForward := upperAlpha.Clone()
+	if err := upperForward.Merge(upperZeta); err != nil { t.Fatalf("upperAlpha.Merge(upperZeta): %v", err) }
+	upperReverse := upperZeta.Clone()
+	if err := upperReverse.Merge(upperAlpha); err != nil { t.Fatalf("upperZeta.Merge(upperAlpha): %v", err) }
+	for name, merged := range map[string]*GenericConstraintSet{"forward": upperForward, "reverse": upperReverse} {
+		bounds := merged.variables["T"].upper
+		if len(bounds) != 1 { t.Fatalf("%s upper-bound count = %d, want 1", name, len(bounds)) }
+		if got, want := bounds[0].String(), functionBound("alpha").String(); got != want {
+			t.Fatalf("%s upper representative = %q, want %q", name, got, want)
+		}
+		if got, want := merged.upperSources["T"][bounds[0].String()], "return.alpha; return.zeta"; got != want {
+			t.Fatalf("%s upper provenance = %q, want %q", name, got, want)
+		}
+	}
+	if upperForward.Fingerprint() != upperReverse.Fingerprint() {
+		t.Fatal("upper-bound merge order changed fingerprint")
+	}
 }
