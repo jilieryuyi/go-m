@@ -95,8 +95,9 @@ func (s *MemoryTableIncrementalTaskResultStore) Commit(lease TableIncrementalTas
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, ok := s.records[key]
-	if !ok || !taskResultOwnerMatches(record, lease) { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskResultFenced }
+	if !ok || !taskResultCredentialMatches(record, lease) { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskResultFenced }
 	if record.State == TableIncrementalTaskResultCommitted { return cloneTaskExecutionResult(record), ErrTableIncrementalTaskResultAlreadyCommitted }
+	if record.State != TableIncrementalTaskResultExecuting { return TableIncrementalTaskExecutionResult{}, fmt.Errorf("cannot commit task result from state %q", record.State) }
 	if record.State != TableIncrementalTaskResultExecuting { return TableIncrementalTaskExecutionResult{}, fmt.Errorf("cannot commit task result from state %q", record.State) }
 	record.State = TableIncrementalTaskResultCommitted
 	record.Result = append([]byte(nil), result...)
@@ -176,7 +177,7 @@ func (s *FileTableIncrementalTaskResultStore) Commit(lease TableIncrementalTaskL
 	if !lease.ExpiresAt.After(now) { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskLeaseExpired }
 	var result TableIncrementalTaskExecutionResult
 	err:=s.withLockedResult(lease,key,func(record TableIncrementalTaskExecutionResult,found bool)(TableIncrementalTaskExecutionResult,error){
-		if !found || !taskResultOwnerMatches(record,lease) { return record,ErrTableIncrementalTaskResultFenced }
+		if !found || !taskResultCredentialMatches(record,lease) { return record,ErrTableIncrementalTaskResultFenced }
 		if record.State==TableIncrementalTaskResultCommitted { result=record; return record,ErrTableIncrementalTaskResultAlreadyCommitted }
 		if record.State!=TableIncrementalTaskResultExecuting { return record,fmt.Errorf("cannot commit task result from state %q",record.State) }
 		record.State=TableIncrementalTaskResultCommitted
@@ -269,7 +270,8 @@ func validateTaskResultIdentity(lease TableIncrementalTaskLease,key string)error
 	return nil
 }
 func taskResultIdentityMatches(record TableIncrementalTaskExecutionResult,lease TableIncrementalTaskLease)bool{return record.RunID==lease.RunID&&record.PlanNodeID==lease.PlanNodeID}
-func taskResultOwnerMatches(record TableIncrementalTaskExecutionResult,lease TableIncrementalTaskLease)bool{return taskResultIdentityMatches(record,lease)&&record.WorkerID==lease.WorkerID&&record.FencingToken==lease.Token&&record.State==TableIncrementalTaskResultExecuting}
+func taskResultCredentialMatches(record TableIncrementalTaskExecutionResult,lease TableIncrementalTaskLease)bool{return taskResultIdentityMatches(record,lease)&&record.WorkerID==lease.WorkerID&&record.FencingToken==lease.Token}
+func taskResultOwnerMatches(record TableIncrementalTaskExecutionResult,lease TableIncrementalTaskLease)bool{return taskResultCredentialMatches(record,lease)&&record.State==TableIncrementalTaskResultExecuting}
 func validTaskResultState(state TableIncrementalTaskResultState)bool{switch state{case TableIncrementalTaskResultPending,TableIncrementalTaskResultExecuting,TableIncrementalTaskResultCommitted,TableIncrementalTaskResultRetryable,TableIncrementalTaskResultRejected:return true};return false}
 func cloneTaskExecutionResult(in TableIncrementalTaskExecutionResult)TableIncrementalTaskExecutionResult{out:=in;out.Result=append([]byte(nil),in.Result...);return out}
 func taskExecutionResultEqual(a,b TableIncrementalTaskExecutionResult)bool{
