@@ -171,10 +171,10 @@ func (r *TableLineageRevision) Checkpoint(state TableLineageRevisionCheckpointSt
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed && state != TableLineageRevisionCheckpointCommitted && state != TableLineageRevisionCheckpointCancelled {
+	if r.closed && state != r.terminalState {
 		return TableLineageRevisionCheckpoint{}, ErrTableLineageRevisionClosed
 	}
-	if err := r.ctx.Err(); err != nil && state != TableLineageRevisionCheckpointCancelled && state != TableLineageRevisionCheckpointCommitted {
+	if err := r.ctx.Err(); err != nil && state != TableLineageRevisionCheckpointCancelled && !(r.closed && state == r.terminalState) {
 		return TableLineageRevisionCheckpoint{}, err
 	}
 	return cloneTableLineageRevisionCheckpoint(checkpoint), nil
