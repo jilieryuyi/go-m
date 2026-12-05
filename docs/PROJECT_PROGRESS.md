@@ -2988,3 +2988,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-822: added recursive generic type substitution and signature instantiation across all currently represented semantic type shapes, with simultaneous replacement and deep-copy isolation. Regression coverage added; verification remains pending.
+
+
+- P7-823: added a bounded generic instantiation cache keyed by a complete structural signature plus sorted substitutions, with copy isolation, FIFO eviction, statistics, and cached instantiation API. Regression coverage added; verification pending.
