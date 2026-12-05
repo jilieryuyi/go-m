@@ -139,3 +139,28 @@ func TestResolveExposesNodeLevelBindingRecords(t *testing.T) {
 		t.Fatalf("missing node bindings: let=%v parameter=%v access=%v local=%v", letDeclaration, parameterDeclaration, explicitAccess, localReference)
 	}
 }
+
+func TestSymbolSnapshotDetachesBuiltinMetadataAndPreservesCanonicalIdentity(t *testing.T) {
+	program := parseProgramForResolution(t, "section Main; Result = HostFunction;")
+	signature := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "id", Type: primitive("number")}}}}},
+		Return: typePointer(primitive("text")),
+	}
+	registry, err := NewBuiltinRegistry("host-snapshot-v1", []BuiltinDescriptor{{Name: "HostFunction", Signature: &signature}})
+	if err != nil { t.Fatal(err) }
+	resolution := ResolveWithRegistry(program, registry)
+	reference := findIdentifier(t, program, "HostFunction")
+	canonical, ok := resolution.SymbolFor(reference)
+	if !ok || canonical == nil || canonical.Builtin == nil { t.Fatal("canonical builtin symbol not found") }
+
+	snapshot := canonical.Snapshot()
+	if snapshot.Builtin == canonical.Builtin { t.Fatal("snapshot retained canonical descriptor pointer") }
+	snapshot.Builtin.Signature.Parameters[0].Type.Fields[0].Name = "changed"
+	snapshot.Builtin.Description = "changed"
+	if canonical.Builtin.Signature.Parameters[0].Type.Fields[0].Name != "id" ||
+		canonical.Builtin.Description != "" {
+		t.Fatal("mutating symbol snapshot changed canonical symbol metadata")
+	}
+	again, ok := resolution.SymbolFor(reference)
+	if !ok || again != canonical { t.Fatal("SymbolFor no longer returns canonical pointer identity") }
+}
