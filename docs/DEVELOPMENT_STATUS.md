@@ -11194,3 +11194,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `DependencyGraph.Validate()` to check node records, dependency adjacency, occurrence edges, reverse indexes, identity indexes, SCC coverage, and dependency schedule coverage/order.
 - Added regression cases for valid graphs, malformed graph structures, invalid schedules, and snapshot fidelity.
 - Validation status: CI has not yet demonstrated successful execution; no passing result is claimed.
+
+
+## P10-19 — SCC partition validation against current topology
+
+- `DependencyGraph.Validate` now recomputes SCCs from current dependency edges and compares their partition with stored `Components`.
+- Cached dependency schedules must preserve the exact SCC partition as well as complete membership and dependency-first ordering.
+- Added tests for merged independent components, split cyclic components, and order-independent partition equivalence.
+- CI has not provided executed test steps; no passing result is claimed.
