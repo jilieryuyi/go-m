@@ -699,3 +699,25 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName(t *testin
 		t.Fatalf("duplicate-name failure retained %d budget bytes, want 0", got)
 	}
 }
+
+
+func TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure(t *testing.T) {
+	fieldErr := errors.New("Record.FromTable lazy Value failure")
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "Name", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return TextValue("answer"), nil
+		})},
+		{Name: "Value", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return Value{}, fieldErr
+		})},
+	})
+	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if !errors.Is(err, fieldErr) { t.Fatalf("conversion error = %v, want lazy field error", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("lazy Value failure retained %d budget bytes, want 0", got)
+	}
+}
