@@ -139,6 +139,39 @@ func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraph
 	return diff
 }
 
+// IncrementalAnalysisPlan is the deterministic work description derived from
+// comparing two dependency graph snapshots.
+type IncrementalAnalysisPlan struct {
+	Diff DependencyGraphDiff
+	AffectedMembers []*ast.SectionMember
+	Components [][]MemberIdentity
+	CyclicComponents [][]MemberIdentity
+}
+
+// PlanIncrementalAnalysis builds the minimal current-snapshot worklist and its
+// dependency-first SCC schedule. Removed declarations are represented in Diff;
+// only declarations that still exist in current can appear in AffectedMembers.
+func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *DependencyGraph) IncrementalAnalysisPlan {
+	plan := IncrementalAnalysisPlan{
+		Diff: diff,
+		AffectedMembers: diff.AffectedMembers(previous, current),
+		Components: diff.AffectedComponents(previous, current),
+	}
+	if current == nil || len(plan.Components) == 0 { return plan }
+	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
+	for _, member := range plan.AffectedMembers { affected[member] = struct{}{} }
+	for _, component := range current.CyclicComponents() {
+		identities := make([]MemberIdentity, 0, len(component))
+		intersects := false
+		for _, member := range component {
+			if _, ok := affected[member]; ok { intersects = true }
+			if identity, ok := current.IdentityOf(member); ok { identities = append(identities, identity) }
+		}
+		if intersects && len(identities) > 0 { plan.CyclicComponents = append(plan.CyclicComponents, identities) }
+	}
+	return plan
+}
+
 // AffectedComponents returns the current graph's dependency-first SCC schedule
 // restricted to the invalidation closure of this diff. Components are kept
 // intact, identities are stable, and every returned slice is detached.
