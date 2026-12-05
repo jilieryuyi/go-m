@@ -397,3 +397,59 @@ func TestGroupLazyPermanentInitializationFailureClosesAndReleasesState(t *testin
 		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
 	}
 }
+
+func TestJoinPermanentBuildInitializationFailureClosesAndReleasesState(t *testing.T) {
+	buildFailure := errors.New("join build source failed")
+	buildCloseFailure := errors.New("join build source close failed")
+	probeCloseFailure := errors.New("join probe source close failed")
+	buildSource := &p8131TerminalSourceIterator{nextErr: buildFailure, closeErr: buildCloseFailure}
+	probeSource := &p8131TerminalSourceIterator{closeErr: probeCloseFailure}
+	right, err := NewLazyTable([]TableColumn{{Name: "right"}}, func() (TableRowIterator, error) {
+		return buildSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := newTableExecutionStats()
+	iterator := &streamJoinIterator{
+		left: probeSource,
+		right: right,
+		leftKeys: []string{"left"},
+		rightKeys: []string{"right"},
+		leftColumns: []TableColumn{{Name: "left"}},
+		kind: JoinKindInner,
+		stats: stats,
+		nodeID: "join-build-failure-node",
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, buildFailure) ||
+		!errors.Is(firstErr, buildCloseFailure) ||
+		!errors.Is(firstErr, probeCloseFailure) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want build and both cleanup causes", ok, firstErr)
+	}
+	if !iterator.closed || iterator.terminalErr == nil {
+		t.Fatal("permanent build failure did not leave Join in a terminal state")
+	}
+	if iterator.left != nil || iterator.right != nil || iterator.rightRows != nil ||
+		iterator.materializedRight != nil || iterator.leftKeys != nil ||
+		iterator.rightKeys != nil || iterator.leftColumns != nil ||
+		iterator.stats != nil || iterator.nodeID != "" {
+		t.Fatal("failed Join retained source, build, schema, or diagnostic references")
+	}
+	if buildSource.closeCalls != 1 || probeSource.closeCalls != 1 {
+		t.Fatalf("source Close calls = (build=%d, probe=%d), want exactly once each",
+			buildSource.closeCalls, probeSource.closeCalls)
+	}
+	if got := stats.Snapshot().Operators["Join"].ElapsedNanoseconds; got == 0 {
+		t.Fatal("final Join elapsed metric was lost during permanent build-failure cleanup")
+	}
+
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedErr != iterator.terminalErr {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
+	}
+	if buildSource.closeCalls != 1 || probeSource.closeCalls != 1 {
+		t.Fatal("repeated Next retried source cleanup")
+	}
+}
