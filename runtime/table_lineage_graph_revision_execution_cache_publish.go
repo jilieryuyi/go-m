@@ -10,7 +10,7 @@ import (
 // and are not written again. A batch-capable cache receives the complete set
 // through SetMany so readers cannot observe a partially published revision.
 func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan TableLineageGraphRevisionExecutionPlan, result TableLineageGraphExecutionResult) error {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return fmt.Errorf("lineage result cache must not be nil")
 	}
 	if plan.ExecutionContext == "" {
