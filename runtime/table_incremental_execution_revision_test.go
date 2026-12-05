@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"sync"
+	"testing"
 )
 
 func newIncrementalRevisionForTest(t *testing.T, cache *MemoryTableLineageResultCache, executionContext string) (*TableLineageRevisionCoordinator, *TableLineageRevision) {
@@ -271,7 +271,6 @@ func TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen(t *tes
 		t.Fatalf("terminal checkpoint reopen error = %v", err)
 	}
 }
-
 
 func TestCombinedCheckpointStoreCompareAndSwapRejectsStaleWriters(t *testing.T) {
 	cache := NewMemoryTableLineageResultCache()
