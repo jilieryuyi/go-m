@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"sync"
 )
 
 func newIncrementalRevisionForTest(t *testing.T, cache *MemoryTableLineageResultCache, executionContext string) (*TableLineageRevisionCoordinator, *TableLineageRevision) {
@@ -268,5 +269,68 @@ func TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen(t *tes
 	checkpoint.Revision.State = TableLineageRevisionCheckpointRunning
 	if err := store.SaveCheckpoint(checkpoint); !errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict) {
 		t.Fatalf("terminal checkpoint reopen error = %v", err)
+	}
+}
+
+
+func TestCombinedCheckpointStoreCompareAndSwapRejectsStaleWriters(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "checkpoint-cas")
+	run, err := NewTableIncrementalExecutionRun("checkpoint-cas-run", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	revisionCheckpoint, err := revision.Checkpoint(TableLineageRevisionCheckpointRunning, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint := TableIncrementalExecutionCheckpoint{Run: run.Snapshot(), Revision: revisionCheckpoint}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := store.CompareAndSwapCheckpoint(checkpoint, 0); err != nil {
+		t.Fatal(err)
+	}
+	saved, found, err := store.LoadCheckpoint("checkpoint-cas-run")
+	if err != nil || !found {
+		t.Fatalf("LoadCheckpoint = found %v, err %v", found, err)
+	}
+	if saved.Version != 1 {
+		t.Fatalf("initial checkpoint version = %d, want 1", saved.Version)
+	}
+
+	const writers = 24
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	successes := 0
+	conflicts := 0
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := store.CompareAndSwapCheckpoint(saved, saved.Version)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				successes++
+			case errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict):
+				conflicts++
+			default:
+				t.Errorf("CompareAndSwapCheckpoint error = %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if successes != 1 || conflicts != writers-1 {
+		t.Fatalf("CAS outcomes: successes=%d conflicts=%d", successes, conflicts)
+	}
+	final, found, err := store.LoadCheckpoint("checkpoint-cas-run")
+	if err != nil || !found {
+		t.Fatalf("final LoadCheckpoint = found %v, err %v", found, err)
+	}
+	if final.Version != 2 {
+		t.Fatalf("final checkpoint version = %d, want 2", final.Version)
 	}
 }
