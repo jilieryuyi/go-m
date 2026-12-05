@@ -9803,4 +9803,4 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Registered both graph sizes in the existing BenchmarkGenericConstraintSolve suite, preserving its allocation reporting and keeping graph construction outside the timed Solve loop.
 - This adds a workload aimed at adjacency expansion and worklist de-duplication without changing solver semantics.
 - Commit: c7c8c3c7e2ad1fa2ce4842356d97200bba6a990f.
-- Benchmark measurements and exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until executed by a runner.
+- Benchmark measurements and exact-HEAD Go tests, gofmt, vet and race checks remain unverified. GitHub Actions run #8744 for this HEAD reports the test job as failed, but exposes no steps and its job-log download returns 404; this is an infrastructure/runner-level unknown, not evidence of a source test failure.
