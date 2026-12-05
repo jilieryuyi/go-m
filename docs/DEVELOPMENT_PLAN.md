@@ -4261,3 +4261,8 @@ Cancel from a lazy projected-field thunk on consecutive consumer contexts in Fil
 ## P8-175 — Group → Filter → Project recovery
 
 Build a real lazy Group → Filter → Project chain. Cancel immediately after the Filter callback returns its decision, then retry with a fresh context and verify the decision is committed once, Project emits all expected grouped rows, and EOF cleanup is correct. Follow with Group → Filter → Project budget-transfer and cancellation during Group's blocking initialization.
+
+
+## P8-176 — Distinct → Group aggregation recovery
+
+Compose Distinct with local streaming Group and cancel after an aggregation callback has returned its result. Verify that the aggregation checkpoint is retained, duplicate source keys are removed upstream, later groups are emitted, and EOF releases resources. Follow with cross-context budget transfer and Group initialization retry.
