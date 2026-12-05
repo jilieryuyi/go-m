@@ -10669,3 +10669,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This addresses a prior coverage gap in List.Sort's implemented criteria forms.
 - CI validation is pending; no local test pass is claimed.
 - See `docs/P8-229.md`.
+
+## P8-230 — List.Sort callback cancellation (2026-12-06)
+
+- Added immediate host-context cancellation checks after key-selector and binary-comparer callbacks.
+- Added a final cancellation check before publishing the sorted list.
+- Added regression tests for callbacks that cancel while returning valid values.
+- CI validation pending; see `docs/P8-230.md`.
