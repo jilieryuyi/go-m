@@ -936,13 +936,38 @@ func TestUnifyCallbackTypeVariablesDetailedReportsShapeAndResultPaths(t *testing
 	}
 }
 
-func TestUnifyCallbackTypeVariablesDetailedReportsOptionalityPath(t *testing.T) {
-	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
-	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
-	err := unifyCallbackTypeVariablesDetailed(pattern, actual, map[string]Type{})
+func TestUnifyCallbackTypeVariablesUsesDirectionalOptionality(t *testing.T) {
+	requiredContract := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+	optionalImplementation := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}}}
+	if err := unifyCallbackTypeVariablesDetailed(requiredContract, optionalImplementation, map[string]Type{}); err != nil {
+		t.Fatalf("optional callback should satisfy required-argument contract: %v", err)
+	}
+
+	optionalContract := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	requiredImplementation := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}}}
+	err := unifyCallbackTypeVariablesDetailed(optionalContract, requiredImplementation, map[string]Type{})
 	var unificationErr *GenericUnificationError
 	if !errors.As(err, &unificationErr) || unificationErr.Path != "callback.parameter.item.optional" {
 		t.Fatalf("error = %#v, want callback optionality path", err)
+	}
+}
+
+func TestGenericFunctionSignatureUnificationUsesDirectionalOptionality(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	requiredPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: variable}}}
+	optionalActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}}}
+	variables := map[string]Type{}
+	if err := unifyTypeVariablesDetailed(requiredPattern, optionalActual, variables); err != nil {
+		t.Fatalf("optional actual signature should satisfy required parameter pattern: %v", err)
+	}
+	if variables["T"].String() != "number" {
+		t.Fatalf("inferred T = %s, want number", variables["T"])
+	}
+
+	optionalPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: variable, Optional: true}}}
+	requiredActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}}}
+	if err := unifyTypeVariablesDetailed(optionalPattern, requiredActual, map[string]Type{}); err == nil {
+		t.Fatal("required actual signature must not satisfy an optional parameter pattern")
 	}
 }
 
