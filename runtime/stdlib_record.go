@@ -341,7 +341,10 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	if context == nil { context = NewEvaluationContext() }
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, fmt.Errorf("Record.FromTable iterator: %w", err) }
+	reservedBytes := int64(0)
+	published := false
 	defer func() {
+		if !published { context.releaseBytes(reservedBytes) }
 		if closeErr := iterator.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Record.FromTable iterator close: %w", closeErr))
 		}
@@ -353,19 +356,16 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	seen := make(map[string]struct{})
 	if materialized && len(table.rows) > 0 {
 		// The output field count is exact for a plain materialized table.
-		// Reserve the RecordField backing array before allocating it so append
-		// cannot geometrically over-allocate beyond the accounted capacity.
-		// 112 bytes per retained field covers the RecordField slot and
-		// duplicate-detection index estimate. Field-name bytes are charged
-		// separately once each name has been resolved.
 		const recordFieldStorageBytes int64 = 112
 		rowCount := int64(len(table.rows))
 		if rowCount > int64(^uint64(0)>>1)/recordFieldStorageBytes {
 			return Value{}, fmt.Errorf("Record.FromTable field capacity size overflow")
 		}
-		if err := context.consumeBytes(rowCount * recordFieldStorageBytes); err != nil {
+		reservation := rowCount * recordFieldStorageBytes
+		if err := context.consumeBytes(reservation); err != nil {
 			return Value{}, fmt.Errorf("Record.FromTable field capacity: %w", err)
 		}
+		reservedBytes += reservation
 		fields = make([]RecordField, 0, len(table.rows))
 		seen = make(map[string]struct{}, len(table.rows))
 	}
@@ -380,23 +380,29 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		name, ok := nameValue.Text()
 		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex) }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name) }
-		// Reserve retained field/name storage immediately after validating
-		// the key. Do this before forcing Value: a rejected allocation must not
-		// trigger user-visible work in a lazy value expression.
+		// Reserve retained field/name storage before forcing Value. Keep a
+		// transaction total so any later failure releases all unpublished
+		// output storage, including earlier rows.
+		var reservation int64
 		if materialized {
-			if err := context.consumeBytes(int64(len(name))); err != nil {
-				return Value{}, fmt.Errorf("Record.FromTable row %d field %q name allocation: %w", rowIndex, name, err)
-			}
-		} else if err := reserveRecordFieldStorage(context, name, "Record.FromTable"); err != nil {
-			return Value{}, fmt.Errorf("Record.FromTable row %d field %q: %w", rowIndex, name, err)
+			reservation = int64(len(name))
+		} else {
+			reservation, err = recordOperationStorageBytes("Record.FromTable field", 1, 112, 1, int64(len(name)))
+			if err != nil { return Value{}, err }
 		}
+		if err := context.consumeBytes(reservation); err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable row %d field %q allocation: %w", rowIndex, name, err)
+		}
+		reservedBytes += reservation
 		value, found, fieldErr := row.FieldWithContext("Value", context)
 		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
 		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
 		seen[name] = struct{}{}
 		fields = append(fields, RecordField{Name:name, Value:value})
 	}
-	return recordValueOwned(fields)
+	result, resultErr = recordValueOwned(fields)
+	if resultErr == nil { published = true }
+	return result, resultErr
 }
 
 // reserveRecordFieldStorage accounts for the retained field slot, map/index
