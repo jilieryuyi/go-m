@@ -10041,3 +10041,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Clone starts with an independent lazy cache; Merge inherits invalidation through its staged clone.
 - Added lifecycle tests and cached-versus-rebuild graph benchmarks.
 - The mutable constraint set remains explicitly not safe for concurrent mutation/cache population. CI runner allocation remains unavailable; execution is pending.
+
+
+## P45 — SCC-priority propagation worklist (2026-12-05)
+
+- Replaced FIFO propagation scheduling with a min-heap ordered by the deterministic arc ranking established from SCC condensation topology.
+- Lower-bound arcs follow forward topological order; upper-bound arcs follow reverse order.
+- Newly enabled arcs re-enter the same priority queue; cycle convergence and provenance/route improvement continue to use the existing fixed-point rules.
+- Added a 32-SCC chain regression test with reverse relation insertion and heap-order coverage.
+- Test and benchmark execution remains pending a functioning Go runner.
