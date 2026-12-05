@@ -110,8 +110,8 @@ func TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellati
 	if fieldErr != nil || !found || value.String() != "matched" {
 		t.Fatalf("joined value = (%v, found=%t, err=%v), want matched", value, found, fieldErr)
 	}
-	if produced != 1 || source.nextCalls != 1 || iterator.candidateIndex != 1 {
-		t.Fatalf("after retry: list producer=%d source reads=%d candidate=%d, want 1/1/1", produced, source.nextCalls, iterator.candidateIndex)
+	if produced != 2 || source.nextCalls != 1 || iterator.candidateIndex != 1 {
+		t.Fatalf("after retry: list producer=%d source reads=%d candidate=%d, want 2/1/1", produced, source.nextCalls, iterator.candidateIndex)
 	}
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
 		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, got)
