@@ -892,3 +892,21 @@ func TestUnifyTypeVariablesDetailedClassifiesStructuralFailure(t *testing.T) {
 		t.Fatalf("stage = %q, want structural unification", unificationErr.Stage)
 	}
 }
+
+
+func TestGenericConstraintSetSelectsConflictsDeterministically(t *testing.T) {
+	for attempt := 0; attempt < 20; attempt++ {
+		constraints := NewGenericConstraintSet()
+		// Deliberately insert Z before A: Solve must still report A first.
+		if err := constraints.AddLowerBoundAt("Z", primitive("number"), "z.lower"); err != nil { t.Fatal(err) }
+		if err := constraints.AddUpperBoundAt("Z", primitive("text"), "z.upper"); err != nil { t.Fatal(err) }
+		if err := constraints.AddLowerBoundAt("A", primitive("number"), "a.lower"); err != nil { t.Fatal(err) }
+		if err := constraints.AddUpperBoundAt("A", primitive("text"), "a.upper"); err != nil { t.Fatal(err) }
+		_, err := constraints.Solve()
+		var constraintErr *GenericConstraintError
+		if !errors.As(err, &constraintErr) { t.Fatalf("error = %v, want typed conflict", err) }
+		if constraintErr.Variable != "A" {
+			t.Fatalf("attempt %d selected variable %q, want deterministic A", attempt, constraintErr.Variable)
+		}
+	}
+}
