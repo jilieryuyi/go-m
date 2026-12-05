@@ -90,6 +90,17 @@ type MemberValueCacheStats struct {
 	EstimatedBytes uint64
 }
 
+// Len returns the number of cached identities without traversing cache values.
+// It is intended for cheap empty-cache checks in incremental session setup.
+func (c *MemberValueCache) Len() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return len(c.values)
+}
+
 // Stats returns a detached, non-mutating summary of cached scalar payload.
 func (c *MemberValueCache) Stats() MemberValueCacheStats {
 	if c == nil {
