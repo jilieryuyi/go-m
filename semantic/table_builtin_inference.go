@@ -124,7 +124,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 				transforms = append(transforms, TableColumnTransform{Name: field.Name, Type: cloneType(*defaultCallback.Return)})
 			}
 		}
-		result, err = TransformTableColumnSchemas(source, transforms)
+		result, err = TransformTableColumnSchemasWithMissingPolicy(source, transforms, staticMissingFieldPolicy(byName["missingField"]))
 	case "Table.SelectColumns", "Table.RemoveColumns":
 		columnArgument := byName["columns"]
 		if columnArgument == nil { return fallback }
