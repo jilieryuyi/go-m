@@ -9317,3 +9317,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This is regression coverage of the existing polarity traversal; no claim is made that all M function variance rules are now fully implemented.
 - Test commits: `fac0bf2`, `0821935`, `0995657`.
 - Verification remains pending: no local Go execution is available in this session.
+
+## P7-810 — Record field shape and nested container constraints (2026-12-05)
+
+- Generic constraint collection now rejects a missing required record field and rejects an optional actual field when the pattern requires that field.
+- Optional pattern fields may remain absent without contributing generic evidence.
+- Added regression coverage for all three record-field cases, including checks that rejected collection does not leak substitutions.
+- Added nested `Nullable<List<T>>` propagation coverage to verify structural traversal reaches the inner generic variable.
+- Implementation commit: `4c94102`; regression commits: `ec86e4e`, `ff25faf`.
+- Verification remains pending: no local Go execution is available in this session; CI results must be checked for the exact commits.
