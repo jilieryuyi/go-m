@@ -228,8 +228,11 @@ func (it *lastNCountingIterator) Close() error {
 }
 
 func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
-	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
-	iterator := &lastNCountingIterator{rows: []Value{row}}
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	iterator := &lastNCountingIterator{rows: rows}
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})
@@ -237,38 +240,40 @@ func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
 	last, err := source.LastNRowsLazy(2)
 	if err != nil { t.Fatal(err) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 10, 23)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 24)
 	result, err := last.Iterate()
 	if err != nil { t.Fatal(err) }
 	_, _, err = result.Next(ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("LastN error = %v; want byte budget limit", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("retained bytes after failed buffer reservation = %d; want 0", got)
+	if got := ctx.BytesConsumed(); got != 24 {
+		t.Fatalf("retained bytes after partial buffer = %d; want 24", got)
 	}
 	if iterator.closeCalls != 0 {
 		t.Fatalf("source close calls = %d; budget failure is retryable and must leave it open", iterator.closeCalls)
 	}
-	retryContext := NewEvaluationContextWithLimits(nil, 10, 24)
-	rowValue, ok, err := result.Next(retryContext)
-	if err != nil || !ok {
-		t.Fatalf("retry Next = ok:%t err:%v", ok, err)
-	}
-	if id, _ := rowValue.Field("id"); id.String() != "1" {
-		t.Fatalf("retry row id = %v; want 1", id)
-	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 10, 48)
+	first, ok, err := result.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("retry first Next = ok:%t err:%v", ok, err) }
+	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("retry first row id = %v; want 1", id) }
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("old context retained bytes after retry = %d; want 0", got)
 	}
+	if got := retryContext.BytesConsumed(); got != 48 {
+		t.Fatalf("retry context buffer bytes = %d; want 48", got)
+	}
+	second, ok, err := result.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("retry second Next = ok:%t err:%v", ok, err) }
+	if id, _ := second.Field("id"); id.String() != "2" { t.Fatalf("retry second row id = %v; want 2", id) }
 	if got := retryContext.BytesConsumed(); got != 0 {
-		t.Fatalf("retry context retained bytes after emission = %d; want 0", got)
+		t.Fatalf("retry context retained bytes after draining buffer = %d; want 0", got)
 	}
 	if iterator.closeCalls != 1 {
 		t.Fatalf("source close calls after retry = %d; want 1", iterator.closeCalls)
 	}
 }
-
 func TestTableLastNReleasesBufferBudgetAsRowsAreEmitted(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
