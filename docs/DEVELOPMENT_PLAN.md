@@ -4271,3 +4271,8 @@ Compose Distinct with local streaming Group and cancel after an aggregation call
 ## P8-177 — Join → Distinct → Group cancellation recovery
 
 Compose hash Join, Distinct, and local streaming Group. Cancel after a user aggregation callback returns its first completed result. Verify duplicate joined rows are eliminated, the aggregation checkpoint is not replayed, the next group is delivered, and source resources close exactly once. Next focus: resource-budget ownership across contexts in the composed pipeline and cancellation during Join/Group initialization.
+
+
+## P8-178 — Composed retained-budget transfer
+
+Verify Join → Distinct → local streaming Group resource ownership across EvaluationContext switches. A failed transfer to an undersized context must be atomic, leave the original reservation untouched, and preserve the pending group. A later sufficient context must resume; Close must refund all context-owned reservations and close sources exactly once. Next: exercise cancellation during Join initialization and Group boundary discovery, then broaden source-level M query execution coverage.
