@@ -10105,3 +10105,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified returned component slices are detached: mutating a caller-owned result does not corrupt subsequent scheduling.
 - Added dependency-order benchmarks for 64, 256, and 1,024 members. The benchmark builds the graph outside the timed loop and measures only ordering.
 - Benchmark numbers and test execution are pending a functioning GitHub Actions runner; no performance improvement is claimed without measurements.
+
+## P52 — Session-owned dependency execution plans (2026-12-05)
+
+- EvaluationSession now builds and retains a dependency graph from its private program snapshot, keeping the graph's AST pointers aligned with the exact syntax tree executed by that session.
+- Added DependencyComponents, a detached identity-only view of the SCC dependency-first schedule for runtime hosts and execution planners.
+- Incremental session creation reuses the graph built for the next program snapshot instead of rebuilding it during session construction.
+- Added runtime tests for SCC grouping, dependency-before-consumer ordering, detached results, and expression-only sessions.
+- The evaluator remains demand-driven: this schedule is exposed as a planning/introspection contract and does not eagerly force members or alter lazy semantics.
+- CI execution remains unverified until the Go workflow returns usable job steps and logs.
