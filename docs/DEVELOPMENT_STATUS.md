@@ -11627,3 +11627,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Removed the eager outer-list probe from the union dispatcher; all List.Union inputs now use the iterator-backed implementation.
 - Added an end-to-end M source regression for `List.Union({First, Second})` with lazy outer and inner thunks, checking demand order, stable duplicate suppression, and terminal EOF.
 - CI for this exact HEAD remains pending; no validation pass is claimed.
+
+
+### P9-87 — Lazy Intersect and Difference outer inputs (2026-12-06)
+
+- Added a generated wrapper that defers reading the outer `lists` argument until output demand, then prepares membership indexes and streams the first input.
+- Routed List.Intersect and List.Difference through this path, closing the eager outer-list and ordinary first-list materialization gaps.
+- Added end-to-end M source coverage for both operations with thunk-backed outer and inner lists.
+- Exact-HEAD validation remains pending; no Go test, formatting, race, vet, or fuzz pass is claimed.
