@@ -1,0 +1,175 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func newIncrementalRevisionForTest(t *testing.T, cache *MemoryTableLineageResultCache, executionContext string) (*TableLineageRevisionCoordinator, *TableLineageRevision) {
+	t.Helper()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), executionContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return coordinator, revision
+}
+
+func TestIncrementalExecutionRunBindsRevisionAndCombinedCheckpoint(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "incremental-checkpoint")
+	run, err := NewTableIncrementalExecutionRun("run-checkpoint", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := run.CheckpointWithRevision(store, TableLineageRevisionCheckpointPrepared, map[string]string{"cursor": "partition-7"}); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, found, err := store.LoadCheckpoint("run-checkpoint")
+	if err != nil || !found {
+		t.Fatalf("LoadCheckpoint = found %v, err %v", found, err)
+	}
+	if checkpoint.Run.RevisionExecutionContext != "incremental-checkpoint" ||
+		checkpoint.Run.RevisionGeneration != revision.Generation() {
+		t.Fatalf("run revision identity = (%q,%d)", checkpoint.Run.RevisionExecutionContext, checkpoint.Run.RevisionGeneration)
+	}
+	if checkpoint.Revision.State != TableLineageRevisionCheckpointPrepared ||
+		checkpoint.Revision.Metadata["cursor"] != "partition-7" {
+		t.Fatalf("revision checkpoint = %#v", checkpoint.Revision)
+	}
+	checkpoint.Revision.Metadata["cursor"] = "mutated"
+	reloaded, _, _ := store.LoadCheckpoint("run-checkpoint")
+	if reloaded.Revision.Metadata["cursor"] != "partition-7" {
+		t.Fatal("combined checkpoint store leaked metadata alias")
+	}
+}
+
+func TestRestoreIncrementalExecutionRunWithRevisionAdoptsExactGeneration(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, revision := newIncrementalRevisionForTest(t, cache, "incremental-restore")
+	run, err := NewTableIncrementalExecutionRun("run-restore", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := run.CheckpointWithRevision(store, TableLineageRevisionCheckpointPrepared, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, found, err := store.LoadCheckpoint("run-restore")
+	if err != nil || !found {
+		t.Fatalf("load checkpoint: found=%v err=%v", found, err)
+	}
+	generation := revision.Generation()
+	revision.Cancel()
+
+	restored, err := RestoreTableIncrementalExecutionRunWithRevision(context.Background(), checkpoint, incrementalTestSchedule(), coordinator, TableIncrementalExecutionRecoveryOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, ok := restored.BoundRevision()
+	if !ok || bound.Generation() != generation {
+		t.Fatalf("restored revision = %#v, want generation %d", bound, generation)
+	}
+	if current, ok := cache.CurrentRevisionGeneration("incremental-restore"); !ok || current != generation {
+		t.Fatalf("cache generation = (%d,%v), want %d", current, ok, generation)
+	}
+}
+
+func TestRestoreIncrementalExecutionRunWithRevisionRejectsStaleGeneration(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, revision := newIncrementalRevisionForTest(t, cache, "incremental-stale")
+	run, err := NewTableIncrementalExecutionRun("run-stale", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := run.CheckpointWithRevision(store, TableLineageRevisionCheckpointPrepared, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, _, _ := store.LoadCheckpoint("run-stale")
+	revision.Cancel()
+	if _, err := coordinator.Begin(context.Background(), "incremental-stale"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = RestoreTableIncrementalExecutionRunWithRevision(context.Background(), checkpoint, incrementalTestSchedule(), coordinator, TableIncrementalExecutionRecoveryOptions{})
+	if !errors.Is(err, ErrTableLineageRevisionCheckpointStale) {
+		t.Fatalf("restore error = %v, want stale checkpoint", err)
+	}
+}
+
+func TestIncrementalExecutionRunCancelWithRevisionFencesPublication(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "incremental-cancel")
+	run, err := NewTableIncrementalExecutionRun("run-cancel-revision", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.CancelWithRevision(); err != nil {
+		t.Fatal(err)
+	}
+	if run.Snapshot().State != TableIncrementalRunCancelled {
+		t.Fatal("run state is not cancelled")
+	}
+	if err := revision.Publish([]TableLineageCacheEntry{{Key: "late", Value: true}}); !errors.Is(err, ErrTableLineageRevisionClosed) && !errors.Is(err, context.Canceled) {
+		t.Fatalf("late publish error = %v", err)
+	}
+	if _, ok := cache.Get("late"); ok {
+		t.Fatal("cancelled revision published a late result")
+	}
+}
+
+func TestIncrementalExecutionRunCommitRequiresAllTasksSucceeded(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "incremental-commit")
+	run, err := NewTableIncrementalExecutionRun("run-commit", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run.CommitRevision([]TableLineageCacheEntry{{Key: "result", Value: 1}}, nil, "test"); err == nil {
+		t.Fatal("commit succeeded while tasks were pending")
+	}
+	for {
+		task, ok, err := run.ClaimReadyTask()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		if err := run.CompleteTask(task.PlanNodeID, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if run.Snapshot().State != TableIncrementalRunSucceeded {
+		t.Fatalf("run state = %q", run.Snapshot().State)
+	}
+	if _, err := run.CommitRevision([]TableLineageCacheEntry{{Key: "result", Value: 42}}, nil, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := cache.Get("result"); !ok || value != 42 {
+		t.Fatalf("committed cache result = (%v,%v)", value, ok)
+	}
+	if err := revision.Publish([]TableLineageCacheEntry{{Key: "late", Value: 99}}); !errors.Is(err, ErrTableLineageRevisionClosed) {
+		t.Fatalf("publish after commit error = %v", err)
+	}
+}
