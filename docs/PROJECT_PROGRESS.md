@@ -2867,3 +2867,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - A task transitions to succeeded only after every operation in its immutable completion manifest has a matching durable action receipt and sink record. The run checkpoint is written after all planned tasks complete.
 - Added regressions for successful execution, sink-commit/receipt-write crash recovery, missing sink evidence, and plan tampering before side effects.
 - Follow-up: exact-HEAD formatting, package tests, race, vet, and CI remain unverified; GitHub Actions log download currently returns BlobNotFound.
+
+
+## P7-776 — Recovery execution fencing (2026-12-05)
+
+- Added a per-run recovery execution mutex so two executor instances sharing one in-memory run cannot concurrently reconcile the same plan.
+- Executor now validates the plan before side effects, then takes the run's producer commit gate and the cooperating file-store barrier.
+- Under the barriers it re-enumerates the journal and compares both record count and canonical journal digest with the immutable plan. A journal change in the validation-to-execution gap fails closed before the first sink write.
+- Added a concurrent-executor regression: exactly one invocation may complete the plan; the second must reject the now-stale plan.
+- Cross-process fencing is available only when file-backed journal and manifest stores share the same directory and use the repository's cooperating lock protocol. Arbitrary external adapters still need their own distributed coordination.
+- Verification remains pending: Actions job metadata currently has no step details/log URL, and the log endpoint returns BlobNotFound. No claim of passing tests is made.
