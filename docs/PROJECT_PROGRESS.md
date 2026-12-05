@@ -2973,3 +2973,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-817: added atomic merging for generic constraint sets, preserving provenance and subtype relations while preventing partial receiver mutation on invalid input. Regression coverage added; exact-HEAD verification remains pending.
+
+
+- P7-818: added deterministic SHA-256 fingerprints for complete generic constraint state, including provenance, as stable memoization keys. Added ordering, invalidation, and nil/read-only regression coverage. Verification remains pending.
