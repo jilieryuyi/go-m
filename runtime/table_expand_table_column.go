@@ -26,10 +26,11 @@ type expandTableColumnIterator struct {
 	nested TableRowIterator
 	closed bool
 	closeErr error
+	terminalErr error
 }
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, it.closeErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	for {
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
@@ -40,20 +41,13 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 					if isTransientEvaluationError(err) {
 						return Value{}, false, fmt.Errorf("nested iterator: %w", err)
 					}
-					closeErr := it.closeNested()
-					if closeErr != nil {
-						return Value{}, false, errors.Join(
-							fmt.Errorf("nested iterator: %w", err),
-							fmt.Errorf("nested iterator close: %w", closeErr),
-						)
-					}
-					return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
 				if ok {
 					it.pendingNestedRow = nestedRow
 					it.hasPendingNestedRow = true
 				} else {
-					if err := it.closeNested(); err != nil { return Value{}, false, fmt.Errorf("nested iterator close: %w", err) }
+					if err := it.closeNested(); err != nil { return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", err)) }
 					it.pendingOuter = Value{}
 					continue
 				}
@@ -97,7 +91,17 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 
 		if !it.hasPendingSourceRow {
 			outerRow, ok, err := it.outer.Next(ctx)
-			if err != nil || !ok { return Value{}, ok, err }
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(fmt.Errorf("outer iterator: %w", err))
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, closeErr
+				}
+				return Value{}, false, nil
+			}
 			it.pendingSourceRow = outerRow
 			it.hasPendingSourceRow = true
 		}
@@ -114,7 +118,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				it.hasPendingSourceRow = false
 				continue
 			}
-			return Value{}, false, fmt.Errorf("source row is missing required column %q", it.column)
+			return Value{}, false, it.finish(fmt.Errorf("source row is missing required column %q", it.column))
 		}
 		if nestedValue.Kind() == KindNull {
 			it.pendingSourceRow = Value{}
@@ -122,16 +126,26 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			continue
 		}
 		if nestedValue.Kind() != KindTable {
-			return Value{}, false, fmt.Errorf("column %q must contain tables or null", it.column)
+			return Value{}, false, it.finish(fmt.Errorf("column %q must contain tables or null", it.column))
 		}
 		nestedTable, _ := nestedValue.Table()
 		nestedIterator, err := nestedTable.Iterate()
-		if err != nil { return Value{}, false, err }
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(fmt.Errorf("nested iterator open: %w", err))
+		}
 		it.pendingOuter = outerRow
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
 		it.nested = nestedIterator
 	}
+}
+
+func (it *expandTableColumnIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 
 func (it *expandTableColumnIterator) closeNested() error {
