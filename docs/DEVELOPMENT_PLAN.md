@@ -4868,3 +4868,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure direct field reads return nullable values and projections preserve optional field metadata.
 - Add parser-to-inference regressions for both operations.
 - Exact-HEAD validation pending due to Actions runner diagnostics being unavailable.
+
+## P7-832 — Generic variable identity in branch joins
+
+- Preserve a generic variable only when both branches refer to the same variable.
+- Reject distinct type variables and variable/concrete pairs without a solved substitution.
+- Preserve identity through nullable wrappers.
+- Add direct regression coverage and correct stale join-helper comments.
+- Validation pending: exact-HEAD Go tests and CI must be confirmed.
