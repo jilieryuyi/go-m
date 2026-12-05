@@ -39,7 +39,7 @@ type TableLineageGraphRevisionExecutionSchedule struct {
 // becomes ready only after all of its recompute dependencies have completed.
 // Cached reusable nodes are treated as already satisfied dependencies.
 func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, plan TableLineageGraphRevisionExecutionPlan) (TableLineageGraphRevisionExecutionSchedule, error) {
-	if err := graph.Validate(); err != nil { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("validate lineage graph: %w", err) }
+	if err := ValidateTableLineageGraphRevisionExecutionPlan(graph, plan); err != nil { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("validate execution plan: %w", err) }
 	nodeByID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
 	for _, node := range graph.Nodes { nodeByID[node.ID] = node }
 	recompute := make(map[string]struct{}, len(plan.Recompute))
