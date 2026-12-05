@@ -59,3 +59,18 @@ func TestGroupIncrementalRejectsReusedAccumulatorPointerAcrossGroups(t *testing.
 	if shared.addCalls!=1 { t.Fatalf("shared accumulator Add calls=%d, want only first group's row",shared.addCalls) }
 	if shared.closeCalls!=1 { t.Fatalf("shared accumulator Close calls=%d, want exactly once",shared.closeCalls) }
 }
+
+func TestGroupIncrementalRejectsTypedNilAccumulator(t *testing.T) {
+	source,err:=TableFromRecords([]Value{
+		mustRecord(t,RecordField{Name:"key",Value:TextValue("x")}),
+	})
+	if err!=nil { t.Fatal(err) }
+	var typedNil *ownershipTrackingAccumulator
+	result,gotErr:=source.GroupIncremental(NewEvaluationContext(),[]string{"key"},[]IncrementalTableAggregation{{
+		Name:"count",NewAccumulator:func()TableAccumulator{return typedNil},
+	}},GroupKindGlobal)
+	if result!=nil { t.Fatalf("result=%#v, want nil for typed nil accumulator",result) }
+	if gotErr==nil||!strings.Contains(gotErr.Error(),"typed nil accumulator") {
+		t.Fatalf("error=%v, want typed nil accumulator error",gotErr)
+	}
+}
