@@ -197,3 +197,26 @@ func TestTableBuiltinInferenceGroupWithDeclaredAggregationType(t *testing.T) {
 	want := "table<record{Category: text, Total: number}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+
+func TestTableBuiltinInferenceTransformsColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {{"ID", each Text.From(_)}, {"Active", each if _ then 1 else 0}})`)
+	want := "table<record{ID: text, Name: text, Active: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformColumnsHonorsDeclaredType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"ID", each Text.From(_), type text}})`)
+	want := "table<record{ID: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformColumnsRejectsUnknownColumn(t *testing.T) {
+	program, diagnostics := parser.Parse(`Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"Missing", each _}})`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", diagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
+	if len(inferred.Diagnostics) == 0 { t.Fatal("expected schema diagnostic") }
+}
