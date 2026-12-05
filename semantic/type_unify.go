@@ -84,7 +84,7 @@ func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints 
 func unifyFunctionSignatureTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	if len(pattern.Parameters) != len(actual.Parameters) { return false }
 	for index := range pattern.Parameters {
-		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
 		if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
 	}
 	if (pattern.Return == nil) != (actual.Return == nil) { return false }
@@ -98,7 +98,7 @@ func unifyFunctionSignatureTypeVariables(pattern, actual Type, variables map[str
 func unifyNestedCallbackTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	if len(pattern.Parameters) != len(actual.Parameters) { return false }
 	for index := range pattern.Parameters {
-		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
 	}
 	if (pattern.Return == nil) != (actual.Return == nil) { return false }
 	if pattern.Return != nil { return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables) }
@@ -553,15 +553,10 @@ func substituteTypeVariablesSeen(source Type, variables map[string]Type, active 
 // ordinary M function-value assignment, the callback's local parameter names
 // are irrelevant because the host invokes it positionally.
 func callbackAssignable(actual, expected Type) bool {
-	if actual.Kind == TypeUnknown || expected.Kind == TypeUnknown { return true }
-	if actual.Kind != TypeFunction || expected.Kind != TypeFunction { return false }
-	if len(actual.Parameters) != len(expected.Parameters) { return false }
-	for index := range actual.Parameters {
-		actualParameter, expectedParameter := actual.Parameters[index], expected.Parameters[index]
-		if expectedParameter.Optional && !actualParameter.Optional { return false }
-		if !functionParameterDomainAssignable(expectedParameter.Type, actualParameter.Type) { return false }
-	}
-	return functionReturnTypeAssignable(typeOrUnknown(actual.Return), typeOrUnknown(expected.Return))
+	// Callback values obey the same structural variance and optional-parameter
+	// rules as ordinary function values. Parameter names are ignored by
+	// functionAssignable; callback invocation is positional as well.
+	return IsAssignable(actual, expected)
 }
 
 
@@ -574,7 +569,7 @@ func genericUnificationMismatchPath(pattern, actual Type) string {
 		for index := range pattern.Parameters {
 			p, a := pattern.Parameters[index], actual.Parameters[index]
 			path := "parameter." + p.Name
-			if p.Optional != a.Optional { return path + ".optional" }
+			if p.Optional && !a.Optional { return path + ".optional" }
 			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, path); mismatch != "" { return mismatch }
 		}
 		if (pattern.Return == nil) != (actual.Return == nil) { return "return" }
@@ -626,7 +621,7 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 		for index := range pattern.Parameters {
 			p, a := pattern.Parameters[index], actual.Parameters[index]
 			parameterPath := path+".callback.parameter."+p.Name
-			if p.Optional != a.Optional { return parameterPath+".optional" }
+			if p.Optional && !a.Optional { return parameterPath+".optional" }
 			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, parameterPath); mismatch != "" { return mismatch }
 		}
 		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
