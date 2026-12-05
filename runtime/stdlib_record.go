@@ -297,10 +297,15 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	value, found, err := it.record.FieldWithContext(name, context)
 	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
 	if !found { return Value{}, false, fmt.Errorf("Record.ToTable field %q disappeared", name) }
-	row, err := RecordValue(
-		RecordField{Name:"Name", Value:TextValue(name)},
-		RecordField{Name:"Value", Value:value},
-	)
+	// A ToTable row retains two RecordField slots and a two-entry name
+	// index. Reserve the complete row before allocating its owned buffer.
+	if err := reserveRecordOperationStorage(context, "Record.ToTable row", 2, 176); err != nil {
+		return Value{}, false, err
+	}
+	fields := make([]RecordField, 2)
+	fields[0] = RecordField{Name:"Name", Value:TextValue(name)}
+	fields[1] = RecordField{Name:"Value", Value:value}
+	row, err := recordValueOwned(fields)
 	if err != nil { return Value{}, false, err }
 	it.index++
 	return row, true, nil
