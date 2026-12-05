@@ -9483,3 +9483,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added table-driven regression coverage for all six concrete pointer node kinds.
 - Commits: `a56455397df62d2d4c2d105f397af105139bad76`, `d921dda0ac9ada3517cc8290d53aad1f893945b2`.
 - No local Go test execution is available in this workflow. CI result for the latest HEAD is checked separately; no test pass is claimed without a completed successful run.
+
+## P3 semantic expression-inference nil-safety (2026-12-05)
+
+- Hardened `typeInferencer.infer` against typed-nil AST expression pointers stored in the `ast.Expr` interface. These values are not equal to a nil interface and previously could pass the nil guard and panic during type-switch dereferences.
+- Added a single pointer-nil guard before expression cache/map access and recursive inference. Nil/typed-nil expressions conservatively produce `UnknownType`, preserving the inference pass's existing recovery policy.
+- Added regression coverage for 22 concrete AST expression node pointer types, including literal, binding, control-flow, operator, invocation, collection, function, error/try, metadata and section-access nodes.
+- Commits: `0709913d865cb5f02697deb17e1bb423693da02b`, `0f8f8d90dafb27c2f141098797a28ee46d6a4ea2`.
+- No local Go test execution is available in this workflow. Exact-HEAD CI is checked separately; no test pass is claimed without a completed successful run.
