@@ -4479,3 +4479,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Reuses the existing retryable transform iterator so transient byte-budget failures retain the pending source row rather than dropping it.
 - Validation status: implementation and regression test committed; GitHub Actions job logs remain unavailable, so exact test outcome is not yet confirmed.
 - Follow-up regression: force a transient byte-budget failure while rebuilding a renamed row, assert temporary working-set bytes are released, then retry with a fresh evaluation context and verify the same pending row is returned without data loss.
+## P8-215 — Lazy ReorderColumns budget parity and retry safety
+
+- `Table.ReorderColumns` now normalizes a nil evaluation context, checks cancellation before constructing the lazy operator, and reserves output-schema memory before returning it.
+- Each reordered row reserves output-field memory before allocating the reordered record, including synthesized `MissingField.UseNull` columns.
+- Added a regression using an iterator-backed source: construction does not open the source, a deliberately insufficient byte budget produces a transient failure, temporary transform memory is released, and retry with a fresh context returns the same pending row in the requested order.
+- Validation status: implementation and regression committed; Actions outcome must be checked separately and is not assumed to pass.
