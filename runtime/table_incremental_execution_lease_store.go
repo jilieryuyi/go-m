@@ -158,7 +158,7 @@ func (s *FileTableIncrementalTaskLeaseStore) withLockedRecord(runID, planNodeID 
 	if err != nil { return err }
 	next, err := update(record, found)
 	if err != nil { return err }
-	if !found || next != record {
+	if next != record {
 		return s.writeRecord(next)
 	}
 	return nil
