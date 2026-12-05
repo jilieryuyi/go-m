@@ -60,8 +60,10 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	case "Table.TransformRows":
 		transformArgument := byName["transform"]
 		if transformArgument == nil { return fallback }
-		transform, exists := actualTypes[transformArgument]
-		if !exists { transform = in.infer(transformArgument.Value) }
+		row, rowErr := tableRowRecord(source)
+		if rowErr != nil { return fallback }
+		context := callbackContextType(row)
+		transform := in.inferArgument(transformArgument.Value, context)
 		if transform.Kind != TypeFunction || transform.Return == nil { return fallback }
 		return Type{Kind: TypeList, Item: typePointer(cloneType(*transform.Return))}
 	case "Table.Group":
