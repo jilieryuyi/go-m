@@ -688,15 +688,15 @@ func TestCollectGenericBoundsIsAtomicAcrossNestedCallbackFailure(t *testing.T) {
 
 func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 	tVar := Type{Kind: TypeVariable, Name: "T"}
-	makeSignature := func(callback Type) (Type, Type) {
-		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: callback}}},
-			Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: callback}}}
+	makeSignature := func(patternCallback, actualCallback Type) (Type, Type) {
+		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: patternCallback}}},
+			Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: actualCallback}}}
 	}
 
 	t.Run("callback parameter contributes upper bound", func(t *testing.T) {
 		patternCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: tVar}}}
 		actualCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("text")}}}
-		pattern, actual := makeSignature(patternCallback)
+		pattern, actual := makeSignature(patternCallback, actualCallback)
 		constraints := NewGenericConstraintSet()
 		if err := constraints.AddLowerBoundAt("T", primitive("number"), "seed"); err != nil { t.Fatal(err) }
 		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
@@ -732,10 +732,9 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 		innerActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
 		outerPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "inner", Type: innerPattern}}}
 		outerActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "inner", Type: innerActual}}}
-		pattern, actual := makeSignature(outerPattern)
-		actualSignature, _ := makeSignature(outerActual)
+		pattern, actual := makeSignature(outerPattern, outerActual)
 		constraints := NewGenericConstraintSet()
-		if !collectFunctionSignatureGenericConstraints(pattern, actualSignature, constraints) {
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
 			t.Fatal("nested callback should collect constraints")
 		}
 		substitutions, err := constraints.Solve()
