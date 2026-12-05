@@ -117,3 +117,17 @@ func TestTaskIdempotencyKeyStableAcrossAttemptsAndWorkers(t *testing.T) {
 }
 
 func workerName(i int) string { return string(rune('A' + i)) }
+
+func TestRunRenewsSharedTaskLeaseAndUpdatesSnapshot(t *testing.T) {
+	run, err := NewTableIncrementalExecutionRun("renew-run", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	store := NewMemoryTableIncrementalTaskLeaseStore()
+	lease, ok, err := run.ClaimReadyTaskWithLeaseStore(store, "worker", time.Second)
+	if err != nil || !ok { t.Fatalf("claim=%#v ok=%v err=%v", lease, ok, err) }
+	renewed, err := run.RenewTaskLeaseWithStore(store, lease, time.Minute)
+	if err != nil { t.Fatal(err) }
+	if !renewed.ExpiresAt.After(lease.ExpiresAt) { t.Fatal("renewal did not extend expiry") }
+	current, err := store.IsCurrent(renewed, time.Now().UTC())
+	if err != nil || !current { t.Fatalf("renewed lease current=%v err=%v", current, err) }
+	if err := run.CompleteTaskWithLeaseStore(store, renewed, nil); err != nil { t.Fatal(err) }
+}
