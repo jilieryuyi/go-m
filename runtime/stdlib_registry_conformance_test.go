@@ -1,7 +1,8 @@
 package runtime
 
 import (
-	"testing"\n\t"strings"
+	"strings"
+	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
