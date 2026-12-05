@@ -68,7 +68,16 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	}
 
 	outputsByNode := make(map[string][]string, len(nodeByID))
-	recomputeByOutput := make(map[string]map[string]struct{}, len(graph.Roots))
+	outputScheduleIndex := make(map[string]int, len(graph.Roots))
+	for index, root := range graph.Roots {
+		outputScheduleIndex[root.OutputName] = index
+	}
+	result := TableLineageGraphRevisionExecutionSchedule{
+		Outputs: make([]TableLineageOutputExecutionSchedule, len(graph.Roots)),
+	}
+	for index, root := range graph.Roots {
+		result.Outputs[index].OutputName = root.OutputName
+	}
 	for _, root := range graph.Roots {
 		seen := make(map[string]struct{})
 		queue := []string{root.NodeID}
@@ -78,10 +87,6 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 			seen[id] = struct{}{}
 			if _, ok := recompute[id]; ok {
 				outputsByNode[id] = append(outputsByNode[id], root.OutputName)
-				if recomputeByOutput[root.OutputName] == nil {
-					recomputeByOutput[root.OutputName] = make(map[string]struct{})
-				}
-				recomputeByOutput[root.OutputName][id] = struct{}{}
 			}
 			queue = append(queue, dependencies[id]...)
 		}
@@ -100,14 +105,20 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	ready := make([]string, 0)
 	for id, count := range remainingDependencies { if count == 0 { ready = append(ready, id) } }
 	sort.Strings(ready)
-	result := TableLineageGraphRevisionExecutionSchedule{}
 	scheduledNodeCount := 0
 	for len(ready) > 0 {
 		stageNodes := make([]TableLineageScheduledNode, 0, len(ready))
 		current := ready
 		ready = make([]string, 0)
 		for _, id := range current {
-			stageNodes = append(stageNodes, TableLineageScheduledNode{NodeID:id, OutputNames:append([]string(nil), outputsByNode[id]...)})
+			nodeOutputs := outputsByNode[id]
+			stageNodes = append(stageNodes, TableLineageScheduledNode{NodeID:id, OutputNames:append([]string(nil), nodeOutputs...)})
+			for _, outputName := range nodeOutputs {
+				outputIndex, ok := outputScheduleIndex[outputName]
+				if ok {
+					result.Outputs[outputIndex].NodeIDs = append(result.Outputs[outputIndex].NodeIDs, id)
+				}
+			}
 			for _, consumer := range consumers[id] {
 				remainingDependencies[consumer]--
 				if remainingDependencies[consumer] == 0 { ready = append(ready, consumer) }
@@ -122,18 +133,6 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	}
 	for id := range reused { result.ReusedNodeIDs = append(result.ReusedNodeIDs, id) }
 	sort.Strings(result.ReusedNodeIDs)
-	for _, root := range graph.Roots {
-		output := TableLineageOutputExecutionSchedule{OutputName:root.OutputName}
-		reachable := recomputeByOutput[root.OutputName]
-		for _, stage := range result.Stages {
-			for _, node := range stage.Nodes {
-				if _, ok := reachable[node.NodeID]; ok {
-					output.NodeIDs = append(output.NodeIDs, node.NodeID)
-				}
-			}
-		}
-		result.Outputs = append(result.Outputs, output)
-	}
 	return result,nil
 }
 
