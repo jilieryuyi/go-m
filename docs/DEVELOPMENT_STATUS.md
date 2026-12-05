@@ -9427,3 +9427,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Successful substitutions are cached and defensively copied; cache hits skip recomputation. Failed solves are not cached, preserving current diagnostics.
 - Added regressions for miss/hit behavior, mutation isolation, repeated failures, and nil-cache fallback.
 - Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-822 — Recursive generic type substitution
+
+- Added SubstituteType for recursive TypeVariable replacement across Nullable, List, Record, Table, and Function types.
+- Added InstantiateGenericType as a signature-level entry point; substitutions are simultaneous and deep-copied to isolate source and replacement trees.
+- Added regressions for nested structures, metadata preservation, unmapped variables, simultaneous substitution, and alias isolation.
+- Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
