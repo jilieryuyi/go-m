@@ -654,6 +654,19 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 	return clone
 }
 
+
+// SolveCached returns the inferred substitution, reusing a successful result
+// from cache when available. Failed solves are never cached. A nil cache falls
+// back to the ordinary Solve path.
+func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[string]Type, error) {
+	if cache == nil { return s.Solve() }
+	if result, ok := cache.Get(s); ok { return result, nil }
+	result, err := s.Solve()
+	if err != nil { return nil, err }
+	cache.Store(s, result)
+	return cloneGenericSubstitution(result), nil
+}
+
 // collectGenericBoundsAtPolarity records concrete evidence without selecting a
 // substitution. Nested function parameter domains flip polarity; their return
 // positions retain it. Structural mismatches are left to the normal unifier,
