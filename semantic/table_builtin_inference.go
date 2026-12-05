@@ -65,6 +65,22 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		columns, static := staticTextList(orderArgument.Value)
 		if !static { return fallback }
 		result, err = ReorderTableColumnsWithMissingPolicy(source, columns, staticMissingFieldPolicy(byName["missingField"]))
+		case "Table.ExpandRecordColumn":
+		columnArgument := byName["column"]
+		fieldsArgument := byName["fieldNames"]
+		if columnArgument == nil || fieldsArgument == nil { return fallback }
+		column, columnStatic := staticText(columnArgument.Value)
+		fields, fieldsStatic := staticTextList(fieldsArgument.Value)
+		if !columnStatic || !fieldsStatic { return fallback }
+		newNames, namesStatic := staticOptionalTextList(byName["newColumnNames"])
+		if !namesStatic { return fallback }
+		result, err = ExpandTableRecordColumn(source, column, fields, newNames)
+	case "Table.ExpandListColumn":
+		columnArgument := byName["column"]
+		if columnArgument == nil { return fallback }
+		column, static := staticText(columnArgument.Value)
+		if !static { return fallback }
+		result, err = ExpandTableListColumn(source, column)
 	case "Table.AddIndexColumn":
 		nameArgument := byName["newColumnName"]
 		if nameArgument == nil { return fallback }
