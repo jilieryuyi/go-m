@@ -50,3 +50,6 @@ Added `TestGenericConstraintSCCLocalSolverMatchesGeneratedCondensationDAGReferen
 - checks both relation insertion orders, conflict variable, provenance, and no-conflict cases.
 
 This supplements the existing generated cyclic-graph tests: those permit random edges to merge SCCs, while this test deliberately keeps SCC boundaries stable and varies the DAG between them.
+
+
+P48 also tightened the hot path: only internal arcs are kept in the per-variable local adjacency index, and components with no internal arcs skip local queue/map allocation entirely. This is especially relevant to long condensation chains, where most SCCs are singletons.
