@@ -9556,3 +9556,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added direct regression coverage for nullable records, nested nullable fields, nullable/non-null records, nullable-unknown payloads, and nullable records nested in lists.
 - Commit references: `5db603a05ba05bbdc215f276f138e2c22a8443f3`, `417838e6983bcbdddf0db665fce9ffd454521ac1`, `9707243362479ac8e0b59ed6fdf0554a3e2a0458`.
 - Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
+
+## P7-828 — Record shape and optional-field joins (2026-12-05)
+
+- Record branch joins now preserve shared fields, recursively merge their types, and mark a shared field optional if either branch declares it optional.
+- Fields present in only one branch are included as optional; different known field sets widen the result to an open record so both closed inputs remain assignable.
+- Result field order is deterministic: left-branch order followed by right-only fields.
+- Conflicting types for a shared field still reject the join rather than degrading to `any`.
+- Added parser and direct semantic tests for disjoint fields, required/optional fields, open/closed records, and source-to-result assignability.
+- Commits: `dde7c554285e61d9218fcc9dbf74fafe5efbdea7`, `cccb48be06baf8ea169683f2927b593416296107`, `4cb65779f528860ed3454ccebb5f30951e8c2a66`.
+- GitHub Actions reports failure with no runner/step details; exact-HEAD Go validation remains unconfirmed.
