@@ -10927,3 +10927,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Extended the semantic/runtime conformance test beyond symbol existence: each semantic descriptor must expose a signature, the runtime export must be a `*NativeFunction`, and its declared parameter count and optional-parameter flags must match the semantic signature.
 - The test intentionally checks contract metadata rather than trying to infer runtime parameter types from executable validators; validators are behavioral and are not equivalent to static semantic types.
 - GitHub Actions for this commit again terminated all four jobs before runner assignment (`runner_id=0`, no runner name, zero steps). Compilation and tests remain unverified.
+
+
+## P9-61 — builtin parameter-name conformance
+
+- Extended the semantic/runtime registry contract test to compare each positional parameter name as well as its arity and optional flag.
+- Parameter names are part of the callable contract: they support readable diagnostics and named-argument binding, so a positional-only match is insufficient.
+- Validation remains dependent on GitHub Actions runner availability; no local Go test result is claimed.
