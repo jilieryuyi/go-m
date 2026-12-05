@@ -239,6 +239,9 @@ func (s *GenericConstraintSet) Fingerprint() string {
 
 
 // GenericInferenceCacheStats is a point-in-time snapshot of cache activity.
+// GenericInferenceCacheStats is a consistent snapshot of inference-cache
+// activity. Coalesced counts callers that joined an existing solve; SolveCalls
+// counts leader callbacks, and SolveErrors counts callback errors and panics.
 type GenericInferenceCacheStats struct {
 	Hits uint64
 	Misses uint64
@@ -307,6 +310,7 @@ func (c *GenericInferenceCache) getFingerprint(key string) (map[string]Type, boo
 }
 
 // Store records a detached substitution and evicts the oldest entry when full.
+// It supersedes and invalidates any active solve for the same fingerprint.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
 	if c == nil { return }
 	key := constraints.Fingerprint()
@@ -321,7 +325,9 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 	c.mu.Unlock()
 }
 
-// Delete removes the entry associated with constraints.
+// Delete removes the entry associated with constraints and invalidates any
+// active solve for the same fingerprint. Existing waiters still receive that
+// solve's result, but it cannot repopulate the cache.
 func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	if c == nil { return }
 	key := constraints.Fingerprint()
@@ -335,7 +341,8 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	c.mu.Unlock()
 }
 
-// Clear removes all entries while retaining cumulative activity counters.
+// Clear removes all entries and invalidates active solves while retaining
+// cumulative activity counters. Existing waiters still receive their result.
 func (c *GenericInferenceCache) Clear() {
 	if c == nil { return }
 	c.mu.Lock()
