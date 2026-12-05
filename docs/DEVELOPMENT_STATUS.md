@@ -9498,3 +9498,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a shared nil-node predicate and regression coverage for expression, section-access, TypeFromExpression, nullable, list, record, function and table AST node pointers.
 - Commits: `6c0f4dae59f8782e0018eb4b3b162917003aa597`, `76fe6f56de9884b1ac1b971723387d99e8261cbe`.
 - No local Go test execution is available in this workflow. Exact-HEAD CI is checked separately; no test pass is claimed without a completed successful run.
+
+## P3 unified semantic analysis entry point (2026-12-05)
+
+- Added `semantic.AnalyzeProgram(program, registry)` and `AnalysisResult`, combining declaration indexing, explicit-registry name resolution, conservative type inference, and one deduplicated diagnostic stream.
+- The pipeline preserves the pass dependency order: build/resolve names first, then infer expression types against those bindings. Builtin signatures remain caller-controlled; a nil registry does not silently inject a guessed standard library.
+- Added integration coverage for model/resolution identity, an inference diagnostic flowing into the unified result, and nil-program behavior.
+- Commits: `25567e52cf39cb2ad11c576cafaee2e125937a92`, `c75a005fd26c511d1369cf7fb824e9e9556c5221`.
+- Validation: no local test execution; exact-HEAD CI result recorded below when available.
