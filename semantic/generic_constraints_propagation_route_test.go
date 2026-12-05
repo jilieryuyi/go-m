@@ -47,9 +47,9 @@ func TestGenericConstraintSetChoosesShortestDeterministicPropagationRoute(t *tes
 			t.Fatal(err)
 		}
 	}
-	// Add a conflicting bound at D so Solve exposes the route selected for
-	// the propagated evidence.
-	if err := constraints.AddLowerBoundAt("D", NullableType(primitive("number")), "other.argument"); err != nil {
+	// An incompatible upper bound at D makes Solve expose the route
+	// selected for the propagated lower evidence.
+	if err := constraints.AddUpperBoundAt("D", primitive("string"), "declared.result"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := constraints.Solve()
