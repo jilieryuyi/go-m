@@ -68,6 +68,12 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 // evaluateProgram returns the legacy host-facing result, the global #shared
 // record, and the section-only export record used by linked-document APIs.
 func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environment) (Value, Value, Value, error) {
+	return e.evaluateProgramWithMemberValues(program, environment, nil)
+}
+
+// evaluateProgramWithMemberValues initializes a section document with optional
+// precomputed immutable member values. Seeded values replace member thunks.
+func (e *Evaluator) evaluateProgramWithMemberValues(program *ast.Program, environment *Environment, cached map[MemberIdentity]Value) (Value, Value, Value, error) {
 	if program == nil {
 		return Value{}, Value{}, Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
@@ -118,7 +124,7 @@ func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environme
 	}
 
 	for _, declaration := range program.Sections {
-		section, err := e.evaluateSectionSnapshot(declaration, programScope)
+		section, err := e.evaluateSectionSnapshotWithMemberValues(declaration, programScope, cached)
 		if err != nil {
 			return Value{}, Value{}, Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
 		}
@@ -265,6 +271,10 @@ func (e *Evaluator) EvaluateSection(declaration *ast.Section, parent *Environmen
 }
 
 func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *Environment) (*SectionEnvironment, error) {
+	return e.evaluateSectionSnapshotWithMemberValues(declaration, parent, nil)
+}
+
+func (e *Evaluator) evaluateSectionSnapshotWithMemberValues(declaration *ast.Section, parent *Environment, cached map[MemberIdentity]Value) (*SectionEnvironment, error) {
 	if e == nil || declaration == nil || declaration.Name == nil {
 		return nil, fmt.Errorf("%w", ErrInvalidSectionDeclaration)
 	}
@@ -286,8 +296,16 @@ func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *En
 		}
 	}
 	for _, member := range declaration.Members {
+		name := member.Name.Name
+		identity := MemberIdentity{Section: declaration.Name.Name, Member: name}
+		if value, exists := cached[identity]; exists {
+			if err := scope.Initialize(name, value); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		expression := member.Value
-		if err := scope.InitializeThunk(member.Name.Name, NewThunk(func(context *EvaluationContext) (Value, error) {
+		if err := scope.InitializeThunk(name, NewThunk(func(context *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expression, scope, context)
 		})); err != nil {
 			return nil, err
