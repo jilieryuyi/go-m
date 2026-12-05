@@ -17,9 +17,9 @@ func TestMSourceNestedJoinNullableCompositeKeysAcrossTwoLevels(t *testing.T) {
 			[orderId = 104, customerA = 2, customerB = 10, amount = 13]
 		}),
 		flags = Table.FromRecords({
-			[orderId = 101, flag = "review"],
-			[orderId = 102, flag = "approved"],
-			[orderId = 103, flag = "hold"]
+			[customerId = 1, flag = "review"],
+			[customerId = 2, flag = "approved"],
+			[customerId = 3, flag = "hold"]
 		}),
 		withOrders = Table.NestedJoin(
 			customers, {"keyA", "keyB"},
@@ -28,7 +28,7 @@ func TestMSourceNestedJoinNullableCompositeKeysAcrossTwoLevels(t *testing.T) {
 		),
 		withFlags = Table.NestedJoin(
 			withOrders, {"id"},
-			flags, {"orderId"},
+			flags, {"customerId"},
 			"flags", JoinKind.LeftOuter
 		),
 		orderCounts = Table.AddColumn(withFlags, "orderCount", each Table.RowCount([orders])),
