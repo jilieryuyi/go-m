@@ -8255,3 +8255,14 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Explicit Close detaches the outer iterator and clears retained schema metadata.
 - Added outer EOF-close and outer read-plus-close regression tests. Existing P8-143 lifecycle tests cover nested cleanup, close replay, and transient retry.
 - Validation remains pending: no local Go toolchain was available; GitHub Actions runner allocation currently fails before any job step (`runner_id=0`, `steps=0`).
+
+
+## P8-144 — Combine / TransformColumns terminal lifecycle (2026-12-05)
+
+- `Table.Combine` now routes permanent working-set failures through terminal cleanup while preserving transient budget retry.
+- Combine EOF and explicit Close use one idempotent cleanup path; source-close failures are surfaced/replayed, and retained table/schema references are cleared.
+- Read and cleanup failures remain discoverable together; upstream Close is attempted once.
+- `Table.TransformColumns` now routes non-transient working-set failures through its terminal cleanup boundary without breaking byte-budget/cancellation retries.
+- Added `runtime/table_combine_lifecycle_test.go` for EOF close replay, read-plus-close aggregation, explicit Close replay, and exactly-once cleanup.
+- Existing TransformColumns retry/budget regression tests remain applicable.
+- Validation is pending: no local Go toolchain execution; exact-HEAD CI required.
