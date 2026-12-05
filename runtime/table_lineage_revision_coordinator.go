@@ -162,10 +162,47 @@ func (r *TableLineageRevision) Cleanup(keys []string, reason string) (TableLinea
 // Cancel prevents subsequent publication and cleanup through this revision.
 // It is safe to call repeatedly and concurrently with either operation.
 func (r *TableLineageRevision) Cancel() {
-	if r == nil {
+	if r == nil || r.coordinator == nil {
 		return
 	}
-	r.cancelRevision()
+	r.coordinator.cancelRevision(r)
+}
+
+// Cancel cancels and releases the currently active revision for an execution
+// context. It returns false when no revision is active.
+func (c *TableLineageRevisionCoordinator) Cancel(executionContext string) bool {
+	if c == nil || executionContext == "" {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	revision := c.active[executionContext]
+	if revision == nil {
+		return false
+	}
+	revision.mu.Lock()
+	revision.cancel()
+	revision.mu.Unlock()
+	delete(c.active, executionContext)
+	return true
+}
+
+func (c *TableLineageRevisionCoordinator) cancelRevision(revision *TableLineageRevision) bool {
+	if c == nil || revision == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	revision.mu.Lock()
+	defer revision.mu.Unlock()
+	if revision.closed {
+		return false
+	}
+	revision.cancel()
+	if c.active[revision.executionContext] == revision {
+		delete(c.active, revision.executionContext)
+	}
+	return true
 }
 
 func (r *TableLineageRevision) cancelRevision() {
