@@ -68,7 +68,7 @@ func BenchmarkEvaluationSessionConcurrentMemberRead(b *testing.B) {
 		for pb.Next() {
 			member, found, err := value.FieldWithContext("Value0", NewEvaluationContext())
 			if err != nil || !found || member.String() != "1" {
-				b.Fatalf("read Value0: found=%v value=%v err=%v", found, member, err)
+				b.Errorf("read Value0: found=%v value=%v err=%v", found, member, err)
 			}
 		}
 	})
