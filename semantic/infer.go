@@ -443,59 +443,24 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 // this model, so only safe refinements from any/unknown or nullable values are
 // applied; unrelated concrete types are left unchanged.
 func (in *typeInferencer) inferThenBranch(condition ast.Expr, branch ast.Expr) Type {
-	for {
-		parenthesized, ok := condition.(*ast.ParenthesizedExpr)
-		if !ok || parenthesized == nil { break }
-		condition = parenthesized.Expression
-	}
-	test, ok := condition.(*ast.IsExpr)
-	if !ok || test == nil { return in.infer(branch) }
-
-	identifierExpr := test.Expression
-	for {
-		parenthesized, ok := identifierExpr.(*ast.ParenthesizedExpr)
-		if !ok || parenthesized == nil { break }
-		identifierExpr = parenthesized.Expression
-	}
-	identifier, ok := identifierExpr.(*ast.Identifier)
-	if !ok || identifier == nil || in.resolution == nil { return in.infer(branch) }
-	binding := in.resolution.NodeBindings[identifier]
-	if binding == nil || binding.Symbol == nil || binding.Symbol.Declaration == nil { return in.infer(branch) }
-
-	target := TypeFromAST(test.Type)
-	if target.Kind == TypeUnknown { return in.infer(branch) }
-	source := in.typeOfBinding(identifier)
-	var narrowed Type
-	switch {
-	case source.Kind == TypeAny || source.Kind == TypeUnknown:
-		narrowed = target
-	case source.Kind == TypeNullable && source.Item != nil && IsAssignable(*source.Item, target):
-		narrowed = *source.Item
-	case IsAssignable(source, target):
-		narrowed = source
-	default:
-		return in.infer(branch)
-	}
-	if in.narrowedTypes == nil { in.narrowedTypes = make(map[ast.Node]Type) }
-	declaration := binding.Symbol.Declaration
-	previous, existed := in.narrowedTypes[declaration]
-	in.narrowedTypes[declaration] = narrowed
-	defer func() {
-		if existed { in.narrowedTypes[declaration] = previous } else { delete(in.narrowedTypes, declaration) }
-	}()
-	return in.infer(branch)
+	return in.inferBranchWithTypeTest(condition, branch, true)
 }
 
-
-// inferElseBranch applies only negative facts that can be represented exactly
-// by the current type algebra. In particular, failing "nullable T is T" leaves
-// only null. We deliberately do not approximate complements of arbitrary
-// concrete types because the type model has no union/intersection nodes.
 func (in *typeInferencer) inferElseBranch(condition ast.Expr, branch ast.Expr) Type {
+	return in.inferBranchWithTypeTest(condition, branch, false)
+}
+
+// inferBranchWithTypeTest propagates a direct type-test fact into the selected
+// branch. Negation reverses the branch polarity; unsupported complements stay
+// unknown rather than being guessed.
+func (in *typeInferencer) inferBranchWithTypeTest(condition ast.Expr, branch ast.Expr, truth bool) Type {
 	for {
 		parenthesized, ok := condition.(*ast.ParenthesizedExpr)
 		if !ok || parenthesized == nil { break }
 		condition = parenthesized.Expression
+	}
+	if unary, ok := condition.(*ast.UnaryExpr); ok && unary != nil && unary.Operator == token.Not {
+		return in.inferBranchWithTypeTest(unary.Operand, branch, !truth)
 	}
 	test, ok := condition.(*ast.IsExpr)
 	if !ok || test == nil { return in.infer(branch) }
@@ -510,13 +475,31 @@ func (in *typeInferencer) inferElseBranch(condition ast.Expr, branch ast.Expr) T
 	binding := in.resolution.NodeBindings[identifier]
 	if binding == nil || binding.Symbol == nil || binding.Symbol.Declaration == nil { return in.infer(branch) }
 	source, target := in.typeOfBinding(identifier), TypeFromAST(test.Type)
-	if source.Kind != TypeNullable || source.Item == nil || target.Kind == TypeUnknown || !IsAssignable(*source.Item, target) {
-		return in.infer(branch)
+	if target.Kind == TypeUnknown { return in.infer(branch) }
+	var narrowed Type
+	if truth {
+		switch {
+		case source.Kind == TypeAny || source.Kind == TypeUnknown:
+			narrowed = target
+		case source.Kind == TypeNullable && source.Item != nil && IsAssignable(*source.Item, target):
+			narrowed = *source.Item
+		case IsAssignable(source, target):
+			narrowed = source
+		default:
+			return in.infer(branch)
+		}
+	} else {
+		// The only currently representable exact complement is null for
+		// nullable T tested against a compatible T.
+		if source.Kind != TypeNullable || source.Item == nil || !IsAssignable(*source.Item, target) {
+			return in.infer(branch)
+		}
+		narrowed = Type{Kind: TypeNull}
 	}
 	if in.narrowedTypes == nil { in.narrowedTypes = make(map[ast.Node]Type) }
 	declaration := binding.Symbol.Declaration
 	previous, existed := in.narrowedTypes[declaration]
-	in.narrowedTypes[declaration] = Type{Kind: TypeNull}
+	in.narrowedTypes[declaration] = narrowed
 	defer func() {
 		if existed { in.narrowedTypes[declaration] = previous } else { delete(in.narrowedTypes, declaration) }
 	}()
