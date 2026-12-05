@@ -7,6 +7,12 @@ import "fmt"
 // the same logical member across candidates. Aggregate Retained is the number
 // actually merged, not the sum of candidate structural eligibility.
 func (report MemberValueCacheRetentionReport) Validate() error {
+	if report.CandidatesExamined < 0 || report.PreviousValues < 0 ||
+		report.Retained < 0 || report.Invalidated < 0 || report.MissingCurrent < 0 ||
+		report.Ambiguous < 0 || report.MissingPrevious < 0 ||
+		report.EnvironmentRejected < 0 || report.InheritanceDepth < 0 {
+		return fmt.Errorf("cache report contains a negative counter")
+	}
 	if len(report.CandidateReports) == 0 {
 		observed := report.Retained + report.Invalidated + report.MissingCurrent +
 			report.Ambiguous + report.MissingPrevious
@@ -29,6 +35,12 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 	var merged, environmentRejected int
 	var environmentMatched bool
 	for index, candidate := range report.CandidateReports {
+		if candidate.PreviousValues < 0 || candidate.Retained < 0 ||
+			candidate.Merged < 0 || candidate.Invalidated < 0 ||
+			candidate.MissingCurrent < 0 || candidate.Ambiguous < 0 ||
+			candidate.MissingPrevious < 0 || candidate.EnvironmentRejected < 0 {
+			return fmt.Errorf("candidate %d contains a negative counter", index)
+		}
 		if candidate.Depth != index {
 			return fmt.Errorf("candidate %d has depth %d", index, candidate.Depth)
 		}
