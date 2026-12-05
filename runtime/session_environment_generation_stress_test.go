@@ -73,8 +73,12 @@ func TestIncrementalSessionCreationCapturesCoherentEnvironmentGeneration(t *test
 		host, err := child.environment.Get("Host")
 		switch {
 		case errors.Is(err, ErrUninitializedBinding):
-			if _, evalErr := child.Evaluate(); evalErr == nil {
-				t.Fatalf("child %d evaluated an uninitialized captured Host", child.Revision())
+			value, evalErr := child.Evaluate()
+			if evalErr != nil {
+				t.Fatalf("child %d top-level evaluation: %v", child.Revision(), evalErr)
+			}
+			if _, found, fieldErr := value.FieldWithContext("A", NewEvaluationContext()); !found || !errors.Is(fieldErr, ErrUninitializedBinding) {
+				t.Fatalf("child %d A lookup: found=%v err=%v; want uninitialized binding", child.Revision(), found, fieldErr)
 			}
 		case err == nil:
 			if host.String() != "41" {
