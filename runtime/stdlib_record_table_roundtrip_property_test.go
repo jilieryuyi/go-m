@@ -56,8 +56,13 @@ func TestRecordTableRoundTripDeterministicUnicodeCorpus(t *testing.T) {
 		if got, want := converted.String(), original.String(); got != want {
 			t.Fatalf("sample %d Unicode round trip = %s, want %s", sample, got, want)
 		}
-		if got, want := converted.FieldNames(), original.FieldNames(); fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Fatalf("sample %d field order = %v, want %v", sample, got, want)
+		if len(converted.record) != len(original.record) {
+			t.Fatalf("sample %d field count = %d, want %d", sample, len(converted.record), len(original.record))
+		}
+		for i := range original.record {
+			if converted.record[i].Name != original.record[i].Name {
+				t.Fatalf("sample %d field %d name = %q, want %q", sample, i, converted.record[i].Name, original.record[i].Name)
+			}
 		}
 	}
 }
