@@ -11612,3 +11612,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a retry regression: constructing List.Distinct consumes no output bytes; a zero-byte first demand fails without advancing; a fresh evaluation context resumes the same iterator and yields the distinct values.
 - Commits: dbda270e779b317ac3aeecc0f5046c70c9dd744e (test scope); ad9b4b2c3ec6d440792d6a90ae1897e1308f4187 (regression); task record docs/P9-84.md.
 - Actions run 47583995140 failed before runner allocation: all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
+
+
+### P9-85 — List.Distinct source-level laziness contract (2026-12-06)
+
+- Added an end-to-end M-source regression that parses and evaluates `List.Distinct({Gate, Gate, Next})` through the installed standard library.
+- Verified that call construction forces no source bindings, first output demand forces only `Gate`, the next demand skips the duplicate and forces `Next`, and EOF does not repeat evaluation.
+- This protects the public parser/evaluator/native-call path, not only the internal generator helper.
+- Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI remain unverified. The preceding Actions run failed before runner allocation; no Go test pass is claimed.
