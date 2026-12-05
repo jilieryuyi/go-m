@@ -826,3 +826,67 @@ func containsMemberIdentity(identities []semantic.MemberIdentity, target semanti
 	}
 	return false
 }
+
+
+func TestEvaluationSessionExposesDetachedDirectMemberDependents(t *testing.T) {
+	program := parseSessionProgram(t, `section Main;
+		shared A = 1;
+		shared B = A + 1;
+		shared C = A + 2;
+		shared D = B + C;`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshots := session.MemberDependents()
+	byMember := make(map[string][]semantic.MemberIdentity, len(snapshots))
+	for _, snapshot := range snapshots {
+		byMember[snapshot.Identity.Member] = snapshot.Dependents
+	}
+	want := map[string][]string{
+		"A": {"B", "C"},
+		"B": {"D"},
+		"C": {"D"},
+		"D": nil,
+	}
+	if len(byMember) != len(want) {
+		t.Fatalf("dependent snapshot count = %d; want %d: %#v", len(byMember), len(want), byMember)
+	}
+	for member, names := range want {
+		got := byMember[member]
+		if len(got) != len(names) {
+			t.Fatalf("%s dependents = %#v; want %v", member, got, names)
+		}
+		for index, name := range names {
+			if got[index] != (semantic.MemberIdentity{Section: "Main", Member: name}) {
+				t.Fatalf("%s dependent[%d] = %v; want %s", member, index, got[index], name)
+			}
+		}
+	}
+
+	// Returned slices must not alias the graph's reverse index.
+	for index := range snapshots {
+		if snapshots[index].Identity.Member == "A" && len(snapshots[index].Dependents) != 0 {
+			snapshots[index].Dependents[0] = semantic.MemberIdentity{}
+		}
+	}
+	again := session.MemberDependents()
+	for _, snapshot := range again {
+		for _, dependent := range snapshot.Dependents {
+			if dependent == (semantic.MemberIdentity{}) {
+				t.Fatal("caller mutation changed the session's dependent snapshot")
+			}
+		}
+	}
+}
+
+func TestExpressionSessionHasNoDirectMemberDependents(t *testing.T) {
+	session, err := NewEvaluationSession(nil, parseSessionProgram(t, `1 + 2`), nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := session.MemberDependents(); got != nil {
+		t.Fatalf("expression dependent snapshots = %#v; want nil", got)
+	}
+}
