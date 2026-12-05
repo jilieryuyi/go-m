@@ -5300,3 +5300,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate reverse-index results at the public `DependentsOf` boundary, including stale and duplicate entries.
 - Apply consistent current-snapshot membership checks to identity lookups and identity-based invalidation.
 - Next: P10-16 will audit cached `DependencyOrder` schedules against the current graph; P10-17 will expand snapshot mutation-isolation coverage; P10-18 will introduce a unified graph-integrity validation API.
+
+
+## P10-16 — Cached dependency schedule membership validation
+
+- Validate cached dependency schedule membership and rebuild when current graph membership diverges.
+- Validate cached SCC partition coverage before deriving a topological schedule.
+- P10-17: expand snapshot mutation-isolation coverage, including nil and malformed internal indexes.
+- P10-18: introduce a unified graph-integrity validation API and document immutable-topology expectations.
