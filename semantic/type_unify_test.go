@@ -156,3 +156,46 @@ func TestUnifyCallbackTypeVariablesRollsBackNestedPartialBindings(t *testing.T) 
 		t.Fatalf("failed nested inference leaked bindings: %#v", variables)
 	}
 }
+
+
+func TestUnifyTypeVariablesRejectsDirectRecursiveBinding(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeList, Item: typePointer(variable)}
+	variables := map[string]Type{"Existing": primitive("date")}
+	if unifyTypeVariables(variable, recursive, variables) {
+		t.Fatal("T = list<T> must be rejected")
+	}
+	if len(variables) != 1 || variables["Existing"].String() != "date" {
+		t.Fatalf("recursive binding changed prior substitutions: %#v", variables)
+	}
+}
+
+func TestUnifyTypeVariablesRejectsNestedRecursiveBinding(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(variable)}},
+	}}
+	variables := make(map[string]Type)
+	if unifyTypeVariables(variable, recursive, variables) {
+		t.Fatal("T = record{Items: list<T>} must be rejected")
+	}
+	if len(variables) != 0 {
+		t.Fatalf("failed recursive binding leaked substitutions: %#v", variables)
+	}
+}
+
+func TestTypeContainsVariableTraversesFunctionAndTableTypes(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	typ := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Map", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+			Return: typePointer(variable),
+		}},
+	}})}
+	if !typeContainsVariable(typ, "T") {
+		t.Fatal("expected nested function return variable to be found")
+	}
+	if typeContainsVariable(typ, "U") {
+		t.Fatal("unrelated type variable must not be found")
+	}
+}
