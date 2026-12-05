@@ -17,6 +17,7 @@ type DependencyGraph struct {
 	// slices are source-ordered and built once with the graph.
 	reverseDependencies map[*ast.SectionMember][]*ast.SectionMember
 	identityMembers     map[MemberIdentity][]*ast.SectionMember
+	memberIdentities     map[*ast.SectionMember]MemberIdentity
 }
 
 // MemberIdentity is the stable logical identity of a section member across
@@ -100,6 +101,7 @@ func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution)
 	}
 	program := model.Program
 	graph.identityMembers = make(map[MemberIdentity][]*ast.SectionMember)
+	graph.memberIdentities = make(map[*ast.SectionMember]MemberIdentity)
 	for _, section := range program.Sections {
 		if section == nil {
 			continue
@@ -114,6 +116,7 @@ func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution)
 				if member.Name != nil && sectionName != "" {
 					identity := MemberIdentity{Section: sectionName, Member: member.Name.Name}
 					graph.identityMembers[identity] = append(graph.identityMembers[identity], member)
+					graph.memberIdentities[member] = identity
 				}
 			}
 		}
@@ -471,4 +474,15 @@ func (g *DependencyGraph) AffectedByIdentities(changed ...MemberIdentity) []*ast
 		}
 	}
 	return g.AffectedByChanges(members...)
+}
+
+
+// IdentityOf returns the stable identity assigned to member while building
+// this graph. It is useful for carrying an edit from an old AST into a new parse.
+func (g *DependencyGraph) IdentityOf(member *ast.SectionMember) (MemberIdentity, bool) {
+	if g == nil || member == nil {
+		return MemberIdentity{}, false
+	}
+	identity, exists := g.memberIdentities[member]
+	return identity, exists
 }
