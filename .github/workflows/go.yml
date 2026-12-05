@@ -14,25 +14,62 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  unit-tests:
+    name: Unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22.x'
           cache: true
-      - name: Format Go sources
-        run: find . -type f -name '*.go' -not -path './.git/*' -print0 | xargs -0 -r gofmt -w
-      - name: Unit tests
-        run: set -o pipefail; go test -json ./... | tee /tmp/go-test.json
+      - name: Check Go formatting
+        run: |
+          files="$(gofmt -l $(git ls-files '*.go'))"
+          if [ -n "$files" ]; then
+            echo "Go files require gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          go test -json -count=1 ./... | tee /tmp/go-test.json
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: go-test-report
+          name: go-unit-test-report
           path: /tmp/go-test.json
-          if-no-files-found: ignore
+          if-no-files-found: warn
+          retention-days: 14
+
+  static-analysis:
+    name: Static analysis and race detector
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - name: Vet
+        run: go vet ./...
+      - name: Race detector
+        run: go test -race -count=1 ./...
+
+  unicode-validation:
+    name: Pinned Unicode table validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
       - name: Verify pinned Unicode tables
         run: |
           curl --fail --location --silent --show-error \
@@ -42,11 +79,18 @@ jobs:
             -input /tmp/UnicodeData-3.0.0.txt \
             -output /tmp/unicode_3_0.go
           cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go
+
+  fuzz:
+    name: Lexer and parser fuzz campaigns
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
       - name: Lexer fuzz campaign
         run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=5m
       - name: Parser fuzz campaign
         run: go test ./parser -run=^$ -fuzz=FuzzParserDoesNotPanic -fuzztime=1m
-      - name: Static analysis
-        run: go vet ./...
-      - name: Race detector
-        run: go test -race ./...
