@@ -649,6 +649,104 @@ func (r *Resolution) AffectedMembers(changed *ast.SectionMember) []*ast.SectionM
  	return cycles
  }
 
+// MemberDependencyOrder returns members in dependency-first order and cyclic
+// strongly connected components. Members blocked by a cycle are omitted.
+func (r *Resolution) MemberDependencyOrder() (order []*ast.SectionMember, cycles [][]*ast.SectionMember) {
+	if r == nil || r.Model == nil { return nil, nil }
+	var members []*ast.SectionMember
+	position := make(map[*ast.SectionMember]int)
+	for _, section := range r.Model.SectionsInOrder() {
+		for _, member := range r.Model.MembersInOrder(section) {
+			if member == nil { continue }
+			if _, exists := position[member]; exists { continue }
+			position[member] = len(members)
+			members = append(members, member)
+		}
+	}
+	remaining := make(map[*ast.SectionMember]int, len(members))
+	for _, member := range members {
+		for _, dependency := range r.MemberDependencies[member] {
+			if _, exists := position[dependency]; exists { remaining[member]++ }
+		}
+	}
+	ready := make([]*ast.SectionMember, 0, len(members))
+	for _, member := range members { if remaining[member] == 0 { ready = append(ready, member) } }
+	for len(ready) > 0 {
+		current := ready[0]
+		ready = ready[1:]
+		order = append(order, current)
+		for _, dependent := range r.MemberDependents[current] {
+			if _, exists := position[dependent]; !exists { continue }
+			remaining[dependent]--
+			if remaining[dependent] != 0 { continue }
+			insertAt := len(ready)
+			for i, candidate := range ready {
+				if position[dependent] < position[candidate] { insertAt = i; break }
+			}
+			ready = append(ready, nil)
+			copy(ready[insertAt+1:], ready[insertAt:])
+			ready[insertAt] = dependent
+		}
+	}
+	cycles = r.memberDependencyCycles(members, position)
+	return order, cycles
+}
+
+// memberDependencyCycles returns deterministic cyclic strongly connected components.
+func (r *Resolution) memberDependencyCycles(members []*ast.SectionMember, position map[*ast.SectionMember]int) [][]*ast.SectionMember {
+	index := 0
+	indices := make(map[*ast.SectionMember]int, len(members))
+	lowlink := make(map[*ast.SectionMember]int, len(members))
+	onStack := make(map[*ast.SectionMember]bool, len(members))
+	var stack []*ast.SectionMember
+	var cycles [][]*ast.SectionMember
+	var visit func(*ast.SectionMember)
+	visit = func(member *ast.SectionMember) {
+		index++
+		indices[member], lowlink[member] = index, index
+		stack = append(stack, member)
+		onStack[member] = true
+		for _, target := range r.MemberDependencies[member] {
+			if _, exists := position[target]; !exists { continue }
+			if indices[target] == 0 {
+				visit(target)
+				if lowlink[target] < lowlink[member] { lowlink[member] = lowlink[target] }
+			} else if onStack[target] && indices[target] < lowlink[member] {
+				lowlink[member] = indices[target]
+			}
+		}
+		if lowlink[member] != indices[member] { return }
+		var component []*ast.SectionMember
+		for {
+			last := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			onStack[last] = false
+			component = append(component, last)
+			if last == member { break }
+		}
+		if len(component) == 1 {
+			selfCycle := false
+			for _, target := range r.MemberDependencies[component[0]] {
+				if target == component[0] { selfCycle = true; break }
+			}
+			if !selfCycle { return }
+		}
+		for i := 1; i < len(component); i++ {
+			for j := i; j > 0 && position[component[j]] < position[component[j-1]]; j-- {
+				component[j], component[j-1] = component[j-1], component[j]
+			}
+		}
+		cycles = append(cycles, component)
+	}
+	for _, member := range members { if indices[member] == 0 { visit(member) } }
+	for i := 1; i < len(cycles); i++ {
+		for j := i; j > 0 && position[cycles[j][0]] < position[cycles[j-1][0]]; j-- {
+			cycles[j], cycles[j-1] = cycles[j-1], cycles[j]
+		}
+	}
+	return cycles
+}
+
 // SymbolFor returns the canonical symbol bound to an AST node.
 func (r *Resolution) SymbolFor(node ast.Node) (*Symbol, bool) {
 	if r == nil || node == nil { return nil, false }
