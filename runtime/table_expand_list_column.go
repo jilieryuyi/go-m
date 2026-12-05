@@ -31,33 +31,33 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 	for {
 		if it.hasPendingRow {
 			if err := workingSet.Reserve(48); err != nil {
-				return Value{}, false, fmt.Errorf("Table.ExpandListColumn working set: %w", err)
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err))
 			}
 			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
-				return Value{}, false, fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err))
 			}
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
-				if err != nil { return Value{}, false, err }
-				if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
+				if err != nil { return Value{}, false, it.fail(err) }
+				if !found { return Value{}, false, it.fail(fmt.Errorf("source row is missing column %q", it.column)) }
 				if value.Kind() == KindNull {
 					it.nullPending = true
 				} else {
-					if value.Kind() != KindList { return Value{}, false, fmt.Errorf("column %q must contain lists or null", it.column) }
+					if value.Kind() != KindList { return Value{}, false, it.fail(fmt.Errorf("column %q must contain lists or null", it.column)) }
 					it.items, err = NewListIterator(value, ctx)
-					if err != nil { return Value{}, false, fmt.Errorf("column %q: %w", it.column, err) }
+					if err != nil { return Value{}, false, it.fail(fmt.Errorf("column %q: %w", it.column, err)) }
 				}
 				it.listInitialized = true
 			}
 			if it.nullPending {
 				row, err := it.withValue(NullValue(), ctx, workingSet)
-				if err != nil { return Value{}, false, err }
+				if err != nil { return Value{}, false, it.fail(err) }
 				it.clearPending()
 				return row, true, nil
 			}
 			if it.hasPendingItem {
 				row, err := it.withValue(it.pendingItem, ctx, workingSet)
-				if err != nil { return Value{}, false, err }
+				if err != nil { return Value{}, false, it.fail(err) }
 				it.pendingItem = Value{}
 				it.hasPendingItem = false
 				it.itemIndex++
@@ -65,7 +65,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 			}
 			if it.items != nil {
 				item, ok, err := it.items.NextWithContext(ctx)
-				if err != nil { return Value{}, false, fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err) }
+				if err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err)) }
 				if ok {
 					it.pendingItem = item
 					it.hasPendingItem = true
@@ -115,6 +115,11 @@ func (it *expandListColumnIterator) clearPending() {
 	it.pendingItem = Value{}
 	it.hasPendingItem = false
 	it.nullPending = false
+}
+
+func (it *expandListColumnIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
 }
 
 func (it *expandListColumnIterator) finish(err error) error {
