@@ -819,3 +819,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-141 — Preserve ExpandTableColumn cleanup failures after Close](docs/P8-141.md)
 
 - [P8-142 — Preserve ExpandListColumn iterator cleanup failures](docs/P8-142.md)
+
+- [P8-143 — ExpandTableColumn terminal lifecycle](docs/P8-143.md)
