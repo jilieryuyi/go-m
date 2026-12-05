@@ -1,6 +1,6 @@
 package semantic
 
-import (\n "testing"\n "github.com/jilieryuyi/go-m/ast"\n)
+import (\n\t"testing"\n\n\t"github.com/jilieryuyi/go-m/ast"\n)
 
 func TestDependencyGraphDependentsOfUsesReverseEdges(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = C;")
