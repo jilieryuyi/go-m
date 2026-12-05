@@ -457,3 +457,64 @@ func TestNewIncrementalEvaluationSessionComputesDiffAndReusesSafeMembers(t *test
 		t.Fatalf("incremental B = %v, %v, %v; want 30", got, found, err)
 	}
 }
+
+
+func TestNewIncrementalEvaluationSessionRejectsCacheAfterHostMutation(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Host", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = Host + 1;`)
+	previous, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := value.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "11" {
+		t.Fatalf("previous A = %v, %v, %v; want 11", got, found, err)
+	}
+
+	if err := environment.Define("Host", NumberFromInt64(20)); err != nil {
+		t.Fatal(err)
+	}
+	next, diff, err := NewIncrementalEvaluationSession(previous, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Modified) != 0 {
+		t.Fatalf("source-only diff unexpectedly modified members: %#v", diff.Modified)
+	}
+	nextValue, err := next.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err = nextValue.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "21" {
+		t.Fatalf("incremental A after host mutation = %v, %v, %v; want 21", got, found, err)
+	}
+}
+
+func TestNewIncrementalEvaluationSessionValidatesInputs(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = 1;`)
+	if _, _, err := NewIncrementalEvaluationSession(nil, program, nil, 1); !errors.Is(err, ErrNilPreviousSession) {
+		t.Fatalf("nil previous session error = %v; want ErrNilPreviousSession", err)
+	}
+	previous, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := NewIncrementalEvaluationSession(previous, nil, nil, 2); !errors.Is(err, ErrProgramHasNoExpression) {
+		t.Fatalf("nil next program error = %v; want ErrProgramHasNoExpression", err)
+	}
+	invalid, diagnostics := parser.Parse(`section Main; shared A = if true then 1 else;`)
+	if len(diagnostics) == 0 {
+		t.Fatal("expected syntax diagnostics")
+	}
+	if _, _, err := NewIncrementalEvaluationSession(previous, invalid, nil, 2); !errors.Is(err, ErrProgramHasSyntaxErrors) {
+		t.Fatalf("invalid next program error = %v; want ErrProgramHasSyntaxErrors", err)
+	}
+}
