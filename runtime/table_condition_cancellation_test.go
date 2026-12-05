@@ -6,7 +6,9 @@ import (
 	"testing"
 )
 
-type conditionCancellationPredicate struct { calls int }
+type conditionCancellationPredicate struct {
+	calls int
+}
 
 func (p *conditionCancellationPredicate) Call(_ []Value) Value {
 	p.calls++
