@@ -566,34 +566,37 @@ func (diff DependencyGraphDiff) InvalidationPaths(previous, current *DependencyG
 
 type invalidationQueueItem struct {
 	member *ast.SectionMember
-	path []MemberIdentity
+	identity MemberIdentity
+	parent int
 }
 
-func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, snapshot InvalidationSnapshot) []InvalidationPath {
-	if graph == nil || len(roots) == 0 { return nil }
+// InvalidationMembers returns the union of members reachable from changed
+// roots in either graph snapshot without materializing root-to-member paths.
+// Each member is visited at most once per snapshot.
+func (diff DependencyGraphDiff) InvalidationMembers(previous, current *DependencyGraph) []MemberIdentity {
+	roots := diff.ChangedIdentities()
+	affected := make(map[MemberIdentity]struct{})
+	for _, identity := range invalidationMembersForGraph(previous, roots) { affected[identity] = struct{}{} }
+	for _, identity := range invalidationMembersForGraph(current, roots) { affected[identity] = struct{}{} }
+	result := make([]MemberIdentity, 0, len(affected))
+	for identity := range affected { result = append(result, identity) }
+	sortIdentities(result)
+	return result
+}
 
-	// Reverse adjacency is immutable after graph construction. Sort it once per
-	// snapshot, not once for every changed root that reaches the same member.
-	// This removes repeated sorting and DependentsOf slice copies from the
-	// root-by-root BFS while preserving shortest-path tie breaking.
-	orderedDependents := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.reverseDependencies))
+func orderedInvalidationDependents(graph *DependencyGraph) map[*ast.SectionMember][]*ast.SectionMember {
+	ordered := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.reverseDependencies))
 	if graph.reverseDependencies != nil {
-		for dependency, dependents := range graph.reverseDependencies {
-			orderedDependents[dependency] = append([]*ast.SectionMember(nil), dependents...)
-		}
+		for dependency, dependents := range graph.reverseDependencies { ordered[dependency] = append([]*ast.SectionMember(nil), dependents...) }
 	} else {
-		// Preserve support for manually assembled graphs that do not carry the
-		// reverse index populated by BuildDependencyGraphFromModel.
 		for consumer, node := range graph.Nodes {
 			if node == nil { continue }
 			for _, dependency := range node.Dependencies {
-				if dependency != nil {
-					orderedDependents[dependency] = append(orderedDependents[dependency], consumer)
-				}
+				if dependency != nil { ordered[dependency] = append(ordered[dependency], consumer) }
 			}
 		}
 	}
-	for dependency, dependents := range orderedDependents {
+	for dependency, dependents := range ordered {
 		sort.Slice(dependents, func(i, j int) bool {
 			left, leftOK := graph.IdentityOf(dependents[i])
 			right, rightOK := graph.IdentityOf(dependents[j])
@@ -601,33 +604,71 @@ func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, s
 			if leftOK && left != right { return identityLess(left, right) }
 			return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
 		})
-		orderedDependents[dependency] = dependents
+		ordered[dependency] = dependents
 	}
+	return ordered
+}
+
+func invalidationMembersForGraph(graph *DependencyGraph, roots []MemberIdentity) []MemberIdentity {
+	if graph == nil || len(roots) == 0 { return nil }
+	dependents := orderedInvalidationDependents(graph)
+	queue := make([]*ast.SectionMember, 0)
+	seen := make(map[*ast.SectionMember]struct{})
+	identities := make(map[MemberIdentity]struct{})
+	for _, root := range roots {
+		if graph.IdentityCount(root) != 1 { continue }
+		members := graph.MembersWithIdentity(root)
+		if len(members) != 1 || members[0] == nil { continue }
+		if _, exists := seen[members[0]]; exists { continue }
+		seen[members[0]] = struct{}{}
+		queue = append(queue, members[0])
+	}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		member := queue[cursor]
+		if identity, ok := graph.IdentityOf(member); ok && graph.IdentityCount(identity) == 1 { identities[identity] = struct{}{} }
+		for _, dependent := range dependents[member] {
+			if dependent == nil { continue }
+			if _, exists := seen[dependent]; exists { continue }
+			identity, ok := graph.IdentityOf(dependent)
+			if !ok || graph.IdentityCount(identity) != 1 { continue }
+			seen[dependent] = struct{}{}
+			queue = append(queue, dependent)
+		}
+	}
+	result := make([]MemberIdentity, 0, len(identities))
+	for identity := range identities { result = append(result, identity) }
+	sortIdentities(result)
+	return result
+}
+
+func invalidationPathFromQueue(queue []invalidationQueueItem, index int) []MemberIdentity {
+	length := 0
+	for cursor := index; cursor >= 0; cursor = queue[cursor].parent { length++ }
+	path := make([]MemberIdentity, length)
+	for cursor, position := index, length-1; cursor >= 0; cursor, position = queue[cursor].parent, position-1 { path[position] = queue[cursor].identity }
+	return path
+}
+
+func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, snapshot InvalidationSnapshot) []InvalidationPath {
+	if graph == nil || len(roots) == 0 { return nil }
+	orderedDependents := orderedInvalidationDependents(graph)
 	var result []InvalidationPath
 	for _, root := range roots {
 		if graph.IdentityCount(root) != 1 { continue }
 		members := graph.MembersWithIdentity(root)
 		if len(members) != 1 || members[0] == nil { continue }
-		queue := []invalidationQueueItem{{member: members[0], path: []MemberIdentity{root}}}
+		queue := []invalidationQueueItem{{member: members[0], identity: root, parent: -1}}
 		seen := map[*ast.SectionMember]struct{}{members[0]: {}}
 		for cursor := 0; cursor < len(queue); cursor++ {
 			item := queue[cursor]
-			identity, ok := graph.IdentityOf(item.member)
-			if !ok { continue }
-			result = append(result, InvalidationPath{
-				Snapshot: snapshot, Root: root, Affected: identity,
-				Path: append([]MemberIdentity(nil), item.path...),
-			})
+			result = append(result, InvalidationPath{Snapshot: snapshot, Root: root, Affected: item.identity, Path: invalidationPathFromQueue(queue, cursor)})
 			for _, dependent := range orderedDependents[item.member] {
 				if dependent == nil { continue }
 				if _, exists := seen[dependent]; exists { continue }
-				dependentIdentity, exists := graph.IdentityOf(dependent)
-				if !exists || graph.IdentityCount(dependentIdentity) != 1 { continue }
+				identity, exists := graph.IdentityOf(dependent)
+				if !exists || graph.IdentityCount(identity) != 1 { continue }
 				seen[dependent] = struct{}{}
-				path := make([]MemberIdentity, len(item.path)+1)
-				copy(path, item.path)
-				path[len(item.path)] = dependentIdentity
-				queue = append(queue, invalidationQueueItem{member: dependent, path: path})
+				queue = append(queue, invalidationQueueItem{member: dependent, identity: identity, parent: cursor})
 			}
 		}
 	}
