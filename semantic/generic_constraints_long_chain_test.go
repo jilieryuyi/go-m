@@ -9,6 +9,7 @@ func TestGenericConstraintWorklistCompactsLongPropagationQueue(t *testing.T) {
     const edgeCount = 1536
     constraints := NewGenericConstraintSet()
     if err := constraints.AddLowerBoundAt("V0000", primitive("number"), "root.argument"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt(fmt.Sprintf("V%04d", edgeCount), primitive("number"), "result.annotation"); err != nil { t.Fatal(err) }
     for index := edgeCount - 1; index >= 0; index-- {
         sub := fmt.Sprintf("V%04d", index)
         super := fmt.Sprintf("V%04d", index+1)
