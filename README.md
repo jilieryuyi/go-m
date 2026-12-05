@@ -798,3 +798,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-104 — Budget Record.FromTable materialization](docs/P8-104.md)
 
 - [P8-105 — Exact-capacity Table snapshots](docs/P8-105.md)
+
+- [P8-106 — Budget Record thunk snapshots and wrappers](docs/P8-106.md)
