@@ -4557,3 +4557,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Implemented a per-execution-context revision lifecycle owner.
 - Superseding a revision cancels its context; publish/cleanup are serialized against cancellation and still protected by cache generation fencing.
 - Added lifecycle and isolation tests. Exact-HEAD CI validation pending.
+
+
+## P7-737 — Explicit revision completion
+
+- Add a Finish lifecycle distinct from cancellation, prevent post-finish cache mutations, cancel derived contexts, and release only the matching active slot.
+- Test idempotence, slot reuse, and stale finish against a newer active revision.
+- Validation status: committed; exact-HEAD CI and local Go validation pending.
