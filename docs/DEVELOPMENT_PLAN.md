@@ -4911,3 +4911,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Improve mismatch paths through List and Table nodes.
 - Cover distinct and identical nested variables plus combined structural paths.
 - Exact-HEAD Go validation remains pending.
+
+## P7-838 — Preserve unresolved variables during nested substitution
+
+- Separate identity-preserving substitution from general unresolved-to-unknown substitution.
+- Preserve unbound nested variables during unification and constraint collection.
+- Test transitive alias resolution and recursive composite types.
+- Exact-HEAD Go validation remains pending.
