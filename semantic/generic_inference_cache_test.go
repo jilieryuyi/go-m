@@ -422,3 +422,31 @@ func TestGenericInferenceCachePanicIncrementsSolveErrorStatistics(t *testing.T) 
 		t.Fatalf("unexpected panic statistics: %+v", stats)
 	}
 }
+
+
+func TestGenericInferenceCacheExplicitStoreSupersedesInFlightSolve(t *testing.T) {
+	cache := NewGenericInferenceCache()
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	key := constraints.Fingerprint()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := cache.solveCoalesced(key, func() (map[string]Type, error) {
+			close(started)
+			<-release
+			return map[string]Type{"T": primitive("number")}, nil
+		})
+		done <- err
+	}()
+	<-started
+	cache.Store(constraints, map[string]Type{"T": primitive("text")})
+	close(release)
+	if err := <-done; err != nil { t.Fatal(err) }
+	got, ok := cache.Get(constraints)
+	if !ok { t.Fatal("explicitly stored result was lost") }
+	if got["T"].String() != primitive("text").String() {
+		t.Fatalf("in-flight solve overwrote explicit Store: %s", got["T"])
+	}
+}
