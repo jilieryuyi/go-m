@@ -51,6 +51,17 @@ type DependencyGraphDiff struct {
 // so inserting unrelated text does not mark every later member as modified.
 func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraphDiff {
 	var diff DependencyGraphDiff
+	if previous == current {
+		// The graph is immutable after construction. A self-comparison has no
+		// declaration or edge changes; only duplicate identities remain
+		// diagnostically relevant.
+		_, ambiguous := uniqueMembers(previous)
+		for identity := range ambiguous {
+			diff.Ambiguous = append(diff.Ambiguous, identity)
+		}
+		sortIdentities(diff.Ambiguous)
+		return diff
+	}
 	oldMembers, oldAmbiguous := uniqueMembers(previous)
 	newMembers, newAmbiguous := uniqueMembers(current)
 
