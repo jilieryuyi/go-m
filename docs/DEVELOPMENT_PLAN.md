@@ -5587,3 +5587,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Benchmark dependency graph cloning and repeated analysis snapshot generations at 100 and 1,000 members.
 - Next: P10-59 document reproducible benchmark commands and a baseline capture format including Go version, platform, commit, ns/op, B/op, and allocs/op. Capture real results before optimization.
+
+
+## P10-59 — Reproducible benchmark protocol
+
+- Document exact snapshot benchmark commands, environment metadata, output fields, interpretation, and optimization acceptance criteria.
+- Next: P10-60 inspect incremental runtime implementation and add differential correctness/benchmark baselines for edit batches, cache hits, invalidation fan-out, and full-evaluation fallback.
