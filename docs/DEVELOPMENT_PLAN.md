@@ -5229,3 +5229,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve fallback traversal for manually assembled graphs without a reverse index.
 - Add benchmarks for 100/250-member dependency chains with sparse and dense changed-root sets.
 - Next: measure with `go test ./semantic -bench=InvalidationPaths -benchmem`; use the results to decide whether a compact predecessor representation or shared traversal index is warranted. Full path materialization remains output-sensitive and can dominate allocation when many roots reach long chains.
+
+
+## P10-03 / P10-04 / P10-05 — Shared invalidation closure and compact provenance
+
+- Add `DependencyGraphDiff.InvalidationMembers` for callers that need only the old/new invalidation union, not every root-to-member path.
+- Use a multi-source BFS per snapshot so each graph member is visited at most once for the summary result.
+- Change detailed provenance BFS queue entries to store a predecessor index instead of copying the complete path at every enqueue; reconstruct paths only when emitting API results.
+- Preserve deterministic dependent ordering, cycle safety, and manual-graph fallback behavior.
+- Benchmark summary closure separately from full path materialization. Next investigate caching immutable ordered adjacency per graph or exposing an optional provenance mode on incremental plans.
