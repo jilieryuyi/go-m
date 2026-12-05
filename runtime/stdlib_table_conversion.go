@@ -24,6 +24,19 @@ func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, fu
 	return nil
 }
 
+
+func reserveTableFromListSplitScratch(ctx *EvaluationContext, text string) error {
+	const fixedBytes int64 = 64
+	const perPartBytes int64 = 40 // string-slice header plus Value slot
+	partCount := int64(strings.Count(text, ",") + 1)
+	textBytes := int64(len(text))
+	maxInt64 := int64(^uint64(0) >> 1)
+	if partCount > (maxInt64-fixedBytes-textBytes)/perPartBytes {
+		return fmt.Errorf("Table.FromList splitter scratch size overflow")
+	}
+	return ctx.consumeBytes(fixedBytes + textBytes + partCount*perPartBytes)
+}
+
 func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
@@ -90,6 +103,13 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			split, itemErr = invokeHostFunction(splitter, []Value{item}, ctx)
 			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
 		} else if text, ok := item.Text(); ok {
+			// The default CSV splitter retains a string slice and materializes
+			// one Value per part. A comma-count upper bound is safe even when
+			// quoted commas are present, and lets us reserve before either
+			// temporary allocation is created.
+			if err := reserveTableFromListSplitScratch(ctx, text); err != nil {
+				return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, err)
+			}
 			parts, splitErr := splitDelimitedCSV(text, ",")
 			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
 			values := make([]Value, len(parts))
