@@ -5378,3 +5378,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate the candidate before returning it and compute the old/new semantic diff without mutating the old snapshot.
 - Test initial build and add/remove/modify/dependency-rewire transitions.
 - P10-30: compare controlled rebuild output and diff against independent full-build/full-scan oracles over generated edit sequences.
+
+
+## P10-30 — Rebuild equivalence
+
+- Compare controlled rebuild output with independent full builds across add/remove, rewire, cycle introduction and cycle removal transitions.
+- Validate both snapshots, require empty semantic diff, and assert the previous snapshot remains unchanged.
+- P10-31: define snapshot identity/version metadata and explicit invalidation semantics for downstream analysis plans.
