@@ -5010,3 +5010,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover cancellation during List-valued composite-key equality in the non-scalar hash fallback.
 - Assert transactional candidate cursor behavior and retry without duplicate source production.
 - Next: extend the same invariant to multiple fallback candidates and Full Outer unmatched-right tail publication; resolve exact-HEAD CI and run full Go validation.
+
+
+## P8-218 / P8-219 — Join retry coverage
+
+- Verify transactional candidate advancement across multiple semantic fallback candidates.
+- Verify Full Outer unmatched-right tail publication is retry-safe after cancellation during lazy field forcing.
+- Next: add source-level M integration coverage for nested Join and run Go formatting, unit tests, race detector, vet, and fuzz checks in a functioning runner. Diagnose the Actions jobs that currently terminate before exposing step output.
