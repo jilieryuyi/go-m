@@ -5735,3 +5735,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Audit session-level report publication and direct cache projection call sites; preserve existing public signatures.
 - Next: P10-80 document direct report validation for external/persisted reports, then shift effort toward dependency-aware incremental evaluation scheduling.
+
+
+## P10-80 — Direct cache report validation API example
+
+- Document explicit validation for direct cache projection reports without changing the public return signature.
+- Next: P10-81 review semantic dependency-first SCC plans as a runtime scheduling input, preserving non-forcing behavior for unaffected members.
