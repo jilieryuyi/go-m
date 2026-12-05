@@ -105,6 +105,7 @@ See:
 - [P9-08 — Canonical generic-bound fingerprints](docs/P9-08.md)
 - [P9-09 — Generic constraint merge and cached-solve equivalence](docs/P9-09.md)
 - [P9-10 — Structural ordering for generic constraint solving](docs/P9-10.md)
+- [P9-11 — Structural identity for generic bounds](docs/P9-11.md)
 - [P8-14 — Section visibility and host-scope conformance](docs/P8-14.md)
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
 - [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
