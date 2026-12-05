@@ -32,7 +32,7 @@ func TestRemoveTableColumnsPreservesRemainingOrderAndOpenFlag(t *testing.T) {
 	source.Row.Open = true
 	got, err := RemoveTableColumns(source, []string{"Name"})
 	if err != nil { t.Fatal(err) }
-	if got.String() != "table<record{ID: number, Active: logical?, ...}>" {
+	if got.String() != "table<record{ID: number, optional Active: logical, ...}>" {
 		t.Fatalf("removed schema = %s", got.String())
 	}
 }
