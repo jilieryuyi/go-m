@@ -269,6 +269,37 @@ func (c *EvaluationContext) leave(thunk *Thunk) {
 // context must be forwarded to nested Force calls to detect recursive cycles.
 type ThunkEvaluator func(context *EvaluationContext) (Value, error)
 
+// ThunkStatus describes the observable lifecycle state of a delayed computation.
+type ThunkStatus uint8
+
+const (
+	ThunkPending ThunkStatus = iota
+	ThunkEvaluating
+	ThunkCompleted
+	ThunkFailed
+)
+
+// Status returns the current thunk lifecycle state without forcing evaluation.
+func (t *Thunk) Status() ThunkStatus {
+	if t == nil {
+		return ThunkFailed
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch t.state {
+	case thunkPending:
+		return ThunkPending
+	case thunkEvaluating:
+		return ThunkEvaluating
+	case thunkEvaluated:
+		return ThunkCompleted
+	case thunkFailed:
+		return ThunkFailed
+	default:
+		return ThunkFailed
+	}
+}
+
 // Thunk is a thread-safe, memoizing delayed computation. Concurrent callers
 // share one evaluation. Source errors are memoized; context-scoped cancellation
 // and resource-budget failures leave the thunk retryable.
