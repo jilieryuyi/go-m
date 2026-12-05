@@ -25,6 +25,7 @@ type GenericInstantiationCache struct {
 	entries map[string]Type
 	order []string
 	orderHead int
+	orderIndex map[string]int
 	capacity int
 	hits uint64
 	misses uint64
@@ -82,7 +83,7 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 		c.capacity = 256
 	}
 	for len(c.entries) >= c.capacity {
-		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead)
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex)
 		if !ok {
 			break
 		}
@@ -92,6 +93,7 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 		}
 	}
 	c.entries[key] = value
+	c.orderIndex[key] = len(c.order)
 	c.order = append(c.order, key)
 }
 
@@ -103,7 +105,7 @@ func (c *GenericInstantiationCache) Delete(signature Type, substitution map[stri
 	key := genericInstantiationKey(signature, substitution)
 	c.mu.Lock()
 	delete(c.entries, key)
-	compactGenericCacheFIFO(&c.order, &c.orderHead)
+	deleteGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex, key)
 	c.mu.Unlock()
 }
 
@@ -116,6 +118,7 @@ func (c *GenericInstantiationCache) Clear() {
 	c.entries = make(map[string]Type)
 	c.order = nil
 	c.orderHead = 0
+	c.orderIndex = make(map[string]int)
 	c.mu.Unlock()
 }
 
