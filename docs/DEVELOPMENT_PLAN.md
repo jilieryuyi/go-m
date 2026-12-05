@@ -4148,3 +4148,8 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 ## P8-143 — ExpandTableColumn terminal lifecycle
 
 Unify the outer and nested iterator ownership contract in `Table.ExpandTableColumn`: normal EOF closes the outer source; permanent outer/nested read or row-conversion failures terminate and clean up all owned iterators; cleanup errors remain discoverable with `errors.Is`; transient context failures retain resumable state; explicit Close detaches owned references and is idempotent. Require direct lifecycle regression tests and exact-HEAD formatting, unit, race, vet, fuzz, and compatibility validation.
+
+
+## P8-144 — Combine / TransformColumns terminal lifecycle
+
+Unify cleanup for sequential multi-source Combine and resumable per-cell TransformColumns. Permanent working-set failures must terminate and close owned iterators; transient budget/cancellation failures must preserve resumable cursor state. EOF and explicit Close must share idempotent cleanup, replay cleanup failures, and release retained references. Acceptance requires lifecycle regressions plus exact-HEAD formatting, unit, race, vet, fuzz, and compatibility validation.
