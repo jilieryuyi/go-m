@@ -57,9 +57,12 @@ func TestNestedJoinPreservesAlreadyNullableInputSchemaAcrossJoinKinds(t *testing
 				if column.Name != name {
 					t.Fatalf("left column[%d] = %q; want %q", i, column.Name, name)
 				}
-				if column.Type == nil || column.Type.String() != nullableNumber.String() && i == 0 ||
-					column.Type == nil || column.Type.String() != nullableText.String() && i == 1 {
-					t.Fatalf("%s type = %#v; want its original nullable type", name, column.Type)
+				wantType := nullableNumber.String()
+				if i == 1 {
+					wantType = nullableText.String()
+				}
+				if column.Type == nil || column.Type.String() != wantType {
+					t.Fatalf("%s type = %#v; want %s", name, column.Type, wantType)
 				}
 				if column.TypeName != column.Type.String() {
 					t.Fatalf("%s TypeName = %q; want %q", name, column.TypeName, column.Type.String())
