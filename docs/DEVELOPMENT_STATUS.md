@@ -10280,3 +10280,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Compared row counts and source-row identities against an independent nested-loop reference, including stable match ordering and unmatched-side ordering.
 - Kept zero-row schema conformance as a separate existing test area; randomized generated inputs remain schema-bearing.
 - Runtime execution and CI validation are pending. See `docs/P7-923.md`.
+
+## P7-924 — One-sided empty JOIN inputs
+
+- Added all-six-kind coverage for an empty left input and an empty right input.
+- Verified row cardinality, output schema width including anti joins, and NULL synthesis for unmatched outer-join sides.
+- Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
+- Runtime execution and CI validation are pending. See `docs/P7-924.md`.
