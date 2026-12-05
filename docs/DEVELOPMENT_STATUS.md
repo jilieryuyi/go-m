@@ -8207,3 +8207,9 @@ Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub A
 Added an idempotent `ListIterator.Close() error` API. Closing a cursor clears its retained source Value and construction EvaluationContext, marks it exhausted, and makes Remaining return zero. Cleanup is cursor-local: it does not invalidate a shared lazy-list generator or independent iterators. Added regression tests for reference release, repeated Close, post-close EOF, and shared-generator isolation. This is an additive API change with no third-party dependencies. See `docs/P8-127.md`.
 
 Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub Actions failures expose no step details or logs, so the failing stage and cause remain unknown.
+
+## P8-128 Table iterator Close contract (2026-12-05)
+
+Added a table-driven lifecycle suite in `runtime/table_iterator_close_lifecycle_test.go`. It covers validating, filter, fused-filter, projection/filter fusion, transform, Distinct, project-Distinct, and TransformColumns iterators. Every wrapper is closed twice; assertions require exactly one upstream Close call and verify that pending row graphs, callback/configuration references, Distinct comparison state, and upstream iterator references are released. No production behavior or public API changed. See `docs/P8-128.md`.
+
+Validation remains unresolved: local gofmt/tests/race/vet were not run. Recent GitHub Actions failures still expose no step details or logs through the available API.
