@@ -31,6 +31,7 @@ type Symbol struct {
 type Scope struct {
 	Parent  *Scope
 	Kind    ScopeKind
+	OwnerSection *ast.Section
 	Symbols map[string]*Symbol
 }
 
@@ -194,7 +195,7 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		if section == nil {
 			continue
 		}
-		scope := &Scope{Parent: result.Global, Kind: ScopeSection, Symbols: make(map[string]*Symbol)}
+		scope := &Scope{Parent: result.Global, Kind: ScopeSection, OwnerSection: section, Symbols: make(map[string]*Symbol)}
 		result.Sections[section] = scope
 		for _, member := range model.MembersInOrder(section) {
 			if member == nil || member.Name == nil { continue }
@@ -418,15 +419,13 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
  func (r *Resolution) recordSectionDependency(scope *Scope, target *ast.Section, reference ast.Node) {
  	if r == nil || scope == nil || target == nil || reference == nil { return }
  	var source *ast.Section
- 	for current := scope; current != nil; current = current.Parent {
- 		if current.Kind == ScopeSection {
- 			for section, sectionScope := range r.Sections {
- 				if sectionScope == current { source = section; break }
- 			}
- 			break
- 		}
- 	}
- 	if source == nil || source == target { return }
+	for current := scope; current != nil; current = current.Parent {
+		if current.Kind == ScopeSection {
+			source = current.OwnerSection
+			break
+		}
+	}
+	if source == nil || source == target { return }
  	if r.dependencyReferences == nil { r.dependencyReferences = make(map[*ast.Section]map[*ast.Section][]ast.Node) }
  	if r.dependencyReferences[source] == nil { r.dependencyReferences[source] = make(map[*ast.Section][]ast.Node) }
  	if _, exists := r.dependencyReferences[source][target]; !exists {
