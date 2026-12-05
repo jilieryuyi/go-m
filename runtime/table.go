@@ -34,7 +34,14 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 }
 
 func cloneTableColumns(columns []TableColumn) []TableColumn {
-	result := append([]TableColumn(nil), columns...)
+	if len(columns) == 0 {
+		return nil
+	}
+	// Allocate the exact retained length. Snapshot callers reserve by slot
+	// count, so append's implementation-dependent capacity growth must not
+	// silently make the backing allocation larger than that reservation.
+	result := make([]TableColumn, len(columns))
+	copy(result, columns)
 	for i := range result {
 		if columns[i].Type != nil {
 			copied := cloneType(*columns[i].Type)
