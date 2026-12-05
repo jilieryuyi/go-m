@@ -10613,3 +10613,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Covers Join multiplicity, multi-key sorting, Distinct de-duplication, and stable order among equal sort keys.
 - Important API boundary: `Table.SortBy` exists as a Go runtime API; this pass did not confirm an M standard-library `Table.Sort` binding. The tests intentionally exercise the real Go API rather than inventing M syntax.
 - See `docs/P8-222.md`. Local Go tests were not run.
+
+
+## P8-223 — M standard-library Table.Sort (2026-12-06)
+
+- Implemented and registered `Table.Sort(table, comparisonCriteria)` using M criteria pairs `{columnName, Order.Ascending|Order.Descending}`.
+- Supports multi-column ascending/descending sorting and delegates to context-aware stable `Table.SortBy`.
+- Added M-source integration tests and invalid-criteria checks in `runtime/stdlib_table_sort_test.go`.
+- Bumped `StandardLibraryVersion` to 79.
+- Custom comparer is not yet exposed through the M function. Local Go tests were not run; CI must be checked.
+- Details: `docs/P8-223.md`.
