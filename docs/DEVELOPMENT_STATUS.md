@@ -9097,3 +9097,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for independent instance contention/release and different-root rejection.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
+
+
+## P7-769 — Lock ownership metadata and versioned audit snapshots (2026-12-05)
+
+- Lock files now contain versioned JSON metadata with a cryptographically random 128-bit LockID, PID, hostname, and UTC creation time.
+- Added read-only `InspectRunLock` for structured lock diagnostics.
+- Lock release rereads metadata and removes the lock only when the LockID still matches the releasing acquisition.
+- Added version-1 SHA-256 snapshot identity to strict audit reports. The digest covers normalized task/operation details and the complete sorted journal records, including opaque result bytes.
+- Added regression tests for structured lock inspection, replacement-lock preservation, and stable audit digests.
+- No automatic stale-lock stealing or PID/age-based liveness inference is implemented. Operators must independently verify process state before manual stale-lock removal.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
