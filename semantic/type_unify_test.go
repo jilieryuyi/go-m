@@ -1008,8 +1008,8 @@ func TestGenericFunctionSignatureUnificationUsesDirectionalOptionality(t *testin
 	if err := unifyTypeVariablesDetailed(requiredPattern, optionalActual, variables); err != nil {
 		t.Fatalf("optional actual signature should satisfy required parameter pattern: %v", err)
 	}
-	if variables["T"].String() != "number" {
-		t.Fatalf("inferred T = %s, want number", variables["T"])
+	if variables["T"].String() != "number?" {
+		t.Fatalf("inferred T = %s, want number? (the actual optional parameter domain)", variables["T"])
 	}
 
 	optionalPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: variable, Optional: true}}}
