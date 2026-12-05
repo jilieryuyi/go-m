@@ -229,7 +229,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 							message += "; conflicting callback result field: "+path
 						}
 					}
-					for _, name := range genericTypeVariableNames(fn.Parameters[binding.parameter].Type) {
+					for _, name := range genericCallbackEvidenceVariableNames(fn.Parameters[binding.parameter].Type) {
 						if sources := genericEvidenceSources[name]; len(sources) != 0 {
 							message += "; conflicts with earlier evidence from parameters "+strings.Join(sources, ", ")
 							break
