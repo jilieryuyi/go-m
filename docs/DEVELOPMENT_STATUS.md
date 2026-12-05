@@ -11529,5 +11529,5 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 ## P10-75 — CI workflow audit after runtime fuzz integration
 
 - Confirmed active workflow includes `FuzzMemberValueCacheRetentionReportValidation`; existing unit, vet/race, Unicode, parser/lexer fuzz, and runner-smoke jobs remain.
-- Latest run `47582078431` for HEAD `861e6d78` failed all five jobs. Job records expose no runner IDs, start timestamps, or steps; smoke log returns 404 BlobNotFound and the run has no artifacts.
+- Latest run `47582078431` for HEAD `861e6d78` failed all five jobs. Job records have `started_at` equal to creation time but `runner_id` is `0`, `runner_name` is empty, and `steps` is empty; smoke log returns 404 BlobNotFound and the run has no artifacts.
 - Root cause remains unconfirmed. No Go test/vet/race/fuzz/Unicode/benchmark pass is claimed.
