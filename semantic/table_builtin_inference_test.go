@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -268,4 +269,32 @@ func TestTableBuiltinInferenceTransformColumnsMissingFieldError(t *testing.T) {
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
 	if len(inferred.Diagnostics) == 0 { t.Fatal("expected schema diagnostic") }
+}
+
+
+func TestTableTransformColumnsCallbackUsesSourceColumnType(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"ID", each if _ then 1 else 0}})`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.Diagnostics) == 0 { t.Fatal("expected logical-condition diagnostic for numeric column callback") }
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "if condition must have type logical") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want contextual callback condition diagnostic", inferred.Diagnostics) }
+}
+
+func TestTableTransformRowsCallbackUsesRecordRowType(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`Table.TransformRows(Table.FromRecords({[ID = 1]}), each [Missing])`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "record has no field named Missing") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want missing record-field diagnostic", inferred.Diagnostics) }
 }
