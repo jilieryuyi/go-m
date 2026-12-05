@@ -9863,3 +9863,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Corrected the provenance benchmark to call the reference normalizer helper name used by the fuzz-test file; this removes a stale helper reference introduced during helper isolation.
 - Commits: worklist seeding `cfdcbf1`, benchmark helper correction `22121f4`, sparse graph benchmark `6e37309`.
 - Validation remains unavailable: Actions jobs continue to fail before runner allocation (`runner_id=0`, no steps). No test pass or performance numbers are claimed.
+
+
+## P9-25 — Single-lock inference cache miss path (2026-12-05)
+
+- Refactored `GenericConstraintSet.SolveCached` to compute the constraint fingerprint once and enter the cache's coalesced lookup directly. The cache now checks for a stored entry, counts a miss, and joins/creates the in-flight solve under one mutex acquisition.
+- Removed the previous separate `getFingerprint` miss lookup from this call path, eliminating an extra lock/unlock pair and the lookup-to-flight race recheck for normal `SolveCached` calls. The coalesced path still rechecks entries atomically, which also supports direct internal callers and explicit stores.
+- Miss accounting now increments for each caller that observes an absent entry, including callers that join an existing flight. Extended the concurrent coalescing regression to assert all 24 callers are counted as misses while only one solver callback runs.
+- Commits: cache path `5413316`, accounting regression `89d25be`.
+- Tests and benchmarks have not been executed locally. GitHub Actions continues to fail before runner allocation; no runtime or performance claim is made.
