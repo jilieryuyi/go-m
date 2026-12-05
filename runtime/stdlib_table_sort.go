@@ -5,7 +5,7 @@ import "fmt"
 // tableSort converts the M comparisonCriteria representation
 // ({{"column", Order.Ascending}, ...}) into runtime sort criteria.
 func tableSort(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 || args[0].Kind() != KindTable {
+	if len(args) != 2 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.Sort requires a table and comparison criteria: %w", ErrTypeMismatch)
 	}
 	if ctx == nil {
