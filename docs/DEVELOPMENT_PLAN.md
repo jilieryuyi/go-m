@@ -4627,3 +4627,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep the producer ordering contract explicit: commit all operation journal records before publishing the manifest. Cross-file atomic publication remains a separate follow-up.
 - Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
 
+
+
+
+## P7-765 — Producer-side multi-operation commit protocol
+
+- Add a producer API that records all operation outputs before publishing a task completion manifest.
+- Make retries idempotent and preserve the first committed payload for each operation identity.
+- Do not publish the manifest after a partial operation commit or failed operation write.
+- Keep manifest publication as a distinct capability from recovery reads.
+- Add failure/retry and manifest exactness regression tests.
+- Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
