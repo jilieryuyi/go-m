@@ -38,6 +38,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 	c.Run.operationCommitGate.Lock()
 	defer c.Run.operationCommitGate.Unlock()
 	runID := c.Run.Snapshot().RunID
+	unlockFileBarrier, err := acquireTaskOperationRunFileBarrier(c.Results, c.CompletionManifests, runID)
+	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, err }
+	defer unlockFileBarrier()
 	records, err := lister.ListByRun(runID)
 	if err != nil {
 		return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("list task results for audit: %w", err)
