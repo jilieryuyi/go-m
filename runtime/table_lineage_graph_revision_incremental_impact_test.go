@@ -137,12 +137,13 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesNodeSharedByMatche
 
 func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOutputs(t *testing.T) {
 	before := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "stable", NodeID: "stable-root"}},
+		Roots: []TableLineageRoot{{OutputName: "stable", NodeID: "stable-root"}, {OutputName: "changed", NodeID: "changed-root"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "stable-root", PlanNodeID: "stable-project", Operation: "Project", Column: "stable"},
+			{ID: "changed-root", PlanNodeID: "changed-project", Operation: "Project", Column: "changed"},
 			{ID: "shared-old", PlanNodeID: "shared-source", Operation: "Source", Column: "value", Terminal: true},
 		},
-		Edges: []ColumnLineageGraphEdge{{From: "stable-root", To: "shared-old", SourceInputIndex: 0}},
+		Edges: []ColumnLineageGraphEdge{{From: "stable-root", To: "shared-old", SourceInputIndex: 0}, {From: "changed-root", To: "shared-old", SourceInputIndex: 0}},
 	}
 	after := TableLineageGraph{
 		Roots: []TableLineageRoot{
@@ -162,7 +163,7 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOu
 		},
 	}
 	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
-		Before: before, After: after, FinalStateAffectedOutputs: []string{"changed"},
+		Before: before, After: after, FinalStateAffectedOutputs: []string{"stable", "changed"},
 	})
 	if err != nil { t.Fatal(err) }
 	if len(got.Outputs) != 2 { t.Fatalf("outputs = %#v", got.Outputs) }
