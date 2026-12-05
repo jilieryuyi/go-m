@@ -9761,3 +9761,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This covers both provenance indexes through the public Merge API; no solver or cache behavior is changed in this step.
 - Commit: 11271eb0ce8924c54b5366b6ef29fdd749674a5a.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified; repository Actions results must be inspected before claiming validation.
+
+## P9-14 — Bidirectional subtype-chain propagation regression (2026-12-05)
+
+- Added a chain-level regression with A <: B <: C, a lower bound seeded at A, and an upper bound seeded at C.
+- The test verifies lower evidence travels A -> B -> C while upper evidence travels C -> B -> A, preserving each original source path.
+- It constructs the same relation graph in forward and reverse insertion order and requires identical conflict diagnostics, covering propagation polarity and relation-order determinism together.
+- Commit: 69c60b8623846ac62653e536a197c91df11ec927.
+- Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
