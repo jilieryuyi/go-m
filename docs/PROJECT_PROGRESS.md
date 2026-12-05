@@ -2927,3 +2927,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Extended contextual callback inference to ordinary unannotated function expressions as well as `each`: expected parameter types are applied only where the source omits an annotation, and the callback body is inferred within that context. Added a regression for `(value) => value + 1` passed to a typed transform signature.
 - Fixed builtin signature lookup to bypass declaration-node memoization for builtins (which have no AST declaration), preventing distinct builtins from sharing a nil cache key.
+
+- Added a regression with two independently typed builtins to guard against accidental signature cache collisions.
