@@ -2578,3 +2578,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-735: added a 128-iteration concurrency regression for the `BeginRevision` / stale cleanup race. It verifies only legal serialized outcomes are possible and that publication under the newer generation remains visible. Exact-HEAD tests and CI remain unverified.
+
+
+- P7-736: implemented the cancellation-aware lineage revision coordinator and tests for supersession, parent/explicit cancellation, independent execution contexts, and typed-nil cache rejection. Exact-HEAD CI validation pending.
