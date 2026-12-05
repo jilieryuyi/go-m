@@ -10114,3 +10114,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added runtime tests for SCC grouping, dependency-before-consumer ordering, detached results, and expression-only sessions.
 - The evaluator remains demand-driven: this schedule is exposed as a planning/introspection contract and does not eagerly force members or alter lazy semantics.
 - CI execution remains unverified until the Go workflow returns usable job steps and logs.
+
+## P53 — Evaluation-session observability (2026-12-05)
+
+- Added EvaluationSession.Stats with a detached point-in-time view of source revision, total members, SCC count, seeded reusable scalar members, successfully completed scalar members, session evaluation calls, and failed calls.
+- Completed-member accounting is non-forcing: pending member thunks are inspected but never evaluated by Stats.
+- Added atomic call/failure counters so concurrent callers can be observed without serializing the evaluation path.
+- Added an end-to-end test that forces a dependency chain, verifies completion counts, creates an incremental session, and verifies one unchanged scalar member is reused.
+- These counters describe session-level reuse and completion; they do not yet claim per-member recomputation timing or parallel scheduling.
