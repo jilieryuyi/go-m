@@ -3014,3 +3014,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added recursive nullable record/list regression tests, including nullable-unknown payload refinement.
 - Incompatible payload contracts continue to reject a join.
 - Exact-HEAD validation remains pending.
+
+## P7-828 — Record shape and optional-field joins (2026-12-05)
+
+- Added conservative record shape widening for conditional branches.
+- One-sided fields become optional; different field sets produce an open result; shared field types are recursively joined.
+- Added regression tests for record shape differences and source assignability.
+- Exact-HEAD test execution remains unverified because Actions exposed no runner steps or logs.
