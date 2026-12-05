@@ -408,3 +408,41 @@ func TestGenericFunctionEvidenceMergeIsCanonicalAndOrderIndependent(t *testing.T
 		t.Fatal("function evidence with incompatible concrete return types was accepted")
 	}
 }
+
+
+func TestGenericTableEvidenceMergeIsCanonicalAndOrderIndependent(t *testing.T) {
+	record := func(fields ...TypeField) Type {
+		return Type{Kind: TypeRecord, Fields: fields}
+	}
+	table := func(row Type) Type {
+		return Type{Kind: TypeTable, Row: typePointer(row)}
+	}
+	a := table(record(TypeField{Name: "z", Type: primitive("number")}))
+	b := table(record(TypeField{Name: "a", Type: primitive("text")}))
+	c := table(record(TypeField{Name: "m", Type: primitive("logical")}))
+
+	merge := func(left, right Type) Type {
+		t.Helper()
+		got, ok := mergeGenericConstraintTypes(left, right)
+		if !ok {
+			t.Fatalf("mergeGenericConstraintTypes(%s, %s) unexpectedly conflicted", left, right)
+		}
+		return got
+	}
+	ab, ba := merge(a, b), merge(b, a)
+	if ab.String() != ba.String() {
+		t.Fatalf("table evidence merge is not commutative: %s vs %s", ab, ba)
+	}
+	if got := merge(a, a).String(); got != a.String() {
+		t.Fatalf("table evidence merge is not idempotent: %s, want %s", got, a)
+	}
+	if left, right := merge(merge(a, b), c), merge(a, merge(b, c)); left.String() != right.String() {
+		t.Fatalf("table evidence merge is not associative: %s vs %s", left, right)
+	}
+	if ab.Row == nil || len(ab.Row.Fields) != 2 || ab.Row.Fields[0].Name != "a" || ab.Row.Fields[1].Name != "z" {
+		t.Fatalf("table row fields are not canonical: %s", ab)
+	}
+	if !ab.Row.Open || !ab.Row.Fields[0].Optional || !ab.Row.Fields[1].Optional {
+		t.Fatalf("table row did not preserve open/optional widening: %s", ab)
+	}
+}
