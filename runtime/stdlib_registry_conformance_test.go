@@ -62,6 +62,10 @@ func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T)
 		}
 		for index, semanticParameter := range descriptor.Signature.Parameters {
 			runtimeParameter := runtimeSignature.Parameters[index]
+			if runtimeParameter.Name != semanticParameter.Name {
+				t.Errorf("semantic builtin %q parameter %d: runtime name=%q, semantic name=%q",
+					descriptor.Name, index, runtimeParameter.Name, semanticParameter.Name)
+			}
 			if runtimeParameter.Optional != semanticParameter.Optional {
 				t.Errorf("semantic builtin %q parameter %d (%s): runtime optional=%t, semantic optional=%t",
 					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Optional, semanticParameter.Optional)
