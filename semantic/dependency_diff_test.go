@@ -885,6 +885,7 @@ func TestValidateIncrementalAnalysisPlanAcceptsIndependentEquivalentDiff(t *test
 	if !sameDependencyGraphDiff(plan.Diff, independentDiff) {
 		t.Fatal("equivalent independently parsed diff compared unequal")
 	}
+	plan.Diff = independentDiff
 	if !ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan).Valid() {
 		t.Fatal("plan with equivalent independently parsed diff should remain valid")
 	}
