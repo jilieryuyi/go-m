@@ -1,6 +1,9 @@
 package runtime
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 )
@@ -17,6 +20,8 @@ type TableIncrementalTaskCompletionAuditEntry struct {
 // committed task operation in one run. It does not mutate scheduler or sink.
 type TableIncrementalTaskCompletionAuditReport struct {
 	RunID string
+	SnapshotVersion int
+	SnapshotDigest string
 	CommittedOperationCount int
 	Tasks []TableIncrementalTaskCompletionAuditEntry
 }
@@ -86,5 +91,19 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) AuditCommittedRun() (Tabl
 		})
 		report.CommittedOperationCount += len(keys)
 	}
+	sort.Slice(report.Tasks, func(i, j int) bool { return report.Tasks[i].PlanNodeID < report.Tasks[j].PlanNodeID })
+	// Include the complete journal records (including opaque result bytes) in
+	// the digest so consumers can identify the exact audited point-in-time set.
+	digestRecords := append([]TableIncrementalTaskExecutionResult(nil), records...)
+	sort.Slice(digestRecords, func(i, j int) bool { return digestRecords[i].IdempotencyKey < digestRecords[j].IdempotencyKey })
+	digestInput, err := json.Marshal(struct {
+		Version int
+		Report TableIncrementalTaskCompletionAuditReport
+		Records []TableIncrementalTaskExecutionResult
+	}{Version: 1, Report: report, Records: digestRecords})
+	if err != nil { return TableIncrementalTaskCompletionAuditReport{}, fmt.Errorf("encode audit snapshot digest input: %w", err) }
+	sum := sha256.Sum256(digestInput)
+	report.SnapshotVersion = 1
+	report.SnapshotDigest = hex.EncodeToString(sum[:])
 	return report, nil
 }
