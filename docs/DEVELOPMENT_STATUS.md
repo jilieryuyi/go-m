@@ -8801,3 +8801,12 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added combined run + revision checkpoint contract, in-memory atomic reference store, and store-backed recovery.
 - Recovery validates schedule fingerprint and exact generation; stale generations are rejected rather than recreated. The legacy restore API refuses revision-bound snapshots so callers cannot accidentally bypass generation adoption.
 - Cross-store atomicity is not claimed: durable adapters must implement the combined store transaction or an idempotent recovery protocol. CI verification pending.
+
+
+## P7-744 — Combined checkpoint identity and terminal-state fencing (2026-12-05)
+
+- Hardened the in-memory combined run/revision checkpoint store: one RunID cannot be rebound to a different schedule fingerprint, version pair, execution context, or revision generation.
+- Enforced forward-only revision checkpoint transitions and prevented terminal run checkpoints from reopening into another state.
+- Added the exported `ErrTableIncrementalExecutionCheckpointConflict` sentinel and regression coverage for identity rebinding and terminal reopening.
+- Rejected writes preserve the previously accepted checkpoint. Durable adapters must implement the same checks transactionally; this does not claim cross-process atomicity.
+- Changes are committed to main. Exact-HEAD CI, local Go tests, race, vet, and gofmt remain unverified.
