@@ -122,6 +122,56 @@ func (s *GenericConstraintSet) AddSubtypeRelation(sub, super string) error {
 	return nil
 }
 
+// Merge adds every constraint from other to the receiver atomically.
+//
+// Bounds, subtype relations, and provenance are copied into the receiver. If
+// validation fails, the receiver is left unchanged. A nil source is a no-op;
+// a nil receiver is an error.
+func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
+	if other == nil {
+		return nil
+	}
+	staged := s.Clone()
+	names := make([]string, 0, len(other.variables))
+	for name := range other.variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		current := other.variables[name]
+		for _, bound := range current.lower {
+			if err := staged.AddLowerBound(name, bound); err != nil {
+				return err
+			}
+			if source := other.lowerSources[name][bound.String()]; source != "" && source != "unspecified" {
+				if err := staged.AddLowerBoundAt(name, bound, source); err != nil {
+					return err
+				}
+			}
+		}
+		for _, bound := range current.upper {
+			if err := staged.AddUpperBound(name, bound); err != nil {
+				return err
+			}
+			if source := other.upperSources[name][bound.String()]; source != "" && source != "unspecified" {
+				if err := staged.AddUpperBoundAt(name, bound, source); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, relation := range other.relations {
+		if err := staged.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+			return err
+		}
+	}
+	*s = *staged
+	return nil
+}
+
 // Solve computes a detached substitution map. It propagates relational bounds
 // to a fixed point, merges compatible lower evidence, and checks every upper
 // bound. Variables with only upper bounds remain unresolved and are omitted.
