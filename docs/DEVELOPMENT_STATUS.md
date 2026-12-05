@@ -8345,3 +8345,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added a regression proving that rebinding a Distinct iterator to a new EvaluationContext transfers the complete retained-byte balance, even when the incremental reservation is zero.
 - Verified old-reservation release, same-context idempotence, and idempotent state cleanup.
 - Local formatting, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-163 — Distinct reservation transfer rollback (2026-12-05)
+
+- Added failure-path coverage for cross-EvaluationContext Distinct reservation migration.
+- A destination context whose byte limit is below the retained balance rejects the transfer; the original reservation remains attached to the iterator and retains its full balance.
+- Added retry coverage proving a later transfer to an adequately provisioned context succeeds and releases the original reservation.
+- Added Close-after-failed-transfer and repeated-Close assertions to prove the original owner is released exactly once.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
