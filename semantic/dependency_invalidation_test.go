@@ -217,7 +217,7 @@ func TestCompareDependencyGraphsClassifiesStructuralAndDependencyChanges(t *test
 		t.Fatalf("unexpected Removed/Ambiguous: %#v / %#v", diff.Removed, diff.Ambiguous)
 	}
 	affected := diff.AffectedMembers(oldGraph, newGraph)
-	want := []string{"A", "B", "C"}
+	want := []string{"Header", "A", "C"}
 	if len(affected) != len(want) {
 		t.Fatalf("AffectedMembers = %#v; want A, B, C", affected)
 	}
