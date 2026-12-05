@@ -144,3 +144,16 @@ func TestGenericFunctionSignatureCanInferRecursiveArgumentType(t *testing.T) {
 		t.Fatalf("T did not retain recursive argument graph: %#v", variables)
 	}
 }
+
+func TestGenericUnificationTerminatesCyclicVariableAliases(t *testing.T) {
+	variables := map[string]Type{
+		"A": {Kind: TypeVariable, Name: "B"},
+		"B": {Kind: TypeVariable, Name: "A"},
+	}
+	if !unifyTypeVariablesInto(Type{Kind: TypeVariable, Name: "T"}, Type{Kind: TypeVariable, Name: "A"}, variables) {
+		t.Fatal("cyclic alias evidence should remain symbolic rather than recurse")
+	}
+	if got := variables["T"].Kind; got != TypeVariable {
+		t.Fatalf("T kind = %v, want symbolic type variable", got)
+	}
+}
