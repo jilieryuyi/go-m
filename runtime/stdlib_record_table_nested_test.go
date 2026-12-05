@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -389,12 +390,12 @@ func TestNestedLazyTableConcurrentTraversalsSharePublishedLazyListPrefix(t *test
 	for worker := 0; worker < workers; worker++ {
 		go func(worker int) {
 			defer done.Done()
+			ready.Done()
 			iterator, err := sharedTable.Iterate()
 			if err != nil {
 				errs <- err
 				return
 			}
-			ready.Done()
 			<-start
 			row, more, err := iterator.Next(NewEvaluationContext())
 			if err != nil || !more {
