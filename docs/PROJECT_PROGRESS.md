@@ -2793,3 +2793,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase strengthens execution/recovery infrastructure rather than M language feature coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+## P7-770 — Durable immutable audit snapshot history (2026-12-05)
+
+- Added persistent immutable audit report APIs: SaveAuditSnapshot, LoadAuditSnapshot, and ListAuditSnapshots.
+- Reports use versioned checksummed envelopes, hashed RunID-based paths, run locks, bounded data size, synced temporary files, atomic rename, and directory sync.
+- Enforced idempotent identical writes, conflict rejection, report structure validation, sorted unique task/operation entries, and detached loads.
+- Added persistence, history listing, corruption, malformed input, and detached-copy tests.
+- The envelope checksum validates stored report bytes; semantic SnapshotDigest continues to represent the original audit input and requires journal records for independent recomputation.
+- Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase improves auditability/persistence rather than M language feature coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
