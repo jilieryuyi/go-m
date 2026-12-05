@@ -5492,3 +5492,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Make dependency graph construction opt-in through `AnalyzeProgramWithDependencies`; preserve the existing graph-free `AnalyzeProgram` contract.
 - Clone an attached dependency graph as part of `AnalysisResult.Snapshot` while preserving its snapshot identity and canonical AST references.
 - Next: P10-46 adds diagnostic-only cross-pass `AnalysisResult.Validate` checks.
+
+
+## P10-46 — Cross-pass analysis-result validation
+
+- Add a read-only `AnalysisResult.Validate` contract for cross-pass identity and container integrity.
+- Validate model/resolution linkage, lexical binding identity, declaration indexes, inference expression keys, and optional dependency graph structure.
+- Preserve support for empty and partial results; never repair data during validation.
+- Next: P10-47 adds property/fuzz coverage for valid snapshots and intentionally corrupted pass containers.
