@@ -83,19 +83,27 @@ func FuzzIncrementalDemandOrderMatchesFullEvaluation(f *testing.F) {
 				order[i], order[j] = order[j], order[i]
 			}
 
+			incrementalResults := make(map[string]string, count)
 			for _, index := range order {
 				name := fmt.Sprintf("N%d", index)
 				got, found, err := incrementalValue.FieldWithContext(name, NewEvaluationContext())
 				if err != nil || !found {
 					t.Fatalf("revision %d incremental %s found=%v err=%v source=%q", revision, name, found, err, source)
 				}
+				incrementalResults[name] = got.String()
+			}
+
+			// Force the fresh session in the reverse order so the two
+			// evaluation paths cannot accidentally share the same demand order.
+			for position := len(order) - 1; position >= 0; position-- {
+				name := fmt.Sprintf("N%d", order[position])
 				want, found, err := fullValue.FieldWithContext(name, NewEvaluationContext())
 				if err != nil || !found {
 					t.Fatalf("revision %d full %s found=%v err=%v source=%q", revision, name, found, err, source)
 				}
-				if got.String() != want.String() {
-					t.Fatalf("revision %d %s incremental=%s full=%s source=%q order=%v",
-						revision, name, got.String(), want.String(), source, order)
+				if got := incrementalResults[name]; got != want.String() {
+					t.Fatalf("revision %d %s incremental=%s full=%s source=%q incremental-order=%v",
+						revision, name, got, want.String(), source, order)
 				}
 			}
 
