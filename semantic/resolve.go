@@ -537,6 +537,31 @@ func (r *Resolution) AffectedMembers(changed *ast.SectionMember) []*ast.SectionM
 	return result
 }
 
+// AffectedMembersByKind returns the changed member and only dependents whose
+// direct dependency edge contains one of the requested kinds. The filter is
+// applied at every traversal step, producing the minimal reachable closure.
+func (r *Resolution) AffectedMembersByKind(changed *ast.SectionMember, kinds MemberDependencyKind) []*ast.SectionMember {
+	if r == nil || changed == nil || kinds == 0 { return nil }
+	seen := map[*ast.SectionMember]struct{}{changed: {}}
+	queue := []*ast.SectionMember{changed}
+	result := make([]*ast.SectionMember, 0, 1)
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		result = append(result, current)
+		for _, dependent := range r.MemberDependents[current] {
+			if _, exists := seen[dependent]; exists { continue }
+			var edgeKinds MemberDependencyKind
+			if len(r.memberDependencyValueReferences[dependent][current]) > 0 { edgeKinds |= MemberDependencyValue }
+			if len(r.memberDependencyTypeReferences[dependent][current]) > 0 { edgeKinds |= MemberDependencyType }
+			if edgeKinds&kinds == 0 { continue }
+			seen[dependent] = struct{}{}
+			queue = append(queue, dependent)
+		}
+	}
+	return result
+}
+
 // recordSectionDependency adds a cross-section edge for a resolved reference.
  // The edge and its reference list retain deterministic AST traversal order.
  func (r *Resolution) recordSectionDependency(scope *Scope, target *ast.Section, reference ast.Node) {
