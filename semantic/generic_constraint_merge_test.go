@@ -233,3 +233,58 @@ func TestGenericConstraintSetMergeCanonicalizesEquivalentRecordBoundsAndProvenan
 		t.Fatal("record field order or merge order changed the constraint fingerprint")
 	}
 }
+
+
+func TestGenericConstraintSetMergeCanonicalizesNestedTableRecordBounds(t *testing.T) {
+	nestedRecord := func(reverse bool) Type {
+		fields := []TypeField{
+			{Name: "code", Type: primitive("number")},
+			{Name: "label", Type: primitive("text"), Optional: true},
+		}
+		if reverse {
+			fields[0], fields[1] = fields[1], fields[0]
+		}
+		return Type{Kind: TypeRecord, Fields: fields}
+	}
+	table := func(reverse bool) Type {
+		row := Type{Kind: TypeRecord, Fields: []TypeField{
+			{Name: "metadata", Type: nestedRecord(reverse)},
+			{Name: "value", Type: primitive("logical")},
+		}}
+		if reverse {
+			row.Fields[0], row.Fields[1] = row.Fields[1], row.Fields[0]
+		}
+		return Type{Kind: TypeTable, Row: &row}
+	}
+	build := func(reverse bool, source string) *GenericConstraintSet {
+		set := NewGenericConstraintSet()
+		if err := set.AddUpperBoundAt("T", table(reverse), source); err != nil {
+			t.Fatalf("AddUpperBoundAt(%q): %v", source, err)
+		}
+		return set
+	}
+
+	forward := build(false, "return.forward")
+	if err := forward.Merge(build(true, "return.reverse")); err != nil {
+		t.Fatal(err)
+	}
+	reverse := build(true, "return.reverse")
+	if err := reverse.Merge(build(false, "return.forward")); err != nil {
+		t.Fatal(err)
+	}
+	for name, merged := range map[string]*GenericConstraintSet{"forward": forward, "reverse": reverse} {
+		bounds := merged.variables["T"].upper
+		if len(bounds) != 1 {
+			t.Fatalf("%s upper-bound count = %d, want 1", name, len(bounds))
+		}
+		if got, want := merged.upperSources["T"][bounds[0].String()], "return.forward; return.reverse"; got != want {
+			t.Fatalf("%s provenance = %q, want %q", name, got, want)
+		}
+		if got, want := encodeTypeFingerprint(bounds[0]), encodeTypeFingerprint(table(false)); !bytes.Equal(got, want) {
+			t.Fatalf("%s nested table/record representative changed structural identity", name)
+		}
+	}
+	if forward.Fingerprint() != reverse.Fingerprint() {
+		t.Fatal("nested record field order or merge order changed constraint fingerprint")
+	}
+}
