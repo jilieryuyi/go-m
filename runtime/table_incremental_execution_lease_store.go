@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 )
@@ -223,4 +224,81 @@ func taskLeaseRecordMatches(record TableIncrementalTaskLeaseRecord, lease TableI
 	return record.RunID == lease.RunID && record.PlanNodeID == lease.PlanNodeID &&
 		record.WorkerID == lease.WorkerID && record.Token == lease.Token &&
 		record.ExpiresAt.Equal(lease.ExpiresAt)
+}
+
+
+// ClaimReadyTaskWithLeaseStore obtains ownership from a shared lease store
+// before changing this executor's local scheduler view. The store, not this
+// run's mutex, is the authority when multiple executors compete.
+func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLeaseStore(store TableIncrementalTaskLeaseStore, workerID string, duration time.Duration) (TableIncrementalTaskLease, bool, error) {
+	if r == nil || store == nil { return TableIncrementalTaskLease{}, false, fmt.Errorf("execution run and shared task lease store are required") }
+	if workerID == "" || duration <= 0 { return TableIncrementalTaskLease{}, false, fmt.Errorf("worker ID and positive lease duration are required") }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.snapshot.State == TableIncrementalRunCancelled || r.snapshot.State == TableIncrementalRunSucceeded || r.snapshot.State == TableIncrementalRunFailed {
+		return TableIncrementalTaskLease{}, false, nil
+	}
+	now := time.Now().UTC()
+	expired, ready := make([]string, 0), make([]string, 0)
+	for _, status := range r.snapshot.Tasks {
+		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
+			expired = append(expired, status.PlanNodeID)
+		} else if status.State == TableIncrementalTaskReady {
+			ready = append(ready, status.PlanNodeID)
+		}
+	}
+	sort.Strings(expired)
+	sort.Strings(ready)
+	candidates := append(expired, ready...)
+	for _, id := range candidates {
+		status := &r.snapshot.Tasks[r.taskIndex[id]]
+		if status.Attempt == int(^uint(0)>>1) { return TableIncrementalTaskLease{}, false, fmt.Errorf("task %q attempt counter exhausted", id) }
+		lease, err := store.Acquire(r.snapshot.RunID, id, workerID, now, duration)
+		if errors.Is(err, ErrTableIncrementalTaskLeaseHeld) { continue }
+		if err != nil { return TableIncrementalTaskLease{}, false, err }
+		status.Attempt++
+		status.State = TableIncrementalTaskRunning
+		status.Error = ""
+		status.StartedAt = &now
+		status.FinishedAt = nil
+		status.LeaseOwner = workerID
+		status.LeaseToken = lease.Token
+		expires := lease.ExpiresAt
+		status.LeaseExpiresAt = &expires
+		r.snapshot.UpdatedAt = now
+		r.updateRunStateLocked()
+		return lease, true, nil
+	}
+	return TableIncrementalTaskLease{}, false, nil
+}
+
+// RenewTaskLeaseWithStore renews the shared record and mirrors its expiry into
+// the local snapshot. The caller must retain the returned lease value.
+func (r *TableIncrementalExecutionRun) RenewTaskLeaseWithStore(store TableIncrementalTaskLeaseStore, lease TableIncrementalTaskLease, duration time.Duration) (TableIncrementalTaskLease, error) {
+	if r == nil || store == nil { return TableIncrementalTaskLease{}, fmt.Errorf("execution run and shared task lease store are required") }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	index, ok := r.taskIndex[lease.PlanNodeID]
+	if !ok { return TableIncrementalTaskLease{}, fmt.Errorf("unknown task %q", lease.PlanNodeID) }
+	status := &r.snapshot.Tasks[index]
+	if r.snapshot.RunID != lease.RunID || status.State != TableIncrementalTaskRunning || status.LeaseOwner != lease.WorkerID || status.LeaseToken != lease.Token {
+		return TableIncrementalTaskLease{}, ErrTableIncrementalTaskLeaseFenced
+	}
+	renewed, err := store.Renew(lease, time.Now().UTC(), duration)
+	if err != nil { return TableIncrementalTaskLease{}, err }
+	expires := renewed.ExpiresAt
+	status.LeaseExpiresAt = &expires
+	r.snapshot.UpdatedAt = time.Now().UTC()
+	return renewed, nil
+}
+
+// CompleteTaskWithLeaseStore checks the shared authority before applying the
+// local state transition. External side effects still need sink-side atomic
+// fencing; a read check alone cannot make an arbitrary remote write atomic.
+func (r *TableIncrementalExecutionRun) CompleteTaskWithLeaseStore(store TableIncrementalTaskLeaseStore, lease TableIncrementalTaskLease, taskErr error) error {
+	if r == nil || store == nil { return fmt.Errorf("execution run and shared task lease store are required") }
+	current, err := store.IsCurrent(lease, time.Now().UTC())
+	if err != nil { return err }
+	if !current { return ErrTableIncrementalTaskLeaseFenced }
+	return r.CompleteTaskWithLease(lease, taskErr)
 }
