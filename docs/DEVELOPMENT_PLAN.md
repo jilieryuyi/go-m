@@ -5189,3 +5189,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Summaries preserve fine-grained modification flags and expose added/removed direct dependency identities.
 - Results and nested slices are deterministic, deduplicated, and detached from the source diff.
 - Next: trace invalidation roots and reverse-dependency paths so the analysis plan can explain why each dependent member is scheduled.
+
+
+## P9-86 — Incremental invalidation path provenance
+
+- Added shortest reverse-dependency paths from changed roots to affected consumers.
+- Retain previous/current graph snapshots separately so removed and newly introduced relationships remain explainable.
+- Skip ambiguous declaration identities and preserve deterministic cycle-safe traversal.
+- Next: expose path provenance directly on the incremental analysis plan and add reason/path consistency checks.
