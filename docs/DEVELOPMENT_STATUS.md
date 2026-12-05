@@ -10482,3 +10482,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - GitHub Actions Go workflow run #9623 for regression-test commit `302ee73b8b1a9a9f71a17aea83ae90f457cb532f` completed with failure in all four jobs.
 - The job response exposes no runner steps, so it does not establish whether Go compilation or tests ran. No successful validation is claimed.
 - Exact-HEAD validation remains pending; CI diagnostics remain blocked by missing step/log detail.
+
+## P8-209 — Join build/probe cleanup error aggregation
+
+- Added a cross-component regression in `runtime/table_join_terminal_replay_followup_test.go`.
+- The test forces a build-side read failure, build-side materialization Close failure, and probe-side Close failure in one Join operation.
+- Verifies all three causes survive terminal error replay and that both owned sources close exactly once.
+- Existing runtime cleanup paths already aggregate these errors; this task adds coverage without introducing redundant implementation changes.
+- Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-209.md`.
