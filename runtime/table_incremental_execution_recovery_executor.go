@@ -119,7 +119,11 @@ func (e *TableIncrementalExecutionRecoveryExecutor) Execute(plan TableIncrementa
 				if err := e.Receipts.SaveActionReceipt(receipt); err != nil {
 					return report, fmt.Errorf("persist action receipt %q: %w", action.IdempotencyKey, err)
 				}
-				report.AppliedOperations++
+				if sinkReceipt.Duplicate {
+					report.ReplayedOperations++
+				} else {
+					report.AppliedOperations++
+				}
 				report.ActionReceipts = append(report.ActionReceipts, receipt)
 			}
 
