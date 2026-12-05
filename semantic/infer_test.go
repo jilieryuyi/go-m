@@ -854,3 +854,66 @@ func TestCollectGenericBoundsInfersThroughTableRecordNullable(t *testing.T) {
 		t.Fatalf("table row nested nullable inferred T = %q", got)
 	}
 }
+
+func TestGenericRecordShapeRulesStayAlignedAcrossCollectionAndUnification(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	makeSignature := func(patternRecord, actualRecord Type) (Type, Type) {
+		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "record", Type: patternRecord}}},
+			Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "record", Type: actualRecord}}}
+	}
+
+	tests := []struct {
+		name string
+		pattern Type
+		actual Type
+		wantCollect bool
+		wantPath string
+	}{
+		{
+			name: "closed pattern rejects extra actual field",
+			pattern: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
+			wantCollect: false,
+			wantPath: "parameter.record.field.extra.extra",
+		},
+		{
+			name: "open pattern accepts extra actual field",
+			pattern: Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
+			wantCollect: true,
+		},
+		{
+			name: "closed pattern rejects open actual record",
+			pattern: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual: Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: primitive("number")}}},
+			wantCollect: false,
+			wantPath: "parameter.record.open",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			pattern, actual := makeSignature(test.pattern, test.actual)
+			constraints := NewGenericConstraintSet()
+			got := collectFunctionSignatureGenericConstraints(pattern, actual, constraints)
+			if got != test.wantCollect {
+				t.Fatalf("collection result = %v, want %v", got, test.wantCollect)
+			}
+			variables := make(map[string]Type)
+			err := unifyTypeVariablesDetailed(pattern, actual, variables)
+			if test.wantCollect {
+				if err != nil { t.Fatalf("unification unexpectedly failed: %v", err) }
+				if variables["T"].String() != "number" {
+					t.Fatalf("T = %#v, want number", variables["T"])
+				}
+				return
+			}
+			if err == nil { t.Fatal("unification unexpectedly succeeded") }
+			unificationErr, ok := err.(*GenericUnificationError)
+			if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+			if unificationErr.Path != test.wantPath {
+				t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, test.wantPath, err)
+			}
+			if len(variables) != 0 { t.Fatalf("failed unification leaked variables: %#v", variables) }
+		})
+	}
+}
