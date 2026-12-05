@@ -523,3 +523,33 @@ func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
 		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
+
+
+func TestRecordToTableChargesRowRecordBeforeAllocation(t *testing.T) {
+	var calls int
+	record := lazyRecordValue([]LazyRecordField{{
+		Name:"a",
+		Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(7), nil
+		}),
+	}})
+	iterator := &recordTableIterator{record:record}
+	limited := NewEvaluationContextWithLimits(nil, 10, 351)
+	if _, ok, err := iterator.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("one-byte-short ToTable row = ok:%v err:%v, want byte-limit error", ok, err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected ToTable row consumed %d bytes, want 0", got)
+	}
+	if iterator.index != 0 { t.Fatalf("iterator advanced to %d after rejected row", iterator.index) }
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, 352)
+	row, ok, err := iterator.Next(allowed)
+	if err != nil || !ok { t.Fatalf("exact-budget ToTable row: ok=%v err=%v", ok, err) }
+	if got := allowed.BytesConsumed(); got != 352 { t.Fatalf("ToTable row consumed %d bytes, want 352", got) }
+	if calls != 1 { t.Fatalf("source field evaluated %d times, want once", calls) }
+	if got, found, fieldErr := row.FieldWithContext("Value", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "7" {
+		t.Fatalf("row Value = %v found=%v err=%v", got, found, fieldErr)
+	}
+}
