@@ -1,30 +1,60 @@
 package semantic
 
-// unifyTypeVariables applies a generic constraint atomically. Failed structural
-// matches must not leak bindings discovered before the mismatch.
+import "fmt"
+
+// GenericUnificationError classifies a structural generic-unification failure.
+// Constraint solver errors are preserved directly for errors.As inspection.
+type GenericUnificationError struct {
+	Stage string
+	Path string
+	Cause error
+}
+
+func (e *GenericUnificationError) Error() string {
+	if e == nil { return "generic unification failed" }
+	if e.Path == "" { return fmt.Sprintf("generic unification %s failed: %v", e.Stage, e.Cause) }
+	return fmt.Sprintf("generic unification %s failed at %s: %v", e.Stage, e.Path, e.Cause)
+}
+
+func (e *GenericUnificationError) Unwrap() error {
+	if e == nil { return nil }
+	return e.Cause
+}
+
+// unifyTypeVariables preserves the historical bool API.
 func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	return unifyTypeVariablesDetailed(pattern, actual, variables) == nil
+}
+
+// unifyTypeVariablesDetailed applies generic constraints atomically and
+// returns inspectable diagnostics without publishing partial substitutions.
+func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type) error {
 	candidate := make(map[string]Type, len(variables))
 	for name, typ := range variables { candidate[name] = cloneType(typ) }
 	constraints := NewGenericConstraintSet()
 	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
-		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) { return false }
-		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) { return false }
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			return &GenericUnificationError{Stage: "constraint collection", Cause: fmt.Errorf("function signature shape or optionality mismatch")}
+		}
+		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) {
+			return &GenericUnificationError{Stage: "structural unification", Cause: fmt.Errorf("function signature types are incompatible")}
+		}
 	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
-		return false
+		return &GenericUnificationError{Stage: "structural unification", Cause: fmt.Errorf("pattern %s is incompatible with actual %s", pattern.String(), actual.String())}
 	}
-	if !solveGenericSubstitutionConstraints(candidate, constraints) {
-		return false
+	if err := solveGenericSubstitutionConstraints(candidate, constraints); err != nil {
+		return err
 	}
 	for name := range variables { delete(variables, name) }
 	for name, typ := range candidate { variables[name] = typ }
-	return true
+	return nil
 }
 
 // solveGenericSubstitutionConstraints routes concrete generic evidence through
 // the bound solver before publishing a unification result. Alias bindings are
 // represented as equality (two subtype edges), allowing evidence discovered
 // for either variable to resolve the other without choosing an arbitrary type.
-func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints *GenericConstraintSet) bool {
+func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints *GenericConstraintSet) error {
 	if constraints == nil { constraints = NewGenericConstraintSet() }
 	for name, typ := range candidate {
 		resolved := substituteTypeVariables(typ, candidate)
@@ -34,17 +64,17 @@ func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints 
 			// alias resolver own their diagnostics and safety.
 			continue
 		case TypeVariable:
-			if resolved.Name == "" { return false }
-			if err := constraints.AddSubtypeRelation(name, resolved.Name); err != nil { return false }
-			if err := constraints.AddSubtypeRelation(resolved.Name, name); err != nil { return false }
+			if resolved.Name == "" { return fmt.Errorf("generic %s resolves to an unnamed type variable", name) }
+			if err := constraints.AddSubtypeRelation(name, resolved.Name); err != nil { return err }
+			if err := constraints.AddSubtypeRelation(resolved.Name, name); err != nil { return err }
 		default:
-			if err := constraints.AddLowerBound(name, resolved); err != nil { return false }
+			if err := constraints.AddLowerBound(name, resolved); err != nil { return err }
 		}
 	}
 	solved, err := constraints.Solve()
-	if err != nil { return false }
+	if err != nil { return err }
 	for name, typ := range solved { candidate[name] = cloneType(typ) }
-	return true
+	return nil
 }
 
 // unifyFunctionSignatureTypeVariables unifies a function signature at the
