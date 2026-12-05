@@ -170,7 +170,10 @@ func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 	if g == nil {
 		return nil
 	}
-	clone := &DependencyGraph{Nodes: make(map[*ast.SectionMember]*DependencyNode, len(g.Nodes))}
+	clone := &DependencyGraph{}
+	if g.Nodes != nil {
+		clone.Nodes = make(map[*ast.SectionMember]*DependencyNode, len(g.Nodes))
+	}
 	for member, node := range g.Nodes {
 		if node == nil {
 			clone.Nodes[member] = nil
@@ -918,7 +921,7 @@ func cloneDependencyEdges(edges []DependencyEdge) []DependencyEdge {
 }
 
 func cloneDependencyOrder(order [][]*ast.SectionMember) [][]*ast.SectionMember {
-	if len(order) == 0 {
+	if order == nil {
 		return nil
 	}
 	cloned := make([][]*ast.SectionMember, len(order))
