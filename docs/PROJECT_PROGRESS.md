@@ -2592,3 +2592,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - P7-739: introduced atomic revision commit barrier for result publication plus obsolete-key cleanup. Added rollback-on-validation-failure and shared-cache generation-fence tests. Validation pending.
 
 - P7-739 hardening: reject publish/invalidate key overlap before mutation; regression test verifies cache unchanged and revision remains usable.
+
+
+- P7-740: added revision-bound checkpoint snapshots, store interface/in-memory store, defensive metadata copies, deterministic listing, and terminal-state validation. Added checkpoint lifecycle tests; CI validation pending.
