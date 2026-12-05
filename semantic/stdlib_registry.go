@@ -105,5 +105,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v1", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v2", descriptors)
 }
