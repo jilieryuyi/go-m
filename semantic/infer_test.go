@@ -1433,6 +1433,8 @@ func TestJoinNestedBranchTypesGenericVariableWithNull(t *testing.T) {
 		{name: "null then variable", left: null, right: tVar, want: "T?"},
 		{name: "list variable and null element", left: Type{Kind: TypeList, Item: typePointer(tVar)}, right: Type{Kind: TypeList, Item: typePointer(null)}, want: "list<T?>"},
 		{name: "record variable and null field", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: null}}}, want: "record{value: T?}"},
+		{name: "table row variable and null", left: Type{Kind: TypeTable, Row: typePointer(tVar)}, right: Type{Kind: TypeTable, Row: typePointer(null)}, want: "table<T?>"},
+		{name: "function return variable and null", left: Type{Kind: TypeFunction, Return: typePointer(tVar)}, right: Type{Kind: TypeFunction, Return: typePointer(null)}, want: "function() as T?"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
