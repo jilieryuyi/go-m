@@ -121,7 +121,12 @@ func TypeFromAST(source ast.TypeExpr) Type {
 			if parameter == nil { continue }
 			name := ""
 			if parameter.Name != nil { name = parameter.Name.Name }
-			parameters = append(parameters, FunctionTypeParameter{Name: name, Type: TypeFromAST(parameter.Type), Optional: parameter.Optional})
+			parameterType := TypeFromAST(parameter.Type)
+			// In M, optional function parameters are implicitly nullable.
+			if parameter.Optional {
+				parameterType = NullableType(parameterType)
+			}
+			parameters = append(parameters, FunctionTypeParameter{Name: name, Type: parameterType, Optional: parameter.Optional})
 		}
 		result := TypeFromAST(node.Return)
 		return Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(result)}
