@@ -1033,3 +1033,48 @@ func TestGenericConstraintSolveConvergesForCompatibleCyclicRelations(t *testing.
 		}
 	}
 }
+
+func TestInferTypesHandlesTypedNilExpressionNodes(t *testing.T) {
+	var literal *ast.Literal
+	var identifier *ast.Identifier
+	var parenthesized *ast.ParenthesizedExpr
+	var letExpr *ast.LetExpr
+	var ifExpr *ast.IfExpr
+	var unary *ast.UnaryExpr
+	var binary *ast.BinaryExpr
+	var invoke *ast.InvokeExpr
+	var field *ast.FieldAccessExpr
+	var projection *ast.ProjectionExpr
+	var item *ast.ItemAccessExpr
+	var list *ast.ListExpr
+	var listRange *ast.ListRangeExpr
+	var record *ast.RecordExpr
+	var function *ast.FunctionExpr
+	var each *ast.EachExpr
+	var errorExpr *ast.ErrorExpr
+	var tryExpr *ast.TryExpr
+	var invalid *ast.InvalidExpr
+	var metadata *ast.MetadataExpr
+	var typeValue *ast.TypeValueExpr
+	var sectionAccess *ast.SectionAccessExpr
+	cases := []struct{name string; expr ast.Expr}{
+		{"literal", literal}, {"identifier", identifier}, {"parenthesized", parenthesized},
+		{"let", letExpr}, {"if", ifExpr}, {"unary", unary}, {"binary", binary},
+		{"invoke", invoke}, {"field", field}, {"projection", projection}, {"item", item},
+		{"list", list}, {"list range", listRange}, {"record", record}, {"function", function},
+		{"each", each}, {"error", errorExpr}, {"try", tryExpr}, {"invalid", invalid},
+		{"metadata", metadata}, {"type value", typeValue}, {"section access", sectionAccess},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := &TypeInference{Types: make(map[ast.Expr]Type)}
+			in := typeInferencer{result: result, active: make(map[ast.Node]bool)}
+			if got := in.infer(tc.expr); got.Kind != TypeUnknown {
+				t.Fatalf("inference = %s, want unknown", got.String())
+			}
+			if len(result.Diagnostics) != 0 {
+				t.Fatalf("unexpected diagnostics: %#v", result.Diagnostics)
+			}
+		})
+	}
+}
