@@ -2366,3 +2366,10 @@ Local Go validation remains unavailable in this work session. The exact final HE
 `Table.ToColumns` now uses exact-capacity per-column slices for plain materialized tables and reserves the complete retained output atomically before allocation. Lazy/operator-backed sources retain incremental accounting. This remains runtime resource hardening; the conservative overall language-compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence). No compatibility progress increase is claimed.
 
 Local Go validation remains unexecuted in this work session. GitHub Actions must be checked against the final commit, and runner-startup failures must not be mistaken for passing tests or source-level test failures.
+
+
+## P8-113/P8-114 resource-accounting continuation (2026-12-05)
+
+`Record.FromTable` now uses exact known capacity for plain materialized sources, with field storage reserved before allocation and field-name bytes charged as data is resolved. Lazy sources remain streaming. `Table.FromList` now accounts for default splitter scratch before creating temporary split buffers. These are runtime allocation-accounting improvements, not new M language compatibility features; the conservative overall compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
+
+Local Go validation has not been run in this session. CI runner startup must be restored before treating Actions as a test result.
