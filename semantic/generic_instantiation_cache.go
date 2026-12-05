@@ -202,3 +202,18 @@ func writeOptionalTypeKey(builder *strings.Builder, typ *Type) {
 	builder.WriteByte('1')
 	writeTypeKey(builder, *typ)
 }
+
+// InstantiateGenericTypeCachedChecked validates the signature and substitution
+// before using the cache. It is the safe entry point when types may be built
+// by external callers or plugins.
+func InstantiateGenericTypeCachedChecked(signature Type, substitution map[string]Type, cache *GenericInstantiationCache) (Type, error) {
+	if err := ValidateAcyclicType(signature); err != nil {
+		return Type{}, err
+	}
+	for name, replacement := range substitution {
+		if err := ValidateAcyclicType(replacement); err != nil {
+			return Type{}, fmt.Errorf("invalid replacement for %s: %w", name, err)
+		}
+	}
+	return InstantiateGenericTypeCached(signature, substitution, cache), nil
+}
