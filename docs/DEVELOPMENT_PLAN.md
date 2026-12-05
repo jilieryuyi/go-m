@@ -4243,3 +4243,16 @@ Use lazy record fields to force a transient failure partway through Project. Ret
 ## P8-171 — Repeated cancellation and resource transfer
 
 Exercise a fused Filter → Project → Distinct pipeline where cancellation occurs after a Filter decision and again after a Distinct comparer decision. Verify both decisions survive retries, a failed destination-context reservation leaves the original owner untouched, a later transfer succeeds, and EOF closes/releases exactly once.
+
+
+## P8-172 — Composed partial projection recovery
+
+Exercise Filter → Project → Distinct with cancellation during a later projected field. Preserve upstream progress and completed fields; retry only the interrupted field. Follow with comparer-decision cancellation and repeated projection cancellation.
+
+## P8-173 — Comparer decision cancellation boundary
+
+Exercise comparer-backed Distinct when user callback code returns a decision and cancels the active context before commit. Preserve the decision across context switch without replaying observable user code. Follow with repeated cancellation at the projection boundary.
+
+## P8-174 — Repeated projection cancellation
+
+Cancel from a lazy projected-field thunk on consecutive consumer contexts in Filter → Project → Distinct. Verify field cursor, source row, Filter decision, and callback counts across all attempts. Next investigate the Actions runner failures and validate the accumulated regression suite before expanding the operator matrix.
