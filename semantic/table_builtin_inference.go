@@ -100,6 +100,8 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if operationsArgument == nil { return fallback }
 		items, static := staticListItems(operationsArgument.Value)
 		if !static { return fallback }
+		row, rowErr := tableRowRecord(source)
+		if rowErr != nil { return fallback }
 		transforms := make([]TableColumnTransform, 0, len(items))
 		transformedNames := make(map[string]struct{}, len(items))
 		for _, item := range items {
@@ -107,7 +109,9 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			if !valid || (len(parts) != 2 && len(parts) != 3) { return fallback }
 			columnName, nameStatic := staticText(parts[0])
 			if !nameStatic { return fallback }
-			callback := in.infer(parts[1])
+			field, fieldExists := findTypeField(row.Fields, columnName)
+			if !fieldExists { return fallback }
+			callback := in.inferArgument(parts[1], callbackContextType(field.Type))
 			if callback.Kind != TypeFunction || callback.Return == nil { return fallback }
 			columnType := cloneType(*callback.Return)
 			if len(parts) == 3 {
@@ -312,4 +316,15 @@ func staticMissingFieldPolicy(argument *ast.Argument) string {
 func staticTextOrList(expression ast.Expr) ([]string, bool) {
 	if value, ok := staticText(expression); ok { return []string{value}, true }
 	return staticTextList(expression)
+}
+
+
+// callbackContextType creates the one-argument function contract used by M
+// each-expressions and explicit lambdas in table callbacks.
+func callbackContextType(parameter Type) Type {
+	return Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "_", Type: cloneType(parameter)}},
+		Return: typePointer(UnknownType()),
+	}
 }
