@@ -157,3 +157,25 @@ func TestTableAddIndexColumnHonorsMTypeConstant(t *testing.T) {
 	want := "table<record{ID: number, Index: number}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+func TestTableBuiltinInferenceNestedJoin(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.NestedJoin(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"ID"}, Table.FromRecords({[ID = 1, Score = 99]}), {"ID"}, "Matches")`)
+	want := "table<record{ID: number, Name: text, Matches: table<record{ID: number, Score: number}>}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceJoin(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.Join(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"ID"}, Table.FromRecords({[ID = 1, Score = 99]}), {"ID"}, JoinKind.Inner)`)
+	want := "table<record{ID: number, Name: text, Score: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceJoinRejectsColumnCollision(t *testing.T) {
+	program, diagnostics := parser.Parse(`Table.Join(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"ID"}, Table.FromRecords({[ID = 1, Name = "Bob"]}), {"ID"})`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", diagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
+	if len(inferred.Diagnostics) == 0 { t.Fatal("expected duplicate output column diagnostic") }
+}
