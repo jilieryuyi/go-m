@@ -194,6 +194,8 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	var firstEnvironmentMismatch *MemberValueCache
 	var firstMismatchDiff semantic.DependencyGraphDiff
 	var firstMismatchReport MemberValueCacheRetentionReport
+	var firstMismatchRevision uint64
+	var firstMismatchDepth int
 
 	for index, candidate := range candidates {
 		if candidate.graph == nil || candidate.cache == nil {
@@ -209,6 +211,8 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 				firstEnvironmentMismatch = retained
 				firstMismatchDiff = candidateDiff
 				firstMismatchReport = report
+				firstMismatchRevision = candidate.revision
+				firstMismatchDepth = index
 			}
 			continue
 		}
@@ -229,6 +233,8 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 			selectedCache = firstEnvironmentMismatch
 			selectedDiff = firstMismatchDiff
 			selectedReport = firstMismatchReport
+			selectedRevision = firstMismatchRevision
+			selectedDepth = firstMismatchDepth
 		} else {
 			selectedDiff = semantic.CompareDependencyGraphs(previousGraph, currentGraph)
 		}
@@ -236,9 +242,10 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	selectedReport.InheritanceDepth = selectedDepth
 	selectedReport.SourceRevision = selectedRevision
 	selectedReport.CandidatesExamined = candidatesExamined
-	if selectedCache != nil && selectedRevision == 0 && selectedReport.Retained == 0 && selectedReport.EnvironmentRejected == 0 {
-		selectedReport.SourceRevision = previous.revision
+	if selectedRevision == 0 && selectedReport.Retained == 0 && selectedReport.EnvironmentRejected == 0 {
+		selectedRevision = previous.revision
 	}
+	selectedReport.SourceRevision = selectedRevision
 
 	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, selectedCache, currentGraph)
 	if err != nil {
