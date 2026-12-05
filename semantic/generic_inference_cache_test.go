@@ -159,3 +159,46 @@ func TestGenericConstraintSetSolveCachedWithNilCache(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if got["T"].String() != primitive("number").String() { t.Fatalf("T = %s", got["T"]) }
 }
+
+
+func TestGenericInferenceCacheClonesRecursiveSubstitutionGraphs(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	cache := NewGenericInferenceCache()
+	cyclic := Type{Kind: TypeList, Name: "stored"}
+	cyclic.Item = &cyclic
+	cache.Store(constraints, map[string]Type{"T": cyclic})
+
+	first, ok := cache.Get(constraints)
+	if !ok {
+		t.Fatal("expected cached substitution")
+	}
+	if first["T"].Item == nil || first["T"].Item.Item != first["T"].Item {
+		t.Fatal("cached substitution cycle was not preserved")
+	}
+	first["T"].Item.Name = "mutated"
+	second, ok := cache.Get(constraints)
+	if !ok {
+		t.Fatal("expected second cached substitution")
+	}
+	if second["T"].Item == nil || second["T"].Item.Item != second["T"].Item {
+		t.Fatal("second substitution lost its cycle")
+	}
+	if second["T"].Item.Name != "stored" {
+		t.Fatalf("caller mutation escaped into cache: %q", second["T"].Item.Name)
+	}
+}
+
+func TestGenericConstraintSetRejectsRecursiveBounds(t *testing.T) {
+	cyclic := Type{Kind: TypeList}
+	cyclic.Item = &cyclic
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", cyclic); err == nil {
+		t.Fatal("expected recursive lower bound to be rejected")
+	}
+	if err := constraints.AddUpperBound("T", cyclic); err == nil {
+		t.Fatal("expected recursive upper bound to be rejected")
+	}
+	if got := constraints.Fingerprint(); got == "" {
+		t.Fatal("empty fingerprint")
+	}
+}
