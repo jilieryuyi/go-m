@@ -61,6 +61,14 @@ type TableLineageResultCacheRevisionWriter interface {
 	DeleteManyForRevision(executionContext string, generation uint64, keys []string, reason string) (TableLineageCacheInvalidation, error)
 }
 
+
+// TableLineageResultCacheRevisionCommitter atomically publishes a revision's
+// result batch and removes obsolete keys under the same generation fence.
+// Implementations must leave the cache unchanged when validation fails.
+type TableLineageResultCacheRevisionCommitter interface {
+	CommitRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry, obsoleteKeys []string, reason string) (TableLineageCacheInvalidation, error)
+}
+
 // ErrTableLineageRevisionSuperseded indicates that a newer revision has already
 // started for the same execution context, so this revision may not publish or
 // perform obsolete-entry cleanup.
@@ -196,6 +204,53 @@ func (c *MemoryTableLineageResultCache) DeleteManyForRevision(executionContext s
 	}
 	seen := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		if _, duplicate := seen[key]; duplicate {
+			continue
+		}
+		seen[key] = struct{}{}
+		if element, ok := c.values[key]; ok {
+			delete(c.values, key)
+			c.lru.Remove(element)
+			c.deletes++
+			result.Removed++
+		}
+	}
+	if result.Removed > 0 {
+		c.invalidations++
+	}
+	return result, nil
+}
+
+
+// CommitRevision validates and applies result publication plus obsolete-key
+// removal as one cache transaction. No reader can observe the intermediate
+// state, and a stale generation cannot publish or invalidate anything.
+func (c *MemoryTableLineageResultCache) CommitRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry, obsoleteKeys []string, reason string) (TableLineageCacheInvalidation, error) {
+	result := TableLineageCacheInvalidation{Reason: reason, Requested: len(obsoleteKeys)}
+	if c == nil {
+		return result, fmt.Errorf("lineage result cache must not be nil")
+	}
+	if executionContext == "" || generation == 0 {
+		return result, fmt.Errorf("execution context and non-zero revision generation are required")
+	}
+	for i, entry := range entries {
+		if entry.Key == "" {
+			return result, fmt.Errorf("cache batch entry %d has an empty key", i)
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revisionGenerations[executionContext] != generation {
+		return result, ErrTableLineageRevisionSuperseded
+	}
+	for _, entry := range entries {
+		c.setLocked(entry.Key, entry.Value)
+	}
+	seen := make(map[string]struct{}, len(obsoleteKeys))
+	for _, key := range obsoleteKeys {
 		if key == "" {
 			continue
 		}
