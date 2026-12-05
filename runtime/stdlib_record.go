@@ -136,7 +136,7 @@ type recordTransformOperation struct {
 }
 
 func transformRecordFields(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := recordFieldThunks(args[0])
+	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	operations, err := args[1].ListWithContext(context)
 	if err != nil { return Value{}, err }
@@ -385,7 +385,7 @@ func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, erro
 }
 
 func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := recordFieldThunks(args[0])
+	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
 	if err := reserveRecordThunkStorage(context, int64(len(fields)), 8, "Record.FieldValues output"); err != nil { return Value{}, err }
