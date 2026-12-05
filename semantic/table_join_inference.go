@@ -50,13 +50,15 @@ func validateJoinKeys(left, right Type, leftKeys, rightKeys []string) error {
 	if len(leftKeys) == 0 || len(rightKeys) == 0 || len(leftKeys) != len(rightKeys) {
 		return fmt.Errorf("join key lists must be non-empty and have equal lengths")
 	}
+	leftSeen, rightSeen := make(map[string]struct{}), make(map[string]struct{})
 	for index := range leftKeys {
-		if _, duplicate := findTypeField(left.Fields, leftKeys[index]); duplicate {
+		if _, duplicate := leftSeen[leftKeys[index]]; duplicate {
 			return fmt.Errorf("left join key %q is repeated", leftKeys[index])
 		}
-		if _, duplicate := findTypeField(right.Fields, rightKeys[index]); duplicate {
+		if _, duplicate := rightSeen[rightKeys[index]]; duplicate {
 			return fmt.Errorf("right join key %q is repeated", rightKeys[index])
 		}
+		leftSeen[leftKeys[index]], rightSeen[rightKeys[index]] = struct{}{}, struct{}{}
 		if _, exists := findTypeField(left.Fields, leftKeys[index]); !exists {
 			return fmt.Errorf("left table has no join key column %q", leftKeys[index])
 		}
