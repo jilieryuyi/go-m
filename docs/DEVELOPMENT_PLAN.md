@@ -4564,3 +4564,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add a Finish lifecycle distinct from cancellation, prevent post-finish cache mutations, cancel derived contexts, and release only the matching active slot.
 - Test idempotence, slot reuse, and stale finish against a newer active revision.
 - Validation status: committed; exact-HEAD CI and local Go validation pending.
+
+
+## P7-738 — Cancellation and resource lifecycle
+
+- Route revision cancellation through the coordinator and release the active slot.
+- Add context-key cancellation and stale-revision identity fencing.
+- Test slot reuse, stale cancellation isolation, and repeated cancellation.
+- Validation status: committed; exact-HEAD CI and Go checks pending.
