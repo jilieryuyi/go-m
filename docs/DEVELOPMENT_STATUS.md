@@ -11023,7 +11023,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 
 ## P9-83 — Declaration change classification and incremental plans (2026-12-06)
 
-- Member modifications now identify value-expression, literal-attribute, and shared/export-flag changes independently.
+- Member modifications now identify value-expression, literal-attribute, shared/export-flag, and quoted/generalized identifier-form changes independently.
 - Existing MemberModified classification remains compatible; ModificationKinds provides finer-grained change reasons.
 - Added PlanIncrementalAnalysis to combine graph diff, current affected members, dependency-first SCC schedule, and affected cyclic components.
 - Removed declarations remain in the diff while the worklist only contains current declarations.
