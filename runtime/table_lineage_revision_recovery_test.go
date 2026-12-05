@@ -119,3 +119,56 @@ func TestTableLineageRevisionCoordinatorResumeCheckpointMissing(t *testing.T) {
 		t.Fatalf("ResumeCheckpoint(missing) = (%v,%v,%v), want (nil,false,nil)", revision, found, err)
 	}
 }
+
+
+func TestTableLineageRevisionCoordinatorResumeReplacesParentCancelledSlot(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, cancelParent := context.WithCancel(context.Background())
+	original, err := coordinator.Begin(parent, "resume-parent-cancelled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := original.Checkpoint(TableLineageRevisionCheckpointRunning, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelParent()
+	if original.Context().Err() == nil {
+		t.Fatal("original revision context should be cancelled")
+	}
+	resumed, err := coordinator.Resume(context.Background(), checkpoint)
+	if err != nil {
+		t.Fatalf("Resume() did not replace parent-cancelled slot: %v", err)
+	}
+	if resumed.Generation() != original.Generation() {
+		t.Fatalf("resumed generation = %d, want %d", resumed.Generation(), original.Generation())
+	}
+	if err := resumed.Publish([]TableLineageCacheEntry{{Key: "recovered-parent", Value: true}}); err != nil {
+		t.Fatalf("resumed revision publish failed: %v", err)
+	}
+}
+
+func TestTableLineageRevisionCoordinatorResumeRejectsCancelledParent(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := coordinator.Begin(context.Background(), "resume-cancelled-parent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := original.Checkpoint(TableLineageRevisionCheckpointRunning, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := coordinator.Resume(parent, checkpoint); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Resume(cancelled parent) error = %v, want context.Canceled", err)
+	}
+}
