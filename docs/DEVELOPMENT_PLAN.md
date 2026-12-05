@@ -5500,3 +5500,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate model/resolution linkage, lexical binding identity, declaration indexes, inference expression keys, and optional dependency graph structure.
 - Preserve support for empty and partial results; never repair data during validation.
 - Next: P10-47 adds property/fuzz coverage for valid snapshots and intentionally corrupted pass containers.
+
+
+## P10-47 — Semantic analysis snapshot fuzzing
+
+- Fuzz parser-valid source programs through the composed semantic pipeline and validate both fresh results and detached snapshots.
+- Cover model/resolution identity and dependency graph clone isolation/version.
+- Add a dedicated semantic fuzz campaign to CI while retaining ordinary seed-corpus execution in unit tests.
+- Next: P10-48 strengthens diagnostic/index completeness validation and adds corruption fuzzing over detached result containers.
