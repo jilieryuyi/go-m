@@ -314,24 +314,24 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		selectedReport.MissingCurrent += report.MissingCurrent
 		selectedReport.Ambiguous += report.Ambiguous
 		selectedReport.MissingPrevious += report.MissingPrevious
-		retained.mu.RLock()
+		// RetainUnchangedWithReport has just created this private cache and
+		// defensively cloned every accepted scalar into it. Transfer ownership
+		// of those detached values into selectedCache rather than cloning each
+		// scalar a second time. The temporary cache is not published elsewhere.
 		for identity, value := range retained.values {
 			if _, exists := selectedCache.values[identity]; exists {
 				continue
 			}
-			if safe, ok := cloneReusableScalar(value); ok {
-				selectedCache.values[identity] = safe
-				selectedReport.Retained++
-				candidateReport.Merged++
-				if !selectedCandidate {
-					selectedDiff = candidateDiff
-					selectedReport.SourceRevision = candidate.revision
-					selectedReport.InheritanceDepth = index
-					selectedCandidate = true
-				}
+			selectedCache.values[identity] = value
+			selectedReport.Retained++
+			candidateReport.Merged++
+			if !selectedCandidate {
+				selectedDiff = candidateDiff
+				selectedReport.SourceRevision = candidate.revision
+				selectedReport.InheritanceDepth = index
+				selectedCandidate = true
 			}
 		}
-		retained.mu.RUnlock()
 		selectedReport.CandidateReports = append(selectedReport.CandidateReports, candidateReport)
 	}
 	if !selectedCandidate && selectedReport.EnvironmentRejected > 0 {
