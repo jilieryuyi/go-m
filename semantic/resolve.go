@@ -837,8 +837,8 @@ func (r *Resolution) ReferencesTo(declaration ast.Node) []ast.Node {
 func (r *Resolution) AllDiagnostics() []Diagnostic {
 	if r == nil { return nil }
 	var all []Diagnostic
-	if r.Model != nil { all = append(all, r.Model.Diagnostics...) }
-	all = append(all, r.Diagnostics...)
+	if r.Model != nil { all = append(all, cloneDiagnostics(r.Model.Diagnostics)...)}
+	all = append(all, cloneDiagnostics(r.Diagnostics)...)
 	seen := make(map[diagnosticKey]struct{}, len(all))
 	result := make([]Diagnostic, 0, len(all))
 	for _, diagnostic := range all {
