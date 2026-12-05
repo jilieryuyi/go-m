@@ -4846,3 +4846,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Widen to an open result when input openness differs or field sets differ, preserving assignability from both source shapes.
 - Reject incompatible shared-field types instead of masking them as `any`.
 - Validation pending because the latest Actions run failed before exposing runner steps/logs.
+
+## P7-830 — Function branch joins with variance
+
+- Join function types only when arity and named parameter identifiers match.
+- Use a conservative contravariant parameter-domain meet and covariant recursive return join.
+- Require optionality in the common signature only when both implementations support omission.
+- Reject unrelated parameter domains and do not invent intersection types.
+- Validation pending: Actions jobs have no usable runner step/log details.
