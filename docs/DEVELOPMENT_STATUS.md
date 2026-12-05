@@ -8201,3 +8201,9 @@ Validation remains unresolved: local gofmt/tests/race/vet were not run. Recent G
 Added a concurrency regression test for a lazy Table embedded in a Record and passed through Record.ToTable / Record.FromTable. Twenty-four independent table traversals concurrently demand the same nested generated List item. The test checks that the table factory opens independently for each traversal while the nested List generator publishes and computes the shared prefix exactly once. Atomic counters and a synchronized start gate make the lifecycle assertions deterministic. No production code or public API changed. See `docs/P8-126.md`.
 
 Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub Actions failures still provide no step details or downloadable logs through the available API.
+
+## P8-127 explicit ListIterator resource release (2026-12-05)
+
+Added an idempotent `ListIterator.Close() error` API. Closing a cursor clears its retained source Value and construction EvaluationContext, marks it exhausted, and makes Remaining return zero. Cleanup is cursor-local: it does not invalidate a shared lazy-list generator or independent iterators. Added regression tests for reference release, repeated Close, post-close EOF, and shared-generator isolation. This is an additive API change with no third-party dependencies. See `docs/P8-127.md`.
+
+Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub Actions failures expose no step details or logs, so the failing stage and cause remain unknown.
