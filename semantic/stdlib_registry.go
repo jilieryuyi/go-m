@@ -143,6 +143,24 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 				param("table", table(t)), param("column", primitive("text")),
 			}, table(t))),
 		},
+		{
+			Name: "Table.NestedJoin", Category: "Table",
+			Description: "Joins two tables and appends a nested table column.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table1", table(t)), param("key1", AnyType()),
+				param("table2", table(u)), param("key2", AnyType()),
+				param("newColumnName", primitive("text")), optionalParam("joinKind", AnyType()),
+			}, table(t))),
+		},
+		{
+			Name: "Table.Join", Category: "Table",
+			Description: "Joins two tables into a combined row schema.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table1", table(t)), param("key1", AnyType()),
+				param("table2", table(u)), param("key2", AnyType()),
+				optionalParam("joinKind", AnyType()),
+			}, table(t))),
+		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v4", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v5", descriptors)
 }
