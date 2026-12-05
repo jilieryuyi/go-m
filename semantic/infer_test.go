@@ -432,3 +432,39 @@ func TestInferTypesGenericTransformInfersDifferentOutputElementType(t *testing.T
 	}
 	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
 }
+
+
+func TestInferTypesGenericVariablesAreScopedPerInvocation(t *testing.T) {
+	program, diagnostics := parser.Parse("let numbers = Transform({1, 2}, (x) => x + 1), labels = Transform({1, 2}, (x) => \"v\") in [Numbers = numbers, Labels = labels]")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	tVariable := Type{Kind:TypeVariable, Name:"T"}
+	uVariable := Type{Kind:TypeVariable, Name:"U"}
+	listT := Type{Kind:TypeList, Item:typePointer(tVariable)}
+	listU := Type{Kind:TypeList, Item:typePointer(uVariable)}
+	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:tVariable}}, Return:typePointer(uVariable)}
+	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeRecord || len(got.Fields) != 2 || got.Fields[0].Type.String() != "list<number>" || got.Fields[1].Type.String() != "list<text>" {
+		t.Fatalf("separate invocation types = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesGenericSelectConstrainsCallbackReturn(t *testing.T) {
+	program, diagnostics := parser.Parse("Select({1, 2}, each _ > 1)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	tVariable := Type{Kind:TypeVariable, Name:"T"}
+	listT := Type{Kind:TypeList, Item:typePointer(tVariable)}
+	predicate := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:tVariable}}, Return:typePointer(primitive("logical"))}
+	selectType := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"predicate", Type:predicate}}, Return:typePointer(listT)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Select", Signature:&selectType}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
+		t.Fatalf("generic select result = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
