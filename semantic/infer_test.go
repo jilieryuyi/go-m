@@ -563,3 +563,22 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 		t.Fatalf("generic conflict should produce one primary diagnostic, got %d: %#v", conflictCount, inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesSurfacesDetailedGenericStructuralPath(t *testing.T) {
+	program, parseDiagnostics := parser.Parse("Take({\"bad\"})")
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics = %v", parseDiagnostics) }
+	listNumber := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	signature := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listNumber}}}
+	registry, err := NewBuiltinRegistry("detailed-generic-path-v1", []BuiltinDescriptor{{Name: "Take", Signature: &signature}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "mismatch at type.item") {
+			found = true
+			break
+		}
+	}
+	if !found { t.Fatalf("expected detailed generic mismatch path in diagnostics, got %#v", inferred.Diagnostics) }
+}
