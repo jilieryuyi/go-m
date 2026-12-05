@@ -10469,3 +10469,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - GitHub Actions Go workflow run #9614 for the P8-207 test commit completed with failure across four jobs (Unicode validation, fuzz campaigns, static/race, and unit tests).
 - Job metadata did not expose runner steps; no actionable job log was available in this run inspection. The available evidence does not establish whether compilation or tests executed.
 - Exact-HEAD validation remains unverified; do not treat this as either a passing run or a confirmed source-level test failure.
+
+## P8-208 — Retain nested ExpandTableColumn cleanup failures
+
+- Fixed `expandTableColumnIterator` so a nested iterator's EOF-triggered Close failure remains cached after the nested iterator is detached.
+- Aggregate the retained nested cleanup failure with the outer iterator's cleanup failure.
+- Extended `runtime/table_expand_table_column_lifecycle_followup_test.go` to assert terminal Next and subsequent explicit Close both preserve both causes, with exactly-once cleanup.
+- Local Go execution and exact-HEAD CI validation remain pending; no test pass is claimed. See `docs/P8-208.md`.
