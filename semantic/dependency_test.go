@@ -1000,3 +1000,61 @@ func TestCyclicComponentsRefreshesAfterCycleIntroduction(t *testing.T) {
 		t.Fatalf("schedule after cycle introduction = %#v; want one SCC", order)
 	}
 }
+
+
+func BenchmarkIncrementalPlanVsFullGraphRebuild(b *testing.B) {
+	for _, size := range []int{100, 500, 1000} {
+		for _, density := range []int{1, 10, 50} {
+			name := fmt.Sprintf("members=%d/edit-density=%d%%", size, density)
+			b.Run(name, func(b *testing.B) {
+				var oldSource, newSource strings.Builder
+				oldSource.Grow(size * 32)
+				newSource.Grow(size * 32)
+				oldSource.WriteString("section Main; ")
+				newSource.WriteString("section Main; ")
+				changedCount := size * density / 100
+				if changedCount == 0 {
+					changedCount = 1
+				}
+				firstChanged := size - changedCount
+				for index := 0; index < size; index++ {
+					if index+1 < size {
+						fmt.Fprintf(&oldSource, "M%d = M%d + 1; ", index, index+1)
+						increment := 1
+						if index >= firstChanged {
+							increment = 2
+						}
+						fmt.Fprintf(&newSource, "M%d = M%d + %d; ", index, index+1, increment)
+					} else {
+						fmt.Fprintf(&oldSource, "M%d = 1; ", index)
+						value := 1
+						if index >= firstChanged {
+							value = 2
+						}
+						fmt.Fprintf(&newSource, "M%d = %d; ", index, value)
+					}
+				}
+				oldProgram := parseDependencyProgram(b, oldSource.String())
+				newProgram := parseDependencyProgram(b, newSource.String())
+				oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+				newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+
+				b.Run("incremental-plan", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						diff := CompareDependencyGraphs(oldGraph, newGraph)
+						_ = diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
+					}
+				})
+				b.Run("full-graph-rebuild", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						_ = BuildDependencyGraph(newProgram, Resolve(newProgram))
+					}
+				})
+			})
+		}
+	}
+}
