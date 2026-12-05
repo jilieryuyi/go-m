@@ -3292,3 +3292,5 @@ Replaced the global propagation heap with SCC-local fixed-point processing, comp
 ## P48 follow-up (2026-12-05)
 
 Added 60 generated condensation-DAG differential cases with stable SCC boundaries, reverse insertion-order checks, and independent diagnostics/path expectations. Overall project completion estimate remains approximately 38% (33–43%, low confidence); the new work improves confidence in semantic scheduling, not overall language coverage.
+
+P48 follow-up optimization: local adjacency now excludes cross-component arcs, and singleton SCCs without internal edges bypass local queue allocation. This is an allocation/dispatch optimization only; benchmark evidence is pending.
