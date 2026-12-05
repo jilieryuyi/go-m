@@ -139,3 +139,17 @@ Result = let local = Consumer!Derived in (arg) => local + arg;
 		t.Fatalf("source resolution became invalid after snapshot mutations: %v", err)
 	}
 }
+
+func TestResolutionSnapshotSupportsNilModelAndNilReceiver(t *testing.T) {
+	var nilResolution *Resolution
+	if got := nilResolution.Snapshot(); got != nil {
+		t.Fatalf("nil receiver Snapshot() = %#v, want nil", got)
+	}
+	partial := (&Resolution{}).Snapshot()
+	if partial == nil || partial.Model != nil || partial.Global != nil {
+		t.Fatalf("partial resolution snapshot = %#v, want detached empty resolution", partial)
+	}
+	if err := (&AnalysisResult{Resolution: partial}).Validate(); err != nil {
+		t.Fatalf("partial resolution snapshot is invalid: %v", err)
+	}
+}
