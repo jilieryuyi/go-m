@@ -4183,3 +4183,8 @@ Verify reverse-order accumulator cleanup, source/accumulator cleanup-error aggre
 ## P8-150 — Accumulator ownership and factory panic safety
 
 Make GroupIncremental reject typed-nil and reused pointer accumulators; convert factory panic into an ordinary error so already-owned instances are closed. Follow with a runtime-wide callback panic policy and reservation-release tests for failing Close callbacks.
+
+
+## P8-151 — Cleanup panic isolation and reservation release
+
+Isolate accumulator Close panics so cleanup continues in reverse ownership order; verify GroupIncremental releases all temporary working-set reservations after factory panic, Close error, and Close panic. Next audit iterator and operator cleanup callbacks before defining a broader panic policy.
