@@ -149,7 +149,7 @@ func TestLazyReorderColumnsReservesBudgetAndRetriesPendingRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 2 || fields[0].Name != "label" || fields[0].Value.String() != "\\"seven\\"" ||
+	if len(fields) != 2 || fields[0].Name != "label" || fields[0].Value.String() != TextValue("seven").String() ||
 		fields[1].Name != "id" || fields[1].Value.String() != "7" {
 		t.Fatalf("retried row fields = %#v; want label, id in requested order", fields)
 	}
