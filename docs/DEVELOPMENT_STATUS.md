@@ -10288,6 +10288,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-196 — Resume nested cursor after transient row-read failure
+
+- Added `runtime/table_expand_table_column_nested_next_retry_test.go`.
+- Verifies that a transient error from an already-open nested iterator preserves both that cursor and its owning outer row; the next call resumes the same nested iterator without reopening either source or advancing the outer iterator.
+- Verifies normal exhaustion closes both iterators exactly once.
+- Runtime execution and exact-HEAD CI validation are pending; no local test pass is claimed. See `docs/P8-196.md`.
+
 ## P8-195 — Multiple transient nested iterator-open retries
 
 - Added `runtime/table_expand_table_column_multiple_open_retries_test.go`.
