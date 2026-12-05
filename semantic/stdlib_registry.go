@@ -144,6 +144,13 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 		{
+			Name: "Table.Combine", Category: "Table",
+			Description: "Combines rows from a list of tables using a union row schema.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("tables", list(table(t))), optionalParam("columns", AnyType()),
+			}, table(t))),
+		},
+		{
 			Name: "Table.NestedJoin", Category: "Table",
 			Description: "Joins two tables and appends a nested table column.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
@@ -162,5 +169,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v5", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v6", descriptors)
 }
