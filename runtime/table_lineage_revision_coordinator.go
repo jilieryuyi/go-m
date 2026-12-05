@@ -43,6 +43,7 @@ type TableLineageRevision struct {
 	cache            TableLineageResultCacheRevisionWriter
 	coordinator      *TableLineageRevisionCoordinator
 	closed           bool
+	terminalState    TableLineageRevisionCheckpointState
 }
 
 // NewTableLineageRevisionCoordinator creates a coordinator over a cache that
@@ -250,6 +251,7 @@ func (r *TableLineageRevision) Commit(entries []TableLineageCacheEntry, obsolete
 		return result, err
 	}
 	r.closed = true
+	r.terminalState = TableLineageRevisionCheckpointCommitted
 	r.cancel()
 	if r.coordinator.active[r.executionContext] == r {
 		delete(r.coordinator.active, r.executionContext)
