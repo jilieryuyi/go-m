@@ -487,3 +487,67 @@ func (g *DependencyGraph) IdentityOf(member *ast.SectionMember) (MemberIdentity,
 	identity, exists := g.memberIdentities[member]
 	return identity, exists
 }
+
+// DependencyOrder returns strongly connected components in dependency-first
+// topological order. Members inside one component are mutually reachable and
+// must remain a unit for scheduling; a cyclic component is not itself an error.
+// Among components that are simultaneously ready, source order is preserved.
+func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
+	if g == nil || len(g.Nodes) == 0 {
+		return nil
+	}
+	components := g.Components
+	if len(components) == 0 {
+		components = stronglyConnectedComponents(g)
+	}
+	componentOf := make(map[*ast.SectionMember]int, len(g.Nodes))
+	for index, component := range components {
+		for _, member := range component {
+			componentOf[member] = index
+		}
+	}
+	outgoing := make([][]int, len(components))
+	indegree := make([]int, len(components))
+	for consumer, node := range g.Nodes {
+		consumerComponent, exists := componentOf[consumer]
+		if !exists || node == nil {
+			continue
+		}
+		for _, dependency := range node.Dependencies {
+			dependencyComponent, exists := componentOf[dependency]
+			if !exists || dependencyComponent == consumerComponent {
+				continue
+			}
+			outgoing[dependencyComponent] = append(outgoing[dependencyComponent], consumerComponent)
+			indegree[consumerComponent]++
+		}
+	}
+	componentOffset := func(index int) int {
+		if len(components[index]) == 0 || components[index][0] == nil {
+			return int(^uint(0) >> 1)
+		}
+		return components[index][0].GetSpan().Start.Offset
+	}
+	ready := make([]int, 0, len(components))
+	for index, degree := range indegree {
+		if degree == 0 {
+			ready = append(ready, index)
+		}
+	}
+	order := make([][]*ast.SectionMember, 0, len(components))
+	for len(ready) != 0 {
+		sort.Slice(ready, func(i, j int) bool {
+			return componentOffset(ready[i]) < componentOffset(ready[j])
+		})
+		current := ready[0]
+		ready = ready[1:]
+		order = append(order, append([]*ast.SectionMember(nil), components[current]...))
+		for _, dependent := range outgoing[current] {
+			indegree[dependent]--
+			if indegree[dependent] == 0 {
+				ready = append(ready, dependent)
+			}
+		}
+	}
+	return order
+}
