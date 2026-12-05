@@ -5308,3 +5308,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate cached SCC partition coverage before deriving a topological schedule.
 - P10-17: expand snapshot mutation-isolation coverage, including nil and malformed internal indexes.
 - P10-18: introduce a unified graph-integrity validation API and document immutable-topology expectations.
+
+
+## P10-17 / P10-18 — Snapshot fidelity and graph validation
+
+- Preserve and test nil/empty distinctions for graph-owned snapshot collections.
+- Add one structural validation API for nodes, forward/reverse edges, identity indexes, SCC partitions, and cached schedules.
+- Next: P10-19 will add targeted topology/index mutation diagnostics and define the boundary between structural validation and immutable snapshot semantics; P10-20 will exercise incremental invalidation against validated graph states.
