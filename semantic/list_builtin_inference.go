@@ -16,7 +16,7 @@ func (in *typeInferencer) specializeListBuiltinInvocation(
 	fallback Type,
 ) Type {
 	name, identifier := builtinInvocationName(invocation)
-	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" {
+	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" && name != "List.TransformMany" {
 		return fallback
 	}
 	if in.resolution == nil {
@@ -47,6 +47,30 @@ func (in *typeInferencer) specializeListBuiltinInvocation(
 	elementType := cloneType(*listType.Item)
 
 	switch name {
+	case "List.TransformMany":
+		collectionArgument := byName["collectionTransform"]
+		resultArgument := byName["resultTransform"]
+		if collectionArgument == nil || resultArgument == nil { return fallback }
+		collectionContext := callbackContextType(elementType)
+		clearInferredExpressionTypes(in.result, collectionArgument.Value)
+		collectionCallback := in.inferArgument(collectionArgument.Value, collectionContext)
+		if collectionCallback.Kind != TypeFunction || collectionCallback.Return == nil || collectionCallback.Return.Kind != TypeList || collectionCallback.Return.Item == nil {
+			return fallback
+		}
+		innerType := cloneType(*collectionCallback.Return.Item)
+		resultContext := Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "outer", Type: cloneType(elementType)},
+				{Name: "inner", Type: innerType},
+			},
+			Return: typePointer(UnknownType()),
+		}
+		clearInferredExpressionTypes(in.result, resultArgument.Value)
+		resultCallback := in.inferArgument(resultArgument.Value, resultContext)
+		if resultCallback.Kind != TypeFunction || resultCallback.Return == nil { return fallback }
+		return Type{Kind: TypeList, Item: typePointer(cloneType(*resultCallback.Return))}
+
 	case "List.Transform", "List.Select":
 		callbackName := "transform"
 		resultType := UnknownType()
