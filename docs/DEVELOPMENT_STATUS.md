@@ -8117,3 +8117,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - `Table.FromList` remains incremental because splitters and inferred width make its row materialization path data-dependent.
 - See `docs/P8-115.md`.
 - Local Go formatting/tests/race/vet remain unexecuted; CI runner startup remains unavailable.
+
+
+## Additional continuation (2026-12-05, P8-116)
+
+- `Record.FromTable` now reserves retained field/name storage immediately after key validation and duplicate detection, before forcing the row's lazy `Value` cell.
+- Added a regression proving an under-budget conversion does not execute the lazy value thunk, while the exact 113-byte reservation succeeds and evaluates it once.
+- Existing eager/lazy conversion order, field order, and iterator close behavior are preserved.
+- See `docs/P8-116.md`.
+- Local Go formatting/tests/race/vet remain unexecuted; CI runner startup remains unavailable.
