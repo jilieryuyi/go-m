@@ -267,3 +267,42 @@ func TestCompareDependencyGraphsIgnoresSourceMovementWhenClassifyingChanges(t *t
 	diff := CompareDependencyGraphs(previous, current)
 	if len(diff.Modified) != 0 { t.Fatalf("source movement marked members modified: %#v", diff.Modified) }
 }
+
+func TestPlanIncrementalAnalysisCombinesChangesAndDependencySchedule(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; C = A; D = 9;")
+	currentProgram := parseDependencyProgram(t, "section Main; A = B + 1; B = A; C = A; D = 9;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	plan := diff.PlanIncrementalAnalysis(previous, current)
+
+	if len(plan.Diff.Modified) != 1 || plan.Diff.Modified[0].Identity != (MemberIdentity{Section: "Main", Member: "A"}) {
+		t.Fatalf("plan diff modifications = %#v, want A", plan.Diff.Modified)
+	}
+	if len(plan.AffectedMembers) != 3 {
+		t.Fatalf("affected members = %d, want A, B and C", len(plan.AffectedMembers))
+	}
+	if len(plan.Components) != 2 {
+		t.Fatalf("components = %#v, want SCC(A,B), then C", plan.Components)
+	}
+	if len(plan.CyclicComponents) != 1 || len(plan.CyclicComponents[0]) != 2 {
+		t.Fatalf("cyclic components = %#v, want SCC(A,B)", plan.CyclicComponents)
+	}
+	for _, identity := range plan.CyclicComponents[0] {
+		if identity != (MemberIdentity{Section: "Main", Member: "A"}) && identity != (MemberIdentity{Section: "Main", Member: "B"}) {
+			t.Fatalf("unexpected cyclic identity %s", identity)
+		}
+	}
+}
+
+func TestPlanIncrementalAnalysisEmptyAndNilGraphs(t *testing.T) {
+	var diff DependencyGraphDiff
+	if plan := diff.PlanIncrementalAnalysis(nil, nil); len(plan.AffectedMembers)+len(plan.Components)+len(plan.CyclicComponents) != 0 {
+		t.Fatalf("nil plan = %#v, want empty", plan)
+	}
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if plan := diff.PlanIncrementalAnalysis(graph, graph); len(plan.AffectedMembers)+len(plan.Components)+len(plan.CyclicComponents) != 0 {
+		t.Fatalf("empty diff plan = %#v, want empty", plan)
+	}
+}
