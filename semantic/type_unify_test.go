@@ -1059,3 +1059,64 @@ func TestGenericConstraintMismatchPathIncludesTableAndRecordNesting(t *testing.T
 		t.Fatalf("mismatch path = %q, want Payload.item", constraintErr.MismatchPath)
 	}
 }
+
+func TestUnifyTypeVariablesResolvesNestedAliasesTransitively(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Wrapped", Type: tVariable},
+		{Name: "Element", Type: uVariable},
+	}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Wrapped", Type: Type{Kind: TypeList, Item: typePointer(uVariable)}},
+		{Name: "Element", Type: primitive("number")},
+	}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("nested generic aliases should resolve from later concrete evidence")
+	}
+	if got, want := variables["T"].String(), "list<number>"; got != want {
+		t.Fatalf("T = %s, want %s (bindings: %#v)", got, want, variables)
+	}
+	if got, want := variables["U"].String(), "number"; got != want {
+		t.Fatalf("U = %s, want %s (bindings: %#v)", got, want, variables)
+	}
+}
+
+func TestUnifyTypeVariablesPreservesUnboundVariablesInsideCompositeAliases(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Wrapped", Type: tVariable}}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Wrapped", Type: Type{Kind: TypeList, Item: typePointer(uVariable)},
+	}}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("an unbound nested variable should remain a valid generic alias")
+	}
+	if got, want := variables["T"].String(), "list<U>"; got != want {
+		t.Fatalf("T = %s, want %s; unresolved U identity must be preserved", got, want)
+	}
+}
+
+func TestSubstituteKnownTypeVariablesPreservesUnboundVariablesThroughoutTypeTree(t *testing.T) {
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	source := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{
+			Name: "input",
+			Type: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+				{Name: "Value", Type: Type{Kind: TypeList, Item: typePointer(uVariable)}},
+			}})},
+		}},
+		Return: typePointer(Type{Kind: TypeNullable, Item: typePointer(uVariable)}),
+	}
+	got := substituteKnownTypeVariables(source, nil)
+	if got.String() != source.String() {
+		t.Fatalf("substitution changed unbound variables: got %s, want %s", got.String(), source.String())
+	}
+	resolved := substituteKnownTypeVariables(source, map[string]Type{"U": primitive("number")})
+	want := "function(input: table<record{Value: list<number>}>) as number?"
+	if resolved.String() != want {
+		t.Fatalf("resolved = %s, want %s", resolved.String(), want)
+	}
+}
