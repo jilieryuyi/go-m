@@ -10781,3 +10781,8 @@ Added `Table.Combine` union-schema inference and `Table.Group` grouped-row infer
 ## P9-42 — Repair Table builtin schema-inference dispatch (2026-12-06)
 
 The P9-41 integration left an unintended nested `switch` in `semantic/table_builtin_inference.go`. This prevented the `Table.Group` branch and the subsequent Table schema-specialization cases from sharing the intended dispatch. Removed the extra switch opener so `Table.Group`, column transforms, expansion, joins, and index/add-column inference are handled by one switch. This is a semantic dispatch repair, not a new compatibility claim. Exact-HEAD CI rerun was requested; results must be checked before treating tests as passing.
+
+
+## P9-43 — Table.TransformColumns schema inference (2026-12-06)
+
+Added immutable `TransformTableColumnSchemas` semantics and source-level specialization for statically declared `Table.TransformColumns` operations. Each operation must have a static column name and a statically inferable callback function; its return type becomes the field type, while an optional third tuple element can declare an M type. Unknown/duplicate columns fail atomically with a semantic diagnostic. Dynamic operations, `defaultTransformation`, and `missingField`-dependent schema changes remain conservative and are not claimed as implemented. Added registry v8 and source-level tests for multiple transformations, declared types, and unknown-column rejection. The latest workflow run for the preceding commit failed in fuzz/Unicode/static-analysis jobs, but GitHub's log download endpoint returned BlobNotFound; exact-HEAD validation for P9-43 is pending and no test pass is claimed.
