@@ -3621,3 +3621,8 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Removed List.Distinct from eager-operation budget tables after its iterator-backed lazy conversion.
 - Added coverage that construction consumes no byte budget, first demand respects a zero-byte limit, and a fresh context can retry the same iterator without skipping the pending value.
 - Commits: dbda270e779b317ac3aeecc0f5046c70c9dd744e and ad9b4b2c3ec6d440792d6a90ae1897e1308f4187. Actions run 47583995140 failed before runner allocation; no test pass claimed.
+
+
+## P9-85 (2026-12-06)
+
+Added an end-to-end source-level regression for `List.Distinct`. The test parses and evaluates the M expression through the standard-library dispatcher, proves construction is demand-free, checks first-occurrence order and duplicate skipping, and verifies clean EOF without re-evaluating memoized source bindings. Exact-HEAD validation remains pending; no test pass is claimed. Next: audit `List.Union` and `List.Intersect` for ordinary-list laziness and resource-retry behavior.
