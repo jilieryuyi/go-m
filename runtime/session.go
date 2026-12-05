@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -13,12 +14,14 @@ import (
 // when source or host bindings change; existing sessions remain valid for
 // evaluations already in flight.
 type EvaluationSession struct {
+	mu sync.RWMutex
 	revision    uint64
 	evaluator   *Evaluator
 	program     *ast.Program
 	environment *Environment
 	result      *Thunk
 	memberValues map[semantic.MemberIdentity]Value
+	memberThunks map[semantic.MemberIdentity]*Thunk
 }
 
 // NewEvaluationSession creates an isolated execution version. The program
@@ -50,6 +53,7 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		program:     programSnapshot,
 		environment: environmentSnapshot,
 		memberValues: cache.snapshot(environment),
+		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
@@ -58,7 +62,10 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 			}
 			return evaluator.EvaluateWithContext(programSnapshot.Expression, environmentSnapshot, context)
 		}
-		return evaluator.evaluateProgramWithMemberValues(programSnapshot, environmentSnapshot, session.memberValues)
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		value, _, _, err := evaluator.evaluateProgramWithMemberValuesAndCollector(programSnapshot, environmentSnapshot, session.memberValues, session.memberThunks)
+		return value, err
 	})
 	return session, nil
 }
@@ -88,4 +95,27 @@ func (s *EvaluationSession) EvaluateWithContext(context *EvaluationContext) (Val
 		return Value{}, fmt.Errorf("nil M evaluation session")
 	}
 	return s.result.Force(context)
+}
+
+
+// ExportCompletedMemberValues returns a detached cache of scalar section-member
+// results that have already completed successfully. It never forces pending
+// members. The cache is bound to this session's captured host environment.
+func (s *EvaluationSession) ExportCompletedMemberValues() *MemberValueCache {
+	cache := NewMemberValueCache()
+	if s == nil {
+		return cache
+	}
+	cache.BindEnvironment(s.environment)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for identity, value := range s.memberValues {
+		_ = cache.Store(identity, value)
+	}
+	for identity, thunk := range s.memberThunks {
+		if value, ok := thunk.CompletedValue(); ok {
+			_ = cache.Store(identity, value)
+		}
+	}
+	return cache
 }
