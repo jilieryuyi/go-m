@@ -100,6 +100,13 @@ type SectionDependency struct {
 	References []ast.Node
 }
 
+// MemberDependency describes one member's dependency on another declaration.
+type MemberDependency struct {
+	Source *ast.SectionMember
+	Target *ast.SectionMember
+	References []ast.Node
+}
+
 type Resolution struct {
 	Model      *SemanticModel
 	Global     *Scope
@@ -114,6 +121,11 @@ type Resolution struct {
 	SectionDependencies map[*ast.Section][]*ast.Section
 	SectionDependents map[*ast.Section][]*ast.Section
 	dependencyReferences map[*ast.Section]map[*ast.Section][]ast.Node
+	// Member dependency indexes include intra-section references.
+	MemberDependencies map[*ast.SectionMember][]*ast.SectionMember
+	MemberDependents map[*ast.SectionMember][]*ast.SectionMember
+	memberDependencyReferences map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node
+	currentMember *ast.SectionMember
 	Diagnostics []Diagnostic
 }
 
@@ -143,6 +155,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		SectionDependencies: make(map[*ast.Section][]*ast.Section),
 		SectionDependents: make(map[*ast.Section][]*ast.Section),
 		dependencyReferences: make(map[*ast.Section]map[*ast.Section][]ast.Node),
+		MemberDependencies: make(map[*ast.SectionMember][]*ast.SectionMember),
+		MemberDependents: make(map[*ast.SectionMember][]*ast.SectionMember),
+		memberDependencyReferences: make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node),
 	}
 	if program == nil {
 		return result
@@ -217,7 +232,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		scope := result.Sections[section]
 		for _, member := range section.Members {
 			if member != nil {
+				result.currentMember = member
 				resolveExpr(member.Value, scope, result, shared, sectionSymbols)
+				result.currentMember = nil
 			}
 		}
 	}
@@ -410,11 +427,70 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
 	if symbol.Declaration != nil {
 		if r.References == nil { r.References = make(map[ast.Node][]ast.Node) }
 		r.References[symbol.Declaration] = append(r.References[symbol.Declaration], node)
+		if identifier, ok := node.(*ast.Identifier); ok {
+			if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
+				r.recordMemberDependency(r.currentMember, target, identifier)
+			}
+		}
 	}
 }
 
 
- // recordSectionDependency adds a cross-section edge for a resolved reference.
+ // recordMemberDependency adds a declaration-level edge for a bound member name.
+func (r *Resolution) recordMemberDependency(source, target *ast.SectionMember, reference ast.Node) {
+	if r == nil || source == nil || target == nil || reference == nil { return }
+	if r.memberDependencyReferences == nil {
+		r.memberDependencyReferences = make(map[*ast.SectionMember]map[*ast.SectionMember][]ast.Node)
+	}
+	if r.memberDependencyReferences[source] == nil {
+		r.memberDependencyReferences[source] = make(map[*ast.SectionMember][]ast.Node)
+	}
+	if _, exists := r.memberDependencyReferences[source][target]; !exists {
+		r.MemberDependencies[source] = append(r.MemberDependencies[source], target)
+		r.MemberDependents[target] = append(r.MemberDependents[target], source)
+	}
+	r.memberDependencyReferences[source][target] = append(r.memberDependencyReferences[source][target], reference)
+}
+
+// MemberDependenciesOf returns direct member dependencies and their reference sites.
+func (r *Resolution) MemberDependenciesOf(member *ast.SectionMember) []MemberDependency {
+	if r == nil || member == nil { return nil }
+	result := make([]MemberDependency, 0, len(r.MemberDependencies[member]))
+	for _, target := range r.MemberDependencies[member] {
+		result = append(result, MemberDependency{
+			Source: member, Target: target,
+			References: append([]ast.Node(nil), r.memberDependencyReferences[member][target]...),
+		})
+	}
+	return result
+}
+
+// MemberDependentsOf returns members that directly reference member.
+func (r *Resolution) MemberDependentsOf(member *ast.SectionMember) []*ast.SectionMember {
+	if r == nil || member == nil { return nil }
+	return append([]*ast.SectionMember(nil), r.MemberDependents[member]...)
+}
+
+// AffectedMembers returns the changed declaration and all transitive dependents.
+func (r *Resolution) AffectedMembers(changed *ast.SectionMember) []*ast.SectionMember {
+	if r == nil || changed == nil { return nil }
+	seen := map[*ast.SectionMember]struct{}{changed: {}}
+	queue := []*ast.SectionMember{changed}
+	result := make([]*ast.SectionMember, 0, 1)
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		result = append(result, current)
+		for _, dependent := range r.MemberDependents[current] {
+			if _, exists := seen[dependent]; exists { continue }
+			seen[dependent] = struct{}{}
+			queue = append(queue, dependent)
+		}
+	}
+	return result
+}
+
+// recordSectionDependency adds a cross-section edge for a resolved reference.
  // The edge and its reference list retain deterministic AST traversal order.
  func (r *Resolution) recordSectionDependency(scope *Scope, target *ast.Section, reference ast.Node) {
  	if r == nil || scope == nil || target == nil || reference == nil { return }
