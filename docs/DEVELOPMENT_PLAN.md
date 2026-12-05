@@ -4276,3 +4276,12 @@ Compose hash Join, Distinct, and local streaming Group. Cancel after a user aggr
 ## P8-178 — Composed retained-budget transfer
 
 Verify Join → Distinct → local streaming Group resource ownership across EvaluationContext switches. A failed transfer to an undersized context must be atomic, leave the original reservation untouched, and preserve the pending group. A later sufficient context must resume; Close must refund all context-owned reservations and close sources exactly once. Next: exercise cancellation during Join initialization and Group boundary discovery, then broaden source-level M query execution coverage.
+
+
+## P8-179–P8-182 — Lifecycle and end-to-end M execution
+
+- P8-179 audit: existing GroupIncremental tests cover aggregated source/accumulator cleanup errors, continued cleanup, panic recovery, and reservation release.
+- P8-180 audit: existing Join build-cancellation test covers unpublished partial index rollback, retained snapshot retry, and no repeated key evaluation.
+- P8-181 audit: existing Group EOF-cancellation test covers durable EOF, deferred aggregation, and exactly-once source close.
+- P8-182: add parser-to-evaluator-to-standard-library-to-table integration coverage using an M source query with FromRows → Join → Distinct → Group → RowCount. Validate the materialized schema and values.
+- Next focus: close remaining gaps between expression-level M execution and lazy table execution, especially context cancellation and error propagation across standard-library boundaries.
