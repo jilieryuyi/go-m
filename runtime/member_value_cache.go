@@ -88,13 +88,13 @@ func (c *MemberValueCache) Lookup(identity semantic.MemberIdentity) (Value, bool
 // identity and mutually exclusive; Retained is the number eligible for reuse
 // before the destination environment fingerprint is checked.
 type MemberValueCacheRetentionReport struct {
-	PreviousValues int
-	Retained       int
-	Invalidated    int
-	MissingCurrent int
-	Ambiguous      int
-	MissingPrevious int
-	EnvironmentMatched bool
+	PreviousValues      int
+	Retained             int
+	Invalidated          int
+	MissingCurrent      int
+	Ambiguous            int
+	MissingPrevious     int
+	EnvironmentMatched   bool
 	EnvironmentRejected int
 }
 
