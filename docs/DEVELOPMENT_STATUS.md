@@ -11479,3 +11479,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added `docs/EVALUATION_SESSION_OBSERVABILITY.md` with API examples for non-forcing status/statistics reads, lazy field forcing, and incremental cache-inheritance diagnostics.
 - Clarifies top-level result completion versus per-member completion, structural eligibility versus environment acceptance, candidate-level duplicate counting, and detached snapshot APIs.
 - Documentation-only; no test result is claimed.
+
+
+## P10-69 — Cache inheritance report reconciliation
+
+- Added a multi-ancestor test where the same member is structurally eligible in two candidates but both are rejected after host-environment mutation; verifies zero merges and correct duplicate candidate accounting.
+- Clarified `MemberValueCacheRetentionReport` semantics: candidate Retained means structural eligibility; aggregate session Retained means actual merged values; candidate observations may duplicate identities across ancestors.
+- Test/comment committed but unexecuted; no Go test/CI pass is claimed.
