@@ -3238,3 +3238,111 @@ func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T
 	if iterator.distinct.resourceReservation != nil { t.Fatal("Close retained projection/distinct reservation") }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+
+func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	filterCalls, comparisons := 0, 0
+	var cancelFilter, cancelDistinct context.CancelFunc
+	filterPredicate := FunctionValue(&NativeFunction{
+		Name: "RepeatedCancellationKeep",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			filterCalls++
+			if filterCalls == 2 && cancelFilter != nil {
+				cancelFilter()
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	filtered := &filterProjectTableIterator{
+		inner: source, predicates: []Value{filterPredicate}, indexes: []int{0},
+		names: []string{"id"},
+	}
+	comparer := FunctionValue(&NativeFunction{
+		Name: "RepeatedCancellationComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparisons++
+			left, leftOK := args[0].Field("id")
+			right, rightOK := args[1].Field("id")
+			if !leftOK || !rightOK { return Value{}, errors.New("comparer row missing id") }
+			if comparisons == 1 && cancelDistinct != nil {
+				cancelDistinct()
+			}
+			return LogicalValue(left.String() == right.String()), nil
+		},
+	})
+	pipeline := &projectDistinctTableIterator{
+		inner: filtered, names: []string{"id"},
+		distinct: distinctTableIterator{comparer: comparer},
+	}
+
+	first, ok, err := pipeline.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
+	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
+	if filterCalls != 1 || source.index != 1 {
+		t.Fatalf("initial progress: filter=%d source=%d, want 1 and 1", filterCalls, source.index)
+	}
+
+	filterHost, cancel := context.WithCancel(context.Background())
+	cancelFilter = cancel
+	if _, ok, err := pipeline.Next(NewEvaluationContextWithContext(filterHost)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("filter cancellation: ok=%t err=%v, want context cancellation", ok, err)
+	}
+	if !filtered.hasPendingRow || !filtered.hasPendingKeep || !filtered.pendingKeep {
+		t.Fatal("filter cancellation did not retain the committed keep decision")
+	}
+
+	// Retry the Filter stage under a fresh context. Distinct's comparer then
+	// cancels this second context after the duplicate decision is computed.
+	distinctHost, cancel := context.WithCancel(context.Background())
+	cancelDistinct = cancel
+	if _, ok, err := pipeline.Next(NewEvaluationContextWithContext(distinctHost)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("distinct cancellation: ok=%t err=%v, want context cancellation", ok, err)
+	}
+	if !pipeline.hasPendingRow || !pipeline.hasProjected || !pipeline.distinct.hasPendingDecision {
+		t.Fatal("distinct cancellation did not preserve the pending projected row and comparer decision")
+	}
+	if filterCalls != 2 || comparisons != 1 || source.index != 2 {
+		t.Fatalf("after repeated cancellation: filter=%d comparer=%d source=%d, want 2, 1, 2",
+			filterCalls, comparisons, source.index)
+	}
+	reservation := pipeline.distinct.resourceReservation
+	if reservation == nil || reservation.Bytes() <= 0 {
+		t.Fatal("expected retained Distinct fallback reservation before context transfer")
+	}
+
+	blocked := NewEvaluationContextWithLimits(nil, 10, reservation.Bytes()-1)
+	if _, ok, err := pipeline.Next(blocked); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("blocked transfer: ok=%t err=%v, want byte limit", ok, err)
+	}
+	if pipeline.distinct.resourceReservation != reservation || reservation.Bytes() <= 0 ||
+		reservation.Context() == blocked || !pipeline.distinct.hasPendingDecision {
+		t.Fatal("failed transfer mutated reservation ownership or pending comparer decision")
+	}
+
+	retry := NewEvaluationContext()
+	last, ok, err := pipeline.Next(retry)
+	if err != nil || !ok { t.Fatalf("final retry: ok=%t err=%v", ok, err) }
+	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("final id=%s, want 2", id) }
+	if filterCalls != 3 || comparisons != 1 || source.index != 3 {
+		t.Fatalf("final progress: filter=%d comparer=%d source=%d, want 3, 1, 3",
+			filterCalls, comparisons, source.index)
+	}
+	if reservation.Bytes() != 0 || pipeline.distinct.resourceReservation == nil ||
+		pipeline.distinct.resourceReservation.Context() != retry {
+		t.Fatal("successful retry did not transfer the retained reservation")
+	}
+	if _, ok, err := pipeline.Next(retry); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+	}
+	if pipeline.distinct.resourceReservation != nil { t.Fatal("EOF retained Distinct reservation") }
+	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+}
