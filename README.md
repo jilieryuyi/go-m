@@ -823,3 +823,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-143 — ExpandTableColumn terminal lifecycle](docs/P8-143.md)
 
 - [P8-144 — Combine and TransformColumns iterator terminal lifecycle](docs/P8-144.md)
+
+- [P8-145 — TransformRows terminal-state and replay contract](docs/P8-145.md)
