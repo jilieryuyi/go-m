@@ -9777,3 +9777,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Reversing relation insertion order must preserve the conflict variable, shortest propagation routes, and original provenance paths.
 - Commit: 1a994e243fd6d7498f6f4281e55c39c8b598df9f.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
+
+## P9-16 — Differential checks for generated cyclic graphs (2026-12-05)
+
+- Added an independent reference fixed-point implementation that repeatedly scans all subtype edges for lower and upper reachability, without sharing the production worklist or adjacency structure.
+- Added 60 deterministic generated graph cases with guaranteed strongly connected components plus randomized cross-component edges.
+- Each case seeds one lower bound and one upper bound, computes their reference reachability intersection, and compares the solver's first conflict variable (or success when no intersection exists).
+- The regression also checks that both original provenance paths survive propagation through generated cycles.
+- Commit: 736046dcf4a5441107d2abb61e67eb165c10876b.
+- Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
