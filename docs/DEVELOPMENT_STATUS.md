@@ -10050,3 +10050,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Newly enabled arcs re-enter the same priority queue; cycle convergence and provenance/route improvement continue to use the existing fixed-point rules.
 - Added a 32-SCC chain regression test with reverse relation insertion and heap-order coverage.
 - Test and benchmark execution remains pending a functioning Go runner.
+
+
+## P46 — SCC DAG differential validation (2026-12-05)
+
+- Extended the independent reference-solver suite with a multi-component cyclic diamond graph.
+- The regression compares conflict selection, shortest propagation routes, source provenance, and relation-insertion-order independence.
+- Added an SCC-diamond benchmark at 8, 32, 128, and 512 components.
+- The production solver still uses a global priority heap; component-local fixed-point scheduling remains the next architectural change.
+- Tests and benchmarks have not run because the hosted runner is still failing before runner allocation.
