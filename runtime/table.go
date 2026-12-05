@@ -1345,12 +1345,11 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 					sortErr = err
 					return false
 				}
-				number, ok := result.Number()
-				if !ok {
-					sortErr = fmt.Errorf("%w: Table.Sort comparer must return a number", ErrTypeMismatch)
+				comparison, err = comparisonResultSign(result, "Table.Sort")
+				if err != nil {
+					sortErr = err
 					return false
 				}
-				comparison = number.Sign()
 			} else {
 				value, err := compareSortableValues(left, right)
 				if err != nil {
