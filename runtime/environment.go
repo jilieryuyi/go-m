@@ -318,25 +318,31 @@ func snapshotEnvironment(source *Environment) *Environment {
 	parent := snapshotEnvironment(source.parent)
 	snapshot := NewEnvironment(parent)
 	snapshot.identity = source.identity
-	snapshot.revision.Store(source.revision.Load())
 
-	source.mu.RLock()
-	copied := make(map[string]*binding, len(source.bindings))
-	for name, slot := range source.bindings {
-		slot.mu.RLock()
-		copied[name] = &binding{
-			value:       slot.value,
-			thunk:       slot.thunk,
-			initialized: slot.initialized,
+	for {
+		revisionBefore := source.revision.Load()
+		source.mu.RLock()
+		copied := make(map[string]*binding, len(source.bindings))
+		for name, slot := range source.bindings {
+			slot.mu.RLock()
+			copied[name] = &binding{
+				value:       slot.value,
+				thunk:       slot.thunk,
+				initialized: slot.initialized,
+			}
+			slot.mu.RUnlock()
 		}
-		slot.mu.RUnlock()
+		revisionAfter := source.revision.Load()
+		source.mu.RUnlock()
+		if revisionBefore != revisionAfter {
+			continue
+		}
+		snapshot.bindings = copied
+		snapshot.revision.Store(revisionAfter)
+		break
 	}
-	source.mu.RUnlock()
-
-	snapshot.bindings = copied
 	return snapshot
 }
-
 
 // Fingerprint identifies the lexical environment structure and its mutation
 // revisions. It is stable across snapshots of the same environment and changes
