@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -81,5 +82,81 @@ func TestStandardLibraryTableReorderColumnsRejectsInvalidInputs(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
+	}
+}
+
+
+func TestLazyReorderColumnsReservesBudgetAndRetriesPendingRow(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "label", Value: TextValue("seven")},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opens := 0
+	lazy, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		opens++
+		return source.Iterate()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Schema reservation is 2*48 bytes. The transform wrapper reserves
+	// 64 bytes; the two-field output record needs another 72 bytes.
+	first := NewEvaluationContextWithLimits(nil, 10, 96+64+71)
+	value, err := tableReorderColumns([]Value{
+		TableValue(lazy),
+		ListValue(TextValue("label"), TextValue("id")),
+	}, first)
+	if err != nil {
+		t.Fatalf("construct ReorderColumns: %v", err)
+	}
+	if opens != 0 {
+		t.Fatalf("source opened during construction %d times; want 0", opens)
+	}
+	reordered, ok := value.Table()
+	if !ok {
+		t.Fatalf("result kind = %v; want table", value.Kind())
+	}
+	if reordered.Plan().Operation != "ReorderColumns" {
+		t.Fatalf("plan operation = %q; want ReorderColumns", reordered.Plan().Operation)
+	}
+
+	iterator, err := reordered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 96 {
+		t.Fatalf("first context retained %d bytes after failed reorder; want schema-only 96", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
+	got, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want pending reordered row", ok, err)
+	}
+	fields, err := got.FieldsWithContext(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 2 || fields[0].Name != "label" || fields[0].Value.String() != "\\"seven\\"" ||
+		fields[1].Name != "id" || fields[1].Value.String() != "7" {
+		t.Fatalf("retried row fields = %#v; want label, id in requested order", fields)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("post-retry Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+	if opens != 1 {
+		t.Fatalf("source opened %d times; want exactly once", opens)
 	}
 }
