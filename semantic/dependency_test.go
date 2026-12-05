@@ -1072,3 +1072,35 @@ func BenchmarkIncrementalPlanVsFullGraphRebuild(b *testing.B) {
 		}
 	}
 }
+
+
+func TestDependencyGraphCloneSnapshotSharesReadOnlyASTReferences(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = A;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	clone := graph.CloneSnapshot()
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	if clone.Nodes[a].Member != graph.Nodes[a].Member || clone.Nodes[b].Member != graph.Nodes[b].Member {
+		t.Fatal("snapshot should retain the original AST declaration references")
+	}
+	if len(graph.Nodes[b].Edges) == 0 || len(clone.Nodes[b].Edges) == 0 {
+		t.Fatal("expected occurrence-level edge for B -> A")
+	}
+	if clone.Nodes[b].Edges[0].From != graph.Nodes[b].Edges[0].From {
+		t.Fatal("snapshot should share edge source AST references")
+	}
+	if clone.Nodes[b].Edges[0].To != graph.Nodes[b].Edges[0].To {
+		t.Fatal("snapshot should share dependency target declaration references")
+	}
+}
+
+func TestDependencyGraphValidateDiagnosesTopologyEditWithStaleIndexes(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program)).CloneSnapshot()
+	a := memberByName(t, program, "A")
+	graph.Nodes[a].Dependencies = nil
+	graph.Nodes[a].Edges = nil
+	if err := graph.Validate(); err == nil {
+		t.Fatal("Validate() accepted edited topology with stale derived indexes")
+	}
+}
