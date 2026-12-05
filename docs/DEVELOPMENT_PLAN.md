@@ -4158,3 +4158,8 @@ Unify cleanup for sequential multi-source Combine and resumable per-cell Transfo
 ## P8-145 — TransformRows terminal-state contract
 
 Make the lazy TransformRows generator cache permanent open/read/transform/cleanup failures, distinguish successful EOF from failure, and never reopen after exhaustion. Preserve transient cancellation and evaluation-budget retry. Acceptance includes replay, exactly-once Close, read-plus-close aggregation, and repeat EOF tests.
+
+
+## P8-146 — Shared transform iterator lifecycle
+
+Harden the generic row transform adapter used by ExpandRecordColumn and other row-shaping operations. Permanent working-set failures must close owned upstream iterators and cache aggregated terminal errors; transient cancellation/budget errors must retain pending rows and remain retryable. Verify callback failure, EOF close failure, exactly-once cleanup, and retry behavior.
