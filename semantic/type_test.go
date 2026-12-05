@@ -427,6 +427,33 @@ func TestFunctionAssignableAppliesOptionalParameterNullability(t *testing.T) {
 	}
 }
 
+func TestMergeFunctionTypesUsesEffectiveOptionalParameterDomains(t *testing.T) {
+	number := primitive("number")
+	optional := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(number),
+	}
+	requiredNullable := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: NullableType(number)}},
+		Return: typePointer(number),
+	}
+	joined := MergeTypes(optional, requiredNullable)
+	if joined.Kind != TypeFunction || len(joined.Parameters) != 1 {
+		t.Fatalf("joined type = %s, want function", joined)
+	}
+	if joined.Parameters[0].Optional {
+		t.Fatal("the common function contract must require the parameter")
+	}
+	if got := joined.Parameters[0].Type.String(); got != "number?" {
+		t.Fatalf("joined parameter domain = %s, want number?", got)
+	}
+	if !IsAssignable(optional, joined) || !IsAssignable(requiredNullable, joined) {
+		t.Fatalf("joined function %s must accept both source signatures", joined)
+	}
+}
+
 func TestFunctionAssignableVarianceMatrix(t *testing.T) {
 	number := primitive("number")
 	any := AnyType()
