@@ -452,7 +452,7 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 	allowed := NewEvaluationContextWithLimits(nil, 10, 232)
 	result, err := reorderRecordFields(args, allowed)
 	if err != nil { t.Fatalf("exact-budget reorder: %v", err) }
-	if got := allowed.BytesConsumed(); got != 200 {
+	if got := allowed.BytesConsumed(); got != 232 {
 		t.Fatalf("exact-budget reorder consumed %d bytes, want 232", got)
 	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
@@ -481,7 +481,7 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 	if _, err := transformRecordFields(args, allowed); err == nil || errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("exact-budget transform error = %v, want later function-type validation error", err)
 	}
-	if got := allowed.BytesConsumed(); got != 416 {
+	if got := allowed.BytesConsumed(); got != 384 {
 		t.Fatalf("transform workspace consumed %d bytes, want 384", got)
 	}
 }
