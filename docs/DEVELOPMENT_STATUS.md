@@ -8480,3 +8480,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - An undersized retry context must fail atomically, preserve the original owner's exact reservation, and leave the pending next group available.
 - A sufficiently sized context resumes successfully; closing the iterator refunds all retained charges and closes both sources exactly once.
 - CI jobs are failing immediately without step details, logs, or artifacts; local formatting and test results remain unverified.
+
+
+## P8-179–P8-182 — Lifecycle and M-source execution (2026-12-05)
+
+- Audited existing GroupIncremental cleanup coverage: source and multiple accumulator Close errors are aggregated; cleanup continues after failures; factory/callback/Close panics are recovered; temporary working-set budgets are released.
+- Audited Join build-key cancellation: partial indexes are not published, completed snapshots survive retry, and build keys are not re-evaluated.
+- Audited Group EOF cancellation: EOF is checkpointed, aggregation waits for a live retry, and the source closes exactly once.
+- Added `runtime/m_source_table_pipeline_integration_test.go`: parse and evaluate an M query composing Table.FromRows, Table.Join, Table.Distinct, Table.Group, and Table.RowCount; materialize and assert schema, stable group order, and aggregate values.
+- Exact-HEAD validation remains pending. Recent Actions jobs fail without accessible logs or artifacts; no local Go test run is claimed.
