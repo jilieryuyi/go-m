@@ -10684,3 +10684,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Mixed non-null scalar kinds and unsupported compound values fail instead of receiving an invented cross-type order.
 - Added List.Sort and Table.Sort regression coverage. See `docs/P8-231.md`.
 - CI validation pending.
+
+## P8-232 — Public Value.Compare (2026-12-06)
+
+- Exposed `Value.Compare(other Value) (int, error)` as the public entry point to the shared scalar comparator.
+- Added direct tests for Null, Logical, Number, Text, mixed-kind rejection, and unsupported compound values.
+- See `docs/P8-232.md`; CI validation pending.
