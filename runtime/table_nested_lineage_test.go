@@ -146,7 +146,7 @@ func TestNestedJoinExpandLineageSelectsOnlyExpandedRightField(t *testing.T) {
 		left = Table.FromRecords({[id = 1, category = "west"]}),
 		right = Table.FromRecords({[key = 1, label = "Ada", internal_note = "private"]}),
 		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches"),
-		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"right_label"}),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label", "internal_note"}, {"right_label", "right_note"}),
 		renamed = Table.RenameColumns(expanded, {{"right_label", "display_label"}})
 	in renamed`)
 	table, ok := value.Table()
@@ -167,16 +167,26 @@ func TestNestedJoinExpandLineageSelectsOnlyExpandedRightField(t *testing.T) {
 	if nestedJoinEdge == nil || nestedJoinEdge.SourceInputIndex != 1 || len(nestedJoinEdge.SourcePath) != 1 || nestedJoinEdge.SourcePath[0] != "label" {
 		t.Fatalf("nested join source edge = %#v, want right input field label", nestedJoinEdge)
 	}
+	noteGraph, err := table.TraceColumnLineageGraph("right_note")
+	if err != nil { t.Fatalf("trace second expanded field: %v", err) }
+	var noteSources []string
+	for _, node := range noteGraph.Nodes { if node.Terminal { noteSources = append(noteSources, node.Column) } }
+	if len(noteSources) != 1 || noteSources[0] != "internal_note" {
+		t.Fatalf("second expanded field sources = %#v, want only [internal_note]", noteSources)
+	}
 	fullGraph, err := table.TraceTableLineageGraph()
 	if err != nil { t.Fatalf("trace full table lineage: %v", err) }
 	matrix := fullGraph.DependencyMatrix()
-	for _, dependency := range matrix {
-		if dependency.OutputName == "display_label" {
-			if len(dependency.SourceReferences) != 1 || dependency.SourceReferences[0].ColumnName != "label" {
-				t.Fatalf("display_label dependencies = %#v; want only right.label", dependency.SourceReferences)
+	wantSources := map[string]string{"display_label":"label", "right_note":"internal_note"}
+	for output, source := range wantSources {
+		found := false
+		for _, dependency := range matrix {
+			if dependency.OutputName != output { continue }
+			found = true
+			if len(dependency.SourceReferences) != 1 || dependency.SourceReferences[0].ColumnName != source {
+				t.Fatalf("%s dependencies = %#v; want only right.%s", output, dependency.SourceReferences, source)
 			}
-			return
 		}
+		if !found { t.Fatalf("dependency matrix omitted %s", output) }
 	}
-	t.Fatal("dependency matrix omitted display_label")
 }
