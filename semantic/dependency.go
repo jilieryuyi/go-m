@@ -615,7 +615,7 @@ func (g *DependencyGraph) AffectedByIdentities(changed ...MemberIdentity) []*ast
 // IdentityOf returns the stable identity assigned to member while building
 // this graph. It is useful for carrying an edit from an old AST into a new parse.
 func (g *DependencyGraph) IdentityOf(member *ast.SectionMember) (MemberIdentity, bool) {
-	if g == nil || member == nil {
+	if g == nil || member == nil || g.Nodes[member] == nil {
 		return MemberIdentity{}, false
 	}
 	identity, exists := g.memberIdentities[member]
