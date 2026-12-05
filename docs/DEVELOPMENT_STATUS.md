@@ -7995,3 +7995,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Existing budget/resume regression tests retain their prior byte expectations and cover nested lists, rejected appends, and cross-context resumption.
 - Changes are committed; formatting, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-102.md`.
+
+## Latest continuation (2026-12-05, P8-103)
+
+- Added private `recordValueOwned` to build the field-name index while taking ownership of an exclusively owned field slice; public `RecordValue` still copies caller input before delegating.
+- Switched both eager and lazy record snapshot finalizers to transfer their accumulated `recordItems` slice instead of copying it again.
+- Preserved duplicate-field checks, declaration order, and conservative field/index budget reservations.
+- Extended the record defensive-copy regression and corrected snapshot list budget assertions for the P8-102 single-slot reservation model.
+- CI investigation: latest prior job metadata showed `runner_id: 0`, no steps, and a two-second lifetime; logs were unavailable (`BlobNotFound`). This indicates failure before a runner executed workflow steps, not a demonstrated Go test failure. Current commits still lack a successful CI result.
+- See `docs/P8-103.md`.
