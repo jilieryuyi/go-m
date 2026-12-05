@@ -8221,3 +8221,9 @@ The P8-128 audit found that several optimized Table iterator wrappers still reta
 Validation: local gofmt/tests/race/vet were not run. GitHub Actions job summaries remain unavailable, and the log download returned BlobNotFound; CI failure cause remains unknown.
 
 P8-129 follow-up: preserved elapsed-time accounting for the final EOF-triggered `Next` call by capturing the independent stats collector in the call-scoped deferred measurement before Close clears iterator-owned diagnostic references. Added EOF regressions for fused Filter and SelectColumns transform.
+
+## P8-130 Table iterator Close error propagation (2026-12-05)
+
+Added cross-wrapper regression coverage in `runtime/table_iterator_close_lifecycle_test.go`: all nine major wrapper families must preserve the upstream Close error cause, return the cached error on repeated Close, and invoke upstream Close exactly once. Added public-consumer regressions proving `Table.CountRows` and `Table.Materialize` surface source cleanup failures at EOF. The audit found existing close-once/error-joining behavior sufficient, so this batch adds contract tests without changing production behavior. See `docs/P8-130.md`.
+
+Validation remains pending: local gofmt, unit tests, race tests, and vet were not run. GitHub Actions continues to report failure without step details or readable logs.
