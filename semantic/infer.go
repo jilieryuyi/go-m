@@ -198,7 +198,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					switch diagnostic := unifyErr.(type) {
 					case *GenericUnificationError:
 						if diagnostic.Path != "" {
-							message += "; mismatch at "+diagnostic.Path
+							message += "; mismatch at parameter."+fn.Parameters[binding.parameter].Name+"."+diagnostic.Path
 						}
 					case *GenericConstraintError:
 						message += "; generic "+diagnostic.Variable+" "+diagnostic.Constraint
@@ -237,7 +237,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if callbackUnifyErr != nil && actual.Kind != TypeUnknown {
 					message := "callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String()
 					if diagnostic, ok := callbackUnifyErr.(*GenericUnificationError); ok && diagnostic.Path != "" {
-						message += "; mismatch at "+diagnostic.Path
+						message += "; mismatch at parameter."+fn.Parameters[binding.parameter].Name+"."+diagnostic.Path
 					}
 					expectedCallback := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
 					if expectedCallback.Return != nil && actual.Return != nil {
