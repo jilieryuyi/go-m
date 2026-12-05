@@ -81,3 +81,22 @@ func TestGenericConstraintMergeRejectsRecursiveBoundsAtomically(t *testing.T) {
 		t.Fatal("failed merge mutated target constraint set")
 	}
 }
+
+
+func TestTypeFingerprintDistinguishesRecursiveBackReferenceTargets(t *testing.T) {
+	// Both graphs have the same two-node prefix. The first closes the cycle
+	// back to the root; the second closes it at the child node itself.
+	rootCycle := Type{Kind: TypeList}
+	rootCycleChild := Type{Kind: TypeList}
+	rootCycle.Item = &rootCycleChild
+	rootCycleChild.Item = &rootCycle
+
+	childCycle := Type{Kind: TypeList}
+	childCycleChild := Type{Kind: TypeList}
+	childCycle.Item = &childCycleChild
+	childCycleChild.Item = &childCycleChild
+
+	if bytes.Equal(encodeTypeFingerprint(rootCycle), encodeTypeFingerprint(childCycle)) {
+		t.Fatal("different recursive back-reference targets shared a fingerprint")
+	}
+}
