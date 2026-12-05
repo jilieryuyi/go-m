@@ -281,3 +281,50 @@ func TestEnvironmentDefineThunksRejectsDuplicateAndNilEntries(t *testing.T) {
 		t.Fatal("invalid batch modified the environment")
 	}
 }
+
+
+func TestEnvironmentFingerprintTracksAncestorMutations(t *testing.T) {
+	parent := NewEnvironment(nil)
+	child := parent.Child()
+	initial := child.Fingerprint()
+	snapshot := snapshotEnvironment(child)
+	if got := snapshot.Fingerprint(); got != initial {
+		t.Fatalf("snapshot fingerprint = %q, want %q", got, initial)
+	}
+
+	if err := parent.Define("base", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	updated := child.Fingerprint()
+	if updated == initial {
+		t.Fatal("child fingerprint did not change after parent mutation")
+	}
+	snapshot = snapshotEnvironment(child)
+	if got := snapshot.Fingerprint(); got != updated {
+		t.Fatalf("updated snapshot fingerprint = %q, want %q", got, updated)
+	}
+	if got, err := snapshot.Get("base"); err != nil || got.String() != "10" {
+		t.Fatalf("snapshot parent lookup = %v, %v; want 10", got, err)
+	}
+}
+
+func TestSnapshotEnvironmentPreservesUninitializedParentBinding(t *testing.T) {
+	parent := NewEnvironment(nil)
+	if err := parent.Declare("pending"); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Child()
+	snapshot := snapshotEnvironment(child)
+	if _, err := snapshot.Get("pending"); !errors.Is(err, ErrUninitializedBinding) {
+		t.Fatalf("snapshot lookup error = %v; want ErrUninitializedBinding", err)
+	}
+	if err := parent.Initialize("pending", NumberFromInt64(7)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := snapshot.Get("pending"); !errors.Is(err, ErrUninitializedBinding) {
+		t.Fatalf("snapshot changed after source initialization: %v", err)
+	}
+	if got, err := snapshotEnvironment(child).Get("pending"); err != nil || got.String() != "7" {
+		t.Fatalf("new snapshot lookup = %v, %v; want 7", got, err)
+	}
+}
