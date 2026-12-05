@@ -4527,3 +4527,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Expansion mappings now carry their own source selector together with any remaining nested selector, so chained ExpandTableColumn / ExpandRecordColumn operations can compose paths without collapsing distinct path-specific graph vertices.
 - Added an end-to-end NestedJoin → ExpandTableColumn → ExpandRecordColumn → ExpandRecordColumn regression over a nested right-side record. It checks graph validity, the terminal right-side source column, and the NestedJoin right-input selector.
 - Validation status: source, regression, and plan updates committed. CI status is checked after the latest commit; no local test execution is claimed.
+
+## P7-733 — Lineage revision generation exhaustion
+
+- Add an explicit boundary regression for the monotonically increasing per-context revision token.
+- Prove that attempting to allocate beyond the maximum `uint64` fails without wrapping or mutating the active generation.
+- Prove that the existing maximum token remains usable for its guarded operation, so exhaustion does not strand already-started work.
+- Validation status: regression committed; formatting, unit tests, race detection, vet, and exact-HEAD CI have not been run in this session.
