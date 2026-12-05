@@ -4897,3 +4897,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve the distinction between evidence origin, propagation route, and the nested mismatch location.
 - Test nested Record conflicts inside Lists and ensure primitive conflicts do not report a misleading path.
 - Exact-HEAD Go tests and CI diagnostics remain pending.
+
+## P7-836 — Nested upper-bound mismatch diagnostics
+
+- Add nested structural mismatch locations to lower-versus-upper bound failures.
+- Keep diagnostic semantics consistent with lower-bound conflict reporting.
+- Cover nested List/Record mismatches and evidence provenance.
+- Exact-HEAD Go validation remains pending.
