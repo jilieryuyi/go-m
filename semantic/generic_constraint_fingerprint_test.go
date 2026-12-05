@@ -232,3 +232,44 @@ func TestGenericConstraintFingerprintCanonicalizesEquivalentBoundsAndMergesSourc
 		t.Fatalf("cache hits = %d, want 1", stats.Hits)
 	}
 }
+
+
+func TestTypeFingerprintIgnoresRecordFieldDeclarationOrder(t *testing.T) {
+	number := primitive("number")
+	textType := primitive("text")
+	left := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "zeta", Type: number, Optional: true},
+		{Name: "alpha", Type: textType},
+	}}
+	right := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "alpha", Type: textType},
+		{Name: "zeta", Type: number, Optional: true},
+	}}
+	if !bytes.Equal(encodeTypeFingerprint(left), encodeTypeFingerprint(right)) {
+		t.Fatal("record field declaration order must not affect structural fingerprint")
+	}
+}
+
+func TestGenericConstraintFingerprintIgnoresRecordFieldDeclarationOrder(t *testing.T) {
+	left := NewGenericConstraintSet()
+	right := NewGenericConstraintSet()
+	leftRecord := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "zeta", Type: primitive("number")},
+		{Name: "alpha", Type: primitive("text"), Optional: true},
+	}}
+	rightRecord := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "alpha", Type: primitive("text"), Optional: true},
+		{Name: "zeta", Type: primitive("number")},
+	}}
+	if err := left.AddLowerBoundAt("T", leftRecord, "argument.record"); err != nil { t.Fatal(err) }
+	if err := right.AddLowerBoundAt("T", rightRecord, "argument.record"); err != nil { t.Fatal(err) }
+	if left.Fingerprint() != right.Fingerprint() {
+		t.Fatal("equivalent record evidence should produce the same constraint fingerprint")
+	}
+
+	cache := NewGenericInferenceCache()
+	cache.Store(left, map[string]Type{"T": leftRecord})
+	if _, ok := cache.Get(right); !ok {
+		t.Fatal("generic inference cache missed reordered but equivalent record evidence")
+	}
+}
