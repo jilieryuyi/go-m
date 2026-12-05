@@ -3267,3 +3267,8 @@ The solver now uses SCC condensation topological order to prioritize lower-bound
 ## P43 follow-up (2026-12-05)
 
 Optimized SCC adjacency deduplication from repeated list scans to set membership and added graph-shape benchmarks for chains, stars, and cycles. This is an internal performance improvement; overall project completion remains approximately 38% (33–43%, low confidence) until executable validation and broader language/runtime work progress.
+
+
+## P44 follow-up (2026-12-05)
+
+Implemented lazy versioned caching for SCC condensation graphs, integrated it into Solve, and added invalidation/isolation tests plus cached-versus-rebuild benchmarks. Overall completion remains approximately 38% (33–43%, low confidence); this optimization improves repeated semantic solving but does not replace the still-large parser, evaluator, standard-library, and conformance implementation scope.
