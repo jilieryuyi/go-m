@@ -4466,3 +4466,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep zero-column projection of an empty table valid, with an empty schema and no rows.
 - Add regression coverage for deferred failure, exactly-once source opening, and the empty-table case.
 - Validation status: implementation and regression test committed; exact-HEAD Go test and CI result still require confirmation.
+
+## P8-213 — Verify zero-column projection on an iterator-backed empty source
+
+- Strengthened the P8-212 regression so the valid empty-table case is exercised through NewLazyTable and its iterator factory, not only through a materialized table.
+- The test now verifies that a lazy empty source can be projected to an empty schema and materialized without producing rows or a false zero-column error.
+- Validation status: regression test committed; Go test execution and Actions result still need confirmation.
