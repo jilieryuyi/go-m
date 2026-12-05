@@ -154,3 +154,24 @@ func TestTypeFingerprintIgnoresFunctionParameterNames(t *testing.T) {
 		t.Fatal("function type fingerprints must ignore formal parameter names")
 	}
 }
+
+
+func TestGenericConstraintFingerprintIgnoresFunctionParameterNames(t *testing.T) {
+	left := NewGenericConstraintSet()
+	right := NewGenericConstraintSet()
+	leftBound := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "left", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	rightBound := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "right", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	if err := left.AddLowerBound("T", leftBound); err != nil { t.Fatal(err) }
+	if err := right.AddLowerBound("T", rightBound); err != nil { t.Fatal(err) }
+	if left.Fingerprint() != right.Fingerprint() {
+		t.Fatal("generic constraint cache identity must ignore function formal parameter names")
+	}
+}
