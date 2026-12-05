@@ -9335,3 +9335,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This batch adds regression coverage to the existing recursive Table/Record/Nullable traversal; it does not claim full table type compatibility.
 - Test commit: `b2f7706`.
 - Verification remains pending until the exact commit is tested; no local Go execution is available.
+
+## P7-812 — Canonical Record shape rules and mismatch paths (2026-12-05)
+
+- Generic constraint collection now delegates Record shape validation to the same `recordUnificationShapeCompatible` helper used by structural unification, avoiding drift in required/optional, open/closed, and extra-field behavior.
+- Structural mismatch diagnostics now identify open-record incompatibility and extra actual fields, in addition to missing required fields and optionality mismatches.
+- Generic function unification preserves the structural mismatch path even when the constraint-collection stage rejects the shape.
+- Added table-driven regression coverage ensuring collection and final unification agree for closed records with extra fields, open patterns, and open actual records; failure cases also assert that caller substitutions remain unchanged.
+- Implementation commits: `0e45d1c`, `cd2557b`, `04380a6`; regression commit: `3a8a30c`.
+- Verification remains pending: no local Go toolchain execution is available. CI must be checked for the exact test commit.
