@@ -8266,3 +8266,14 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/table_combine_lifecycle_test.go` for EOF close replay, read-plus-close aggregation, explicit Close replay, and exactly-once cleanup.
 - Existing TransformColumns retry/budget regression tests remain applicable.
 - Validation is pending: no local Go toolchain execution; exact-HEAD CI required.
+
+
+## P8-145 — TransformRows terminal-state contract (2026-12-05)
+
+- Permanent source-open failures are cached and replayed without repeated factory calls.
+- Permanent source read and callback failures cache terminal causes and aggregate cleanup errors.
+- EOF close failures are terminal; successful EOF is separately marked so later demand cannot reopen the source.
+- Owned iterator reference is detached before Close; cleanup is attempted once.
+- Transient cancellation and evaluation-budget failures remain retryable.
+- Added `runtime/table_transform_rows_terminal_followup_test.go` for open failure replay, read/close aggregation, and repeated EOF demand.
+- Local Go validation has not been run; exact-HEAD CI remains required.
