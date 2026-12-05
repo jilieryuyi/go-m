@@ -144,7 +144,7 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOu
 			{ID: "shared-old", PlanNodeID: "shared-source", Operation: "Source", Column: "value", Terminal: true},
 			{ID: "changed-old", PlanNodeID: "changed-old", Operation: "Source", Column: "old", Terminal: true},
 		},
-		Edges: []ColumnLineageGraphEdge{{From: "stable-root", To: "shared-old", SourceInputIndex: 0}, {From: "changed-root", To: "shared-old", SourceInputIndex: 0}},
+		Edges: []ColumnLineageGraphEdge{{From: "stable-root", To: "shared-old", SourceInputIndex: 0}, {From: "changed-root", To: "changed-old", SourceInputIndex: 0}},
 	}
 	after := TableLineageGraph{
 		Roots: []TableLineageRoot{
