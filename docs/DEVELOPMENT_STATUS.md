@@ -8847,3 +8847,15 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added an end-to-end file-store recovery test that resumes at the persisted version and proves a pre-recovery run instance cannot overwrite the new checkpoint.
 - The store CAS remains authoritative across independent instances; the local cursor is an additional guard, not a distributed lease. External side effects still require idempotency/fencing.
 - GitHub Actions continues to fail before runner assignment (`runner_id=0`, no executed steps, no logs). Unit tests, race, vet, and formatting remain unverified.
+
+
+## P7-748 — Task leases and worker fencing (2026-12-05)
+
+- Added optional leased task claiming with worker identity, expiry, and monotonically increasing attempt fencing token.
+- Added lease renewal and lease-aware completion. Expired and superseded workers cannot transition scheduler state.
+- Expired leases are prioritized for reclaim; ownership transfer increments the token.
+- Legacy completion cannot bypass an active lease.
+- Snapshot validation now checks lease metadata consistency; recovery resets interrupted leased tasks to Ready and clears the old owner's credentials.
+- Added tests for renew/expire/reclaim, stale-worker fencing, legacy bypass rejection, argument validation, and recovery.
+- Fencing is enforced by the scheduler only. External side-effect sinks must independently validate tokens or idempotency keys; multi-process claims require a shared transactional/CAS coordinator.
+- CI and local Go test/race/vet/gofmt results remain unverified until the commit executes on a runner.
