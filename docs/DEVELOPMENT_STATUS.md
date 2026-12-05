@@ -9601,3 +9601,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Corrected stale structural-join documentation comments.
 - Commits: `8c2f769c32d33c379ce60051c5816f6168a00e2e`, `f087f599b2937093d1e037000d5b2de75f3f27a1`.
 - Exact-HEAD validation remains unconfirmed.
+
+## P7-833 — Function parameter-domain intersection with Any (2026-12-05)
+
+- Corrected the function parameter-domain meet: `any ∩ T = T`, independent of operand order, because Any accepts every argument.
+- Preserved `any ∩ any = any`; generic variables retain their identity when intersected with Any.
+- Added table-driven tests for concrete, generic-variable, and Any domains in both operand orders.
+- Commits: `94afa06efe5754fd61987afd09ef64c26fa9398c`, `dca4dbf70e3263e458832045b023de6b5e1ce186`.
+- The previous Actions run failed without exposed steps/logs. Exact-HEAD validation remains pending.
