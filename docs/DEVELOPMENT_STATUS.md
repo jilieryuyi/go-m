@@ -9403,3 +9403,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Nil and empty sets share an identity; fingerprinting is read-only and standard-library-only.
 - Added regressions for order stability, state/provenance invalidation, and nil/read-only behavior.
 - Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-819 — Concurrent generic inference result cache
+
+- Added a standard-library-only, concurrency-safe cache keyed by complete generic constraint fingerprints.
+- Substitution maps are detached on Store and Get; callers control which successful results are cached.
+- Added Get/Store/Delete/Clear/Len, nil-receiver behavior, provenance-sensitive keys, and concurrent-access regressions.
+- Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
