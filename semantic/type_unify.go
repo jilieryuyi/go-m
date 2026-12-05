@@ -140,21 +140,28 @@ func unifyTypeVariablesGraph(pattern, actual *Type, variables map[string]Type, a
 		if a.Kind == TypeUnknown { return true }
 		if a.Kind == TypeVariable {
 			if a.Name == p.Name { return true }
-			if bound, exists := variables[a.Name]; exists {
-				actualBound := substituteKnownTypeVariables(bound, variables)
-				if actualBound.Kind == TypeUnknown { return true }
-				actualCopy := actualBound
-				return unifyTypeVariablesGraph(pattern, &actualCopy, variables, active)
+			// Resolve known aliases iteratively. A cyclic alias chain is kept
+			// symbolic instead of recursing through freshly allocated copies.
+			seenAliases := make(map[string]bool)
+			for a.Kind == TypeVariable && a.Name != "" && !seenAliases[a.Name] {
+				seenAliases[a.Name] = true
+				bound, exists := variables[a.Name]
+				if !exists { break }
+				a = substituteKnownTypeVariables(bound, variables)
+				if a.Kind == TypeUnknown { return true }
 			}
-			if previous, alreadyBound := variables[p.Name]; alreadyBound {
-				previous = substituteKnownTypeVariables(previous, variables)
-				if previous.Kind == TypeUnknown { return true }
-				if typeContainsVariableThroughBindings(previous, a.Name, variables, make(map[string]bool)) { return false }
-				variables[a.Name] = cloneTypeGraph(previous)
+			if a.Kind == TypeVariable {
+				if a.Name == p.Name { return true }
+				if previous, alreadyBound := variables[p.Name]; alreadyBound {
+					previous = substituteKnownTypeVariables(previous, variables)
+					if previous.Kind == TypeUnknown { return true }
+					if typeContainsVariableThroughBindings(previous, a.Name, variables, make(map[string]bool)) { return false }
+					variables[a.Name] = cloneTypeGraph(previous)
+					return true
+				}
+				variables[p.Name] = cloneTypeGraph(a)
 				return true
 			}
-			variables[p.Name] = cloneTypeGraph(a)
-			return true
 		}
 		if typeContainsVariableThroughBindings(a, p.Name, variables, make(map[string]bool)) { return false }
 		resolved := substituteKnownTypeVariables(a, variables)
