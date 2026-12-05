@@ -189,12 +189,14 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
-		return &transformTableIterator{inner:inner, label:"Table.RenameColumns", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
-			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
-			if fieldErr = reserveLazyProjectionRow(rowContext, len(fields), "Table.RenameColumns"); fieldErr != nil { return Value{}, fieldErr }
-			for i := range fields { if renamed, found := active[fields[i].Name]; found { fields[i].Name = renamed } }
-			return RecordValue(fields...)
-		}}, nil
+		return newLazyRecordProjectionIterator(inner, "Table.RenameColumns", len(columns), func(row Value, rowContext *EvaluationContext) ([]RecordField, error) {
+			fields, fieldErr := row.FieldsWithContext(rowContext)
+			if fieldErr != nil { return nil, fieldErr }
+			for i := range fields {
+				if renamed, found := active[fields[i].Name]; found { fields[i].Name = renamed }
+			}
+			return fields, nil
+		})
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RenameColumns"; result.planDetails = fmt.Sprint(active); result.planSources = []*Table{table}
