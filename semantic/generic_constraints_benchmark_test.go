@@ -185,3 +185,30 @@ func BenchmarkGenericBoundLookup(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkCombineGenericBoundSources(b *testing.B) {
+	cases := []struct {
+		name, first, second string
+	}{
+		{name:"same-single", first:"argument.record.field", second:"argument.record.field"},
+		{name:"two-single", first:"argument.record.field", second:"result.value"},
+		{name:"compound", first:"argument.a; argument.b; argument.c; argument.d", second:"argument.b; result.value"},
+	}
+	for _, benchmark := range cases {
+		b.Run(benchmark.name+"/optimized",func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration:=0; iteration<b.N; iteration++ {
+				_ = combineGenericBoundSources(benchmark.first,benchmark.second)
+			}
+		})
+		b.Run(benchmark.name+"/reference",func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration:=0; iteration<b.N; iteration++ {
+				_ = referenceCombineGenericBoundSources(benchmark.first,benchmark.second)
+			}
+		})
+	}
+}
