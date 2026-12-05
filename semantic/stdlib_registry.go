@@ -72,6 +72,14 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Signature: typePointer(fn([]FunctionTypeParameter{param("records", list(t))}, table(t))),
 		},
 		{
+			Name: "Table.TransformColumns", Category: "Table",
+			Description: "Transforms selected column values and updates their inferred result types.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("transformOperations", list(AnyType())),
+				optionalParam("defaultTransformation", AnyType()), optionalParam("missingField", AnyType()),
+			}, table(t))),
+		},
+		{
 			Name: "Table.SelectColumns", Category: "Table",
 			Description: "Selects a set of columns while preserving their row field types.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
@@ -177,5 +185,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v7", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v8", descriptors)
 }
