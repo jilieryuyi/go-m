@@ -61,6 +61,19 @@ func benchmarkGenericConstraintFanout(size int) *GenericConstraintSet {
 	return constraints
 }
 
+// benchmarkGenericConstraintSparse builds a large relation graph with a small
+// evidence-bearing component. Most arcs are unreachable from any bound and
+// should not be seeded into the propagation worklist.
+func benchmarkGenericConstraintSparse(active, isolated int) *GenericConstraintSet {
+	constraints := benchmarkGenericConstraintChain(active)
+	for index := 0; index < isolated; index++ {
+		from := fmt.Sprintf("I%06d", index)
+		to := fmt.Sprintf("I%06d", index+1)
+		_ = constraints.AddSubtypeRelation(from, to)
+	}
+	return constraints
+}
+
 func BenchmarkGenericConstraintSolve(b *testing.B) {
 	cases := []struct {
 		name string
@@ -75,6 +88,7 @@ func BenchmarkGenericConstraintSolve(b *testing.B) {
 		{name: "cycle/512", build: func() *GenericConstraintSet { return benchmarkGenericConstraintCycles(512) }},
 		{name: "fanout/256", build: func() *GenericConstraintSet { return benchmarkGenericConstraintFanout(256) }},
 		{name: "fanout/2048", build: func() *GenericConstraintSet { return benchmarkGenericConstraintFanout(2048) }},
+		{name: "sparse/active-64-isolated-4096", build: func() *GenericConstraintSet { return benchmarkGenericConstraintSparse(64, 4096) }},
 	}
 	for _, benchmark := range cases {
 		b.Run(benchmark.name, func(b *testing.B) {
