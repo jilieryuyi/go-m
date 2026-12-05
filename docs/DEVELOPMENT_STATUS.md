@@ -9952,3 +9952,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a repeated regression test for multiple invalid aliases (`A` and `Z`).
 - Bumped the generic-instantiation cache namespace to `v2` to explicitly identify the canonical semantic type-key format introduced in P22.
 - Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
+
+## P24 — Cyclic generic alias solving
+
+- Added regression coverage for concrete evidence propagation through mutually recursive generic aliases.
+- Added conflict coverage proving failed SCC solves do not publish partial candidate substitutions.
+- Alias-only cycles remain unresolved unless concrete evidence enters the component; no arbitrary representative type is selected.
+- Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
