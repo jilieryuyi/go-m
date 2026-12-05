@@ -1,0 +1,110 @@
+package semantic
+
+import "sort"
+
+// LeastUpperBound returns the narrowest currently representable type that
+// accepts values from both input types. It shares the schema-inference merge
+// rules and is kept as a named lattice operation for constraint solvers.
+func LeastUpperBound(left, right Type) Type {
+	return MergeTypes(left, right)
+}
+
+// GreatestLowerBound returns the broadest currently representable type that
+// is assignable to both inputs. When an intersection cannot be represented by
+// the current type grammar, it returns never rather than widening unsafely.
+func GreatestLowerBound(left, right Type) Type {
+	if TypesEqual(left, right) { return cloneTypeGraph(left) }
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
+		if IsAssignable(left, right) { return cloneTypeGraph(left) }
+		if IsAssignable(right, left) { return cloneTypeGraph(right) }
+		return NeverType()
+	}
+	return greatestLowerBoundAcyclic(left, right)
+}
+
+func greatestLowerBoundAcyclic(left, right Type) Type {
+	if left.Kind == TypeNever || right.Kind == TypeNever { return NeverType() }
+	if left.Kind == TypeAny { return cloneType(right) }
+	if right.Kind == TypeAny { return cloneType(left) }
+	if left.Kind == TypeUnknown { return cloneType(right) }
+	if right.Kind == TypeUnknown { return cloneType(left) }
+	if left.Kind == TypeNull {
+		if right.Kind == TypeNull || right.Kind == TypeNullable { return Type{Kind:TypeNull} }
+		return NeverType()
+	}
+	if right.Kind == TypeNull {
+		if left.Kind == TypeNullable { return Type{Kind:TypeNull} }
+		return NeverType()
+	}
+	if left.Kind == TypeNullable || right.Kind == TypeNullable {
+		leftInner, leftNullable := unwrapNullable(left)
+		rightInner, rightNullable := unwrapNullable(right)
+		inner := greatestLowerBoundAcyclic(leftInner, rightInner)
+		if inner.Kind == TypeNever { return NeverType() }
+		if leftNullable && rightNullable { return NullableType(inner) }
+		return inner
+	}
+	if left.Kind != right.Kind {
+		if IsAssignable(left, right) { return cloneType(left) }
+		if IsAssignable(right, left) { return cloneType(right) }
+		return NeverType()
+	}
+	switch left.Kind {
+	case TypePrimitive:
+		if left.Name == right.Name { return left }
+		return NeverType()
+	case TypeList:
+		if left.Item == nil || right.Item == nil { return NeverType() }
+		item := greatestLowerBoundAcyclic(*left.Item, *right.Item)
+		if item.Kind == TypeNever { return NeverType() }
+		return Type{Kind:TypeList, Item:typePointer(item)}
+	case TypeRecord:
+		return greatestLowerBoundRecords(left, right)
+	case TypeTable:
+		if left.Row == nil || right.Row == nil { return NeverType() }
+		row := greatestLowerBoundAcyclic(*left.Row, *right.Row)
+		if row.Kind != TypeRecord { return NeverType() }
+		return Type{Kind:TypeTable, Row:typePointer(row)}
+	case TypeFunction:
+		// The current grammar has no overload/intersection function node.
+		// Keep a directly comparable operand when possible; otherwise the
+		// intersection is not representable.
+		if IsAssignable(left, right) { return cloneType(left) }
+		if IsAssignable(right, left) { return cloneType(right) }
+		return NeverType()
+	default:
+		if TypesEqual(left, right) { return cloneType(left) }
+		return NeverType()
+	}
+}
+
+func unwrapNullable(value Type) (Type, bool) {
+	if value.Kind != TypeNullable { return value, false }
+	if value.Item == nil { return UnknownType(), true }
+	return *value.Item, true
+}
+
+func greatestLowerBoundRecords(left, right Type) Type {
+	leftByName := make(map[string]TypeField, len(left.Fields))
+	rightByName := make(map[string]TypeField, len(right.Fields))
+	for _, field := range left.Fields { leftByName[field.Name] = field }
+	for _, field := range right.Fields { rightByName[field.Name] = field }
+	fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
+	for name, lf := range leftByName {
+		rf, exists := rightByName[name]
+		if !exists {
+			fields = append(fields, lf)
+			continue
+		}
+		fieldType := greatestLowerBoundAcyclic(lf.Type, rf.Type)
+		if fieldType.Kind == TypeNever { return NeverType() }
+		fields = append(fields, TypeField{Name:name, Type:fieldType, Optional:lf.Optional && rf.Optional})
+	}
+	for name, rf := range rightByName {
+		if _, exists := leftByName[name]; !exists { fields = append(fields, rf) }
+	}
+	// A closed record intersection cannot admit fields outside either
+	// closed operand. If one operand is open, the other still constrains extras.
+	sort.Slice(fields, func(i,j int) bool { return fields[i].Name < fields[j].Name })
+	return Type{Kind:TypeRecord, Fields:fields, Open:left.Open && right.Open}
+}
