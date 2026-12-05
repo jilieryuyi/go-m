@@ -99,3 +99,68 @@ func TestExecuteRevisionWithCacheCleanupValidatesSnapshotsBeforeEvaluation(t *te
 	if called { t.Fatal("evaluator ran before both snapshots were validated") }
 	if cache.Stats().Entries != 0 { t.Fatalf("invalid snapshot mutated cache: %#v", cache.Stats()) }
 }
+
+
+type failingBatchLineageCache struct {
+	*MemoryTableLineageResultCache
+	publishErr error
+}
+
+func (c *failingBatchLineageCache) SetMany(entries []TableLineageCacheEntry) error {
+	return c.publishErr
+}
+
+func TestExecuteRevisionWithCacheCleanupPreservesOldEntriesOnBatchPublishFailure(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	base := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { base.Set(key, "old-value") }
+	wantErr := errors.New("atomic batch publish rejected")
+	cache := &failingBatchLineageCache{MemoryTableLineageResultCache: base, publishErr: wantErr}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, "ctx", cache)
+	if err != nil { t.Fatal(err) }
+
+	_, cleanup, err := ExecuteTableLineageGraphRevisionWithCacheCleanup(
+		context.Background(), before, after, plan, "ctx", cache, 2,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) { return "new:"+node.ID, nil },
+		"revision_committed",
+	)
+	if !errors.Is(err, wantErr) { t.Fatalf("error = %v, want batch publication error", err) }
+	if cleanup.Requested != 0 || cleanup.Removed != 0 { t.Fatalf("cleanup ran after failed publication: %#v", cleanup) }
+	for _, key := range oldKeys {
+		if value, ok := cache.Get(key); !ok || value != "old-value" {
+			t.Fatalf("old cache entry lost after publication failure: %v, %v", value, ok)
+		}
+	}
+	if stats := cache.Stats(); stats.Entries != len(oldKeys) { t.Fatalf("failed batch changed cache entries: %#v", stats) }
+}
+
+func TestExecuteRevisionWithCacheCleanupCancellationPreservesOldEntries(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	cache := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { cache.Set(key, "old-value") }
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, "ctx", cache)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	_, cleanup, err := ExecuteTableLineageGraphRevisionWithCacheCleanup(
+		ctx, before, after, plan, "ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return "unexpected", nil
+		},
+		"revision_committed",
+	)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled", err) }
+	if called { t.Fatal("evaluator ran after context was already cancelled") }
+	if cleanup.Requested != 0 || cleanup.Removed != 0 { t.Fatalf("cleanup ran after cancellation: %#v", cleanup) }
+	for _, key := range oldKeys {
+		if value, ok := cache.Get(key); !ok || value != "old-value" {
+			t.Fatalf("old cache entry lost after cancellation: %v, %v", value, ok)
+		}
+	}
+}
