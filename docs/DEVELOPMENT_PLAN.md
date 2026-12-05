@@ -4607,3 +4607,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Race checkpoint persistence with cancellation.
 - Race checkpoint resume with a newer Begin and verify stale writes are fenced.
 - Validation status: committed; exact-HEAD CI pending.
+
+
+## P7-743 — Incremental execution / Revision integration
+
+- Bind the incremental run to a lineage Revision and persist its identity.
+- Coordinate cancellation and successful cache commit with the Revision lifecycle.
+- Persist run and revision state as one combined checkpoint unit.
+- Restore only against the exact schedule fingerprint and current cache generation.
+- Validation status: implementation and tests committed; CI pending.
