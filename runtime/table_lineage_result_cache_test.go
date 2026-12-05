@@ -377,3 +377,59 @@ func TestMemoryTableLineageResultCacheRevisionGenerationExhaustionDoesNotWrap(t 
 		t.Fatalf("current generation publication lost: %v, %v", value, ok)
 	}
 }
+
+
+func TestMemoryTableLineageResultCacheRejectsSupersededRevisionCleanup(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	oldGeneration, err := cache.BeginRevision("ctx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.SetManyForRevision("ctx", oldGeneration, []TableLineageCacheEntry{
+		{Key: "shared", Value: "old"},
+		{Key: "obsolete", Value: "old-only"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	newGeneration, err := cache.BeginRevision("ctx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.SetManyForRevision("ctx", newGeneration, []TableLineageCacheEntry{
+		{Key: "shared", Value: "new"},
+		{Key: "current", Value: "new-only"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stale, err := cache.DeleteManyForRevision("ctx", oldGeneration, []string{"shared", "obsolete"}, "stale_cleanup")
+	if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+		t.Fatalf("stale cleanup error = %v, want superseded", err)
+	}
+	if stale.Removed != 0 {
+		t.Fatalf("stale cleanup removed entries: %#v", stale)
+	}
+	for key, want := range map[string]any{"shared": "new", "obsolete": "old-only", "current": "new-only"} {
+		if got, ok := cache.Get(key); !ok || got != want {
+			t.Fatalf("stale cleanup changed %q: got %v, present=%v, want %v", key, got, ok, want)
+		}
+	}
+
+	current, err := cache.DeleteManyForRevision("ctx", newGeneration, []string{"shared", "shared", "obsolete"}, "current_cleanup")
+	if err != nil {
+		t.Fatalf("current cleanup failed: %v", err)
+	}
+	if current.Requested != 3 || current.Removed != 2 || current.Reason != "current_cleanup" {
+		t.Fatalf("unexpected current cleanup result: %#v", current)
+	}
+	if _, ok := cache.Get("shared"); ok {
+		t.Fatal("current cleanup did not remove shared entry")
+	}
+	if _, ok := cache.Get("obsolete"); ok {
+		t.Fatal("current cleanup did not remove obsolete entry")
+	}
+	if got, ok := cache.Get("current"); !ok || got != "new-only" {
+		t.Fatalf("unrequested current entry changed: %v, %v", got, ok)
+	}
+}
