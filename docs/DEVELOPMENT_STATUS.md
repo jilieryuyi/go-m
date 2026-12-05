@@ -9241,3 +9241,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - `GenericConstraintSet.Solve` now returns this typed error for incompatible lower bounds and lower/upper-bound violations; callers can inspect it with `errors.As`.
 - Extended the collector-level regression to assert the concrete error type, type evidence, and both paths.
 - CI for the provenance code commit failed as workflow #8247; retry also failed. GitHub returned no job steps, log URL, or artifacts. No local Go test result is available.
+
+- CI for typed-diagnostic code commit `c6f2382`: workflow #8252 failed; the job again returned no step summaries, logs URL, or downloadable artifacts. The failed-job retry was requested; result not yet observable. Exact-HEAD tests remain unverified.
