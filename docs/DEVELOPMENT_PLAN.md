@@ -5697,3 +5697,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify zero-value, empty direct, and all-empty ancestor report forms are accepted.
 - Preserve the distinction between empty-candidate fingerprint match and aggregate environment acceptance when there are no values.
 - Next: P10-75 inspect the updated Actions workflow and latest runner/job state after adding the runtime cache-report fuzz campaign.
+
+
+## P10-75 — CI workflow audit after runtime fuzz integration
+
+- Confirm runtime cache-report fuzz campaign is present in the active workflow and the existing matrix remains intact.
+- Latest run fails all five jobs without runner/step/log/artifact evidence; do not infer a source-code failure or change Actions security settings without evidence.
+- Next: P10-76 inspect available repository Actions metadata and check-suite records; if unavailable, record the limitation and continue source-level review.
