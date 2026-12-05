@@ -288,7 +288,15 @@ func functionAssignable(source, target Type) bool {
 		// M function-type conformance ignores formal parameter names.
 		// Names still matter when invoking a concrete function with named
 		// arguments, but they are not part of its compatibility signature.
-		if !functionParameterDomainAssignable(tp.Type, sp.Type) { return false }
+		targetParameterType := tp.Type
+		sourceParameterType := sp.Type
+		if tp.Optional {
+			targetParameterType = NullableType(targetParameterType)
+		}
+		if sp.Optional {
+			sourceParameterType = NullableType(sourceParameterType)
+		}
+		if !functionParameterDomainAssignable(targetParameterType, sourceParameterType) { return false }
 	}
 	return functionReturnTypeAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
 }
