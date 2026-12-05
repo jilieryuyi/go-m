@@ -472,3 +472,17 @@ func TestUnifyTypeVariablesRejectsNestedListEvidenceConflict(t *testing.T) {
 		t.Fatal("nested list record conflict should be rejected")
 	}
 }
+
+func TestGenericTypeVariableNamesCollectsNestedAndDistinctVariables(t *testing.T) {
+ tVariable := Type{Kind: TypeVariable, Name: "T"}
+ uVariable := Type{Kind: TypeVariable, Name: "U"}
+ typ := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+  {Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(tVariable)}},
+  {Name: "Next", Type: uVariable},
+  {Name: "Again", Type: tVariable},
+ }})}
+ got := genericTypeVariableNames(typ)
+ if len(got) != 2 || got[0] != "T" || got[1] != "U" {
+  t.Fatalf("generic variables = %#v, want [T U]", got)
+ }
+}
