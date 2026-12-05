@@ -50,8 +50,8 @@ func TestTableSortByCustomComparerReceivesCachedColumnValues(t *testing.T) {
 			if !leftOK || !rightOK {
 				return Value{}, ErrTypeMismatch
 			}
-			// A comparer may return any number; only its sign is significant.
-			return NumberFromInt64(int64(right.Cmp(left)) * 7), nil
+			// The three-way comparer contract requires exactly -1, 0, or 1.
+			return NumberFromInt64(int64(right.Cmp(left))), nil
 		},
 	})
 	sorted, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "value"}}, comparer)
