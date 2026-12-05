@@ -257,6 +257,10 @@ func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 	if g == nil {
 		return nil
 	}
+	if !dependencyComponentsMatchGraph(g, g.Components) {
+		g.Components = stronglyConnectedComponents(g)
+		g.dependencyOrder = nil
+	}
 	var cycles [][]*ast.SectionMember
 	for _, component := range g.Components {
 		if len(component) == 0 {
@@ -788,11 +792,53 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 	if g == nil || len(g.Nodes) == 0 {
 		return nil
 	}
+	expectedComponents := stronglyConnectedComponents(g)
 	order := g.dependencyOrder
-	if !dependencyScheduleCoversGraph(g, order) {
+	if !dependencyScheduleMatchesGraph(g, order, expectedComponents) {
+		g.Components = expectedComponents
 		order = g.computeDependencyOrder()
+		g.dependencyOrder = cloneDependencyOrder(order)
 	}
 	return cloneDependencyOrder(order)
+}
+
+// dependencyScheduleMatchesGraph verifies both the SCC partition and the
+// dependency-before-consumer ordering against the graph's current topology.
+func dependencyScheduleMatchesGraph(graph *DependencyGraph, order, expectedComponents [][]*ast.SectionMember) bool {
+	if !dependencyScheduleCoversGraph(graph, order) || !dependencyPartitionsEqual(expectedComponents, order) {
+		return false
+	}
+	position := make(map[*ast.SectionMember]int)
+	for componentIndex, component := range order {
+		for _, member := range component {
+			position[member] = componentIndex
+		}
+	}
+	for consumer, node := range graph.Nodes {
+		if consumer == nil || node == nil {
+			continue
+		}
+		consumerPosition, exists := position[consumer]
+		if !exists {
+			return false
+		}
+		for _, dependency := range node.Dependencies {
+			dependencyPosition, exists := position[dependency]
+			if exists && dependencyPosition != consumerPosition && dependencyPosition >= consumerPosition {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// dependencyComponentsMatchGraph checks whether a cached SCC partition still
+// describes the current forward dependency topology.
+func dependencyComponentsMatchGraph(graph *DependencyGraph, components [][]*ast.SectionMember) bool {
+	if !dependencyComponentsCoverGraph(graph, components) {
+		return false
+	}
+	return dependencyPartitionsEqual(stronglyConnectedComponents(graph), components)
 }
 
 // dependencyScheduleCoversGraph reports whether a cached schedule contains
@@ -910,7 +956,7 @@ func (g *DependencyGraph) computeDependencyOrder() [][]*ast.SectionMember {
 		return nil
 	}
 	components := g.Components
-	if !dependencyComponentsCoverGraph(g, components) {
+	if !dependencyComponentsMatchGraph(g, components) {
 		components = stronglyConnectedComponents(g)
 	}
 	componentOf := make(map[*ast.SectionMember]int, len(g.Nodes))
