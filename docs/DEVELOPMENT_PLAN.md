@@ -4854,3 +4854,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Require optionality in the common signature only when both implementations support omission.
 - Reject unrelated parameter domains and do not invent intersection types.
 - Validation pending: Actions jobs have no usable runner step/log details.
+
+## P7-831 — Type-join invariant matrix
+
+- Add table-driven join cases across primitive, nullable, list, record, and function types.
+- Assert symmetric join availability, source-to-result assignability, and mutual assignability of forward/reverse results.
+- Reject incompatible primitive pairs in both operand orders.
+- Exact-HEAD validation pending due to Actions job diagnostics not being available.
