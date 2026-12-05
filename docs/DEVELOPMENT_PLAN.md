@@ -4188,3 +4188,8 @@ Make GroupIncremental reject typed-nil and reused pointer accumulators; convert 
 ## P8-151 — Cleanup panic isolation and reservation release
 
 Isolate accumulator Close panics so cleanup continues in reverse ownership order; verify GroupIncremental releases all temporary working-set reservations after factory panic, Close error, and Close panic. Next audit iterator and operator cleanup callbacks before defining a broader panic policy.
+
+
+## P8-161 — Filter → Project rejected-decision cancellation boundary
+
+Add a direct regression for the Filter → Project fused path when a predicate returns false and cancels the caller context. The retry must commit the retained rejection, continue to the next source row, invoke each later predicate exactly once, and project only surviving rows. Assert callback counts, source advancement, output fields, and exactly-once Close. Continue with the Filter/Project/Distinct fused combinations and cross-context retained-byte reservation transfer tests.
