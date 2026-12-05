@@ -5607,3 +5607,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert exact cache accounting boundaries between changed dependency components and untouched independent components.
 - Cross-check candidate-level and aggregate inheritance metrics.
 - Next: P10-62 cover structural add/remove/rename/rewire edits and environment fingerprint changes, including report category exclusivity and full-evaluation equivalence.
+
+
+## P10-62 — Structural edit cache-report categories
+
+- Cover add/remove/rename/dependency-rewire operations with mutually exclusive cache report categories.
+- Verify all incremental outputs against fresh full evaluation.
+- Next: P10-63 prove environment fingerprint changes reject otherwise structurally eligible cache values without leaking them into the destination session.
