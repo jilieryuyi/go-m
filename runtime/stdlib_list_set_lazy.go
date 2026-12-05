@@ -3,10 +3,8 @@ package runtime
 import "fmt"
 
 // listSetFilterListsValue delays reading the outer argument list until the
-// consumer requests its first result. At that point all later inputs are
-// prepared as membership indexes, while the first input remains streamed.
-// This preserves call-construction laziness for ordinary lists whose elements
-// are represented by thunks (not only lists backed by a generator).
+// consumer requests its first result. Later inputs are then indexed by
+// resumable builders; the first input remains streamed.
 func listSetFilterListsValue(lists Value, context *EvaluationContext, operation string) (Value, error) {
 	if lists.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.%s: %w", operation, ErrTypeMismatch)
@@ -19,17 +17,19 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		return Value{}, fmt.Errorf("List.%s: %w", operation, err)
 	}
 
-	var initialized bool
-	var delegate *ListIterator
-	var result Value
-	var outerIndex int64
+	var outerCollected bool
 	var first Value
 	var remaining []Value
-	var initializeErr error
+	var outerIndex int64
+	var builders []listSetMembershipBuilder
+	var membership []listValueSet
+	var membershipIndex int
+	var prepared bool
+	var delegate *ListIterator
 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
-		if !initialized {
+		if !outerCollected {
 			for {
 				candidate, ok, nextErr := outer.NextWithContext(callContext)
 				if nextErr != nil {
@@ -48,28 +48,45 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				}
 				outerIndex++
 			}
-			initialized = true
-			if outerIndex == 0 {
-				result = ListValue()
-			} else {
-				result, initializeErr = listSetFilterValue(first, remaining, callContext, operation)
-				if initializeErr != nil {
-					// Retain the outer inputs so a transient membership preparation
-					// failure can be retried without re-forcing their source thunks.
-					initialized = false
-					return Value{}, false, initializeErr
+			outerCollected = true
+			builders = make([]listSetMembershipBuilder, len(remaining))
+			membership = make([]listValueSet, len(remaining))
+			for index, list := range remaining {
+				builder, builderErr := newListSetMembershipBuilder(list, callContext)
+				if builderErr != nil {
+					return Value{}, false, fmt.Errorf("List.%s input %d: %w", operation, index+1, builderErr)
 				}
-			}
-			if result.listGenerator != nil {
-				delegate, err = NewListIterator(result, callContext)
-				if err != nil {
-					initialized = false
-					return Value{}, false, err
-				}
+				builders[index] = builder
 			}
 		}
-		if delegate == nil {
-			return Value{}, false, nil
+
+		for membershipIndex < len(builders) {
+			done, buildErr := builders[membershipIndex].advance(callContext, operation, membershipIndex+1)
+			if buildErr != nil {
+				return Value{}, false, buildErr
+			}
+			if !done {
+				return Value{}, false, nil
+			}
+			membership[membershipIndex] = builders[membershipIndex].set
+			membershipIndex++
+		}
+
+		if !prepared {
+			prepared = true
+			if outerIndex == 0 {
+				return Value{}, false, nil
+			}
+			result, resultErr := listSetFilterValueWithMembership(first, membership, callContext, operation)
+			if resultErr != nil {
+				prepared = false
+				return Value{}, false, resultErr
+			}
+			delegate, err = NewListIterator(result, callContext)
+			if err != nil {
+				prepared = false
+				return Value{}, false, err
+			}
 		}
 		return delegate.NextWithContext(callContext)
 	}
