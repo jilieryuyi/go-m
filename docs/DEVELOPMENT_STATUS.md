@@ -8685,3 +8685,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `ExecuteTableLineageGraphRevisionWithCacheCleanup`: validate snapshots, execute and publish the final revision, then purge obsolete semantic cache entries.
 - Evaluation failure/cancellation does not publish partial results or delete old-snapshot entries. Successful publication is the gate for cleanup.
 - Added tests for success ordering, failure preservation, and validation before evaluator/cache mutation. Tests are committed but not yet executed.
+
+
+## P7-721 — Batch publication failure and cancellation safety
+
+- Added lifecycle tests proving batch publication errors and pre-cancelled contexts do not trigger old-cache cleanup.
+- Defined `TableLineageResultCacheBatchWriter.SetMany` as an all-or-nothing contract: errors must leave both new and pre-existing values unchanged.
+- Clarified that per-batch atomicity does not imply whole-lifecycle serialization for competing revisions; same-context callers must currently coordinate externally.
+- Tests are committed but not executed in this environment.
