@@ -10023,3 +10023,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing local worklist processing remains responsible for reaching a fixed point inside cyclic components and retaining provenance-route updates.
 - Added a regression test covering forward lower-bound and backward upper-bound propagation across a chain of cyclic SCCs.
 - Runtime and test execution remain unverified until GitHub Actions can allocate a runner.
+
+
+## P43 — SCC adjacency construction (2026-12-05)
+
+- Replaced repeated linear adjacency membership scans with per-vertex forward/reverse membership sets.
+- Deterministic ordering is retained by sorting adjacency lists after construction.
+- Added chain/star/cycle SCC graph benchmarks at 64, 256, and 1024 vertices, plus a 512-edge high-fanout regression test.
+- Benchmark results and executable test status are pending a functioning Go runner.
