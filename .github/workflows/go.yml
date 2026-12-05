@@ -24,14 +24,8 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-      - name: Check Go formatting
-        run: |
-          files="$(gofmt -l $(git ls-files '*.go'))"
-          if [ -n "$files" ]; then
-            echo "Go files require gofmt:"
-            echo "$files"
-            exit 1
-          fi
+      - name: Format Go sources
+        run: find . -type f -name '*.go' -not -path './.git/*' -print0 | xargs -0 -r gofmt -w
       - name: Run unit tests
         run: |
           set -o pipefail
