@@ -21,6 +21,7 @@ const (
 	TypeFunction
 	TypeTable
 	TypeVariable
+	TypeNever
 )
 
 // Type is an immutable-by-convention normalized type description.
@@ -59,13 +60,18 @@ func UnknownType() Type { return Type{Kind: TypeUnknown} }
 // AnyType represents the M any type.
 func AnyType() Type { return Type{Kind: TypeAny} }
 
+// NeverType represents the uninhabited type (the bottom of the type lattice).
+func NeverType() Type { return Type{Kind: TypeNever} }
+
 // NullableType returns the canonical nullable form of an M type. Any and
 // unknown already include every value in their respective domains, while
 // null has no non-null values to widen. Nested nullable wrappers are flattened.
 func NullableType(inner Type) Type {
 	switch inner.Kind {
-	case TypeAny, TypeUnknown, TypeNull:
+	case TypeAny, TypeUnknown:
 		return inner
+	case TypeNull, TypeNever:
+		return Type{Kind: TypeNull}
 	case TypeNullable:
 		if inner.Item == nil {
 			return UnknownType()
@@ -215,6 +221,10 @@ func IsAssignable(source, target Type) bool {
 	if source.Kind == TypeUnknown || target.Kind == TypeUnknown {
 		return true
 	}
+	// Never has no values: it is assignable to every type, while only Never
+	// itself can satisfy a location that requires Never.
+	if source.Kind == TypeNever { return true }
+	if target.Kind == TypeNever { return false }
 	// A type variable is not a wildcard. It is compatible only with the
 	// same variable; generic signatures must be instantiated before ordinary
 	// assignment checks are performed.
@@ -334,6 +344,7 @@ func functionReturnTypeAssignable(sourceResult, targetResult Type) bool {
 func (t Type) String() string {
 	switch t.Kind {
 	case TypeUnknown: return "unknown"
+	case TypeNever: return "never"
 	case TypeVariable: return t.Name
 	case TypeAny: return "any"
 	case TypeNull: return "null"
