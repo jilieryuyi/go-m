@@ -942,3 +942,38 @@ func TestEvaluationSessionForwardAndReverseSnapshotsAreConsistentAndNonForcing(t
 		}
 	}
 }
+
+
+func TestEvaluationSessionSchedulesAffectedComponentsFromIncrementalDiff(t *testing.T) {
+	environment := NewEnvironment(nil)
+	previousProgram := parseSessionProgram(t, `section Main;
+		shared A = B;
+		shared B = A;
+		shared C = B;
+		shared D = 1;`)
+	previous, err := NewEvaluationSession(nil, previousProgram, environment, 1)
+	if err != nil { t.Fatal(err) }
+	currentProgram := parseSessionProgram(t, `section Main;
+		shared A = B + 1;
+		shared B = A;
+		shared C = B;
+		shared D = 1;`)
+	current, diff, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 2)
+	if err != nil { t.Fatal(err) }
+
+	components := current.AffectedDependencyComponentsForDiff(previous, diff)
+	if len(components) != 2 {
+		t.Fatalf("affected components = %#v; want A/B SCC then C", components)
+	}
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	first := make(map[semantic.MemberIdentity]bool)
+	for _, identity := range components[0] { first[identity] = true }
+	if len(first) != 2 || !first[a] || !first[b] {
+		t.Fatalf("first component = %#v; want complete A/B SCC", components[0])
+	}
+	if len(components[1]) != 1 || components[1][0] != c {
+		t.Fatalf("second component = %#v; want C", components[1])
+	}
+}
