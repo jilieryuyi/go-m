@@ -26,7 +26,7 @@ func RunTableLineageGraphRevision(
 	maxConcurrency int,
 	evaluate TableLineageNodeEvaluator,
 ) (TableLineageGraphRevisionRunResult, error) {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage result cache must not be nil")
 	}
 	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, executionContext, cache)
