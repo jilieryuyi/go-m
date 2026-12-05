@@ -599,6 +599,14 @@ func TestEvaluationSessionExposesDetachedDependencyComponents(t *testing.T) {
 	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
 	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
 	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	if len(position) != 4 {
+		t.Fatalf("dependency plan contains %d members; want A, B, C, and D", len(position))
+	}
+	for _, identity := range []semantic.MemberIdentity{a, b, c, {Section: "Main", Member: "D"}} {
+		if _, exists := position[identity]; !exists {
+			t.Fatalf("dependency plan is missing %s", identity)
+		}
+	}
 	if position[a] != position[b] {
 		t.Fatalf("mutual dependency A/B split: %d and %d", position[a], position[b])
 	}
