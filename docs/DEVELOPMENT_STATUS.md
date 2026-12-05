@@ -10791,3 +10791,12 @@ Added immutable `TransformTableColumnSchemas` semantics and source-level special
 ## P9-44 — Table.TransformRows result inference (2026-12-06)
 
 Added a dedicated semantic specialization for `Table.TransformRows`. When its transform callback is statically inferred as a function with a known return type, the builtin now returns `list<callback-return-type>` instead of the unresolved generic `list<U>` fallback. Added record-result and scalar-result parser-to-type-inference fixtures. This work does not change runtime execution and does not claim full callback parameter contextual typing. The associated CI run for the inference implementation failed across all jobs; GitHub's job-log endpoint returned `BlobNotFound`, so the failure cause cannot be established from available evidence. Exact-HEAD validation remains pending.
+
+## P9-45 — Table.TransformColumns default transformation (2026-12-06)
+
+- Extended static schema inference to the optional `defaultTransformation` callback.
+- The callback's inferred return type is applied to every source column not explicitly named by `transformOperations`; explicit per-column operations take precedence.
+- An empty static operations list is supported, allowing the default callback to transform every known field.
+- Duplicate explicit operations are routed through the schema helper so they produce a schema diagnostic rather than silently falling back.
+- Added parser-to-type-inference tests for mixed explicit/default transforms and default-only transforms.
+- Dynamic callbacks and `missingField` behavior remain conservative. CI has not yet confirmed this exact HEAD; do not treat commits as test-pass evidence.
