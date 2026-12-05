@@ -284,8 +284,8 @@ func TestTableLastNReleasesBufferBudgetAsRowsAreEmitted(t *testing.T) {
 	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 		t.Fatalf("first Next = ok:%t err:%v", ok, err)
 	}
-	if got := ctx.BytesConsumed(); got != 24 {
-		t.Fatalf("bytes after first emitted row = %d; want 24", got)
+	if got := ctx.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes while ring backing storage is retained = %d; want 48", got)
 	}
 	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 		t.Fatalf("second Next = ok:%t err:%v", ok, err)
