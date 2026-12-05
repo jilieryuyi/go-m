@@ -4614,5 +4614,5 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Bind the incremental run to a lineage Revision and persist its identity.
 - Coordinate cancellation, failed-run abort, and successful cache commit with the Revision lifecycle.
 - Persist run and revision state as one combined checkpoint unit.
-- Restore only against the exact schedule fingerprint and current cache generation.
+- Restore only against the exact schedule fingerprint and current cache generation; reject the legacy restore path for revision-bound snapshots.
 - Validation status: implementation and tests committed; CI pending.
