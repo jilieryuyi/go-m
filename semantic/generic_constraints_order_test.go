@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -188,7 +189,7 @@ func TestGenericConstraintBoundsDeduplicateByStructuralFingerprintAndMergeProven
 	if len(constraints.lowerSources["T"]) != 1 {
 		t.Fatalf("provenance entries = %#v, want one canonical entry", constraints.lowerSources["T"])
 	}
-	if got, want := constraints.lowerSources["T"][key], "callback.first | callback.second"; got != want {
+	if got, want := constraints.lowerSources["T"][key], "callback.first; callback.second"; got != want {
 		t.Fatalf("merged provenance = %q, want %q", got, want)
 	}
 
@@ -226,8 +227,20 @@ func TestGenericConstraintPropagationMergesProvenanceForStructuralDuplicates(t *
 	if err := constraints.AddLowerBoundAt("T", makeFunction("right"), "source.right"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := constraints.Solve(); err != nil {
-		t.Fatalf("Solve() error = %v", err)
+	if err := constraints.AddLowerBoundAt("U", primitive("logical"), "downstream.logical"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := constraints.Solve()
+	if err == nil {
+		t.Fatal("expected propagated function/logical conflict")
+	}
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok {
+		t.Fatalf("Solve() error type = %T, want *GenericConstraintError: %v", err, err)
+	}
+	combined := constraintErr.FirstPath + "; " + constraintErr.SecondPath
+	if !strings.Contains(combined, "source.left") || !strings.Contains(combined, "source.right") {
+		t.Fatalf("propagated diagnostic lost equivalent-bound provenance: %+v", constraintErr)
 	}
 	if got := len(constraints.variables["T"].lower); got != 1 {
 		t.Fatalf("source structural duplicates = %d, want 1", got)
