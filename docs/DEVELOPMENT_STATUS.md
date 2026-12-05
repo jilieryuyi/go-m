@@ -8135,3 +8135,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestRecordToTableReservesRowBeforeForcingLazyField` for atomic 175-byte rejection and exact 176-byte retry.
 - See `docs/P8-117.md`.
 - Local Go formatting/tests/race/vet remain unexecuted; Actions runner startup is unavailable.
+
+
+## Additional continuation (2026-12-05, P8-118)
+
+- `Table.FromRecords` now releases the reserved bytes for an output row if field evaluation or row construction fails before publication.
+- This closes a retry-accounting leak: a transient failure in a later selected field no longer leaves an abandoned row's reservation charged against a subsequent retry.
+- Successful field thunks remain memoized; retry evaluates only the field whose transient evaluation did not complete.
+- Added transient- and permanent-failure regression tests; see `docs/P8-118.md`.
+- Local Go validation remains unexecuted; Actions runner startup is unavailable.
