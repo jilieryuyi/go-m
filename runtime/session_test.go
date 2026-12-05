@@ -220,3 +220,27 @@ func TestMemberValueCacheRetainsOnlyUnaffectedCurrentMembers(t *testing.T) {
 		t.Fatal("new C must not be present in previous cache")
 	}
 }
+
+
+func TestMemberValueCacheInvalidatesConsumersTransitively(t *testing.T) {
+	oldProgram := parseSessionProgram(t, `section Main; shared A = B + 1; shared B = 1; shared C = 7;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = B + 1; shared B = 2; shared C = 7;`)
+	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
+	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
+	diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
+	cache := NewMemberValueCache()
+	for name, value := range map[string]Value{"A": NumberFromInt64(2), "B": NumberFromInt64(1), "C": NumberFromInt64(7)} {
+		if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: name}, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retained := cache.RetainUnchanged(diff, oldGraph, newGraph)
+	for _, name := range []string{"A", "B"} {
+		if _, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: name}); ok {
+			t.Fatalf("changed member or transitive consumer %s was retained", name)
+		}
+	}
+	if value, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "C"}); !ok || value.String() != "7" {
+		t.Fatalf("unrelated C cache = %v, %v; want 7", value, ok)
+	}
+}
