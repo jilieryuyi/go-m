@@ -191,7 +191,7 @@ func substituteTypeGraphValue(source Type, substitution map[string]Type, pointer
 			// and are not rewritten by other entries in the substitution map.
 			return cloneTypeGraph(replacement)
 		}
-		return source
+		return cloneTypeGraph(source)
 	}
 	result := source
 	result.Item = substituteTypeGraphPointer(source.Item, substitution, pointers)
