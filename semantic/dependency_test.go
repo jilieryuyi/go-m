@@ -960,3 +960,43 @@ func TestDependencyGraphManualFallbackMatchesForwardScanOracle(t *testing.T) {
 		}
 	}
 }
+
+
+func TestDependencyOrderRebuildsCacheAfterSameMembershipTopologyChange(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	before := graph.DependencyOrder()
+	if len(before) != 2 || before[0][0] != b || before[1][0] != a {
+		t.Fatalf("initial order = %#v; want B before A", before)
+	}
+	// Keep exactly the same node membership while removing the dependency.
+	graph.Nodes[a].Dependencies = nil
+	graph.Nodes[a].Edges = nil
+	after := graph.DependencyOrder()
+	if len(after) != 2 || after[0][0] != a || after[1][0] != b {
+		t.Fatalf("order after topology change = %#v; want source-ordered A then B", after)
+	}
+	if len(graph.Components) != 2 || len(graph.Components[0]) != 1 || graph.Components[0][0] != a {
+		t.Fatalf("SCC cache was not refreshed: %#v", graph.Components)
+	}
+}
+
+func TestCyclicComponentsRefreshesAfterCycleIntroduction(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	if cycles := graph.CyclicComponents(); len(cycles) != 0 {
+		t.Fatalf("initial graph unexpectedly cyclic: %#v", cycles)
+	}
+	graph.Nodes[a].Dependencies = []*ast.SectionMember{b}
+	graph.Nodes[b].Dependencies = []*ast.SectionMember{a}
+	cycles := graph.CyclicComponents()
+	if len(cycles) != 1 || len(cycles[0]) != 2 {
+		t.Fatalf("cycles after topology mutation = %#v; want one two-member cycle", cycles)
+	}
+	order := graph.DependencyOrder()
+	if len(order) != 1 || len(order[0]) != 2 {
+		t.Fatalf("schedule after cycle introduction = %#v; want one SCC", order)
+	}
+}
