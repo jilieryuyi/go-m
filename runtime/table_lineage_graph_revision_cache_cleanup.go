@@ -30,15 +30,15 @@ func InvalidateRemovedTableLineageGraphRevisionNodes(cache TableLineageResultCac
 	for _, fingerprint := range afterIndex.NodeFingerprints {
 		finalFingerprints[fingerprint] = struct{}{}
 	}
-	removedIDs := make([]string, 0)
+	candidateIDs := make([]string, 0)
 	for id := range beforeIndex.NodeFingerprints {
-		removedIDs = append(removedIDs, id)
+		candidateIDs = append(candidateIDs, id)
 	}
-	sort.Strings(removedIDs)
+	sort.Strings(candidateIDs)
 
-	keys := make([]string, 0, len(removedIDs))
-	seenKeys := make(map[string]struct{}, len(removedIDs))
-	for _, id := range removedIDs {
+	keys := make([]string, 0, len(candidateIDs))
+	seenKeys := make(map[string]struct{}, len(candidateIDs))
+	for _, id := range candidateIDs {
 		fingerprint := beforeIndex.NodeFingerprints[id]
 		if _, stillUsed := finalFingerprints[fingerprint]; stillUsed {
 			continue
