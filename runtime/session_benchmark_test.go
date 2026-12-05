@@ -51,7 +51,8 @@ func BenchmarkEvaluationSessionFullVsIncremental(b *testing.B) {
 			}
 		})
 		b.Run(fmt.Sprintf("incremental/%d-members", members), func(b *testing.B) {
-			parent, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+			environment := NewEnvironment(nil)
+			parent, err := NewEvaluationSession(nil, program, environment, 1)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -59,7 +60,7 @@ func BenchmarkEvaluationSessionFullVsIncremental(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				session, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, program, NewEnvironment(nil), uint64(i+2))
+				session, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, uint64(i+2))
 				if err != nil {
 					b.Fatal(err)
 				}
