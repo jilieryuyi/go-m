@@ -39,7 +39,7 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 func (i *TypeInference) AllDiagnostics(resolution *Resolution) []Diagnostic {
 	var all []Diagnostic
 	if resolution != nil { all = append(all, resolution.AllDiagnostics()...) }
-	if i != nil { all = append(all, i.Diagnostics...) }
+	if i != nil { all = append(all, cloneDiagnostics(i.Diagnostics)...) }
 	seen := make(map[diagnosticKey]struct{}, len(all))
 	out := make([]Diagnostic, 0, len(all))
 	for _, d := range all {
