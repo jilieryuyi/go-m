@@ -2068,3 +2068,17 @@ func TestLazyTableFactoryErrorClosesPartialIteratorAndContainsClosePanic(t *test
 	}
 	if partial.closeCalls != 1 { t.Fatalf("partial iterator Close calls=%d, want 1", partial.closeCalls) }
 }
+
+
+func TestTableRecordsListStateContainsIteratorClosePanic(t *testing.T) {
+	source := &panicCallbackTableIterator{panicClose:true}
+	state := &tableRecordsListState{iterator:source}
+	err := state.closeIterator()
+	if err == nil || !strings.Contains(err.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("closeIterator error=%v, want recovered close panic", err)
+	}
+	if state.iterator != nil { t.Fatal("state retained iterator after close panic") }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if repeated := state.closeIterator(); repeated != nil { t.Fatalf("repeated closeIterator error=%v, want nil", repeated) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls after repeat=%d, want 1", source.closeCalls) }
+}
