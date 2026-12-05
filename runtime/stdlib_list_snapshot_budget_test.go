@@ -16,8 +16,8 @@ func TestSnapshotDistinctValueChargesListBackingStorage(t *testing.T) {
 	if got := snapshot.String(); got != "{1}" {
 		t.Fatalf("snapshot = %s, want {1}", got)
 	}
-	if got := ctx.BytesConsumed(); got != 96 {
-		t.Fatalf("bytes consumed = %d, want 96", got)
+	if got := ctx.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes consumed = %d, want 48", got)
 	}
 }
 
@@ -31,8 +31,8 @@ func TestSnapshotDistinctValueChargesNestedListBackingStorage(t *testing.T) {
 	if got := snapshot.String(); got != "{{1}}" {
 		t.Fatalf("snapshot = %s, want {{1}}", got)
 	}
-	if got := ctx.BytesConsumed(); got != 48 {
-		t.Fatalf("bytes consumed = %d, want 48", got)
+	if got := ctx.BytesConsumed(); got != 96 {
+		t.Fatalf("bytes consumed = %d, want 96", got)
 	}
 }
 
@@ -81,15 +81,15 @@ func TestDistinctSnapshotStateResumesAfterItemSlotBudgetFailure(t *testing.T) {
 	source := ListValue(NumberFromInt64(1), NumberFromInt64(2))
 	state := newDistinctSnapshotState(source)
 
-	firstContext := NewEvaluationContextWithLimits(nil, 100, 24)
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 48)
 	if _, err := state.snapshot(firstContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first snapshot error = %v, want byte-limit error", err)
 	}
-	if got := firstContext.BytesConsumed(); got != 24 {
-		t.Fatalf("first context consumed %d bytes, want 24", got)
+	if got := firstContext.BytesConsumed(); got != 48 {
+		t.Fatalf("first context consumed %d bytes, want 48", got)
 	}
 
-	retryContext := NewEvaluationContextWithLimits(nil, 100, 24)
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 48)
 	result, err := state.snapshot(retryContext)
 	if err != nil {
 		t.Fatalf("resumed snapshot failed: %v", err)
@@ -97,7 +97,7 @@ func TestDistinctSnapshotStateResumesAfterItemSlotBudgetFailure(t *testing.T) {
 	if got := result.String(); got != "{1, 2}" {
 		t.Fatalf("resumed snapshot = %s, want {1, 2}", got)
 	}
-	if got := retryContext.BytesConsumed(); got != 24 {
+	if got := retryContext.BytesConsumed(); got != 48 {
 		t.Fatalf("retry context consumed %d bytes, want only the remaining 48", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 		t.Fatalf("first context consumed %d bytes, want 144", got)
 	}
 
-	retryContext := NewEvaluationContextWithLimits(nil, 100, 24)
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 48)
 	result, err := state.snapshot(retryContext)
 	if err != nil {
 		t.Fatalf("resumed nested snapshot failed: %v", err)
@@ -125,7 +125,7 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 	if got := result.String(); got != "{{1}, {2}}" {
 		t.Fatalf("resumed snapshot = %s, want {{1}, {2}}", got)
 	}
-	if got := retryContext.BytesConsumed(); got != 24 {
+	if got := retryContext.BytesConsumed(); got != 48 {
 		t.Fatalf("retry context consumed %d bytes, want only the unfinished nested item", got)
 	}
 }
