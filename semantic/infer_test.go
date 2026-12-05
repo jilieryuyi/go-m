@@ -715,7 +715,7 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 	t.Run("callback return contributes lower bound", func(t *testing.T) {
 		patternCallback := Type{Kind: TypeFunction, Return: typePointer(tVar)}
 		actualCallback := Type{Kind: TypeFunction, Return: typePointer(primitive("number"))}
-		pattern, actual := makeSignature(patternCallback)
+		pattern, actual := makeSignature(patternCallback, actualCallback)
 		constraints := NewGenericConstraintSet()
 		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
 			t.Fatal("callback return should collect constraints")
