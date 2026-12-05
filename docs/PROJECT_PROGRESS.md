@@ -3063,3 +3063,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Generic constraint conflicts now expose a structured nested mismatch path separately from evidence-origin paths.
 - Added nested Record-in-List diagnostics tests and primitive conflict coverage.
 - Exact-HEAD validation remains unconfirmed.
+
+## P7-836 — Nested upper-bound mismatch diagnostics (2026-12-05)
+
+- Generic solver now reports nested structural mismatch paths for upper-bound validation failures as well as lower-bound conflicts.
+- Added regression coverage for nested List/Record mismatches and provenance.
+- Exact-HEAD validation remains unconfirmed.
