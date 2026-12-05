@@ -4400,3 +4400,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert primitive type annotations and Optional metadata survive the rename, including an optional field absent from the physical nested row.
 - Verify renamed values preserve the source values and optional absence becomes null.
 - Note: the current eager Table.RenameColumnsWithContext path materializes lazy inputs; do not assert a lazy plan identity for this path until the operator is implemented as a lazy table transform.
+
+## P8-205 — Lazy RenameColumns execution
+
+- `Table.RenameColumnsWithContext` now keeps lazy input tables lazy instead of materializing them before renaming.
+- The returned table exposes the renamed schema immediately and opens the source iterator only when consumed.
+- Row transformation uses the shared retryable transform iterator, preserving source iteration and cleanup behavior.
+- Preserve upstream column-lineage paths while updating output names; synthesize direct lineage only when the source has no recorded lineage.
+- Add a regression asserting no source iterator is opened during rename, the plan reports `RenameColumns`, and materialization yields renamed values with the original type annotation.
+- Remaining validation: run the complete Go test suite and inspect CI logs when GitHub exposes them; the Actions wrapper currently reports failed jobs but returns no downloadable log content.
