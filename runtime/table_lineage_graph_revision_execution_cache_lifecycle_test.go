@@ -110,6 +110,10 @@ func (c *failingBatchLineageCache) SetMany(entries []TableLineageCacheEntry) err
 	return c.publishErr
 }
 
+func (c *failingBatchLineageCache) SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error {
+	return c.publishErr
+}
+
 func TestExecuteRevisionWithCacheCleanupPreservesOldEntriesOnBatchPublishFailure(t *testing.T) {
 	before, after := revisionCacheLifecycleGraphs()
 	base := NewMemoryTableLineageResultCache()
