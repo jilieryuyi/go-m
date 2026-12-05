@@ -21,8 +21,11 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 				actual = substituteTypeVariables(bound, variables)
 				if actual.Kind == TypeUnknown { return true }
 			} else {
-				if _, alreadyBound := variables[pattern.Name]; alreadyBound {
-					// An unresolved alias contributes no new concrete evidence.
+				if previous, alreadyBound := variables[pattern.Name]; alreadyBound {
+					previous = substituteTypeVariables(previous, variables)
+					if previous.Kind == TypeUnknown { return true }
+					if typeContainsVariableThroughBindings(previous, actual.Name, variables, make(map[string]bool)) { return false }
+					variables[actual.Name] = cloneType(previous)
 					return true
 				}
 				variables[pattern.Name] = cloneType(actual)
