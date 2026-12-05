@@ -49,3 +49,20 @@ func TestNarrowerFunctionParameterTypeRejectsUnrepresentableCallableParameterUni
 		t.Fatalf("unexpected callable intersection without representable parameter union: %s",got.String())
 	}
 }
+
+func TestNarrowerFunctionParameterTypeIgnoresFormalParameterNames(t *testing.T) {
+	number:=primitive("number")
+	left:=Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"leftName",Type:number}},
+		Return:typePointer(number),
+	}
+	right:=Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"rightName",Type:number}},
+		Return:typePointer(number),
+	}
+	got,ok:=narrowerFunctionParameterType(left,right)
+	if !ok { t.Fatal("formal parameter names must not prevent callable intersection") }
+	if !IsAssignable(got,left) || !IsAssignable(got,right) {
+		t.Fatalf("intersection %s must satisfy both differently named contracts",got.String())
+	}
+}
