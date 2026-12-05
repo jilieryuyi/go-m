@@ -184,7 +184,13 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				actual := in.infer(binding.argument.Value)
 				actualTypes[binding.argument] = actual
 				if !unifyTypeVariables(expected, actual, variables) && actual.Kind != TypeUnknown {
-					in.addDiagnostic("argument type "+actual.String()+" does not satisfy generic parameter type "+expected.String(), binding.argument.GetSpan())
+					message := "argument type "+actual.String()+" does not satisfy generic parameter type "+expected.String()
+					if previous := substituteTypeVariables(expected, variables); previous.Kind != TypeUnknown {
+						if path := genericConstraintMismatchPath(previous, actual); path != "" {
+							message += "; conflicting record field: "+path
+						}
+					}
+					in.addDiagnostic(message, binding.argument.GetSpan())
 				}
 			}
 			// Callback arguments are inferred after substituting variables
@@ -196,7 +202,14 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				actual := in.inferArgument(binding.argument.Value, expected)
 				actualTypes[binding.argument] = actual
 				if !unifyCallbackTypeVariables(fn.Parameters[binding.parameter].Type, actual, variables) && actual.Kind != TypeUnknown {
-					in.addDiagnostic("callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String(), binding.argument.GetSpan())
+					message := "callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String()
+					expectedCallback := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
+					if expectedCallback.Return != nil && actual.Return != nil {
+						if path := genericConstraintMismatchPath(*expectedCallback.Return, *actual.Return); path != "" {
+							message += "; conflicting callback result field: "+path
+						}
+					}
+					in.addDiagnostic(message, binding.argument.GetSpan())
 				}
 			}
 			// Validate every bound argument against the fully substituted
