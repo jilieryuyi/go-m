@@ -53,10 +53,10 @@ func TestTableSortComparerReturningZeroPreservesInputOrder(t *testing.T) {
 	if err != nil { t.Fatalf("Table.SortBy: %v", err) }
 	rows := sorted.Rows()
 	if len(rows) != 2 { t.Fatalf("row count = %d, want 2", len(rows)) }
-	firstID, _, err := rows[0].Field("id")
-	if err != nil { t.Fatal(err) }
-	secondID, _, err := rows[1].Field("id")
-	if err != nil { t.Fatal(err) }
+	firstID, firstOK := rows[0].Field("id")
+	if !firstOK { t.Fatal("first row missing id") }
+	secondID, secondOK := rows[1].Field("id")
+	if !secondOK { t.Fatal("second row missing id") }
 	if firstID.String() != "first" || secondID.String() != "second" {
 		t.Fatalf("zero comparer changed input order: %s, %s", firstID.String(), secondID.String())
 	}
