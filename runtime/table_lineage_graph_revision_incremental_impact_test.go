@@ -276,3 +276,38 @@ func TestTableLineageGraphRevisionIncrementalImpactPreservesNodeUsedByAnotherOut
 		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
 	}
 }
+
+
+func TestTableLineageGraphRevisionIncrementalImpactHandlesAddedAndRemovedOutputs(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "retired", NodeID: "old-root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "old-root", PlanNodeID: "old-plan", Operation: "Source", Column: "retired", Terminal: true}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "new", NodeID: "new-root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "new-root", PlanNodeID: "new-plan", Operation: "Source", Column: "new", Terminal: true}},
+	}
+	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
+		Before: before, After: after, FinalStateAffectedOutputs: []string{"new", "retired"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Outputs) != 2 {
+		t.Fatalf("output impacts = %#v", got.Outputs)
+	}
+	if got.Outputs[0].OutputName != "new" || got.Outputs[0].AddedPathCount != 1 ||
+		!reflect.DeepEqual(got.Outputs[0].RecomputeNodeIDs, []string{"new-root"}) {
+		t.Fatalf("new output impact = %#v", got.Outputs[0])
+	}
+	if got.Outputs[1].OutputName != "retired" || got.Outputs[1].RemovedPathCount != 1 ||
+		!reflect.DeepEqual(got.Outputs[1].RemovedNodeIDs, []string{"old-root"}) {
+		t.Fatalf("retired output impact = %#v", got.Outputs[1])
+	}
+	if !reflect.DeepEqual(got.RecomputeNodeIDs, []string{"new-root"}) {
+		t.Fatalf("global recompute nodes = %v", got.RecomputeNodeIDs)
+	}
+	if !reflect.DeepEqual(got.RemovedNodeIDs, []string{"old-root"}) {
+		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
+	}
+}
