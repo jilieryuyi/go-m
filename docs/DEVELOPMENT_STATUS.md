@@ -10528,3 +10528,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - One probe row now exercises two successive canceled contexts: cancellation during lazy key extraction, then during lazy output-field evaluation.
 - The test verifies probe/candidate state retention, pending output preservation, and exactly-once key/payload evaluation and upstream row acquisition across a third healthy retry.
 - Existing checkpoint logic is exercised without duplicating production state. Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-212.md`.
+
+### P8-212 CI observation
+
+- GitHub Actions Go workflow run #9655 for regression-test commit `fddf4234601e634219b1d809bfc6705cc0a5d632` completed with failure across all four jobs.
+- Job metadata again contains no step details. It cannot establish whether compilation or test execution occurred; exact-HEAD validation remains unverified and no passing result is claimed.
