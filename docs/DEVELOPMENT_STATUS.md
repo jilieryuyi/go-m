@@ -9491,3 +9491,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression coverage for 22 concrete AST expression node pointer types, including literal, binding, control-flow, operator, invocation, collection, function, error/try, metadata and section-access nodes.
 - Commits: `0709913d865cb5f02697deb17e1bb423693da02b`, `0f8f8d90dafb27c2f141098797a28ee46d6a4ea2`.
 - No local Go test execution is available in this workflow. Exact-HEAD CI is checked separately; no test pass is claimed without a completed successful run.
+
+## P3 semantic visitor nil-safety (2026-12-05)
+
+- Hardened semantic AST traversal in `visitExpr`, `visitBareIdentifiers`, and `visitType` against typed-nil interface values. This closes the same Go interface edge case across model analysis and name/reference diagnostics, not only type inference.
+- Added a shared nil-node predicate and regression coverage for expression, section-access, TypeFromExpression, nullable, list, record, function and table AST node pointers.
+- Commits: `6c0f4dae59f8782e0018eb4b3b162917003aa597`, `76fe6f56de9884b1ac1b971723387d99e8261cbe`.
+- No local Go test execution is available in this workflow. Exact-HEAD CI is checked separately; no test pass is claimed without a completed successful run.
