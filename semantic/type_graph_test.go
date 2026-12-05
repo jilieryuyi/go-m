@@ -114,3 +114,19 @@ func TestInstantiateGenericTypeCachedCheckedRejectsCyclicSignatureWithoutCacheMu
 		t.Fatalf("invalid signature touched cache: %+v", stats)
 	}
 }
+
+func TestInstantiateGenericTypeCachedCheckedReportsInvalidReplacementDeterministically(t *testing.T) {
+	cycleA := Type{Kind: TypeList}
+	cycleA.Item = &cycleA
+	cycleB := Type{Kind: TypeTable}
+	cycleB.Row = &cycleB
+	signature := Type{Kind: TypeVariable, Name: "T"}
+	substitution := map[string]Type{"B": cycleB, "A": cycleA}
+
+	for i := 0; i < 20; i++ {
+		_, err := InstantiateGenericTypeCachedChecked(signature, substitution, nil)
+		if err == nil || !strings.Contains(err.Error(), "invalid replacement for A:") {
+			t.Fatalf("iteration %d: expected deterministic A replacement error, got %v", i, err)
+		}
+	}
+}
