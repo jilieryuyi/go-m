@@ -424,3 +424,71 @@ func TestCombineGenericBoundSourcesFastPathsMatchReference(t *testing.T) {
 	}
 }
 
+
+
+func TestGenericConstraintSCCScheduleMatchesReferenceAcrossComponentDAG(t *testing.T) {
+	// Three cyclic components connected by a diamond-shaped condensation DAG.
+	// The lower and upper seeds meet in the final component through multiple
+	// routes; the diagnostic must still choose shortest, then lexical routes.
+	relations := []GenericTypeRelation{
+		{Sub:"A0", Super:"A1"}, {Sub:"A1", Super:"A2"}, {Sub:"A2", Super:"A0"},
+		{Sub:"B0", Super:"B1"}, {Sub:"B1", Super:"B2"}, {Sub:"B2", Super:"B0"},
+		{Sub:"C0", Super:"C1"}, {Sub:"C1", Super:"C2"}, {Sub:"C2", Super:"C0"},
+		{Sub:"A0", Super:"B0"}, {Sub:"A2", Super:"B1"},
+		{Sub:"A1", Super:"C0"}, {Sub:"B2", Super:"C1"},
+	}
+	lowerSeed, upperSeed := "A0", "C2"
+	// Reference graph traversal is independent of SCC numbering and solver
+	// scheduling. The first common vertex is the deterministic conflict site.
+	lowerReachable := map[string]bool{lowerSeed:true}
+	upperReachable := map[string]bool{upperSeed:true}
+	changed := true
+	for changed {
+		changed = false
+		for _, relation := range relations {
+			if lowerReachable[relation.Sub] && !lowerReachable[relation.Super] {
+				lowerReachable[relation.Super] = true
+				changed = true
+			}
+			if upperReachable[relation.Super] && !upperReachable[relation.Sub] {
+				upperReachable[relation.Sub] = true
+				changed = true
+			}
+		}
+	}
+	names := []string{"A0","A1","A2","B0","B1","B2","C0","C1","C2"}
+	expectedConflict := ""
+	for _, name := range names {
+		if lowerReachable[name] && upperReachable[name] {
+			expectedConflict = name
+			break
+		}
+	}
+	if expectedConflict == "" { t.Fatal("reference graph has no shared evidence vertex") }
+	wantLowerRoute := referenceGenericConstraintShortestRoute(9, relations, lowerSeed, expectedConflict)
+	wantUpperRoute := referenceGenericConstraintShortestRoute(9, relations, expectedConflict, upperSeed)
+
+	for _, reverse := range []bool{false,true} {
+		constraints := NewGenericConstraintSet()
+		for index := range relations {
+			relation := relations[index]
+			if reverse { relation = relations[len(relations)-1-index] }
+			if err := constraints.AddSubtypeRelation(relation.Sub,relation.Super); err != nil { t.Fatal(err) }
+		}
+		if err := constraints.AddLowerBoundAt(lowerSeed,primitive("number"),"diamond.lower"); err != nil { t.Fatal(err) }
+		if err := constraints.AddUpperBoundAt(upperSeed,primitive("text"),"diamond.upper"); err != nil { t.Fatal(err) }
+		_, err := constraints.Solve()
+		var constraintErr *GenericConstraintError
+		if !errors.As(err,&constraintErr) { t.Fatalf("reverse=%t: Solve() error = %v, want conflict",reverse,err) }
+		if constraintErr.Variable != expectedConflict {
+			t.Fatalf("reverse=%t: conflict variable = %s, want %s",reverse,constraintErr.Variable,expectedConflict)
+		}
+		if constraintErr.FirstPropagation != wantLowerRoute || constraintErr.SecondPropagation != wantUpperRoute {
+			t.Fatalf("reverse=%t: routes = (%q,%q), want (%q,%q)",reverse,
+				constraintErr.FirstPropagation,constraintErr.SecondPropagation,wantLowerRoute,wantUpperRoute)
+		}
+		if constraintErr.FirstPath != "diamond.lower" || constraintErr.SecondPath != "diamond.upper" {
+			t.Fatalf("reverse=%t: paths = (%q,%q)",reverse,constraintErr.FirstPath,constraintErr.SecondPath)
+		}
+	}
+}
