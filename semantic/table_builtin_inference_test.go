@@ -468,3 +468,23 @@ func TestListReverseBufferAndDistinctPreserveElementType(t *testing.T) {
 		}
 	}
 }
+
+
+func TestListScalarBuiltinsInferResultTypes(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`List.Count({1, 2, 3})`, "number"},
+		{`List.IsEmpty({})`, "logical"},
+		{`List.NonNullCount({1, null, 3})`, "number"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got := inferWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("type = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
