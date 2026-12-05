@@ -130,6 +130,24 @@ type MemberValueCacheRetentionReport struct {
 	InheritanceDepth     int
 	SourceRevision       uint64
 	CandidatesExamined   int
+	CandidateReports     []MemberValueCacheCandidateReport
+}
+
+// MemberValueCacheCandidateReport describes one ancestor considered during
+// incremental cache inheritance. Merged counts values actually contributed
+// after newer candidates have had priority.
+type MemberValueCacheCandidateReport struct {
+	Revision            uint64
+	Depth               int
+	PreviousValues      int
+	Retained            int
+	Merged              int
+	Invalidated         int
+	MissingCurrent      int
+	Ambiguous           int
+	MissingPrevious     int
+	EnvironmentMatched  bool
+	EnvironmentRejected int
 }
 
 // RetainUnchanged creates a cache containing only values whose identities still
