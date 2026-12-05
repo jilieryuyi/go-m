@@ -18,6 +18,9 @@ type GenericConstraintError struct {
 	FirstPath string
 	SecondPath string
 	Constraint string
+	// MismatchPath identifies the nested structural position where two
+	// concrete lower-bound evidence types disagree.
+	MismatchPath string
 	// FirstPropagation and SecondPropagation describe the variable-to-variable
 	// route taken by the corresponding bounds during Solve.
 	FirstPropagation  string
@@ -34,8 +37,12 @@ func (e *GenericConstraintError) Error() string {
 	if e.SecondPropagation != "" {
 		second += " via " + e.SecondPropagation
 	}
-	return fmt.Sprintf("generic %s %s: %s conflicts with %s",
+	message := fmt.Sprintf("generic %s %s: %s conflicts with %s",
 		e.Variable, e.Constraint, first, second)
+	if e.MismatchPath != "" {
+		message += " at " + e.MismatchPath
+	}
+	return message
 }
 
 // GenericConstraintSet accumulates lower/upper type bounds and subtype
@@ -494,7 +501,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			evidenceRoute := genericConstraintRoute(lowerRoutes, name, evidence)
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: candidateSource, SecondPath: evidenceSource, FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute, Constraint: "has incompatible lower bounds"}
+				return nil, &GenericConstraintError{
+					Variable: name, First: cloneType(candidate), Second: cloneType(evidence),
+					FirstPath: candidateSource, SecondPath: evidenceSource,
+					FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute,
+					Constraint: "has incompatible lower bounds",
+					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
+				}
 			}
 			candidate = merged
 			candidateSource = combineGenericBoundSources(candidateSource, evidenceSource)
