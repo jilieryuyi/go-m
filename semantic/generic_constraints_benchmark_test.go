@@ -136,24 +136,35 @@ func BenchmarkTypeFingerprint(b *testing.B) {
 
 func BenchmarkGenericConstraintFingerprint(b *testing.B) {
 	for _, count := range []int{8, 64, 256} {
-		constraints := NewGenericConstraintSet()
-		for index := 0; index < count; index++ {
-			name := fmt.Sprintf("T%04d", index)
-			bound := Type{Kind: TypeRecord, Fields: []TypeField{
-				{Name: "id", Type: primitive("number")},
-				{Name: "payload", Type: benchmarkFingerprintType(4)},
-			}}
-			_ = constraints.AddLowerBoundAt(name, bound, "benchmark.argument")
-			_ = constraints.AddUpperBound(name, AnyType())
+		for _, withProvenance := range []bool{false, true} {
+			name := "without-provenance"
+			if withProvenance {
+				name = "with-provenance"
+			}
+			b.Run(fmt.Sprintf("variables-%d/%s", count, name), func(b *testing.B) {
+				constraints := NewGenericConstraintSet()
+				for index := 0; index < count; index++ {
+					variable := fmt.Sprintf("T%04d", index)
+					bound := Type{Kind: TypeRecord, Fields: []TypeField{
+						{Name: "id", Type: primitive("number")},
+						{Name: "payload", Type: benchmarkFingerprintType(4)},
+					}}
+					if withProvenance {
+						_ = constraints.AddLowerBoundAt(variable, bound, "benchmark.argument")
+					} else {
+						_ = constraints.AddLowerBound(variable, bound)
+					}
+					_ = constraints.AddUpperBound(variable, AnyType())
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					_ = constraints.Fingerprint()
+				}
+			})
 		}
-		b.Run(fmt.Sprintf("variables-%d", count), func(b *testing.B) {
-			b.ReportAllocs()
-			b.ResetTimer()
-			for index := 0; index < b.N; index++ { _ = constraints.Fingerprint() }
-		})
 	}
 }
-
 
 func BenchmarkGenericConstraintFingerprintRelations(b *testing.B) {
 	for _, count := range []int{64, 256, 1024} {
