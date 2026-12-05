@@ -86,3 +86,19 @@ func TestMSourceTableJoinSupportsEveryJoinKind(t *testing.T) {
 		})
 	}
 }
+
+func TestMSourceTableJoinTreatsNullKeysAsEqual(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{null}, {1}}, {"key"}),
+		right = Table.FromRows({{null, "null-match"}, {2, "other"}}, {"otherKey", "value"}),
+		flat = Table.Join(left, "key", right, "otherKey", JoinKind.Inner),
+		nested = Table.NestedJoin(left, "key", right, "otherKey", "matches", JoinKind.Inner),
+		expanded = Table.ExpandTableColumn(nested, "matches", {"value"})
+	in
+		{Table.ToRows(flat), Table.ToRows(expanded)}`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{{null, "null-match"}}, {{null, "null-match"}}}`
+	if got != want {
+		t.Fatalf("null-key join result=%s, want %s", got, want)
+	}
+}
