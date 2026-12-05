@@ -15,6 +15,10 @@ type GenericConstraintError struct {
 	FirstPath string
 	SecondPath string
 	Constraint string
+	// FirstPropagation and SecondPropagation describe the variable-to-variable
+	// route taken by the corresponding bounds during Solve.
+	FirstPropagation  string
+	SecondPropagation string
 }
 
 func (e *GenericConstraintError) Error() string {
@@ -134,6 +138,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// with it as well; otherwise conflicts at downstream variables lose context.
 	lowerSources := cloneGenericConstraintSources(s.lowerSources)
 	upperSources := cloneGenericConstraintSources(s.upperSources)
+	lowerRoutes := initialGenericConstraintRoutes(bounds, false)
+	upperRoutes := initialGenericConstraintRoutes(bounds, true)
 	ensureSource := func(sources map[string]map[string]string, name string) map[string]string {
 		if sources[name] == nil { sources[name] = make(map[string]string) }
 		return sources[name]
@@ -183,6 +189,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		sourceOrigins := sourceMap[arc.source]
 		if sourceOrigins == nil { sourceOrigins = map[string]string{} }
 		targetOrigins := ensureSource(targetMap, arc.target)
+		sourceRoutes, targetRoutes := lowerRoutes, lowerRoutes
+		if arc.upper {
+			sourceRoutes, targetRoutes = upperRoutes, upperRoutes
+		}
+		if targetRoutes[arc.target] == nil {
+			targetRoutes[arc.target] = make(map[string]string)
+		}
 		changed := false
 		values := source.lower
 		if arc.upper { values = source.upper }
@@ -201,6 +214,15 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			key := bound.String()
 			if merged := combineGenericBoundSources(targetOrigins[key], sourceOrigins[key]); merged != targetOrigins[key] {
 				targetOrigins[key] = merged
+				changed = true
+			}
+			route := sourceRoutes[arc.source][key]
+			if route == "" {
+				route = arc.source
+			}
+			route = route + " -> " + arc.target
+			if betterGenericConstraintRoute(route, targetRoutes[arc.target][key]) {
+				targetRoutes[arc.target][key] = route
 				changed = true
 			}
 		}
@@ -223,23 +245,59 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		if len(current.lower) == 0 { continue }
 		candidate := cloneType(current.lower[0])
 		candidateSource := genericBoundSource(lowerSources, name, candidate)
+		candidateRoute := genericConstraintRoute(lowerRoutes, name, candidate)
 		for _, evidence := range current.lower[1:] {
 			evidenceSource := genericBoundSource(lowerSources, name, evidence)
+			evidenceRoute := genericConstraintRoute(lowerRoutes, name, evidence)
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: candidateSource, SecondPath: evidenceSource, Constraint: "has incompatible lower bounds"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: candidateSource, SecondPath: evidenceSource, FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute, Constraint: "has incompatible lower bounds"}
 			}
 			candidate = merged
 			candidateSource = combineGenericBoundSources(candidateSource, evidenceSource)
+			candidateRoute = combineGenericBoundSources(candidateRoute, evidenceRoute)
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper), FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper), Constraint: "lower bound is not assignable to upper bound"}
 			}
 		}
 		result[name] = cloneType(candidate)
 	}
 	return result, nil
+}
+
+// initialGenericConstraintRoutes seeds each bound with its owning variable.
+// Routes are extended only when a bound crosses a subtype relation.
+func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upper bool) map[string]map[string]string {
+	routes := make(map[string]map[string]string, len(bounds))
+	for name, current := range bounds {
+		values := current.lower
+		if upper { values = current.upper }
+		if len(values) == 0 { continue }
+		routes[name] = make(map[string]string, len(values))
+		for _, bound := range values {
+			routes[name][bound.String()] = name
+		}
+	}
+	return routes
+}
+
+func genericConstraintRoute(routes map[string]map[string]string, name string, typ Type) string {
+	if routes == nil || routes[name] == nil || routes[name][typ.String()] == "" {
+		return name
+	}
+	return routes[name][typ.String()]
+}
+
+// betterGenericConstraintRoute prefers fewer graph hops, then lexical order.
+// This makes explanations stable and prevents cycles from growing routes.
+func betterGenericConstraintRoute(candidate, current string) bool {
+	if current == "" { return candidate != "" }
+	candidateHops := strings.Count(candidate, " -> ")
+	currentHops := strings.Count(current, " -> ")
+	if candidateHops != currentHops { return candidateHops < currentHops }
+	return candidate < current
 }
 
 func cloneGenericConstraintSources(source map[string]map[string]string) map[string]map[string]string {
