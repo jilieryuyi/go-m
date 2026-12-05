@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestGenericInferenceCacheCopiesValuesOnStoreAndGet(t *testing.T) {
@@ -237,9 +238,20 @@ func TestGenericInferenceCacheCoalescesConcurrentSolves(t *testing.T) {
 		}()
 	}
 	<-started
-	// Give all callers a chance to join the in-flight operation before it is
-	// released; the callback itself remains blocked during this interval.
-	for index := 0; index < workers*100; index++ {
+	// Wait until every other caller has joined the same flight before
+	// releasing the leader.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		cache.mu.Lock()
+		flight := cache.flights["same-fingerprint"]
+		waiters := 0
+		if flight != nil { waiters = flight.waiters }
+		cache.mu.Unlock()
+		if waiters == workers-1 { break }
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatalf("only %d callers joined the in-flight solve", waiters+1)
+		}
 		runtime.Gosched()
 	}
 	close(release)
