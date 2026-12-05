@@ -2905,3 +2905,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Record literal inference now diagnoses duplicate field names and preserves optional field declarations in the inferred record shape.
 - Added regression tests for ordinary and optional list item access, invalid index types, scalar selection rejection, and duplicate record fields.
 - Verification remains pending: GitHub Actions has not yet provided a usable test log; no passing test claim is made.
+
+
+### P7-779 extension — Each expression function semantics (2026-12-05)
+
+- Corrected `each expression` inference: it is represented as a unary function over the implicit `_` parameter, not as the body expression's value type.
+- The inferred function return type comes from the body; `_` remains contextually unknown until a caller or higher-order builtin supplies an element type.
+- Added tests for standalone `each _ + 1` and immediate invocation `(each _ + 1)(2)`.
