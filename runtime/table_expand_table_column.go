@@ -171,7 +171,15 @@ func (it *expandTableColumnIterator) Close() error {
 	it.pendingOuter = Value{}
 	nestedErr := it.closeNested()
 	var outerErr error
-	if it.outer != nil { outerErr = it.outer.Close() }
+	if it.outer != nil {
+		outer := it.outer
+		it.outer = nil
+		outerErr = outer.Close()
+	}
+	it.fields = nil
+	it.outputNames = nil
+	it.optionalFields = nil
+	it.column = ""
 	if nestedErr != nil && outerErr != nil {
 		it.closeErr = errors.Join(
 			fmt.Errorf("nested iterator close: %w", nestedErr),
