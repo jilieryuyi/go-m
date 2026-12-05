@@ -65,6 +65,9 @@ type TableIncrementalExecutionRunSnapshot struct {
 }
 
 type TableIncrementalExecutionRun struct {
+	// operationCommitGate coordinates producer commit batches with strict recovery audits.
+	// Producers must publish through CommitTaskExecutionOperations for this barrier to apply.
+	operationCommitGate sync.RWMutex
 	mu sync.Mutex
 	schedule TableIncrementalExecutionSchedule
 	snapshot TableIncrementalExecutionRunSnapshot
