@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -148,6 +149,98 @@ func TestBuiltinConformanceRejectsArityNamesAndOptionalityDrift(t *testing.T) {
 				t.Fatalf("comparison = (%t, %t), want (true, false)", comparable, matches)
 			}
 		})
+	}
+}
+
+// validateSemanticBuiltinTypeShape checks structural invariants that a
+// semantic signature must satisfy before inference can safely consume it.
+func validateSemanticBuiltinTypeShape(value semantic.Type, path string, active map[*semantic.Type]bool) error {
+	check := func(child *semantic.Type, childPath string) error {
+		if child == nil {
+			return fmt.Errorf("%s is missing", childPath)
+		}
+		if active[child] {
+			return nil
+		}
+		active[child] = true
+		defer delete(active, child)
+		return validateSemanticBuiltinTypeShape(*child, childPath, active)
+	}
+	switch value.Kind {
+	case semantic.TypeNullable, semantic.TypeList:
+		return check(value.Item, path+".item")
+	case semantic.TypeTable:
+		return check(value.Row, path+".row")
+	case semantic.TypeRecord:
+		seen := make(map[string]struct{}, len(value.Fields))
+		for index := range value.Fields {
+			field := value.Fields[index]
+			if field.Name == "" {
+				return fmt.Errorf("%s.fields[%d] has an empty name", path, index)
+			}
+			if _, exists := seen[field.Name]; exists {
+				return fmt.Errorf("%s has duplicate field %q", path, field.Name)
+			}
+			seen[field.Name] = struct{}{}
+			if err := validateSemanticBuiltinTypeShape(field.Type, path+".field."+field.Name, active); err != nil {
+				return err
+			}
+		}
+	case semantic.TypeFunction:
+		seen := make(map[string]struct{}, len(value.Parameters))
+		optionalSeen := false
+		for index, parameter := range value.Parameters {
+			if parameter.Name == "" {
+				return fmt.Errorf("%s.parameters[%d] has an empty name", path, index)
+			}
+			if _, exists := seen[parameter.Name]; exists {
+				return fmt.Errorf("%s has duplicate parameter %q", path, parameter.Name)
+			}
+			seen[parameter.Name] = struct{}{}
+			if parameter.Optional {
+				optionalSeen = true
+			} else if optionalSeen {
+				return fmt.Errorf("%s required parameter %q follows an optional parameter", path, parameter.Name)
+			}
+			if err := validateSemanticBuiltinTypeShape(parameter.Type, path+".parameter."+parameter.Name, active); err != nil {
+				return err
+			}
+		}
+		if err := check(value.Return, path+".return"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Table builtin signatures feed row-shape inference, so malformed nested
+// declarations must fail at registry conformance time rather than during query
+// analysis.
+func TestTableBuiltinSignaturesHaveWellFormedTypeGraphs(t *testing.T) {
+	registry, err := semantic.StandardLibraryRegistry()
+	if err != nil {
+		t.Fatalf("build semantic standard-library registry: %v", err)
+	}
+	tableDescriptors := 0
+	for _, descriptor := range registry.Descriptors() {
+		if descriptor.Category != "Table" {
+			continue
+		}
+		tableDescriptors++
+		if descriptor.Signature == nil {
+			t.Errorf("%s has no signature", descriptor.Name)
+			continue
+		}
+		if descriptor.Signature.Kind != semantic.TypeFunction {
+			t.Errorf("%s signature kind = %v, want function", descriptor.Name, descriptor.Signature.Kind)
+			continue
+		}
+		if err := validateSemanticBuiltinTypeShape(*descriptor.Signature, descriptor.Name, make(map[*semantic.Type]bool)); err != nil {
+			t.Errorf("%s has malformed signature: %v", descriptor.Name, err)
+		}
+	}
+	if tableDescriptors == 0 {
+		t.Fatal("semantic standard-library registry contains no Table descriptors")
 	}
 }
 
