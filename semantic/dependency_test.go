@@ -1,6 +1,9 @@
 package semantic
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -175,5 +178,75 @@ func TestDependencyGraphDependencyOrderGroupsCyclesAndPlacesDependenciesFirst(t 
 				t.Fatalf("component %d is not deterministic", index)
 			}
 		}
+	}
+}
+
+func TestDependencyGraphDependencyOrderCoversEveryMemberOnceAndReturnsDetachedGroups(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = A; C = B; D = D; E = C + D; F = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	order := graph.DependencyOrder()
+	position := make(map[*ast.SectionMember]int)
+	for componentIndex, component := range order {
+		for _, member := range component {
+			if previous, exists := position[member]; exists {
+				t.Fatalf("member %s appears in components %d and %d", member.Name.Name, previous, componentIndex)
+			}
+			position[member] = componentIndex
+		}
+	}
+	if len(position) != len(graph.Nodes) {
+		t.Fatalf("dependency order contains %d members; graph has %d", len(position), len(graph.Nodes))
+	}
+	for consumer, node := range graph.Nodes {
+		for _, dependency := range node.Dependencies {
+			if position[dependency] > position[consumer] {
+				t.Fatalf("dependency %s scheduled after consumer %s", dependency.Name.Name, consumer.Name.Name)
+			}
+		}
+	}
+	if len(order) == 0 || len(order[0]) == 0 {
+		t.Fatal("dependency order unexpectedly empty")
+	}
+	order[0][0] = nil
+	second := graph.DependencyOrder()
+	for _, component := range second {
+		for _, member := range component {
+			if member == nil {
+				t.Fatal("mutating returned component changed graph scheduling state")
+			}
+		}
+	}
+}
+
+func TestDependencyGraphDependencyOrderNilGraph(t *testing.T) {
+	var graph *DependencyGraph
+	if got := graph.DependencyOrder(); got != nil {
+		t.Fatalf("nil graph dependency order = %#v; want nil", got)
+	}
+}
+
+func BenchmarkDependencyGraphDependencyOrder(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			var source strings.Builder
+			source.WriteString("section Main; ")
+			for index := 0; index < size; index++ {
+				if index+1 < size {
+					fmt.Fprintf(&source, "M%d = M%d + 1; ", index, index+1)
+				} else {
+					fmt.Fprintf(&source, "M%d = 1; ", index)
+				}
+			}
+			program, diagnostics := parser.Parse(source.String())
+			if len(diagnostics) != 0 {
+				b.Fatalf("parse benchmark program: %v", diagnostics)
+			}
+			graph := BuildDependencyGraph(program, Resolve(program))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = graph.DependencyOrder()
+			}
+		})
 	}
 }
