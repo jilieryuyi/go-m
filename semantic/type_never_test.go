@@ -236,6 +236,24 @@ func TestGenericConstraintEvidenceMergesNeutralTypesRecursively(t *testing.T) {
 			want: "number",
 		},
 		{
+			name: "nullable and non-nullable evidence",
+			left: NullableType(number),
+			right: number,
+			want: "number?",
+		},
+		{
+			name: "null and concrete evidence",
+			left: Type{Kind: TypeNull},
+			right: number,
+			want: "number?",
+		},
+		{
+			name: "nullable and null evidence",
+			left: NullableType(number),
+			right: Type{Kind: TypeNull},
+			want: "number?",
+		},
+		{
 			name: "nil nullable nested payload is neutral",
 			left: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeNullable})},
 			right: Type{Kind: TypeList, Item: typePointer(number)},
