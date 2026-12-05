@@ -8183,3 +8183,9 @@ Added nested conversion regression tests for records containing records, lists, 
 No production API or semantics changed. See `docs/P8-123.md`. Local gofmt/tests/race/vet remain unexecuted; exact-HEAD CI is the acceptance gate.
 
 P8-123 validation update: GitHub Actions run #7001 for the latest exact HEAD completed with failure. The workflow API returned no step details or downloadable job log, so the failing stage and source-level cause cannot be determined from available evidence. Local formatting and test execution remain unperformed; validation is unresolved.
+
+## P8-124 nested lazy Table retry and replay lifecycle (2026-12-05)
+
+Added a regression test for a lazy Table nested inside a Record across Record.ToTable / Record.FromTable. It verifies that outer conversion does not open the nested source, a canceled read does not poison the same iterator, a live-context retry succeeds, and a second traversal obtains an independent iterator and replays the row. No production runtime API or semantics changed. See `docs/P8-124.md`.
+
+Validation remains unresolved: local gofmt/tests/race/vet were not run. Exact-HEAD Actions runs fail without exposing step details or logs; available evidence cannot identify a failing stage or establish a source-level cause.
