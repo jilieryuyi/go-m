@@ -8181,3 +8181,5 @@ The test and task record are committed. Formatting, unit tests, race tests, and 
 Added nested conversion regression tests for records containing records, lists, tables, and null values. The round-trip test checks nested kinds and data access, including iterating a nested table after the outer Record.ToTable / Record.FromTable conversion. A second test proves that an embedded generated list remains lazy through outer table construction, row retrieval, and nested value retrieval, and is evaluated only when its item is requested.
 
 No production API or semantics changed. See `docs/P8-123.md`. Local gofmt/tests/race/vet remain unexecuted; exact-HEAD CI is the acceptance gate.
+
+P8-123 validation update: GitHub Actions run #7001 for the latest exact HEAD completed with failure. The workflow API returned no step details or downloadable job log, so the failing stage and source-level cause cannot be determined from available evidence. Local formatting and test execution remain unperformed; validation is unresolved.
