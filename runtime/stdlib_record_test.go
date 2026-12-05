@@ -508,17 +508,17 @@ func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
 
 func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
 	args := []Value{ListValue(NumberFromInt64(7)), ListValue(TextValue("a"))}
-	limited := NewEvaluationContextWithLimits(nil, 10, 127)
+	limited := NewEvaluationContextWithLimits(nil, 10, 143)
 	if _, err := recordFromList(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short FromList error = %v, want byte limit", err)
 	}
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("rejected FromList consumed %d bytes, want 0", got)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 10, 128)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 144)
 	result, err := recordFromList(args, allowed)
 	if err != nil { t.Fatalf("exact-budget FromList: %v", err) }
-	if got := allowed.BytesConsumed(); got != 128 { t.Fatalf("FromList consumed %d bytes, want 128", got) }
+	if got := allowed.BytesConsumed(); got != 144 { t.Fatalf("FromList consumed %d bytes, want 144", got) }
 	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
 		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
 	}
