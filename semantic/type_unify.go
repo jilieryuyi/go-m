@@ -351,6 +351,10 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
 func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 	left = normalizeGenericConstraintEvidence(left)
 	right = normalizeGenericConstraintEvidence(right)
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
+		if TypesEqual(left, right) { return cloneTypeGraph(left), true }
+		return UnknownType(), false
+	}
 	if left.Kind == TypeUnknown { return cloneType(right), true }
 	if right.Kind == TypeUnknown { return cloneType(left), true }
 	if !genericConstraintEvidenceCompatible(left, right) {
