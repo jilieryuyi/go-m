@@ -898,3 +898,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-754 — Run-wide committed task recovery](docs/P7-754.md)
 
 - [P7-755 — Cursor pagination for task result journals](docs/P7-755.md)
+
+- [P7-756 — Bounded, cancellable task-result scans](docs/P7-756.md)
