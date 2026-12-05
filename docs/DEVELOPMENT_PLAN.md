@@ -5254,3 +5254,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Extracted `affectedComponentsForMembers` so plan construction computes the affected-member closure once instead of independently recomputing it for the SCC schedule.
 - Added equivalence tests for light/full scheduling and current-worklist coverage by the invalidation summary.
 - Added `BenchmarkIncrementalPlanModes` comparing light and full plans at 100 and 250 members. Benchmark execution is pending; no performance claim is made.
+
+
+## P10-09 — Incremental/full-analysis consistency matrix
+
+- Added a table-driven graph-transition suite covering declaration addition/removal, value modification, dependency rewiring, cycle introduction/removal, and unchanged snapshots.
+- Each transition builds independent previous/current semantic graphs, constructs full and lightweight plans, validates the full plan against the complete current graph, and checks that the compact invalidation summary covers every current worklist member.
+- The unchanged case asserts that no worklist, schedule, cycle metadata, or provenance is emitted.
+- This is semantic regression coverage, not a claim that a runtime evaluator has an incremental execution engine. Execution remains pending a functioning CI runner.
