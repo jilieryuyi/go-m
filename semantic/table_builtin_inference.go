@@ -96,6 +96,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		items, static := staticListItems(operationsArgument.Value)
 		if !static { return fallback }
 		transforms := make([]TableColumnTransform, 0, len(items))
+		transformedNames := make(map[string]struct{}, len(items))
 		for _, item := range items {
 			parts, valid := staticListItems(item)
 			if !valid || (len(parts) != 2 && len(parts) != 3) { return fallback }
@@ -109,7 +110,20 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 				if !typeStatic { return fallback }
 				if declared.Kind != TypeUnknown { columnType = declared }
 			}
+			if _, duplicate := transformedNames[columnName]; duplicate { return fallback }
+			transformedNames[columnName] = struct{}{}
 			transforms = append(transforms, TableColumnTransform{Name: columnName, Type: columnType})
+		}
+		if defaultArgument := byName["defaultTransformation"]; defaultArgument != nil {
+			defaultCallback, exists := actualTypes[defaultArgument]
+			if !exists { defaultCallback = in.infer(defaultArgument.Value) }
+			if defaultCallback.Kind != TypeFunction || defaultCallback.Return == nil { return fallback }
+			row, rowErr := tableRowRecord(source)
+			if rowErr != nil { return fallback }
+			for _, field := range row.Fields {
+				if _, explicitlyTransformed := transformedNames[field.Name]; explicitlyTransformed { continue }
+				transforms = append(transforms, TableColumnTransform{Name: field.Name, Type: cloneType(*defaultCallback.Return)})
+			}
 		}
 		result, err = TransformTableColumnSchemas(source, transforms)
 	case "Table.SelectColumns", "Table.RemoveColumns":
