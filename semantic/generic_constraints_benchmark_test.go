@@ -283,3 +283,41 @@ func BenchmarkCombineGenericBoundSources(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkGenericConstraintSCCDiamond(componentCount int) *GenericConstraintSet {
+	constraints := NewGenericConstraintSet()
+	for component := 0; component < componentCount; component++ {
+		for offset := 0; offset < 4; offset++ {
+			from := fmt.Sprintf("S%06d_%d", component, offset)
+			to := fmt.Sprintf("S%06d_%d", component, (offset+1)%4)
+			_ = constraints.AddSubtypeRelation(from,to)
+		}
+		if component+1 < componentCount {
+			current := fmt.Sprintf("S%06d_0",component)
+			next := fmt.Sprintf("S%06d_0",component+1)
+			_ = constraints.AddSubtypeRelation(current,next)
+			_ = constraints.AddSubtypeRelation(
+				fmt.Sprintf("S%06d_2",component),
+				fmt.Sprintf("S%06d_1",component+1),
+			)
+		}
+	}
+	_ = constraints.AddLowerBoundAt("S000000_0",primitive("number"),"benchmark.lower")
+	last := fmt.Sprintf("S%06d_3",componentCount-1)
+	_ = constraints.AddUpperBoundAt(last,AnyType(),"benchmark.upper")
+	return constraints
+}
+
+func BenchmarkGenericConstraintSolveSCCDiamond(b *testing.B) {
+	for _, count := range []int{8,32,128,512} {
+		b.Run(fmt.Sprintf("components-%d",count),func(b *testing.B) {
+			constraints := benchmarkGenericConstraintSCCDiamond(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration:=0; iteration<b.N; iteration++ {
+				if _,err:=constraints.Solve(); err!=nil { b.Fatal(err) }
+			}
+		})
+	}
+}
