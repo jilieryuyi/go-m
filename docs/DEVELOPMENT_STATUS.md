@@ -9352,3 +9352,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regressions for a primitive mismatch inside two callback layers and a Table/Record path, plus optionality mismatch two callback layers deep.
 - Implementation commit: `32eda6c`; regression commit: `57dab8a`.
 - Verification is pending. No local Go execution is available, and the repository Actions job has so far returned no readable logs.
+
+## P7-814 — Preserve generic constraint provenance across relation graphs (2026-12-05)
+
+- `GenericConstraintSet.Solve` now propagates lower- and upper-bound source paths together with their types across every `Sub <: Super` edge.
+- Provenance is copied into detached working maps, so solving does not mutate the caller's constraint set.
+- Added regressions for a multi-edge relation chain, a cyclic relation graph, and repeated solving to verify both original diagnostic paths and source-map immutability.
+- Implementation commit: `6d64b6f`; regression commit: `925b995`.
+- Verification remains pending: the repository's Actions jobs have not exposed readable logs, and no local Go execution is available in this session.
