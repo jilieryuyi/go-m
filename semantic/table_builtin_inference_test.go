@@ -454,3 +454,17 @@ func TestListFirstNAndSkipPreserveElementType(t *testing.T) {
 		if got.String() != "list<number>" { t.Errorf("%s: type = %s, want list<number>", source, got.String()) }
 	}
 }
+
+
+func TestListReverseBufferAndDistinctPreserveElementType(t *testing.T) {
+	for _, source := range []string{
+		`List.Reverse({1, 2, 3})`,
+		`List.Buffer({1, 2, 3})`,
+		`List.Distinct({1, 2, 3, 2})`,
+	} {
+		got := inferWithStandardLibrary(t, source)
+		if got.String() != "list<number>" {
+			t.Errorf("%s: type = %s, want list<number>", source, got.String())
+		}
+	}
+}
