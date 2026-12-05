@@ -10288,7 +10288,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
-## P7-925 — One-sided empty JOIN schema metadata
+## P7-926 — Idempotent nullable JOIN schema metadata\n\n- Added a six-kind JOIN regression using inputs whose structural column types are already Nullable and whose fields are Optional.\n- Verified outer joins do not wrap Nullable types repeatedly, and that columns on a synthesized-NULL side become Required while retaining the Nullable type.\n- Verified Inner and anti joins preserve the source Optional metadata and all six join kinds retain exact output column ordering and TypeName metadata.\n- Verified constructing JOIN plans does not mutate either source table's Optional metadata.\n- Runtime execution and exact-HEAD CI validation are pending; no test pass is claimed. See `docs/P7-926.md`.\n\n## P7-925 — One-sided empty JOIN schema metadata
 
 - Extended all-six-kind tests for empty-left and empty-right joins with structural type, Nullable, Optional, output-width, and retained-payload assertions.
 - Reviewed existing JOIN budget coverage: exact output charge boundaries, build-side budget preflight, estimate/runtime accounting reconciliation, cancellation, retry, and reservation release are already represented by dedicated tests.
