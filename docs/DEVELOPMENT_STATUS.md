@@ -8513,3 +8513,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/m_source_join_try_cancellation_test.go`: parses `try Table.Join(...)`, cancels during lazy left-key evaluation, and checks cancellation propagation, no key replay, and exactly-once source cleanup.
 - `Table.Join` retains its existing materializing contract; `JoinLazy` remains the incremental API.
 - No local Go toolchain validation was run. Actions failures still provide no actionable job logs or test artifacts.
+
+
+## P8-188 — M-source Table.Join kind conformance (2026-12-05)
+
+- Added `runtime/m_source_table_join_kinds_test.go`: evaluates all six JoinKind constants through parsed M source and verifies row counts and output schemas for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
+- This covers the standard-library enum dispatch and output-shape contract in addition to the cancellation path added in P8-187.
+- Validation remains unverified: no local Go test run; Actions jobs still return no step summaries, logs, or artifacts.
