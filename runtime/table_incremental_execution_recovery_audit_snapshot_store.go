@@ -156,7 +156,7 @@ func validateAuditSnapshotReport(report TableIncrementalTaskCompletionAuditRepor
 
 func cloneTaskCompletionAuditReport(report TableIncrementalTaskCompletionAuditReport) TableIncrementalTaskCompletionAuditReport {
 	clone := report
-	clone.Tasks = make([]TableIncrementalTaskCompletionAuditEntry, len(report.Tasks))
+	if report.Tasks != nil { clone.Tasks = make([]TableIncrementalTaskCompletionAuditEntry, len(report.Tasks)) }
 	for i, task := range report.Tasks {
 		clone.Tasks[i] = task
 		clone.Tasks[i].OperationKeys = append([]string(nil), task.OperationKeys...)
