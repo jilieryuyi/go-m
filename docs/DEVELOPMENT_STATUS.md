@@ -9222,3 +9222,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Structural propagation covers List, Table, Nullable, Record fields, and nested Function types. Variable-to-variable evidence is represented as subtype relations.
 - The collected upper bounds are solved together with concrete candidate substitutions, so callback parameter constraints can reject an otherwise plausible inference without leaking partial bindings.
 - Added regressions for a callback parameter upper-bound conflict and a compatible permissive upper bound. Exact-HEAD formatting, semantic/full tests, race detector, vet, and CI remain pending.
+
+- CI for P7-800 HEAD `09a8afc`: workflow #8243 failed; its `test` job exposed neither step summaries nor a log URL. Retrying the failed job also failed with no step/log metadata. A local clone/test attempt could not start because the execution environment could not resolve github.com; no test-pass claim is made.
