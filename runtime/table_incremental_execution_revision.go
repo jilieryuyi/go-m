@@ -326,11 +326,32 @@ func (r *TableIncrementalExecutionRun) CheckpointWithRevisionCAS(
 	if err != nil {
 		return err
 	}
+	if r.checkpointVersion != expectedVersion {
+		return fmt.Errorf("%w: run checkpoint version is %d, caller expected %d", ErrTableIncrementalExecutionCheckpointConflict, r.checkpointVersion, expectedVersion)
+	}
+	if expectedVersion == ^uint64(0) {
+		return fmt.Errorf("incremental execution checkpoint version exhausted")
+	}
 	checkpoint := TableIncrementalExecutionCheckpoint{
 		Run: cloneIncrementalRunSnapshot(r.snapshot),
 		Revision: revisionCheckpoint,
 	}
-	return store.CompareAndSwapCheckpoint(checkpoint, expectedVersion)
+	if err := store.CompareAndSwapCheckpoint(checkpoint, expectedVersion); err != nil {
+		return err
+	}
+	r.checkpointVersion = expectedVersion + 1
+	return nil
+}
+
+// CheckpointVersion returns the last store version successfully observed by
+// or written through this run instance. A newly created run starts at zero.
+func (r *TableIncrementalExecutionRun) CheckpointVersion() uint64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.checkpointVersion
 }
 
 // RestoreTableIncrementalExecutionRunWithRevision validates the scheduler
@@ -367,6 +388,9 @@ func RestoreTableIncrementalExecutionRunWithRevision(
 		revision.Cancel()
 		return nil, err
 	}
+	run.mu.Lock()
+	run.checkpointVersion = checkpoint.Version
+	run.mu.Unlock()
 	return run, nil
 }
 
