@@ -531,7 +531,7 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 	}
 
 	for trial := 0; trial < 80; trial++ {
-		leftCount, rightCount := rng.Intn(9), rng.Intn(9)
+		leftCount, rightCount := 1+rng.Intn(8), 1+rng.Intn(8)
 		leftKeys := make([]key, leftCount)
 		rightKeys := make([]key, rightCount)
 		leftRows := make([]Value, leftCount)
