@@ -540,45 +540,46 @@ func TestGenericConstraintMismatchPathDoesNotUseFunctionParameterDomain(t *testi
 }
 
 
+
 func TestGenericConstraintMismatchPathPropagatesThroughNestedCallbackReturns(t *testing.T) {
- number := primitive("number")
- textType := primitive("text")
- logical := primitive("logical")
- innerLeft := Type{Kind: TypeFunction,
-  Parameters: []FunctionTypeParameter{{Name: "local", Type: number}},
-  Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: number}}}),
- }
- innerRight := Type{Kind: TypeFunction,
-  Parameters: []FunctionTypeParameter{{Name: "renamed", Type: textType}},
-  Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: logical}}}),
- }
- outerLeft := Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Next", Type: innerLeft}}})}
- outerRight := Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Next", Type: innerRight}}})}
- if got, want := genericConstraintMismatchPath(outerLeft, outerRight), "return.Next.return.Value"; got != want {
-  t.Fatalf("nested callback mismatch path = %q, want %q", got, want)
- }
+	number := primitive("number")
+	textType := primitive("text")
+	logical := primitive("logical")
+	innerLeft := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "local", Type: number}},
+		Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: number}}}),
+	}
+	innerRight := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "renamed", Type: textType}},
+		Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: logical}}}),
+	}
+	outerLeft := Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Next", Type: innerLeft}}})}
+	outerRight := Type{Kind: TypeFunction, Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Next", Type: innerRight}}})}
+	if got, want := genericConstraintMismatchPath(outerLeft, outerRight), "return.Next.return.Value"; got != want {
+		t.Fatalf("nested callback mismatch path = %q, want %q", got, want)
+	}
 }
 
 func TestGenericConstraintMismatchPathIgnoresNestedCallbackParameterDomains(t *testing.T) {
- leftCallback := Type{Kind: TypeFunction,
-  Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}},
-  Return: typePointer(primitive("logical")),
- }
- rightCallback := Type{Kind: TypeFunction,
-  Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("text")}},
-  Return: typePointer(primitive("logical")),
- }
- left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: leftCallback}}}
- right := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: rightCallback}}}
- if got := genericConstraintMismatchPath(left, right); got != "" {
-  t.Fatalf("nested callback parameter mismatch path = %q, want empty", got)
- }
+	leftCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}},
+		Return: typePointer(primitive("logical")),
+	}
+	rightCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("text")}},
+		Return: typePointer(primitive("logical")),
+	}
+	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: leftCallback}}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: rightCallback}}}
+	if got := genericConstraintMismatchPath(left, right); got != "" {
+		t.Fatalf("nested callback parameter mismatch path = %q, want empty", got)
+	}
 }
 
 func TestGenericConstraintMismatchPathReportsMissingFunctionReturn(t *testing.T) {
- left := Type{Kind: TypeFunction, Return: typePointer(primitive("number"))}
- right := Type{Kind: TypeFunction}
- if got, want := genericConstraintMismatchPath(left, right), "return"; got != want {
-  t.Fatalf("missing return mismatch path = %q, want %q", got, want)
- }
+	left := Type{Kind: TypeFunction, Return: typePointer(primitive("number"))}
+	right := Type{Kind: TypeFunction}
+	if got, want := genericConstraintMismatchPath(left, right), "return"; got != want {
+		t.Fatalf("missing return mismatch path = %q, want %q", got, want)
+	}
 }
