@@ -218,6 +218,15 @@ func (v Value) WithMetadata(metadata Value) (Value, error) {
 	return v, nil
  }
 
+// Compare returns the default M ordering of v and other.
+// It returns -1 when v is smaller, 0 when equal, and 1 when greater.
+// Null sorts before every non-null scalar; other values must be supported
+// scalar values of the same kind. Use a custom comparer when another order
+// is required.
+func (v Value) Compare(other Value) (int, error) {
+	return compareSortableValues(v, other)
+}
+
 func (v Value) Kind() Kind { return v.kind }
 
 func (v Value) IsValid() bool { return v.kind != KindInvalid }
