@@ -129,6 +129,15 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		if _, ok := bounds[relation.Super]; !ok { bounds[relation.Super] = genericVariableBounds{} }
 	}
 
+	// Keep provenance alongside the detached working bounds. A bound can travel
+	// across several subtype edges, so its original structural path must travel
+	// with it as well; otherwise conflicts at downstream variables lose context.
+	lowerSources := cloneGenericConstraintSources(s.lowerSources)
+	upperSources := cloneGenericConstraintSources(s.upperSources)
+	ensureSource := func(sources map[string]map[string]string, name string) map[string]string {
+		if sources[name] == nil { sources[name] = make(map[string]string) }
+		return sources[name]
+	}
 	// Each propagation only copies an existing finite bound. Deduplication
 	// makes the process converge even when the relation graph contains cycles.
 	for changed := true; changed; {
@@ -136,13 +145,25 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		for _, relation := range s.relations {
 			sub := bounds[relation.Sub]
 			super := bounds[relation.Super]
+			subLowerSources := ensureSource(lowerSources, relation.Sub)
+			superLowerSources := ensureSource(lowerSources, relation.Super)
+			subUpperSources := ensureSource(upperSources, relation.Sub)
+			superUpperSources := ensureSource(upperSources, relation.Super)
 			for _, lower := range sub.lower {
 				next, added := appendUniqueGenericType(super.lower, lower)
 				if added { super.lower = next; changed = true }
+				key := lower.String()
+				if superLowerSources[key] == "" && subLowerSources[key] != "" {
+					superLowerSources[key] = subLowerSources[key]
+				}
 			}
 			for _, upper := range super.upper {
 				next, added := appendUniqueGenericType(sub.upper, upper)
 				if added { sub.upper = next; changed = true }
+				key := upper.String()
+				if subUpperSources[key] == "" && superUpperSources[key] != "" {
+					subUpperSources[key] = superUpperSources[key]
+				}
 			}
 			bounds[relation.Sub] = sub
 			bounds[relation.Super] = super
@@ -159,13 +180,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		for _, evidence := range current.lower[1:] {
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: s.boundSource(s.lowerSources, name, candidate), SecondPath: s.boundSource(s.lowerSources, name, evidence), Constraint: "has incompatible lower bounds"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(evidence), FirstPath: genericBoundSource(lowerSources, name, candidate), SecondPath: genericBoundSource(lowerSources, name, evidence), Constraint: "has incompatible lower bounds"}
 			}
 			candidate = merged
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: s.boundSource(s.lowerSources, name, candidate), SecondPath: s.boundSource(s.upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
+				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: genericBoundSource(lowerSources, name, candidate), SecondPath: genericBoundSource(upperSources, name, upper), Constraint: "lower bound is not assignable to upper bound"}
 			}
 		}
 		result[name] = cloneType(candidate)
@@ -173,8 +194,18 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	return result, nil
 }
 
-func (s *GenericConstraintSet) boundSource(sources map[string]map[string]string, name string, typ Type) string {
-	if s == nil || sources == nil || sources[name] == nil { return "unspecified" }
+func cloneGenericConstraintSources(source map[string]map[string]string) map[string]map[string]string {
+	result := make(map[string]map[string]string, len(source))
+	for name, entries := range source {
+		copyEntries := make(map[string]string, len(entries))
+		for key, path := range entries { copyEntries[key] = path }
+		result[name] = copyEntries
+	}
+	return result
+}
+
+func genericBoundSource(sources map[string]map[string]string, name string, typ Type) string {
+	if sources == nil || sources[name] == nil { return "unspecified" }
 	if path := sources[name][typ.String()]; path != "" { return path }
 	return "unspecified"
 }
