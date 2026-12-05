@@ -9293,3 +9293,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The test asserts that the diagnostic identifies the callback parameter and return position as `parameter.mapper.callback.return`, rather than exposing only a low-level unqualified path.
 - Test commit: `680bc1f`.
 - Verification remains pending: this session has not executed Go locally. GitHub Actions results must be checked for the exact commit before treating the regression as passing.
+
+## P7-807 — Nested callback optionality validation (2026-12-05)
+
+- Generic bound collection now validates nested callback parameter optionality before traversing callback parameter/return types.
+- An incompatible callback shape is rejected before it can contribute partial generic bounds to a caller-reused constraint set.
+- Added a regression asserting that a required/optional callback parameter mismatch is rejected and leaves the generic substitution set without evidence for the callback's type variable.
+- Implementation commit: `e97aa60`; regression commit: `e67d380`.
+- Verification remains pending: no local Go toolchain execution was available in this session. Check the exact implementation/test commits in GitHub Actions before treating this change as passing.
