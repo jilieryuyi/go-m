@@ -8153,3 +8153,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Materialized-table exact-capacity accounting and lazy/operator-backed per-field accounting remain intact.
 - Added regression coverage for missing values, duplicate names, and lazy value failures; see `docs/P8-119.md`.
 - Local Go validation remains unexecuted; recent Actions jobs have no assigned runner.
+
+
+## Additional continuation (2026-12-05, P8-120)
+
+- Fixed a cleanup-order edge case in `Record.FromTable`: a source iterator Close failure now prevents publication and rolls back the conversion's output reservation.
+- Added a Close-failure regression test and round-trip tests for stable field order, null values, case-distinct names, and empty records.
+- Details: `docs/P8-120.md`.
+- Local Go validation remains unexecuted; current Actions jobs have no assigned runner.
