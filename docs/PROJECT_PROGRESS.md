@@ -2451,3 +2451,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-150: hardened GroupIncremental accumulator ownership; factory panics now enter cleanup path, typed-nil and reused pointer instances are rejected. Regression coverage added; validation pending.
+
+
+- P8-151: isolated GroupIncremental accumulator Close panics, continued reverse-order cleanup, and added budget-release regressions for Close error/panic and factory panic. Validation pending.
