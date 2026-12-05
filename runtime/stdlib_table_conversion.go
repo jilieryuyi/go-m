@@ -207,13 +207,15 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if nextErr != nil { return Value{}, nextErr }
 		if !ok { break }
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
-		fields, fieldErr := row.FieldsWithContext(ctx)
-		if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToList row %d: %w", rowIndex, fieldErr) }
-		byName := make(map[string]Value, len(fields))
-		for _, field := range fields { byName[field.Name] = field.Value }
+		// Resolve only schema-selected fields. Building FieldsWithContext plus
+		// a name map duplicated the row's field storage and allocated an
+		// unbudgeted hash table for every converted row.
 		values := make([]Value, len(columns))
 		for i, column := range columns {
-			value, exists := byName[column.Name]
+			value, exists, fieldErr := row.FieldWithContext(column.Name, ctx)
+			if fieldErr != nil {
+				return Value{}, fmt.Errorf("Table.ToList row %d column %q: %w", rowIndex, column.Name, fieldErr)
+			}
 			if !exists {
 				if column.Optional {
 					value = NullValue()
@@ -233,6 +235,11 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
 			output = value
 		} else {
+			// combineTextValues allocates a temporary []string alongside the
+			// already-budgeted Value slice. Charge that scratch before creating it.
+			if err := reserveTableConversionBytes(ctx, 1, int64(len(values)), "Table.ToList text combiner scratch"); err != nil {
+				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+			}
 			combined, combineErr := combineTextValues(values, ",", 1)
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
 			output = TextValue(combined)
