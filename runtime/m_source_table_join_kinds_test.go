@@ -203,3 +203,25 @@ func TestMSourceTableNestedJoinPreservesDuplicateMatchesAndOrder(t *testing.T) {
 		t.Fatalf("NestedJoin + ExpandTableColumn result=%s, want %s", got, want)
 	}
 }
+
+// P7-918: duplicate-key cardinality must be correct for every JoinKind,
+// including both anti joins and the unmatched side of outer joins.
+func TestMSourceTableJoinDuplicateKeysAcrossAllJoinKinds(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{1, "L1"}, {1, "L2"}, {2, "L3"}}, {"key", "leftValue"}),
+		right = Table.FromRows({{1, "R1"}, {1, "R2"}, {3, "R3"}}, {"otherKey", "rightValue"})
+	in
+		{
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.Inner)),
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.LeftOuter)),
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.RightOuter)),
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.FullOuter)),
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.LeftAnti)),
+			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.RightAnti))
+		}`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {2, "L3", null, null}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {null, null, 3, "R3"}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {2, "L3", null, null}, {null, null, 3, "R3"}}, {{2, "L3"}}, {{3, "R3"}}}`
+	if got != want {
+		t.Fatalf("duplicate-key JoinKind results=%s, want %s", got, want)
+	}
+}
