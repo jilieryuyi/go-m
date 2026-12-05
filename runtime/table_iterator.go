@@ -888,7 +888,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	if err != nil { return nil, nil, statsSnapshot, err }
 	reservation = newRetainedByteReservation(context)
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
 		if stats != nil { statsSnapshot = stats.Snapshot() }
@@ -906,7 +906,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, nil, statsSnapshot, err }
 		if maxRows > 0 && len(rows) >= maxRows { return nil, nil, statsSnapshot, ErrTableMaterializationLimit }
-		row, ok, err := iterator.Next(context)
+		row, ok, err := invokeTableIteratorNext(iterator, context)
 		if err != nil { return nil, nil, statsSnapshot, err }
 		if !ok { break }
 		if err := reservation.Reserve(24); err != nil {
@@ -937,7 +937,7 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 	}()
 	for {
 		if err := context.HostContext().Err(); err != nil { return 0, err }
-		_, ok, err := iterator.Next(context)
+		_, ok, err := invokeTableIteratorNext(iterator, context)
 		if err != nil { return 0, err }
 		if !ok { return count, nil }
 		count++
@@ -1120,7 +1120,7 @@ func (s *tableRecordsListState) closeIterator() error {
 	if s.iterator == nil {
 		return nil
 	}
-	err := s.iterator.Close()
+	err := invokeTableIteratorClose(s.iterator)
 	s.iterator = nil
 	return err
 }
@@ -1158,7 +1158,7 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		}
 		s.iterator = iterator
 		for replayed := int64(0); replayed < s.index; replayed++ {
-			_, ok, replayErr := s.iterator.Next(context)
+			_, ok, replayErr := invokeTableIteratorNext(s.iterator, context)
 			if replayErr != nil {
 				return Value{}, false, s.fail(replayErr)
 			}
@@ -1167,7 +1167,7 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 			}
 		}
 	}
-	row, ok, err := s.iterator.Next(context)
+	row, ok, err := invokeTableIteratorNext(s.iterator, context)
 	if err != nil {
 		return Value{}, false, s.fail(err)
 	}
