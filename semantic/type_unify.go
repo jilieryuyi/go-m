@@ -308,10 +308,10 @@ func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
 		if leftNullable { left = typeOrUnknown(left.Item) }
 		if rightNullable { right = typeOrUnknown(right.Item) }
 		if left.Kind == TypeNull && right.Kind == TypeNull { return Type{Kind: TypeNull} }
+		if left.Kind == TypeNull { return NullableType(right) }
+		if right.Kind == TypeNull { return NullableType(left) }
 		merged := mergeCompatibleGenericConstraintEvidence(left, right)
-		if leftNullable || rightNullable || left.Kind == TypeNull || right.Kind == TypeNull {
-			return NullableType(merged)
-		}
+		if leftNullable || rightNullable { return NullableType(merged) }
 		return merged
 	}
 
