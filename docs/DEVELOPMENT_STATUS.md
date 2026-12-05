@@ -11221,3 +11221,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Diff equivalence is based on stable declaration identities and semantic classifications, not AST pointer equality.
 - Added tests for forged diffs and equivalent diffs produced by independent parses.
 - CI execution remains unverified; no passing test result is claimed.
+
+
+## P10-24 — Topology-aware cache refresh
+
+- DependencyOrder now verifies cached SCC partition and dependency-before-consumer order against current forward adjacency, not only node membership.
+- Stale topology refreshes both Components and the cached dependency schedule.
+- CyclicComponents refreshes SCC data when callers have changed exported node adjacency without changing node membership.
+- Added regressions for edge removal and cycle introduction after graph construction.
+- CI execution remains unverified; no passing test result is claimed.
