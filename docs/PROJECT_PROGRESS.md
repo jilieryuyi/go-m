@@ -2547,3 +2547,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-723: hardened lineage-cache API boundaries against typed-nil implementations. A nil pointer stored in a non-nil cache interface previously passed ordinary nil checks; lifecycle cleanup could then panic or report a misleading successful no-op depending on the implementation. Added a shared nil-interface/typed-nil guard to revision publication cleanup and graph-node invalidation, with regression tests proving rejection occurs before evaluator execution. The change does not alter cache key semantics or project compatibility estimates. Exact-HEAD CI remains unverified because recent workflow runs terminate as failed without exposing job steps or downloadable logs.
+
+
+- P7-724: completed the typed-nil cache boundary audit across revision lookup, revision execution with publication, explicit execution-result publication, graph-node invalidation, and post-revision cleanup. Added missing guards to the lookup and publication paths and regression tests proving rejection before cache access/evaluation. This closes the known public revision-cache entry-point gaps found in the audit; exact-HEAD CI remains unverified.
