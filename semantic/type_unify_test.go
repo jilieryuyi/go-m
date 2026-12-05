@@ -70,3 +70,38 @@ func TestUnifyTypeVariablesIgnoresCallbackLocalParameterNames(t *testing.T) {
 	if !unifyTypeVariables(pattern, actual, variables) { t.Fatal("callback-local parameter names must not block generic inference") }
 	if variables["T"].String() != "number" { t.Fatalf("T = %s", variables["T"].String()) }
 }
+
+
+func TestUnifyCallbackTypeVariablesUsesReturnButNotParameterDomain(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	pattern := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: tVariable}},
+		Return: typePointer(uVariable),
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("logical")),
+	}
+	variables := map[string]Type{"T": primitive("text")}
+	if !unifyCallbackTypeVariables(pattern, actual, variables) {
+		t.Fatal("callback parameter domains must be deferred to variance-aware validation")
+	}
+	if variables["T"].String() != "text" {
+		t.Fatalf("callback parameter annotation overwrote data-derived T: %s", variables["T"].String())
+	}
+	if variables["U"].String() != "logical" {
+		t.Fatalf("callback return did not infer U: %#v", variables)
+	}
+}
+
+func TestCallbackAssignableAllowsMorePermissiveOptionalParameter(t *testing.T) {
+	expected := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}}}
+	if !callbackAssignable(actual, expected) {
+		t.Fatal("callback accepting an optional argument must satisfy a required-argument host contract")
+	}
+	if callbackAssignable(expected, actual) {
+		t.Fatal("callback requiring an argument must not satisfy an optional-argument host contract")
+	}
+}
