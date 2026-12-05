@@ -97,6 +97,9 @@ func RestoreTableIncrementalExecutionRun(
 			status.State=TableIncrementalTaskReady
 			status.Error=""
 			status.FinishedAt=nil
+			status.LeaseOwner=""
+			status.LeaseToken=0
+			status.LeaseExpiresAt=nil
 		}
 		run.snapshot.Tasks[index]=status
 	}
