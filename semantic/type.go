@@ -64,8 +64,8 @@ func AnyType() Type { return Type{Kind: TypeAny} }
 func NeverType() Type { return Type{Kind: TypeNever} }
 
 // NullableType returns the canonical nullable form of an M type. Any and
-// unknown already include every value in their respective domains, while
-// null has no non-null values to widen. Nested nullable wrappers are flattened.
+// unknown already include every value in their respective domains; null and
+// never both canonicalize to null when widened. Nested nullable wrappers are flattened.
 func NullableType(inner Type) Type {
 	switch inner.Kind {
 	case TypeAny, TypeUnknown:
