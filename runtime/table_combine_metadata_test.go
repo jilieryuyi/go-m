@@ -48,3 +48,40 @@ func TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns(t *testing.T) {
 		t.Fatalf("same-name source metadata = %s, want %s", got, want)
 	}
 }
+
+func TestTableCombineComposesSameOutputColumnAcrossRenamedInputs(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		left = Table.RenameColumns(Table.FromRows({{1}}, {"left_id"}), {{"left_id", "key"}}),
+		right = Table.RenameColumns(Table.FromRows({{2}}, {"right_id"}), {{"right_id", "key"}}),
+		combined = Table.Combine({left, right})
+	in combined`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("Table.Combine returned %v", value.Kind()) }
+	graph, err := table.TraceColumnLineageGraph("key")
+	if err != nil { t.Fatalf("trace combined key: %v", err) }
+	if len(graph.Nodes) != 5 || len(graph.Edges) != 4 {
+		t.Fatalf("combined key graph nodes=%#v edges=%#v", graph.Nodes, graph.Edges)
+	}
+	wantLeaves := map[string]bool{"left_id": false, "right_id": false}
+	for _, node := range graph.Nodes {
+		if node.Terminal {
+			if _, exists := wantLeaves[node.Column]; exists { wantLeaves[node.Column] = true }
+		}
+	}
+	for name, found := range wantLeaves {
+		if !found { t.Fatalf("combined lineage did not reach original input column %q: %#v", name, graph.Nodes) }
+	}
+	if graph.Edges[0].SourceInputIndex != 0 || graph.Edges[2].SourceInputIndex != 1 {
+		t.Fatalf("Combine did not retain both explicit input indexes: %#v", graph.Edges)
+	}
+	if err := graph.Validate(); err != nil { t.Fatalf("combined lineage graph invalid: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 1 || len(matrix[0].SourceReferences) != 2 {
+		t.Fatalf("combined dependency matrix = %#v", matrix)
+	}
+	gotSources := map[string]bool{}
+	for _, reference := range matrix[0].SourceReferences { gotSources[reference.Column] = true }
+	if !gotSources["left_id"] || !gotSources["right_id"] {
+		t.Fatalf("combined source references = %#v", matrix[0].SourceReferences)
+	}
+}
