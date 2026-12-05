@@ -3182,3 +3182,59 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+
+func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T) {
+	firstCalls, secondCalls := 0, 0
+	secondFails := true
+	row := Value{kind: KindRecord, lazyFields: []LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(7), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondFails {
+				secondFails = false
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return NumberFromInt64(9), nil
+		})},
+	}}
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"first", "second"},
+	}
+	firstContext := NewEvaluationContext()
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%t err=%v, want retryable field error", ok, err)
+	}
+	if !iterator.hasPendingRow || iterator.hasProjected || iterator.projectionCursor != 1 || len(iterator.pendingFields) != 1 {
+		t.Fatalf("partial projection state: pending=%t projected=%t cursor=%d fields=%d",
+			iterator.hasPendingRow, iterator.hasProjected, iterator.projectionCursor, len(iterator.pendingFields))
+	}
+	oldReservation := iterator.distinct.resourceReservation
+	if oldReservation == nil || oldReservation.Context() != firstContext {
+		t.Fatal("first context did not retain the pending projection reservation")
+	}
+
+	retryContext := NewEvaluationContext()
+	got, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	first, found := got.Field("first")
+	if !found || first.String() != "7" { t.Fatalf("first field=%v found=%t, want 7", first, found) }
+	second, found := got.Field("second")
+	if !found || second.String() != "9" { t.Fatalf("second field=%v found=%t, want 9", second, found) }
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("field evaluations first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
+	}
+	if oldReservation.Bytes() != 0 || iterator.distinct.resourceReservation == nil ||
+		iterator.distinct.resourceReservation.Context() != retryContext {
+		t.Fatal("pending projection reservation was not transferred to retry context")
+	}
+	if source.index != 1 { t.Fatalf("source advanced=%d, want 1", source.index) }
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if iterator.distinct.resourceReservation != nil { t.Fatal("Close retained projection/distinct reservation") }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+}
