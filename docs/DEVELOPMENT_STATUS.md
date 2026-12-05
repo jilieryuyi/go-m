@@ -11501,3 +11501,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added `BenchmarkMemberValueCacheRetentionReportValidate` for 1, 8, and 32 ancestor candidates with 1,000 cache values represented per candidate.
 - Benchmark setup is outside the timed loop and reports allocations; it measures candidate-report scaling rather than per-member traversal.
 - No benchmark measurements are available yet. Latest benchmark workflow is pending; previous Actions runs still fail without runner execution records.
+
+
+## P10-72 — Cache report candidate metadata validation
+
+- Validator now checks direct-report completeness, candidate count/depth metadata, per-candidate environment eligibility/rejection, aggregate environment-match state, and prior merge/category invariants.
+- Empty candidates remain supported; duplicate logical identities across ancestor snapshots remain allowed.
+- Added corruption cases for candidate count, depth, and aggregate environment-match metadata.
+- Code/tests committed but unexecuted; no Go test/CI pass is claimed.
