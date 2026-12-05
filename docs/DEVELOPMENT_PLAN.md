@@ -5669,3 +5669,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add a report validator that reconciles candidate totals with aggregate merged/rejected counts while allowing duplicate observations across ancestors.
 - Run the validator before publishing an incremental child session; add valid and corrupted report tests.
 - Next: P10-71 audit whether report validation adds meaningful construction overhead; benchmark the report checker and consider keeping it as a cheap invariant gate.
+
+
+## P10-71 — Cache report validator benchmark
+
+- Added a benchmark harness for cache report validation across increasing ancestor candidate counts.
+- Measure before making performance claims; validator is intended to remain linear in candidate count.
+- Next: P10-72 validate candidate-count metadata and distinguish direct-cache reports from session-aggregate reports without rejecting empty candidates or duplicate ancestor observations.
