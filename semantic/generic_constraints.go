@@ -518,12 +518,6 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		values := source.lower
 		if arc.upper { values = source.upper }
 		for _, bound := range values {
-			sourceValues := source.lower
-			targetValues := target.lower
-			if arc.upper {
-				sourceValues = source.upper
-				targetValues = target.upper
-			}
 			targetIndex := lowerIndexes[arc.target]
 			if arc.upper { targetIndex = upperIndexes[arc.target] }
 			oldTargetKey := targetIndex.key(bound)
@@ -532,11 +526,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			if arc.upper {
 				next, added = appendUniqueGenericType(target.upper, bound)
 				if added { target.upper = next }
-				targetValues = target.upper
 			} else {
 				next, added = appendUniqueGenericType(target.lower, bound)
 				if added { target.lower = next }
-				targetValues = target.lower
 			}
 			targetKey := targetIndex.key(bound)
 			if added { targetIndex.add(bound) }
