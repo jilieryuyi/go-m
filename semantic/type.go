@@ -316,7 +316,10 @@ func functionAssignableGraph(source, target Type, active map[typePair]bool) bool
 		sourceDomain := effectiveFunctionParameterType(sp)
 		if !functionParameterDomainAssignableGraph(targetDomain, sourceDomain, active) { return false }
 	}
-	return functionReturnTypeAssignableGraph(typeOrUnknown(source.Return), typeOrUnknown(target.Return), active)
+	if source.Return == nil || target.Return == nil {
+		return source.Return == nil && target.Return == nil || source.Return == nil && target.Return.Kind == TypeUnknown || target.Return == nil && source.Return.Kind == TypeUnknown
+	}
+	return functionReturnTypeAssignableGraph(source.Return, target.Return, active)
 }
 
 func functionParameterDomainAssignableGraph(targetArgument, sourceParameter Type, active map[typePair]bool) bool {
@@ -326,11 +329,14 @@ func functionParameterDomainAssignableGraph(targetArgument, sourceParameter Type
 	return isAssignableGraph(&targetArgument, &sourceParameter, active)
 }
 
-func functionReturnTypeAssignableGraph(sourceResult, targetResult Type, active map[typePair]bool) bool {
+func functionReturnTypeAssignableGraph(sourceResult, targetResult *Type, active map[typePair]bool) bool {
+	if sourceResult == nil || targetResult == nil {
+		return sourceResult == nil && targetResult == nil || sourceResult == nil && targetResult.Kind == TypeUnknown || targetResult == nil && sourceResult.Kind == TypeUnknown
+	}
 	if sourceResult.Kind == TypeUnknown || targetResult.Kind == TypeUnknown { return true }
 	if targetResult.Kind == TypeAny { return true }
 	if sourceResult.Kind == TypeAny { return targetResult.Kind == TypeAny }
-	return isAssignableGraph(&sourceResult, &targetResult, active)
+	return isAssignableGraph(sourceResult, targetResult, active)
 }
 
 // String returns a stable, human-readable representation for diagnostics.
