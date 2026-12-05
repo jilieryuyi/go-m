@@ -97,7 +97,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			in.addDiagnostic("if condition must have type logical, got "+condition.String(), n.Condition.GetSpan())
 		}
 		thenType := in.inferThenBranch(n.Condition, n.Then)
-		elseType := in.infer(n.Else)
+		elseType := in.inferElseBranch(n.Condition, n.Else)
 		typ = in.commonType(thenType, elseType, n.GetSpan())
 	case *ast.ListExpr:
 		item := UnknownType()
@@ -480,6 +480,43 @@ func (in *typeInferencer) inferThenBranch(condition ast.Expr, branch ast.Expr) T
 	declaration := binding.Symbol.Declaration
 	previous, existed := in.narrowedTypes[declaration]
 	in.narrowedTypes[declaration] = narrowed
+	defer func() {
+		if existed { in.narrowedTypes[declaration] = previous } else { delete(in.narrowedTypes, declaration) }
+	}()
+	return in.infer(branch)
+}
+
+
+// inferElseBranch applies only negative facts that can be represented exactly
+// by the current type algebra. In particular, failing "nullable T is T" leaves
+// only null. We deliberately do not approximate complements of arbitrary
+// concrete types because the type model has no union/intersection nodes.
+func (in *typeInferencer) inferElseBranch(condition ast.Expr, branch ast.Expr) Type {
+	for {
+		parenthesized, ok := condition.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		condition = parenthesized.Expression
+	}
+	test, ok := condition.(*ast.IsExpr)
+	if !ok || test == nil { return in.infer(branch) }
+	identifierExpr := test.Expression
+	for {
+		parenthesized, ok := identifierExpr.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		identifierExpr = parenthesized.Expression
+	}
+	identifier, ok := identifierExpr.(*ast.Identifier)
+	if !ok || identifier == nil || in.resolution == nil { return in.infer(branch) }
+	binding := in.resolution.NodeBindings[identifier]
+	if binding == nil || binding.Symbol == nil || binding.Symbol.Declaration == nil { return in.infer(branch) }
+	source, target := in.typeOfBinding(identifier), TypeFromAST(test.Type)
+	if source.Kind != TypeNullable || source.Item == nil || target.Kind == TypeUnknown || !IsAssignable(*source.Item, target) {
+		return in.infer(branch)
+	}
+	if in.narrowedTypes == nil { in.narrowedTypes = make(map[ast.Node]Type) }
+	declaration := binding.Symbol.Declaration
+	previous, existed := in.narrowedTypes[declaration]
+	in.narrowedTypes[declaration] = Type{Kind: TypeNull}
 	defer func() {
 		if existed { in.narrowedTypes[declaration] = previous } else { delete(in.narrowedTypes, declaration) }
 	}()
