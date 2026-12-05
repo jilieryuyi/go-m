@@ -11,7 +11,7 @@ import (
 // concrete node ID changed or an output was removed. This protects shared
 // dependencies and regenerated identities from premature cache deletion.
 func InvalidateRemovedTableLineageGraphRevisionNodes(cache TableLineageResultCache, before, after TableLineageGraph, executionContext, reason string) (TableLineageCacheInvalidation, error) {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return TableLineageCacheInvalidation{}, fmt.Errorf("lineage result cache must not be nil")
 	}
 	if executionContext == "" {
