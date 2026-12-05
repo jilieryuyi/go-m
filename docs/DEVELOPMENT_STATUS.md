@@ -10171,3 +10171,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Tests assert both output rows and exact predicate invocation counts, including the rule that SkipWhile stops invoking its predicate after the first false result.
 - Added a lazy SkipWhile + Window composition test verifying deferred source opening, correct boundary-row retention, downstream offset/limit behavior, and predicate short-circuiting.
 - Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-906.md`.
+
+## P7-907 — Repeated cancellation recovery
+
+- Added a multi-boundary cancellation source and a regression test proving that the Window iterator can resume across two independent cancellations.
+- Repeated calls with an already canceled context do not advance the source; each successfully consumed but unpublished row is emitted exactly once after a live-context retry.
+- The test verifies stable row order, continued iteration after the second recovery, EOF handling, and exactly-once upstream close.
+- Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-907.md`.
