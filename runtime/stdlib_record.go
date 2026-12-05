@@ -277,13 +277,31 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		name, ok := nameValue.Text()
 		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex) }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name) }
-		seen[name] = struct{}{}
 		value, found, fieldErr := row.FieldWithContext("Value", context)
 		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
 		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
+		if err := reserveRecordFieldStorage(context, name, "Record.FromTable"); err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable row %d field %q: %w", rowIndex, name, err)
+		}
+		seen[name] = struct{}{}
 		fields = append(fields, RecordField{Name:name, Value:value})
 	}
-	return RecordValue(fields...)
+	return recordValueOwned(fields)
+}
+
+// reserveRecordFieldStorage accounts for the retained field slot, map/index
+// overhead, and field-name bytes as one atomic reservation.
+func reserveRecordFieldStorage(context *EvaluationContext, name, operation string) error {
+	if context == nil { context = NewEvaluationContext() }
+	const slotAndIndexBytes int64 = 112
+	nameBytes := int64(len(name))
+	if nameBytes > int64(^uint64(0)>>1)-slotAndIndexBytes {
+		return fmt.Errorf("%s field allocation size overflow", operation)
+	}
+	if err := context.consumeBytes(slotAndIndexBytes + nameBytes); err != nil {
+		return fmt.Errorf("%s field allocation: %w", operation, err)
+	}
+	return nil
 }
 
 func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
