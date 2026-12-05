@@ -373,3 +373,31 @@ func TestTableLineageRevisionCommitUsesSharedCacheGenerationFence(t *testing.T) 
 		t.Fatalf("stale shared-cache commit removed obsolete value: %v, present=%v", value, ok)
 	}
 }
+
+
+func TestTableLineageRevisionCommitRejectsPublishInvalidateKeyConflict(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	cache.Set("conflict", "original")
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), "tenant-conflicting-keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = revision.Commit(
+		[]TableLineageCacheEntry{{Key: "conflict", Value: "new"}},
+		[]string{"conflict"},
+		"conflict",
+	)
+	if err == nil {
+		t.Fatal("expected publish/invalidate key conflict to fail")
+	}
+	if value, ok := cache.Get("conflict"); !ok || value != "original" {
+		t.Fatalf("conflicting commit mutated cache: got=%v present=%v", value, ok)
+	}
+	if err := revision.Publish([]TableLineageCacheEntry{{Key: "still-open", Value: true}}); err != nil {
+		t.Fatalf("conflicting commit should leave revision open: %v", err)
+	}
+}
