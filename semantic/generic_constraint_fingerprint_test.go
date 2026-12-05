@@ -70,7 +70,6 @@ func TestTypeFingerprintDistinguishesStructuralMetadata(t *testing.T) {
 	}{
 		{name: "record optionality", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number, Optional: true}}}},
 		{name: "record openness", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}, Open: true}},
-		{name: "function parameter name", left: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number}}, Return: typePointer(number)}, right: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "y", Type: number}}, Return: typePointer(number)}},
 		{name: "function optionality", left: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number}}, Return: typePointer(number)}, right: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number, Optional: true}}, Return: typePointer(number)}},
 		{name: "nil versus explicit unknown", left: Type{Kind: TypeList}, right: Type{Kind: TypeList, Item: typePointer(UnknownType())}},
 		{name: "primitive name", left: primitive("number"), right: primitive("text")},
@@ -130,5 +129,28 @@ func TestTypeFingerprintEncodingIsDeterministicForSharedSubtrees(t *testing.T) {
 	third := encodeTypeFingerprint(typ)
 	if bytes.Equal(first, third) {
 		t.Fatal("returned encoding unexpectedly aliases the source type or a later encoding")
+	}
+}
+
+
+func TestTypeFingerprintIgnoresFunctionParameterNames(t *testing.T) {
+	left := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "leftName", Type: primitive("number")},
+			{Name: "leftOptional", Type: primitive("text"), Optional: true},
+		},
+		Return: typePointer(primitive("logical")),
+	}
+	right := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "rightName", Type: primitive("number")},
+			{Name: "rightOptional", Type: primitive("text"), Optional: true},
+		},
+		Return: typePointer(primitive("logical")),
+	}
+	if !bytes.Equal(encodeTypeFingerprint(left), encodeTypeFingerprint(right)) {
+		t.Fatal("function type fingerprints must ignore formal parameter names")
 	}
 }
