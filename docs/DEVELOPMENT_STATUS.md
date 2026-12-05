@@ -9576,3 +9576,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for variance, nullable return joins, optionality, incompatible domains, named parameter mismatch, and nested function joins.
 - Commits: `23f2f7000e54b4470cb1379d720ebbb6051251b7`, `8988a6bd314d8e8cbff64730ec6372c44995aa12`.
 - Exact-HEAD Go validation remains unconfirmed due to Actions runner failures without step/log output.
+
+## P7-831 — Type-join invariant matrix (2026-12-05)
+
+- Added a table-driven semantic join matrix spanning primitive, nullable, list, record, and function cases.
+- Compatible joins must succeed in both operand orders, accept both source types, and produce mutually assignable results.
+- Incompatible primitive pairs must reject symmetrically.
+- Test commit: `b7221e2f4bf366f191af4dbbd9000a658af82f5a`; documentation commit: `b348a152f90f1493eed4c8c3bf77db3a79b6484b`.
+- Actions job remains failed without exposed runner steps/logs; exact-HEAD test execution is unconfirmed.
