@@ -804,3 +804,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-107 — Budget Record reorder and transform workspaces](docs/P8-107.md)
 
 - [P8-108 — Budget Record.HasFields and Record.FromList](docs/P8-108.md)
+
+- [P8-109 — Budget Record.ToTable row materialization](docs/P8-109.md)
