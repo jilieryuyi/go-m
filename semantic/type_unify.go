@@ -1,15 +1,26 @@
 package semantic
 
-// unifyTypeVariables binds variables in a generic signature pattern using an
-// actual argument type. It deliberately handles only structural positions
-// represented by Type; host-specific constraints can be layered above it.
+// unifyTypeVariables applies a generic constraint atomically. Failed structural
+// matches must not leak bindings discovered before the mismatch.
 func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	candidate := make(map[string]Type, len(variables))
+	for name, typ := range variables { candidate[name] = cloneType(typ) }
+	if !unifyTypeVariablesInto(pattern, actual, candidate) { return false }
+	for name := range variables { delete(variables, name) }
+	for name, typ := range candidate { variables[name] = typ }
+	return true
+}
+
+func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) bool {
 	if pattern.Kind == TypeVariable {
 		if pattern.Name == "" { return false }
 		if actual.Kind == TypeUnknown { return true }
-		if actual.Kind == TypeVariable && actual.Name == pattern.Name { return true }
+		if actual.Kind == TypeVariable { return actual.Name == pattern.Name }
 		if previous, exists := variables[pattern.Name]; exists {
-			return previous.String() == actual.String() || IsAssignable(actual, previous)
+			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
+			if actual.Kind == TypeUnknown { return true }
+			if previous.Kind == TypeAny || actual.Kind == TypeAny { variables[pattern.Name] = AnyType(); return true }
+			return previous.String() == actual.String() || (IsAssignable(previous, actual) && IsAssignable(actual, previous))
 		}
 		variables[pattern.Name] = cloneType(actual)
 		return true
@@ -18,37 +29,35 @@ func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil {
 			if actual.Kind == TypeNull { return true }
-			return unifyTypeVariables(*pattern.Item, actual, variables)
+			return unifyTypeVariablesInto(*pattern.Item, actual, variables)
 		}
 		return false
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
 		if pattern.Item == nil || actual.Item == nil { return true }
-		return unifyTypeVariables(*pattern.Item, *actual.Item, variables)
+		return unifyTypeVariablesInto(*pattern.Item, *actual.Item, variables)
 	case TypeTable:
 		if pattern.Row == nil || actual.Row == nil { return true }
-		return unifyTypeVariables(*pattern.Row, *actual.Row, variables)
+		return unifyTypeVariablesInto(*pattern.Row, *actual.Row, variables)
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
 		for _, field := range pattern.Fields {
 			other, ok := actualFields[field.Name]
-			if !ok {
-				if field.Optional { continue }
-				return false
-			}
-			if !unifyTypeVariables(field.Type, other.Type, variables) { return false }
+			if !ok { if field.Optional { continue }; return false }
+			if !unifyTypeVariablesInto(field.Type, other.Type, variables) { return false }
 		}
 		return true
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) { return false }
 		for index := range pattern.Parameters {
-			if !unifyTypeVariables(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
+			if pattern.Parameters[index].Name != actual.Parameters[index].Name { return false }
+			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+			if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
 		}
-		if pattern.Return != nil && actual.Return != nil {
-			return unifyTypeVariables(*pattern.Return, *actual.Return, variables)
-		}
+		if (pattern.Return == nil) != (actual.Return == nil) { return false }
+		if pattern.Return != nil { return unifyTypeVariablesInto(*pattern.Return, *actual.Return, variables) }
 		return true
 	case TypePrimitive:
 		return pattern.Name == actual.Name
