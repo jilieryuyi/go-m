@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"time"
 )
@@ -63,9 +65,13 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) BuildRecoveryPlan(now tim
 		if actions[i].PlanNodeID != actions[j].PlanNodeID { return actions[i].PlanNodeID < actions[j].PlanNodeID }
 		return actions[i].IdempotencyKey < actions[j].IdempotencyKey
 	})
-	if now.IsZero() { now = time.Now().UTC() } else { now = now.UTC() }
+	createdAt := c.Run.Snapshot().UpdatedAt
+	if preflight.CheckpointUpdatedAt != "" {
+		if checkpointTime, parseErr := time.Parse(time.RFC3339Nano, preflight.CheckpointUpdatedAt); parseErr == nil { createdAt = checkpointTime }
+	}
+	_ = now // plan identity and timestamp are derived from durable state, not wall-clock retry time
 	plan := TableIncrementalExecutionRecoveryPlan{
-		Version:1, RunID:preflight.RunID, CreatedAt:now,
+		Version:1, RunID:preflight.RunID, CreatedAt:createdAt,
 		CheckpointUpdatedAt:preflight.CheckpointUpdatedAt,
 		AuditDigest:audit.SnapshotDigest, JournalDigest:audit.JournalDigest,
 		JournalRecordCount:audit.JournalRecordCount, Actions:actions,
