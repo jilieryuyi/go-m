@@ -31,6 +31,8 @@ It does not force pending members. Failed, pending, evaluating, and non-scalar r
 
 ## End-to-end incremental workflow
 
+The preferred entry point now performs graph construction, diff classification, cache export, invalidation filtering, environment compatibility checking, and next-session construction:
+
 ```go
 oldSession, _ := runtime.NewEvaluationSession(
     evaluator, oldProgram, hostEnvironment, oldRevision,
@@ -40,16 +42,12 @@ oldResult, _ := oldSession.Evaluate()
 // Force only members the host actually needs.
 _, _, _ = oldResult.FieldWithContext("A", runtime.NewEvaluationContext())
 
-cache := oldSession.ExportCompletedMemberValues()
-diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
-cache = cache.RetainUnchanged(diff, oldGraph, newGraph)
-
-nextSession, _ := runtime.NewEvaluationSessionWithMemberCache(
-    evaluator, newProgram, hostEnvironment, nextRevision, cache,
+nextSession, diff, err := runtime.NewIncrementalEvaluationSession(
+    oldSession, newProgram, hostEnvironment, nextRevision,
 )
 ```
 
-Only completed eligible values outside the semantic invalidation closure are seeded into the new Section scopes. Other members retain normal lazy evaluation.
+The returned diff is available to tooling. Only completed eligible values outside the semantic invalidation closure are seeded into the new Section scopes. Other members retain normal lazy evaluation. A changed host environment causes the exported cache to be rejected automatically.
 
 ## Important boundary
 
