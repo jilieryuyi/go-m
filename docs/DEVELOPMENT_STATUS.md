@@ -9617,3 +9617,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added nested List, Record, Table, and Function-return regressions, including source-to-result assignability assertions.
 - Commits: `83ed164dafa94837cd9a386a3561480f131e45b6`, `5af3ba39c2fa001259bfb4a531f275d6c529f74c`.
 - Exact-HEAD validation remains unconfirmed; recent Actions jobs expose no runner steps/logs.
+
+## P7-835 — Nested structural paths in generic constraint conflicts (2026-12-05)
+
+- Added `GenericConstraintError.MismatchPath` to expose the first nested structural divergence between incompatible lower-bound evidence.
+- Solver errors retain both evidence-origin paths and variable-propagation routes; mismatch path is reported separately.
+- Added regression coverage for conflicting nested Record fields inside Lists and for primitive conflicts without a structural path.
+- Commits: `7c4ddef7e6f6c4dc771bbfe5efa69ec4f3477dfc`, `d1652ecfaa715013621eca26197a9dfa4e89d415`.
+- Exact-HEAD Go validation remains unconfirmed because Actions does not expose runner steps/logs.
