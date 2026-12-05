@@ -5017,3 +5017,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify transactional candidate advancement across multiple semantic fallback candidates.
 - Verify Full Outer unmatched-right tail publication is retry-safe after cancellation during lazy field forcing.
 - Next: add source-level M integration coverage for nested Join and run Go formatting, unit tests, race detector, vet, and fuzz checks in a functioning runner. Diagnose the Actions jobs that currently terminate before exposing step output.
+
+
+## P8-220 — Three-stage M-source pipeline
+
+- Validate three sequential NestedJoin operations through the actual M parser/evaluator and standard library.
+- Verify expanded intermediate columns remain usable as later join keys.
+- Exercise Filter, Group, and ToRows over the chained result.
+- Next: add source-level coverage for mixed join kinds across a multi-join pipeline, then resolve CI runner/log visibility and run formatting, unit, race, vet, and fuzz validation.
