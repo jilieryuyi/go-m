@@ -184,3 +184,30 @@ func TestDependencyGraphDiffEmptyAffectedMembersReturnsNil(t *testing.T) {
 		t.Fatalf("empty diff affected %d components; want none", len(got))
 	}
 }
+
+func TestCompareDependencyGraphsSameGraphFastPath(t *testing.T) {
+	program := parseDependencyProgram(t, `section Main; A = B + 1; B = 2;`)
+	graph := BuildDependencyGraph(program, Resolve(program))
+	diff := CompareDependencyGraphs(graph, graph)
+	if len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged)+len(diff.Ambiguous)+len(diff.AddedEdges)+len(diff.RemovedEdges) != 0 {
+		t.Fatalf("self diff = %+v; want no changes", diff)
+	}
+}
+
+func TestCompareDependencyGraphsSameGraphPreservesAmbiguousIdentities(t *testing.T) {
+	program := parseDependencyProgram(t, `section Main; A = 1; A = 2; B = 3;`)
+	graph := BuildDependencyGraph(program, Resolve(program))
+	diff := CompareDependencyGraphs(graph, graph)
+	want := []MemberIdentity{{Section: "Main", Member: "A"}}
+	if len(diff.Ambiguous) != len(want) {
+		t.Fatalf("self diff ambiguous = %#v; want %#v", diff.Ambiguous, want)
+	}
+	for index := range want {
+		if diff.Ambiguous[index] != want[index] {
+			t.Fatalf("ambiguous[%d] = %s; want %s", index, diff.Ambiguous[index], want[index])
+		}
+	}
+	if len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged)+len(diff.AddedEdges)+len(diff.RemovedEdges) != 0 {
+		t.Fatalf("self diff reported changes for duplicate graph: %+v", diff)
+	}
+}
