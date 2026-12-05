@@ -3396,3 +3396,7 @@ Hardened the M-facing Table.Sort wrapper to require exactly two arguments and ad
 ## P8-228 follow-up (2026-12-06)
 
 A repository audit identified and corrected a stale test expecting empty Table.Sort criteria to fail, contradicting the intentional P8-226 no-op behavior. Argument-arity coverage now checks both missing and extra arguments. Overall project completion estimate remains low-confidence; exact-HEAD validation is pending.
+
+## P8-229 (2026-12-06)
+
+Added M-level regression coverage for List.Sort default ordering, explicit ascending/descending order, unary key selectors, binary comparers, stable ties, and invalid comparer results. Tests are committed but remain unverified until GitHub Actions completes.
