@@ -4990,3 +4990,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Exercise two context cancellations before a healthy retry; assert no duplicate lazy evaluation, probe reads, or unmatched-tail output.
 - Next: candidate-comparison cancellation on semantic fallback joins, plus Full Outer unmatched-left and unmatched-right cancellation matrix.
 - Do not claim tests pass without accessible runner step evidence.
+
+## P8-215 — Join EOF resource cleanup
+
+- Ensure every streaming join kind closes its owned probe iterator at EOF, including joins without right-tail tracking.
+- Preserve cleanup failures as replayable terminal errors and verify exactly-once close.
+- Re-run focused lifecycle tests and full validation on the exact resulting HEAD when a usable CI runner is available.
