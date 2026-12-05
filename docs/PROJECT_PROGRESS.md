@@ -2575,3 +2575,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-734: added a regression for generation-fenced cache cleanup. Stale revisions must not delete entries published by newer runs; current-generation cleanup remains deduplicated and accurately counted. This strengthens incremental execution safety without changing M compatibility coverage. Tests and CI have not been executed/verified in this session.
+
+
+- P7-735: added a 128-iteration concurrency regression for the `BeginRevision` / stale cleanup race. It verifies only legal serialized outcomes are possible and that publication under the newer generation remains visible. Exact-HEAD tests and CI remain unverified.
