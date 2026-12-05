@@ -8,7 +8,7 @@ import (
 // acquireTaskOperationRunFileBarrier coordinates producer batches and audits
 // across processes when both durable stores share one directory. It deliberately
 // reuses the execution file store's O_EXCL lock protocol and stale-lock policy.
-func acquireTaskOperationRunFileBarrier(results TableIncrementalTaskResultStore, manifests interface{}, runID string) (func(), error) {
+func acquireTaskOperationRunFileBarrier(results TableIncrementalTaskResultStore, manifests TableIncrementalTaskCompletionManifestStore, runID string) (func(), error) {
 	resultStore, resultsAreFile := results.(*FileTableIncrementalTaskResultStore)
 	manifestStore, manifestsAreFile := manifests.(*FileTableIncrementalTaskCompletionManifestStore)
 	if !resultsAreFile || !manifestsAreFile {
