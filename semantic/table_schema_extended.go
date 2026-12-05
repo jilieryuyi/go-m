@@ -73,9 +73,9 @@ func staticTypeChanges(expression ast.Expr) ([]TableColumnTypeChange, bool) {
 		if !ok || len(pair) != 2 { return nil, false }
 		name, ok := staticText(pair[0])
 		if !ok { return nil, false }
-		typeValue, ok := unwrapParenthesized(pair[1]).(*ast.TypeValueExpr)
-		if !ok || typeValue == nil { return nil, false }
-		changes = append(changes, TableColumnTypeChange{Name:name, Type:TypeFromAST(typeValue.Type)})
+		columnType, ok := staticMType(pair[1])
+		if !ok { return nil, false }
+		changes = append(changes, TableColumnTypeChange{Name:name, Type:columnType})
 	}
 	return changes, true
 }
