@@ -743,7 +743,8 @@ func joinFunctionBranchTypes(a, b Type) (Type, bool) {
 	joined := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
 	for index, left := range a.Parameters {
 		right := b.Parameters[index]
-		if left.Name != right.Name { return Type{}, false }
+		// Formal names are not part of function type compatibility.
+		// Keep the left-hand name only as stable display metadata.
 		parameterType, ok := narrowerFunctionParameterType(left.Type, right.Type)
 		if !ok { return Type{}, false }
 		joined.Parameters[index] = FunctionTypeParameter{
