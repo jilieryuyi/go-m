@@ -770,7 +770,7 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	// Null is a singleton domain, including when intersected with Any.
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull || b.Kind == TypeAny || b.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
-		return Type{}, false
+		return NeverType(), true
 	}
 	if b.Kind == TypeNull {
 		if a.Kind == TypeAny || a.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
@@ -814,6 +814,9 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 			return narrowerFunctionValueType(a, b)
 		}
 	}
+	// Distinct type variables may overlap after generic instantiation; without
+	// constraints their intersection is unknown, not provably empty.
+	if a.Kind == TypeVariable || b.Kind == TypeVariable { return Type{}, false }
 	if IsAssignable(a, b) { return cloneType(a), true }
 	if IsAssignable(b, a) { return cloneType(b), true }
 	return NeverType(), true
