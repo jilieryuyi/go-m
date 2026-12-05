@@ -10254,3 +10254,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a composition regression proving that Distinct collapses duplicate joined rows before Group computes per-key counts.
 - Checks plan shape, deferred source acquisition, exact aggregate values/order, and source lifecycle.
 - Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-919.md`.
+
+## P7-920 — Repeated traversal of a composed lazy pipeline
+
+- Added a regression that traverses the same Join → Distinct → Group → Filter query twice.
+- Verifies identical ordered output, deferred source acquisition, fresh source iterators per traversal, and exactly-once cleanup for each acquired iterator.
+- Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-920.md`.
