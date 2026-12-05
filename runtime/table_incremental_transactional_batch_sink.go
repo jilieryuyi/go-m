@@ -172,3 +172,24 @@ func cloneSinkWrites(writes []TableIncrementalSinkWrite)[]TableIncrementalSinkWr
 func sinkBatchPayloadsEqual(a,b []TableIncrementalSinkWrite)bool{
 	if len(a)!=len(b){return false};for i:=range a{if a[i].IdempotencyKey!=b[i].IdempotencyKey||!bytes.Equal(a[i].Payload,b[i].Payload){return false}};return true
 }
+
+
+// ApplyCommittedTableIncrementalTaskResultsAsBatch gathers committed journal
+// entries and submits them as one atomic batch. Every entry must carry the
+// caller's current fencing token; mixed attempts are rejected.
+func ApplyCommittedTableIncrementalTaskResultsAsBatch(results TableIncrementalTaskResultStore, sink TableIncrementalTransactionalBatchSink, batchKey string, fencingToken uint64, idempotencyKeys []string) (TableIncrementalSinkBatchReceipt, error) {
+	if results == nil || sink == nil { return TableIncrementalSinkBatchReceipt{}, fmt.Errorf("task result store and batch sink are required") }
+	if batchKey == "" || fencingToken == 0 || len(idempotencyKeys) == 0 { return TableIncrementalSinkBatchReceipt{}, fmt.Errorf("batch key, positive fencing token, and result keys are required") }
+	writes := make([]TableIncrementalSinkWrite, 0, len(idempotencyKeys))
+	seen := make(map[string]struct{}, len(idempotencyKeys))
+	for _, key := range idempotencyKeys {
+		if _, ok := seen[key]; ok { return TableIncrementalSinkBatchReceipt{}, fmt.Errorf("duplicate task result key %q", key) }
+		seen[key] = struct{}{}
+		record, err := results.Load(key)
+		if err != nil { return TableIncrementalSinkBatchReceipt{}, err }
+		if record.State != TableIncrementalTaskResultCommitted { return TableIncrementalSinkBatchReceipt{}, fmt.Errorf("task result %q is not committed", key) }
+		if record.FencingToken != fencingToken { return TableIncrementalSinkBatchReceipt{}, ErrTableIncrementalBatchFenced }
+		writes = append(writes, TableIncrementalSinkWrite{IdempotencyKey: key, Payload: append([]byte(nil), record.Result...)})
+	}
+	return sink.ApplyBatch(batchKey, fencingToken, writes)
+}
