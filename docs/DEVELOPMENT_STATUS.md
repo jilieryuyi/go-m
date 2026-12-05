@@ -10858,3 +10858,10 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - The final result is inferred as `list<R>` from the result callback return type.
 - Added tests for record-field access through the outer parameter, numeric result inference, and unknown outer-record fields.
 - Static inference only. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI validation remain unverified.
+
+## P9-53 — List collection type inference (2026-12-06)
+
+- Registered `List.Combine`, `List.Zip`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.RemoveItems` in the conservative semantic builtin registry.
+- Added specialized inference for static `List.Combine` inputs by flattening nested list item types; `List.Zip` preserves nested list shape when statically known.
+- Added source-list type preservation for list slicing/removal operations and regression tests for numeric lists.
+- These changes cover semantic signatures and static inference only; they do not claim runtime builtin implementations.
