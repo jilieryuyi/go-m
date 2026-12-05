@@ -162,7 +162,7 @@ type IncrementalAnalysisPlan struct {
 // are preserved, so the clone remains bound to the same logical snapshot pair.
 func (plan IncrementalAnalysisPlan) Clone() IncrementalAnalysisPlan {
 	clone := plan
-	clone.Diff = cloneDependencyGraphDiff(plan.Diff)
+	clone.Diff = plan.Diff.Clone()
 	clone.AffectedMembers = cloneSlice(plan.AffectedMembers)
 	clone.Components = cloneIdentityComponents(plan.Components)
 	clone.CyclicComponents = cloneIdentityComponents(plan.CyclicComponents)
@@ -189,6 +189,13 @@ func cloneIdentityComponents(components [][]MemberIdentity) [][]MemberIdentity {
 // PlanIncrementalAnalysis builds the minimal current-snapshot worklist and its
 // dependency-first SCC schedule. Removed declarations are represented in Diff;
 // only declarations that still exist in current can appear in AffectedMembers.
+// Clone returns a detached copy of the diff's mutable slice containers.
+// Previous and Current declaration pointers remain shared references to the
+// source ASTs; callers must retain those ASTs and treat them as immutable.
+func (diff DependencyGraphDiff) Clone() DependencyGraphDiff {
+	return cloneDependencyGraphDiff(diff)
+}
+
 func cloneDependencyGraphDiff(diff DependencyGraphDiff) DependencyGraphDiff {
 	cloneChanges := func(changes []MemberChange) []MemberChange {
 		return cloneSlice(changes)
