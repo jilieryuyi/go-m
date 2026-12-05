@@ -631,10 +631,77 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 		return nil
 	}
 	order := g.dependencyOrder
-	if order == nil {
+	if !dependencyScheduleCoversGraph(g, order) {
 		order = g.computeDependencyOrder()
 	}
 	return cloneDependencyOrder(order)
+}
+
+// dependencyScheduleCoversGraph reports whether a cached schedule contains
+// every valid graph member exactly once and contains no invalid member.
+func dependencyScheduleCoversGraph(graph *DependencyGraph, order [][]*ast.SectionMember) bool {
+	if graph == nil {
+		return len(order) == 0
+	}
+	validCount := 0
+	for member, node := range graph.Nodes {
+		if member != nil && node != nil {
+			validCount++
+		}
+	}
+	if validCount == 0 {
+		return len(order) == 0
+	}
+	seen := make(map[*ast.SectionMember]struct{}, validCount)
+	for _, component := range order {
+		if len(component) == 0 {
+			return false
+		}
+		for _, member := range component {
+			if member == nil || graph.Nodes[member] == nil {
+				return false
+			}
+			if _, exists := seen[member]; exists {
+				return false
+			}
+			seen[member] = struct{}{}
+		}
+	}
+	return len(seen) == validCount
+}
+
+// dependencyComponentsCoverGraph validates the cached SCC partition's
+// membership. It does not attempt to prove that each component is strongly
+// connected; graph topology is expected to remain immutable after construction.
+func dependencyComponentsCoverGraph(graph *DependencyGraph, components [][]*ast.SectionMember) bool {
+	if graph == nil {
+		return len(components) == 0
+	}
+	validCount := 0
+	for member, node := range graph.Nodes {
+		if member != nil && node != nil {
+			validCount++
+		}
+	}
+	if validCount == 0 {
+		return len(components) == 0
+	}
+	seen := make(map[*ast.SectionMember]struct{}, validCount)
+	for _, component := range components {
+		if len(component) == 0 {
+			return false
+		}
+		for _, member := range component {
+			if member == nil || graph.Nodes[member] == nil {
+				return false
+			}
+			if _, exists := seen[member]; exists {
+				return false
+			}
+			seen[member] = struct{}{}
+		}
+	}
+	return len(seen) == validCount
 }
 
 // computeDependencyOrder builds the dependency-first SCC schedule. Graphs
@@ -645,7 +712,7 @@ func (g *DependencyGraph) computeDependencyOrder() [][]*ast.SectionMember {
 		return nil
 	}
 	components := g.Components
-	if len(components) == 0 {
+	if !dependencyComponentsCoverGraph(g, components) {
 		components = stronglyConnectedComponents(g)
 	}
 	componentOf := make(map[*ast.SectionMember]int, len(g.Nodes))
