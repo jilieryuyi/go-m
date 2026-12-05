@@ -3000,3 +3000,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added six parser-to-semantic regression cases covering branch order and top-type behavior.
 - This improves a specific inference rule; it does not imply general union-type or complete control-flow analysis.
 - Validation remains pending on the exact current HEAD.
+
+## P7-826 — Structural conditional branch joins (2026-12-05)
+
+- Added recursive structural joins for compatible record, list, and table branches.
+- Added regression cases for nullable nested fields and table/list element types.
+- Kept record shape widening out of scope to avoid silently changing field contracts.
+- Exact-HEAD validation is pending.
