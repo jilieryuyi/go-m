@@ -113,3 +113,49 @@ func TestGenericInferenceCacheDefaultCapacity(t *testing.T) {
 	if got := NewGenericInferenceCache().Stats().Capacity; got != 256 { t.Fatalf("default capacity = %d, want 256", got) }
 	if got := NewGenericInferenceCache(0).Stats().Capacity; got != 256 { t.Fatalf("zero capacity fallback = %d, want 256", got) }
 }
+
+// TestGenericConstraintSetSolveCachedStoresAndReusesSuccessfulResults verifies
+// the cache is integrated into the normal constraint-solving entry point.
+func TestGenericConstraintSetSolveCachedStoresAndReusesSuccessfulResults(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	cache := NewGenericInferenceCache(4)
+	first, err := constraints.SolveCached(cache)
+	if err != nil { t.Fatal(err) }
+	if first["T"].String() != primitive("number").String() { t.Fatalf("first solve T = %s", first["T"]) }
+	if stats := cache.Stats(); stats.Misses != 1 || stats.Hits != 0 || stats.Entries != 1 {
+		t.Fatalf("unexpected stats after initial solve: %+v", stats)
+	}
+	first["T"] = primitive("text")
+	second, err := constraints.SolveCached(cache)
+	if err != nil { t.Fatal(err) }
+	if second["T"].String() != primitive("number").String() {
+		t.Fatalf("cached solve was affected by caller mutation: %s", second["T"])
+	}
+	if stats := cache.Stats(); stats.Misses != 1 || stats.Hits != 1 {
+		t.Fatalf("unexpected stats after cache hit: %+v", stats)
+	}
+}
+
+// TestGenericConstraintSetSolveCachedDoesNotCacheFailures verifies that
+// invalid constraints do not create reusable cache entries.
+func TestGenericConstraintSetSolveCachedDoesNotCacheFailures(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBound("T", primitive("text")); err != nil { t.Fatal(err) }
+	cache := NewGenericInferenceCache()
+	if _, err := constraints.SolveCached(cache); err == nil { t.Fatal("expected incompatible bounds to fail") }
+	if got := cache.Len(); got != 0 { t.Fatalf("failed solve populated cache: %d entries", got) }
+	if _, err := constraints.SolveCached(cache); err == nil { t.Fatal("second solve should still fail") }
+	if stats := cache.Stats(); stats.Misses != 2 || stats.Entries != 0 {
+		t.Fatalf("failed solves should remain uncached: %+v", stats)
+	}
+}
+
+func TestGenericConstraintSetSolveCachedWithNilCache(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	got, err := constraints.SolveCached(nil)
+	if err != nil { t.Fatal(err) }
+	if got["T"].String() != primitive("number").String() { t.Fatalf("T = %s", got["T"]) }
+}
