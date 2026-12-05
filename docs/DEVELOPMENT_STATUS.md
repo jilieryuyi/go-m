@@ -9451,3 +9451,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added checked substitution and instantiation APIs that reject cycles in signatures and replacement types with structural error paths.
 - Added regression tests for source/replacement cycles, nested paths, shared DAGs, and valid instantiation equivalence.
 - Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
+
+## MError diagnostic-boundary regression follow-up (2026-12-05)
+
+- Added regression coverage for nil `*MError` receivers: both `Error()` and `GoString()` must return the stable `M error` diagnostic instead of panicking.
+- Added coverage that a structured M error remains discoverable through ordinary Go error wrapping via `errors.As`, preserving the host-boundary interoperability contract.
+- These tests complement the existing lazy-record formatting checks across `%v`, `%s`, `%q`, `%+v`, and `%#v`; formatting must not force lazy M error fields or expose their internal thunk representation.
+- Commit: `21d03bb801d25c2f408c21671f2dce20ded71a64`.
+- Exact-HEAD CI has not yet been observed for this commit. The tests are added but are not reported as passing until the matching workflow completes.
