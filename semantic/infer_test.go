@@ -1122,3 +1122,28 @@ func TestInferTypesNarrowsNullableElseBranchToNull(t *testing.T) {
 		t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
 	}
 }
+
+func TestInferTypesPropagatesNegatedIsFactToBothBranches(t *testing.T) {
+	program, inferred := inferSource(t, "(value as nullable text) => if not (value is text) then value else value")
+	conditional := program.Expression.(*ast.FunctionExpr).Body.(*ast.IfExpr)
+	if got := inferred.Types[conditional.Then]; got.Kind != TypeNull {
+		t.Fatalf("then branch type = %s, want null", got.String())
+	}
+	if got := inferred.Types[conditional.Else]; got.String() != "text" {
+		t.Fatalf("else branch type = %s, want text", got.String())
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesDoesNotGuessNegatedAnyComplement(t *testing.T) {
+	program, inferred := inferSource(t, "(value as any) => if not (value is text) then value else value")
+	conditional := program.Expression.(*ast.FunctionExpr).Body.(*ast.IfExpr)
+	if got := inferred.Types[conditional.Then]; got.Kind != TypeAny {
+		t.Fatalf("then branch type = %s, want any without a representable complement", got.String())
+	}
+	if got := inferred.Types[conditional.Else]; got.String() != "text" {
+		t.Fatalf("else branch type = %s, want text", got.String())
+	}
+}
