@@ -14,6 +14,9 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 	param := func(name string, typ Type) FunctionTypeParameter {
 		return FunctionTypeParameter{Name: name, Type: typ}
 	}
+	optionalParam := func(name string, typ Type) FunctionTypeParameter {
+		return FunctionTypeParameter{Name: name, Type: typ, Optional: true}
+	}
 
 	t, u, s := variable("T"), variable("U"), variable("S")
 	descriptors := []BuiltinDescriptor{
@@ -73,6 +76,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Selects a set of columns while preserving their row field types.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("columns", list(primitive("text"))),
+				optionalParam("missingField", AnyType()),
 			}, table(t))),
 		},
 		{
@@ -87,6 +91,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Renames columns while preserving row field types and order.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("renames", list(list(primitive("text")))),
+				optionalParam("missingField", AnyType()),
 			}, table(t))),
 		},
 		{
@@ -95,6 +100,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("newColumnName", primitive("text")),
 				param("columnGenerator", fn([]FunctionTypeParameter{param("row", t)}, u)),
+				optionalParam("columnType", primitive("type")),
 			}, table(t))),
 		},
 	}
