@@ -10079,3 +10079,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Test execution remains pending; no pass claim is made.
 
 - Follow-up hot-path optimization: index only internal outgoing arcs and skip local queue/map allocation for SCCs with no internal edges.
+
+## P49 — Dependency occurrence and invalidation-index contracts (2026-12-05)
+
+- Added regression coverage proving that the graph preserves every reference occurrence in DependencyNode.Edges while deduplicating Dependencies for graph traversal.
+- Verified ordinary identifier edges retain their source nodes and are distinguished from explicit Section!Member edges.
+- Added direct reverse-dependency index coverage, including defensive-copy behavior from DependentsOf.
+- Added deterministic transitive invalidation-closure coverage across a dependency chain, including duplicate and nil change inputs.
+- These tests strengthen the semantic contract used by incremental section-member cache retention; they do not claim that runtime evaluation is fully incremental.
+- Implementation code was already present; this milestone adds executable regression specifications. Exact-HEAD test execution remains pending a functioning GitHub Actions runner.
