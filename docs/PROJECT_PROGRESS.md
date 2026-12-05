@@ -3146,3 +3146,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added cleanup for solver panics so waiters are released and later calls can retry; the leader's panic still propagates.
 - Added tests for concurrent coalescing, failure retry, panic cleanup, and cache recheck.
 - Formatting, full tests, and race tests have not been run in this session.
+
+
+## P7-847 — Inference cache observability and lifecycle semantics (2026-12-05)
+
+- Added coalesced-waiter, leader-solve, and solve-error counters to inference cache statistics.
+- Defined `Delete`, `Clear`, and explicit `Store` behavior while a solve is in flight. Invalidated work may finish for existing waiters but cannot repopulate the cache; new callers can start a fresh solve.
+- Added regression tests for Clear/Delete invalidation, explicit Store precedence, and statistics including panic accounting.
+- Added parallel hot-key and distinct-key inference cache benchmarks.
+- Formatting, full tests, race tests, and benchmark execution have not been run in this session.
