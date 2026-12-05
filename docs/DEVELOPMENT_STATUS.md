@@ -11516,3 +11516,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added `FuzzMemberValueCacheRetentionReportValidation` with a valid multi-candidate report and twelve counter/metadata corruption modes.
 - Added a dedicated one-minute runtime fuzz campaign to GitHub Actions and included it in the fuzz diagnostic artifact.
 - Fuzz target/workflow committed but unexecuted; no fuzz pass is claimed.
+
+
+## P10-74 — Empty cache report and ancestor-chain conformance
+
+- Added zero-value/direct-empty report tests and empty candidate-chain validation.
+- Added incremental child/grandchild coverage created before any member evaluation, preserving empty ancestor snapshots and successfully validating/evaluating the final session.
+- Confirms empty candidates may be environment-matched while aggregate EnvironmentMatched remains false when no cached values exist.
+- Tests committed but unexecuted; no test/CI pass is claimed.
