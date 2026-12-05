@@ -5081,3 +5081,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep empty criteria as a no-op and ensure invalid-criteria tests do not contradict that contract.
 - Cover both missing and extra argument arity.
 - Run the full suite, race detector, vet, and CI against the exact updated HEAD before declaring this area stable.
+
+## P8-229 — List.Sort coverage before comparator refactoring
+
+- Establish regression coverage for every currently implemented List.Sort criteria form before changing shared comparison semantics.
+- Next: use the CI results to fix any parser/runtime mismatches, then consolidate default scalar comparison behavior only after its null/type semantics are confirmed against M behavior.
