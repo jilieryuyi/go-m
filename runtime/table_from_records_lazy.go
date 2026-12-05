@@ -58,7 +58,7 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	// field-name bytes in one operation. Transfer this owned slice directly
 	// into the record to avoid RecordValue's defensive second copy.
 	var fieldNameBytes int64
-	for columnIndex, column := range it.columns {
+	for _, column := range it.columns {
 		nameBytes := int64(len(column.Name))
 		if nameBytes > int64(^uint64(0)>>1)-fieldNameBytes {
 			return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation size overflow", it.index)
