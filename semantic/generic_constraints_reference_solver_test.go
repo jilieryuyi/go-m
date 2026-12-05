@@ -211,3 +211,115 @@ func TestGenericConstraintBidirectionalWorklistMatchesGeneratedCyclicReferenceGr
 		}
 	}
 }
+
+func referenceGenericConstraintShortestRoute(size int, relations []GenericTypeRelation, start, target string) string {
+	adjacency := make(map[string][]string, size)
+	for _, relation := range relations {
+		adjacency[relation.Sub] = append(adjacency[relation.Sub], relation.Super)
+	}
+	for name := range adjacency {
+		sort.Strings(adjacency[name])
+	}
+	queue := []string{start}
+	previous := map[string]string{start: ""}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		current := queue[cursor]
+		if current == target {
+			route := []string{target}
+			for previous[route[0]] != "" {
+				route = append(route, previous[route[0]])
+			}
+			for left, right := 0, len(route)-1; left < right; left, right = left+1, right-1 {
+				route[left], route[right] = route[right], route[left]
+			}
+			return strings.Join(route, " -> ")
+		}
+		for _, next := range adjacency[current] {
+			if _, seen := previous[next]; seen {
+				continue
+			}
+			previous[next] = current
+			queue = append(queue, next)
+		}
+	}
+	return ""
+}
+
+func TestGenericConstraintGeneratedGraphDiagnosticsMatchShortestPathReference(t *testing.T) {
+	const size = 18
+	for seed := int64(301); seed <= 340; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		relations := make([]GenericTypeRelation, 0, size*2)
+		for from := 0; from < size; from++ {
+			to := (from + 1) % size
+			relations = append(relations, GenericTypeRelation{
+				Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+			})
+		}
+		for from := 0; from < size; from++ {
+			for to := 0; to < size; to++ {
+				if from == to || random.Intn(23) != 0 {
+					continue
+				}
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		lowerIndex := random.Intn(size)
+		upperIndex := random.Intn(size)
+		for lowerIndex == upperIndex {
+			upperIndex = random.Intn(size)
+		}
+		lowerName := fmt.Sprintf("V%03d", lowerIndex)
+		upperName := fmt.Sprintf("V%03d", upperIndex)
+		lowerReachable, upperReachable := referenceGenericConstraintFixedPoint(size, relations, lowerName, upperName)
+		conflict := ""
+		for index := 0; index < size; index++ {
+			name := fmt.Sprintf("V%03d", index)
+			if lowerReachable[name] && upperReachable[name] {
+				conflict = name
+				break
+			}
+		}
+		if conflict == "" {
+			t.Fatalf("seed %d: ring graph unexpectedly has no shared propagation vertex", seed)
+		}
+		wantLowerRoute := referenceGenericConstraintShortestRoute(size, relations, lowerName, conflict)
+		wantUpperRoute := referenceGenericConstraintShortestRoute(size, relations, conflict, upperName)
+
+		for _, reverse := range []bool{false, true} {
+			constraints := NewGenericConstraintSet()
+			for index := range relations {
+				relation := relations[index]
+				if reverse {
+					relation = relations[len(relations)-1-index]
+				}
+				if err := constraints.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := constraints.AddLowerBoundAt(lowerName, primitive("number"), "generated.lower"); err != nil {
+				t.Fatal(err)
+			}
+			if err := constraints.AddUpperBoundAt(upperName, primitive("text"), "generated.upper"); err != nil {
+				t.Fatal(err)
+			}
+			_, err := constraints.Solve()
+			var constraintErr *GenericConstraintError
+			if !errors.As(err, &constraintErr) {
+				t.Fatalf("seed %d reverse=%t: Solve() error = %v, want conflict", seed, reverse, err)
+			}
+			if constraintErr.Variable != conflict {
+				t.Fatalf("seed %d reverse=%t: conflict = %s, want %s", seed, reverse, constraintErr.Variable, conflict)
+			}
+			if constraintErr.FirstPropagation != wantLowerRoute || constraintErr.SecondPropagation != wantUpperRoute {
+				t.Fatalf("seed %d reverse=%t: routes = (%q, %q), want (%q, %q)", seed, reverse,
+					constraintErr.FirstPropagation, constraintErr.SecondPropagation, wantLowerRoute, wantUpperRoute)
+			}
+			if constraintErr.FirstPath != "generated.lower" || constraintErr.SecondPath != "generated.upper" {
+				t.Fatalf("seed %d reverse=%t: provenance = (%q, %q)", seed, reverse, constraintErr.FirstPath, constraintErr.SecondPath)
+			}
+		}
+	}
+}
