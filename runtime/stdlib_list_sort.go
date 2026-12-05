@@ -133,20 +133,8 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 				compareErr = err
 				return false
 			}
-			number, ok := result.Number()
-			if !ok || !number.IsInt() {
-				compareErr = fmt.Errorf("List.Sort comparer must return an integer -1, 0, or 1")
-				return false
-			}
-			switch number.RatString() {
-			case "-1":
-				comparison = -1
-			case "0":
-				comparison = 0
-			case "1":
-				comparison = 1
-			default:
-				compareErr = fmt.Errorf("List.Sort comparer must return -1, 0, or 1; got %s", number.RatString())
+			comparison, compareErr = comparisonResultSign(result, "List.Sort")
+			if compareErr != nil {
 				return false
 			}
 		} else {
