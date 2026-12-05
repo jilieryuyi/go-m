@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -1187,5 +1188,124 @@ func TestIncrementalSessionReportsMatchingEnvironment(t *testing.T) {
 	}
 	if got := next.Stats().ReusedMembers; got != 1 {
 		t.Fatalf("reused members = %d; want 1", got)
+	}
+}
+
+
+func TestIncrementalSessionReusesValueFromOlderCompatibleAncestor(t *testing.T) {
+	environment := NewEnvironment(nil)
+	v1Program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	v1, err := NewEvaluationSession(nil, v1Program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := v1.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Version 2 changes A, so it cannot inherit v1's value.
+	v2Program := parseSessionProgram(t, `section Main; shared A = 20;`)
+	v2, _, report2, err := NewIncrementalEvaluationSessionWithReport(v1, v2Program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report2.Retained != 0 {
+		t.Fatalf("v2 retained = %d; want 0", report2.Retained)
+	}
+
+	// Reverting to v1's source makes v1's cached value valid again, even though
+	// the immediate parent v2 never evaluated A.
+	v3Program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	v3, _, report3, err := NewIncrementalEvaluationSessionWithReport(v2, v3Program, environment, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report3.SourceRevision != 1 || report3.InheritanceDepth != 1 ||
+		report3.CandidatesExamined != 2 || report3.Retained != 1 {
+		t.Fatalf("v3 ancestor report = %+v; want v1 at depth 1 and one retained value", report3)
+	}
+	if got := v3.Stats().ReusedMembers; got != 1 {
+		t.Fatalf("v3 reused members = %d; want 1", got)
+	}
+}
+
+func TestIncrementalSessionCacheHistoryIsBounded(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	session, err := NewEvaluationSession(nil, program, environment, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for revision := uint64(1); revision <= maxMemberValueCacheHistory+4; revision++ {
+		session, _, _, err = NewIncrementalEvaluationSessionWithReport(session, program, environment, revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(session.cacheHistory); got > maxMemberValueCacheHistory {
+			t.Fatalf("history length = %d; maximum %d", got, maxMemberValueCacheHistory)
+		}
+	}
+	if got := len(session.cacheHistory); got != maxMemberValueCacheHistory {
+		t.Fatalf("history length = %d; want capped length %d", got, maxMemberValueCacheHistory)
+	}
+}
+
+func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+
+	const children = 8
+	var wait sync.WaitGroup
+	errors := make(chan error, children)
+	for i := 0; i < children; i++ {
+		wait.Add(1)
+		go func(revision uint64) {
+			defer wait.Done()
+			child, _, report, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, revision)
+			if err != nil {
+				errors <- err
+				return
+			}
+			if report.Retained != 1 || child.Stats().ReusedMembers != 1 {
+				errors <- fmt.Errorf("revision %d: report=%+v stats=%+v", revision, report, child.Stats())
+			}
+			// Mutating a child through a later version must not affect siblings
+			// or the common parent cache.
+			grandchildProgram := parseSessionProgram(t, `section Main; shared A = 11;`)
+			grandchild, _, _, err := NewIncrementalEvaluationSessionWithReport(child, grandchildProgram, environment, revision+100)
+			if err != nil {
+				errors <- err
+				return
+			}
+			if grandchild.Stats().ReusedMembers != 0 {
+				errors <- fmt.Errorf("revision %d: changed grandchild reused %d members", revision, grandchild.Stats().ReusedMembers)
+			}
+		}(uint64(i + 2))
+	}
+	wait.Wait()
+	close(errors)
+	for err := range errors {
+		t.Error(err)
+	}
+	if got := parent.Stats().ReusedMembers; got != 0 {
+		t.Fatalf("parent reused count = %d; want 0 (parent cache is completed, not inherited)", got)
+	}
+	if _, ok := parent.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section: "Main", Member: "A"}); !ok {
+		t.Fatal("parent's exported cache was mutated by child sessions")
 	}
 }
