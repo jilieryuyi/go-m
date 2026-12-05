@@ -44,3 +44,31 @@ func TestEvaluationSessionConcurrentSnapshotsDuringEvaluation(t *testing.T) {
 		t.Fatalf("completed members = %d; want %d", stats.CompletedMembers, members)
 	}
 }
+
+
+// BenchmarkEvaluationSessionConcurrentSnapshots measures the read-only
+// observability surface under concurrent callers after evaluation has settled.
+// Each operation returns a defensive snapshot; callers must not share mutable
+// snapshot values between goroutines.
+func BenchmarkEvaluationSessionConcurrentSnapshots(b *testing.B) {
+	const members = 96
+	program := benchmarkSessionProgram(b, members)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := session.Evaluate(); err != nil {
+		b.Fatal(err)
+	}
+	forceSessionMembersBenchmark(b, session, members)
+
+	b.ReportAllocs()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = session.Stats()
+			_ = session.MemberStatuses()
+			_ = session.CacheHistory()
+			_ = session.EvaluationStatus()
+		}
+	})
+}
