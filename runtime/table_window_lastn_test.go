@@ -247,8 +247,25 @@ func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("retained bytes after failed buffer reservation = %d; want 0", got)
 	}
+	if iterator.closeCalls != 0 {
+		t.Fatalf("source close calls = %d; budget failure is retryable and must leave it open", iterator.closeCalls)
+	}
+	retryContext := NewEvaluationContextWithLimits(nil, 10, 24)
+	rowValue, ok, err := result.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = ok:%t err:%v", ok, err)
+	}
+	if id, _ := rowValue.Field("id"); id.String() != "1" {
+		t.Fatalf("retry row id = %v; want 1", id)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("old context retained bytes after retry = %d; want 0", got)
+	}
+	if got := retryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context retained bytes after emission = %d; want 0", got)
+	}
 	if iterator.closeCalls != 1 {
-		t.Fatalf("source close calls = %d; want 1 after terminal budget error", iterator.closeCalls)
+		t.Fatalf("source close calls after retry = %d; want 1", iterator.closeCalls)
 	}
 }
 
@@ -302,6 +319,16 @@ func TestTableLastNChecksCancellationBeforeAdvancingHostIterator(t *testing.T) {
 	}
 	if sourceIterator.closeCalls != 0 {
 		t.Fatalf("source close calls = %d; transient cancellation must leave it open", sourceIterator.closeCalls)
+	}
+	rowValue, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry after cancellation = ok:%t err:%v", ok, err)
+	}
+	if id, _ := rowValue.Field("id"); id.String() != "1" {
+		t.Fatalf("retry row id = %v; want 1", id)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source close calls after retry = %d; want 1", sourceIterator.closeCalls)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if sourceIterator.closeCalls != 1 {
