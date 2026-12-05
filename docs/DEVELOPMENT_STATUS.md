@@ -11554,3 +11554,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Reviewed edit-batch, structural edit, environment generation, AST/graph generation, and cache-report test fixtures.
 - Strengthened report validation for negative counters and extended fuzz corruption modes; simplified the concurrent environment snapshot test.
 - Source-level review only. Actions still fails before runner steps; no compiler/test/race/fuzz execution is confirmed.
+
+
+## P10-78 — Direct cache report edge-branch coverage
+
+- Added nil-cache, nil/empty graph, ambiguous identity, and malformed internal scalar-cache report tests.
+- Confirms direct report categories remain complete for supported branches; corrupted internal cache data cannot masquerade as a complete valid report.
+- Tests committed but unexecuted; no Go test/CI pass is claimed.
