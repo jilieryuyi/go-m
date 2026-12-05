@@ -11230,3 +11230,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - CyclicComponents refreshes SCC data when callers have changed exported node adjacency without changing node membership.
 - Added regressions for edge removal and cycle introduction after graph construction.
 - CI execution remains unverified; no passing test result is claimed.
+
+
+## P10-25 — Incremental planning benchmarks
+
+- Added BenchmarkIncrementalPlanVsFullGraphRebuild for 100/500/1,000-member graphs and 1%/10%/50% edit densities.
+- Measures fresh diff comparison plus lightweight plan construction against resolver plus complete dependency graph reconstruction.
+- Source parsing is outside timed sections; both paths report allocations.
+- This benchmark does not measure expression evaluation or end-to-end editor latency. No performance conclusion is claimed until repeated benchmark runs are available.
+- CI/benchmark execution remains unverified because the hosted jobs have not provided a usable Go runner.
