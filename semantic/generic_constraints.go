@@ -487,11 +487,21 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	for index, arc := range arcs {
 		outgoing[arc.source] = append(outgoing[arc.source], index)
 	}
-	queue := make([]int, len(arcs))
+	// Seed only arcs whose source already carries evidence. Empty source
+	// variables cannot propagate anything until an incoming arc changes them;
+	// those outgoing arcs are scheduled by the normal changed-target path.
+	queue := make([]int, 0, len(arcs))
 	inQueue := make([]bool, len(arcs))
-	for index := range arcs {
-		queue[index] = index
-		inQueue[index] = true
+	for index, arc := range arcs {
+		source := bounds[arc.source]
+		hasEvidence := len(source.lower) != 0
+		if arc.upper {
+			hasEvidence = len(source.upper) != 0
+		}
+		if hasEvidence {
+			queue = append(queue, index)
+			inQueue[index] = true
+		}
 	}
 	for cursor := 0; cursor < len(queue); cursor++ {
 		arcIndex := queue[cursor]
