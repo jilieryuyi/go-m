@@ -5508,3 +5508,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover model/resolution identity and dependency graph clone isolation/version.
 - Add a dedicated semantic fuzz campaign to CI while retaining ordinary seed-corpus execution in unit tests.
 - Next: P10-48 strengthens diagnostic/index completeness validation and adds corruption fuzzing over detached result containers.
+
+
+## P10-48 — Analysis snapshot corruption fuzzing
+
+- Fuzz deliberate corruption of cloned node bindings, AST-node identity, symbols, lexical scopes, and compatibility identifier indexes.
+- Assert corruption is detected without affecting the original analysis result.
+- Add a dedicated CI fuzz campaign.
+- Next: P10-49 strengthens diagnostic stream ownership and consistency checks.
