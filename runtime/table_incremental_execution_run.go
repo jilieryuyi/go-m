@@ -142,6 +142,9 @@ func (r *TableIncrementalExecutionRun) CompleteTask(planNodeID string, taskErr e
 	index,ok:=r.taskIndex[planNodeID];if !ok{return fmt.Errorf("unknown task %q",planNodeID)}
 	status:=&r.snapshot.Tasks[index]
 	if status.State!=TableIncrementalTaskRunning{return fmt.Errorf("task %q cannot complete from state %q",planNodeID,status.State)}
+	if status.LeaseOwner != "" {
+		return fmt.Errorf("%w: task %q requires its lease credential", ErrTableIncrementalTaskLeaseFenced, planNodeID)
+	}
 	now:=time.Now().UTC();status.FinishedAt=&now
 	if taskErr!=nil {status.State=TableIncrementalTaskFailed;status.Error=taskErr.Error();r.skipDescendantsLocked(planNodeID,now)} else {status.State=TableIncrementalTaskSucceeded}
 	if r.snapshot.State!=TableIncrementalRunCancelled {
