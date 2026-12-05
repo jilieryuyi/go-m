@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"errors"
+	"errors"\n\t"reflect"
 	"strings"
 	"testing"
 )
@@ -466,4 +466,86 @@ func TestWindowFilterProjectStatsCheckpointAcrossCancellation(t *testing.T) {
 		t.Fatalf("source/predicate lifecycle: reads=%d closes=%d predicates=%d; want 1/1/1",
 			sourceIterator.index, sourceIterator.closeCalls, predicateCalls)
 	}
+}
+
+
+// P7-915: repeated source-side cancellation must preserve the row and the
+// fused Filter -> Project -> Distinct stage cursor across different host
+// contexts. Every source row is consumed and every predicate is evaluated once.
+func TestWindowFilterProjectDistinctRecoversAcrossRepeatedCancellations(t *testing.T) {
+	rows := []Value{
+		retryTestRowWithKeep(1, true),
+		retryTestRowWithKeep(2, true),
+		retryTestRowWithKeep(1, true), // duplicate key must be rejected after recovery
+		retryTestRowWithKeep(3, false),
+		retryTestRowWithKeep(4, true),
+	}
+	hostOne, cancelOne := context.WithCancel(context.Background())
+	hostTwo, cancelTwo := context.WithCancel(context.Background())
+	sourceIterator := &pipelineCancelAtReadIterator{
+		rows: rows,
+		cancelAt: map[int]context.CancelFunc{
+			1: cancelOne,
+			2: cancelTwo,
+		},
+	}
+	predicateCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(0, -1)
+	if err != nil { t.Fatal(err) }
+	filtered, err := window.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "RepeatedCancellationKeep",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			predicateCalls++
+			keep, found := args[0].Field("keep")
+			if !found { return Value{}, ErrTypeMismatch }
+			value, valid := keep.Logical()
+			if !valid { return Value{}, ErrTypeMismatch }
+			return LogicalValue(value), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	distinct, err := projected.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, err := distinct.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(hostOne)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first cancellation: ok=%t err=%v", ok, nextErr)
+	}
+	if sourceIterator.index != 1 || predicateCalls != 0 {
+		t.Fatalf("after first cancellation: reads=%d predicates=%d; want 1/0", sourceIterator.index, predicateCalls)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(hostTwo)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("second cancellation: ok=%t err=%v", ok, nextErr)
+	}
+	if sourceIterator.index != 2 || predicateCalls != 1 {
+		t.Fatalf("after second cancellation: reads=%d predicates=%d; want 2/1", sourceIterator.index, predicateCalls)
+	}
+
+	var got []string
+	for {
+		row, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatalf("resumed Next: %v", nextErr) }
+		if !ok { break }
+		id, found := row.Field("id")
+		if !found { t.Fatal("projected row has no id") }
+		got = append(got, id.String())
+	}
+	want := []string{"1", "2", "4"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rows after repeated cancellation=%v, want %v", got, want)
+	}
+	if sourceIterator.index != len(rows) || predicateCalls != len(rows) || sourceIterator.closeCalls != 1 {
+		t.Fatalf("final lifecycle: reads=%d predicates=%d closes=%d; want %d/%d/1",
+			sourceIterator.index, predicateCalls, sourceIterator.closeCalls, len(rows), len(rows))
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("idempotent Close: %v", err) }
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
 }
