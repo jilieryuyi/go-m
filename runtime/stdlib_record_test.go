@@ -379,3 +379,57 @@ func TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions(t *testing.T) 
 		t.Fatal("expected duplicate output field name to be rejected")
 	}
 }
+
+
+func TestRecordFieldThunkSnapshotsChargeBeforeAllocation(t *testing.T) {
+	lazy := lazyRecordValue([]LazyRecordField{
+		{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+	})
+	limited := NewEvaluationContextWithLimits(nil, 10, 31)
+	if _, err := recordFieldThunks(lazy, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("lazy thunk snapshot error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected lazy snapshot consumed %d bytes, want 0", got)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 32)
+	fields, err := recordFieldThunks(lazy, allowed)
+	if err != nil { t.Fatalf("exact lazy snapshot budget: %v", err) }
+	if len(fields) != 1 || fields[0].Name != "a" || allowed.BytesConsumed() != 32 {
+		t.Fatalf("lazy snapshot fields=%v consumed=%d", fields, allowed.BytesConsumed())
+	}
+
+	eager, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	limited = NewEvaluationContextWithLimits(nil, 10, 95)
+	if _, err := recordFieldThunks(eager, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("eager thunk creation error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected eager creation consumed %d bytes, want 0", got)
+	}
+	allowed = NewEvaluationContextWithLimits(nil, 10, 96)
+	fields, err = recordFieldThunks(eager, allowed)
+	if err != nil { t.Fatalf("exact eager creation budget: %v", err) }
+	if len(fields) != 1 || allowed.BytesConsumed() != 96 {
+		t.Fatalf("eager fields=%v consumed=%d", fields, allowed.BytesConsumed())
+	}
+}
+
+func TestRecordFieldValuesChargesThunkAndOutputSlices(t *testing.T) {
+	record, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	limited := NewEvaluationContextWithLimits(nil, 10, 103)
+	if _, err := recordFieldValues([]Value{record}, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("FieldValues error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 96 {
+		t.Fatalf("FieldValues consumed %d bytes after output rejection, want thunk reservation 96", got)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 104)
+	values, err := recordFieldValues([]Value{record}, allowed)
+	if err != nil { t.Fatalf("FieldValues exact budget: %v", err) }
+	if values.Kind() != KindList || allowed.BytesConsumed() != 104 {
+		t.Fatalf("FieldValues kind=%v consumed=%d", values.Kind(), allowed.BytesConsumed())
+	}
+}
