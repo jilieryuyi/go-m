@@ -1477,7 +1477,8 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		}
 		if item, exists := lineageByOutput[oldName]; exists {
 			item.OutputName = column.Name
-			result.columnLineage = append(result.columnLineage, item)
+			item.OutputName = column.Name
+			result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
 		} else {
 			result.columnLineage = append(result.columnLineage,
 				directColumnLineage(column.Name, oldName, t.planNode().Operation))
