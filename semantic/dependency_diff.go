@@ -167,12 +167,28 @@ func cloneDependencyGraphDiff(diff DependencyGraphDiff) DependencyGraphDiff {
 	return diff
 }
 
+// IncrementalAnalysisOptions controls optional, potentially expensive plan details.
+type IncrementalAnalysisOptions struct {
+	// IncludeInvalidationPaths adds root-to-member provenance records. Disable
+	// it for scheduler/worklist consumers that need only the affected closure.
+	IncludeInvalidationPaths bool
+}
+
 func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *DependencyGraph) IncrementalAnalysisPlan {
+	return diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{IncludeInvalidationPaths: true})
+}
+
+// PlanIncrementalAnalysisWithOptions builds an incremental worklist and SCC
+// schedule. The default options omit detailed paths to avoid output-sensitive
+// path allocations when callers only need scheduling information.
+func (diff DependencyGraphDiff) PlanIncrementalAnalysisWithOptions(previous, current *DependencyGraph, options IncrementalAnalysisOptions) IncrementalAnalysisPlan {
 	plan := IncrementalAnalysisPlan{
 		Diff: cloneDependencyGraphDiff(diff),
 		AffectedMembers: diff.AffectedMembers(previous, current),
-		Components: diff.AffectedComponents(previous, current),
-		InvalidationPaths: diff.InvalidationPaths(previous, current),
+	}
+	plan.Components = affectedComponentsForMembers(current, plan.AffectedMembers)
+	if options.IncludeInvalidationPaths {
+		plan.InvalidationPaths = diff.InvalidationPaths(previous, current)
 	}
 	if current == nil || len(plan.Components) == 0 { return plan }
 	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
@@ -193,38 +209,25 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *Depen
 // restricted to the invalidation closure of this diff. Components are kept
 // intact, identities are stable, and every returned slice is detached.
 func (diff DependencyGraphDiff) AffectedComponents(previous, current *DependencyGraph) [][]MemberIdentity {
-	if current == nil {
-		return nil
-	}
-	affectedMembers := diff.AffectedMembers(previous, current)
-	if len(affectedMembers) == 0 {
-		return nil
-	}
+	return affectedComponentsForMembers(current, diff.AffectedMembers(previous, current))
+}
+
+func affectedComponentsForMembers(current *DependencyGraph, affectedMembers []*ast.SectionMember) [][]MemberIdentity {
+	if current == nil || len(affectedMembers) == 0 { return nil }
 	affected := make(map[*ast.SectionMember]struct{}, len(affectedMembers))
-	for _, member := range affectedMembers {
-		affected[member] = struct{}{}
-	}
+	for _, member := range affectedMembers { affected[member] = struct{}{} }
 	var result [][]MemberIdentity
 	for _, component := range current.DependencyOrder() {
 		intersects := false
 		for _, member := range component {
-			if _, ok := affected[member]; ok {
-				intersects = true
-				break
-			}
+			if _, ok := affected[member]; ok { intersects = true; break }
 		}
-		if !intersects {
-			continue
-		}
+		if !intersects { continue }
 		identities := make([]MemberIdentity, 0, len(component))
 		for _, member := range component {
-			if identity, ok := current.IdentityOf(member); ok {
-				identities = append(identities, identity)
-			}
+			if identity, ok := current.IdentityOf(member); ok { identities = append(identities, identity) }
 		}
-		if len(identities) != 0 {
-			result = append(result, identities)
-		}
+		if len(identities) > 0 { result = append(result, identities) }
 	}
 	return result
 }
