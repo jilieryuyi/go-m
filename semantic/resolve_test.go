@@ -187,13 +187,17 @@ func TestResolutionSnapshotDetachesIndexesAndPreservesBindingIdentity(t *testing
 		snapshot.Bindings[identifier] = nil
 		if original.Bindings[identifier] == nil { t.Fatal("binding map aliases source") }
 	}
-	for _, scope := range snapshot.Sections {
+	mutated := false
+	for section, scope := range snapshot.Sections {
 		for name, symbol := range scope.Symbols {
+			originalSymbol := original.Sections[section].Symbols[name]
+			if originalSymbol == nil { t.Fatalf("source scope missing symbol %q", name) }
 			symbol.Name = "Mutated"
-			if original.Sections[scope.OwnerSection].Symbols[name] == nil {
-				t.Fatal("snapshot scope unexpectedly lacks source symbol")
-			}
-			return
+			if originalSymbol.Name != name { t.Fatal("scope symbol snapshot mutation changed source") }
+			mutated = true
+			break
 		}
+		if mutated { break }
 	}
+	if !mutated { t.Fatal("test program produced no section-scope symbols") }
 }
