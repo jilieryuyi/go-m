@@ -6,9 +6,9 @@ import (
 	"io"
 )
 
-// writeTypeFingerprint writes an unambiguous structural encoding directly to
-// the hash. It deliberately avoids Type.String(), whose diagnostic formatting
-// allocates intermediate strings and recursively builds complete subtrees.
+// writeTypeFingerprint streams an unambiguous structural encoding to a writer.
+// It avoids Type.String(), whose diagnostic formatting recursively builds
+// complete subtrees and intermediate strings.
 func writeTypeFingerprint(dst io.Writer, typ Type) {
 	writeTypeFingerprintValue(dst, typ, make(map[*Type]bool))
 }
@@ -16,7 +16,7 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 // typeFingerprint returns the canonical structural encoding used to order
 // bounds. The caller can hash these bytes directly after sorting, avoiding a
 // second traversal of every type graph.
-func typeFingerprint(typ Type) []byte {
+func encodeTypeFingerprint(typ Type) []byte {
 	var encoded bytes.Buffer
 	writeTypeFingerprint(&encoded, typ)
 	return encoded.Bytes()
