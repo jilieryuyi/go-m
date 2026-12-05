@@ -206,7 +206,9 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				actual, ok := actualTypes[binding.argument]
 				if !ok { actual = in.infer(binding.argument.Value) }
 				expected := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
-				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !IsAssignable(actual, expected) {
+				compatible := IsAssignable(actual, expected)
+				if expected.Kind == TypeFunction { compatible = callbackAssignable(actual, expected) }
+				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !compatible {
 					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), binding.argument.GetSpan())
 				}
 			}
