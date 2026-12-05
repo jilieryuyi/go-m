@@ -4796,3 +4796,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve `GenericConstraintError` through the inference boundary and classify structural/collection failures with `GenericUnificationError`.
 - Verify errors.As behavior, atomic substitution rollback, and deterministic multi-conflict selection.
 - Follow-up: propagate detailed errors through semantic analyzer call sites and attach AST/source spans; replace generic stage-only structural errors with precise recursive mismatch paths.
+
+
+### P7-803 follow-up — Structural mismatch paths
+
+- Attach the first structural mismatch path to `GenericUnificationError` for function parameters/results, nested callback shape/results, nullable/list/table structure, and record fields.
+- Keep nested callback parameter domains out of inference evidence while still checking their signature shape and optionality.
+- Add path assertions to the detailed diagnostic tests.
