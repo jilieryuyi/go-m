@@ -251,38 +251,53 @@ func clearSourceSpans(value reflect.Value) {
 	}
 }
 
-func sameDependencies(leftGraph *DependencyGraph, left *ast.SectionMember, rightGraph *DependencyGraph, right *ast.SectionMember) bool {
-	leftNode, rightNode := leftGraph.Nodes[left], rightGraph.Nodes[right]
-	leftIDs := dependencyIdentities(leftGraph, leftNode)
-	rightIDs := dependencyIdentities(rightGraph, rightNode)
-	if len(leftIDs) != len(rightIDs) {
-		return false
-	}
-	for index := range leftIDs {
-		if leftIDs[index] != rightIDs[index] {
-			return false
-		}
-	}
-	return true
-}
-
-
 // diffDependencyIdentities returns deterministic set differences. Inputs are
 // sorted and deduplicated by dependencyIdentities.
 func diffDependencyIdentities(previous, current []MemberIdentity) (added, removed []MemberIdentity) {
-	oldSet := make(map[MemberIdentity]struct{}, len(previous))
-	newSet := make(map[MemberIdentity]struct{}, len(current))
-	for _, identity := range previous { oldSet[identity] = struct{}{} }
-	for _, identity := range current { newSet[identity] = struct{}{} }
-	for _, identity := range current {
-		if _, exists := oldSet[identity]; !exists { added = append(added, identity) }
+	// Both inputs are sorted. Merge them directly instead of allocating two
+	// temporary hash maps for every member comparison.
+	i, j := 0, 0
+	for i < len(previous) || j < len(current) {
+		switch {
+		case i == len(previous):
+			identity := current[j]
+			added = appendUniqueIdentity(added, identity)
+			j++
+		case j == len(current):
+			identity := previous[i]
+			removed = appendUniqueIdentity(removed, identity)
+			i++
+		case previous[i] == current[j]:
+			identity := previous[i]
+			i++
+			j++
+			for i < len(previous) && previous[i] == identity { i++ }
+			for j < len(current) && current[j] == identity { j++ }
+		case identityLess(previous[i], current[j]):
+			identity := previous[i]
+			removed = appendUniqueIdentity(removed, identity)
+			i++
+		default:
+			identity := current[j]
+			added = appendUniqueIdentity(added, identity)
+			j++
+		}
 	}
-	for _, identity := range previous {
-		if _, exists := newSet[identity]; !exists { removed = append(removed, identity) }
-	}
-	sortIdentities(added)
-	sortIdentities(removed)
 	return added, removed
+}
+
+func appendUniqueIdentity(identities []MemberIdentity, identity MemberIdentity) []MemberIdentity {
+	if len(identities) == 0 || identities[len(identities)-1] != identity {
+		return append(identities, identity)
+	}
+	return identities
+}
+
+func identityLess(left, right MemberIdentity) bool {
+	if left.Section != right.Section {
+		return left.Section < right.Section
+	}
+	return left.Member < right.Member
 }
 
 func dependencyIdentities(graph *DependencyGraph, node *DependencyNode) []MemberIdentity {
