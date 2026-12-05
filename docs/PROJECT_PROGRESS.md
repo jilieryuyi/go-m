@@ -2924,3 +2924,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Unmatched invocation arguments are still inferred conservatively, preserving diagnostics and nested expression coverage.
 - Added tests for a typed higher-order transform builtin, contextual `each` parameter/body inference, invalid signatures, and registry signature immutability.
 - Verification is pending; GitHub Actions failures still do not expose usable logs, and no test pass is claimed.
+
+- Extended contextual callback inference to ordinary unannotated function expressions as well as `each`: expected parameter types are applied only where the source omits an annotation, and the callback body is inferred within that context. Added a regression for `(value) => value + 1` passed to a typed transform signature.
+- Fixed builtin signature lookup to bypass declaration-node memoization for builtins (which have no AST declaration), preventing distinct builtins from sharing a nil cache key.
