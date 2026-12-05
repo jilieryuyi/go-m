@@ -919,3 +919,27 @@ func TestPresenceAwareNativeFunctionReceivesDetachedPresenceBitmap(t *testing.T)
 		t.Fatalf("result = %v; want true", got)
 	}
 }
+
+
+func TestPresenceAwareNativeDirectInvokeNormalizesOmittedOptionalSuffix(t *testing.T) {
+	function := &NativeFunction{
+		Name: "directPresence",
+		Parameters: []NativeParameter{{Name: "required"}, {Name: "optional", Optional: true}},
+		PresenceAware: func(arguments []Value, supplied []bool, _ *EvaluationContext) (Value, error) {
+			if len(arguments) != 2 || len(supplied) != 2 {
+				t.Fatalf("direct normalized call: arguments=%d supplied=%v", len(arguments), supplied)
+			}
+			if arguments[1].Kind() != KindNull || supplied[1] {
+				t.Fatalf("omitted optional = value:%v supplied:%v; want null/false", arguments[1], supplied[1])
+			}
+			return LogicalValue(true), nil
+		},
+	}
+	got, err := function.Invoke([]Value{NumberFromInt64(7)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := got.Logical(); !ok || !value {
+		t.Fatalf("direct invocation result = %v; want true", got)
+	}
+}
