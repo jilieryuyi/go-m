@@ -192,8 +192,20 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if expected.Kind == TypeFunction { continue }
 				actual := in.infer(binding.argument.Value)
 				actualTypes[binding.argument] = actual
-				if !unifyTypeVariables(expected, actual, variables) && actual.Kind != TypeUnknown {
+				unifyErr := unifyTypeVariablesDetailed(expected, actual, variables)
+				if unifyErr != nil && actual.Kind != TypeUnknown {
 					message := "argument type "+actual.String()+" does not satisfy generic parameter type "+expected.String()
+					switch diagnostic := unifyErr.(type) {
+					case *GenericUnificationError:
+						if diagnostic.Path != "" {
+							message += "; mismatch at "+diagnostic.Path
+						}
+					case *GenericConstraintError:
+						message += "; generic "+diagnostic.Variable+" "+diagnostic.Constraint
+						if diagnostic.FirstPath != "" && diagnostic.SecondPath != "" {
+							message += " between "+diagnostic.FirstPath+" and "+diagnostic.SecondPath
+						}
+					}
 					if previous := substituteTypeVariables(expected, variables); previous.Kind != TypeUnknown {
 						if path := genericConstraintMismatchPath(previous, actual); path != "" {
 							message += "; conflicting record field: "+path
