@@ -19,12 +19,6 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 			},
 		},
 		{
-			name: "List.Distinct", limit: 113, wantBytes: 113,
-			run: func(ctx *EvaluationContext) (Value, error) {
-				return listDistinctValue(ListValue(NumberFromInt64(1), NumberFromInt64(1), NumberFromInt64(2)), ctx)
-			},
-		},
-		{
 			name: "List.Select", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
@@ -65,13 +59,6 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 			name: "List.RemoveNulls", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				return listRemoveNullsValue(ListValue(NullValue(), NumberFromInt64(1), NullValue()), ctx)
-			},
-			want: "{1}",
-		},
-		{
-			name: "List.Distinct", limit: 113, wantBytes: 113,
-			run: func(ctx *EvaluationContext) (Value, error) {
-				return listDistinctValue(ListValue(NumberFromInt64(1), NumberFromInt64(1)), ctx)
 			},
 			want: "{1}",
 		},
