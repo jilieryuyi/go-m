@@ -59,9 +59,10 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		if !recordUnificationShapeCompatible(pattern, actual, actualFields) { return false }
 		for _, field := range pattern.Fields {
 			other, ok := actualFields[field.Name]
-			if !ok { if field.Optional { continue }; return false }
+			if !ok { continue }
 			if !unifyTypeVariablesInto(field.Type, other.Type, variables) { return false }
 		}
 		return true
@@ -79,6 +80,28 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	default:
 		return pattern.Kind == actual.Kind
 	}
+}
+
+// recordUnificationShapeCompatible applies record width, openness, and
+// optional-field rules before recursively unifying field types.
+func recordUnificationShapeCompatible(pattern, actual Type, actualFields map[string]TypeField) bool {
+	if actual.Open && !pattern.Open { return false }
+	patternNames := make(map[string]struct{}, len(pattern.Fields))
+	for _, field := range pattern.Fields {
+		patternNames[field.Name] = struct{}{}
+		other, exists := actualFields[field.Name]
+		if !exists {
+			if field.Optional { continue }
+			return false
+		}
+		if !field.Optional && other.Optional { return false }
+	}
+	if !pattern.Open {
+		for _, field := range actual.Fields {
+			if _, exists := patternNames[field.Name]; !exists { return false }
+		}
+	}
+	return true
 }
 
 // typeContainsVariable reports whether a type tree refers to the named
@@ -198,14 +221,12 @@ func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type
 		for _, field := range actual.Fields {
 			actualFields[field.Name] = field
 		}
+		if !recordUnificationShapeCompatible(pattern, actual, actualFields) {
+			return false
+		}
 		for _, field := range pattern.Fields {
 			other, ok := actualFields[field.Name]
-			if !ok {
-				if field.Optional {
-					continue
-				}
-				return false
-			}
+			if !ok { continue }
 			if !unifyCovariantTypeVariables(field.Type, other.Type, variables) {
 				return false
 			}
