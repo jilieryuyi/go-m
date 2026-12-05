@@ -19,6 +19,7 @@ type EvaluationSession struct {
 	evaluator   *Evaluator
 	program     *ast.Program
 	environment *Environment
+	hostEnvironmentFingerprint string
 	result      *Thunk
 	memberValues map[semantic.MemberIdentity]Value
 	memberThunks map[semantic.MemberIdentity]*Thunk
@@ -47,11 +48,13 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 	}
 	programSnapshot := ast.CloneProgram(program)
 	environmentSnapshot := snapshotEnvironment(environment)
+	hostEnvironmentFingerprint := environment.Fingerprint()
 	session := &EvaluationSession{
 		revision:    revision,
 		evaluator:   evaluator,
 		program:     programSnapshot,
 		environment: environmentSnapshot,
+		hostEnvironmentFingerprint: hostEnvironmentFingerprint,
 		memberValues: cache.snapshot(environment),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
 	}
@@ -106,7 +109,7 @@ func (s *EvaluationSession) ExportCompletedMemberValues() *MemberValueCache {
 	if s == nil {
 		return cache
 	}
-	cache.BindEnvironment(s.environment)
+	cache.bindEnvironmentFingerprint(s.hostEnvironmentFingerprint)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for identity, value := range s.memberValues {
