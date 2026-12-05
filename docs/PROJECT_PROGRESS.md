@@ -3277,3 +3277,8 @@ Implemented lazy versioned caching for SCC condensation graphs, integrated it in
 ## P45 follow-up (2026-12-05)
 
 Replaced FIFO propagation scheduling with a topology-prioritized heap and added long-chain cyclic-component regression coverage. This improves scheduling discipline but has not yet been benchmark-validated. Overall project completion remains approximately 38% (33–43%, low confidence).
+
+
+## P46 follow-up (2026-12-05)
+
+Added independent differential coverage for a multi-component cyclic diamond and a dedicated SCC-diamond benchmark. The global priority worklist remains in place; per-SCC local scheduling is not yet implemented. Overall completion remains approximately 38% (33–43%, low confidence).
