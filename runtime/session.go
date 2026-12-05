@@ -25,6 +25,7 @@ type EvaluationSession struct {
 	memberValues              map[semantic.MemberIdentity]Value
 	memberThunks              map[semantic.MemberIdentity]*Thunk
 	dependencyGraph           *semantic.DependencyGraph
+	dependencyComponents      int
 	cacheHistory              []memberValueCacheVersion
 	cacheHistoryLimit         int
 	cacheInheritanceReport    MemberValueCacheRetentionReport
@@ -152,7 +153,7 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	defer s.mu.RUnlock()
 	if s.dependencyGraph != nil {
 		stats.TotalMembers = len(s.dependencyGraph.Nodes)
-		stats.DependencyComponents = len(s.dependencyGraph.DependencyOrder())
+		stats.DependencyComponents = s.dependencyComponents
 		for _, member := range s.dependencyGraph.Nodes {
 			identity, ok := s.dependencyGraph.IdentityOf(member)
 			if !ok {
@@ -423,6 +424,12 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 	}
 	if len(programSnapshot.Sections) != 0 && session.dependencyGraph == nil {
 		session.dependencyGraph = semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
+	}
+	// The dependency graph is immutable after session construction. Cache its
+	// component count once instead of allocating a dependency-order snapshot
+	// on every Stats() call.
+	if session.dependencyGraph != nil {
+		session.dependencyComponents = len(session.dependencyGraph.DependencyOrder())
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
