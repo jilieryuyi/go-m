@@ -8363,3 +8363,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - A later adequately provisioned context successfully takes over the complete live reservation and continues producing the next unique row.
 - Close clears the index and releases the transferred reservation, while closing the upstream source exactly once.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-165 — Distinct fallback index context transfer (2026-12-05)
+
+- Added a real Distinct iterator regression that forces the comparer-backed fallback index with three rows (1, 2, 1).
+- After retaining the first fallback value, an undersized destination context fails before source advancement or comparer invocation; the old reservation and fallback value remain intact.
+- A later context successfully takes over the reservation, accepts the second value, and then correctly rejects the third as a duplicate using the preserved fallback index.
+- EOF releases fallback values and the reservation and closes the source exactly once.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
