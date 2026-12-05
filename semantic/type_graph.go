@@ -5,6 +5,13 @@ import (
 	"sort"
 )
 
+// CloneType returns a detached copy of a semantic type graph.
+// It preserves recursive pointer cycles and shared subgraphs while ensuring
+// that all mutable slices and pointer nodes belong to the returned graph.
+func CloneType(source Type) Type {
+	return cloneTypeGraph(source)
+}
+
 // ValidateAcyclicType rejects recursive pointer graphs in semantic types.
 // Shared acyclic subtrees are allowed; only a pointer encountered again on
 // the current traversal path is considered a cycle.
