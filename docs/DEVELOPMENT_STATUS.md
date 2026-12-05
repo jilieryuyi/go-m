@@ -10065,7 +10065,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Replaced the global propagation heap with per-SCC local work queues.
 - Lower evidence visits components in topological order; upper evidence visits them in reverse order.
-- Incoming cross-SCC arcs are consumed when their destination component is reached; each such arc is handled once per polarity.
+- Incoming cross-SCC and internal arcs are indexed by component, avoiding a full edge scan per component; each cross-SCC arc is consumed once per polarity.
 - Internal SCC arcs iterate to a local fixed point, including provenance and preferred-route improvements.
 - The transfer logic is shared between local and cross-component propagation to preserve bound identity and diagnostics.
 - Go tests and benchmarks have not yet executed in this environment; do not infer performance gains until measured.
