@@ -277,3 +277,60 @@ func taskExecutionResultEqual(a,b TableIncrementalTaskExecutionResult)bool{
 	for i:=range a.Result{if a.Result[i]!=b.Result[i]{return false}}
 	return true
 }
+
+
+// BeginTaskExecutionResult derives the stable operation key and records the
+// current worker/token before it starts producing an external result.
+func (r *TableIncrementalExecutionRun) BeginTaskExecutionResult(store TableIncrementalTaskResultStore, lease TableIncrementalTaskLease, operationIdentity string, now time.Time) (TableIncrementalTaskExecutionResult, bool, error) {
+	if r == nil || store == nil { return TableIncrementalTaskExecutionResult{}, false, fmt.Errorf("execution run and task result store are required") }
+	if lease.RunID != r.Snapshot().RunID { return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskResultFenced }
+	key, err := TableIncrementalTaskIdempotencyKey(lease.RunID, lease.PlanNodeID, operationIdentity)
+	if err != nil { return TableIncrementalTaskExecutionResult{}, false, err }
+	return store.Begin(lease, key, now)
+}
+
+// CommitTaskExecutionResult durably records opaque output bytes. It deliberately
+// does not complete the scheduler task: a crash between journal commit and
+// scheduler checkpoint is repaired by ApplyCommittedTaskExecutionResult.
+func (r *TableIncrementalExecutionRun) CommitTaskExecutionResult(store TableIncrementalTaskResultStore, lease TableIncrementalTaskLease, operationIdentity string, result []byte, now time.Time) (TableIncrementalTaskExecutionResult, error) {
+	if r == nil || store == nil { return TableIncrementalTaskExecutionResult{}, fmt.Errorf("execution run and task result store are required") }
+	if lease.RunID != r.Snapshot().RunID { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskResultFenced }
+	key, err := TableIncrementalTaskIdempotencyKey(lease.RunID, lease.PlanNodeID, operationIdentity)
+	if err != nil { return TableIncrementalTaskExecutionResult{}, err }
+	return store.Commit(lease, key, result, now)
+}
+
+// ApplyCommittedTaskExecutionResult repairs the crash window where a result
+// journal reached Committed but the run snapshot did not record task success.
+func (r *TableIncrementalExecutionRun) ApplyCommittedTaskExecutionResult(store TableIncrementalTaskResultStore, planNodeID, operationIdentity string, now time.Time) error {
+	if r == nil || store == nil { return fmt.Errorf("execution run and task result store are required") }
+	snapshot := r.Snapshot()
+	key, err := TableIncrementalTaskIdempotencyKey(snapshot.RunID, planNodeID, operationIdentity)
+	if err != nil { return err }
+	record, err := store.Load(key)
+	if err != nil { return err }
+	if record.RunID != snapshot.RunID || record.PlanNodeID != planNodeID || record.State != TableIncrementalTaskResultCommitted {
+		return fmt.Errorf("task %q has no matching committed execution result", planNodeID)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	index, ok := r.taskIndex[planNodeID]
+	if !ok { return fmt.Errorf("unknown task %q", planNodeID) }
+	status := &r.snapshot.Tasks[index]
+	if status.State == TableIncrementalTaskSucceeded { return nil }
+	if status.State != TableIncrementalTaskReady && status.State != TableIncrementalTaskRunning {
+		return fmt.Errorf("cannot apply committed result to task %q in state %q", planNodeID, status.State)
+	}
+	status.State = TableIncrementalTaskSucceeded
+	status.Error = ""
+	status.FinishedAt = &now
+	status.LeaseOwner = ""
+	status.LeaseToken = 0
+	status.LeaseExpiresAt = nil
+	if r.snapshot.State != TableIncrementalRunCancelled {
+		if err := r.refreshReadyLocked(); err != nil { return err }
+	}
+	r.snapshot.UpdatedAt = now
+	r.updateRunStateLocked()
+	return nil
+}
