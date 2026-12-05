@@ -54,6 +54,7 @@ type typeInferencer struct {
 	active map[ast.Node]bool
 	declarations map[ast.Node]Type
 	eachParameterTypes map[ast.Node]Type
+	parameterTypes map[ast.Node]Type
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
@@ -133,7 +134,9 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					seenParameters[name] = struct{}{}
 				}
 			}
-			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:TypeFromAST(p.Type), Optional:p.Optional})
+			parameterType := TypeFromAST(p.Type)
+			if contextual, ok := in.parameterTypes[p]; ok && parameterType.Kind == TypeUnknown { parameterType = contextual }
+			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:parameterType, Optional:p.Optional})
 		}
 		body := in.infer(n.Body)
 		if n.ReturnType != nil {
@@ -407,6 +410,9 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 		if contextual, ok := in.eachParameterTypes[declaration]; ok { return contextual }
 		return UnknownType()
 	}
+	if binding.Symbol.Kind == SymbolParameter {
+		if contextual, ok := in.parameterTypes[declaration]; ok { return contextual }
+	}
 	if typ, ok := in.declarations[declaration]; ok { return typ }
 	if in.active[declaration] { return UnknownType() }
 	in.active[declaration] = true
@@ -433,10 +439,27 @@ func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type
 		if !ok || parenthesized == nil { break }
 		candidate = parenthesized.Expression
 	}
-	if each, ok := candidate.(*ast.EachExpr); ok && expected.Kind == TypeFunction && len(expected.Parameters) > 0 {
-		if in.eachParameterTypes == nil { in.eachParameterTypes = make(map[ast.Node]Type) }
-		in.eachParameterTypes[each] = expected.Parameters[0].Type
-		defer delete(in.eachParameterTypes, each)
+	if expected.Kind == TypeFunction {
+		switch callback := candidate.(type) {
+		case *ast.EachExpr:
+			if len(expected.Parameters) > 0 {
+				if in.eachParameterTypes == nil { in.eachParameterTypes = make(map[ast.Node]Type) }
+				in.eachParameterTypes[callback] = expected.Parameters[0].Type
+				defer delete(in.eachParameterTypes, callback)
+			}
+		case *ast.FunctionExpr:
+			if len(callback.Parameters) == len(expected.Parameters) {
+				if in.parameterTypes == nil { in.parameterTypes = make(map[ast.Node]Type) }
+				var contextual []ast.Node
+				for index, parameter := range callback.Parameters {
+					if parameter != nil && TypeFromAST(parameter.Type).Kind == TypeUnknown {
+						in.parameterTypes[parameter] = expected.Parameters[index].Type
+						contextual = append(contextual, parameter)
+					}
+				}
+				defer func() { for _, parameter := range contextual { delete(in.parameterTypes, parameter) } }()
+			}
+		}
 	}
 	return in.infer(expression)
 }
