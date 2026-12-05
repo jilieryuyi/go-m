@@ -9592,3 +9592,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for both access and projection after a conditional Record join.
 - Test commit: `01f057969040dd2d45696425613f57ae9aaa4bd8`; documentation commit: `0a81f20ae5d75a5267fbec44b29a528c3b779d5a`.
 - Exact-HEAD Go test execution remains unconfirmed due to Actions test jobs failing without runner step/log details.
+
+## P7-832 — Generic variable identity in branch joins (2026-12-05)
+
+- Branch joins now explicitly preserve identical generic type variables and reject distinct variables or variable/concrete pairs unless an explicit substitution has already occurred.
+- Nullable recursion preserves generic identity: `T?` joined with `T` remains `T?`.
+- The existing Any top-type rule remains unchanged.
+- Corrected stale structural-join documentation comments.
+- Commits: `8c2f769c32d33c379ce60051c5816f6168a00e2e`, `f087f599b2937093d1e037000d5b2de75f3f27a1`.
+- Exact-HEAD validation remains unconfirmed.
