@@ -71,7 +71,7 @@ func mergeFunctionTypes(left, right Type) Type {
 	merged := Type{Kind: TypeFunction}
 	for index := range left.Parameters {
 		lp, rp := left.Parameters[index], right.Parameters[index]
-		parameterType, compatible := intersectParameterDomains(lp.Type, rp.Type)
+		parameterType, compatible := intersectParameterDomains(effectiveFunctionParameterType(lp), effectiveFunctionParameterType(rp))
 		if !compatible { return AnyType() }
 		name := lp.Name
 		if name != rp.Name { name = "" }
