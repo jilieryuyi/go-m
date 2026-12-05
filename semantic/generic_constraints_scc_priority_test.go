@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"container/heap"
 	"fmt"
 	"testing"
 )
