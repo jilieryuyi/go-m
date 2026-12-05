@@ -26,6 +26,13 @@ type MemberChange struct {
 	Current  *ast.SectionMember
 }
 
+// DependencyEdgeChange identifies one direct dependency edge added or removed
+// for a member whose identity is unambiguous in both graph versions.
+type DependencyEdgeChange struct {
+	Consumer   MemberIdentity
+	Dependency MemberIdentity
+}
+
 // DependencyGraphDiff is a deterministic comparison of two dependency graphs.
 // Ambiguous identities are excluded from automatic matching because duplicate
 // declarations do not have a unique stable identity.
@@ -35,6 +42,8 @@ type DependencyGraphDiff struct {
 	Modified           []MemberChange
 	DependenciesChanged []MemberChange
 	Ambiguous          []MemberIdentity
+	AddedEdges         []DependencyEdgeChange
+	RemovedEdges       []DependencyEdgeChange
 }
 
 // CompareDependencyGraphs compares declarations by stable identity rather
@@ -84,7 +93,16 @@ func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraph
 			if !sameMemberStructure(oldMember, newMember) {
 				diff.Modified = append(diff.Modified, MemberChange{Identity: identity, Kind: MemberModified, Previous: oldMember, Current: newMember})
 			}
-			if !sameDependencies(previous, oldMember, current, newMember) {
+			oldEdges := dependencyIdentities(previous, previous.Nodes[oldMember])
+			newEdges := dependencyIdentities(current, current.Nodes[newMember])
+			added, removed := diffDependencyIdentities(oldEdges, newEdges)
+			for _, dependency := range added {
+				diff.AddedEdges = append(diff.AddedEdges, DependencyEdgeChange{Consumer: identity, Dependency: dependency})
+			}
+			for _, dependency := range removed {
+				diff.RemovedEdges = append(diff.RemovedEdges, DependencyEdgeChange{Consumer: identity, Dependency: dependency})
+			}
+			if len(added) != 0 || len(removed) != 0 {
 				diff.DependenciesChanged = append(diff.DependenciesChanged, MemberChange{Identity: identity, Kind: MemberDependenciesChanged, Previous: oldMember, Current: newMember})
 			}
 		}
@@ -206,6 +224,25 @@ func sameDependencies(leftGraph *DependencyGraph, left *ast.SectionMember, right
 		}
 	}
 	return true
+}
+
+
+// diffDependencyIdentities returns deterministic set differences. Inputs are
+// sorted and deduplicated by dependencyIdentities.
+func diffDependencyIdentities(previous, current []MemberIdentity) (added, removed []MemberIdentity) {
+	oldSet := make(map[MemberIdentity]struct{}, len(previous))
+	newSet := make(map[MemberIdentity]struct{}, len(current))
+	for _, identity := range previous { oldSet[identity] = struct{}{} }
+	for _, identity := range current { newSet[identity] = struct{}{} }
+	for _, identity := range current {
+		if _, exists := oldSet[identity]; !exists { added = append(added, identity) }
+	}
+	for _, identity := range previous {
+		if _, exists := newSet[identity]; !exists { removed = append(removed, identity) }
+	}
+	sortIdentities(added)
+	sortIdentities(removed)
+	return added, removed
 }
 
 func dependencyIdentities(graph *DependencyGraph, node *DependencyNode) []MemberIdentity {
