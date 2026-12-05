@@ -406,3 +406,31 @@ func TestFunctionAssignableVarianceMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeFromASTHandlesTypedNilNodes(t *testing.T) {
+	var primitiveNode *ast.PrimitiveType
+	var nullableNode *ast.NullableType
+	var listNode *ast.ListType
+	var recordNode *ast.RecordType
+	var functionNode *ast.FunctionType
+	var tableNode *ast.TableType
+
+	cases := []struct {
+		name string
+		node ast.TypeExpr
+	}{
+		{name: "primitive", node: primitiveNode},
+		{name: "nullable", node: nullableNode},
+		{name: "list", node: listNode},
+		{name: "record", node: recordNode},
+		{name: "function", node: functionNode},
+		{name: "table", node: tableNode},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TypeFromAST(tc.node); got.Kind != TypeUnknown {
+				t.Fatalf("TypeFromAST(typed nil %s) = %s, want unknown", tc.name, got.String())
+			}
+		})
+	}
+}
