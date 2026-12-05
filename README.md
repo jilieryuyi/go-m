@@ -811,3 +811,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-133 — Join permanent build initialization failure lifecycle](docs/P8-133.md)
 - [P8-134 — Join hash-index key failure lifecycle](docs/P8-134.md)
 - [P8-135 — Join close after transient index admission failure](docs/P8-135.md)
+- [P8-136 — Early close across nested Join/Distinct/Group](docs/P8-136.md)
