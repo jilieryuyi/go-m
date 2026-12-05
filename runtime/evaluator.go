@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/big"
@@ -958,6 +959,12 @@ func (e *Evaluator) evaluateTry(expression *ast.TryExpr, environment *Environmen
 			RecordField{Name: "HasError", Value: LogicalValue(false)},
 			RecordField{Name: "Value", Value: value},
 		)
+	}
+
+	// Host cancellation is an execution-control signal, not an M error. It must
+	// cross try unchanged so callers can stop work and release resources.
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return Value{}, err
 	}
 
 	errorRecord := errorRecordFor(err)
