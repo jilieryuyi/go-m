@@ -21,3 +21,8 @@ Regression coverage includes ordinary and optional list item access, nonnumeric 
 ## Verification
 
 Committed to main. GitHub Actions has continued to fail without usable step details or downloadable logs. The new tests have not been confirmed by CI; local gofmt and go test ./... remain outstanding.
+
+
+## Each expressions
+
+The same increment also corrects the semantic type of `each expression`. An each expression is a unary function with the implicit `_` parameter; its function return type is inferred from the body. The parameter remains contextually unknown until a higher-order function supplies an element type. Tests cover both standalone each expressions and immediate invocation.
