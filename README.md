@@ -896,3 +896,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-743 — Incremental execution / Revision integration](docs/P7-743.md)
 
 - [P7-754 — Run-wide committed task recovery](docs/P7-754.md)
+
+- [P7-755 — Cursor pagination for task result journals](docs/P7-755.md)
