@@ -848,3 +848,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-150 — Incremental accumulator ownership and factory panic safety](docs/P8-150.md)
 
 - [P8-151 — Cleanup panic isolation and working-set release](docs/P8-151.md)
+
+- [P7-712 — Multi-output schedule consistency and determinism](docs/P7-712.md)
