@@ -1,6 +1,10 @@
 package semantic
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
 
 func TestIncrementalAnalysisPlanCloneDetachesMutableContainers(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; C = 2;")
@@ -49,5 +53,50 @@ func TestIncrementalAnalysisPlanCloneDetachesMutableContainers(t *testing.T) {
 	clone.Components[0][0].Member = "clone-only"
 	if plan.Components[0][0].Member == "clone-only" {
 		t.Fatal("mutating clone changed original plan")
+	}
+}
+
+func TestIncrementalAnalysisPlanClonePreservesNilAndEmptySlices(t *testing.T) {
+	plan := IncrementalAnalysisPlan{
+		Diff: DependencyGraphDiff{
+			Added: []MemberChange{},
+			Removed: nil,
+			Modified: []MemberChange{},
+			DependenciesChanged: nil,
+			Ambiguous: []MemberIdentity{},
+			AddedEdges: nil,
+			RemovedEdges: []DependencyEdgeChange{},
+		},
+		AffectedMembers: []*ast.SectionMember{},
+		Components: [][]MemberIdentity{{}},
+		CyclicComponents: make([][]MemberIdentity, 0),
+		InvalidationPaths: []InvalidationPath{{Path: []MemberIdentity{}}},
+	}
+	clone := plan.Clone()
+
+	if clone.Diff.Added == nil || clone.Diff.Removed != nil ||
+		clone.Diff.Modified == nil || clone.Diff.DependenciesChanged != nil ||
+		clone.Diff.Ambiguous == nil || clone.Diff.AddedEdges != nil ||
+		clone.Diff.RemovedEdges == nil {
+		t.Fatal("clone did not preserve nil/empty diff slice distinctions")
+	}
+	if clone.AffectedMembers == nil {
+		t.Fatal("clone converted non-nil empty affected-member slice to nil")
+	}
+	if clone.Components == nil || len(clone.Components) != 1 || clone.Components[0] == nil {
+		t.Fatal("clone did not preserve empty nested component")
+	}
+	if clone.CyclicComponents == nil || len(clone.CyclicComponents) != 0 {
+		t.Fatal("clone did not preserve non-nil empty cyclic-components slice")
+	}
+	if clone.InvalidationPaths == nil || len(clone.InvalidationPaths) != 1 || clone.InvalidationPaths[0].Path == nil {
+		t.Fatal("clone did not preserve empty invalidation path")
+	}
+
+	// A non-nil empty slice must remain independently allocated when capacity
+	// is observable; appending to either copy must not affect the other.
+	plan.Components[0] = append(plan.Components[0], MemberIdentity{Section: "S", Member: "M"})
+	if len(clone.Components[0]) != 0 {
+		t.Fatal("mutating original nested empty slice affected clone")
 	}
 }
