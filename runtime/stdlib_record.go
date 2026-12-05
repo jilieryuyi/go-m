@@ -33,10 +33,20 @@ func recordAdvancedFunctions() []*NativeFunction {
 	return functions
 }
 
-func recordFieldThunks(record Value) ([]LazyRecordField, error) {
+func recordFieldThunks(record Value, context *EvaluationContext) ([]LazyRecordField, error) {
 	backing, ok := record.recordBackingValue()
 	if !ok { return nil, ErrTypeMismatch }
-	if backing.lazyFields != nil { return append([]LazyRecordField(nil), backing.lazyFields...), nil }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if backing.lazyFields != nil {
+		if err := reserveRecordThunkStorage(context, int64(len(backing.lazyFields)), 32, "Record field thunk snapshot"); err != nil { return nil, err }
+		fields := make([]LazyRecordField, len(backing.lazyFields))
+		copy(fields, backing.lazyFields)
+		return fields, nil
+	}
+	// Eager fields need both a retained LazyRecordField slot and a thunk
+	// wrapper. Reserve the complete conservative amount before allocating.
+	if err := reserveRecordThunkStorage(context, int64(len(backing.record)), 96, "Record field thunk creation"); err != nil { return nil, err }
 	fields := make([]LazyRecordField, len(backing.record))
 	for i, field := range backing.record {
 		value := field.Value
@@ -45,8 +55,22 @@ func recordFieldThunks(record Value) ([]LazyRecordField, error) {
 	return fields, nil
 }
 
+// reserveRecordThunkStorage charges an owned LazyRecordField slice. Eager
+// records additionally pay for one thunk wrapper per field. The reservation
+// is atomic so a rejected operation never leaves a partially charged prefix.
+func reserveRecordThunkStorage(context *EvaluationContext, count, bytesPerField int64, operation string) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if count < 0 || bytesPerField < 0 || (bytesPerField != 0 && count > maxInt64/bytesPerField) {
+		return fmt.Errorf("%s size overflow", operation)
+	}
+	if err := context.consumeBytes(count * bytesPerField); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
 func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := recordFieldThunks(args[0])
+	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	names, err := textList(args[1], context)
 	if err != nil { return Value{}, err }
@@ -360,9 +384,11 @@ func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, erro
 	return LogicalValue(true), nil
 }
 
-func recordFieldValues(args []Value, _ *EvaluationContext) (Value, error) {
+func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
 	fields, err := recordFieldThunks(args[0])
 	if err != nil { return Value{}, err }
+	if context == nil { context = NewEvaluationContext() }
+	if err := reserveRecordThunkStorage(context, int64(len(fields)), 8, "Record.FieldValues output"); err != nil { return Value{}, err }
 	values := make([]*Thunk, len(fields))
 	for i, field := range fields {
 		values[i] = field.Thunk
