@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 // tableReorderColumns implements Table.ReorderColumns as a lazy schema and
 // record-field ordering operation. Columns omitted from columnOrder retain
@@ -50,7 +54,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			case 1:
 				continue
 			case 2:
-				column = TableColumn{Name: name, TypeName: "any", Optional: true}
+				column = TableColumn{Name: name, TypeName: semantic.AnyType().String(), Type: typePointer(semantic.AnyType()), Optional: true}
 			}
 		}
 		outputColumns = append(outputColumns, column)
