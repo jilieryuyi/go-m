@@ -611,6 +611,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// Process lower and upper evidence independently because their dependency
 	// directions are opposite. A component receives all cross-SCC evidence
 	// only after its predecessor components have reached local fixed points.
+	// Arc indexes are dense and stable for this solve. Reuse one bitmap
+	// instead of allocating a hash map for every SCC and polarity.
+	queued := make([]bool, len(arcs))
 	for _, upper := range []bool{false, true} {
 		componentOrder := append([]int(nil), componentGraph.TopologicalOrder...)
 		if upper {
@@ -630,18 +633,21 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			// Then solve this SCC locally. No outgoing cross-SCC arc is
 			// scheduled here; its target component will consume it when reached.
 			componentInternalArcs := internalArcs[componentIndex]
-			if len(componentInternalArcs) == 0 {
+			activeArcCount := 0
+			for _, arcIndex := range componentInternalArcs {
+				if arcs[arcIndex].upper == upper { activeArcCount++ }
+			}
+			if activeArcCount == 0 {
 				continue
 			}
-			queue := make([]int, 0, len(componentInternalArcs))
-			inQueue := make(map[int]bool, len(componentInternalArcs))
+			queue := make([]int, 0, activeArcCount)
 			enqueue := func(arcIndex int) {
-				if inQueue[arcIndex] { return }
+				if queued[arcIndex] { return }
 				arc := arcs[arcIndex]
 				if arc.upper != upper || componentOf[arc.source] != componentIndex || componentOf[arc.target] != componentIndex {
 					return
 				}
-				inQueue[arcIndex] = true
+				queued[arcIndex] = true
 				queue = append(queue, arcIndex)
 			}
 			for _, arcIndex := range componentInternalArcs {
@@ -654,7 +660,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			}
 			for cursor := 0; cursor < len(queue); cursor++ {
 				arcIndex := queue[cursor]
-				delete(inQueue, arcIndex)
+				queued[arcIndex] = false
 				if !applyArc(arcIndex) { continue }
 				targetName := arcs[arcIndex].target
 				for _, nextArc := range internalOutgoing[targetName] { enqueue(nextArc) }
