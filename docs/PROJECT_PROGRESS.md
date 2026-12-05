@@ -2634,3 +2634,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-755 CI runs #7870–#7872 reported failure without exposed job steps or retrievable logs (BlobNotFound); the cause is unknown and no passing validation is claimed.
+
+
+## P7-756 — Bounded, cancellable task-result scans (2026-12-05)
+
+- Added a streaming callback scanner over paged result stores, validating stable snapshot ID, run identity, strict ordering, and cursor progress.
+- Added context cancellation and visitor-error early termination. The API avoids accumulating all journal records in consumer memory.
+- Added tests for multi-page ordering, scan summary, cancellation, visitor errors, and invalid arguments.
+- This is not a distributed snapshot; storage-side rescans remain a known performance limitation. Exact-HEAD validation remains pending.
