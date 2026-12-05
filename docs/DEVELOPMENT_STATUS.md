@@ -9443,3 +9443,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added defensive copy boundaries, Delete/Clear, hit/miss/eviction statistics, and InstantiateGenericTypeCached integration.
 - Added tests for signature/substitution separation, deterministic map ordering, cache reuse, mutation isolation, FIFO lifecycle, and concurrent access.
 - Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-824 — Recursive type graph validation
+
+- Added cycle detection for semantic type pointer graphs while allowing shared acyclic subtrees.
+- Added checked substitution and instantiation APIs that reject cycles in signatures and replacement types with structural error paths.
+- Added regression tests for source/replacement cycles, nested paths, shared DAGs, and valid instantiation equivalence.
+- Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
