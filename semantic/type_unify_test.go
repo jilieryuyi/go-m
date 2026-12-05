@@ -945,3 +945,42 @@ func TestUnifyCallbackTypeVariablesDetailedReportsOptionalityPath(t *testing.T) 
 		t.Fatalf("error = %#v, want callback optionality path", err)
 	}
 }
+
+func TestGenericConstraintErrorReportsNestedRecordMismatchPath(t *testing.T) {
+	left := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("number")}}}},
+	}})}
+	right := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("text")}}}},
+	}})}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("T", left, "argument.values"); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBoundAt("T", right, "argument.mapper"); err != nil { t.Fatal(err) }
+
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error = %T (%v), want *GenericConstraintError", err, err)
+	}
+	if constraintErr.MismatchPath != "Meta.Count" {
+		t.Fatalf("mismatch path = %q, want Meta.Count", constraintErr.MismatchPath)
+	}
+	if constraintErr.FirstPath != "argument.values" || constraintErr.SecondPath != "argument.mapper" {
+		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
+	}
+	if !strings.Contains(err.Error(), "at Meta.Count") {
+		t.Fatalf("error text %q should expose nested mismatch path", err.Error())
+	}
+}
+
+func TestGenericConstraintErrorOmitsMismatchPathForPrimitiveConflict(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBound("T", primitive("text")); err != nil { t.Fatal(err) }
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) { t.Fatalf("error = %v, want typed conflict", err) }
+	if constraintErr.MismatchPath != "" {
+		t.Fatalf("primitive mismatch path = %q, want empty", constraintErr.MismatchPath)
+	}
+}
