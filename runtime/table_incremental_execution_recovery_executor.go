@@ -182,7 +182,7 @@ func (e *TableIncrementalExecutionRecoveryExecutor) Execute(plan TableIncrementa
 }
 
 func validateRecoverySinkReceipt(receipt TableIncrementalSinkReceipt, record TableIncrementalTaskExecutionResult) error {
-	if receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result) {
+	if receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result) || receipt.Applied == receipt.Duplicate {
 		return fmt.Errorf("sink receipt is inconsistent with committed operation %q", record.IdempotencyKey)
 	}
 	return nil
