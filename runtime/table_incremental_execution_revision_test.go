@@ -45,6 +45,9 @@ func TestIncrementalExecutionRunBindsRevisionAndCombinedCheckpoint(t *testing.T)
 		checkpoint.Revision.Metadata["cursor"] != "partition-7" {
 		t.Fatalf("revision checkpoint = %#v", checkpoint.Revision)
 	}
+	if _, err := RestoreTableIncrementalExecutionRun(checkpoint.Run, incrementalTestSchedule(), TableIncrementalExecutionRecoveryOptions{}); err == nil {
+		t.Fatal("legacy restore accepted a revision-bound snapshot without adopting its generation")
+	}
 	checkpoint.Revision.Metadata["cursor"] = "mutated"
 	reloaded, _, _ := store.LoadCheckpoint("run-checkpoint")
 	if reloaded.Revision.Metadata["cursor"] != "partition-7" {
