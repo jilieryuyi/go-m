@@ -3125,3 +3125,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Lower and upper bounds are checked for acyclic type graphs before insertion, preventing unsafe recursive values from reaching fingerprint/solve traversals.
 - Added regression coverage for recursive substitution cache copies and cyclic bound rejection.
 - Formatting and Go tests have not been run in this session.
+
+
+## P7-845 — Indexed FIFO cache queues (2026-12-05)
+
+- Added shared FIFO queue helpers using a head cursor, key-to-position index, tombstones, and amortized compaction.
+- Generic instantiation and inference cache deletion now marks a queue slot directly instead of scanning and shifting the queue.
+- Eviction skips deleted slots and preserves FIFO order; replacing an existing entry still does not refresh its position.
+- Added tests for queue ordering, tombstone handling, and repeated store/delete churn in both caches.
+- Formatting and Go tests have not been run in this session.
