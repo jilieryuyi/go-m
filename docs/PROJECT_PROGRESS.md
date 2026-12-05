@@ -2469,3 +2469,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-156: documented the single-consumer iterator contract and concurrent factory-invocation requirement. Added a two-traversal regression proving each Lazy Table traversal has an independent cursor and Close lifecycle; closing one does not affect the other.
+
+
+- P8-157: added concurrent factory-open coverage for nested SelectRowsLazy -> TransformColumnsLazy traversals. Fixed a remaining direct iterator Close call in Table.CountRows by routing it through the panic-safe boundary; added Close-panic regression coverage. Shared user callbacks must remain concurrency-safe when used across concurrent traversals.
