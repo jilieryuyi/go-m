@@ -2454,3 +2454,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-151: isolated GroupIncremental accumulator Close panics, continued reverse-order cleanup, and added budget-release regressions for Close error/panic and factory panic. Validation pending.
+
+
+- P8-152: isolated GroupIncremental accumulator Add, Result, and RetainedBytes callback panics; added regressions verifying owned accumulators close exactly once and temporary working-set reservations return to zero. Exact-HEAD validation pending.
