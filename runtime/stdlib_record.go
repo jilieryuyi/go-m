@@ -414,12 +414,18 @@ func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, erro
 	} else {
 		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
 	}
-	available := make(map[string]struct{})
+	fieldCount := len(backing.record)
+	if backing.lazyFields != nil { fieldCount = len(backing.lazyFields) }
+	if context == nil { context = NewEvaluationContext() }
+	if err := reserveRecordOperationStorage(context, "Record.HasFields",
+		int64(fieldCount), 64,
+		int64(len(names)), 16); err != nil {
+		return Value{}, err
+	}
+	available := make(map[string]struct{}, fieldCount)
 	if backing.lazyFields != nil {
-		available = make(map[string]struct{}, len(backing.lazyFields))
 		for _, field := range backing.lazyFields { available[field.Name] = struct{}{} }
 	} else {
-		available = make(map[string]struct{}, len(backing.record))
 		for _, field := range backing.record { available[field.Name] = struct{}{} }
 	}
 	for _, name := range names {
@@ -456,6 +462,10 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 		if !ok || typeInfo.Kind != semantic.TypeRecord {
 			return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
 		}
+		if context == nil { context = NewEvaluationContext() }
+		if err := reserveRecordOperationStorage(context, "Record.FromList type field names", int64(len(typeInfo.Fields)), 16); err != nil {
+			return Value{}, err
+		}
 		names = make([]string, len(typeInfo.Fields))
 		for i, field := range typeInfo.Fields { names[i] = field.Name }
 	default:
@@ -466,6 +476,12 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	if err != nil { return Value{}, fmt.Errorf("Record.FromList list length: %w", err) }
 	if length != int64(len(names)) {
 		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", length, len(names))
+	}
+	// Account for the duplicate-name index and the retained field/thunk
+	// wrappers before allocating either structure.
+	if err := reserveRecordOperationStorage(context, "Record.FromList",
+		int64(len(names)), 128); err != nil {
+		return Value{}, err
 	}
 	seen := make(map[string]struct{}, len(names))
 	fields := make([]LazyRecordField, len(names))
