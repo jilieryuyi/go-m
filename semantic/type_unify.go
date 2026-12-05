@@ -582,7 +582,10 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		if actual.Open && !pattern.Open { return path+".open" }
+		patternNames := make(map[string]struct{}, len(pattern.Fields))
 		for _, field := range pattern.Fields {
+			patternNames[field.Name] = struct{}{}
 			other, ok := actualFields[field.Name]
 			if !ok {
 				if !field.Optional { return path+".field."+field.Name }
@@ -590,6 +593,11 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 			}
 			if !field.Optional && other.Optional { return path+".field."+field.Name+".optional" }
 			if mismatch := genericUnificationTypeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
+		}
+		if !pattern.Open {
+			for _, field := range actual.Fields {
+				if _, ok := patternNames[field.Name]; !ok { return path+".field."+field.Name+".extra" }
+			}
 		}
 		return ""
 	case TypePrimitive:
