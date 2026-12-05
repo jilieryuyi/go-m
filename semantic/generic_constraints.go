@@ -68,7 +68,7 @@ func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path str
 	if path != "" {
 		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
 		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
-		s.lowerSources[name][lower.String()] = path
+		s.lowerSources[name][lower.String()] = combineGenericBoundSources(s.lowerSources[name][lower.String()], path)
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path str
 	if path != "" {
 		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
 		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
-		s.upperSources[name][upper.String()] = path
+		s.upperSources[name][upper.String()] = combineGenericBoundSources(s.upperSources[name][upper.String()], path)
 	}
 	return nil
 }
