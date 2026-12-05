@@ -8783,3 +8783,12 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for valid resume, stale rejection, terminal rejection, store lookup, and missing checkpoints. CI validation pending.
 
 - P7-741 recovery hardening: resume rejects cancelled parent contexts, safely replaces a same-generation slot whose parent was cancelled, and remains idempotent for an already-live matching revision.
+
+
+## P7-742 — Revision concurrency stress tests (2026-12-05)
+
+- Added 96-way concurrent Begin coverage and verified only the highest generation publishes.
+- Added 64 independent coordinators sharing one cache and verified cache-level generation fencing admits only the newest generation.
+- Added 128 save/cancel races checking complete checkpoint persistence or clean cancellation.
+- Added 128 resume/begin races across coordinators checking that stale generations cannot publish regardless of linearization order.
+- Cross-coordinator cancellation remains intentionally local; the shared cache generation is the authoritative fence. CI validation pending.
