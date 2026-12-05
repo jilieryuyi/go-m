@@ -162,3 +162,112 @@ func TestRevisionRunCoordinatorRejectsAlreadyCancelledContext(t *testing.T) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestRevisionRunCoordinatorSerializesConcurrentSameContextStress(t *testing.T) {
+	graph := lineageRevisionRunnerFixture()
+	cache := NewMemoryTableLineageResultCache()
+	coordinator := &TableLineageGraphRevisionRunCoordinator{}
+	const callers = 32
+	var calls atomic.Int32
+	var active, maximum atomic.Int32
+	evaluate := func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+		current := active.Add(1)
+		for {
+			old := maximum.Load()
+			if current <= old || maximum.CompareAndSwap(old, current) {
+				break
+			}
+		}
+		calls.Add(1)
+		time.Sleep(time.Millisecond)
+		active.Add(-1)
+		return "stress:" + node.ID, nil
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := coordinator.Run(context.Background(), graph, graph, "stress-snapshot", cache, 4, evaluate)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := calls.Load(), int32(len(graph.Nodes)); got != want {
+		t.Fatalf("evaluator calls = %d, want %d across %d callers", got, want, callers)
+	}
+	if got := maximum.Load(); got == 0 || got > 4 {
+		t.Fatalf("maximum evaluator concurrency = %d, want 1..4", got)
+	}
+	if stats := cache.Stats(); stats.Entries != uint64(len(graph.Nodes)) || stats.Writes != uint64(len(graph.Nodes)) {
+		t.Fatalf("cache stats = %#v, want exactly one complete publication", stats)
+	}
+}
+
+func TestRevisionRunCoordinatorRemainsUsableAfterCancelledWaiter(t *testing.T) {
+	graph := lineageRevisionRunnerFixture()
+	cache := NewMemoryTableLineageResultCache()
+	coordinator := &TableLineageGraphRevisionRunCoordinator{}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := coordinator.Run(context.Background(), graph, graph, "recovery-context", cache, 1,
+			func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+				if node.ID == "leaf" {
+					close(entered)
+					<-release
+				}
+				return node.ID, nil
+			})
+		firstDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("first run did not start")
+	}
+
+	waitCtx, cancel := context.WithCancel(context.Background())
+	waitDone := make(chan error, 1)
+	go func() {
+		_, err := coordinator.Run(waitCtx, graph, graph, "recovery-context", cache, 1,
+			func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+				return nil, nil
+			})
+		waitDone <- err
+	}()
+	cancel()
+	select {
+	case err := <-waitDone:
+		if err != context.Canceled {
+			t.Fatalf("cancelled waiter error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled waiter did not release its coordinator reference")
+	}
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+
+	// A subsequent caller must acquire the same key successfully after the
+	// cancelled waiter and completed owner have both released their references.
+	_, err := coordinator.Run(context.Background(), graph, graph, "recovery-context", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			t.Fatal("fully cached recovery run should not evaluate nodes")
+			return nil, nil
+		})
+	if err != nil {
+		t.Fatalf("coordinator unusable after cancellation cleanup: %v", err)
+	}
+}
