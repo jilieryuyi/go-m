@@ -461,41 +461,43 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	list := args[0]
 	if list.Kind() != KindList { return Value{}, fmt.Errorf("Record.FromList list: %w", ErrTypeMismatch) }
 	if context == nil { context = NewEvaluationContext() }
-	var names []string
-	var err error
+
+	var nameCount int64
 	switch args[1].Kind() {
 	case KindList:
-		nameCount, lengthErr := args[1].ListLengthWithContext(context)
-		if lengthErr != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", lengthErr) }
-		if err := reserveRecordOperationStorage(context, "Record.FromList field-name copy", nameCount, 16); err != nil {
-			return Value{}, err
-		}
-		names, err = textList(args[1], context)
+		count, err := args[1].ListLengthWithContext(context)
 		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
+		nameCount = count
 	case KindType:
 		typeInfo, ok := args[1].TypeInfo()
 		if !ok || typeInfo.Kind != semantic.TypeRecord {
 			return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
 		}
-		if context == nil { context = NewEvaluationContext() }
-		if err := reserveRecordOperationStorage(context, "Record.FromList type field names", int64(len(typeInfo.Fields)), 16); err != nil {
-			return Value{}, err
-		}
-		names = make([]string, len(typeInfo.Fields))
-		for i, field := range typeInfo.Fields { names[i] = field.Name }
+		nameCount = int64(len(typeInfo.Fields))
 	default:
 		return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
 	}
+
 	length, err := list.ListLengthWithContext(context)
 	if err != nil { return Value{}, fmt.Errorf("Record.FromList list length: %w", err) }
-	if length != int64(len(names)) {
-		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", length, len(names))
+	if length != nameCount {
+		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", length, nameCount)
 	}
-	// Account for the duplicate-name index and the retained field/thunk
-	// wrappers before allocating either structure.
+	// Reserve the temporary name copy, duplicate-name index, and retained
+	// field/thunk wrappers in one operation before materializing any of them.
 	if err := reserveRecordOperationStorage(context, "Record.FromList",
-		int64(len(names)), 128); err != nil {
+		nameCount, 144); err != nil {
 		return Value{}, err
+	}
+
+	var names []string
+	if args[1].Kind() == KindList {
+		names, err = textList(args[1], context)
+		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
+	} else {
+		typeInfo, _ := args[1].TypeInfo()
+		names = make([]string, len(typeInfo.Fields))
+		for i, field := range typeInfo.Fields { names[i] = field.Name }
 	}
 	seen := make(map[string]struct{}, len(names))
 	fields := make([]LazyRecordField, len(names))
