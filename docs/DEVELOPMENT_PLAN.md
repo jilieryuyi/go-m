@@ -5567,3 +5567,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Audit and test mutable containers copied by dependency graph snapshots: node records, edges, reverse indexes, identity indexes, SCCs, and dependency order.
 - Preserve canonical AST source/target references while detaching mutable slices and records.
 - Next: P10-56 audit resolver nested dependency-reference maps, binding records, and scope-parent topology across snapshots.
+
+
+## P10-56 — Resolver snapshot nested-index and scope-topology conformance
+
+- Cover all nested resolver reference indexes, adjacency slices, binding/symbol records, and lexical scope parent topology across snapshots.
+- Preserve AST identity while isolating mutable maps, slices, and records; include nil and empty partial resolution cases.
+- Next: P10-57 establish a semantic snapshot benchmark and allocation baseline on large synthetic programs before optimizing copy paths.
