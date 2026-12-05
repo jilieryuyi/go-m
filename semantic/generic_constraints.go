@@ -865,11 +865,11 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		return true
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
-		// Callback optionality is part of the function shape. Reject it before
-		// collecting any nested evidence so an incompatible callback cannot
-		// leave partial bounds in a constraint set reused by its caller.
+		// A callback implementation may accept more calls than the
+		// expected contract. It must accept omission whenever the contract
+		// permits omission, but it may also make a required parameter optional.
 		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional {
+			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
 				return false
 			}
 		}
