@@ -10516,3 +10516,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The probe iterator yields a row and cancels the host context in the same call. The test verifies the Join remains retryable, emits the retained row on a fresh context without refetching/reopening the source, and closes the source exactly once at EOF.
 - Existing `loadLeft` commits the fetched row into iterator state before checking cancellation; this task locks the behavior without redundant production code.
 - Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-211.md`.
+
+### P8-211 CI observation
+
+- GitHub Actions Go workflow run #9647 for regression-test commit `f30e60c0475822196e0df95a15e1f449f86c0279` completed with failure across all four jobs.
+- Job metadata contains no step details, so it does not establish whether compilation or tests ran. Exact-HEAD validation remains unverified; no passing result is claimed.
