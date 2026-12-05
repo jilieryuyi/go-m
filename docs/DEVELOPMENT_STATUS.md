@@ -8295,3 +8295,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added tests for explicit `ExpandTableColumn` close with both nested and outer cursors, nested read plus both cleanup failures, and `Combine` active-input cleanup/reference release.
 - Tests assert exactly-once close and replay of terminal causes.
 - Local Go validation remains pending; do not treat runner-allocation failures as test results.
+
+
+## P8-148 — Join and Group terminal lifecycle (2026-12-05)
+
+- Streaming Join caches every permanent Next failure after closing the probe source, preserving primary and cleanup causes on subsequent calls.
+- Streaming Join closes its probe source at final EOF and replays EOF close failures.
+- GroupLazy replays explicit output-iterator close failures through subsequent Next calls.
+- Added focused regression tests for Join terminal replay/EOF and GroupLazy close replay/reference release.
+- Local formatting and Go tests remain unexecuted; CI must be assessed on exact HEAD.
