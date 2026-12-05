@@ -39,7 +39,7 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 			})},
 			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 				payloadCalls++
-				if payloadCalls == 1 {
+				if payloadCalls <= 2 {
 					cancel()
 				}
 				return TextValue("same-payload"), nil
@@ -102,13 +102,15 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatal(err)
 	}
 	defer iterator.Close()
-	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok ||
-		!errors.Is(nextErr, context.Canceled) {
-		t.Fatalf("first Next: ok=%t err=%v, want cancellation during projected payload", ok, nextErr)
-	}
-	if idCalls != 1 || payloadCalls != 1 || predicateCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("after cancellation id=%d payload=%d predicate=%d sourceNext=%d, want 1,1,1,1",
-			idCalls, payloadCalls, predicateCalls, source.nextCalls)
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+		if ok || !errors.Is(nextErr, context.Canceled) {
+			t.Fatalf("attempt %d: ok=%t err=%v, want cancellation during projected payload", attempt, ok, nextErr)
+		}
+		if idCalls != 1 || payloadCalls != attempt || predicateCalls != 1 || source.nextCalls != 1 {
+			t.Fatalf("after cancellation %d: id=%d payload=%d predicate=%d sourceNext=%d, want 1,%d,1,1",
+				attempt, idCalls, payloadCalls, predicateCalls, source.nextCalls, attempt)
+		}
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
@@ -122,16 +124,16 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		!labelFound || label.String() != `"joined"` {
 		t.Fatalf("result id=%v/%t payload=%v/%t label=%v/%t", id, found, payload, payloadFound, label, labelFound)
 	}
-	if idCalls != 1 || payloadCalls != 2 || predicateCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("after retry id=%d payload=%d predicate=%d sourceNext=%d, want 1,2,1,1",
+	if idCalls != 1 || payloadCalls != 3 || predicateCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after retry id=%d payload=%d predicate=%d sourceNext=%d, want 1,3,1,1",
 			idCalls, payloadCalls, predicateCalls, source.nextCalls)
 	}
 
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
 	}
-	if idCalls != 2 || payloadCalls != 3 || predicateCalls != 2 {
-		t.Fatalf("after duplicate suppression id=%d payload=%d predicate=%d, want 2,3,2",
+	if idCalls != 2 || payloadCalls != 4 || predicateCalls != 2 {
+		t.Fatalf("after duplicate suppression id=%d payload=%d predicate=%d, want 2,4,2",
 			idCalls, payloadCalls, predicateCalls)
 	}
 	if source.nextCalls != 3 || source.closeCalls != 1 {
