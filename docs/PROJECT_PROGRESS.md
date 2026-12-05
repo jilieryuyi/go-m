@@ -3353,3 +3353,8 @@ Added targeted retry coverage for semantic fallback comparison of composite List
 ## P8-218 / P8-219 follow-up (2026-12-06)
 
 Expanded streaming Join retry coverage across (1) cancellation on a later candidate in semantic fallback and (2) cancellation during Full Outer unmatched-right tail output. These are reliability regressions, not new language surface features. Overall completion estimate remains approximately 38% (low confidence) pending broad parser/runtime compatibility measurement.
+
+
+## P8-220 follow-up (2026-12-06)
+
+Added a three-stage M-source NestedJoin integration regression with expansion, filtering, grouping, and final materialization. This improves confidence in feature composition but does not materially increase language-surface completion. Overall project estimate remains approximately 38% (low confidence).
