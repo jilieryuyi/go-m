@@ -10934,3 +10934,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Extended the semantic/runtime registry contract test to compare each positional parameter name as well as its arity and optional flag.
 - Parameter names are part of the callable contract: they support readable diagnostics and named-argument binding, so a positional-only match is insufficient.
 - Validation remains dependent on GitHub Actions runner availability; no local Go test result is claimed.
+
+
+## P9-62 — concrete builtin type metadata checks
+
+- Extended standard-library conformance coverage to compare concrete primitive/any/null/never parameter and return declarations when both semantic and runtime sides provide metadata.
+- Unknown runtime types and semantic type variables are deliberately treated as unverified rather than inferred from executable validators. Composite/generic type unification remains a separate follow-up.
+- GitHub Actions runner provisioning remains unavailable; no Go test result is claimed.
