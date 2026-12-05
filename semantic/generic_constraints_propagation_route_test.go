@@ -61,3 +61,51 @@ func TestGenericConstraintSetChoosesShortestDeterministicPropagationRoute(t *tes
 		t.Fatalf("propagation = %q, want deterministic shortest route %q", got, want)
 	}
 }
+
+func TestGenericConstraintSetPropagatesBothPolaritiesAcrossRelationChainDeterministically(t *testing.T) {
+	build := func(relations [][2]string) *GenericConstraintSet {
+		constraints := NewGenericConstraintSet()
+		if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.value"); err != nil {
+			t.Fatal(err)
+		}
+		if err := constraints.AddUpperBoundAt("C", primitive("text"), "declared.result"); err != nil {
+			t.Fatal(err)
+		}
+		for _, relation := range relations {
+			if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return constraints
+	}
+	orders := map[string][2][2]string{
+		"forward insertion": {{"A", "B"}, {"B", "C"}},
+		"reverse insertion": {{"B", "C"}, {"A", "B"}},
+	}
+	var baseline string
+	for name, order := range orders {
+		constraints := build([][2]string{order[0], order[1]})
+		_, err := constraints.Solve()
+		var constraintErr *GenericConstraintError
+		if !errors.As(err, &constraintErr) {
+			t.Fatalf("%s: Solve() error = %v, want *GenericConstraintError", name, err)
+		}
+		if got, want := constraintErr.FirstPropagation, "A -> B -> C"; got != want {
+			t.Errorf("%s: lower propagation = %q, want %q", name, got, want)
+		}
+		if got, want := constraintErr.SecondPropagation, "C -> B -> A"; got != want {
+			t.Errorf("%s: upper propagation = %q, want %q", name, got, want)
+		}
+		if got, want := constraintErr.FirstPath, "argument.value"; got != want {
+			t.Errorf("%s: lower source = %q, want %q", name, got, want)
+		}
+		if got, want := constraintErr.SecondPath, "declared.result"; got != want {
+			t.Errorf("%s: upper source = %q, want %q", name, got, want)
+		}
+		if baseline == "" {
+			baseline = constraintErr.Error()
+		} else if got := constraintErr.Error(); got != baseline {
+			t.Errorf("%s: relation insertion order changed diagnostic: %q != %q", name, got, baseline)
+		}
+	}
+}
