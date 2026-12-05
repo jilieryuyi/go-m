@@ -10288,6 +10288,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P7-928 — NestedJoin and ExpandTableColumn relational conformance
+
+- Added M-source integration coverage composing NestedJoin with ExpandTableColumn for all six JoinKind values.
+- Verified expansion drops unmatched left rows whose nested match tables are empty, while right-only rows from right/full outer joins expand with a synthesized null left key.
+- Verified right anti rows expand as right-only rows and left anti rows disappear under expansion because their nested match tables are empty.
+- Added duplicate-match coverage to verify one-to-many expansion retains every matching right row and preserves left-row and right-match order.
+- Runtime execution and exact-HEAD CI validation are pending; no test pass is claimed. See `runtime/m_source_nested_join_expand_all_kinds_test.go`.
+
 ## P7-927 — NestedJoin nullable input schema conformance
 
 - Added six-kind NestedJoin coverage with both inputs carrying already-Nullable structural types and Optional fields.
