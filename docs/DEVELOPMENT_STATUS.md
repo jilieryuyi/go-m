@@ -11146,3 +11146,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 
 - Push workflow run `47572803624` failed before job execution. All five jobs report `runner_id=0` and `steps=0`.
 - This is consistent with the prior runner provisioning/assignment failures. No Go test, race detector, static analysis, fuzz campaign, or snapshot benchmark was executed; implementation correctness remains unverified by CI.
+
+
+## P10-11 — Snapshot metadata fidelity and malformed-node safety
+
+- `DependencyGraph.CloneSnapshot` now preserves `DependencyNode.Member` exactly instead of replacing it with the containing map key. This keeps manually assembled or partially recovered graph metadata faithful across snapshots.
+- `CyclicComponents` now skips nil node records in one-member components; only an explicit self-dependency establishes a self-cycle.
+- Added regression tests for mismatched node metadata, detached cloned dependency slices, nil node records, and genuine self-cycle preservation.
+- Exact-HEAD Go execution remains unverified. The latest known Actions run failed before any job step (`runner_id=0`, `steps=0`); no test, race, vet, fuzz, or benchmark pass is claimed.
