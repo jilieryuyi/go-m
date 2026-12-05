@@ -10998,3 +10998,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Self-reference edges are retained for future member-level cycle diagnostics.
 - Added tests for same/cross-section edges, reverse references, transitive invalidation, cycles, self-references, and defensive copies.
 - CI test/race/vet status remains unverified because GitHub Actions jobs fail before runner assignment (runner_id=0, zero steps).
+
+
+## P9-81 — Member dependency ordering and cycle detection (2026-12-06)
+
+- Added deterministic MemberDependencyOrder using dependency-first topological sorting over named members in source order.
+- Added member-level Tarjan strongly connected component detection, including self-cycles.
+- Cyclic members and members blocked by cycles are omitted from the evaluation order; independent members remain schedulable.
+- Added tests for cross-section and local dependencies, transitive ordering, multiple cycle forms, blocked members, and duplicate declaration ordering.
+- CI validation remains unverified because Actions runner provisioning fails before job steps.
