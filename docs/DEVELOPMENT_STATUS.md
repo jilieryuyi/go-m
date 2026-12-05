@@ -11394,3 +11394,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added allocation-reporting benchmarks for resolver-only and complete analysis snapshots at 100 and 1,000 members; fixtures are built outside timed loops.
 - No timing/allocation numbers are claimed because Actions has not produced usable runner logs and no local Go benchmark was run.
 - Latest previously observed HEAD Actions run failed all five jobs without runner IDs or step logs; the benchmark commit's run must be evaluated separately.
+
+
+## P10-58 — Dependency graph and repeated-generation benchmarks
+
+- Extended the snapshot benchmark matrix with dependency graph cloning and repeated complete-analysis snapshot generations at 100 and 1,000 members.
+- Fixtures and initial analysis are outside timed loops; benchmarks report allocations.
+- No performance numbers are claimed. Latest workflow run for HEAD `518562b1` failed all five jobs without runner IDs, step records, or retrievable logs; this does not identify a source-code failure.
