@@ -891,6 +891,9 @@ func TestUnifyTypeVariablesDetailedClassifiesStructuralFailure(t *testing.T) {
 	if unificationErr.Stage != "structural unification" {
 		t.Fatalf("stage = %q, want structural unification", unificationErr.Stage)
 	}
+	if unificationErr.Path != "type.item" {
+		t.Fatalf("path = %q, want type.item", unificationErr.Path)
+	}
 }
 
 
