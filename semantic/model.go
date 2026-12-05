@@ -80,3 +80,41 @@ func (m *SemanticModel) SharedSymbolsInOrder() []*Symbol {
 	if m == nil { return nil }
 	return append([]*Symbol(nil), m.OrderedShared...)
 }
+
+
+// Snapshot returns a detached semantic-model container. AST nodes retain their
+// canonical pointer identity, while all maps, slices, symbol records, and
+// nested diagnostic related-information slices are copied.
+func (m *SemanticModel) Snapshot() *SemanticModel {
+	if m == nil { return nil }
+	result := &SemanticModel{
+		Program: m.Program,
+		Sections: make(map[string]*ast.Section, len(m.Sections)),
+		Members: make(map[*ast.Section]map[string]*ast.SectionMember, len(m.Members)),
+		Shared: make(map[string][]*Symbol, len(m.Shared)),
+		OrderedSections: append([]*ast.Section(nil), m.OrderedSections...),
+		OrderedMembers: make(map[*ast.Section][]*ast.SectionMember, len(m.OrderedMembers)),
+		OrderedShared: make([]*Symbol, len(m.OrderedShared)),
+		Diagnostics: cloneDiagnostics(m.Diagnostics),
+	}
+	for name, section := range m.Sections { result.Sections[name] = section }
+	for section, members := range m.Members {
+		cloned := make(map[string]*ast.SectionMember, len(members))
+		for name, member := range members { cloned[name] = member }
+		result.Members[section] = cloned
+	}
+	for name, symbols := range m.Shared {
+		cloned := make([]*Symbol, len(symbols))
+		for index, symbol := range symbols {
+			if symbol != nil { snapshot := symbol.Snapshot(); cloned[index] = &snapshot }
+		}
+		result.Shared[name] = cloned
+	}
+	for section, members := range m.OrderedMembers {
+		result.OrderedMembers[section] = append([]*ast.SectionMember(nil), members...)
+	}
+	for index, symbol := range m.OrderedShared {
+		if symbol != nil { snapshot := symbol.Snapshot(); result.OrderedShared[index] = &snapshot }
+	}
+	return result
+}
