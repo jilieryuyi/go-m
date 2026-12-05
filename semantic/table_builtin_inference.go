@@ -57,6 +57,13 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	var result Type
 	var err error
 	switch name {
+	case "Table.TransformRows":
+		transformArgument := byName["transform"]
+		if transformArgument == nil { return fallback }
+		transform, exists := actualTypes[transformArgument]
+		if !exists { transform = in.infer(transformArgument.Value) }
+		if transform.Kind != TypeFunction || transform.Return == nil { return fallback }
+		return Type{Kind: TypeList, Item: typePointer(cloneType(*transform.Return))}
 	case "Table.Group":
 		keyArgument, aggregateArgument := byName["key"], byName["aggregatedColumns"]
 		if keyArgument == nil || aggregateArgument == nil { return fallback }
