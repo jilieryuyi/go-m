@@ -273,3 +273,61 @@ func TestListIteratorCanceledReadTakesPrecedenceOverKnownLengthEOF(t *testing.T)
 		t.Fatalf("healthy known-length EOF = (ok=%t, err=%v), want (false, nil)", ok, err)
 	}
 }
+
+func TestListIteratorCloseReleasesReferencesAndIsIdempotent(t *testing.T) {
+	list := ListValue(TextValue("retained"))
+	context := NewEvaluationContext()
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.list.kind != KindInvalid || iterator.list.list != nil || iterator.list.listGenerator != nil {
+		t.Fatalf("closed iterator retained list state: kind=%v list=%v generator=%v", iterator.list.kind, iterator.list.list, iterator.list.listGenerator)
+	}
+	if iterator.context != nil {
+		t.Fatal("closed iterator retained its construction evaluation context")
+	}
+	if !iterator.closed || !iterator.exhausted || iterator.Remaining() != 0 {
+		t.Fatalf("closed state: closed=%t exhausted=%t remaining=%d", iterator.closed, iterator.exhausted, iterator.Remaining())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close() = %v, want nil", err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("Next after Close() = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+}
+
+func TestClosingOneDynamicListIteratorDoesNotAffectAnother(t *testing.T) {
+	var calls int
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 1 {
+			return Value{}, false, nil
+		}
+		return TextValue("independent"), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	closed, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	item, ok, err := active.Next()
+	if err != nil || !ok || item.String() != `"independent"` {
+		t.Fatalf("independent iterator Next() = (%v, %t, %v)", item, ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("shared generator calls=%d, want 1", calls)
+	}
+}
