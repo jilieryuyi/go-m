@@ -68,6 +68,7 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	}
 
 	outputsByNode := make(map[string][]string, len(nodeByID))
+	recomputeByOutput := make(map[string]map[string]struct{}, len(graph.Roots))
 	for _, root := range graph.Roots {
 		seen := make(map[string]struct{})
 		queue := []string{root.NodeID}
@@ -75,7 +76,13 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 			id := queue[head]
 			if _, ok := seen[id]; ok { continue }
 			seen[id] = struct{}{}
-			if _, ok := recompute[id]; ok { outputsByNode[id] = append(outputsByNode[id], root.OutputName) }
+			if _, ok := recompute[id]; ok {
+				outputsByNode[id] = append(outputsByNode[id], root.OutputName)
+				if recomputeByOutput[root.OutputName] == nil {
+					recomputeByOutput[root.OutputName] = make(map[string]struct{})
+				}
+				recomputeByOutput[root.OutputName][id] = struct{}{}
+			}
 			queue = append(queue, dependencies[id]...)
 		}
 	}
@@ -94,6 +101,7 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	for id, count := range remainingDependencies { if count == 0 { ready = append(ready, id) } }
 	sort.Strings(ready)
 	result := TableLineageGraphRevisionExecutionSchedule{}
+	scheduledNodeCount := 0
 	for len(ready) > 0 {
 		stageNodes := make([]TableLineageScheduledNode, 0, len(ready))
 		current := ready
@@ -106,18 +114,22 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 			}
 		}
 		result.Stages = append(result.Stages, TableLineageExecutionStage{Index:len(result.Stages), Nodes:stageNodes})
+		scheduledNodeCount += len(stageNodes)
 		sort.Strings(ready)
 	}
-	if len(result.StagesNodes()) != len(recompute) {
+	if scheduledNodeCount != len(recompute) {
 		return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("lineage graph contains a dependency cycle among recompute nodes")
 	}
 	for id := range reused { result.ReusedNodeIDs = append(result.ReusedNodeIDs, id) }
 	sort.Strings(result.ReusedNodeIDs)
 	for _, root := range graph.Roots {
 		output := TableLineageOutputExecutionSchedule{OutputName:root.OutputName}
+		reachable := recomputeByOutput[root.OutputName]
 		for _, stage := range result.Stages {
 			for _, node := range stage.Nodes {
-				for _, name := range node.OutputNames { if name == root.OutputName { output.NodeIDs = append(output.NodeIDs, node.NodeID); break } }
+				if _, ok := reachable[node.NodeID]; ok {
+					output.NodeIDs = append(output.NodeIDs, node.NodeID)
+				}
 			}
 		}
 		result.Outputs = append(result.Outputs, output)
