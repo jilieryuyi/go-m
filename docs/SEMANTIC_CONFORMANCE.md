@@ -187,3 +187,8 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 ## P42 — SCC-topological propagation scheduling
 
 Propagation direction follows subtype polarity: lower evidence moves from subtype to supertype, while upper evidence moves from supertype to subtype. The solver orders SCC regions accordingly, but does not assume that an SCC can be solved in one pass; the existing worklist still computes its internal fixed point.
+
+
+## P43 — SCC graph construction
+
+SCC decomposition deduplicates forward and reverse adjacency through per-vertex membership sets, then sorts adjacency lists before traversal. The optimization changes graph-construction complexity characteristics without changing component membership or public ordering.
