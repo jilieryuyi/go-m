@@ -253,7 +253,11 @@ func TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen(t *tes
 	}
 
 	// A terminal revision checkpoint cannot be replaced with a resumable one.
+	if err := run.CancelWithRevision(); err != nil {
+		t.Fatal(err)
+	}
 	checkpoint, _, _ = store.LoadCheckpoint("checkpoint-identity-run")
+	checkpoint.Run = run.Snapshot()
 	checkpoint.Run.State = TableIncrementalRunCancelled
 	checkpoint.Revision.State = TableLineageRevisionCheckpointCancelled
 	if err := store.SaveCheckpoint(checkpoint); err != nil {
