@@ -83,3 +83,18 @@ func substituteTypeVariables(source Type, variables map[string]Type) Type {
 	for index := range result.Parameters { result.Parameters[index].Type = substituteTypeVariables(result.Parameters[index].Type, variables) }
 	return result
 }
+
+// callbackAssignable checks a function value supplied as a callback. Unlike
+// ordinary M function-value assignment, the callback's local parameter names
+// are irrelevant because the host invokes it positionally.
+func callbackAssignable(actual, expected Type) bool {
+	if actual.Kind == TypeUnknown || expected.Kind == TypeUnknown { return true }
+	if actual.Kind != TypeFunction || expected.Kind != TypeFunction { return false }
+	if len(actual.Parameters) != len(expected.Parameters) { return false }
+	for index := range actual.Parameters {
+		actualParameter, expectedParameter := actual.Parameters[index], expected.Parameters[index]
+		if expectedParameter.Optional && !actualParameter.Optional { return false }
+		if !functionParameterDomainAssignable(expectedParameter.Type, actualParameter.Type) { return false }
+	}
+	return functionReturnTypeAssignable(typeOrUnknown(actual.Return), typeOrUnknown(expected.Return))
+}
