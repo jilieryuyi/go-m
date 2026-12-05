@@ -236,3 +236,108 @@ func TestTableLineageRevisionCoordinatorCancelTargetsCurrentOnly(t *testing.T) {
 		t.Fatalf("current revision context error = %v, want context.Canceled", current.Context().Err())
 	}
 }
+
+
+func TestTableLineageRevisionCommitPublishesAndInvalidatesAtomically(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	cache.Set("obsolete-a", "old-a")
+	cache.Set("obsolete-b", "old-b")
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), "tenant-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalidation, err := revision.Commit(
+		[]TableLineageCacheEntry{{Key: "result-a", Value: 10}, {Key: "result-b", Value: 20}},
+		[]string{"obsolete-a", "obsolete-b", "obsolete-a"},
+		"revision_commit",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if invalidation.Requested != 3 || invalidation.Removed != 2 {
+		t.Fatalf("unexpected invalidation result: %#v", invalidation)
+	}
+	for key, want := range map[string]any{"result-a": 10, "result-b": 20} {
+		if got, ok := cache.Get(key); !ok || got != want {
+			t.Fatalf("committed value %q = %v, present=%v; want %v", key, got, ok, want)
+		}
+	}
+	for _, key := range []string{"obsolete-a", "obsolete-b"} {
+		if _, ok := cache.Get(key); ok {
+			t.Fatalf("obsolete key %q survived commit", key)
+		}
+	}
+	if revision.Context().Err() != context.Canceled {
+		t.Fatalf("committed revision context error = %v, want context.Canceled", revision.Context().Err())
+	}
+	if err := revision.Publish([]TableLineageCacheEntry{{Key: "late", Value: true}}); !errors.Is(err, ErrTableLineageRevisionClosed) {
+		t.Fatalf("publish after commit = %v, want ErrTableLineageRevisionClosed", err)
+	}
+}
+
+func TestTableLineageRevisionCommitRejectsInvalidBatchWithoutMutation(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	cache.Set("existing", "preserve")
+	cache.Set("obsolete", "preserve-too")
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), "tenant-invalid-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = revision.Commit(
+		[]TableLineageCacheEntry{{Key: "new", Value: "partial"}, {Key: "", Value: "invalid"}},
+		[]string{"obsolete"},
+		"invalid",
+	)
+	if err == nil {
+		t.Fatal("expected invalid batch to fail")
+	}
+	for key, want := range map[string]any{"existing": "preserve", "obsolete": "preserve-too"} {
+		if got, ok := cache.Get(key); !ok || got != want {
+			t.Fatalf("failed commit mutated %q: got=%v present=%v want=%v", key, got, ok, want)
+		}
+	}
+	if _, ok := cache.Get("new"); ok {
+		t.Fatal("failed commit published a partial result")
+	}
+	if err := revision.Publish([]TableLineageCacheEntry{{Key: "still-active", Value: true}}); err != nil {
+		t.Fatalf("failed commit should leave revision active: %v", err)
+	}
+}
+
+func TestTableLineageRevisionCommitRejectsSupersededGeneration(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	cache.Set("obsolete", "keep")
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := coordinator.Begin(context.Background(), "tenant-stale-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := coordinator.Begin(context.Background(), "tenant-stale-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Commit([]TableLineageCacheEntry{{Key: "stale", Value: true}}, []string{"obsolete"}, "stale")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("superseded commit error = %v, want context.Canceled", err)
+	}
+	if _, ok := cache.Get("stale"); ok {
+		t.Fatal("superseded revision published a value")
+	}
+	if value, ok := cache.Get("obsolete"); !ok || value != "keep" {
+		t.Fatalf("superseded revision removed obsolete value: %v, present=%v", value, ok)
+	}
+	if err := current.Publish([]TableLineageCacheEntry{{Key: "current", Value: true}}); err != nil {
+		t.Fatalf("current revision was affected by stale commit: %v", err)
+	}
+}
