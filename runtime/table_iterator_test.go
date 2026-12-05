@@ -2397,3 +2397,66 @@ func TestDistinctComparerCancellationAfterDecisionDoesNotRepeatComparison(t *tes
 	if comparisons != 1 { t.Fatalf("comparer calls after retry=%d, want still 1", comparisons) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t *testing.T) {
+	rows := []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("skip")},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "label", Value: TextValue("keep")},
+		),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "CancelAfterReject",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			calls++
+			id, found := args[0].Field("id")
+			if !found {
+				return Value{}, errors.New("filter predicate did not receive source row")
+			}
+			if id.String() == "1" {
+				cancel()
+				return LogicalValue(false), nil
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &filterProjectTableIterator{
+		inner: source,
+		predicates: []Value{predicate},
+		indexes: []int{0},
+		names: []string{"label"},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v", ok, err)
+	}
+	if calls != 1 || source.index != 1 {
+		t.Fatalf("after cancellation: predicate calls=%d source index=%d, want 1 and 1", calls, source.index)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	if calls != 2 || source.index != 2 {
+		t.Fatalf("after retry: predicate calls=%d source index=%d, want 2 and 2", calls, source.index)
+	}
+	label, found := got.Field("label")
+	if !found || label.String() != "keep" {
+		t.Fatalf("projected label=%v, want keep", label)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
+}
