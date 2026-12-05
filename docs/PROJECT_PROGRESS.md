@@ -2387,3 +2387,10 @@ Local Go validation has not been run in this session. GitHub Actions runner star
 `Record.FromTable` now reserves the retained field/name storage before forcing a potentially lazy `Value` cell. This ensures a memory-budget rejection does not execute a user expression whose result cannot be retained. Regression coverage checks both atomic rejection and exact-budget success. This is a semantic/resource-safety correction, not a broad compatibility feature; the conservative overall estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
 
 Local Go validation remains unexecuted; CI runner startup must be restored before Actions can validate source changes.
+
+
+## P8-117 Record/Table lazy iterator retry boundary (2026-12-05)
+
+`Record.ToTable` now reserves its retained row before evaluating the source field thunk. If the budget is insufficient, the field expression is not run and the iterator position remains unchanged; a retry with a sufficient budget succeeds. This is a lazy evaluation/resource-safety correction rather than a new M feature, so the conservative compatibility estimate remains approximately **38%**.
+
+Local Go validation remains unexecuted. Recent Actions jobs fail before runner assignment (`runner_id=0`, no steps), so they provide no source-test result.
