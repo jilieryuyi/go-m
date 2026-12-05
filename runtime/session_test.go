@@ -1094,3 +1094,34 @@ func TestMemberValueCacheRetentionReportClassifiesEveryOutcome(t *testing.T) {
 		t.Fatalf("source cache mutated; size = %d, want 5", cacheSize)
 	}
 }
+
+
+func TestIncrementalSessionReturnsCacheRetentionReport(t *testing.T) {
+	environment := NewEnvironment(nil)
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 20;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 30;`)
+	previous, err := NewEvaluationSession(nil, oldProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldValue, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := oldValue.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	next, diff, report, err := NewIncrementalEvaluationSessionWithReport(previous, newProgram, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "B" {
+		t.Fatalf("modified diff = %#v; want B", diff.Modified)
+	}
+	if report.PreviousValues != 1 || report.Retained != 1 || report.Invalidated != 0 {
+		t.Fatalf("cache retention report = %+v; want one retained value", report)
+	}
+	if stats := next.Stats(); stats.ReusedMembers != 1 {
+		t.Fatalf("next session reused members = %d; want 1", stats.ReusedMembers)
+	}
+}
