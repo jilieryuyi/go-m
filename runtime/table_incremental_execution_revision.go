@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -9,7 +10,7 @@ import (
 
 // TableIncrementalExecutionCheckpoint is one atomic persistence unit joining
 // the scheduler snapshot with the exact lineage revision that owns its writes.
-var ErrTableIncrementalExecutionCheckpointConflict = fmt.Errorf("incremental execution checkpoint identity or lifecycle conflict")
+var ErrTableIncrementalExecutionCheckpointConflict = errors.New("incremental execution checkpoint identity or lifecycle conflict")
 
 type TableIncrementalExecutionCheckpoint struct {
 	Run      TableIncrementalExecutionRunSnapshot
