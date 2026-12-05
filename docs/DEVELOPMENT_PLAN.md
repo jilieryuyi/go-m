@@ -4693,3 +4693,13 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Clearly distinguish the report-envelope checksum from the semantic audit digest, which requires the original journal records to recompute.
 - Validation status: implementation and regression tests committed; exact-HEAD gofmt, unit, race, vet, and CI checks pending.
 
+
+
+## P7-771 — Journal identity and historical audit comparison
+
+- Add deterministic journal record count and SHA-256 identity to strict audit reports.
+- Keep SnapshotDigest bound to both normalized task/operation audit and complete journal records.
+- Compare a freshly computed report with a persisted historical snapshot and surface valid drift as a comparison result.
+- Validate journal digest and count invariants; test both matching and drifted journals.
+- Validation status: code and regression tests committed; exact-HEAD Go checks pending.
+
