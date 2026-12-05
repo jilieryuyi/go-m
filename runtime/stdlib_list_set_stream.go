@@ -1,29 +1,33 @@
-package runtime
-
-import "fmt"
-
-// listSetFilterValue streams the first input for Intersect and Difference.
-// Remaining inputs are materialized once because membership in every later
-// list must be known before a first-input item can be emitted. Output order is
-// stable and duplicate first-input values are suppressed.
-func listSetFilterValue(first Value, remaining []Value, context *EvaluationContext, operation string) (Value, error) {
-	if context == nil { context = NewEvaluationContext() }
-	membership := make([]listValueSet, len(remaining))
+	builders := make([]listSetMembershipBuilder, len(remaining))
 	for listIndex, list := range remaining {
 		if list.Kind() != KindList {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
 		}
-		items, err := list.ListWithContext(context)
+		builders[listIndex], err = newListSetMembershipBuilder(list, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
 		}
-		for itemIndex, item := range items {
-			if err := membership[listIndex].addWithContext(item, context, fmt.Sprintf("List.%s input %d item %d", operation, listIndex+1, itemIndex)); err != nil {
-				return Value{}, err
+	}
+	membership := make([]listValueSet, len(builders))
+	for listIndex := range builders {
+		for {
+			done, buildErr := builders[listIndex].advance(context, operation, listIndex+1)
+			if buildErr != nil {
+				return Value{}, buildErr
+			}
+			if done {
+				break
 			}
 		}
+		membership[listIndex] = builders[listIndex].set
 	}
+	return listSetFilterValueWithMembership(first, membership, context, operation)
+}
 
+// listSetFilterValueWithMembership creates the streaming first-input filter
+// after all later-input membership indexes have been prepared.
+func listSetFilterValueWithMembership(first Value, membership []listValueSet, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	iterator, err := NewListIterator(first, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.%s first input: %w", operation, err)
