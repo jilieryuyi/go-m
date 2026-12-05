@@ -4266,3 +4266,8 @@ Build a real lazy Group → Filter → Project chain. Cancel immediately after t
 ## P8-176 — Distinct → Group aggregation recovery
 
 Compose Distinct with local streaming Group and cancel after an aggregation callback has returned its result. Verify that the aggregation checkpoint is retained, duplicate source keys are removed upstream, later groups are emitted, and EOF releases resources. Follow with cross-context budget transfer and Group initialization retry.
+
+
+## P8-177 — Join → Distinct → Group cancellation recovery
+
+Compose hash Join, Distinct, and local streaming Group. Cancel after a user aggregation callback returns its first completed result. Verify duplicate joined rows are eliminated, the aggregation checkpoint is not replayed, the next group is delivered, and source resources close exactly once. Next focus: resource-budget ownership across contexts in the composed pipeline and cancellation during Join/Group initialization.
