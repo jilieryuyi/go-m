@@ -367,3 +367,52 @@ func TestDependencyGraphDiffChangedIdentitiesEmpty(t *testing.T) {
 		t.Fatalf("empty diff identities = %#v, want empty", got)
 	}
 }
+
+
+func TestDependencyGraphDiffChangeSummariesMergeReasonsAndEdges(t *testing.T) {
+	a := MemberIdentity{Section: "Main", Member: "A"}
+	b := MemberIdentity{Section: "Main", Member: "B"}
+	c := MemberIdentity{Section: "Main", Member: "C"}
+	diff := DependencyGraphDiff{
+		Modified: []MemberChange{{Identity: a, Kind: MemberModified, ModificationKinds: MemberValueChanged}},
+		DependenciesChanged: []MemberChange{{Identity: a, Kind: MemberDependenciesChanged}},
+		Added: []MemberChange{{Identity: c, Kind: MemberAdded}},
+		AddedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: c}, {Consumer: a, Dependency: c}},
+		RemovedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: b}},
+	}
+	got := diff.ChangeSummaries()
+	if len(got) != 2 || got[0].Identity != a || got[1].Identity != c {
+		t.Fatalf("summaries = %#v; want sorted A and C", got)
+	}
+	first := got[0]
+	if len(first.Kinds) != 2 || first.Kinds[0] != MemberDependenciesChanged || first.Kinds[1] != MemberModified {
+		t.Fatalf("A kinds = %#v", first.Kinds)
+	}
+	if first.ModificationKinds != MemberValueChanged {
+		t.Fatalf("A modification flags = %b", first.ModificationKinds)
+	}
+	if len(first.AddedDependencies) != 1 || first.AddedDependencies[0] != c {
+		t.Fatalf("A added dependencies = %#v", first.AddedDependencies)
+	}
+	if len(first.RemovedDependencies) != 1 || first.RemovedDependencies[0] != b {
+		t.Fatalf("A removed dependencies = %#v", first.RemovedDependencies)
+	}
+	first.AddedDependencies[0] = b
+	again := diff.ChangeSummaries()
+	if again[0].AddedDependencies[0] != c {
+		t.Fatal("summary dependency slices are not detached")
+	}
+}
+
+func TestDependencyGraphDiffChangeSummariesEdgeOnlyAndEmpty(t *testing.T) {
+	a := MemberIdentity{Section: "Main", Member: "A"}
+	b := MemberIdentity{Section: "Main", Member: "B"}
+	diff := DependencyGraphDiff{AddedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: b}}}
+	got := diff.ChangeSummaries()
+	if len(got) != 1 || len(got[0].Kinds) != 1 || got[0].Kinds[0] != MemberDependenciesChanged {
+		t.Fatalf("edge-only summary = %#v", got)
+	}
+	if got := (DependencyGraphDiff{}).ChangeSummaries(); len(got) != 0 {
+		t.Fatalf("empty summaries = %#v", got)
+	}
+}
