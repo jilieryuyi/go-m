@@ -2505,3 +2505,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-168: added an end-to-end Filter → Project → Distinct iterator composition test covering rejected input, duplicate detection, cancellation, context migration, callback counts, projection shape, EOF, and cleanup.
+
+
+- P8-169: covered atomic failure of Distinct reservation migration within Filter → Project → Distinct, including unchanged pending state/callback counts/operator counters and successful retry under a sufficient context.
