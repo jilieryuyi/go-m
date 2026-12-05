@@ -996,3 +996,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P8-226 — Empty Table.Sort criteria](docs/P8-226.md)
 - [P8-227 — Table.Sort argument arity](docs/P8-227.md)
+- [P8-228 — Table.Sort regression reconciliation](docs/P8-228.md)
