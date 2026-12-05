@@ -165,3 +165,49 @@ func TestMemoryTableLineageRevisionCheckpointStoreListIsDetached(t *testing.T) {
 		t.Fatalf("List returned aliased metadata: %#v", again[0].Metadata)
 	}
 }
+
+
+func TestTableLineageRevisionCheckpointPreservesCancelledTerminalState(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), "tenant-cancelled-checkpoint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision.Cancel()
+	checkpoint, err := revision.Checkpoint(TableLineageRevisionCheckpointCancelled, map[string]string{"reason": "superseded"})
+	if err != nil {
+		t.Fatalf("cancelled terminal checkpoint failed: %v", err)
+	}
+	if checkpoint.State != TableLineageRevisionCheckpointCancelled {
+		t.Fatalf("checkpoint state = %q, want cancelled", checkpoint.State)
+	}
+	if _, err := revision.Checkpoint(TableLineageRevisionCheckpointCommitted, nil); err != ErrTableLineageRevisionClosed && err != context.Canceled {
+		t.Fatalf("cancelled revision accepted committed checkpoint: %v", err)
+	}
+}
+
+func TestTableLineageRevisionCheckpointRejectsWrongTerminalStateAfterCommit(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := coordinator.Begin(context.Background(), "tenant-committed-checkpoint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := revision.Commit([]TableLineageCacheEntry{{Key: "committed", Value: true}}, nil, "commit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := revision.Checkpoint(TableLineageRevisionCheckpointCancelled, nil); err != ErrTableLineageRevisionClosed {
+		t.Fatalf("committed revision accepted cancelled checkpoint: %v", err)
+	}
+	checkpoint, err := revision.Checkpoint(TableLineageRevisionCheckpointCommitted, nil)
+	if err != nil || checkpoint.State != TableLineageRevisionCheckpointCommitted {
+		t.Fatalf("committed terminal checkpoint = (%#v,%v)", checkpoint, err)
+	}
+}
