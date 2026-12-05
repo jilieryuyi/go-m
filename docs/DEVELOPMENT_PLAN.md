@@ -4441,3 +4441,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Rename lineage entries are deep-cloned so mutating output path/source slices cannot alias the input table's provenance.
 - Added an eager nested-lineage regression covering ExpandTableColumn → Materialize → RenameColumns → SelectColumns and validating the traced lineage graph.
 - CI remains failing with inaccessible job logs; no claim of local test success is made.
+
+
+## P8-210 — Materialization preserves provenance
+
+- Fixed `Table.Materialize` / `materializeWithReservationAndStats`: a snapshot now deep-copies the source table's complete column-lineage metadata instead of returning only detached columns and rows.
+- The snapshot plan is represented as `Materialize` with the source table retained as its plan child, so lineage tracing and plan inspection can cross the eager snapshot boundary.
+- Extended the eager nested-lineage regression to assert provenance immediately after materialization, before rename and projection.
+- Validation status: GitHub Actions runs in this workstream have reported failure, and the connector has not exposed job logs/steps. No local Go test execution was available in this session; tests remain unverified.
