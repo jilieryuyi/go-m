@@ -190,3 +190,28 @@ func TestNestedJoinExpandLineageSelectsOnlyExpandedRightField(t *testing.T) {
 		if !found { t.Fatalf("dependency matrix omitted %s", output) }
 	}
 }
+func TestNestedJoinComposesMultiLevelExpandedFieldPath(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({[key = 1, payload = [profile = [name = "Ada"]]]}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches"),
+		tableExpanded = Table.ExpandTableColumn(joined, "matches", {"payload"}, {"payload"}),
+		profileExpanded = Table.ExpandRecordColumn(tableExpanded, "payload", {"profile"}, {"profile"}),
+		nameExpanded = Table.ExpandRecordColumn(profileExpanded, "profile", {"name"}, {"display_name"})
+	in nameExpanded`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("nested expansion returned %v", value.Kind()) }
+	graph, err := table.TraceColumnLineageGraph("display_name")
+	if err != nil { t.Fatalf("trace multi-level nested field: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("validate multi-level nested graph: %v", err) }
+	var terminal []ColumnLineageGraphNode
+	for _, node := range graph.Nodes { if node.Terminal { terminal = append(terminal, node) } }
+	if len(terminal) != 1 || terminal[0].Column != "payload" {
+		t.Fatalf("multi-level nested terminal sources = %#v, want right.payload", terminal)
+	}
+	var rightSource bool
+	for _, edge := range graph.Edges {
+		if edge.SourceInputIndex == 1 && len(edge.SourcePath) == 1 && edge.SourcePath[0] == "payload" { rightSource = true }
+	}
+	if !rightSource { t.Fatalf("multi-level graph lost NestedJoin right.payload selector: %#v", graph.Edges) }
+}
