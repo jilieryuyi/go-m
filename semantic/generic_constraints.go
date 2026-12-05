@@ -424,8 +424,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		upper := cloneTypeSlice(current.upper)
 		// Constraint evidence is a set: insertion order must not affect the
 		// selected merge order or which conflicting pair is reported first.
-		sort.Slice(lower, func(i, j int) bool { return lower[i].String() < lower[j].String() })
-		sort.Slice(upper, func(i, j int) bool { return upper[i].String() < upper[j].String() })
+		sort.Slice(lower, func(i, j int) bool { return genericConstraintTypeLess(lower[i], lower[j]) })
+		sort.Slice(upper, func(i, j int) bool { return genericConstraintTypeLess(upper[i], upper[j]) })
 		bounds[name] = genericVariableBounds{lower: lower, upper: upper}
 	}
 	for _, relation := range s.relations {
@@ -648,6 +648,18 @@ func cloneTypeSlice(source []Type) []Type {
 	result := make([]Type, len(source))
 	for index, typ := range source { result[index] = cloneType(typ) }
 	return result
+}
+
+// genericConstraintTypeLess orders constraint evidence by canonical structural
+// encoding. String is only a deterministic tie-breaker for distinct diagnostic
+// representations that intentionally share the same semantic fingerprint.
+func genericConstraintTypeLess(left, right Type) bool {
+	leftEncoding := encodeTypeFingerprint(left)
+	rightEncoding := encodeTypeFingerprint(right)
+	if comparison := bytes.Compare(leftEncoding, rightEncoding); comparison != 0 {
+		return comparison < 0
+	}
+	return left.String() < right.String()
 }
 
 func appendUniqueGenericTypes(source []Type, candidate Type) []Type {
