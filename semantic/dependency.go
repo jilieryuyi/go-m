@@ -38,7 +38,7 @@ func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 			continue
 		}
 		clone.Nodes[member] = &DependencyNode{
-			Member: member,
+			Member: node.Member,
 			Dependencies: append([]*ast.SectionMember(nil), node.Dependencies...),
 			Edges: append([]DependencyEdge(nil), node.Edges...),
 		}
@@ -108,6 +108,9 @@ func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 		if len(component) == 1 {
 			member := component[0]
 			node := g.Nodes[member]
+			if node == nil {
+				continue
+			}
 			for _, dependency := range node.Dependencies {
 				if dependency == member {
 					cycles = append(cycles, component)
