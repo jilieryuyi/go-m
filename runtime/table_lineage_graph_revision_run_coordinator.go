@@ -16,13 +16,13 @@ type TableLineageGraphRevisionRunCoordinator struct {
 }
 
 type revisionRunLock struct {
-	mu sync.Mutex
+	token chan struct{}
 	users int
 }
 
 // Run serializes planning, evaluation, and publication for executionContext.
-// The lock covers the entire lifecycle: serializing only evaluation would still
-// allow two callers to plan against the same pre-publication cache snapshot.
+// Waiting for the context lock is cancellation-aware: a queued run can abandon
+// its turn without waiting for the current revision to finish.
 func (c *TableLineageGraphRevisionRunCoordinator) Run(
 	ctx context.Context,
 	before TableLineageGraph,
@@ -35,33 +35,50 @@ func (c *TableLineageGraphRevisionRunCoordinator) Run(
 	if c == nil {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("revision run coordinator must not be nil")
 	}
+	if ctx == nil {
+		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be nil")
+	}
 	if executionContext == "" {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be empty")
 	}
-	lock := c.acquire(executionContext)
+	lock, err := c.acquire(ctx, executionContext)
+	if err != nil {
+		return TableLineageGraphRevisionRunResult{}, err
+	}
 	defer c.release(executionContext, lock)
 	return RunTableLineageGraphRevision(ctx, before, after, executionContext, cache, maxConcurrency, evaluate)
 }
 
-func (c *TableLineageGraphRevisionRunCoordinator) acquire(key string) *revisionRunLock {
+func (c *TableLineageGraphRevisionRunCoordinator) acquire(ctx context.Context, key string) (*revisionRunLock, error) {
 	c.mu.Lock()
 	if c.entries == nil {
 		c.entries = make(map[string]*revisionRunLock)
 	}
 	lock := c.entries[key]
 	if lock == nil {
-		lock = &revisionRunLock{}
+		lock = &revisionRunLock{token: make(chan struct{}, 1)}
+		lock.token <- struct{}{}
 		c.entries[key] = lock
 	}
 	lock.users++
 	c.mu.Unlock()
 
-	lock.mu.Lock()
-	return lock
+	select {
+	case <-ctx.Done():
+		c.mu.Lock()
+		lock.users--
+		if lock.users == 0 {
+			delete(c.entries, key)
+		}
+		c.mu.Unlock()
+		return nil, ctx.Err()
+	case <-lock.token:
+		return lock, nil
+	}
 }
 
 func (c *TableLineageGraphRevisionRunCoordinator) release(key string, lock *revisionRunLock) {
-	lock.mu.Unlock()
+	lock.token <- struct{}{}
 	c.mu.Lock()
 	lock.users--
 	if lock.users == 0 {
