@@ -2008,7 +2008,7 @@ func (it *panicCallbackTableIterator) Close() error {
 
 func TestLazyTableIteratorNextPanicIsReturnedAsErrorAndClosed(t *testing.T) {
 	sourceIterator := &panicCallbackTableIterator{panicNext:true}
-	table, err := NewLazyTable(nil, func() (TableRowIterator, error) { return sourceIterator, nil })
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return sourceIterator, nil })
 	if err != nil { t.Fatal(err) }
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
