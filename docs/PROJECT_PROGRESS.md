@@ -3420,3 +3420,7 @@ Added deterministic ordering-law tests for Value.Compare, covering antisymmetry,
 ## P8-234 (2026-12-06)
 
 Added M-level cross-operation conformance tests for List.Sort and Table.Sort over Number+Null, Logical, and Text datasets. This validates shared ordering through both public standard-library entry points. CI validation is still pending.
+
+## P8-235 (2026-12-06)
+
+Unified custom three-way comparer result validation across List.Sort and Table.SortBy. Fixed the Table.SortBy behavior that previously accepted arbitrary numeric magnitudes/fractions and silently reduced them to a sign. Added boundary tests for invalid values. Validation remains pending usable CI logs.
