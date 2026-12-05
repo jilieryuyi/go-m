@@ -2569,3 +2569,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - P7-731: introduced per-execution-context cache generations and atomic generation-checked batch publication. The high-level revision runner now rejects caches without fencing support; older runs finishing after newer runs are rejected without partial writes. Added independent-context, invalid-batch, stale-publication, and runner race regressions. CI/race validation pending.
 
 - P7-732: extended revision-generation fencing to obsolete-cache cleanup. Publication and deletion now validate the same generation atomically; a newer revision starting between publication and cleanup prevents the older lifecycle from deleting snapshot entries. Added stale-cleanup, current-cleanup, and publish/cleanup interleaving regressions. Generation state remains process-local and non-durable; distributed/durable fencing is future backend work. CI/race validation pending.
+
+
+- P7-733: added a regression for per-context lineage revision generation exhaustion. A generation at `math.MaxUint64` cannot wrap, failed allocation preserves the current token, and already-current work can still publish. This hardens an extreme concurrency boundary; it does not change the overall M compatibility estimate. Formatting, Go tests, race detection, vet, and exact-HEAD CI remain unverified.
