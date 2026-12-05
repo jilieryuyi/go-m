@@ -2645,3 +2645,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-756 validation: Go workflow run #7880 reported failure but provided no job steps or retrievable logs (BlobNotFound); cause unknown, no passing validation claimed.
+
+
+## P7-757 — Resumable task-result scans (2026-12-05)
+
+- Added `ResumeScanTableIncrementalTaskResults` and kept the original scan API as a compatible start-from-zero wrapper.
+- Scan summaries expose `NextCursor`; callers persist it with `SnapshotID` at fully consumed page boundaries and resume without rescanning earlier pages.
+- Resume validates the snapshot/cursor pair and relies on the pager to reject stale or cross-run cursors.
+- Cancellation/visitor errors return the last completed page boundary. Delivery is at-least-once: a partially consumed page may be replayed, so visitors must be idempotent.
+- Added resume-boundary, continuation, partial-page error, and invalid-identity tests. Exact-HEAD test/race/vet/gofmt/CI status remains unverified.
