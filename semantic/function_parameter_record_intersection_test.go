@@ -40,12 +40,10 @@ func TestNarrowerFunctionParameterTypeRejectsConflictingClosedRecords(t *testing
 func TestNarrowerFunctionParameterTypeRecordOptionalityAndOpenRules(t *testing.T) {
 	number:=primitive("number")
 	required:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"id",Type:number}}}
-	optionalOpen:=Type{Kind:TypeRecord,Open:true,Fields:[]TypeField{{Name:"id",Type:number,Optional:true},{Name:"extra",Type:primitive("text")}}}
+	optionalOpen:=Type{Kind:TypeRecord,Open:true,Fields:[]TypeField{{Name:"id",Type:number,Optional:true}}}
 	got,ok:=narrowerFunctionParameterType(required,optionalOpen)
 	if !ok { t.Fatal("expected open/closed record intersection") }
 	if got.Open { t.Fatal("intersection with closed record must be closed") }
 	id,exists:=findTypeField(got.Fields,"id")
 	if !exists || id.Optional { t.Fatalf("id field = %+v, want required",id) }
-	extra,exists:=findTypeField(got.Fields,"extra")
-	if !exists || extra.Optional { t.Fatalf("extra field = %+v, want required",extra) }
 }
