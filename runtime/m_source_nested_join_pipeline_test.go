@@ -27,7 +27,7 @@ func TestMSourceNestedJoinExpandFilterGroupPipeline(t *testing.T) {
 	}
 }
 
-func TestMSourceChainedNestedJoinsExpandFilterAndGroup(t *testing.T) {
+func TestMSourceThreeStageNestedJoinPipeline(t *testing.T) {
 	source := `let
 		customers = Table.FromRecords({
 			[id = 1, region = "North"],
@@ -39,8 +39,12 @@ func TestMSourceChainedNestedJoinsExpandFilterAndGroup(t *testing.T) {
 			[customerId = 2, productId = 10, quantity = 3]
 		}),
 		products = Table.FromRecords({
-			[id = 10, category = "Book"],
-			[id = 20, category = "Tool"]
+			[id = 10, supplierId = 100],
+			[id = 20, supplierId = 200]
+		}),
+		suppliers = Table.FromRecords({
+			[id = 100, supplier = "Acme"],
+			[id = 200, supplier = "Tools"]
 		}),
 		customerOrders = Table.NestedJoin(
 			customers, {"id"}, orders, {"customerId"}, "orders", JoinKind.LeftOuter
@@ -52,18 +56,24 @@ func TestMSourceChainedNestedJoinsExpandFilterAndGroup(t *testing.T) {
 			expandedOrders, {"productId"}, products, {"id"}, "product", JoinKind.LeftOuter
 		),
 		expandedProducts = Table.ExpandTableColumn(
-			orderProducts, "product", {"category"}, {"category"}
+			orderProducts, "product", {"supplierId"}, {"supplierId"}
 		),
-		positive = Table.SelectRows(expandedProducts, each [quantity] > 1),
+		productSuppliers = Table.NestedJoin(
+			expandedProducts, {"supplierId"}, suppliers, {"id"}, "supplierInfo", JoinKind.LeftOuter
+		),
+		expandedSuppliers = Table.ExpandTableColumn(
+			productSuppliers, "supplierInfo", {"supplier"}, {"supplier"}
+		),
+		positive = Table.SelectRows(expandedSuppliers, each [quantity] > 1),
 		grouped = Table.Group(
 			positive,
-			{"region", "category"},
-			{{"totalQuantity", each List.Sum([quantity])}}
+			{"region", "supplier"},
+			{{"orderCount", each Table.RowCount(_) }}
 		)
 	in
 		Table.ToRows(grouped)`
 	value := evalWithStandardLibrary(t, source)
-	if got, want := value.String(), `{{"North", "Book", 2}, {"South", "Book", 3}}`; got != want {
-		t.Fatalf("chained NestedJoin pipeline result=%s, want %s", got, want)
+	if got, want := value.String(), `{{"North", "Acme", 1}, {"South", "Acme", 1}}`; got != want {
+		t.Fatalf("three-stage NestedJoin pipeline result=%s, want %s", got, want)
 	}
 }
