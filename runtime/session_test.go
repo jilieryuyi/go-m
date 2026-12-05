@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -1270,6 +1271,7 @@ func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *test
 	}
 
 	const children = 8
+	grandchildProgram := parseSessionProgram(t, `section Main; shared A = 11;`)
 	var wait sync.WaitGroup
 	errors := make(chan error, children)
 	for i := 0; i < children; i++ {
@@ -1286,7 +1288,6 @@ func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *test
 			}
 			// Mutating a child through a later version must not affect siblings
 			// or the common parent cache.
-			grandchildProgram := parseSessionProgram(t, `section Main; shared A = 11;`)
 			grandchild, _, _, err := NewIncrementalEvaluationSessionWithReport(child, grandchildProgram, environment, revision+100)
 			if err != nil {
 				errors <- err
