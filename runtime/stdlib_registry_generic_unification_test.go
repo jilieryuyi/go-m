@@ -288,11 +288,11 @@ func TestBuiltinTypeComparisonRejectsIndirectInfiniteBindings(t *testing.T) {
 	rightListU := semantic.Type{Kind: semantic.TypeList, Item: &rightU}
 	left := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:leftT}, {Name:"b", Type:leftU}},
-		Return: &leftT,
+		Return: &leftU,
 	}
 	right := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:rightU}, {Name:"b", Type:rightListU}},
-		Return: &rightT,
+		Return: &rightU,
 	}
 	comparable, matches := compareBuiltinTypeWithBindings(left, right)
 	if !comparable || matches {
