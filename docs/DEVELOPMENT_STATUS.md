@@ -10288,6 +10288,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-201 — Repeated cancellation in Join → Filter → Project → Distinct
+
+- Strengthened the P8-200 composition test to cancel twice through two fresh host contexts while resuming the same iterator.
+- Verifies Join key evaluation, Filter predicate execution, and source advancement are not replayed across either interruption; successful retry emits the first row and Distinct suppresses the following duplicate.
+- Confirms clean EOF and exactly-once source closure. Runtime execution and exact-HEAD CI validation are pending; no local test pass is claimed. See `docs/P8-201.md`.
+
 ## P8-200 — Resume Join → Filter → Project → Distinct across cancellation
 
 - Added `runtime/table_join_filter_project_distinct_retry_test.go`.
