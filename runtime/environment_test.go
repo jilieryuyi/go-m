@@ -374,3 +374,71 @@ func TestSnapshotEnvironmentConcurrentWithParentInitialization(t *testing.T) {
 	default:
 	}
 }
+
+func TestSnapshotEnvironmentConcurrentAcrossMultipleScopesIsGenerationConsistent(t *testing.T) {
+	parent := NewEnvironment(nil)
+	child := parent.Child()
+	start := make(chan struct{})
+	done := make(chan struct{})
+	errs := make(chan error, 2)
+	var writers sync.WaitGroup
+	writers.Add(2)
+	go func() {
+		defer writers.Done()
+		<-start
+		for index := 0; index < 200; index++ {
+			if err := parent.Define(fmt.Sprintf("parent_%03d", index), NumberFromInt64(int64(index))); err != nil {
+				select { case errs <- err: default: }
+				return
+			}
+		}
+	}()
+	go func() {
+		defer writers.Done()
+		<-start
+		for index := 0; index < 200; index++ {
+			if err := child.Define(fmt.Sprintf("child_%03d", index), NumberFromInt64(int64(index))); err != nil {
+				select { case errs <- err: default: }
+				return
+			}
+		}
+	}()
+	go func() {
+		writers.Wait()
+		close(done)
+	}()
+
+	close(start)
+	snapshots := 0
+	checkSnapshot := func(snapshot *Environment) {
+		t.Helper()
+		if snapshot == nil || snapshot.parent == nil {
+			t.Fatal("snapshot lost child/parent scope topology")
+		}
+		for label, scope := range map[string]*Environment{"child": snapshot, "parent": snapshot.parent} {
+			revision := scope.revision.Load()
+			if revision != uint64(len(scope.bindings)) {
+				t.Fatalf("%s snapshot mixed revisions: revision=%d local bindings=%d", label, revision, len(scope.bindings))
+			}
+		}
+	}
+	for {
+		select {
+		case <-done:
+			checkSnapshot(snapshotEnvironment(child))
+			snapshots++
+			if snapshots == 0 {
+				t.Fatal("no snapshots were checked")
+			}
+			select {
+			case err := <-errs:
+				t.Fatal(err)
+			default:
+			}
+			return
+		default:
+			checkSnapshot(snapshotEnvironment(child))
+			snapshots++
+		}
+	}
+}
