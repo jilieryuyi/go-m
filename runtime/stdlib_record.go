@@ -460,10 +460,16 @@ func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) 
 func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	list := args[0]
 	if list.Kind() != KindList { return Value{}, fmt.Errorf("Record.FromList list: %w", ErrTypeMismatch) }
+	if context == nil { context = NewEvaluationContext() }
 	var names []string
 	var err error
 	switch args[1].Kind() {
 	case KindList:
+		nameCount, lengthErr := args[1].ListLengthWithContext(context)
+		if lengthErr != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", lengthErr) }
+		if err := reserveRecordOperationStorage(context, "Record.FromList field-name copy", nameCount, 16); err != nil {
+			return Value{}, err
+		}
 		names, err = textList(args[1], context)
 		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
 	case KindType:
@@ -480,7 +486,6 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	default:
 		return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
 	}
-	if context == nil { context = NewEvaluationContext() }
 	length, err := list.ListLengthWithContext(context)
 	if err != nil { return Value{}, fmt.Errorf("Record.FromList list length: %w", err) }
 	if length != int64(len(names)) {
