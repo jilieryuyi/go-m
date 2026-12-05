@@ -199,3 +199,69 @@ func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
 		}
 	}
 }
+
+func benchmarkDependencyShapeProgram(b *testing.B, members int, shape string, rootValue int) *ast.Program {
+	b.Helper()
+	var source strings.Builder
+	source.WriteString("section DependencyShape;\\n")
+	for i := 0; i < members; i++ {
+		switch {
+		case i == 0:
+			fmt.Fprintf(&source, "shared N0 = %d;\\n", rootValue)
+		case shape == "independent":
+			fmt.Fprintf(&source, "shared N%d = %d;\\n", i, i+1)
+		case shape == "chain":
+			fmt.Fprintf(&source, "shared N%d = N%d + 1;\\n", i, i-1)
+		case shape == "fanout":
+			fmt.Fprintf(&source, "shared N%d = N0 + %d;\\n", i, i)
+		case shape == "shared-dag":
+			fmt.Fprintf(&source, "shared N%d = N%d + N%d;\\n", i, i-1, i/2)
+		default:
+			b.Fatalf("unknown dependency shape %q", shape)
+		}
+	}
+	program, diagnostics := parser.Parse(source.String())
+	if len(diagnostics) != 0 {
+		b.Fatalf("parse %s dependency graph: %v", shape, diagnostics)
+	}
+	return program
+}
+
+// BenchmarkIncrementalSessionDependencyShapes compares invalidation and
+// reuse behavior for independent, chain, fan-out, and shared-DAG graphs.
+func BenchmarkIncrementalSessionDependencyShapes(b *testing.B) {
+	for _, members := range []int{100, 1000} {
+		for _, shape := range []string{"independent", "chain", "fanout", "shared-dag"} {
+			b.Run(fmt.Sprintf("%s/%d-members", shape, members), func(b *testing.B) {
+				environment := NewEnvironment(nil)
+				parentProgram := benchmarkDependencyShapeProgram(b, members, shape, 1)
+				changedProgram := benchmarkDependencyShapeProgram(b, members, shape, 2)
+				parent, err := NewEvaluationSession(nil, parentProgram, environment, 1)
+				if err != nil {
+					b.Fatal(err)
+				}
+				forceBenchmarkMembers(b, parent, members)
+
+				var reusedTotal, invalidatedTotal int
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					child, _, _, err := NewIncrementalEvaluationSessionWithOptions(
+						parent, changedProgram, environment, uint64(i+2),
+						EvaluationSessionOptions{MaxCacheHistoryVersions: 0},
+					)
+					if err != nil {
+						b.Fatal(err)
+					}
+					stats := child.Stats()
+					reusedTotal += stats.CacheReusedValues
+					invalidatedTotal += stats.CacheInvalidatedValues
+					forceBenchmarkMembers(b, child, members)
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(reusedTotal)/float64(b.N), "reused-members/op")
+				b.ReportMetric(float64(invalidatedTotal)/float64(b.N), "invalidated-members/op")
+			})
+		}
+	}
+}
