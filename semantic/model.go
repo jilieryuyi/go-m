@@ -31,7 +31,8 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 	for _, section := range program.Sections {
 		if section == nil || section.Name == nil { continue }
 		model.OrderedSections = append(model.OrderedSections, section)
-		if _, exists := model.Sections[section.Name.Name]; !exists {
+		_, duplicateSection := model.Sections[section.Name.Name]
+		if !duplicateSection {
 			model.Sections[section.Name.Name] = section
 		}
 		memberIndex := make(map[string]*ast.SectionMember)
@@ -41,7 +42,10 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 			model.OrderedMembers[section] = append(model.OrderedMembers[section], member)
 			if _, exists := memberIndex[member.Name.Name]; exists { continue }
 			memberIndex[member.Name.Name] = member
-			if member.Shared {
+			// A duplicate section remains available in the AST for diagnostics
+			// and tooling, but it must not contribute exported shared symbols.
+			// The first section declaration owns the section-name namespace.
+			if member.Shared && !duplicateSection {
 				symbol := &Symbol{Name: member.Name.Name, Kind: SymbolSectionMember, Declaration: member, Section: section, Shared: true}
 				model.Shared[member.Name.Name] = append(model.Shared[member.Name.Name], symbol)
 				model.OrderedShared = append(model.OrderedShared, symbol)
