@@ -2460,3 +2460,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-153: added panic boundaries for upstream TableRowIterator.Next and Close callbacks, routed iterator wrappers through the boundaries, and added lazy-source regressions for panic conversion and exactly-once close. Exact-HEAD validation pending.
+
+
+- P8-154: protected lazy TableIteratorFactory initialization against panics; partial iterators returned alongside factory errors are closed through the panic-safe cleanup boundary, with initialization and cleanup errors preserved. Added factory panic and partial cleanup regression tests. Exact-HEAD validation pending.
