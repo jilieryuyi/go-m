@@ -67,3 +67,26 @@ func TestTransactionalSinkRejectsInvalidAndOversizedWrites(t *testing.T){
 	if _,err:=sink.Apply("x",0,[]byte("x"));err==nil{t.Fatal("zero token accepted")}
 	if _,err:=sink.Apply("x",1,make([]byte,16*1024*1024+1));err==nil{t.Fatal("oversized payload accepted")}
 }
+
+
+func TestCommittedTaskResultFlowsToTransactionalSinkIdempotently(t *testing.T){
+	now:=time.Now().UTC()
+	lease:=resultTestLease("worker",11,now)
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	if _,_,err:=results.Begin(lease,"result-to-sink",now);err!=nil{t.Fatal(err)}
+	if _,err:=results.Commit(lease,"result-to-sink",[]byte("materialized-output"),now.Add(time.Second));err!=nil{t.Fatal(err)}
+	sink:=NewMemoryTableIncrementalTransactionalSink()
+	first,err:=ApplyCommittedTableIncrementalTaskResultToSink(results,sink,"result-to-sink")
+	if err!=nil||!first.Applied||first.FencingToken!=11{t.Fatalf("first receipt=%#v err=%v",first,err)}
+	replay,err:=ApplyCommittedTableIncrementalTaskResultToSink(results,sink,"result-to-sink")
+	if err!=nil||!replay.Duplicate{t.Fatalf("replay receipt=%#v err=%v",replay,err)}
+}
+
+func TestCommittedTaskResultBridgeRejectsUncommittedRecord(t *testing.T){
+	now:=time.Now().UTC()
+	lease:=resultTestLease("worker",12,now)
+	results:=NewMemoryTableIncrementalTaskResultStore()
+	if _,_,err:=results.Begin(lease,"not-ready",now);err!=nil{t.Fatal(err)}
+	sink:=NewMemoryTableIncrementalTransactionalSink()
+	if _,err:=ApplyCommittedTableIncrementalTaskResultToSink(results,sink,"not-ready");err==nil{t.Fatal("uncommitted result must not reach sink")}
+}
