@@ -8472,3 +8472,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Cancels after the first aggregation callback has returned. Retry must publish the pending group without replaying that callback.
 - Verifies physical plan shape, subsequent group, clean EOF, and exactly-once source cleanup.
 - CI logs remain unavailable; local gofmt, unit, race, and vet checks remain unverified.
+
+
+## P8-178 — Composed retained-budget transfer (2026-12-05)
+
+- Added a Join → Distinct → local streaming Group budget-ownership regression across multiple EvaluationContexts.
+- An undersized retry context must fail atomically, preserve the original owner's exact reservation, and leave the pending next group available.
+- A sufficiently sized context resumes successfully; closing the iterator refunds all retained charges and closes both sources exactly once.
+- CI jobs are failing immediately without step details, logs, or artifacts; local formatting and test results remain unverified.
