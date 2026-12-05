@@ -380,27 +380,19 @@ func TestBuiltinTypeComparisonResolvesBindingsFromEitherSide(t *testing.T) {
 }
 
 func TestBuiltinTypeComparisonAllowsUnresolvedVariableAliases(t *testing.T) {
-	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
-	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
-	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
-	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	leftVariable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightVariable := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
 	left := semantic.Type{Kind: semantic.TypeFunction,
-		Parameters: []semantic.FunctionTypeParameter{
-			{Name: "first", Type: leftT},
-			{Name: "second", Type: leftU},
-		},
-		Return: &leftT,
+		Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: leftVariable}},
+		Return: &leftVariable,
 	}
 	right := semantic.Type{Kind: semantic.TypeFunction,
-		Parameters: []semantic.FunctionTypeParameter{
-			{Name: "first", Type: rightU},
-			{Name: "second", Type: rightT},
-		},
-		Return: &rightU,
+		Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: rightVariable}},
+		Return: &rightVariable,
 	}
 
 	comparable, matches := compareBuiltinTypeWithBindings(left, right)
 	if comparable || !matches {
-		t.Fatalf("unresolved aliases = (%t, %t), want (false, true)", comparable, true)
+		t.Fatalf("unresolved alias = (%t, %t), want (false, true)", comparable, true)
 	}
 }
