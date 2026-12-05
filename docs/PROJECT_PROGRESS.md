@@ -2352,3 +2352,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 P8-109 and P8-110 extend the runtime allocation audit across both directions of Record/Table conversion. `Record.ToTable` and `Table.FromRecords` now reserve their per-row record structures before allocation and transfer exclusively owned field buffers without redundant copies. This is runtime hardening rather than a new language-surface milestone, so the overall conservative completion estimate remains **approximately 38%** (weighted capability arithmetic approximately 41%; low confidence). The estimate is not raised until broader conformance and exact-HEAD validation are available.
 
 Validation remains a material limitation: local Go commands have not been run in this environment, and prior Actions failures occurred before runner startup. No passing test or race result is claimed for this batch.
+
+
+## P8-111 resource-accounting continuation (2026-12-05)
+
+`Table.ToList` no longer builds an unbudgeted per-row field map. It performs direct schema-based field lookup and accounts for the default text combiner's scratch slice before allocation. This is an internal allocation-accounting improvement; the conservative overall completion estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence). No language-compatibility percentage increase is warranted from this isolated hardening change.
+
+Local Go validation remains unavailable in this work session. The exact final HEAD's GitHub Actions result must be inspected before claiming tests pass.
