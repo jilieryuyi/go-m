@@ -670,7 +670,7 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	staged := cloneGenericConstraintSet(constraints)
 	for index := range pattern.Parameters {
 		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
-		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, staged, "parameter."+pattern.Parameters[index].Name) {
+		if !collectGenericBoundsAtPolarity(effectiveFunctionParameterType(pattern.Parameters[index]), effectiveFunctionParameterType(actual.Parameters[index]), genericCovariant, staged, "parameter."+pattern.Parameters[index].Name) {
 			return false
 		}
 	}
@@ -875,7 +875,7 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		}
 		next := -polarity
 		for index := range pattern.Parameters {
-			if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, next, constraints, path+".callback."+pattern.Parameters[index].Name) { return false }
+			if !collectGenericBoundsAtPolarity(effectiveFunctionParameterType(pattern.Parameters[index]), effectiveFunctionParameterType(actual.Parameters[index]), next, constraints, path+".callback."+pattern.Parameters[index].Name) { return false }
 		}
 		if pattern.Return != nil {
 			return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, polarity, constraints, path+".return")
