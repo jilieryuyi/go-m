@@ -54,6 +54,14 @@ func TestMemberValueCacheRetentionReportValidateRejectsInconsistentAccounting(t 
 		mutate func(*MemberValueCacheRetentionReport)
 	}{
 		{
+			name: "negative aggregate counter",
+			mutate: func(report *MemberValueCacheRetentionReport) { report.PreviousValues = -1 },
+		},
+		{
+			name: "negative candidate counter",
+			mutate: func(report *MemberValueCacheRetentionReport) { report.CandidateReports[0].Merged = -1 },
+		},
+		{
 			name: "candidate count mismatch",
 			mutate: func(report *MemberValueCacheRetentionReport) { report.CandidatesExamined++ },
 		},
