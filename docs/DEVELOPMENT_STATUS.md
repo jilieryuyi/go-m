@@ -11466,3 +11466,9 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added 24-way concurrent incremental child construction racing with host binding initialization.
 - Each child must capture either the pre-initialized or post-initialized environment generation, with matching fingerprint and corresponding lazy member behavior; the parent snapshot remains unchanged.
 - Stress test committed but unexecuted; intended for race-detector execution when Runner access is restored. No pass is claimed.
+
+
+## P10-67 — Runtime session lifecycle documentation
+
+- Added `runtime/doc.go` package documentation covering lazy evaluation, thunk publication/retry, immutable session generations, AST/environment snapshot boundaries, per-member laziness, incremental scalar reuse, and dependency graph semantics.
+- Updated the historical P54 document so its original 'incremental reuse not yet implemented' note no longer reads as current status; links the subsequent implementation to the current runtime code and status tracking.
