@@ -2769,3 +2769,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase improves execution/recovery infrastructure rather than language-specification coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+## P7-768 — Cross-process file-backed run barrier (2026-12-05)
+
+- Added a run-scoped file lock shared by producer batches and strict audits for file-backed task-result and manifest stores.
+- Separate store instances/processes using the same directory serialize on the same run barrier.
+- Different durable roots are rejected; memory/custom stores retain only the in-process gate.
+- Added contention/release and root-mismatch regression tests.
+- Stale locks are deliberately not stolen automatically; operator inspection is required after abnormal process exit.
+- Overall M language compatibility estimate remains approximately 38% (33–43%, low confidence); this phase strengthens runtime persistence coordination rather than M language feature coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
