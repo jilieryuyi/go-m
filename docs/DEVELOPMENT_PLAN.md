@@ -4305,3 +4305,10 @@ Add expression-level cancellation coverage across parser, evaluator, standard-li
 - P8-187: verify the M `Table.Join` materialization path propagates host cancellation raised during lazy join-key evaluation and still closes its input.
 - P8-188: exercise cancellation/error behavior across nested joins and composed query operators.
 - P8-189: add broader standard-library acceptance coverage and investigate why Actions fails without exposing step summaries/artifacts.
+
+
+## P8-188 — M-source JoinKind conformance
+
+- Added parsed-M coverage for all six Table.Join kinds, checking result cardinality and output schema on asymmetric inputs.
+- P8-189: extend the same source-level conformance to NestedJoin and ExpandTableColumn, including empty matches and unmatched rows.
+- P8-190: continue broad standard-library acceptance and diagnose CI failures once step-level diagnostics become available.
