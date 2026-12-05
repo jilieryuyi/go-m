@@ -95,3 +95,37 @@ func BenchmarkInvalidationMembers(b *testing.B) {
 		}
 	}
 }
+
+
+func BenchmarkIncrementalPlanModes(b *testing.B) {
+	for _, members := range []int{100, 250} {
+		var previousSource, currentSource strings.Builder
+		previousSource.WriteString("section Bench;\n")
+		currentSource.WriteString("section Bench;\n")
+		for index := 0; index < members; index++ {
+			value := "1"
+			if index > 0 { value = fmt.Sprintf("N%d + 1", index-1) }
+			fmt.Fprintf(&previousSource, "shared N%d = %s;\n", index, value)
+			if index%10 == 0 { value = "2" }
+			fmt.Fprintf(&currentSource, "shared N%d = %s;\n", index, value)
+		}
+		oldProgram, oldDiagnostics := parser.Parse(previousSource.String())
+		newProgram, newDiagnostics := parser.Parse(currentSource.String())
+		if len(oldDiagnostics) != 0 || len(newDiagnostics) != 0 { b.Fatalf("parse %d-member plan graph", members) }
+		oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+		newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+		diff := CompareDependencyGraphs(oldGraph, newGraph)
+		b.Run(fmt.Sprintf("%d-members/light", members), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ {
+				_ = diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
+			}
+		})
+		b.Run(fmt.Sprintf("%d-members/full", members), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ { _ = diff.PlanIncrementalAnalysis(oldGraph, newGraph) }
+		})
+	}
+}
