@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
 )
 
 func editBatchSourceForTest(t *testing.T, groups, chainLength, changedGroups int) string {
