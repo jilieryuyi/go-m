@@ -12,6 +12,8 @@ import (
 type GenericConstraintSet struct {
 	variables map[string]genericVariableBounds
 	relations []GenericTypeRelation
+	lowerSources map[string]map[string]string
+	upperSources map[string]map[string]string
 }
 
 type genericVariableBounds struct {
@@ -28,11 +30,16 @@ type GenericTypeRelation struct {
 
 // NewGenericConstraintSet creates an empty constraint system.
 func NewGenericConstraintSet() *GenericConstraintSet {
-	return &GenericConstraintSet{variables: make(map[string]genericVariableBounds)}
+	return &GenericConstraintSet{variables: make(map[string]genericVariableBounds), lowerSources: make(map[string]map[string]string), upperSources: make(map[string]map[string]string)}
 }
 
 // AddLowerBound records evidence L <: T for the named generic variable T.
 func (s *GenericConstraintSet) AddLowerBound(name string, lower Type) error {
+	return s.AddLowerBoundAt(name, lower, "")
+}
+
+// AddLowerBoundAt records the structural origin of a lower-bound constraint.
+func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path string) error {
 	if s == nil { return fmt.Errorf("nil generic constraint set") }
 	if err := validateGenericConstraintName(name); err != nil { return err }
 	if lower.Kind == TypeUnknown { return nil }
@@ -41,11 +48,21 @@ func (s *GenericConstraintSet) AddLowerBound(name string, lower Type) error {
 	bounds := s.variables[name]
 	bounds.lower = appendUniqueGenericTypes(bounds.lower, lower)
 	s.variables[name] = bounds
+	if path != "" {
+		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
+		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
+		s.lowerSources[name][lower.String()] = path
+	}
 	return nil
 }
 
 // AddUpperBound records evidence T <: U for the named generic variable T.
 func (s *GenericConstraintSet) AddUpperBound(name string, upper Type) error {
+	return s.AddUpperBoundAt(name, upper, "")
+}
+
+// AddUpperBoundAt records the structural origin of an upper-bound constraint.
+func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path string) error {
 	if s == nil { return fmt.Errorf("nil generic constraint set") }
 	if err := validateGenericConstraintName(name); err != nil { return err }
 	if upper.Kind == TypeUnknown { return nil }
@@ -54,6 +71,11 @@ func (s *GenericConstraintSet) AddUpperBound(name string, upper Type) error {
 	bounds := s.variables[name]
 	bounds.upper = appendUniqueGenericTypes(bounds.upper, upper)
 	s.variables[name] = bounds
+	if path != "" {
+		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
+		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
+		s.upperSources[name][upper.String()] = path
+	}
 	return nil
 }
 
@@ -120,18 +142,24 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		for _, evidence := range current.lower[1:] {
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				return nil, fmt.Errorf("generic %s has incompatible lower bounds %s and %s", name, candidate.String(), evidence.String())
+				return nil, fmt.Errorf("generic %s has incompatible lower bounds %s (%s) and %s (%s)", name, candidate.String(), s.boundSource(s.lowerSources, name, candidate), evidence.String(), s.boundSource(s.lowerSources, name, evidence))
 			}
 			candidate = merged
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, fmt.Errorf("generic %s lower bound %s is not assignable to upper bound %s", name, candidate.String(), upper.String())
+				return nil, fmt.Errorf("generic %s lower bound %s (%s) is not assignable to upper bound %s (%s)", name, candidate.String(), s.boundSource(s.lowerSources, name, candidate), upper.String(), s.boundSource(s.upperSources, name, upper))
 			}
 		}
 		result[name] = cloneType(candidate)
 	}
 	return result, nil
+}
+
+func (s *GenericConstraintSet) boundSource(sources map[string]map[string]string, name string, typ Type) string {
+	if s == nil || sources == nil || sources[name] == nil { return "unspecified" }
+	if path := sources[name][typ.String()]; path != "" { return path }
+	return "unspecified"
 }
 
 func validateGenericConstraintName(name string) error {
@@ -182,12 +210,12 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	}
 	for index := range pattern.Parameters {
 		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
-		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, constraints) {
+		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, constraints, "parameter."+pattern.Parameters[index].Name) {
 			return false
 		}
 	}
 	if pattern.Return != nil {
-		return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, genericCovariant, constraints)
+		return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, genericCovariant, constraints, "return")
 	}
 	return true
 }
@@ -196,7 +224,7 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 // substitution. Nested function parameter domains flip polarity; their return
 // positions retain it. Structural mismatches are left to the normal unifier,
 // which owns record shape and type compatibility diagnostics.
-func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet) bool {
+func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string) bool {
 	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
 	if pattern.Kind == TypeVariable {
 		if pattern.Name == "" { return false }
@@ -209,41 +237,41 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		}
 		if actual.Kind == TypeUnknown { return true }
 		if polarity == genericCovariant {
-			return constraints.AddLowerBound(pattern.Name, actual) == nil
+			return constraints.AddLowerBoundAt(pattern.Name, actual, path) == nil
 		}
-		return constraints.AddUpperBound(pattern.Name, actual) == nil
+		return constraints.AddUpperBoundAt(pattern.Name, actual, path) == nil
 	}
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil {
 			if actual.Kind == TypeNull { return true }
-			return collectGenericBoundsAtPolarity(*pattern.Item, actual, polarity, constraints)
+			return collectGenericBoundsAtPolarity(*pattern.Item, actual, polarity, constraints, path+".item")
 		}
 		return true
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
 		if pattern.Item == nil || actual.Item == nil { return true }
-		return collectGenericBoundsAtPolarity(*pattern.Item, *actual.Item, polarity, constraints)
+		return collectGenericBoundsAtPolarity(*pattern.Item, *actual.Item, polarity, constraints, path+".item")
 	case TypeTable:
 		if pattern.Row == nil || actual.Row == nil { return true }
-		return collectGenericBoundsAtPolarity(*pattern.Row, *actual.Row, polarity, constraints)
+		return collectGenericBoundsAtPolarity(*pattern.Row, *actual.Row, polarity, constraints, path+".row")
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
 		for _, field := range pattern.Fields {
 			other, exists := actualFields[field.Name]
 			if !exists { continue }
-			if !collectGenericBoundsAtPolarity(field.Type, other.Type, polarity, constraints) { return false }
+			if !collectGenericBoundsAtPolarity(field.Type, other.Type, polarity, constraints, path+".field."+field.Name) { return false }
 		}
 		return true
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
 		next := -polarity
 		for index := range pattern.Parameters {
-			if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, next, constraints) { return false }
+			if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, next, constraints, path+".callback."+pattern.Parameters[index].Name) { return false }
 		}
 		if pattern.Return != nil {
-			return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, polarity, constraints)
+			return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, polarity, constraints, path+".return")
 		}
 		return true
 	default:
