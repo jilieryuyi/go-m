@@ -23,6 +23,7 @@ type EvaluationSession struct {
 	result                    *Thunk
 	memberValues              map[semantic.MemberIdentity]Value
 	memberThunks              map[semantic.MemberIdentity]*Thunk
+	dependencyGraph           *semantic.DependencyGraph
 }
 
 // NewEvaluationSession creates an isolated execution version. The program
@@ -47,7 +48,10 @@ func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.P
 	if program.HasSyntaxErrors {
 		return nil, semantic.DependencyGraphDiff{}, ErrProgramHasSyntaxErrors
 	}
-	previousGraph := semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
+	previousGraph := previous.dependencyGraph
+	if previousGraph == nil {
+		previousGraph = semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
+	}
 	currentGraph := semantic.BuildDependencyGraph(program, semantic.Resolve(program))
 	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
 	cache := previous.ExportCompletedMemberValues().RetainUnchanged(diff, previousGraph, currentGraph)
@@ -87,6 +91,9 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		memberValues: cache.snapshot(hostEnvironmentFingerprint),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
 	}
+	if len(programSnapshot.Sections) != 0 {
+		session.dependencyGraph = semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
+	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
 			if len(programSnapshot.Sections) != 0 {
@@ -100,6 +107,29 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		return value, err
 	})
 	return session, nil
+}
+
+
+// DependencyComponents returns the session's immutable dependency schedule as
+// stable member identities. Each inner slice is one strongly connected
+// component; dependencies precede their consumers. The returned slices are
+// detached and may be modified by the caller.
+func (s *EvaluationSession) DependencyComponents() [][]semantic.MemberIdentity {
+	if s == nil || s.dependencyGraph == nil {
+		return nil
+	}
+	components := s.dependencyGraph.DependencyOrder()
+	result := make([][]semantic.MemberIdentity, 0, len(components))
+	for _, component := range components {
+		identities := make([]semantic.MemberIdentity, 0, len(component))
+		for _, member := range component {
+			if identity, ok := s.dependencyGraph.IdentityOf(member); ok {
+				identities = append(identities, identity)
+			}
+		}
+		result = append(result, identities)
+	}
+	return result
 }
 
 // Revision identifies the caller-supplied source version represented by this
