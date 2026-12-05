@@ -344,9 +344,10 @@ func (c *GenericInferenceCache) getFingerprint(key string) (map[string]Type, boo
 		return nil, false
 	}
 	c.hits++
-	result := cloneGenericSubstitution(value)
 	c.mu.Unlock()
-	return result, true
+	// Cached substitutions are immutable after publication. Clone outside the
+	// mutex so a large type graph does not serialize unrelated cache readers.
+	return cloneGenericSubstitution(value), true
 }
 
 // Store records a detached substitution and evicts the oldest entry when full.
@@ -894,9 +895,10 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	// concurrent Store cannot be missed between lookup and flight creation.
 	if value, ok := c.entries[key]; ok {
 		c.hits++
-		result := cloneGenericSubstitution(value)
 		c.mu.Unlock()
-		return result, nil
+		// Entries are replaced, never mutated in place; the captured map remains
+		// safe to clone after releasing the cache lock.
+		return cloneGenericSubstitution(value), nil
 	}
 	// Count the miss under the same lock as the flight lookup. SolveCached
 	// deliberately comes here directly, avoiding a separate miss lookup and
