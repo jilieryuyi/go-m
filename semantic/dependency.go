@@ -58,6 +58,7 @@ func (g *DependencyGraph) Validate() error {
 			}
 			seen[dependency] = struct{}{}
 		}
+		edgeTargets := make(map[*ast.SectionMember]struct{}, len(node.Dependencies))
 		for edgeIndex, edge := range node.Edges {
 			if edge.To == nil {
 				return fmt.Errorf("dependency graph node %q edge %d has a nil target", memberIdentityLabel(g, member), edgeIndex)
@@ -70,6 +71,12 @@ func (g *DependencyGraph) Validate() error {
 			}
 			if edge.From == nil {
 				return fmt.Errorf("dependency graph node %q edge %d has a nil source", memberIdentityLabel(g, member), edgeIndex)
+			}
+			edgeTargets[edge.To] = struct{}{}
+		}
+		for dependency := range seen {
+			if _, exists := edgeTargets[dependency]; !exists {
+				return fmt.Errorf("dependency graph node %q compact dependency has no occurrence edge", memberIdentityLabel(g, member))
 			}
 		}
 	}
