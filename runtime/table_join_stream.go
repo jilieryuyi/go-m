@@ -572,7 +572,6 @@ func (it *streamJoinIterator) Close() error {
 	it.trackRight = false
 	it.stats = nil
 	it.nodeID = ""
-	it.index = 0
 	it.rightTailIndex = 0
 	it.candidateIndex = 0
 	it.outputReservedContext = nil
