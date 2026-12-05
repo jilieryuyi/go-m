@@ -7987,3 +7987,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListIsDistinctChargesRetainedIndexBeforeInsertion`: exact 65-byte scalar index budget succeeds; a 64-byte budget fails without mutating the index or consuming bytes.
 - Changes are committed; formatting, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-101.md`.
+
+## Latest continuation (2026-12-05, P8-102)
+
+- Removed a redundant final defensive copy in `distinctSnapshotState`: completed list snapshots now transfer their exclusively owned `listItems` buffer directly into the internal `Value`.
+- Kept the conservative two-slot-per-item reservation because the incremental append builder may grow its backing capacity; the optimization removes the final full copy without weakening allocation accounting.
+- Existing budget/resume regression tests retain their prior byte expectations and cover nested lists, rejected appends, and cross-context resumption.
+- Changes are committed; formatting, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-102.md`.
