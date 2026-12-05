@@ -155,3 +155,34 @@ func TestLineageRevisionExecutionCacheRoundTripReusesPublishedValues(t *testing.
 		t.Fatalf("round-trip values = %#v", secondResult.Values)
 	}
 }
+
+
+func TestCacheTableLineageGraphExecutionResultRequiresExactResultNodeSet(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	key, err := TableLineageResultCacheKey("cached-fp", "ctx")
+	if err != nil { t.Fatal(err) }
+	plan := TableLineageGraphRevisionExecutionPlan{
+		ExecutionContext: "ctx",
+		Reusable: []TableLineageCachedNodeLookup{{AfterNodeID: "cached", Fingerprint: "cached-fp", CacheKey: key, Hit: true}},
+		Recompute: []TableLineageNodeExecutionDecision{{NodeID: "computed", Fingerprint: "computed-fp"}},
+	}
+	for _, tt := range []struct {
+		name string
+		values map[string]any
+		want string
+	}{
+		{name: "missing reusable", values: map[string]any{"computed": 1}, want: "missing reusable node"},
+		{name: "unexpected node", values: map[string]any{"cached": 2, "computed": 1, "orphan": 3}, want: "unexpected node"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fresh := NewMemoryTableLineageResultCache()
+			err := CacheTableLineageGraphExecutionResult(fresh, plan, TableLineageGraphExecutionResult{Values: tt.values})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+			if stats := fresh.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+				t.Fatalf("invalid result changed cache: %#v", stats)
+			}
+		})
+	}
+}
