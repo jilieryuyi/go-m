@@ -4670,3 +4670,15 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Explicit limitation: this coordinates cooperating processes only; stale locks after process death require operator inspection. Automatic lock stealing and durable ownership/heartbeat protocol remain future work.
 - Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
 
+
+
+## P7-769 — Lock ownership metadata and versioned audit snapshots
+
+- Version lock metadata and add a unique cryptographic LockID, PID, hostname, and creation time.
+- Expose read-only lock inspection for diagnostics.
+- Make lock release ownership-aware so an old release closure does not remove a different lock instance.
+- Add versioned deterministic audit snapshot digest over the normalized report and complete sorted journal contents.
+- Add tests for lock replacement and stable snapshot identity.
+- Safety constraint: do not infer process death from lock age or PID alone; no automatic stale-lock stealing. Explicit operator verification remains required.
+- Validation status: implementation and tests committed; exact-HEAD gofmt, unit, race, vet, and CI checks pending.
+
