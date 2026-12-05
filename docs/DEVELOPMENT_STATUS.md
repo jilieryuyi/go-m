@@ -10476,3 +10476,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Aggregate the retained nested cleanup failure with the outer iterator's cleanup failure.
 - Extended `runtime/table_expand_table_column_lifecycle_followup_test.go` to assert terminal Next and subsequent explicit Close both preserve both causes, with exactly-once cleanup.
 - Local Go execution and exact-HEAD CI validation remain pending; no test pass is claimed. See `docs/P8-208.md`.
+
+### P8-208 CI observation
+
+- GitHub Actions Go workflow run #9623 for regression-test commit `302ee73b8b1a9a9f71a17aea83ae90f457cb532f` completed with failure in all four jobs.
+- The job response exposes no runner steps, so it does not establish whether Go compilation or tests ran. No successful validation is claimed.
+- Exact-HEAD validation remains pending; CI diagnostics remain blocked by missing step/log detail.
