@@ -97,3 +97,23 @@ func BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(before, after T
 	sort.Strings(plan.RemovedNodeIDs)
 	return plan,nil
 }
+
+
+// BuildTableLineageGraphRevisionExecutionPlanFromImpact connects endpoint
+// lineage analysis directly to cache-aware execution planning. The impact's
+// extracted Before and After subgraphs are the sole graph inputs, preventing
+// callers from accidentally combining invalidation IDs from one revision pair
+// with execution graphs from another pair.
+func BuildTableLineageGraphRevisionExecutionPlanFromImpact(impact TableLineageGraphRevisionImpact, executionContext string, cache TableLineageResultCache) (TableLineageGraphRevisionExecutionPlan, TableLineageIncrementalImpact, error) {
+	incremental, err := TableLineageGraphRevisionIncrementalImpact(impact)
+	if err != nil {
+		return TableLineageGraphRevisionExecutionPlan{}, TableLineageIncrementalImpact{}, fmt.Errorf("derive incremental lineage impact: %w", err)
+	}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(
+		impact.Before, impact.After, executionContext, cache, incremental.RecomputeNodeIDs,
+	)
+	if err != nil {
+		return TableLineageGraphRevisionExecutionPlan{}, incremental, fmt.Errorf("build execution plan from revision impact: %w", err)
+	}
+	return plan, incremental, nil
+}
