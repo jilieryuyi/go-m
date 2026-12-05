@@ -240,16 +240,20 @@ func (c *MemberValueCache) retainUnchangedIntoLocked(diff semantic.DependencyGra
 			report.MissingPrevious++
 			continue
 		}
-		report.Retained++
 		if !copyValues {
+			report.Retained++
 			continue
 		}
 		if _, exists := destination[identity]; exists {
+			report.Retained++
 			continue
 		}
-		if safe, ok := cloneReusableScalar(value); ok {
-			destination[identity] = safe
+		safe, ok := cloneReusableScalar(value)
+		if !ok {
+			continue
 		}
+		destination[identity] = safe
+		report.Retained++
 	}
 	return report
 }
