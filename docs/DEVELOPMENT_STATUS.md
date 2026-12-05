@@ -9842,3 +9842,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - No provenance format or exported API change. This is a targeted optimization; runtime benefit is not claimed until benchmarks execute.
 - Commits: implementation c655f1a, malformed-token validation ff7c246, regression tests 7327c08.
 - Exact-HEAD gofmt, Go tests, race, vet, and benchmark measurements remain unverified. The latest Actions run is queued; prior runs failed before allocating a runner (runner_id=0, no job steps), so they do not establish a source-level test failure.
+
+- Follow-up hardening: the canonical-list iterator now distinguishes normal exhaustion from malformed later entries and rejects the entire fast path if a trailing token is invalid; this prevents partial-list results from being accepted. Commit: c3d19a5.
