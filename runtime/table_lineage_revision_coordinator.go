@@ -121,9 +121,11 @@ func (r *TableLineageRevision) ExecutionContext() string {
 }
 
 // Publish atomically publishes a batch if this revision has not been
-// cancelled or superseded. Cancellation and publication are serialized by
-// the revision mutex; the cache generation fence also protects against a
-// newer revision started by another coordinator sharing the cache.
+// cancelled or superseded. Explicit revision cancellation is serialized by
+// the revision mutex; parent-context cancellation is checked immediately
+// before cache access and may race with an operation already in progress.
+// The cache generation fence also protects against a newer revision started
+// by another coordinator sharing the cache.
 func (r *TableLineageRevision) Publish(entries []TableLineageCacheEntry) error {
 	if r == nil {
 		return fmt.Errorf("lineage revision must not be nil")
@@ -143,6 +145,8 @@ func (r *TableLineageRevision) Publish(entries []TableLineageCacheEntry) error {
 }
 
 // Cleanup removes obsolete keys only while this revision remains active.
+// Parent-context cancellation is checked at the operation boundary; if it
+// races after that check, the cache operation may complete.
 func (r *TableLineageRevision) Cleanup(keys []string, reason string) (TableLineageCacheInvalidation, error) {
 	result := TableLineageCacheInvalidation{Reason: reason, Requested: len(keys)}
 	if r == nil {
@@ -214,7 +218,9 @@ func (r *TableLineageRevision) cancelRevision() {
 
 
 // Commit publishes the complete result batch and removes obsolete keys as one
-// generation-fenced cache transaction. On success the revision is finished
+// generation-fenced cache transaction. Parent-context cancellation is checked
+// immediately before entering the transaction; cancellation racing after that
+// check does not roll back a transaction already in progress. On success the revision is finished
 // and its coordinator slot is released. Caches that do not implement the
 // transactional extension are rejected without changing cache state.
 func (r *TableLineageRevision) Commit(entries []TableLineageCacheEntry, obsoleteKeys []string, reason string) (TableLineageCacheInvalidation, error) {
