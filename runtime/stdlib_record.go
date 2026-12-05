@@ -71,20 +71,26 @@ func reserveRecordThunkStorage(context *EvaluationContext, count, bytesPerField 
 
 // reserveRecordOperationStorage atomically reserves several count/size pairs.
 // Each pair is (element count, conservative bytes per retained element).
-func reserveRecordOperationStorage(context *EvaluationContext, operation string, pairs ...int64) error {
-	if context == nil { context = NewEvaluationContext() }
+func recordOperationStorageBytes(operation string, pairs ...int64) (int64, error) {
 	const maxInt64 = int64(^uint64(0) >> 1)
 	var total int64
 	for i := 0; i+1 < len(pairs); i += 2 {
 		count, size := pairs[i], pairs[i+1]
 		if count < 0 || size < 0 || (size != 0 && count > maxInt64/size) {
-			return fmt.Errorf("%s size overflow", operation)
+			return 0, fmt.Errorf("%s size overflow", operation)
 		}
 		amount := count * size
-		if total > maxInt64-amount { return fmt.Errorf("%s size overflow", operation) }
+		if total > maxInt64-amount { return 0, fmt.Errorf("%s size overflow", operation) }
 		total += amount
 	}
-	if len(pairs)%2 != 0 { return fmt.Errorf("%s invalid reservation", operation) }
+	if len(pairs)%2 != 0 { return 0, fmt.Errorf("%s invalid reservation", operation) }
+	return total, nil
+}
+
+func reserveRecordOperationStorage(context *EvaluationContext, operation string, pairs ...int64) error {
+	if context == nil { context = NewEvaluationContext() }
+	total, err := recordOperationStorageBytes(operation, pairs...)
+	if err != nil { return err }
 	if err := context.consumeBytes(total); err != nil { return fmt.Errorf("%s: %w", operation, err) }
 	return nil
 }
