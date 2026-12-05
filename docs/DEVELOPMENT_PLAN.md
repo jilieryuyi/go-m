@@ -5370,3 +5370,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify topology-derived SCC/schedule refresh does not imply reverse/identity-index regeneration.
 - Add explicit API-boundary regression coverage and document `Validate` as the integrity gate.
 - P10-29: evaluate a controlled graph rebuild/update API only after AST ownership and resolver invalidation contracts are defined.
+
+
+## P10-29 — Controlled dependency graph rebuild API
+
+- Implement a candidate-snapshot rebuild boundary that regenerates forward/reverse edges, identity indexes, SCCs, and schedule together.
+- Validate the candidate before returning it and compute the old/new semantic diff without mutating the old snapshot.
+- Test initial build and add/remove/modify/dependency-rewire transitions.
+- P10-30: compare controlled rebuild output and diff against independent full-build/full-scan oracles over generated edit sequences.
