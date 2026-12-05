@@ -8497,3 +8497,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Parses and evaluates `Table.SelectRows(source, each Gate([id]))` with a contextual native function that cancels the first host context after returning its predicate decision.
 - Verifies the pending row survives, the healthy retry does not replay the predicate or source pull, the next row and EOF are correct, and source Close runs once.
 - Exact-HEAD CI and local Go validation remain unverified; current Actions failures expose no step logs or artifacts.
+
+
+## P8-184–P8-185 — M-source Group and error boundary coverage (2026-12-05)
+
+- Added `runtime/m_source_group_aggregation_cancel_retry_test.go`: parses and executes Table.Group with a contextual M aggregation callback that cancels after returning its first value; checks retained aggregation, no replay, subsequent groups, EOF, and exactly-once source cleanup.
+- Added `runtime/m_source_try_lazy_table_error_test.go`: raises a structured Error.Record from a deferred Table.AddColumn generator, forces it via Table.ToRecords under M try, and verifies HasError, Message, Detail, and cleanup.
+- Local Go validation was not run. GitHub Actions failures still expose no useful step logs or artifacts.
