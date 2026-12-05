@@ -10273,3 +10273,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Compared production JOIN rows against an independent nested-loop oracle, including stable match order and unmatched right rows.
 - Inputs intentionally remain non-empty because the current record-based constructor infers schema from rows; empty-input schema behavior remains a separate test target.
 - Runtime execution and CI validation are pending. See `docs/P7-922.md`.
+
+## P7-923 — Differential oracle across all JOIN kinds
+
+- Extended the fixed-seed randomized composite-key oracle to cover Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
+- Compared row counts and source-row identities against an independent nested-loop reference, including stable match ordering and unmatched-side ordering.
+- Kept zero-row schema conformance as a separate existing test area; randomized generated inputs remain schema-bearing.
+- Runtime execution and CI validation are pending. See `docs/P7-923.md`.
