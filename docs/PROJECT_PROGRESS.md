@@ -3007,3 +3007,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression cases for nullable nested fields and table/list element types.
 - Kept record shape widening out of scope to avoid silently changing field contracts.
 - Exact-HEAD validation is pending.
+
+## P7-827 — Nullable structural branch joins (2026-12-05)
+
+- Fixed nullable wrappers around structural types during conditional branch joins.
+- Added recursive nullable record/list regression tests, including nullable-unknown payload refinement.
+- Incompatible payload contracts continue to reject a join.
+- Exact-HEAD validation remains pending.
