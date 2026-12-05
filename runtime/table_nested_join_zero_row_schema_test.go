@@ -405,3 +405,51 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 		t.Fatalf("optional value=%v found=%v err=%v; want synthesized NULL", value, found, err)
 	}
 }
+
+func TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "value", Type: textType},
+	}}
+	tableType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	nullableTableType := semantic.Type{Kind: semantic.TypeNullable, Item: &tableType}
+
+	emptyNested, err := NewTable([]TableColumn{
+		{Name: "value", TypeName: textType.String(), Type: &textType},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: numberType.String(), Type: &numberType},
+		{Name: "nested", TypeName: nullableTableType.String(), Type: &nullableTableType},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "nested", Value: NullValue()},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "nested", Value: TableValue(emptyNested)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expanded, err := outer.ExpandTableColumn(NewEvaluationContext(), "nested", []string{"value"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := expanded.RowCount(); got != 0 {
+		t.Fatalf("expanded row count=%d, want 0 for NULL and empty nested tables", got)
+	}
+	columns := expanded.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "value" {
+		t.Fatalf("expanded columns=%#v; want id, value", columns)
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != textType.String() || columns[1].Optional {
+		t.Fatalf("expanded value column=%#v; want required text from nested row schema", columns[1])
+	}
+}
