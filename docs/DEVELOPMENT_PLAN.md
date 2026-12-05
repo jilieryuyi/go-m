@@ -5135,3 +5135,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Implement runtime `List.NonNullCount` and `List.Buffer` to close the current semantic/runtime registration gap.
 - Keep non-null counting context-aware and buffering explicitly materializing.
 - Next: add cancellation/row-budget tests and a registry consistency audit so semantic declarations do not advertise unavailable runtime functions.
+
+
+## P9-58 — List registration cleanup and resource-boundary tests
+
+- Remove duplicate List builtin entries from the central standard-library block and retain the existing implementations in `stdlib_list_extra.go`.
+- Keep `StandardLibraryVersion` aligned with the unchanged public API surface.
+- Test `List.Buffer` byte-budget accounting and cancellation; test cancellation propagation from `List.NonNullCount`.
+- CI blocker: current GitHub Actions jobs fail before runner assignment (`runner_id=0`, no steps); diagnose runner/workflow availability separately from source-level test failures.
