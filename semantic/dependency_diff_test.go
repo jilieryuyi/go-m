@@ -680,3 +680,24 @@ func TestInvalidationMembersHandlesCyclesAndManualGraphs(t *testing.T) {
 	if len(got) != len(want) { t.Fatalf("members = %#v, want %#v", got, want) }
 	for index := range want { if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) } }
 }
+
+
+func TestInvalidationMembersPropagatesPreviousClosureIntoCurrentGraph(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
+	currentProgram := parseDependencyProgram(t, "section Main; B = 1; C = B;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	// Model removal of A. B was downstream of A in the previous snapshot and
+	// is now the entry point for a new downstream chain in the current graph.
+	diff := DependencyGraphDiff{Removed: []MemberChange{{Identity: MemberIdentity{Section: "Main", Member: "A"}}}}
+	got := diff.InvalidationMembers(previous, current)
+	want := []MemberIdentity{
+		{Section: "Main", Member: "A"},
+		{Section: "Main", Member: "B"},
+		{Section: "Main", Member: "C"},
+	}
+	if len(got) != len(want) { t.Fatalf("members = %#v, want %#v", got, want) }
+	for index := range want {
+		if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) }
+	}
+}
