@@ -10662,3 +10662,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Retained dedicated coverage for empty criteria preserving row order.
 - Expanded argument-arity tests to cover both missing criteria and extra arguments.
 - See `docs/P8-228.md`. Exact-HEAD CI is pending; no local test pass is claimed.
+
+## P8-229 — List.Sort criteria coverage (2026-12-06)
+
+- Added M-source tests for default/explicit order, descending order, unary key selector, binary comparer, stable ties, and invalid comparer result.
+- This addresses a prior coverage gap in List.Sort's implemented criteria forms.
+- CI validation is pending; no local test pass is claimed.
+- See `docs/P8-229.md`.
