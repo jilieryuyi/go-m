@@ -11620,3 +11620,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Verified that call construction forces no source bindings, first output demand forces only `Gate`, the next demand skips the duplicate and forces `Next`, and EOF does not repeat evaluation.
 - This protects the public parser/evaluator/native-call path, not only the internal generator helper.
 - Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI remain unverified. The preceding Actions run failed before runner allocation; no Go test pass is claimed.
+
+
+### P9-86 — Ordinary List.Union demand preservation (2026-12-06)
+
+- Removed the eager outer-list probe from the union dispatcher; all List.Union inputs now use the iterator-backed implementation.
+- Added an end-to-end M source regression for `List.Union({First, Second})` with lazy outer and inner thunks, checking demand order, stable duplicate suppression, and terminal EOF.
+- CI for this exact HEAD remains pending; no validation pass is claimed.
