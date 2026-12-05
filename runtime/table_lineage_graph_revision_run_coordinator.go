@@ -38,6 +38,9 @@ func (c *TableLineageGraphRevisionRunCoordinator) Run(
 	if ctx == nil {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be nil")
 	}
+	if err := ctx.Err(); err != nil {
+		return TableLineageGraphRevisionRunResult{}, err
+	}
 	if executionContext == "" {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be empty")
 	}
@@ -73,6 +76,16 @@ func (c *TableLineageGraphRevisionRunCoordinator) acquire(ctx context.Context, k
 		c.mu.Unlock()
 		return nil, ctx.Err()
 	case <-lock.token:
+		if err := ctx.Err(); err != nil {
+			lock.token <- struct{}{}
+			c.mu.Lock()
+			lock.users--
+			if lock.users == 0 {
+				delete(c.entries, key)
+			}
+			c.mu.Unlock()
+			return nil, err
+		}
 		return lock, nil
 	}
 }
