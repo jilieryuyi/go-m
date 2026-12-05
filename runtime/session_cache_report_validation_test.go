@@ -54,6 +54,18 @@ func TestMemberValueCacheRetentionReportValidateRejectsInconsistentAccounting(t 
 		mutate func(*MemberValueCacheRetentionReport)
 	}{
 		{
+			name: "candidate count mismatch",
+			mutate: func(report *MemberValueCacheRetentionReport) { report.CandidatesExamined++ },
+		},
+		{
+			name: "candidate depth mismatch",
+			mutate: func(report *MemberValueCacheRetentionReport) { report.CandidateReports[0].Depth = 1 },
+		},
+		{
+			name: "aggregate environment match mismatch",
+			mutate: func(report *MemberValueCacheRetentionReport) { report.EnvironmentMatched = false },
+		},
+		{
 			name: "aggregate merged mismatch",
 			mutate: func(report *MemberValueCacheRetentionReport) { report.Retained = 0 },
 		},
