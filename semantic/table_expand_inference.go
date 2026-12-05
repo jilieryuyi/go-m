@@ -73,3 +73,10 @@ func staticOptionalTextList(argument *ast.Argument) ([]string, bool) {
 	if argument == nil { return nil, true }
 	return staticTextList(argument.Value)
 }
+
+func AddTableIndexColumnWithType(source Type, name string, columnType Type) (Type, error) {
+	if columnType.Kind == TypeUnknown || columnType.Kind == TypeNull {
+		return Type{}, fmt.Errorf("index column type must be known and non-null")
+	}
+	return AddTableColumn(source, name, columnType)
+}
