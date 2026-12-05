@@ -101,8 +101,16 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = Type{Kind:TypeList, Item:typePointer(primitive("number"))}
 	case *ast.RecordExpr:
 		fields := make([]TypeField, 0, len(n.Fields))
+		seen := make(map[string]struct{}, len(n.Fields))
 		for _, field := range n.Fields {
-			if field != nil && field.Name != nil { fields = append(fields, TypeField{Name:field.Name.Name, Type:in.infer(field.Value)}) }
+			if field == nil || field.Name == nil { continue }
+			fieldType := in.infer(field.Value)
+			if _, duplicate := seen[field.Name.Name]; duplicate {
+				in.addDiagnostic("duplicate record field: "+field.Name.Name, field.Name.GetSpan())
+				continue
+			}
+			seen[field.Name.Name] = struct{}{}
+			fields = append(fields, TypeField{Name:field.Name.Name, Type:fieldType, Optional:field.Optional})
 		}
 		typ = Type{Kind:TypeRecord, Fields:fields}
 	case *ast.FunctionExpr:
@@ -276,8 +284,25 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			typ = UnknownType()
 		}
 	case *ast.ItemAccessExpr:
-		target := in.infer(n.Target); in.infer(n.Item)
-		if target.Kind == TypeList && target.Item != nil { typ = *target.Item }
+		target := in.infer(n.Target)
+		index := in.infer(n.Item)
+		wasNullable := target.Kind == TypeNullable
+		if wasNullable && target.Item != nil { target = *target.Item }
+		if index.Kind != TypeUnknown && !isPrimitiveType(index, "number") {
+			in.addDiagnostic("list item index must have type number, got "+index.String(), n.Item.GetSpan())
+		}
+		switch target.Kind {
+		case TypeList:
+			if target.Item != nil { typ = *target.Item }
+		case TypeTable:
+			if target.Row != nil { typ = *target.Row }
+		case TypeAny, TypeUnknown:
+			typ = UnknownType()
+		default:
+			in.addDiagnostic("item selection requires a list or table, got "+target.String(), n.Target.GetSpan())
+			typ = UnknownType()
+		}
+		if n.Optional || wasNullable { typ = NullableType(typ) }
 	case *ast.SectionAccessExpr:
 		typ = in.typeOfBinding(n)
 	case *ast.TryExpr:
