@@ -518,3 +518,101 @@ func uniqueSortedIdentities(identities []MemberIdentity) []MemberIdentity {
 	}
 	return identities[:write]
 }
+
+
+// InvalidationSnapshot identifies which graph version contains an invalidation
+// path. Previous paths preserve consumers of removed declarations; current
+// paths describe the graph that will be analyzed after the edit.
+type InvalidationSnapshot string
+
+const (
+	InvalidationPrevious InvalidationSnapshot = "previous"
+	InvalidationCurrent  InvalidationSnapshot = "current"
+)
+
+// InvalidationPath explains why an affected member is in the invalidation
+// closure. Path is ordered from the changed root to the affected consumer.
+type InvalidationPath struct {
+	Snapshot InvalidationSnapshot
+	Root MemberIdentity
+	Affected MemberIdentity
+	Path []MemberIdentity
+}
+
+// InvalidationPaths returns deterministic shortest reverse-dependency paths
+// from each changed identity to every reachable member in both graph snapshots.
+// Previous and current paths are kept distinct because an edit can add or
+// remove the dependency edge that explains invalidation. Ambiguous identities
+// are skipped rather than assigning provenance to an arbitrary declaration.
+func (diff DependencyGraphDiff) InvalidationPaths(previous, current *DependencyGraph) []InvalidationPath {
+	roots := diff.ChangedIdentities()
+	if len(roots) == 0 {
+		return nil
+	}
+	var result []InvalidationPath
+	result = append(result, invalidationPathsForGraph(previous, roots, InvalidationPrevious)...)
+	result = append(result, invalidationPathsForGraph(current, roots, InvalidationCurrent)...)
+	sort.Slice(result, func(i, j int) bool {
+		left, right := result[i], result[j]
+		if left.Snapshot != right.Snapshot { return left.Snapshot < right.Snapshot }
+		if left.Root != right.Root { return identityLess(left.Root, right.Root) }
+		if left.Affected != right.Affected { return identityLess(left.Affected, right.Affected) }
+		return identityPathLess(left.Path, right.Path)
+	})
+	return result
+}
+
+type invalidationQueueItem struct {
+	member *ast.SectionMember
+	path []MemberIdentity
+}
+
+func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, snapshot InvalidationSnapshot) []InvalidationPath {
+	if graph == nil { return nil }
+	var result []InvalidationPath
+	for _, root := range roots {
+		if graph.IdentityCount(root) != 1 { continue }
+		members := graph.MembersWithIdentity(root)
+		if len(members) != 1 || members[0] == nil { continue }
+		queue := []invalidationQueueItem{{member: members[0], path: []MemberIdentity{root}}}
+		seen := map[*ast.SectionMember]struct{}{members[0]: {}}
+		for cursor := 0; cursor < len(queue); cursor++ {
+			item := queue[cursor]
+			identity, ok := graph.IdentityOf(item.member)
+			if !ok { continue }
+			result = append(result, InvalidationPath{
+				Snapshot: snapshot, Root: root, Affected: identity,
+				Path: append([]MemberIdentity(nil), item.path...),
+			})
+			dependents := graph.DependentsOf(item.member)
+			sort.Slice(dependents, func(i, j int) bool {
+				left, leftOK := graph.IdentityOf(dependents[i])
+				right, rightOK := graph.IdentityOf(dependents[j])
+				if leftOK != rightOK { return leftOK }
+				if leftOK && left != right { return identityLess(left, right) }
+				return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
+			})
+			for _, dependent := range dependents {
+				if dependent == nil { continue }
+				if _, exists := seen[dependent]; exists { continue }
+				dependentIdentity, exists := graph.IdentityOf(dependent)
+				if !exists || graph.IdentityCount(dependentIdentity) != 1 { continue }
+				seen[dependent] = struct{}{}
+				path := make([]MemberIdentity, len(item.path)+1)
+				copy(path, item.path)
+				path[len(item.path)] = dependentIdentity
+				queue = append(queue, invalidationQueueItem{member: dependent, path: path})
+			}
+		}
+	}
+	return result
+}
+
+func identityPathLess(left, right []MemberIdentity) bool {
+	limit := len(left)
+	if len(right) < limit { limit = len(right) }
+	for i := 0; i < limit; i++ {
+		if left[i] != right[i] { return identityLess(left[i], right[i]) }
+	}
+	return len(left) < len(right)
+}
