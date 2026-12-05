@@ -10647,3 +10647,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added an M-source regression using deliberately unsorted input rows.
 - See `docs/P8-226.md`.
 - Formatting, focused tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+## P8-227 — Table.Sort argument arity (2026-12-06)
+
+- Tightened the M-facing `Table.Sort` implementation to require exactly two arguments.
+- Prevents silently ignoring an unsupported third argument.
+- Added a direct regression test for extra-argument rejection.
+- See `docs/P8-227.md`.
+- Local Go validation and exact-HEAD CI remain unverified.
