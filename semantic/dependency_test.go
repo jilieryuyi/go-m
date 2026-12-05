@@ -139,3 +139,41 @@ func TestDependencyGraphExplicitEdgesRetainOccurrenceKind(t *testing.T) {
 		t.Fatalf("explicit dependency edges = %#v", edges)
 	}
 }
+
+func TestDependencyGraphDependencyOrderGroupsCyclesAndPlacesDependenciesFirst(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = A; C = B; D = 1; E = C;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	order := graph.DependencyOrder()
+	position := make(map[*ast.SectionMember]int)
+	for index, component := range order {
+		for _, member := range component {
+			position[member] = index
+		}
+	}
+	a, b, c, d, e := memberByName(t, program, "A"), memberByName(t, program, "B"), memberByName(t, program, "C"), memberByName(t, program, "D"), memberByName(t, program, "E")
+	if position[a] != position[b] {
+		t.Fatalf("mutually recursive A and B split across components: %d, %d", position[a], position[b])
+	}
+	for _, pair := range [][2]*ast.SectionMember{{b, c}, {c, e}} {
+		if position[pair[0]] >= position[pair[1]] {
+			t.Fatalf("dependency %s is not before consumer %s", pair[0].Name.Name, pair[1].Name.Name)
+		}
+	}
+	if _, exists := position[d]; !exists {
+		t.Fatal("isolated member D is missing from dependency order")
+	}
+	second := graph.DependencyOrder()
+	if len(second) != len(order) {
+		t.Fatalf("repeated order has %d components; want %d", len(second), len(order))
+	}
+	for index := range order {
+		if len(second[index]) != len(order[index]) {
+			t.Fatalf("component %d changed size between calls", index)
+		}
+		for memberIndex := range order[index] {
+			if second[index][memberIndex] != order[index][memberIndex] {
+				t.Fatalf("component %d is not deterministic", index)
+			}
+		}
+	}
+}
