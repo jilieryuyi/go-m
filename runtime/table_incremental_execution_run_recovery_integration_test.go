@@ -11,7 +11,7 @@ func TestReconcileCommittedRunRepairsDependenciesAndCheckpointsOnce(t *testing.T
 	if err != nil { t.Fatal(err) }
 	results := NewMemoryTableIncrementalTaskResultStore()
 	for _, item := range []struct{ node, key string }{
-		{"join", "z-join"}, {"right", "m-right"}, {"source", "a-source"}, {"left", "b-left"},
+		{"join", "a-join"}, {"right", "x-right"}, {"source", "z-source"}, {"left", "y-left"},
 	} {
 		lease := TableIncrementalTaskLease{
 			RunID: "run-recovery-all", PlanNodeID: item.node, WorkerID: "recovered-worker",
