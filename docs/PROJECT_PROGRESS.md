@@ -3069,3 +3069,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Generic solver now reports nested structural mismatch paths for upper-bound validation failures as well as lower-bound conflicts.
 - Added regression coverage for nested List/Record mismatches and provenance.
 - Exact-HEAD validation remains unconfirmed.
+
+## P7-837 — Nested generic variable identity (2026-12-05)
+
+- Nested generic evidence no longer treats distinct type variables as interchangeable.
+- List/Table mismatch paths now retain their structural segments.
+- Added regression tests for variable identity and nested paths.
+- Exact-HEAD validation remains unconfirmed.
