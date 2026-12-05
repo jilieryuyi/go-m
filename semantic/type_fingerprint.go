@@ -11,7 +11,9 @@ import (
 // It avoids Type.String(), whose diagnostic formatting recursively builds
 // complete subtrees and intermediate strings.
 func writeTypeFingerprint(dst io.Writer, typ Type) {
-	writeTypeFingerprintValue(dst, typ, make(map[*Type]bool))
+	active := make(map[*Type]uint64)
+	var nextID uint64
+	writeTypeFingerprintValue(dst, typ, active, &nextID)
 }
 
 // encodeTypeFingerprint returns the canonical structural encoding used to order
@@ -23,20 +25,25 @@ func encodeTypeFingerprint(typ Type) []byte {
 	return encoded.Bytes()
 }
 
-func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
+// writeTypeFingerprintValue encodes value nodes inline. Pointer edges carry
+// deterministic traversal IDs so a back-reference identifies its exact active
+// ancestor instead of collapsing every cycle to the same marker.
+func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]uint64, nextID *uint64) {
 	writeFingerprintUint(dst, uint64(typ.Kind))
 	writeFingerprintString(dst, typ.Name)
 	writeFingerprintBool(dst, typ.Open)
 
-	writeFingerprintOptionalType(dst, typ.Item, active)
-	writeFingerprintOptionalType(dst, typ.Row, active)
-	writeFingerprintOptionalType(dst, typ.Return, active)
+	writeFingerprintOptionalType(dst, typ.Item, active, nextID)
+	writeFingerprintOptionalType(dst, typ.Row, active, nextID)
+	writeFingerprintOptionalType(dst, typ.Return, active, nextID)
 
 	writeFingerprintUint(dst, uint64(len(typ.Fields)))
 	// Record field declaration order does not affect structural compatibility.
 	// Encode fields in name order so equivalent record shapes share cache keys.
 	fieldOrder := make([]int, len(typ.Fields))
-	for index := range fieldOrder { fieldOrder[index] = index }
+	for index := range fieldOrder {
+		fieldOrder[index] = index
+	}
 	sort.SliceStable(fieldOrder, func(i, j int) bool {
 		return typ.Fields[fieldOrder[i]].Name < typ.Fields[fieldOrder[j]].Name
 	})
@@ -44,7 +51,7 @@ func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 		field := &typ.Fields[index]
 		writeFingerprintString(dst, field.Name)
 		writeFingerprintBool(dst, field.Optional)
-		writeTypeFingerprintValue(dst, field.Type, active)
+		writeTypeFingerprintValue(dst, field.Type, active, nextID)
 	}
 
 	writeFingerprintUint(dst, uint64(len(typ.Parameters)))
@@ -54,25 +61,27 @@ func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 		// Keep names out of canonical type identity and generic cache keys.
 		writeFingerprintBool(dst, parameter.Optional)
 		effectiveType := effectiveFunctionParameterType(*parameter)
-		writeTypeFingerprintValue(dst, effectiveType, active)
+		writeTypeFingerprintValue(dst, effectiveType, active, nextID)
 	}
 }
 
-func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]bool) {
+func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]uint64, nextID *uint64) {
 	if typ == nil {
 		writeFingerprintBool(dst, false)
 		return
 	}
 	writeFingerprintBool(dst, true)
-	if active[typ] {
-		// Cyclic type graphs are invalid as generic bounds, but the encoder
-		// remains total for defensive use and never embeds pointer addresses.
+	if id, exists := active[typ]; exists {
 		writeFingerprintTag(dst, 2)
+		writeFingerprintUint(dst, id)
 		return
 	}
+	id := *nextID
+	*nextID++
+	active[typ] = id
 	writeFingerprintTag(dst, 1)
-	active[typ] = true
-	writeTypeFingerprintValue(dst, *typ, active)
+	writeFingerprintUint(dst, id)
+	writeTypeFingerprintValue(dst, *typ, active, nextID)
 	delete(active, typ)
 }
 
