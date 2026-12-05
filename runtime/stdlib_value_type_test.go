@@ -1378,3 +1378,28 @@ func TestValueReplaceMetadataRejectsNonRecordMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestValueCompareStandardLibraryUsesSharedOrdering(t *testing.T) {
+	tests := []struct {
+		source string
+		want string
+	}{
+		{source: `Value.Compare(null, 1)`, want: "-1"},
+		{source: `Value.Compare(1, null)`, want: "1"},
+		{source: `Value.Compare(false, true)`, want: "-1"},
+		{source: `Value.Compare(2, 10)`, want: "-1"},
+		{source: `Value.Compare("A", "a")`, want: "-1"},
+	}
+	for _, test := range tests {
+		if got := evalTypeLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+	program, diagnostics := parser.Parse(`Value.Compare(1, "1")`)
+	if len(diagnostics) != 0 { t.Fatalf("parse mixed-kind comparison: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("Value.Compare should reject mixed non-null scalar kinds")
+	}
+}
