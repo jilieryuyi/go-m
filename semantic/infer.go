@@ -903,37 +903,47 @@ func narrowerRecordParameterType(a, b Type) (Type, bool) {
 	for _, field := range a.Fields { leftFields[field.Name] = field }
 	for _, field := range b.Fields { rightFields[field.Name] = field }
 
-	// A field declared on only one side is forbidden by the other side when
-	// that side is closed, making the intersection uninhabited.
-	for name := range leftFields {
-		if _, exists := rightFields[name]; !exists && !b.Open { return Type{}, false }
-	}
-	for name := range rightFields {
-		if _, exists := leftFields[name]; !exists && !a.Open { return Type{}, false }
-	}
-
 	result := Type{Kind: TypeRecord, Open: a.Open && b.Open}
 	seen := make(map[string]struct{}, len(a.Fields)+len(b.Fields))
 	for _, left := range a.Fields {
-		field := TypeField{Name: left.Name, Type: cloneType(left.Type), Optional: left.Optional}
-		if right, exists := rightFields[left.Name]; exists {
-			intersected, ok := narrowerFunctionParameterType(left.Type, right.Type)
-			if !ok { return Type{}, false }
-			field.Type = intersected
-			field.Optional = left.Optional && right.Optional
+		right, exists := rightFields[left.Name]
+		if !exists {
+			if !b.Open {
+				// A closed record forbids this field. An optional field can
+				// simply be absent; a required one makes the meet empty.
+				if left.Optional { continue }
+				return NeverType(), true
+			}
+			result.Fields = append(result.Fields, TypeField{
+				Name:left.Name, Type:cloneType(left.Type), Optional:left.Optional,
+			})
+			seen[left.Name] = struct{}{}
+			continue
 		}
-		result.Fields = append(result.Fields, field)
+
+		fieldType, ok := narrowerFunctionParameterType(left.Type, right.Type)
+		if !ok { return Type{}, false }
+		optional := left.Optional && right.Optional
+		if fieldType.Kind == TypeNever && !optional {
+			return NeverType(), true
+		}
+		result.Fields = append(result.Fields, TypeField{
+			Name:left.Name, Type:fieldType, Optional:optional,
+		})
 		seen[left.Name] = struct{}{}
 	}
 	for _, right := range b.Fields {
 		if _, exists := seen[right.Name]; exists { continue }
+		if !a.Open {
+			if right.Optional { continue }
+			return NeverType(), true
+		}
 		result.Fields = append(result.Fields, TypeField{
-			Name: right.Name, Type: cloneType(right.Type), Optional: right.Optional,
+			Name:right.Name, Type:cloneType(right.Type), Optional:right.Optional,
 		})
 	}
 	return result, true
 }
-
 
 // narrowerFunctionValueType computes a representable intersection of two
 // callable-value types. A value satisfying both contracts must accept the
