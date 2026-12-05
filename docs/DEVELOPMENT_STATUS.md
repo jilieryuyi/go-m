@@ -9814,3 +9814,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This is an optimization of lookup work only; it does not alter the structural fingerprint encoding or exported API.
 - Commits: implementation 232ab03, cleanup 7d87254, regression test 71cdf1d, lookup benchmark 0569341; test constructor correction 1802f63.
 - Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified. Actions run #8751 reports a failed test job but exposes no steps or job logs, so the failure cause cannot be attributed to source code.
+
+## P9-20 — Indexed bound de-duplication during propagation (2026-12-05)
+
+- Extended the solve-local generic bound index with positions into each detached lower/upper bound slice.
+- Replaced propagation-time linear appendUniqueGenericType scans with appendUniqueGenericTypeIndexed. Existing structural matches resolve directly to their slice position; unseen bounds append once and register their position. Deterministic display-representative replacement is preserved.
+- Added differential regression coverage against the original linear helper for append, duplicate, and structurally equivalent function signatures whose parameter names differ semantically; the test also checks index positions after each operation.
+- Extended BenchmarkGenericBoundLookup with linear-versus-indexed de-duplication cases at 8, 64, and 256 bounds.
+- This removes the remaining per-propagated-bound linear scan in the insertion/deduplication path; no runtime measurements are claimed until benchmarks are executed.
+- Commits: indexed positions and propagation 5e288b4, differential tests 1551d0d and d475600, benchmark dcfd8bf.
+- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified pending usable CI logs.
