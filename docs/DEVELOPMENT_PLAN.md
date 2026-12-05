@@ -5238,3 +5238,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Change detailed provenance BFS queue entries to store a predecessor index instead of copying the complete path at every enqueue; reconstruct paths only when emitting API results.
 - Preserve deterministic dependent ordering, cycle safety, and manual-graph fallback behavior.
 - Benchmark summary closure separately from full path materialization. Next investigate caching immutable ordered adjacency per graph or exposing an optional provenance mode on incremental plans.
+
+
+## P10-06 — Cross-snapshot invalidation propagation
+
+- The summary closure now expands changed roots through the previous snapshot first, then uses that closure as additional roots in the current snapshot. This preserves the two-stage semantics required when a declaration disappears from the current graph but its former consumers still lead to current downstream work.
+- Added a regression test for a removed declaration whose former consumer is now the root of a current downstream chain.
+- The result remains a sorted identity union; duplicate roots are compacted after sorting.
