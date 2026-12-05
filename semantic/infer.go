@@ -773,14 +773,6 @@ func joinNestedBranchTypes(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
 	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
-	// Type variables carry identity, not merely a placeholder shape. Only the
-	// same variable can be preserved without solving its generic constraints.
-	if a.Kind == TypeVariable || b.Kind == TypeVariable {
-		if a.Kind == TypeVariable && b.Kind == TypeVariable && a.Name == b.Name {
-			return cloneType(a), true
-		}
-		return Type{}, false
-	}
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
 		if b.Kind == TypeNullable { return cloneType(b), true }
@@ -789,6 +781,14 @@ func joinNestedBranchTypes(a, b Type) (Type, bool) {
 	if b.Kind == TypeNull {
 		if a.Kind == TypeNullable { return cloneType(a), true }
 		return Type{Kind: TypeNullable, Item: typePointer(a)}, true
+	}
+	// Type variables carry identity, not merely a placeholder shape. Only the
+	// same variable can be preserved without solving its generic constraints.
+	if a.Kind == TypeVariable || b.Kind == TypeVariable {
+		if a.Kind == TypeVariable && b.Kind == TypeVariable && a.Name == b.Name {
+			return cloneType(a), true
+		}
+		return Type{}, false
 	}
 	if a.Kind == TypeNullable && b.Kind == TypeNullable {
 		left, right := typeOrUnknown(a.Item), typeOrUnknown(b.Item)
