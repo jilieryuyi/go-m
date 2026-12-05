@@ -200,6 +200,42 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 }
 
 
+// MemberDependencySnapshot describes one member's direct section-member inputs.
+// Dependencies preserve the graph's source-expression discovery order.
+type MemberDependencySnapshot struct {
+	Identity     semantic.MemberIdentity
+	Dependencies []semantic.MemberIdentity
+}
+
+// MemberDependencies returns a detached direct-dependency snapshot for every
+// member in dependency-first SCC order. It does not evaluate any member.
+// Duplicate declaration identities remain separate entries because each
+entry represents one concrete declaration in the session's syntax snapshot.
+func (s *EvaluationSession) MemberDependencies() []MemberDependencySnapshot {
+	if s == nil || s.dependencyGraph == nil {
+		return nil
+	}
+	var result []MemberDependencySnapshot
+	for _, component := range s.dependencyGraph.DependencyOrder() {
+		for _, member := range component {
+			identity, ok := s.dependencyGraph.IdentityOf(member)
+			if !ok {
+				continue
+			}
+			snapshot := MemberDependencySnapshot{Identity: identity}
+			if node := s.dependencyGraph.Nodes[member]; node != nil {
+				snapshot.Dependencies = make([]semantic.MemberIdentity, 0, len(node.Dependencies))
+				for _, dependency := range node.Dependencies {
+					if dependencyIdentity, exists := s.dependencyGraph.IdentityOf(dependency); exists {
+						snapshot.Dependencies = append(snapshot.Dependencies, dependencyIdentity)
+					}
+				}
+			}
+			result = append(result, snapshot)
+		}
+	}
+	return result
+}
 // AffectedDependencyComponents returns the dependency-first SCC schedule
 // restricted to the transitive reverse-dependency closure of changed members.
 // Unknown identities are ignored, duplicate identities are collapsed, and an
