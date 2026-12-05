@@ -364,6 +364,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 		case token.LeftParen:
 			p.advance()
 			var args []*ast.Argument
+			seenNamedArguments := make(map[string]struct{})
 			if p.current().Kind != token.RightParen {
 				for {
 					start := p.current().Start
@@ -371,6 +372,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 					if (p.current().Kind == token.Identifier || p.current().Kind == token.QuotedIdentifier) && p.peekToken(1).Kind == token.Assign {
 						name = p.parseIdentifier("expected argument name")
 						p.advance()
+						p.reportDuplicateIdentifier(name, seenNamedArguments, "named argument")
 					}
 					value := p.parseExpression(0)
 					args = append(args, &ast.Argument{Base: ast.Base{Range: ast.Span{Start: start, End: value.GetSpan().End}}, Name: name, Value: value})
@@ -457,6 +459,7 @@ func (p *Parser) looksLikeFunction() bool {
 func (p *Parser) parseFunction() ast.Expr {
 	start := p.expect(token.LeftParen, "expected '(' before function parameters")
 	var params []*ast.Parameter
+	seenParameters := make(map[string]struct{})
 	if p.current().Kind != token.RightParen {
 		for {
 			paramStart := p.current().Start
@@ -466,6 +469,7 @@ func (p *Parser) parseFunction() ast.Expr {
 				p.advance()
 			}
 			name := p.parseIdentifier("expected function parameter name")
+			p.reportDuplicateIdentifier(name, seenParameters, "function parameter")
 			var typ ast.TypeExpr
 			if p.match(token.As) { typ = p.parseType() }
 			end := name.GetSpan().End
@@ -485,8 +489,10 @@ func (p *Parser) parseFunction() ast.Expr {
 func (p *Parser) parseLet() ast.Expr {
 	start := p.advance()
 	var bindings []*ast.LetBinding
+	seenBindings := make(map[string]struct{})
 	for {
 		name := p.parseIdentifier("expected binding name after let")
+		p.reportDuplicateIdentifier(name, seenBindings, "let binding")
 		p.expect(token.Assign, "expected '=' after binding name")
 		value := p.parseExpression(0)
 		bindings = append(bindings, &ast.LetBinding{Base: ast.Base{Range: ast.Span{Start: name.GetSpan().Start, End: value.GetSpan().End}}, Name: name, Value: value})
@@ -525,12 +531,29 @@ func (p *Parser) parseList() ast.Expr {
 	return &ast.ListExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Items: items}
 }
 
+
+func (p *Parser) reportDuplicateIdentifier(name *ast.Identifier, seen map[string]struct{}, kind string) {
+	if name == nil {
+		return
+	}
+	if _, duplicate := seen[name.Name]; duplicate {
+		p.report(token.Token{
+			Kind: token.Identifier, Start: name.GetSpan().Start,
+			End: name.GetSpan().End, Literal: name.Name,
+		}, fmt.Sprintf("duplicate %s %q", kind, name.Name))
+		return
+	}
+	seen[name.Name] = struct{}{}
+}
+
 func (p *Parser) parseRecord() ast.Expr {
 	start := p.advance()
 	var fields []*ast.RecordField
+	seenFields := make(map[string]struct{})
 	if p.current().Kind != token.RightBracket {
 		for {
 			name := p.parseGeneralizedIdentifier("expected record field name")
+			p.reportDuplicateIdentifier(name, seenFields, "record field")
 			p.expect(token.Assign, "expected '=' after record field name")
 			value := p.parseExpression(0)
 			fields = append(fields, &ast.RecordField{Base: ast.Base{Range: ast.Span{Start: name.GetSpan().Start, End: value.GetSpan().End}}, Name: name, Value: value})
