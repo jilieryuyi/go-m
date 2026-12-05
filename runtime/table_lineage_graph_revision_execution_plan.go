@@ -39,6 +39,8 @@ func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph
 
 	lookupByAfterID := make(map[string]TableLineageCachedNodeLookup, len(lookups))
 	matchedBefore := make(map[string]struct{}, len(lookups))
+	afterNodeIDs := make(map[string]struct{}, len(afterIndex.NodeFingerprints))
+	for id := range afterIndex.NodeFingerprints { afterNodeIDs[id] = struct{}{} }
 	for _, lookup := range lookups {
 		lookupByAfterID[lookup.AfterNodeID] = lookup
 		matchedBefore[lookup.BeforeNodeID] = struct{}{}
@@ -64,6 +66,7 @@ func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph
 		})
 	}
 	for id := range beforeIndex.NodeFingerprints {
+		if _, stillPresent := afterNodeIDs[id]; stillPresent { continue }
 		if _, ok := matchedBefore[id]; !ok { plan.RemovedNodeIDs = append(plan.RemovedNodeIDs, id) }
 	}
 	sort.Slice(plan.Reusable, func(i,j int) bool { return plan.Reusable[i].AfterNodeID < plan.Reusable[j].AfterNodeID })
