@@ -5331,3 +5331,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate reverse-index completeness and exact forward/reverse edge agreement.
 - P10-22: compare incremental graph-diff plans with independently rebuilt snapshots across deterministic edit transitions, including add/remove/rewire/cycle changes.
 - P10-23: improve structured validation diagnostics and document immutable graph snapshot requirements.
+
+
+## P10-22 / P10-23 — Incremental rebuild equivalence and diff integrity
+
+- Add sequential edit-transition tests comparing incremental worklists with independent full-scan closures across previous and current graph snapshots.
+- Validate the diff embedded in an incremental plan against a fresh graph comparison, detecting stale or forged change summaries.
+- P10-24: define and enforce graph snapshot immutability boundaries, including mutation of exported graph containers and stale derived indexes.
+- P10-25: add benchmark coverage for incremental plan construction versus full graph rebuild at varied graph sizes and edit densities.
