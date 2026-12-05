@@ -24,7 +24,10 @@ type TableLineageCacheEntry struct {
 }
 
 // TableLineageResultCacheBatchWriter is an optional extension implemented by
-// caches that can publish a batch under one visibility boundary.
+// caches that can publish a batch under one visibility boundary. SetMany must
+// be all-or-nothing: on error, no entry from the batch may become visible and
+// no pre-existing value may be changed. Implementations that cannot provide
+// this guarantee must not implement this interface.
 type TableLineageResultCacheBatchWriter interface {
 	SetMany(entries []TableLineageCacheEntry) error
 }
@@ -92,9 +95,11 @@ func (c *MemoryTableLineageResultCache) Set(key string,value any) {
 	c.setLocked(key, value)
 }
 
-// SetMany validates and publishes a batch while holding one cache lock. Readers
-// cannot observe an intermediate batch state. Duplicate keys use the last
-// supplied value and are promoted according to their final occurrence.
+// SetMany validates the complete batch before mutation, then publishes it
+// while holding one cache lock. Readers cannot observe an intermediate batch
+// state. Once validation succeeds, this implementation performs no fallible
+// operations during publication. Duplicate keys use the last supplied value
+// and are promoted according to their final occurrence.
 func (c *MemoryTableLineageResultCache) SetMany(entries []TableLineageCacheEntry) error {
 	if c == nil {
 		return fmt.Errorf("lineage result cache must not be nil")
