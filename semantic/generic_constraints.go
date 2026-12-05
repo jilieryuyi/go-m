@@ -505,10 +505,32 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			propagationArc{source: relation.Super, target: relation.Sub, upper: true},
 		)
 	}
+	// Schedule the acyclic portion in dependency order. Lower-bound evidence
+	// follows Sub -> Super, so its SCCs use the condensation DAG's topological
+	// order. Upper-bound evidence travels in the opposite direction and uses
+	// the reverse order. Variables inside one SCC remain a local worklist
+	// region; the ordinary in-queue guard still drives that region to a fixed
+	// point and preserves all provenance updates.
+	componentGraph := s.RelationComponentGraph()
+	componentPosition := make(map[string]int, len(bounds))
+	for position, componentIndex := range componentGraph.TopologicalOrder {
+		for _, name := range componentGraph.Components[componentIndex] {
+			componentPosition[name] = position
+		}
+	}
+	arcRank := func(arc propagationArc) int {
+		position := componentPosition[arc.source]
+		if arc.upper {
+			return len(componentGraph.TopologicalOrder) - 1 - position
+		}
+		return position
+	}
 	sort.Slice(arcs, func(i, j int) bool {
+		if arcs[i].upper != arcs[j].upper { return !arcs[i].upper }
+		leftRank, rightRank := arcRank(arcs[i]), arcRank(arcs[j])
+		if leftRank != rightRank { return leftRank < rightRank }
 		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
-		if arcs[i].target != arcs[j].target { return arcs[i].target < arcs[j].target }
-		return !arcs[i].upper && arcs[j].upper
+		return arcs[i].target < arcs[j].target
 	})
 	outgoing := make(map[string][]int, len(bounds))
 	for index, arc := range arcs {
