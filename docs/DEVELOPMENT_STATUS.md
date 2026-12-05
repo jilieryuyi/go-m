@@ -11406,3 +11406,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 ### Latest CI observation (HEAD `c0189092bed62f18626cfae95a08c6401e48fc8a`)
 
 The latest workflow run failed in all five jobs, including the dedicated runner smoke job. Job records expose no runner IDs or step data; log retrieval returns BlobNotFound. This still does not establish a Go source failure or the infrastructure root cause.
+
+
+## P10-59 — Reproducible semantic snapshot benchmark protocol
+
+- Added `docs/SEMANTIC_SNAPSHOT_BENCHMARKS.md` with reproducible commands, environment metadata, result fields, interpretation, and optimization acceptance criteria.
+- Clarified that chained-generation benchmark snapshots the previous generation but does not retain every generation simultaneously.
+- No Go tests or benchmarks were run. Latest previously inspected Actions run for HEAD `6539684f` failed all five jobs, including runner smoke, without runner IDs or step records; the guide commit's run must be checked separately.
