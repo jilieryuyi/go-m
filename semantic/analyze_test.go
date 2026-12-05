@@ -209,3 +209,25 @@ Function = (Value) => Value;
 		t.Fatalf("diagnostics = %v, let bindings and parameters should shadow shared members", diagnostics)
 	}
 }
+
+func TestSemanticVisitorsIgnoreTypedNilASTNodes(t *testing.T) {
+	var expression *ast.Identifier
+	var sectionAccess *ast.SectionAccessExpr
+	var typeFromExpression *ast.TypeFromExpression
+	var nullableType *ast.NullableType
+	var listType *ast.ListType
+	var recordType *ast.RecordType
+	var functionType *ast.FunctionType
+	var tableType *ast.TableType
+
+	visitExpr(expression, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil expression") })
+	visitExpr(sectionAccess, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil section access") })
+	visitBareIdentifiers(expression, nil, func(*ast.Identifier) { t.Fatal("visited typed-nil identifier") })
+
+	visitType(typeFromExpression, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil type-from-expression") })
+	visitType(nullableType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil nullable type") })
+	visitType(listType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil list type") })
+	visitType(recordType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil record type") })
+	visitType(functionType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil function type") })
+	visitType(tableType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil table type") })
+}
