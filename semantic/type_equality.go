@@ -21,12 +21,17 @@ func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
 		!typesEqualGraph(l.Return, r.Return, active) { return false }
 
 	if len(l.Fields) != len(r.Fields) { return false }
-	rightFields := make(map[string]TypeField, len(r.Fields))
-	for _, field := range r.Fields {
+	rightFields := make(map[string]*TypeField, len(r.Fields))
+	for index := range r.Fields {
+		field := &r.Fields[index]
 		if _, exists := rightFields[field.Name]; exists { return false }
 		rightFields[field.Name] = field
 	}
-	for _, field := range l.Fields {
+	leftNames := make(map[string]struct{}, len(l.Fields))
+	for index := range l.Fields {
+		field := &l.Fields[index]
+		if _, exists := leftNames[field.Name]; exists { return false }
+		leftNames[field.Name] = struct{}{}
 		other, exists := rightFields[field.Name]
 		if !exists || field.Optional != other.Optional || !typesEqualGraph(&field.Type, &other.Type, active) { return false }
 	}
