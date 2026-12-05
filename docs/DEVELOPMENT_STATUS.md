@@ -9931,3 +9931,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Canonicalization applies recursively to nested records and table row schemas.
 - Added `semantic/type_merge_canonical_test.go` covering operand reversal, nested records, and table rows.
 - Exact-HEAD CI remains unverified: the latest GitHub Actions job failed before runner allocation (`runner_id=0`, no executed steps).
+
+## P21 — Function type intersection name compatibility
+
+- Fixed callable function-type intersection to ignore formal parameter names, matching `IsAssignable` and the canonical type fingerprint contract.
+- Matching names are retained; differing names normalize to an empty structural parameter name.
+- Added regression tests for differing and matching formal names, including assignability of the resulting intersection.
+- Exact-HEAD CI remains unverified pending a runner that actually executes the Go test job.
