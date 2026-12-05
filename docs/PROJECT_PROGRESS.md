@@ -2550,3 +2550,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-724: completed the typed-nil cache boundary audit across revision lookup, revision execution with publication, explicit execution-result publication, graph-node invalidation, and post-revision cleanup. Added missing guards to the lookup and publication paths and regression tests proving rejection before cache access/evaluation. This closes the known public revision-cache entry-point gaps found in the audit; exact-HEAD CI remains unverified.
+
+
+- P7-725: added an opt-in, per-execution-context revision run coordinator. It serializes the full plan/evaluate/publish lifecycle for concurrent callers sharing a coordinator, while allowing different execution contexts to proceed independently. Lock entries are reference-counted and removed when idle. Added same-context de-duplication, cross-context concurrency, and invalid-input tests. CI/runtime race validation remains pending.
