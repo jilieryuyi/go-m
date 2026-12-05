@@ -81,10 +81,14 @@ type lastNTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	context *EvaluationContext
+	retainedBytes int64
 }
 
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	if it.loaded { return it.terminalErr }
+	if context == nil { context = NewEvaluationContext() }
+	it.context = context
 	if it.count == 0 {
 		it.loaded = true
 		if it.inner != nil {
@@ -93,18 +97,31 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		}
 		return it.closeErr
 	}
-	for {
+	for rowIndex := 0; ; rowIndex++ {
+		// Do not rely on every host-provided iterator to observe cancellation.
+		// Cancellation is transient: preserve the ring and upstream iterator so
+		// the caller can retry with a live context.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return err }
+			it.terminalErr = err
+			break
+		}
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
 			// A transient failure must not discard the rows already retained
-			// in the ring or close the upstream iterator. Its own contract
-			// guarantees that the failed read can be retried.
+			// in the ring or close the upstream iterator.
 			if isTransientEvaluationError(err) { return err }
 			it.terminalErr = err
 			break
 		}
 		if !ok { break }
 		if len(it.rows) < it.count {
+			if err := context.consumeBytes(24); err != nil {
+				if isTransientEvaluationError(err) { return err }
+				it.terminalErr = fmt.Errorf("Table.LastN row %d buffer: %w", rowIndex, err)
+				break
+			}
+			it.retainedBytes += 24
 			it.rows = append(it.rows, row)
 			continue
 		}
@@ -112,18 +129,34 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		it.cursor++
 		if it.cursor == it.count { it.cursor = 0 }
 	}
+	if it.terminalErr != nil {
+		closeErr := it.Close()
+		if closeErr != nil {
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.LastN source close: %w", closeErr))
+		}
+		it.loaded = true
+		it.releaseRows()
+		return it.terminalErr
+	}
 	if it.inner != nil {
 		closeErr := it.inner.Close()
 		it.inner = nil
-		if it.terminalErr != nil && closeErr != nil {
-			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.LastN source close: %w", closeErr))
-		} else if it.terminalErr == nil {
+		if closeErr != nil {
 			it.terminalErr = closeErr
 		}
 	}
 	it.loaded = true
-	if it.terminalErr != nil { it.rows = nil }
+	if it.terminalErr != nil { it.releaseRows() }
 	return it.terminalErr
+}
+
+func (it *lastNTableIterator) releaseRows() {
+	if it.context != nil && it.retainedBytes > 0 {
+		it.context.releaseBytes(it.retainedBytes)
+	}
+	it.retainedBytes = 0
+	clear(it.rows)
+	it.rows = nil
 }
 
 func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -142,7 +175,17 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		index = (it.cursor + it.emit) % len(it.rows)
 	}
 	row := it.rows[index]
+	it.rows[index] = Value{}
 	it.emit++
+	if it.context != nil && it.retainedBytes >= 24 {
+		it.context.releaseBytes(24)
+		it.retainedBytes -= 24
+	}
+	if it.emit == len(it.rows) {
+		clear(it.rows)
+		it.rows = nil
+		it.retainedBytes = 0
+	}
 	return row, true, nil
 }
 
@@ -159,7 +202,7 @@ func (it *lastNTableIterator) finish(err error) error {
 func (it *lastNTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
-	it.rows = nil
+	it.releaseRows()
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
