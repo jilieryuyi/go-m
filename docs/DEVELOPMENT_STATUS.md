@@ -9853,3 +9853,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Expanded provenance merge benchmarks with canonical sorted-list inputs at 16, 64, and 256 entries per side, alongside existing single-path and compound cases; each case compares optimized and reference implementations and reports allocations.
 - Commits: fuzz regression `029b048`, helper isolation `05c2426`, benchmark expansion `b8a16a4`.
 - Validation remains blocked by GitHub Actions infrastructure: latest run `47514221226` failed before runner allocation (`runner_id=0`, no steps). No test pass or benchmark numbers are claimed.
+
+
+## P9-24 — Evidence-seeded generic constraint worklist (2026-12-05)
+
+- Changed `GenericConstraintSet.Solve` to seed its propagation queue only with arcs whose source currently has evidence for that polarity. Empty variables no longer cause both directions of every disconnected relation to be dequeued at startup; when an incoming arc adds evidence, the existing changed-target scheduling still activates the appropriate outgoing arcs.
+- Preserved deterministic arc ordering, in-queue deduplication, queue compaction, and the same fixed-point propagation semantics. Existing reachability, reverse-chain, cycle, and long-worklist tests cover propagation into initially empty targets and disconnected components.
+- Added a sparse benchmark with a 64-node active chain plus 4,096 disconnected relation edges to measure the workload where most arcs have no initial evidence.
+- Corrected the provenance benchmark to call the reference normalizer helper name used by the fuzz-test file; this removes a stale helper reference introduced during helper isolation.
+- Commits: worklist seeding `cfdcbf1`, benchmark helper correction `22121f4`, sparse graph benchmark `6e37309`.
+- Validation remains unavailable: Actions jobs continue to fail before runner allocation (`runner_id=0`, no steps). No test pass or performance numbers are claimed.
