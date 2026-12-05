@@ -171,19 +171,11 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Union can always use the iterator-backed implementation. Materializing
+	// an ordinary outer list here would force its element thunks before the
+	// caller requests any output, violating the list's demand-driven contract.
 	if operation == "union" {
-		if listsValue.listGenerator != nil {
-			return listUnionValue(listsValue, context)
-		}
-		outer, outerErr := listsValue.ListWithContext(context)
-		if outerErr != nil {
-			return Value{}, outerErr
-		}
-		for _, candidate := range outer {
-			if candidate.Kind() == KindList && candidate.listGenerator != nil {
-				return listUnionValue(listsValue, context)
-			}
-		}
+		return listUnionValue(listsValue, context)
 	}
 
 	lists, err := listsValue.ListWithContext(context)
