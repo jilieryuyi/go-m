@@ -36,3 +36,10 @@ Verification remains pending exact-HEAD CI and local Go execution.
 ## P7-802 — Typed conflict values
 
 Solver conflicts now return `*GenericConstraintError`, which exposes the variable name, both conflicting type values, their structural paths, and a constraint-category description. The error remains a standard Go `error` and can be inspected with `errors.As`. Tests verify both the structured fields and the human-readable message.
+
+
+## P7-803 — Detailed unification API
+
+`unifyTypeVariablesDetailed` now returns errors instead of collapsing every failure to `false`. The original `unifyTypeVariables` remains as a compatibility wrapper. Constraint solver errors are returned unchanged so callers can use `errors.As` to inspect `GenericConstraintError`. Structural and constraint-collection failures use `GenericUnificationError`, which includes a stage and supports `Unwrap`. Candidate substitutions are still committed only after all checks succeed.
+
+Regression coverage verifies typed solver-error propagation, rollback of pre-existing bindings, structural failure classification, and deterministic conflict selection (lexicographically first generic variable).
