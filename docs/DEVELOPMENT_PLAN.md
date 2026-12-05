@@ -5648,3 +5648,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add package-level runtime documentation describing EvaluationSession ownership, lazy evaluation, scalar cache inheritance, environment fingerprinting, and dependency graph semantics.
 - Refresh historical P54 scope note to reflect subsequent incremental cache implementation.
 - Next: P10-68 add public API examples for observing cache inheritance and member lifecycle without forcing evaluation, including safe handling of partial/in-progress sessions.
+
+
+## P10-68 — Evaluation session observability guide
+
+- Document non-forcing status, member lifecycle, aggregate statistics, cache inheritance reports, and detached dependency snapshots.
+- Clarify top-level record initialization versus lazy member evaluation and candidate eligibility versus actual cache merge.
+- Next: P10-69 audit report accounting semantics and add invariants that candidate-level and aggregate metrics reconcile across multiple ancestors and environment rejection.
