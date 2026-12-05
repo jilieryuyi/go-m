@@ -9176,3 +9176,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exact-HEAD gofmt, semantic package tests, full test suite, race detector, vet, and CI remain unverified. No passing test claim is made.
 
 - CI follow-up: the push workflow for the earlier P7-796 commit created a failed job but exposed no job steps; downloading its log returned 404 (missing log blob). This is an infrastructure/runner-level failure signal, not evidence that the Go tests passed or failed. A new workflow should be checked for the formatted test commit.
+
+- CI follow-up for formatted regression-test commit `eec0584`: GitHub Actions run #8213 completed with a failed `test` job, but the job response contains no steps or log URL. The failure cannot be attributed to source compilation or test assertions from the available evidence; local/exact-HEAD Go verification remains outstanding.
