@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 )
 
@@ -272,4 +273,38 @@ func TestGenericConstraintFingerprintIgnoresRecordFieldDeclarationOrder(t *testi
 	if _, ok := cache.Get(right); !ok {
 		t.Fatal("generic inference cache missed reordered but equivalent record evidence")
 	}
+}
+
+
+func FuzzTypeFingerprintRecordFieldOrder(f *testing.F) {
+	f.Add([]byte{0, 1, 2, 3})
+	f.Add([]byte{3, 3, 1, 0, 2})
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, choices []byte) {
+		if len(choices) > 64 { choices = choices[:64] }
+		fields := make([]TypeField, len(choices))
+		for index, choice := range choices {
+			fieldType := primitive("number")
+			switch choice % 3 {
+			case 1:
+				fieldType = primitive("text")
+			case 2:
+				fieldType = primitive("logical")
+			}
+			fields[index] = TypeField{
+				Name: fmt.Sprintf("field_%03d", index),
+				Type: fieldType,
+				Optional: choice&4 != 0,
+			}
+		}
+		forward := Type{Kind: TypeRecord, Open: true, Fields: fields}
+		reversedFields := make([]TypeField, len(fields))
+		for index := range fields {
+			reversedFields[len(fields)-1-index] = fields[index]
+		}
+		reversed := Type{Kind: TypeRecord, Open: true, Fields: reversedFields}
+		if !bytes.Equal(encodeTypeFingerprint(forward), encodeTypeFingerprint(reversed)) {
+			t.Fatal("permuting record fields changed the canonical fingerprint")
+		}
+	})
 }
