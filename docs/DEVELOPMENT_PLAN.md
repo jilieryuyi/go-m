@@ -4485,3 +4485,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Each reordered row reserves output-field memory before allocating the reordered record, including synthesized `MissingField.UseNull` columns.
 - Added a regression using an iterator-backed source: construction does not open the source, a deliberately insufficient byte budget produces a transient failure, temporary transform memory is released, and retry with a fresh context returns the same pending row in the requested order.
 - Validation status: implementation and regression committed; Actions outcome must be checked separately and is not assumed to pass.
+## P8-216 — Shared lazy record-projection execution path
+
+- Introduced `newLazyRecordProjectionIterator` as the common execution boundary for schema-only row transformations. It checks cancellation, reserves the output-row budget before allocating the output field slice, validates the produced field count against the declared schema, and constructs the output Record.
+- Routed standard-library `Table.SelectColumns`, `Table.ReorderColumns`, and `Table.RenameColumns` through the shared iterator.
+- Routed the public `Table.RenameColumnsWithContext` lazy path through the same helper, removing its separate budget/record-construction implementation.
+- Kept operator-specific field selection, missing-field handling, rename mapping, plan metadata, and column lineage in their respective operators.
+- Validation status: code refactor committed. Exact Go test execution remains unverified because Actions jobs have continued to fail and their logs are not exposed through the available GitHub interface.
