@@ -139,7 +139,7 @@ func TestGenericConstraintSetMergeCanonicalizesEquivalentFunctionBoundsAndProven
 		if got, want := bounds[0].String(), functionBound("alpha").String(); got != want {
 			t.Fatalf("%s representative = %q, want canonical %q", name, got, want)
 		}
-		if got, want := merged.lowerSources["T"][bounds[0].String()], "argument.alpha;argument.zeta"; got != want {
+		if got, want := merged.lowerSources["T"][bounds[0].String()], "argument.alpha; argument.zeta"; got != want {
 			t.Fatalf("%s provenance = %q, want %q", name, got, want)
 		}
 	}
