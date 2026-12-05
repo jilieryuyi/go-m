@@ -353,3 +353,45 @@ func TestTableAddColumnGeneratorChecksContextualFieldType(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want contextual field-type diagnostic", inferred.Diagnostics) }
 }
+
+
+func TestListTransformCallbackUsesElementContext(t *testing.T) {
+	got := inferWithStandardLibrary(t, `List.Transform({[ID = 1]}, each [ID] + 1)`)
+	want := "list<number>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestListSelectCallbackUsesElementContext(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`List.Select({[ID = 1]}, each [Missing] > 0)`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "record has no field named Missing") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want missing list-record field diagnostic", inferred.Diagnostics) }
+}
+
+func TestListAccumulateCallbackUsesStateAndElementContext(t *testing.T) {
+	got := inferWithStandardLibrary(t, `List.Accumulate({1, 2, 3}, 0, (state, current) => state + current)`)
+	want := "number"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestListAccumulateRejectsIncompatibleCallbackResult(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`List.Accumulate({1, 2}, 0, (state, current) => "wrong")`)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("result = %s, want unknown", inferred.Types[program.Expression].String())
+	}
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "List.Accumulate accumulator result") { found = true; break }
+	}
+	if !found { t.Fatalf("diagnostics = %#v, want accumulator result mismatch", inferred.Diagnostics) }
+}
