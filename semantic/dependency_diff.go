@@ -956,18 +956,30 @@ func RebuildDependencyGraph(previous *DependencyGraph, program *ast.Program, res
 // the pair from which it was derived. Both graphs must have builder-assigned,
 // non-zero versions. Rebuilds and separately built equivalent graphs are
 // intentionally distinct snapshots; derive a fresh plan for them.
-func (plan IncrementalAnalysisPlan) ValidateSnapshots(previous, current *DependencyGraph) error {
-	if plan.PreviousSnapshotVersion == 0 || plan.CurrentSnapshotVersion == 0 {
-		return fmt.Errorf("incremental analysis plan is not bound to versioned snapshots")
+func (plan IncrementalAnalysisPlan) ValidateCurrentSnapshot(current *DependencyGraph) error {
+	if plan.CurrentSnapshotVersion == 0 {
+		return fmt.Errorf("incremental analysis plan is not bound to a versioned current snapshot")
 	}
-	if previous == nil || current == nil {
-		return fmt.Errorf("incremental analysis plan requires both source snapshots")
-	}
-	if got := previous.SnapshotVersion(); got != plan.PreviousSnapshotVersion {
-		return fmt.Errorf("incremental analysis plan previous snapshot is stale: got version %d, want %d", got, plan.PreviousSnapshotVersion)
+	if current == nil {
+		return fmt.Errorf("incremental analysis plan requires a current snapshot")
 	}
 	if got := current.SnapshotVersion(); got != plan.CurrentSnapshotVersion {
 		return fmt.Errorf("incremental analysis plan current snapshot is stale: got version %d, want %d", got, plan.CurrentSnapshotVersion)
 	}
 	return nil
+}
+
+// ValidateSnapshots verifies both graph versions used to derive this plan.
+// Consumers that retain only the target graph may use ValidateCurrentSnapshot.
+func (plan IncrementalAnalysisPlan) ValidateSnapshots(previous, current *DependencyGraph) error {
+	if plan.PreviousSnapshotVersion == 0 {
+		return fmt.Errorf("incremental analysis plan is not bound to a versioned previous snapshot")
+	}
+	if previous == nil {
+		return fmt.Errorf("incremental analysis plan requires a previous snapshot")
+	}
+	if got := previous.SnapshotVersion(); got != plan.PreviousSnapshotVersion {
+		return fmt.Errorf("incremental analysis plan previous snapshot is stale: got version %d, want %d", got, plan.PreviousSnapshotVersion)
+	}
+	return plan.ValidateCurrentSnapshot(current)
 }
