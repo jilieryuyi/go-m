@@ -228,7 +228,7 @@ func TestCompareDependencyGraphsClassifiesMemberModificationReasons(t *testing.T
 		{
 			name: "quoted identifier form",
 			previous: "section Main; A = 1;",
-			current: "section Main; #\\"A\\" = 1;",
+			current: "section Main; #\"A\" = 1;",
 			want: MemberNameFormChanged,
 		},
 		{
