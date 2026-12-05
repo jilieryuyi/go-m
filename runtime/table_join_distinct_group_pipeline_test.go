@@ -268,3 +268,69 @@ func TestJoinDistinctThenGroupUsesDistinctJoinCardinality(t *testing.T) {
 		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each", leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+// P7-920: a lazy composed pipeline is a reusable query description, not a
+// one-shot iterator. Each traversal must acquire fresh sources and produce
+// the same stable result after the prior traversal has closed.
+func TestJoinDistinctGroupPipelineCanBeTraversedRepeatedly(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepEveryGroupOnRepeatedTraversal",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	pipeline := buildJoinDistinctGroupFilterPipeline(t, left, right, predicate)
+
+	readRegions := func(traversal int) []string {
+		t.Helper()
+		iterator, err := pipeline.Iterate()
+		if err != nil { t.Fatalf("traversal %d Iterate: %v", traversal, err) }
+		var regions []string
+		for {
+			row, ok, nextErr := iterator.Next(NewEvaluationContextWithRowLimit(nil, 256))
+			if nextErr != nil {
+				_ = iterator.Close()
+				t.Fatalf("traversal %d Next: %v", traversal, nextErr)
+			}
+			if !ok { break }
+			value, found, fieldErr := row.FieldWithContext("region", NewEvaluationContext())
+			if fieldErr != nil || !found {
+				_ = iterator.Close()
+				t.Fatalf("traversal %d region found=%t err=%v", traversal, found, fieldErr)
+			}
+			region, textOK := value.Text()
+			if !textOK {
+				_ = iterator.Close()
+				t.Fatalf("traversal %d region has kind %v, want text", traversal, value.Kind())
+			}
+			regions = append(regions, region)
+		}
+		if err := iterator.Close(); err != nil { t.Fatalf("traversal %d Close: %v", traversal, err) }
+		return regions
+	}
+
+	if leftOpens != 0 || rightOpens != 0 {
+		t.Fatalf("pipeline construction opened sources: left=%d right=%d", leftOpens, rightOpens)
+	}
+	first := readRegions(1)
+	if len(first) != 2 || first[0] != "North" || first[1] != "South" {
+		t.Fatalf("first traversal regions=%v, want [North South]", first)
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("after first traversal opens=(%d,%d) closes=(%d,%d), want one each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+
+	second := readRegions(2)
+	if len(second) != len(first) {
+		t.Fatalf("second traversal regions=%v, first traversal=%v", second, first)
+	}
+	for i := range first {
+		if second[i] != first[i] {
+			t.Fatalf("second traversal regions=%v, first traversal=%v", second, first)
+		}
+	}
+	if leftOpens != 2 || rightOpens != 2 || leftCloses != 2 || rightCloses != 2 {
+		t.Fatalf("after second traversal opens=(%d,%d) closes=(%d,%d), want two each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
