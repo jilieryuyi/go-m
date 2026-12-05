@@ -4,8 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 )
+
+func isNilTableLineageRevisionWriter(cache TableLineageResultCacheRevisionWriter) bool {
+	if cache == nil {
+		return true
+	}
+	value := reflect.ValueOf(cache)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
+}
 
 var ErrTableLineageRevisionClosed = errors.New("lineage revision is closed")
 
@@ -34,7 +48,7 @@ type TableLineageRevision struct {
 // NewTableLineageRevisionCoordinator creates a coordinator over a cache that
 // supports generation-fenced publication and cleanup.
 func NewTableLineageRevisionCoordinator(cache TableLineageResultCacheRevisionWriter) (*TableLineageRevisionCoordinator, error) {
-	if isNilTableLineageResultCache(cache) {
+	if isNilTableLineageRevisionWriter(cache) {
 		return nil, fmt.Errorf("lineage revision cache must not be nil")
 	}
 	return &TableLineageRevisionCoordinator{
@@ -48,7 +62,7 @@ func NewTableLineageRevisionCoordinator(cache TableLineageResultCacheRevisionWri
 // generation is advanced while the coordinator lock is held, so concurrent
 // Begin calls have a single, well-defined order.
 func (c *TableLineageRevisionCoordinator) Begin(parent context.Context, executionContext string) (*TableLineageRevision, error) {
-	if c == nil || c.cache == nil {
+	if c == nil || isNilTableLineageRevisionWriter(c.cache) {
 		return nil, fmt.Errorf("lineage revision coordinator must not be nil")
 	}
 	if parent == nil {
