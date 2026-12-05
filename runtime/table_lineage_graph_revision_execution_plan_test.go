@@ -102,3 +102,53 @@ func TestBuildTableLineageGraphRevisionExecutionPlanDoesNotRemoveSurvivingChange
 		t.Fatalf("expected changed root and new leaf to recompute: %#v", plan.Recompute)
 	}
 }
+
+
+func TestBuildTableLineageGraphRevisionExecutionPlanInvalidationOverridesCacheHit(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "old-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "old-root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "old-leaf", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "old-root", To: "old-leaf", SourceInputIndex: 0}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "new-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "new-root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "new-leaf", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "new-root", To: "new-leaf", SourceInputIndex: 0}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	for _, id := range []string{"old-root", "old-leaf"} {
+		key, err := TableLineageGraphNodeResultCacheKey(before, id, "ctx")
+		if err != nil { t.Fatal(err) }
+		cache.Set(key, "cached:"+id)
+	}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(before, after, "ctx", cache, []string{"new-root"})
+	if err != nil { t.Fatal(err) }
+	if len(plan.Recompute) != 1 || plan.Recompute[0].NodeID != "new-root" || plan.Recompute[0].Reason != "invalidated" {
+		t.Fatalf("invalidated cache hit must recompute: %#v", plan.Recompute)
+	}
+	if plan.Recompute[0].CacheKey == "" { t.Fatal("invalidated semantic candidate should retain cache key for diagnostics") }
+	if len(plan.Reusable) != 1 || plan.Reusable[0].AfterNodeID != "new-leaf" || plan.Reusable[0].Value != "cached:old-leaf" {
+		t.Fatalf("unaffected cached dependency should remain reusable: %#v", plan.Reusable)
+	}
+	if err := ValidateTableLineageGraphRevisionExecutionPlan(after, plan); err != nil { t.Fatalf("invalidated plan is not a complete partition: %v", err) }
+	schedule, err := BuildTableLineageGraphRevisionExecutionSchedule(after, plan)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(schedule.StagesNodes(), []string{"new-root"}) {
+		t.Fatalf("schedule should contain only invalidated root: %v", schedule.StagesNodes())
+	}
+}
+
+func TestBuildTableLineageGraphRevisionExecutionPlanRejectsStaleInvalidation(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "root", PlanNodeID: "p", Operation: "Source", Column: "out", Terminal: true}},
+	}
+	_, err := BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(graph, graph, "ctx", NewMemoryTableLineageResultCache(), []string{"removed-node"})
+	if err == nil { t.Fatal("expected stale invalidation ID to be rejected") }
+}
