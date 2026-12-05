@@ -57,3 +57,78 @@ func TestIncrementalSessionAcceptsCacheFromSameHostEnvironmentLineage(t *testing
 		t.Fatalf("inheritance stats = %+v; want one reused value", stats)
 	}
 }
+
+func TestIncrementalSessionEnvironmentMutationRejectsCacheEndToEnd(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Host", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = Host + 1; shared B = A + 1;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentValue, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"A", "B"} {
+		if _, found, err := parentValue.FieldWithContext(name, NewEvaluationContext()); err != nil || !found {
+			t.Fatalf("prime parent %s: found=%v err=%v", name, found, err)
+		}
+	}
+
+	if err := environment.Define("Host", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	child, _, report, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CandidateReports) != 1 {
+		t.Fatalf("candidate reports = %+v; want one direct-parent candidate", report.CandidateReports)
+	}
+	candidate := report.CandidateReports[0]
+	if candidate.Retained != 2 || candidate.Merged != 0 ||
+		candidate.EnvironmentRejected != 2 || candidate.EnvironmentMatched {
+		t.Fatalf("candidate report = %+v; want two eligible but environment-rejected values", candidate)
+	}
+	stats := child.CacheInheritanceStats()
+	if stats.MergedValues != 0 || stats.EnvironmentRejectedValues != 2 ||
+		stats.EnvironmentRejectedCandidates != 1 || stats.EnvironmentMatchedCandidates != 0 {
+		t.Fatalf("cache inheritance stats = %+v; want zero merges and two environment rejections", stats)
+	}
+	if child.Stats().ReusedMembers != 0 {
+		t.Fatalf("child reused %d members after environment mutation; want 0", child.Stats().ReusedMembers)
+	}
+
+	childValue, err := child.Evaluate()
+	if err != nil {
+		t.Fatalf("child evaluate: %v", err)
+	}
+	full, err := NewEvaluationSession(nil, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullValue, err := full.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, expected := range map[string]string{"A": "11", "B": "12"} {
+		got, found, err := childValue.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found {
+			t.Fatalf("child %s: found=%v err=%v", name, found, err)
+		}
+		want, found, err := fullValue.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found {
+			t.Fatalf("full %s: found=%v err=%v", name, found, err)
+		}
+		if got.String() != expected || got.String() != want.String() {
+			t.Fatalf("%s child=%s full=%s expected=%s", name, got.String(), want.String(), expected)
+		}
+	}
+	parentA, found, err := parentValue.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || parentA.String() != "2" {
+		t.Fatalf("parent snapshot A=%v found=%v err=%v; want original value 2", parentA, found, err)
+	}
+}
