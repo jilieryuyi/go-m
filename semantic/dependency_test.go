@@ -587,3 +587,52 @@ func TestDependencyGraphAffectedByChangesFiltersMalformedReverseIndex(t *testing
 		t.Fatalf("affected members = %#v; want A and B only", affected)
 	}
 }
+
+
+func TestDependencyGraphDependentsOfFiltersStaleReverseIndex(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	c := memberByName(t, program, "C")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a},
+			b: {Member: b},
+		},
+		reverseDependencies: map[*ast.SectionMember][]*ast.SectionMember{
+			c: {nil, b, b, a},
+		},
+	}
+	got := graph.DependentsOf(c)
+	if len(got) != 2 || got[0] != a || got[1] != b {
+		t.Fatalf("dependents = %#v; want valid unique A and B in source order", got)
+	}
+}
+
+func TestDependencyGraphIdentityQueriesFilterStaleMembers(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	c := memberByName(t, program, "C")
+	identity := MemberIdentity{Section: "Main", Member: "A"}
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a},
+			b: {Member: b},
+		},
+		identityMembers: map[MemberIdentity][]*ast.SectionMember{
+			identity: {nil, a, c, a},
+		},
+	}
+	got := graph.MembersWithIdentity(identity)
+	if len(got) != 1 || got[0] != a {
+		t.Fatalf("identity members = %#v; want only valid A", got)
+	}
+	if count := graph.IdentityCount(identity); count != 1 {
+		t.Fatalf("identity count = %d; want 1", count)
+	}
+	affected := graph.AffectedByIdentities(identity)
+	if len(affected) != 1 || affected[0] != a {
+		t.Fatalf("affected by identity = %#v; want only A", affected)
+	}
+}
