@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -181,6 +182,32 @@ func syncDirectory(directory string) error {
 }
 
 
+// TableIncrementalExecutionFileLockInfo is diagnostic metadata for an
+// outstanding cross-process lock. LockID identifies one exact lock instance;
+// it is not a lease and must not be used to infer process liveness.
+type TableIncrementalExecutionFileLockInfo struct {
+	Version int `json:"version"`
+	LockID string `json:"lockId"`
+	PID int `json:"pid"`
+	Hostname string `json:"hostname,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// InspectRunLock reads lock metadata without acquiring or changing the lock.
+// os.ErrNotExist means no lock is currently present.
+func (s *TableIncrementalExecutionFileStore) InspectRunLock(runID string) (TableIncrementalExecutionFileLockInfo, error) {
+	if s == nil { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution run ID must not be empty") }
+	data, err := os.ReadFile(s.snapshotPath(runID) + ".lock")
+	if err != nil { return TableIncrementalExecutionFileLockInfo{}, err }
+	var info TableIncrementalExecutionFileLockInfo
+	if err := json.Unmarshal(data, &info); err != nil { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: %w", err) }
+	if info.Version != 1 || info.LockID == "" || info.PID <= 0 || info.CreatedAt.IsZero() {
+		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution lock metadata is invalid")
+	}
+	return info, nil
+}
+
 // acquireRunLock coordinates independent store instances and processes on
 // filesystems that provide atomic O_EXCL creation. Locks are intentionally not
 // stolen automatically: a crashed writer can leave a stale lock that requires
@@ -191,9 +218,18 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 	lockPath := s.snapshotPath(runID) + ".lock"
 	deadline := time.Now().Add(incrementalExecutionLockWait)
 	for {
+		lockIDBytes := make([]byte, 16)
+		if _, err := rand.Read(lockIDBytes); err != nil { return nil, fmt.Errorf("generate execution lock ID: %w", err) }
+		hostname, _ := os.Hostname()
+		info := TableIncrementalExecutionFileLockInfo{
+			Version: 1, LockID: hex.EncodeToString(lockIDBytes), PID: os.Getpid(),
+			Hostname: hostname, CreatedAt: time.Now().UTC(),
+		}
+		data, err := json.Marshal(info)
+		if err != nil { return nil, fmt.Errorf("encode execution lock metadata: %w", err) }
 		file, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {
-			_, writeErr := fmt.Fprintf(file, "pid=%d\ncreated=%s\n", os.Getpid(), time.Now().UTC().Format(time.RFC3339Nano))
+			_, writeErr := file.Write(data)
 			if writeErr == nil { writeErr = file.Sync() }
 			closeErr := file.Close()
 			if writeErr != nil || closeErr != nil {
@@ -201,11 +237,18 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 				if writeErr != nil { return nil, fmt.Errorf("write execution checkpoint lock: %w", writeErr) }
 				return nil, fmt.Errorf("close execution checkpoint lock: %w", closeErr)
 			}
-			return func() { _ = os.Remove(lockPath) }, nil
+			return func() {
+				// Never remove a lock whose ownership token no longer matches.
+				current, readErr := os.ReadFile(lockPath)
+				if readErr != nil { return }
+				var currentInfo TableIncrementalExecutionFileLockInfo
+				if json.Unmarshal(current, &currentInfo) != nil || currentInfo.LockID != info.LockID { return }
+				_ = os.Remove(lockPath)
+			}, nil
 		}
 		if !os.IsExist(err) { return nil, fmt.Errorf("acquire execution checkpoint lock: %w", err) }
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out waiting for execution checkpoint lock for run %q; inspect stale lock %q before removing it", runID, lockPath)
+			return nil, fmt.Errorf("timed out waiting for execution checkpoint lock for run %q; inspect lock metadata at %q before removing it", runID, lockPath)
 		}
 		time.Sleep(incrementalExecutionLockPoll)
 	}
