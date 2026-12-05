@@ -112,3 +112,39 @@ func TestMemberDependencyQueriesReturnDefensiveCopies(t *testing.T) {
 		t.Fatal("mutating dependents query changed internal member graph")
 	}
 }
+
+func TestMemberDependenciesDistinguishValueAndTypeReferences(t *testing.T) {
+	program, diagnostics := parser.Parse(`
+section A;
+Input = 1;
+ValueUse = Input + 1;
+TypeUse = type nullable (Input);
+MixedUse = Input + (type nullable (Input));
+`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	resolution := Resolve(program)
+	members := program.Sections[0].Members
+	assertKinds := func(member *ast.SectionMember, wantValue, wantType int) {
+		t.Helper()
+		dependencies := resolution.MemberDependenciesOf(member)
+		if len(dependencies) != 1 || dependencies[0].Target != members[0] {
+			t.Fatalf("%s dependencies = %#v, want only Input", member.Name.Name, dependencies)
+		}
+		dependency := dependencies[0]
+		if len(dependency.ValueReferences) != wantValue || len(dependency.TypeReferences) != wantType {
+			t.Fatalf("%s value/type references = %d/%d, want %d/%d", member.Name.Name, len(dependency.ValueReferences), len(dependency.TypeReferences), wantValue, wantType)
+		}
+		if len(dependency.ReferenceDetails) != wantValue+wantType {
+			t.Fatalf("%s reference details = %d, want %d", member.Name.Name, len(dependency.ReferenceDetails), wantValue+wantType)
+		}
+		for _, detail := range dependency.ReferenceDetails {
+			if detail.Node == nil { t.Fatalf("%s contains a nil reference node", member.Name.Name) }
+			if detail.Kind != MemberDependencyValue && detail.Kind != MemberDependencyType {
+				t.Fatalf("%s has unexpected dependency kind %d", member.Name.Name, detail.Kind)
+			}
+		}
+	}
+	assertKinds(members[1], 1, 0)
+	assertKinds(members[2], 0, 1)
+	assertKinds(members[3], 1, 1)
+}
