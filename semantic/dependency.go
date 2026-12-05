@@ -23,6 +23,49 @@ type DependencyGraph struct {
 	dependencyOrder      [][]*ast.SectionMember
 }
 
+// CloneSnapshot returns an independent snapshot of the graph's topology and
+// indexes. AST declarations and edge source nodes remain shared read-only
+// references; all graph maps, nodes, adjacency slices, SCCs, and schedules are
+// copied. The clone therefore owns its mutable graph containers independently.
+func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
+	if g == nil {
+		return nil
+	}
+	clone := &DependencyGraph{Nodes: make(map[*ast.SectionMember]*DependencyNode, len(g.Nodes))}
+	for member, node := range g.Nodes {
+		if node == nil {
+			clone.Nodes[member] = nil
+			continue
+		}
+		clone.Nodes[member] = &DependencyNode{
+			Member: member,
+			Dependencies: append([]*ast.SectionMember(nil), node.Dependencies...),
+			Edges: append([]DependencyEdge(nil), node.Edges...),
+		}
+	}
+	if g.reverseDependencies != nil {
+		clone.reverseDependencies = make(map[*ast.SectionMember][]*ast.SectionMember, len(g.reverseDependencies))
+		for member, dependents := range g.reverseDependencies {
+			clone.reverseDependencies[member] = append([]*ast.SectionMember(nil), dependents...)
+		}
+	}
+	if g.identityMembers != nil {
+		clone.identityMembers = make(map[MemberIdentity][]*ast.SectionMember, len(g.identityMembers))
+		for identity, members := range g.identityMembers {
+			clone.identityMembers[identity] = append([]*ast.SectionMember(nil), members...)
+		}
+	}
+	if g.memberIdentities != nil {
+		clone.memberIdentities = make(map[*ast.SectionMember]MemberIdentity, len(g.memberIdentities))
+		for member, identity := range g.memberIdentities {
+			clone.memberIdentities[member] = identity
+		}
+	}
+	clone.Components = cloneDependencyOrder(g.Components)
+	clone.dependencyOrder = cloneDependencyOrder(g.dependencyOrder)
+	return clone
+}
+
 // MemberIdentity is the stable logical identity of a section member across
 // reparses. Names are decoded, case-sensitive M identifiers.
 type MemberIdentity struct {
