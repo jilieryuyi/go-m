@@ -930,3 +930,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-825 — Nullability-preserving conditional type joins](docs/P7-825.md)
 - [P7-826 — Structural conditional branch joins](docs/P7-826.md)
+- [P7-827 — Nullable structural branch joins](docs/P7-827.md)
