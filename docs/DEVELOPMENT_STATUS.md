@@ -10288,6 +10288,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-204 — Terminal close-error propagation through a table pipeline
+
+- Added `runtime/table_group_filter_project_distinct_close_error_test.go` for a composed GroupLocalStreaming → Filter → Project → Distinct plan.
+- Verifies a source Close failure at EOF propagates through the operator chain, remains observable on repeated Next and explicit Close, and does not cause duplicate upstream reads or cleanup.
+- Uses a one-row source and asserts exactly two source Next calls and one Close call. Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-204.md`.
+
 ## P8-203 — Local streaming Group EOF close-error stability
 
 - Added `runtime/table_group_local_streaming_close_error_test.go` for the contiguous streaming Group iterator.
