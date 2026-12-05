@@ -45,72 +45,11 @@ func (s *MemoryTableIncrementalTaskResultStore) ListByRun(runID string) ([]Table
 // non-regular entries and temporary files, but fails closed on malformed
 // journal records rather than silently skipping potentially committed work.
 func (s *FileTableIncrementalTaskResultStore) ListByRun(runID string) ([]TableIncrementalTaskExecutionResult, error) {
-	if s == nil {
-		return nil, fmt.Errorf("task result store is nil")
-	}
-	if runID == "" {
-		return nil, fmt.Errorf("run ID must not be empty")
-	}
+	if s == nil { return nil, fmt.Errorf("task result store is nil") }
+	if runID == "" { return nil, fmt.Errorf("run ID must not be empty") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	directory := filepath.Join(s.directory, "task-results")
-	entries, err := os.ReadDir(directory)
-	if os.IsNotExist(err) {
-		return []TableIncrementalTaskExecutionResult{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	results := make([]TableIncrementalTaskExecutionResult, 0)
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if info.Size() < 0 || info.Size() > 16*1024*1024 {
-			return nil, fmt.Errorf("task result record %q exceeds size limit", entry.Name())
-		}
-		data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
-		if err != nil {
-			return nil, err
-		}
-		var envelope taskResultFileEnvelope
-		if err := json.Unmarshal(data, &envelope); err != nil {
-			return nil, fmt.Errorf("decode task result record %q: %w", entry.Name(), err)
-		}
-		if envelope.Version != 1 {
-			return nil, fmt.Errorf("unsupported task result version %d in %q", envelope.Version, entry.Name())
-		}
-		var identity struct {
-			IdempotencyKey string `json:"idempotencyKey"`
-		}
-		if err := json.Unmarshal(envelope.Payload, &identity); err != nil {
-			return nil, fmt.Errorf("decode task result identity %q: %w", entry.Name(), err)
-		}
-		record, err := decodeTaskResultRecord(data, identity.IdempotencyKey)
-		if err != nil {
-			return nil, fmt.Errorf("validate task result record %q: %w", entry.Name(), err)
-		}
-		sum := sha256.Sum256([]byte(record.IdempotencyKey))
-		if entry.Name() != hex.EncodeToString(sum[:])+".json" {
-			return nil, fmt.Errorf("task result record %q has an unexpected filename", entry.Name())
-		}
-		if record.RunID == runID {
-			results = append(results, cloneTaskExecutionResult(record))
-		}
-	}
-	sort.Slice(results, func(i, j int) bool {
-		return results[i].IdempotencyKey < results[j].IdempotencyKey
-	})
-	return results, nil
+	return s.listByRunIndexed(runID)
 }
 
 // TableIncrementalRunRecoveryReceipt summarizes one committed task repaired
