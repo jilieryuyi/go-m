@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -107,4 +108,47 @@ func TestRecoveryExecutorFileReceiptStoreCanBeReopened(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	if got.IdempotencyKey!=receipt.IdempotencyKey{t.Fatal("reopened receipt identity mismatch")}
 	if _,err:=os.Stat(reopened.receiptPath(receipt.RunID,receipt.PlanID,receipt.IdempotencyKey));err!=nil{t.Fatal(err)}
+}
+
+func TestRecoveryExecutorSerializesConcurrentAttemptsForSameRun(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "recovery-executor-concurrent", "rows", "schema")
+	if err := coordinator.Run.Checkpoint(coordinator.Checkpoints); err != nil { t.Fatal(err) }
+	plan, err := coordinator.BuildRecoveryPlan()
+	if err != nil { t.Fatal(err) }
+	executor := &TableIncrementalExecutionRecoveryExecutor{
+		Coordinator: coordinator,
+		Receipts: NewMemoryTableIncrementalExecutionActionReceiptStore(),
+	}
+	type outcome struct {
+		report TableIncrementalExecutionRecoveryExecutionReport
+		err error
+	}
+	outcomes := make(chan outcome, 2)
+	var start sync.WaitGroup
+	start.Add(1)
+	var workers sync.WaitGroup
+	for i:=0;i<2;i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			start.Wait()
+			report, executeErr := executor.Execute(plan,time.Now().UTC())
+			outcomes <- outcome{report:report,err:executeErr}
+		}()
+	}
+	start.Done()
+	workers.Wait()
+	close(outcomes)
+	successes, stale := 0, 0
+	for result := range outcomes {
+		if result.err == nil {
+			successes++
+			if !result.report.CheckpointSaved { t.Fatal("successful concurrent execution did not checkpoint") }
+		} else {
+			stale++
+		}
+	}
+	if successes != 1 || stale != 1 {
+		t.Fatalf("expected one execution and one stale-plan rejection; successes=%d stale=%d",successes,stale)
+	}
 }
