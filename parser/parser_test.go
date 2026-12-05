@@ -1188,3 +1188,42 @@ func TestProgramRecordsWhetherParsingProducedDiagnostics(t *testing.T) {
 		t.Fatalf("invalid program diagnostics=%v HasSyntaxErrors=%v; want diagnostics and syntax-error marker", invalidDiagnostics, invalid.HasSyntaxErrors)
 	}
 }
+
+
+func TestParserRejectsDuplicateRecordTypeFields(t *testing.T) {
+	for _, source := range []string{
+		"type [A = number, A = text]",
+		"type table [A = number, A = text]",
+	} {
+		t.Run(source, func(t *testing.T) {
+			_, diagnostics := Parse(source)
+			if len(diagnostics) == 0 {
+				t.Fatalf("Parse(%q) should report duplicate record type fields", source)
+			}
+			found := false
+			for _, diagnostic := range diagnostics {
+				if strings.Contains(diagnostic.Message, "duplicate record type field") {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("Parse(%q) diagnostics = %v, want duplicate-field diagnostic", source, diagnostics)
+			}
+		})
+	}
+}
+
+func TestParserRejectsDuplicateFunctionTypeParameters(t *testing.T) {
+	source := "type function (value as number, value as text) as logical"
+	_, diagnostics := Parse(source)
+	if len(diagnostics) == 0 {
+		t.Fatalf("Parse(%q) should report duplicate function type parameters", source)
+	}
+	for _, diagnostic := range diagnostics {
+		if strings.Contains(diagnostic.Message, "duplicate function type parameter") {
+			return
+		}
+	}
+	t.Fatalf("Parse(%q) diagnostics = %v, want duplicate-parameter diagnostic", source, diagnostics)
+}
