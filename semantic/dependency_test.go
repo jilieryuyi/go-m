@@ -539,9 +539,10 @@ func TestDependencyGraphSCCPreservesCyclesAmongValidNodesWithDanglingEdges(t *te
 	if len(components) != 2 {
 		t.Fatalf("SCC count = %d; want cyclic A/B and isolated C: %#v", len(components), components)
 	}
+	graph.Components = components
 	cycles := graph.CyclicComponents()
-	if len(cycles) != 0 {
-		t.Fatalf("uncomputed Components must not report cycles: %#v", cycles)
+	if len(cycles) != 1 || len(cycles[0]) != 2 {
+		t.Fatalf("cycles = %#v; want valid A/B cycle only", cycles)
 	}
 	order := graph.DependencyOrder()
 	if len(order) != 2 {
