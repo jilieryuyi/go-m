@@ -5553,3 +5553,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Expand snapshot coverage across independently present model, resolution, inference, dependency, and diagnostic passes.
 - Include typed-nil corruption and repeated snapshot generations.
 - Next: P10-54 assert cross-generation mutable-container isolation and within-generation canonical Symbol identity.
+
+
+## P10-54 — Cross-generation symbol identity and isolation
+
+- Verify canonical symbol pointer identity within each result generation and detachment between generations.
+- Cover model indexes, lexical scopes, declaration indexes, and section-access bindings.
+- Next: P10-55 audit nested mutable maps/slices in resolver and dependency graph snapshots, with explicit edge-reference and reverse-index aliasing tests.
