@@ -8895,3 +8895,14 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for replay, fencing, payload conflicts, concurrent file writes, persistence, corruption, input bounds, and journal-to-sink integration.
 - External sinks still need to enforce idempotency/fencing within their own transaction; the local file sink is not distributed consensus or a universal exactly-once guarantee.
 - CI/test status is reported separately; no test pass is claimed without execution.
+
+
+## P7-752 — Atomic sink batches and committed-result coordination (2026-12-05)
+
+- Added in-memory and file-backed `TableIncrementalTransactionalBatchSink` implementations.
+- Batch writes are committed as one immutable logical write set, keyed by stable batch key and guarded by a fencing token. Reordered identical retries are deduplicated; stale tokens and changed write sets are rejected.
+- Added bounded batch validation: non-empty, unique item keys, at most 10,000 items, and 16 MiB aggregate payload.
+- Added committed-result batch bridge. It refuses uncommitted records, duplicate result keys, and mixed/stale fencing tokens before invoking the batch sink.
+- Tests cover batch replay, concurrency, persistence, corruption, bounds, committed-result publishing, and failure rejection.
+- Atomicity is guaranteed only for the sink's own record/transaction. External database and broker adapters must atomically persist the idempotency ledger with their business writes using the target system's transaction facilities.
+- CI still has no executed test steps in recent failed runs; no test pass is claimed.
