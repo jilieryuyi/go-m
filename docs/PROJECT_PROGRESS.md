@@ -2993,3 +2993,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - P7-823: added a bounded generic instantiation cache keyed by a complete structural signature plus sorted substitutions, with copy isolation, FIFO eviction, statistics, and cached instantiation API. Regression coverage added; verification pending.
 
 - P7-824: added semantic type graph cycle validation and checked generic substitution/instantiation APIs and a cycle-safe cached instantiation entry point; shared acyclic subtrees remain supported. Regression coverage added; verification pending.
+
+## P7-825 — Nullability-preserving conditional type joins (2026-12-05)
+
+- Corrected the conditional-expression common-type join for `null`, nullable values, and `any`.
+- Added six parser-to-semantic regression cases covering branch order and top-type behavior.
+- This improves a specific inference rule; it does not imply general union-type or complete control-flow analysis.
+- Validation remains pending on the exact current HEAD.
