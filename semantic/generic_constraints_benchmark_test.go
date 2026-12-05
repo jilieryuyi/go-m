@@ -73,3 +73,53 @@ func BenchmarkGenericConstraintSolve(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkFingerprintType(depth int) Type {
+	result := primitive("number")
+	for index := 0; index < depth; index++ {
+		result = Type{
+			Kind: TypeRecord,
+			Fields: []TypeField{
+				{Name: fmt.Sprintf("left_%d", index), Type: result},
+				{Name: fmt.Sprintf("right_%d", index), Type: Type{Kind: TypeList, Item: typePointer(primitive("text"))}},
+			},
+			Open: index%2 == 0,
+		}
+	}
+	return result
+}
+
+func BenchmarkTypeFingerprint(b *testing.B) {
+	for _, depth := range []int{4, 16, 64} {
+		typ := benchmarkFingerprintType(depth)
+		b.Run(fmt.Sprintf("structural/depth-%d", depth), func(b *testing.B) {
+			b.ReportAllocs()
+			for index := 0; index < b.N; index++ { _ = typeFingerprint(typ) }
+		})
+		b.Run(fmt.Sprintf("string/depth-%d", depth), func(b *testing.B) {
+			b.ReportAllocs()
+			for index := 0; index < b.N; index++ { _ = typ.String() }
+		})
+	}
+}
+
+func BenchmarkGenericConstraintFingerprint(b *testing.B) {
+	for _, count := range []int{8, 64, 256} {
+		constraints := NewGenericConstraintSet()
+		for index := 0; index < count; index++ {
+			name := fmt.Sprintf("T%04d", index)
+			bound := Type{Kind: TypeRecord, Fields: []TypeField{
+				{Name: "id", Type: primitive("number")},
+				{Name: "payload", Type: benchmarkFingerprintType(4)},
+			}}
+			_ = constraints.AddLowerBoundAt(name, bound, "benchmark.argument")
+			_ = constraints.AddUpperBound(name, AnyType())
+		}
+		b.Run(fmt.Sprintf("variables-%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ { _ = constraints.Fingerprint() }
+		})
+	}
+}
