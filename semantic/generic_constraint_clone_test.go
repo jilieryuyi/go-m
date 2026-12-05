@@ -23,7 +23,7 @@ func TestGenericConstraintSetCloneIsIndependent(t *testing.T) {
 	}
 
 	// Mutating the source after cloning must not leak into the branch either.
-	if err := original.AddLowerBoundAt("U", primitive("logical"), "original.only"); err != nil {
+	if err := original.AddLowerBoundAt("V", primitive("logical"), "original.only"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := branch.variables["U"]; !ok {
@@ -32,7 +32,7 @@ func TestGenericConstraintSetCloneIsIndependent(t *testing.T) {
 	if got := branch.lowerSources["T"][primitive("number").String()]; got != "argument.value" {
 		t.Fatalf("cloned provenance = %q, want argument.value", got)
 	}
-	if _, ok := branch.lowerSources["U"][primitive("logical").String()]; ok {
+	if _, ok := branch.lowerSources["V"][primitive("logical").String()]; ok {
 		t.Fatal("source mutation leaked into clone provenance")
 	}
 	if _, ok := original.lowerSources["T"][primitive("text").String()]; ok {
