@@ -4297,3 +4297,11 @@ Add expression-level cancellation coverage across parser, evaluator, standard-li
 - P8-184: exercise Table.Group aggregation cancellation through parsed M source and a contextual host function; preserve the completed aggregation across retry.
 - P8-185: exercise a structured Error.Record raised from a lazy Table.AddColumn generator, forced by Table.ToRecords, and caught by M try.
 - Next: P8-186/187 extend cancellation and failure recovery to Join through M source where its eager/lazy boundary permits, then add broader query acceptance and verify the failing Actions workflow.
+
+
+## P8-186–P8-187 — M cancellation semantics and Join
+
+- P8-186: distinguish host execution cancellation/deadline from ordinary M errors; `try` must not swallow cancellation.
+- P8-187: verify the M `Table.Join` materialization path propagates host cancellation raised during lazy join-key evaluation and still closes its input.
+- P8-188: exercise cancellation/error behavior across nested joins and composed query operators.
+- P8-189: add broader standard-library acceptance coverage and investigate why Actions fails without exposing step summaries/artifacts.
