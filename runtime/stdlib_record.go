@@ -348,12 +348,15 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		// The output field count is exact for a plain materialized table.
 		// Reserve the RecordField backing array before allocating it so append
 		// cannot geometrically over-allocate beyond the accounted capacity.
-		const recordFieldSlotBytes int64 = 24
+		// 112 bytes per retained field covers the RecordField slot and
+		// duplicate-detection index estimate. Field-name bytes are charged
+		// separately once each name has been resolved.
+		const recordFieldStorageBytes int64 = 112
 		rowCount := int64(len(table.rows))
-		if rowCount > int64(^uint64(0)>>1)/recordFieldSlotBytes {
+		if rowCount > int64(^uint64(0)>>1)/recordFieldStorageBytes {
 			return Value{}, fmt.Errorf("Record.FromTable field capacity size overflow")
 		}
-		if err := context.consumeBytes(rowCount * recordFieldSlotBytes); err != nil {
+		if err := context.consumeBytes(rowCount * recordFieldStorageBytes); err != nil {
 			return Value{}, fmt.Errorf("Record.FromTable field capacity: %w", err)
 		}
 		fields = make([]RecordField, 0, len(table.rows))
@@ -373,7 +376,11 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		value, found, fieldErr := row.FieldWithContext("Value", context)
 		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
 		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
-		if err := reserveRecordFieldStorage(context, name, "Record.FromTable"); err != nil {
+		if materialized {
+			if err := context.consumeBytes(int64(len(name))); err != nil {
+				return Value{}, fmt.Errorf("Record.FromTable row %d field %q name allocation: %w", rowIndex, name, err)
+			}
+		} else if err := reserveRecordFieldStorage(context, name, "Record.FromTable"); err != nil {
 			return Value{}, fmt.Errorf("Record.FromTable row %d field %q: %w", rowIndex, name, err)
 		}
 		seen[name] = struct{}{}
