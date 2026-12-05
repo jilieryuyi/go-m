@@ -11335,3 +11335,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added tests for tampered aggregate diagnostics, nested related-information snapshot isolation, and distinct source locations.
 - Partial results remain supported and validation remains read-only.
 - Hosted CI is still unverified; no successful Go test/vet/race/fuzz result is claimed.
+
+
+## P10-50 — Configurable semantic analysis pipeline
+
+- Added `AnalysisOptions` and `AnalyzeProgramWithOptions` to select a builtin registry, opt into dependency graph construction, and request validation.
+- Zero-value options preserve the graph-free default. Validation errors return the analysis result for inspection.
+- Added tests for defaults, dependency-enabled validation, and explicit builtin registration.
+- Existing analysis entry points remain compatible; no external dependencies added. Hosted CI remains unverified.
