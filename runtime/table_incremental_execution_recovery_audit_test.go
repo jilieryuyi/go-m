@@ -93,3 +93,28 @@ func (s fixedTaskCompletionManifestStore) LoadTaskCompletionManifest(runID, plan
 var errAuditManifestNotFound = auditManifestNotFoundError{}
 type auditManifestNotFoundError struct{}
 func (auditManifestNotFoundError) Error() string { return "audit test manifest not found" }
+
+
+func TestAuditCommittedRunWaitsForActiveProducerCommitGate(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-gate", "one", "two")
+	coordinator.Run.operationCommitGate.RLock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := coordinator.AuditCommittedRun()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		coordinator.Run.operationCommitGate.RUnlock()
+		t.Fatalf("audit passed an active producer gate: %v", err)
+	case <-time.After(25 * time.Millisecond):
+		// The audit is blocked on the producer's shared gate as intended.
+	}
+	coordinator.Run.operationCommitGate.RUnlock()
+	select {
+	case err := <-done:
+		if err != nil { t.Fatalf("audit after producer gate release: %v", err) }
+	case <-time.After(time.Second):
+		t.Fatal("audit did not resume after producer gate release")
+	}
+}
