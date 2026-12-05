@@ -13,6 +13,9 @@ import (
 var ErrTableIncrementalExecutionCheckpointConflict = errors.New("incremental execution checkpoint identity or lifecycle conflict")
 
 type TableIncrementalExecutionCheckpoint struct {
+	// Version is a monotonically increasing store-assigned version. Zero means
+	// the checkpoint has not yet been persisted.
+	Version  uint64
 	Run      TableIncrementalExecutionRunSnapshot
 	Revision TableLineageRevisionCheckpoint
 }
@@ -36,6 +39,44 @@ func NewMemoryTableIncrementalExecutionCheckpointStore() *MemoryTableIncremental
 }
 
 func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoint TableIncrementalExecutionCheckpoint) error {
+	if s == nil {
+		return fmt.Errorf("incremental execution checkpoint store must not be nil")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.items == nil {
+		s.items = make(map[string]TableIncrementalExecutionCheckpoint)
+	}
+	return s.saveCheckpointLocked(checkpoint)
+}
+
+// CompareAndSwapCheckpoint persists a checkpoint only when its current store
+// version equals expectedVersion. Pass zero to create a new RunID. The stored
+// version is incremented atomically and can be read through LoadCheckpoint.
+func (s *MemoryTableIncrementalExecutionCheckpointStore) CompareAndSwapCheckpoint(checkpoint TableIncrementalExecutionCheckpoint, expectedVersion uint64) error {
+	if s == nil {
+		return fmt.Errorf("incremental execution checkpoint store must not be nil")
+	}
+	if checkpoint.Run.RunID == "" {
+		return fmt.Errorf("incremental execution checkpoint run ID must not be empty")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.items == nil {
+		s.items = make(map[string]TableIncrementalExecutionCheckpoint)
+	}
+	previous, exists := s.items[checkpoint.Run.RunID]
+	actualVersion := uint64(0)
+	if exists {
+		actualVersion = previous.Version
+	}
+	if actualVersion != expectedVersion {
+		return fmt.Errorf("%w: checkpoint version is %d, expected %d", ErrTableIncrementalExecutionCheckpointConflict, actualVersion, expectedVersion)
+	}
+	return s.saveCheckpointLocked(checkpoint)
+}
+
+func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(checkpoint TableIncrementalExecutionCheckpoint) error {
 	if s == nil {
 		return fmt.Errorf("incremental execution checkpoint store must not be nil")
 	}
@@ -67,11 +108,7 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoi
 		}
 	}
 	copy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.items == nil {
-		s.items = make(map[string]TableIncrementalExecutionCheckpoint)
-	}
+
 	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
 		if previous.Run.ScheduleFingerprint != checkpoint.Run.ScheduleFingerprint ||
 			previous.Run.BeforeVersionID != checkpoint.Run.BeforeVersionID ||
@@ -89,10 +126,15 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoi
 			return fmt.Errorf("%w: terminal run state %s cannot be reopened as %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Run.State, checkpoint.Run.State)
 		}
 	}
+	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
+		copy.Version = previous.Version + 1
+	} else {
+		copy.Version = 1
+	}
 	s.items[checkpoint.Run.RunID] = copy
 	return nil
-}
 
+}
 func (s *MemoryTableIncrementalExecutionCheckpointStore) LoadCheckpoint(runID string) (TableIncrementalExecutionCheckpoint, bool, error) {
 	if s == nil {
 		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("incremental execution checkpoint store must not be nil")
