@@ -173,3 +173,53 @@ func TestIncrementalExecutionRunCommitRequiresAllTasksSucceeded(t *testing.T) {
 		t.Fatalf("publish after commit error = %v", err)
 	}
 }
+
+
+func TestIncrementalExecutionRunAbortRevisionAfterFailure(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	_, revision := newIncrementalRevisionForTest(t, cache, "incremental-failure")
+	run, err := NewTableIncrementalExecutionRun("run-failure", incrementalTestSchedule())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run.BindRevision(revision); err != nil {
+		t.Fatal(err)
+	}
+	task, ok, err := run.ClaimReadyTask()
+	if err != nil || !ok {
+		t.Fatalf("ClaimReadyTask = (%v,%v)", ok, err)
+	}
+	if err := run.CompleteTask(task.PlanNodeID, errors.New("source failed")); err != nil {
+		t.Fatal(err)
+	}
+	// Complete unrelated branches to make the DAG reach its failed terminal state.
+	for {
+		task, ok, err = run.ClaimReadyTask()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		if err := run.CompleteTask(task.PlanNodeID, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if run.Snapshot().State != TableIncrementalRunFailed {
+		t.Fatalf("run state = %q", run.Snapshot().State)
+	}
+	if err := run.AbortRevision(); err != nil {
+		t.Fatal(err)
+	}
+	store := NewMemoryTableIncrementalExecutionCheckpointStore()
+	if err := run.CheckpointWithRevision(store, TableLineageRevisionCheckpointCancelled, map[string]string{"reason": "task_failure"}); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, found, err := store.LoadCheckpoint("run-failure")
+	if err != nil || !found {
+		t.Fatalf("LoadCheckpoint = found %v, err %v", found, err)
+	}
+	if checkpoint.Run.State != TableIncrementalRunFailed || checkpoint.Revision.State != TableLineageRevisionCheckpointCancelled {
+		t.Fatalf("failed run checkpoint mismatch: run=%q revision=%q", checkpoint.Run.State, checkpoint.Revision.State)
+	}
+}
