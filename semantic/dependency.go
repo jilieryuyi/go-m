@@ -276,8 +276,10 @@ type DependencyEdge struct {
 	Explicit bool
 }
 
-// CyclicComponents returns strongly connected components that contain a cycle.
-// A one-member component is cyclic only when the member depends on itself.
+// CyclicComponents returns detached strongly connected components that contain
+// a cycle. The outer and inner slices are owned by the caller; AST member
+// pointers remain shared with the graph. A one-member component is cyclic only
+// when the member depends on itself.
 func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 	if g == nil {
 		return nil
