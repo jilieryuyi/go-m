@@ -215,6 +215,38 @@ func TestRecordFromTableStreamsAndClosesIterator(t *testing.T) {
 	} else if number, _ := got.Number(); number.RatString() != "2" { t.Fatalf("second value = %v", got) }
 }
 
+func TestRecordFromTableChargesRetainedFieldBeforeAppend(t *testing.T) {
+	makeRow := func(name string, value int64) Value {
+		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue(name)}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
+		if err != nil { t.Fatal(err) }
+		return row
+	}
+	newTable := func() (*Table, *trackingRecordFromTableIterator) {
+		iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow("a", 1)}}
+		table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+		if err != nil { t.Fatal(err) }
+		return table, iterator
+	}
+
+	table, iterator := newTable()
+	ctx := NewEvaluationContextWithLimits(nil, 10, 113)
+	result, err := recordFromTable([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatalf("exact-budget conversion failed: %v", err) }
+	if got := ctx.BytesConsumed(); got != 113 { t.Fatalf("bytes consumed = %d, want 113", got) }
+	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
+		t.Fatalf("converted field = %v, found=%v, err=%v", got, found, fieldErr)
+	}
+	if !iterator.closed { t.Fatal("iterator was not closed after successful conversion") }
+
+	table, iterator = newTable()
+	ctx = NewEvaluationContextWithLimits(nil, 10, 112)
+	if _, err := recordFromTable([]Value{TableValue(table)}, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short conversion error = %v, want byte-limit error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed after rejected field = %d, want 0", got) }
+	if !iterator.closed { t.Fatal("iterator was not closed after budget failure") }
+}
+
 func TestRecordFromTableStopsAtDuplicateAndClosesIterator(t *testing.T) {
 	makeRow := func(value int64) Value {
 		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue("same")}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
