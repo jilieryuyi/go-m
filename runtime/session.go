@@ -283,7 +283,7 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		// Empty snapshots cannot contribute values. Avoid comparing their
 		// dependency graph with the destination graph: that comparison walks
 		// declarations and dependency edges but cannot affect cache selection.
-		if candidate.cache.Stats().Entries == 0 {
+		if candidate.cache.Len() == 0 {
 			selectedReport.CandidateReports = append(selectedReport.CandidateReports, MemberValueCacheCandidateReport{
 				Revision: candidate.revision,
 				Depth: index,
