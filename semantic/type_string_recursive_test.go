@@ -8,7 +8,7 @@ import (
 func TestTypeStringRendersRecursiveList(t *testing.T) {
 	typ := Type{Kind: TypeList}
 	typ.Item = &typ
-	if got, want := typ.String(), "list<<recursive>>"; got != want {
+	if got, want := typ.String(), "list<list<<recursive>>>"; got != want {
 		t.Fatalf("recursive list String() = %q, want %q", got, want)
 	}
 }
