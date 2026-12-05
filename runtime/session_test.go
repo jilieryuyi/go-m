@@ -8,6 +8,7 @@ import (
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func parseSessionProgram(t *testing.T, source string) *ast.Program {
@@ -146,5 +147,72 @@ func TestEvaluationSessionForwardsExpressionContextAndRetriesBudgetFailure(t *te
 	}
 	if got := attempts.Load(); got != 2 {
 		t.Fatalf("Host attempts = %d, want 2", got)
+	}
+}
+
+
+func TestMemberValueCacheAcceptsOnlyDetachedScalarValues(t *testing.T) {
+	cache := NewMemberValueCache()
+	identity := semantic.MemberIdentity{Section: "Main", Member: "N"}
+	if err := cache.Store(identity, NumberFromInt64(42)); err != nil {
+		t.Fatalf("store number: %v", err)
+	}
+	got, ok := cache.Lookup(identity)
+	if !ok || got.String() != "42" {
+		t.Fatalf("lookup = %v, %v; want 42", got, ok)
+	}
+	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "List"}, ListValue(NumberFromInt64(1))); !errors.Is(err, ErrValueNotReusable) {
+		t.Fatalf("list cache error = %v, want ErrValueNotReusable", err)
+	}
+	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "Function"}, FunctionValue(testCallable{})); !errors.Is(err, ErrValueNotReusable) {
+		t.Fatalf("function cache error = %v, want ErrValueNotReusable", err)
+	}
+}
+
+func TestEvaluationSessionSeedsCachedSectionScalars(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = 1; shared B = 2;`)
+	cache := NewMemberValueCache()
+	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "A"}, NumberFromInt64(99)); err != nil {
+		t.Fatal(err)
+	}
+	session, err := NewEvaluationSessionWithMemberCache(nil, program, NewEnvironment(nil), 2, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := value.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "99" {
+		t.Fatalf("seeded A = %v, %v, %v; want 99", got, found, err)
+	}
+	got, found, err = value.FieldWithContext("B", NewEvaluationContext())
+	if err != nil || !found || got.String() != "2" {
+		t.Fatalf("unseeded B = %v, %v, %v; want 2", got, found, err)
+	}
+}
+
+func TestMemberValueCacheRetainsOnlyUnaffectedCurrentMembers(t *testing.T) {
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 1; shared B = 2;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = 3; shared B = 2; shared C = 4;`)
+	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
+	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
+	diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
+	cache := NewMemberValueCache()
+	for name, value := range map[string]Value{"A": NumberFromInt64(1), "B": NumberFromInt64(2)} {
+		if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: name}, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retained := cache.RetainUnchanged(diff, oldGraph, newGraph)
+	if _, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "A"}); ok {
+		t.Fatal("modified A must not be retained")
+	}
+	if value, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "B"}); !ok || value.String() != "2" {
+		t.Fatalf("unchanged B cache = %v, %v; want 2", value, ok)
+	}
+	if _, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "C"}); ok {
+		t.Fatal("new C must not be present in previous cache")
 	}
 }
