@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -65,7 +66,7 @@ type typeInferencer struct {
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
-	if expr == nil { return UnknownType() }
+	if expr == nil || isNilExpression(expr) { return UnknownType() }
 	if typ, ok := in.result.Types[expr]; ok { return typ }
 	if in.active[expr] { return UnknownType() }
 	in.active[expr] = true
@@ -583,4 +584,13 @@ func (in *typeInferencer) addDiagnostic(message string, span ast.Span) {
 	in.result.Diagnostics = append(in.result.Diagnostics, Diagnostic{
 		Code:DiagnosticTypeMismatch, Severity:SeverityError, Message:message, Span:span,
 	})
+}
+
+
+// isNilExpression detects typed-nil AST pointers stored in the Expr interface.
+// Such interfaces compare unequal to nil and must be rejected before map
+// access or type-switch dereferences.
+func isNilExpression(expr ast.Expr) bool {
+	value := reflect.ValueOf(expr)
+	return value.IsValid() && value.Kind() == reflect.Ptr && value.IsNil()
 }
