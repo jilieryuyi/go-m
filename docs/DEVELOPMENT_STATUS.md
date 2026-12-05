@@ -8189,3 +8189,9 @@ P8-123 validation update: GitHub Actions run #7001 for the latest exact HEAD com
 Added a regression test for a lazy Table nested inside a Record across Record.ToTable / Record.FromTable. It verifies that outer conversion does not open the nested source, a canceled read does not poison the same iterator, a live-context retry succeeds, and a second traversal obtains an independent iterator and replays the row. No production runtime API or semantics changed. See `docs/P8-124.md`.
 
 Validation remains unresolved: local gofmt/tests/race/vet were not run. Exact-HEAD Actions runs fail without exposing step details or logs; available evidence cannot identify a failing stage or establish a source-level cause.
+
+## P8-125 nested lazy List retry through Table round trip (2026-12-05)
+
+Added a regression test composing a generated List inside a row of a lazy Table, then embedding that Table in a Record across Record.ToTable / Record.FromTable. The test verifies that outer conversion and field access remain lazy, a transient cancellation during nested list demand can be retried, the successful list prefix remains memoized across a second Table traversal, and the Table factory is independently reopened for replay. No production behavior or public API changed. See `docs/P8-125.md`.
+
+Validation remains unresolved: local gofmt/tests/race/vet were not run. Recent GitHub Actions failures expose no step details or logs, so the failing stage cannot be identified from available evidence.
