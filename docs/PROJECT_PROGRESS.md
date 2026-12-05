@@ -2856,3 +2856,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for round trips, immutable conflicts, detached reads, invalid sink evidence, and corruption rejection.
 - Scope deliberately stops before scheduler success: a sink receipt is evidence of output application, not proof that a whole task's operation set is complete.
 - Exact-HEAD gofmt, unit, race, vet, and CI verification remain pending.
+
+
+## P7-775 — Recovery executor (2026-12-05)
+
+- Added `TableIncrementalExecutionRecoveryExecutor.Execute`: validates the immutable plan before the first side effect, processes task actions deterministically, and respects scheduler dependency readiness.
+- For each action, verifies the committed journal identity and payload; applies to the idempotent sink; persists a plan-scoped immutable receipt; and re-reads sink evidence before task completion.
+- If a prior process committed to the sink but failed before saving the receipt, retry repeats the same idempotency key and then persists the missing receipt.
+- Existing receipts are not trusted alone: the executor re-loads the sink record and compares payload hash, idempotency key, and fencing token.
+- A task transitions to succeeded only after every operation in its immutable completion manifest has a matching durable action receipt and sink record. The run checkpoint is written after all planned tasks complete.
+- Added regressions for successful execution, sink-commit/receipt-write crash recovery, missing sink evidence, and plan tampering before side effects.
+- Follow-up: exact-HEAD formatting, package tests, race, vet, and CI remain unverified; GitHub Actions log download currently returns BlobNotFound.
