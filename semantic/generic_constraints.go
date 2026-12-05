@@ -879,7 +879,6 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[string]Type, error) {
 	if cache == nil { return s.Solve() }
 	key := s.Fingerprint()
-	if result, ok := cache.getFingerprint(key); ok { return result, nil }
 	return cache.solveCoalesced(key, func() (map[string]Type, error) {
 		result, err := s.Solve()
 		if err != nil { return nil, err }
@@ -899,6 +898,10 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 		c.mu.Unlock()
 		return result, nil
 	}
+	// Count the miss under the same lock as the flight lookup. SolveCached
+	// deliberately comes here directly, avoiding a separate miss lookup and
+	// the second lock acquisition that used to close the lookup-to-flight race.
+	c.misses++
 	if c.flights == nil { c.flights = make(map[string]*genericInferenceFlight) }
 	if flight, ok := c.flights[key]; ok {
 		flight.waiters++
