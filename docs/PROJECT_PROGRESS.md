@@ -3155,3 +3155,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression tests for Clear/Delete invalidation, explicit Store precedence, and statistics including panic accounting.
 - Added parallel hot-key and distinct-key inference cache benchmarks.
 - Formatting, full tests, race tests, and benchmark execution have not been run in this session.
+
+
+## P7-848 — Structural hashing for generic constraint fingerprints (2026-12-05)
+
+- Added direct structural type hashing to avoid recursively formatting complete `Type.String()` trees for constraint fingerprint identity.
+- Fingerprint canonicalization sorts bound types by structural digest, encodes complete type metadata, and retains diagnostic provenance and deterministic relation ordering.
+- Added tests for structural metadata distinctions and defensive recursive graph encoding.
+- Added benchmarks for structural hashing versus diagnostic formatting and for constraint sets with 8, 64, and 256 variables.
+- Fingerprint bytes changed; fingerprints are documented as opaque in-memory cache keys, not persistent IDs.
+- Formatting, full tests, race tests, and benchmarks have not been run in this session.
