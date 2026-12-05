@@ -268,3 +268,58 @@ func TestConditionIteratorTakeSkipWhileBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestConditionAndWindowLazyPipelinePreservesBoundaryRows(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(5)}),
+	}
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := &conditionSequencePredicate{results: []bool{true, true, false}}
+	afterBoundary, err := source.SkipRowsByConditionLazy(FunctionValue(predicate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, err := afterBoundary.SliceRowsLazy(1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 0 {
+		t.Fatal("constructing condition/window pipeline opened source eagerly")
+	}
+
+	result, err := window.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 1 {
+		t.Fatalf("source factory calls = %d; want 1", factoryCalls)
+	}
+	if result.RowCount() != 2 {
+		t.Fatalf("pipeline row count = %d; want 2", result.RowCount())
+	}
+	got := make([]string, result.RowCount())
+	for i, row := range result.Rows() {
+		id, exists := row.Field("id")
+		if !exists {
+			t.Fatalf("pipeline row %d has no id", i)
+		}
+		got[i] = id.String()
+	}
+	if got[0] != "4" || got[1] != "5" {
+		t.Fatalf("pipeline ids = %v; want [4 5]", got)
+	}
+	if predicate.calls != 3 {
+		t.Fatalf("predicate calls = %d; want 3 (through first false boundary only)", predicate.calls)
+	}
+}
