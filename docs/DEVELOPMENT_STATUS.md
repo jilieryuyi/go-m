@@ -10248,3 +10248,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a six-way duplicate-key regression for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
 - Compared complete row output to cover many-to-many cardinality, deterministic ordering, NULL padding, and anti-join projection.
 - Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-918.md`.
+
+## P7-919 — Join → Distinct → Group cardinality
+
+- Added a composition regression proving that Distinct collapses duplicate joined rows before Group computes per-key counts.
+- Checks plan shape, deferred source acquisition, exact aggregate values/order, and source lifecycle.
+- Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-919.md`.
