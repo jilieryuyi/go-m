@@ -69,3 +69,47 @@ func TestGenericInferenceCacheConcurrentAccess(t *testing.T) {
 	}
 	wait.Wait()
 }
+
+func TestGenericInferenceCacheFIFOEvictionAndStatistics(t *testing.T) {
+	cache := NewGenericInferenceCache(2)
+	first, second, third := NewGenericConstraintSet(), NewGenericConstraintSet(), NewGenericConstraintSet()
+	if err := first.AddLowerBound("T", primitive("number")); err != nil { t.Fatal(err) }
+	if err := second.AddLowerBound("T", primitive("text")); err != nil { t.Fatal(err) }
+	if err := third.AddLowerBound("T", primitive("logical")); err != nil { t.Fatal(err) }
+
+	cache.Store(first, map[string]Type{"T": primitive("number")})
+	cache.Store(second, map[string]Type{"T": primitive("text")})
+	cache.Store(first, map[string]Type{"T": primitive("number")}) // replacement must not refresh FIFO position
+	cache.Store(third, map[string]Type{"T": primitive("logical")})
+	if _, ok := cache.Get(first); ok { t.Fatal("oldest entry was not evicted") }
+	if _, ok := cache.Get(second); !ok { t.Fatal("second entry should remain") }
+	if _, ok := cache.Get(third); !ok { t.Fatal("new entry should remain") }
+	stats := cache.Stats()
+	if stats.Hits != 2 || stats.Misses != 1 || stats.Evictions != 1 {
+		t.Fatalf("unexpected counters: %+v", stats)
+	}
+	if stats.Entries != 2 || stats.Capacity != 2 { t.Fatalf("unexpected occupancy: %+v", stats) }
+}
+
+func TestGenericInferenceCacheDeleteAndClearKeepFIFOConsistent(t *testing.T) {
+	cache := NewGenericInferenceCache(2)
+	first, second, third := NewGenericConstraintSet(), NewGenericConstraintSet(), NewGenericConstraintSet()
+	_ = first.AddLowerBound("T", primitive("number"))
+	_ = second.AddLowerBound("T", primitive("text"))
+	_ = third.AddLowerBound("T", primitive("logical"))
+	cache.Store(first, nil)
+	cache.Store(second, nil)
+	cache.Delete(first)
+	cache.Store(third, nil)
+	if _, ok := cache.Get(second); !ok { t.Fatal("deleting first entry removed second entry") }
+	if _, ok := cache.Get(third); !ok { t.Fatal("third entry missing after delete") }
+	cache.Clear()
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Hits != 1 || stats.Misses != 0 {
+		t.Fatalf("Clear should preserve counters and reset occupancy: %+v", stats)
+	}
+}
+
+func TestGenericInferenceCacheDefaultCapacity(t *testing.T) {
+	if got := NewGenericInferenceCache().Stats().Capacity; got != 256 { t.Fatalf("default capacity = %d, want 256", got) }
+	if got := NewGenericInferenceCache(0).Stats().Capacity; got != 256 { t.Fatalf("zero capacity fallback = %d, want 256", got) }
+}
