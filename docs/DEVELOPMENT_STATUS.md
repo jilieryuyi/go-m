@@ -10638,3 +10638,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added M-source tests for text sorting (mixed case) and errors when one sort column contains incomparable number/text values.
 - Tests use the installed standard library path; no new public API was introduced.
 - Details: `docs/P8-225.md`. Local tests remain unexecuted.
+
+
+## P8-226 — Empty Table.Sort criteria (2026-12-06)
+
+- Treats an empty comparison-criteria list as an identity operation and returns the original table value.
+- Preserves the input table's lazy plan and row order; no unnecessary sorting or materialization is introduced.
+- Added an M-source regression using deliberately unsorted input rows.
+- See `docs/P8-226.md`.
+- Formatting, focused tests, race tests, vet, and exact-HEAD CI remain unverified.
