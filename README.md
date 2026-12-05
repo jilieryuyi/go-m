@@ -892,3 +892,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-741 — Checkpoint recovery](docs/P7-741.md)
 
 - [P7-742 — Revision concurrency stress tests](docs/P7-742.md)
+
+- [P7-743 — Incremental execution / Revision integration](docs/P7-743.md)
