@@ -456,3 +456,42 @@ func TestDependencyGraphCloneSnapshotNilAndManualGraph(t *testing.T) {
 	if clone == nil || clone.Nodes == nil { t.Fatalf("manual empty graph clone = %#v", clone) }
 	if len(clone.Nodes) != 0 { t.Fatalf("manual clone nodes = %d", len(clone.Nodes)) }
 }
+
+
+func TestDependencyGraphCloneSnapshotPreservesNodeMetadata(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: b, Dependencies: []*ast.SectionMember{b}},
+		},
+		Components: [][]*ast.SectionMember{{a}},
+	}
+	clone := graph.CloneSnapshot()
+	if clone == graph || clone.Nodes[a] == graph.Nodes[a] {
+		t.Fatal("snapshot must own a distinct graph and node record")
+	}
+	if clone.Nodes[a].Member != b {
+		t.Fatalf("cloned node member = %p; want original node metadata %p", clone.Nodes[a].Member, b)
+	}
+	clone.Nodes[a].Dependencies[0] = a
+	if graph.Nodes[a].Dependencies[0] != b {
+		t.Fatal("mutating cloned dependencies changed the source graph")
+	}
+}
+
+func TestDependencyGraphCyclicComponentsToleratesNilNodeRecords(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	a := memberByName(t, program, "A")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{a: nil},
+		Components: [][]*ast.SectionMember{{a}},
+	}
+	if cycles := graph.CyclicComponents(); len(cycles) != 0 {
+		t.Fatalf("cycles = %#v; nil node record cannot establish a self-cycle", cycles)
+	}
+	graph.Nodes[a] = &DependencyNode{Member: a, Dependencies: []*ast.SectionMember{a}}
+	if cycles := graph.CyclicComponents(); len(cycles) != 1 || len(cycles[0]) != 1 || cycles[0][0] != a {
+		t.Fatalf("cycles = %#v; want the explicit self-cycle", cycles)
+	}
+}
