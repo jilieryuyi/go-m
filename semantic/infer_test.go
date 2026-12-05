@@ -1104,3 +1104,21 @@ func TestInferTypesNarrowsAnyParameterWithinThenBranch(t *testing.T) {
 		t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
 	}
 }
+
+func TestInferTypesNarrowsNullableElseBranchToNull(t *testing.T) {
+	program, inferred := inferSource(t, "(value as nullable text) => if value is text then value else value")
+	function := inferred.Types[program.Expression]
+	if function.Kind != TypeFunction || function.Return == nil || function.Return.Kind != TypeNullable {
+		t.Fatalf("function type = %s, want nullable text return after branch join", function.String())
+	}
+	conditional := program.Expression.(*ast.FunctionExpr).Body.(*ast.IfExpr)
+	if got := inferred.Types[conditional.Then]; got.String() != "text" {
+		t.Fatalf("then branch type = %s, want text", got.String())
+	}
+	if got := inferred.Types[conditional.Else]; got.Kind != TypeNull {
+		t.Fatalf("else branch type = %s, want null", got.String())
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
+	}
+}
