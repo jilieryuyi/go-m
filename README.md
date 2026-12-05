@@ -1002,3 +1002,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-231 — Shared List and Table sort ordering](docs/P8-231.md)
 - [P8-232 — Public Value.Compare API](docs/P8-232.md)
 - [P8-233 — Value.Compare ordering laws](docs/P8-233.md)
+- [P8-234 — List.Sort and Table.Sort ordering conformance](docs/P8-234.md)
