@@ -541,19 +541,6 @@ func genericUnificationMismatchPath(pattern, actual Type) string {
 			p, a := pattern.Parameters[index], actual.Parameters[index]
 			path := "parameter." + p.Name
 			if p.Optional != a.Optional { return path + ".optional" }
-			if p.Type.Kind == TypeFunction && a.Type.Kind == TypeFunction {
-				if len(p.Type.Parameters) != len(a.Type.Parameters) { return path + ".callback.parameters" }
-				for callbackIndex := range p.Type.Parameters {
-					if p.Type.Parameters[callbackIndex].Optional != a.Type.Parameters[callbackIndex].Optional {
-						return path + ".callback.parameter." + p.Type.Parameters[callbackIndex].Name + ".optional"
-					}
-				}
-				if (p.Type.Return == nil) != (a.Type.Return == nil) { return path + ".callback.return" }
-				if p.Type.Return != nil {
-					if mismatch := genericUnificationTypeMismatchPath(*p.Type.Return, *a.Type.Return, path+".callback.return"); mismatch != "" { return mismatch }
-				}
-				continue
-			}
 			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, path); mismatch != "" { return mismatch }
 		}
 		if (pattern.Return == nil) != (actual.Return == nil) { return "return" }
@@ -600,6 +587,18 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 			}
 		}
 		return ""
+	case TypeFunction:
+		if len(pattern.Parameters) != len(actual.Parameters) { return path+".parameters" }
+		for index := range pattern.Parameters {
+			p, a := pattern.Parameters[index], actual.Parameters[index]
+			parameterPath := path+".callback.parameter."+p.Name
+			if p.Optional != a.Optional { return parameterPath+".optional" }
+			if mismatch := genericUnificationTypeMismatchPath(p.Type, a.Type, parameterPath); mismatch != "" { return mismatch }
+		}
+		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
+		if pattern.Return != nil {
+			return genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, path+".callback.return")
+		}
 	case TypePrimitive:
 		if pattern.Name != actual.Name { return path }
 	}
