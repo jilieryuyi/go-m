@@ -344,10 +344,12 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	reservedBytes := int64(0)
 	published := false
 	defer func() {
-		if !published { context.releaseBytes(reservedBytes) }
 		if closeErr := iterator.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Record.FromTable iterator close: %w", closeErr))
 		}
+		// Close failure also prevents the result from being returned. Decide
+		// whether to retain the reservation only after cleanup has completed.
+		if !published || resultErr != nil { context.releaseBytes(reservedBytes) }
 	}()
 	materialized := table.iteratorFactory == nil &&
 		table.distinctSource == nil && table.filterSource == nil &&
