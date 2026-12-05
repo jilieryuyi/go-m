@@ -10540,3 +10540,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Both cases verify the staged output survives cancellation, cursor/match state is committed only on successful publication, and lazy fields are not re-evaluated on retry.
 - Existing `pendingOutput` staging and post-construction context checks already implement the required behavior; no duplicate production state was added.
 - See `docs/P8-213.md`. Validation remains pending until test execution is observable.
+
+### P8-213 CI observation
+
+- Go workflow run #9664 for regression-test commit `b0d0d0cd12fbede4abce92a17278563cdbf127e2` completed with failure in all four jobs.
+- GitHub returned no step details for these jobs. The metadata does not establish whether the test commands ran or why the jobs failed; exact-HEAD validation remains unverified.
