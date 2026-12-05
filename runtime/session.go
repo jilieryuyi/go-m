@@ -25,9 +25,21 @@ type EvaluationSession struct {
 	memberValues              map[semantic.MemberIdentity]Value
 	memberThunks              map[semantic.MemberIdentity]*Thunk
 	dependencyGraph           *semantic.DependencyGraph
+	cacheHistory              []memberValueCacheVersion
 	evaluationCalls           atomic.Uint64
 	evaluationFailures        atomic.Uint64
 }
+
+// memberValueCacheVersion is an immutable, bounded ancestor snapshot used
+// when the immediate parent no longer contains a reusable value (for example,
+// after an edit is reverted). Cache contents are detached from the source session.
+type memberValueCacheVersion struct {
+	revision uint64
+	graph    *semantic.DependencyGraph
+	cache    *MemberValueCache
+}
+
+const maxMemberValueCacheHistory = 8
 
 // EvaluationStatus reports the lifecycle state of the session's top-level
 // memoized evaluation. It is a non-forcing snapshot: querying status never
@@ -156,24 +168,93 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	if program.HasSyntaxErrors {
 		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, ErrProgramHasSyntaxErrors
 	}
+
+	programSnapshot := ast.CloneProgram(program)
+	currentGraph := semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
+	environmentSnapshot := snapshotEnvironment(environment)
+
 	previousGraph := previous.dependencyGraph
 	if previousGraph == nil {
 		previousGraph = semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
 	}
-	programSnapshot := ast.CloneProgram(program)
-	currentGraph := semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
-	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
-	cache, report := previous.ExportCompletedMemberValues().RetainUnchangedWithReport(diff, previousGraph, currentGraph)
-	environmentSnapshot := snapshotEnvironment(environment)
-	report.EnvironmentMatched = cache.MatchesEnvironment(environmentSnapshot)
-	if !report.EnvironmentMatched {
-		report.EnvironmentRejected = report.Retained
+	candidates := make([]memberValueCacheVersion, 0, 1+len(previous.cacheHistory))
+	candidates = append(candidates, memberValueCacheVersion{
+		revision: previous.revision,
+		graph:    previousGraph,
+		cache:    previous.ExportCompletedMemberValues(),
+	})
+	candidates = append(candidates, previous.cacheHistory...)
+
+	var selectedCache *MemberValueCache
+	var selectedDiff semantic.DependencyGraphDiff
+	var selectedReport MemberValueCacheRetentionReport
+	var selectedDepth int
+	var firstEnvironmentMismatch *MemberValueCache
+	var firstMismatchDiff semantic.DependencyGraphDiff
+	var firstMismatchReport MemberValueCacheRetentionReport
+
+	for index, candidate := range candidates {
+		if candidate.graph == nil || candidate.cache == nil {
+			continue
+		}
+		candidateDiff := semantic.CompareDependencyGraphs(candidate.graph, currentGraph)
+		retained, report := candidate.cache.RetainUnchangedWithReport(candidateDiff, candidate.graph, currentGraph)
+		report.EnvironmentMatched = candidate.cache.MatchesEnvironment(environmentSnapshot)
+		if !report.EnvironmentMatched {
+			report.EnvironmentRejected = report.Retained
+			if firstEnvironmentMismatch == nil {
+				firstEnvironmentMismatch = retained
+				firstMismatchDiff = candidateDiff
+				firstMismatchReport = report
+			}
+			continue
+		}
+		if selectedCache == nil || report.Retained > selectedReport.Retained {
+			selectedCache = retained
+			selectedDiff = candidateDiff
+			selectedReport = report
+			selectedDepth = index
+		}
+		if report.Retained > 0 {
+			break // candidates are ordered newest to oldest
+		}
 	}
-	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, cache, currentGraph)
+	if selectedCache == nil {
+		selectedCache = NewMemberValueCache()
+		if firstEnvironmentMismatch != nil {
+			selectedCache = firstEnvironmentMismatch
+			selectedDiff = firstMismatchDiff
+			selectedReport = firstMismatchReport
+		} else {
+			selectedDiff = semantic.CompareDependencyGraphs(previousGraph, currentGraph)
+		}
+	}
+	selectedReport.InheritanceDepth = selectedDepth
+	selectedReport.SourceRevision = revision
+	if selectedReport.Retained == 0 && selectedReport.EnvironmentRejected == 0 {
+		selectedReport.SourceRevision = previous.revision
+	}
+
+	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, selectedCache, currentGraph)
 	if err != nil {
-		return nil, diff, report, err
+		return nil, selectedDiff, selectedReport, err
 	}
-	return session, diff, report, nil
+	// Keep a bounded, detached chain. The just-consumed immediate parent is
+	// first, followed by its ancestors; no session retains an unbounded history.
+	history := make([]memberValueCacheVersion, 0, maxMemberValueCacheHistory)
+	history = append(history, memberValueCacheVersion{
+		revision: previous.revision,
+		graph:    previousGraph,
+		cache:    previous.ExportCompletedMemberValues(),
+	})
+	for _, ancestor := range previous.cacheHistory {
+		if len(history) == maxMemberValueCacheHistory {
+			break
+		}
+		history = append(history, ancestor)
+	}
+	session.cacheHistory = history
+	return session, selectedDiff, selectedReport, nil
 }
 
 // NewEvaluationSessionWithMemberCache creates a new execution version and seeds
