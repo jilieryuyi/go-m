@@ -8455,3 +8455,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The Filter callback cancels its host context after returning a keep decision; retry must preserve that decision and emit the projected row without replaying the callback.
 - Asserts physical plan shape, both projected groups, callback counts, and clean EOF.
 - GitHub Actions continues to report failed jobs without step details/logs; local Go formatting, tests, race, and vet remain unverified.
+
+
+## P8-176 — Distinct → Group aggregation recovery (2026-12-05)
+
+- Added a Distinct → local streaming Group regression over duplicate source keys.
+- The first Group aggregation callback returns a value and cancels the active context; retry must reuse the completed aggregation result rather than replaying user code.
+- Verifies the following distinct group, aggregation callback counts, and clean EOF.
+- CI logs remain unavailable; local Go formatting, unit, race, and vet checks remain unverified.
