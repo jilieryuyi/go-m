@@ -254,7 +254,7 @@ func TestGenericConstraintFingerprintIgnoresRecordFieldDeclarationOrder(t *testi
 	left := NewGenericConstraintSet()
 	right := NewGenericConstraintSet()
 	leftRecord := Type{Kind: TypeRecord, Fields: []TypeField{
-		{Name: "zeta", Type: primitive("number")},
+		{Name: "zeta", Type: primitive("number"), Optional: true},
 		{Name: "alpha", Type: primitive("text"), Optional: true},
 	}}
 	rightRecord := Type{Kind: TypeRecord, Fields: []TypeField{
