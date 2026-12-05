@@ -42,3 +42,11 @@ func TestIsAssignableHandlesRecursiveFunctionReturnTypes(t *testing.T) {
 		t.Fatal("equivalent recursive function types should be assignable")
 	}
 }
+
+func TestIsAssignableHandlesRecursiveFunctionParameterTypes(t *testing.T) {
+	left := Type{Kind:TypeFunction}
+	right := Type{Kind:TypeFunction}
+	left.Parameters = []FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeList, Item:&left}}}
+	right.Parameters = []FunctionTypeParameter{{Name:"y", Type:Type{Kind:TypeList, Item:&right}}}
+	if !IsAssignable(left, right) { t.Fatal("equivalent recursive function parameter types should be assignable") }
+}
