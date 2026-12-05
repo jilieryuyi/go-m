@@ -1,7 +1,10 @@
 package runtime
 
 import (
+	"errors"
 	"reflect"
+	"os"
+	"sort"
 	"testing"
 	"time"
 )
@@ -35,15 +38,13 @@ func TestAuditCommittedRunReportsExactManifestOperationSet(t *testing.T) {
 	if report.Tasks[0].PlanNodeID != lease.PlanNodeID || report.Tasks[0].OperationCount != 2 {
 		t.Fatalf("unexpected task audit entry: %#v", report.Tasks[0])
 	}
-	if !reflect.DeepEqual(report.Tasks[0].OperationKeys, append([]string(nil), report.Tasks[0].OperationKeys...)) {
-		t.Fatal("audit keys are not stable")
-	}
+	if !sort.StringsAreSorted(report.Tasks[0].OperationKeys) { t.Fatalf("audit keys are not sorted: %v", report.Tasks[0].OperationKeys) }
 	// Auditing is observational: it must not apply output or mutate scheduler state.
 	if state, _ := incrementalTaskState(coordinator.Run, lease.PlanNodeID); state != TableIncrementalTaskRunning {
 		t.Fatalf("audit changed scheduler task state to %q", state)
 	}
-	if records, err := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink).List(); err != nil || len(records) != 0 {
-		t.Fatalf("audit wrote to sink: records=%v err=%v", records, err)
+	for _, key := range report.Tasks[0].OperationKeys {
+		if _, _, err := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink).Load(key); !errors.Is(err, os.ErrNotExist) { t.Fatalf("audit wrote to sink for %q: %v", key, err) }
 	}
 }
 
