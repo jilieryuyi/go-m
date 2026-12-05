@@ -11202,3 +11202,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Cached dependency schedules must preserve the exact SCC partition as well as complete membership and dependency-first ordering.
 - Added tests for merged independent components, split cyclic components, and order-independent partition equivalence.
 - CI has not provided executed test steps; no passing result is claimed.
+
+
+## P10-20 / P10-21 — Invalidation oracle and bidirectional edge integrity
+
+- Added a full-scan test oracle and compared it with indexed multi-root invalidation across all root pairs in a graph containing chains, fan-out, and cycles.
+- Compared the manual-graph fallback against the same oracle.
+- DependencyGraph.Validate now rejects omitted, wrong, and extra reverse-index entries and mismatches in both directions between compact dependencies and occurrence-level edge targets.
+- Added regression coverage for missing occurrence edges.
+- CI execution remains unverified; no passing test result is claimed.
