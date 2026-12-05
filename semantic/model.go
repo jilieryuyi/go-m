@@ -103,18 +103,23 @@ func (m *SemanticModel) Snapshot() *SemanticModel {
 		for name, member := range members { cloned[name] = member }
 		result.Members[section] = cloned
 	}
+	symbolSnapshots := make(map[*Symbol]*Symbol)
+	cloneSymbol := func(symbol *Symbol) *Symbol {
+		if symbol == nil { return nil }
+		if snapshot, exists := symbolSnapshots[symbol]; exists { return snapshot }
+		snapshot := symbol.Snapshot()
+		cloned := &snapshot
+		symbolSnapshots[symbol] = cloned
+		return cloned
+	}
 	for name, symbols := range m.Shared {
 		cloned := make([]*Symbol, len(symbols))
-		for index, symbol := range symbols {
-			if symbol != nil { snapshot := symbol.Snapshot(); cloned[index] = &snapshot }
-		}
+		for index, symbol := range symbols { cloned[index] = cloneSymbol(symbol) }
 		result.Shared[name] = cloned
 	}
 	for section, members := range m.OrderedMembers {
 		result.OrderedMembers[section] = append([]*ast.SectionMember(nil), members...)
 	}
-	for index, symbol := range m.OrderedShared {
-		if symbol != nil { snapshot := symbol.Snapshot(); result.OrderedShared[index] = &snapshot }
-	}
+	for index, symbol := range m.OrderedShared { result.OrderedShared[index] = cloneSymbol(symbol) }
 	return result
 }
