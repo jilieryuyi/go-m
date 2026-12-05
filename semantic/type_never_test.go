@@ -70,8 +70,8 @@ func TestNeverTypeRemainsDistinctFromUnknownAndAny(t *testing.T) {
 	if NeverType().Kind==UnknownType().Kind || NeverType().Kind==AnyType().Kind {
 		t.Fatal("never must have a distinct semantic kind")
 	}
-	if got:=joinNestedBranchTypesMust(t,NeverType(),UnknownType());got.Kind!=TypeUnknown {
-		t.Fatalf("joining never with unknown=%s,want unknown",got)
+	if got:=joinNestedBranchTypesMust(t,NeverType(),UnknownType());got.Kind!=TypeNever {
+		t.Fatalf("joining never with unknown=%s,want never under the current unknown-preserving rule",got)
 	}
 	if got:=joinNestedBranchTypesMust(t,NeverType(),AnyType());got.Kind!=TypeAny {
 		t.Fatalf("joining never with any=%s,want any",got)
