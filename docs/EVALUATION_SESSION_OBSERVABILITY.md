@@ -72,7 +72,7 @@ _ = inheritance
 _ = sessionStats
 ```
 
-The report distinguishes structural eligibility from final acceptance:
+The report distinguishes structural eligibility from final acceptance. Call `report.Validate()` before relying on candidate/aggregate counters when reports are persisted, transported, or assembled by another subsystem; incremental session construction already validates its own report before publication:
 - A candidate's `Retained` count is structurally eligible before environment validation.
 - A candidate's `EnvironmentRejected` count is eligible but not merged because its captured host-environment fingerprint differs.
 - A candidate's `Merged` count is the number of values that actually entered the destination cache after newer candidates took priority.
