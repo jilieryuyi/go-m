@@ -1362,3 +1362,25 @@ func TestMemberValueCacheStatsEstimateScalarPayload(t *testing.T) {
 		t.Fatalf("cache stats = %+v; want two entries and nonzero estimated payload", stats)
 	}
 }
+
+
+func TestEvaluationSessionStatsUsesCachedDependencyComponentCount(t *testing.T) {
+	program := parseSessionProgram(t, `section Components;
+shared First = 1;
+shared Second = First + 1;
+shared Third = 3;
+`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := len(session.dependencyGraph.DependencyOrder())
+	if session.dependencyComponents != want {
+		t.Fatalf("cached dependency components = %d, want %d", session.dependencyComponents, want)
+	}
+	for i := 0; i < 5; i++ {
+		if got := session.Stats().DependencyComponents; got != want {
+			t.Fatalf("Stats().DependencyComponents = %d, want %d", got, want)
+		}
+	}
+}
