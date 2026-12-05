@@ -575,7 +575,7 @@ func TestInferTypesSurfacesDetailedGenericStructuralPath(t *testing.T) {
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	found := false
 	for _, diagnostic := range inferred.Diagnostics {
-		if strings.Contains(diagnostic.Message, "mismatch at type.item") {
+		if strings.Contains(diagnostic.Message, "mismatch at parameter.values.type.item") {
 			found = true
 			break
 		}
