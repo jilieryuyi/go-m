@@ -1,0 +1,232 @@
+package semantic
+
+import (
+	"reflect"
+	"sort"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+// MemberChangeKind classifies a declaration-level change between two parses.
+type MemberChangeKind string
+
+const (
+	MemberAdded              MemberChangeKind = "added"
+	MemberRemoved            MemberChangeKind = "removed"
+	MemberModified           MemberChangeKind = "modified"
+	MemberDependenciesChanged MemberChangeKind = "dependencies_changed"
+)
+
+// MemberChange describes one logical member change. Previous is nil for an
+// addition; Current is nil for a removal.
+type MemberChange struct {
+	Identity MemberIdentity
+	Kind     MemberChangeKind
+	Previous *ast.SectionMember
+	Current  *ast.SectionMember
+}
+
+// DependencyGraphDiff is a deterministic comparison of two dependency graphs.
+// Ambiguous identities are excluded from automatic matching because duplicate
+// declarations do not have a unique stable identity.
+type DependencyGraphDiff struct {
+	Added              []MemberChange
+	Removed            []MemberChange
+	Modified           []MemberChange
+	DependenciesChanged []MemberChange
+	Ambiguous          []MemberIdentity
+}
+
+// CompareDependencyGraphs compares declarations by stable identity rather
+// than AST pointer. Source spans are ignored when comparing member structure,
+// so inserting unrelated text does not mark every later member as modified.
+func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraphDiff {
+	var diff DependencyGraphDiff
+	oldMembers, oldAmbiguous := uniqueMembers(previous)
+	newMembers, newAmbiguous := uniqueMembers(current)
+
+	ambiguous := make(map[MemberIdentity]struct{}, len(oldAmbiguous)+len(newAmbiguous))
+	for identity := range oldAmbiguous {
+		ambiguous[identity] = struct{}{}
+	}
+	for identity := range newAmbiguous {
+		ambiguous[identity] = struct{}{}
+	}
+	for identity := range ambiguous {
+		diff.Ambiguous = append(diff.Ambiguous, identity)
+	}
+	sortIdentities(diff.Ambiguous)
+
+	identities := make(map[MemberIdentity]struct{}, len(oldMembers)+len(newMembers))
+	for identity := range oldMembers {
+		identities[identity] = struct{}{}
+	}
+	for identity := range newMembers {
+		identities[identity] = struct{}{}
+	}
+	ordered := make([]MemberIdentity, 0, len(identities))
+	for identity := range identities {
+		if _, skip := ambiguous[identity]; !skip {
+			ordered = append(ordered, identity)
+		}
+	}
+	sortIdentities(ordered)
+
+	for _, identity := range ordered {
+		oldMember, hadOld := oldMembers[identity]
+		newMember, hasNew := newMembers[identity]
+		switch {
+		case !hadOld && hasNew:
+			diff.Added = append(diff.Added, MemberChange{Identity: identity, Kind: MemberAdded, Current: newMember})
+		case hadOld && !hasNew:
+			diff.Removed = append(diff.Removed, MemberChange{Identity: identity, Kind: MemberRemoved, Previous: oldMember})
+		case hadOld && hasNew:
+			if !sameMemberStructure(oldMember, newMember) {
+				diff.Modified = append(diff.Modified, MemberChange{Identity: identity, Kind: MemberModified, Previous: oldMember, Current: newMember})
+			}
+			if !sameDependencies(previous, oldMember, current, newMember) {
+				diff.DependenciesChanged = append(diff.DependenciesChanged, MemberChange{Identity: identity, Kind: MemberDependenciesChanged, Previous: oldMember, Current: newMember})
+			}
+		}
+	}
+	return diff
+}
+
+// AffectedMembers returns the members in current that must be reconsidered.
+// It combines old-graph and new-graph closures before translating identities,
+// which preserves consumers of deleted declarations whose new references no
+// longer resolve. Results are members from current only.
+func (diff DependencyGraphDiff) AffectedMembers(previous, current *DependencyGraph) []*ast.SectionMember {
+	if current == nil {
+		return nil
+	}
+	changed := make(map[MemberIdentity]struct{})
+	addChanges := func(changes []MemberChange) {
+		for _, change := range changes {
+			changed[change.Identity] = struct{}{}
+		}
+	}
+	addChanges(diff.Added)
+	addChanges(diff.Removed)
+	addChanges(diff.Modified)
+	addChanges(diff.DependenciesChanged)
+
+	seeds := make([]MemberIdentity, 0, len(changed))
+	for identity := range changed {
+		seeds = append(seeds, identity)
+	}
+	sortIdentities(seeds)
+
+	// Expand in the old graph first. This is essential for removals: the new
+	// graph cannot contain reverse edges to a declaration that no longer exists.
+	if previous != nil {
+		for _, member := range previous.AffectedByIdentities(seeds...) {
+			if identity, ok := previous.IdentityOf(member); ok {
+				changed[identity] = struct{}{}
+			}
+		}
+	}
+	seeds = seeds[:0]
+	for identity := range changed {
+		seeds = append(seeds, identity)
+	}
+	sortIdentities(seeds)
+	return current.AffectedByIdentities(seeds...)
+}
+
+func uniqueMembers(graph *DependencyGraph) (map[MemberIdentity]*ast.SectionMember, map[MemberIdentity]struct{}) {
+	members := make(map[MemberIdentity]*ast.SectionMember)
+	ambiguous := make(map[MemberIdentity]struct{})
+	if graph == nil {
+		return members, ambiguous
+	}
+	for identity, declarations := range graph.identityMembers {
+		if len(declarations) != 1 || declarations[0] == nil {
+			ambiguous[identity] = struct{}{}
+			continue
+		}
+		members[identity] = declarations[0]
+	}
+	return members, ambiguous
+}
+
+func sameMemberStructure(left, right *ast.SectionMember) bool {
+	if left == nil || right == nil || left.Name == nil || right.Name == nil {
+		return left == right
+	}
+	leftCopy := ast.CloneSectionMember(left)
+	rightCopy := ast.CloneSectionMember(right)
+	clearSourceSpans(reflect.ValueOf(leftCopy))
+	clearSourceSpans(reflect.ValueOf(rightCopy))
+	return reflect.DeepEqual(leftCopy, rightCopy)
+}
+
+var sourceBaseType = reflect.TypeOf(ast.Base{})
+
+// clearSourceSpans removes source coordinates recursively while preserving
+// every semantic AST field, including quoted identifiers and attributes.
+func clearSourceSpans(value reflect.Value) {
+	if !value.IsValid() {
+		return
+	}
+	switch value.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if value.IsNil() {
+			return
+		}
+		clearSourceSpans(value.Elem())
+	case reflect.Struct:
+		for index := 0; index < value.NumField(); index++ {
+			field := value.Field(index)
+			if value.Type().Field(index).Type == sourceBaseType {
+				if field.CanSet() {
+					field.SetZero()
+				}
+				continue
+			}
+			clearSourceSpans(field)
+		}
+	case reflect.Slice, reflect.Array:
+		for index := 0; index < value.Len(); index++ {
+			clearSourceSpans(value.Index(index))
+		}
+	}
+}
+
+func sameDependencies(leftGraph *DependencyGraph, left *ast.SectionMember, rightGraph *DependencyGraph, right *ast.SectionMember) bool {
+	leftNode, rightNode := leftGraph.Nodes[left], rightGraph.Nodes[right]
+	leftIDs := dependencyIdentities(leftGraph, leftNode)
+	rightIDs := dependencyIdentities(rightGraph, rightNode)
+	if len(leftIDs) != len(rightIDs) {
+		return false
+	}
+	for index := range leftIDs {
+		if leftIDs[index] != rightIDs[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func dependencyIdentities(graph *DependencyGraph, node *DependencyNode) []MemberIdentity {
+	if graph == nil || node == nil {
+		return nil
+	}
+	identities := make([]MemberIdentity, 0, len(node.Dependencies))
+	for _, dependency := range node.Dependencies {
+		if identity, ok := graph.IdentityOf(dependency); ok {
+			identities = append(identities, identity)
+		}
+	}
+	sortIdentities(identities)
+	return identities
+}
+
+func sortIdentities(identities []MemberIdentity) {
+	sort.Slice(identities, func(i, j int) bool {
+		if identities[i].Section != identities[j].Section {
+			return identities[i].Section < identities[j].Section
+		}
+		return identities[i].Member < identities[j].Member
+	})
+}
