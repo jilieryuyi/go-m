@@ -4955,3 +4955,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify error identity, terminal replay, and exactly-once cleanup.
 - Continue with resource ownership tests for cancellation during build-side materialization and explicit Close after transient retry.
 - Runtime execution and exact-HEAD CI validation remain pending.
+
+## P8-210 — Join build cancellation and cleanup retry
+
+- Cover cancellation after build-source row acquisition, combined with a build-source Close failure during materialization rollback.
+- Verify cancellation remains transient, the next attempt reopens the source, and retained byte reservations are released.
+- Next: cover cancellation during probe acquisition with cleanup failure and validate repeated cross-context retries.
+- Local runtime and exact-HEAD CI validation remain pending.
