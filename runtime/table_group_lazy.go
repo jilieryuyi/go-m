@@ -62,7 +62,14 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	}
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if err := it.initialize(context); err != nil { return Value{}, false, err }
+	if err := it.initialize(context); err != nil {
+		// A context-scoped failure leaves the repeatable plan available for a
+		// fresh evaluation context. Permanent failures terminate this iterator:
+		// release its plan references and preserve the terminal cause for retries.
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		it.terminalErr = errors.Join(err, it.Close())
+		return Value{}, false, it.terminalErr
+	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
