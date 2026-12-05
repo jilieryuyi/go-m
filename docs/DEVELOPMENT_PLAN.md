@@ -4136,3 +4136,8 @@ Next: complete callback-path inventory and prove exactly-once depth charging, in
 - [ ] Run focused tests, full suite, race detector, vet, and CI with usable logs.
 
 Next: close the invokeMFunction trace and complete callback-path integration coverage before marking the shared depth-budget audit complete.
+
+
+## P8-142 — ExpandListColumn iterator cleanup lifecycle
+
+Audit and enforce the same terminal lifecycle contract across list/table adapters: explicit Close is idempotent and replays cleanup errors; EOF closes owned upstream iterators and reports close failures; permanent read failures aggregate with cleanup failures; transient context-scoped failures remain retryable without closing the source. Acceptance requires direct lifecycle tests, composed consumer coverage, gofmt, full tests, race, vet, pinned Unicode/fuzz gates, and exact-HEAD CI.
