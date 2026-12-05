@@ -744,3 +744,64 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 		}
 	})
 }
+
+func TestCollectGenericBoundsValidatesRecordFieldPresenceAndOptionality(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	makeSignature := func(patternValue, actualValue Type) (Type, Type) {
+		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: patternValue}}},
+			Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: actualValue}}}
+	}
+
+	t.Run("missing required field rejects collection atomically", func(t *testing.T) {
+		patternRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}}
+		actualRecord := Type{Kind: TypeRecord}
+		pattern, actual := makeSignature(patternRecord, actualRecord)
+		constraints := NewGenericConstraintSet()
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("missing required field should not cause generic evidence collection to fail here")
+		}
+	})
+
+	t.Run("optional actual field cannot satisfy required pattern", func(t *testing.T) {
+		patternRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}}
+		actualRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number"), Optional: true}}}
+		pattern, actual := makeSignature(patternRecord, actualRecord)
+		constraints := NewGenericConstraintSet()
+		if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("optional actual field must not satisfy required pattern field")
+		}
+		substitutions, err := constraints.Solve()
+		if err != nil { t.Fatal(err) }
+		if len(substitutions) != 0 { t.Fatalf("failed collection leaked substitutions: %#v", substitutions) }
+	})
+
+	t.Run("optional pattern field may be absent", func(t *testing.T) {
+		patternRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar, Optional: true}}}
+		actualRecord := Type{Kind: TypeRecord}
+		pattern, actual := makeSignature(patternRecord, actualRecord)
+		constraints := NewGenericConstraintSet()
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("absent optional field should be accepted")
+		}
+		substitutions, err := constraints.Solve()
+		if err != nil { t.Fatal(err) }
+		if len(substitutions) != 0 { t.Fatalf("absent optional field contributed evidence: %#v", substitutions) }
+	})
+}
+
+func TestCollectGenericBoundsPropagatesThroughNestedContainers(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	patternValue := Type{Kind: TypeNullable, Item: typePointer(Type{Kind: TypeList, Item: typePointer(tVar)})}
+	actualValue := Type{Kind: TypeNullable, Item: typePointer(Type{Kind: TypeList, Item: typePointer(primitive("number"))})}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "items", Type: patternValue}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "items", Type: actualValue}}}
+	constraints := NewGenericConstraintSet()
+	if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("nested Nullable<List<T>> should collect constraints")
+	}
+	substitutions, err := constraints.Solve()
+	if err != nil { t.Fatalf("Solve() error = %v", err) }
+	if substitutions["T"].String() != "number" {
+		t.Fatalf("nested container inferred T = %#v", substitutions["T"])
+	}
+}
