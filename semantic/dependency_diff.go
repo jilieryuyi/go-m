@@ -155,7 +155,7 @@ func (diff DependencyGraphDiff) AffectedComponents(previous, current *Dependency
 // which preserves consumers of deleted declarations whose new references no
 // longer resolve. Results are members from current only.
 func (diff DependencyGraphDiff) AffectedMembers(previous, current *DependencyGraph) []*ast.SectionMember {
-	if current == nil {
+	if current == nil || len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged) == 0 {
 		return nil
 	}
 	changed := make(map[MemberIdentity]struct{})
