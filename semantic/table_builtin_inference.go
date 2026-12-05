@@ -57,6 +57,15 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	var result Type
 	var err error
 	switch name {
+	case "Table.SelectRows":
+		conditionArgument := byName["condition"]
+		if conditionArgument == nil { return fallback }
+		row, rowErr := tableRowRecord(source)
+		if rowErr != nil { return fallback }
+		clearInferredExpressionTypes(in.result, conditionArgument.Value)
+		condition := in.inferArgument(conditionArgument.Value, callbackContextTypeWithReturn(row, primitive("logical")))
+		if condition.Kind != TypeFunction { return fallback }
+		return cloneType(source)
 	case "Table.TransformRows":
 		transformArgument := byName["transform"]
 		if transformArgument == nil { return fallback }
@@ -226,8 +235,10 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if nameArgument == nil || generatorArgument == nil { return fallback }
 		columnName, static := staticText(nameArgument.Value)
 		if !static { return fallback }
-		generator, ok := actualTypes[generatorArgument]
-		if !ok { return fallback }
+		row, rowErr := tableRowRecord(source)
+		if rowErr != nil { return fallback }
+		clearInferredExpressionTypes(in.result, generatorArgument.Value)
+		generator := in.inferArgument(generatorArgument.Value, callbackContextType(row))
 		if generator.Kind != TypeFunction || generator.Return == nil { return fallback }
 		columnType := cloneType(*generator.Return)
 		if declaredArgument := byName["columnType"]; declaredArgument != nil {
@@ -334,10 +345,14 @@ func staticTextOrList(expression ast.Expr) ([]string, bool) {
 // callbackContextType creates the one-argument function contract used by M
 // each-expressions and explicit lambdas in table callbacks.
 func callbackContextType(parameter Type) Type {
+	return callbackContextTypeWithReturn(parameter, UnknownType())
+}
+
+func callbackContextTypeWithReturn(parameter, result Type) Type {
 	return Type{
 		Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "_", Type: cloneType(parameter)}},
-		Return: typePointer(UnknownType()),
+		Return: typePointer(cloneType(result)),
 	}
 }
 
