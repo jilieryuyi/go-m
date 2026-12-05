@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -69,7 +70,7 @@ func TestCacheTableLineageGraphExecutionResultValidatesBeforePublishing(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			cache := NewMemoryTableLineageResultCache()
 			err := CacheTableLineageGraphExecutionResult(cache, tt.plan, TableLineageGraphExecutionResult{Values: tt.values})
-			if err == nil || !containsText(err.Error(), tt.want) {
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want substring %q", err, tt.want)
 			}
 			if stats := cache.Stats(); stats.Entries != 0 || stats.Writes != 0 {
@@ -86,7 +87,7 @@ func TestCacheTableLineageGraphExecutionResultChecksReusableCacheIdentity(t *tes
 		Reusable: []TableLineageCachedNodeLookup{{AfterNodeID: "leaf", Fingerprint: "fp", CacheKey: "wrong", Hit: true}},
 	}
 	err := CacheTableLineageGraphExecutionResult(cache, plan, TableLineageGraphExecutionResult{Values: map[string]any{"leaf": "cached"}})
-	if err == nil || !containsText(err.Error(), "inconsistent cache key") {
+	if err == nil || !strings.Contains(err.Error(), "inconsistent cache key") {
 		t.Fatalf("error = %v, want inconsistent cache key", err)
 	}
 }
