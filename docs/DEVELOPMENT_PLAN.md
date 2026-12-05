@@ -5172,3 +5172,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Extended standard-library conformance coverage to compare concrete primitive/any/null/never parameter and return declarations when both semantic and runtime sides provide metadata.
 - Unknown runtime types and semantic type variables are deliberately treated as unverified rather than inferred from executable validators. Composite/generic type unification remains a separate follow-up.
 - GitHub Actions runner provisioning remains unavailable; no Go test result is claimed.
+
+
+## P9-63 — recursive builtin type-shape comparison
+
+- Extended runtime/semantic signature conformance to recurse through nullable, list, table, record, and nested function types.
+- Record checks include field names, optionality, and open/closed shape; function checks include parameter names, optionality, nested parameter types, and return types.
+- Unknown and generic-variable subtrees remain explicitly unverified; concrete sibling/descendant declarations are still compared.
+- Added focused comparator tests for nested list, nullable, table-row, record-optional, nested-function, and generic-deferred cases.
+- GitHub Actions runner provisioning remains blocked; no test pass is claimed.
