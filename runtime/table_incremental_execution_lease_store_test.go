@@ -1,0 +1,120 @@
+package runtime
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestFileTaskLeaseStoreSerializesCrossInstanceClaims(t *testing.T) {
+	dir := t.TempDir()
+	stores := make([]*FileTableIncrementalTaskLeaseStore, 2)
+	for i := range stores {
+		store, err := NewFileTableIncrementalTaskLeaseStore(dir)
+		if err != nil { t.Fatal(err) }
+		stores[i] = store
+	}
+	now := time.Now().UTC()
+	var wg sync.WaitGroup
+	results := make(chan TableIncrementalTaskLease, 32)
+	held := make(chan error, 32)
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			store := stores[i%len(stores)]
+			lease, err := store.Acquire("shared-run", "node-a", workerName(i), now, time.Minute)
+			if errors.Is(err, ErrTableIncrementalTaskLeaseHeld) { held <- err; return }
+			if err != nil { held <- err; return }
+			results <- lease
+		}(i)
+	}
+	wg.Wait()
+	close(results)
+	close(held)
+	var acquired []TableIncrementalTaskLease
+	for lease := range results { acquired = append(acquired, lease) }
+	for err := range held {
+		if !errors.Is(err, ErrTableIncrementalTaskLeaseHeld) { t.Fatalf("unexpected claim error: %v", err) }
+	}
+	if len(acquired) != 1 { t.Fatalf("successful claims = %d, want exactly one", len(acquired)) }
+}
+
+func TestFileTaskLeaseStorePersistsFencingTokenAcrossExpiry(t *testing.T) {
+	dir := t.TempDir()
+	firstStore, _ := NewFileTableIncrementalTaskLeaseStore(dir)
+	secondStore, _ := NewFileTableIncrementalTaskLeaseStore(dir)
+	now := time.Now().UTC()
+	first, err := firstStore.Acquire("run", "task", "worker-a", now, time.Second)
+	if err != nil { t.Fatal(err) }
+	if current, err := secondStore.IsCurrent(first, now); err != nil || !current {
+		t.Fatalf("first lease current=%v err=%v", current, err)
+	}
+	if _, err := secondStore.Acquire("run", "task", "worker-b", now.Add(500*time.Millisecond), time.Second); !errors.Is(err, ErrTableIncrementalTaskLeaseHeld) {
+		t.Fatalf("active lease acquire error=%v, want held", err)
+	}
+	second, err := secondStore.Acquire("run", "task", "worker-b", first.ExpiresAt, time.Second)
+	if err != nil { t.Fatal(err) }
+	if second.Token != first.Token+1 { t.Fatalf("token advanced %d -> %d", first.Token, second.Token) }
+	if current, err := firstStore.IsCurrent(first, first.ExpiresAt.Add(time.Nanosecond)); err != nil || current {
+		t.Fatalf("stale lease current=%v err=%v", current, err)
+	}
+	renewed, err := secondStore.Renew(second, first.ExpiresAt.Add(time.Millisecond), time.Minute)
+	if err != nil { t.Fatal(err) }
+	if renewed.Token != second.Token || !renewed.ExpiresAt.After(second.ExpiresAt) {
+		t.Fatalf("renew changed fencing identity unexpectedly: %#v", renewed)
+	}
+}
+
+func TestFileTaskLeaseStoreFailsClosedOnCorruption(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewFileTableIncrementalTaskLeaseStore(dir)
+	if err != nil { t.Fatal(err) }
+	lease, err := store.Acquire("run", "task", "worker", time.Now().UTC(), time.Minute)
+	if err != nil { t.Fatal(err) }
+	path := store.recordPath(lease.RunID, lease.PlanNodeID)
+	if err := os.WriteFile(path, []byte("{corrupt"), 0600); err != nil { t.Fatal(err) }
+	if _, err := store.Acquire("run", "task", "other", time.Now().UTC(), time.Minute); err == nil {
+		t.Fatal("corrupt lease record must fail closed")
+	}
+}
+
+func TestRunUsesSharedTaskLeaseStoreForCrossExecutorFencing(t *testing.T) {
+	schedule := incrementalTestSchedule()
+	firstRun, err := NewTableIncrementalExecutionRun("shared-run", schedule)
+	if err != nil { t.Fatal(err) }
+	secondRun, err := NewTableIncrementalExecutionRun("shared-run", schedule)
+	if err != nil { t.Fatal(err) }
+	store := NewMemoryTableIncrementalTaskLeaseStore()
+	first, ok, err := firstRun.ClaimReadyTaskWithLeaseStore(store, "worker-a", 25*time.Millisecond)
+	if err != nil || !ok { t.Fatalf("first claim=%#v ok=%v err=%v", first, ok, err) }
+	if _, ok, err := secondRun.ClaimReadyTaskWithLeaseStore(store, "worker-b", time.Second); err != nil || ok {
+		t.Fatalf("competing claim ok=%v err=%v; want no claim", ok, err)
+	}
+	time.Sleep(time.Until(first.ExpiresAt) + 5*time.Millisecond)
+	second, ok, err := secondRun.ClaimReadyTaskWithLeaseStore(store, "worker-b", time.Second)
+	if err != nil || !ok { t.Fatalf("reclaim=%#v ok=%v err=%v", second, ok, err) }
+	if second.Token <= first.Token { t.Fatalf("fencing token did not advance: %#v -> %#v", first, second) }
+	if err := firstRun.CompleteTaskWithLeaseStore(store, first, nil); !errors.Is(err, ErrTableIncrementalTaskLeaseFenced) {
+		t.Fatalf("stale executor completion error=%v, want fenced", err)
+	}
+	if err := secondRun.CompleteTaskWithLeaseStore(store, second, nil); err != nil { t.Fatal(err) }
+	if err := validateIncrementalRunSnapshot(secondRun.Snapshot()); err != nil { t.Fatalf("snapshot invalid: %v", err) }
+}
+
+func TestTaskIdempotencyKeyStableAcrossAttemptsAndWorkers(t *testing.T) {
+	first, err := TableIncrementalTaskIdempotencyKey("run", "node", "write-output")
+	if err != nil { t.Fatal(err) }
+	retry, err := TableIncrementalTaskIdempotencyKey("run", "node", "write-output")
+	if err != nil { t.Fatal(err) }
+	otherOperation, err := TableIncrementalTaskIdempotencyKey("run", "node", "publish-output")
+	if err != nil { t.Fatal(err) }
+	if first != retry { t.Fatal("logical retries must retain the same idempotency key") }
+	if first == otherOperation { t.Fatal("distinct operations must have distinct idempotency keys") }
+	if _, err := TableIncrementalTaskIdempotencyKey("", "node", "op"); err == nil { t.Fatal("empty run ID must be rejected") }
+}
+
+func workerName(i int) string { return filepath.Base(string(rune('A'+i))) }
