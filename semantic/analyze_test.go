@@ -289,7 +289,7 @@ func TestAnalysisResultSnapshotPreservesCrossPassIdentity(t *testing.T) {
 	}
 	for _, binding := range snapshot.Resolution.NodeBindings {
 		if binding == nil || binding.Symbol == nil { continue }
-		if binding.Scope != nil && binding.Scope.Symbols[binding.Symbol.Name] != binding.Symbol {
+		if binding.Scope != nil && func() bool { symbol, ok := binding.Scope.Lookup(binding.Symbol.Name); return !ok || symbol != binding.Symbol }() {
 			t.Fatalf("binding %q does not reference the cloned scope symbol", binding.Symbol.Name)
 		}
 	}
