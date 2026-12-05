@@ -228,3 +228,32 @@ func TestRunTableLineageGraphRevisionPreventsLateOlderPublication(t *testing.T) 
 		}
 	}
 }
+
+
+type batchOnlyRevisionCache struct {
+	*MemoryTableLineageResultCache
+}
+
+func (c *batchOnlyRevisionCache) SetMany(entries []TableLineageCacheEntry) error {
+	return c.MemoryTableLineageResultCache.SetMany(entries)
+}
+
+func TestRunTableLineageGraphRevisionRequiresGenerationFencedCache(t *testing.T) {
+	cache := &batchOnlyRevisionCache{MemoryTableLineageResultCache: NewMemoryTableLineageResultCache()}
+	called := false
+	graph := lineageRevisionRunnerFixture()
+	_, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return "value", nil
+		})
+	if err == nil {
+		t.Fatal("expected cache without revision fencing to be rejected")
+	}
+	if called {
+		t.Fatal("evaluator ran without revision publication protection")
+	}
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+		t.Fatalf("unsupported cache was mutated: %#v", stats)
+	}
+}
