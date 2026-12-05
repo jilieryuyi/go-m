@@ -109,3 +109,45 @@ func TestGenericConstraintSetPropagatesBothPolaritiesAcrossRelationChainDetermin
 		}
 	}
 }
+
+func TestGenericConstraintSetTerminatesOnCyclicRelationsAndKeepsShortestRoutes(t *testing.T) {
+	build := func(relations [][2]string) *GenericConstraintSet {
+		constraints := NewGenericConstraintSet()
+		if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.seed"); err != nil {
+			t.Fatal(err)
+		}
+		if err := constraints.AddUpperBoundAt("C", primitive("text"), "declared.limit"); err != nil {
+			t.Fatal(err)
+		}
+		for _, relation := range relations {
+			if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return constraints
+	}
+	cycle := [][2]string{{"A", "B"}, {"B", "C"}, {"C", "A"}, {"A", "C"}}
+	reversed := [][2]string{{"A", "C"}, {"C", "A"}, {"B", "C"}, {"A", "B"}}
+	for name, relations := range map[string][][2]string{"cycle": cycle, "reverse insertion": reversed} {
+		_, err := build(relations).Solve()
+		var constraintErr *GenericConstraintError
+		if !errors.As(err, &constraintErr) {
+			t.Fatalf("%s: Solve() error = %v, want *GenericConstraintError", name, err)
+		}
+		if got, want := constraintErr.Variable, "A"; got != want {
+			t.Errorf("%s: conflict variable = %q, want %q", name, got, want)
+		}
+		if got, want := constraintErr.FirstPropagation, "A"; got != want {
+			t.Errorf("%s: lower route = %q, want shortest route %q", name, got, want)
+		}
+		if got, want := constraintErr.SecondPropagation, "C -> A"; got != want {
+			t.Errorf("%s: upper route = %q, want shortest route %q", name, got, want)
+		}
+		if got, want := constraintErr.FirstPath, "argument.seed"; got != want {
+			t.Errorf("%s: lower source = %q, want %q", name, got, want)
+		}
+		if got, want := constraintErr.SecondPath, "declared.limit"; got != want {
+			t.Errorf("%s: upper source = %q, want %q", name, got, want)
+		}
+	}
+}
