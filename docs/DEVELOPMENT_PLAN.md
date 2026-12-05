@@ -5704,3 +5704,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Confirm runtime cache-report fuzz campaign is present in the active workflow and the existing matrix remains intact.
 - Latest run fails all five jobs without runner/step/log/artifact evidence; do not infer a source-code failure or change Actions security settings without evidence.
 - Next: P10-76 inspect available repository Actions metadata and check-suite records; if unavailable, record the limitation and continue source-level review.
+
+
+## P10-76 — Actions metadata and check-suite audit
+
+- Inspect repository visibility/permissions, check suites, check runs, job step summaries, logs, and artifacts for the latest failure.
+- Next: P10-77 continue code-level review of report validator and newly added runtime regression tests; do not alter repository Actions permissions or visibility without an actionable diagnostic.
