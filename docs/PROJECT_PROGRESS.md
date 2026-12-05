@@ -3223,3 +3223,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Fingerprinting now skips relation-slice copying and sorting when relations are already in canonical order; unsorted inputs retain the previous detached-copy sorting behavior.
 - Added a no-mutation regression and sorted/reverse benchmarks for 64, 256, and 1024 relations. Measurements are pending runner availability.
+
+
+## P9-29 — Skip unnecessary provenance formatting
+
+- Fingerprint canonicalization now avoids constructing diagnostic type strings when there are no provenance entries, and returns immediately for empty bound lists.
+- Added paired provenance/no-provenance benchmarks for nested record bounds at 8, 64, and 256 variables. Runtime and allocation measurements are pending.
