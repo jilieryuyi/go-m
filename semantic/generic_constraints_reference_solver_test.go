@@ -325,3 +325,34 @@ func TestGenericConstraintGeneratedGraphDiagnosticsMatchShortestPathReference(t 
 		}
 	}
 }
+
+func TestGenericBoundIndexMatchesStructuralLookupAndTracksAddedBounds(t *testing.T) {
+	initial := []Type{
+		primitive("number"),
+		ListType(primitive("number")),
+		NullableType(primitive("text")),
+	}
+	index := newGenericBoundIndex(initial)
+	for _, bound := range initial {
+		if got, want := index.key(bound), bound.String(); got != want {
+			t.Fatalf("index key for %s = %q, want %q", bound.String(), got, want)
+		}
+	}
+
+	unseen := primitive("logical")
+	if got, want := index.key(unseen), unseen.String(); got != want {
+		t.Fatalf("unindexed key = %q, want candidate spelling %q", got, want)
+	}
+	index.add(unseen)
+	if got, want := index.key(unseen), unseen.String(); got != want {
+		t.Fatalf("indexed key after add = %q, want %q", got, want)
+	}
+
+	// A structurally equivalent clone must resolve to the canonical spelling
+	// selected when the index was built.
+	clone := cloneType(initial[1])
+	if got, want := index.key(clone), initial[1].String(); got != want {
+		t.Fatalf("structural clone key = %q, want %q", got, want)
+	}
+}
+
