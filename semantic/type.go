@@ -388,8 +388,7 @@ func typeStringValue(t Type, active map[*Type]bool) string {
 		for _, parameter := range t.Parameters {
 			name := parameter.Name
 			if parameter.Optional { name = "optional " + name }
-			parameterType := typeStringValue(parameter.Type, active)
-			if parameter.Optional { parameterType += "?" }
+			parameterType := typeStringValue(effectiveFunctionParameterType(parameter), active)
 			parts = append(parts, name + ": " + parameterType)
 		}
 		result := "unknown"
