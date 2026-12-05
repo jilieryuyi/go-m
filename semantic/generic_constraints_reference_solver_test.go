@@ -365,7 +365,7 @@ func TestAppendUniqueGenericTypeIndexedMatchesLinearSemantics(t *testing.T) {
 	}{
 		{name:"append", initial:[]Type{primitive("number")}, candidate:primitive("text"), wantAdded:true},
 		{name:"duplicate", initial:[]Type{primitive("number")}, candidate:primitive("number"), wantAdded:false},
-		{name:"canonical replacement", initial:[]Type{{Kind:TypePrimitive,Name:"NUMBER"}}, candidate:primitive("number"), wantAdded:true},
+		{name:"canonical replacement", initial:[]Type{{Kind:TypeFunction,Parameters:[]FunctionTypeParameter{{Name:"z",Type:primitive("number")}}}}, candidate:Type{Kind:TypeFunction,Parameters:[]FunctionTypeParameter{{Name:"a",Type:primitive("number")}}}, wantAdded:true},
 	}
 	for _, test := range tests {
 		t.Run(test.name,func(t *testing.T) {
