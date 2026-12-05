@@ -729,6 +729,7 @@ type IncrementalPlanValidation struct {
 	Unverifiable []MemberIdentity
 	InvalidPaths []InvalidationPath
 	ScheduleMismatch bool
+	// DiffMismatch reports that the plan's supplied diff differs from a fresh comparison of its snapshots.
 	DiffMismatch bool
 	UnidentifiedMembers []*ast.SectionMember
 }
