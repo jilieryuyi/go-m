@@ -156,7 +156,9 @@ func (s *TableIncrementalExecutionCombinedFileStore) loadLocked(runID string) (T
 		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("combined execution checkpoint run ID mismatch")
 	}
 	memory := NewMemoryTableIncrementalExecutionCheckpointStore()
-	if err := memory.saveCheckpointLocked(checkpoint); err != nil {
+	validationCopy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
+	validationCopy.Version = 0
+	if err := memory.saveCheckpointLocked(validationCopy); err != nil {
 		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("invalid combined execution checkpoint: %w", err)
 	}
 	// Validation on load must not advance the persisted version.
