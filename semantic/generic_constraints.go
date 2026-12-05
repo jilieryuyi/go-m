@@ -255,6 +255,7 @@ type GenericInferenceCache struct {
 	entries map[string]map[string]Type
 	order []string
 	orderHead int
+	orderTombstones int
 	orderIndex map[string]int
 	capacity int
 	hits uint64
@@ -301,7 +302,7 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 	}
 	if c.capacity <= 0 { c.capacity = 256 }
 	for len(c.entries) >= c.capacity {
-		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex)
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex)
 		if !ok {
 			break
 		}
@@ -321,7 +322,7 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	key := constraints.Fingerprint()
 	c.mu.Lock()
 	delete(c.entries, key)
-	deleteGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex, key)
+	deleteGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex, key)
 	c.mu.Unlock()
 }
 
@@ -332,6 +333,7 @@ func (c *GenericInferenceCache) Clear() {
 	c.entries = make(map[string]map[string]Type)
 	c.order = nil
 	c.orderHead = 0
+	c.orderTombstones = 0
 	c.orderIndex = make(map[string]int)
 	c.mu.Unlock()
 }
