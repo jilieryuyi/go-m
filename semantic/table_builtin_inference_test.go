@@ -220,3 +220,16 @@ func TestTableBuiltinInferenceTransformColumnsRejectsUnknownColumn(t *testing.T)
 	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
 	if len(inferred.Diagnostics) == 0 { t.Fatal("expected schema diagnostic") }
 }
+
+
+func TestTableBuiltinInferenceTransformRows(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformRows(Table.FromRecords({[ID = 1, Name = "Ada"]}), each [Label = Text.From([ID]) & ":" & [Name]])`)
+	want := "list<record{Label: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformRowsScalarResult(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformRows(Table.FromRecords({[ID = 1]}), each [ID])`)
+	want := "list<number>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
