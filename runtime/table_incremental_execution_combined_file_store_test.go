@@ -19,29 +19,23 @@ func TestCombinedFileStoreRoundTripAndCompareAndSwap(t *testing.T) {
 	if err := run.BindRevision(revision); err != nil {
 		t.Fatal(err)
 	}
-	revisionCheckpoint, err := revision.Checkpoint(TableLineageRevisionCheckpointRunning, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkpoint := TableIncrementalExecutionCheckpoint{Run: run.Snapshot(), Revision: revisionCheckpoint}
-
 	store, err := NewTableIncrementalExecutionCombinedFileStore(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.CompareAndSwapCheckpoint(checkpoint, 0); err != nil {
+	if err := run.CheckpointWithRevisionCAS(store, 0, TableLineageRevisionCheckpointRunning, nil); err != nil {
 		t.Fatal(err)
 	}
-	loaded, found, err := store.LoadCheckpoint(checkpoint.Run.RunID)
+	loaded, found, err := store.LoadCheckpoint("combined-file-run")
 	if err != nil || !found {
 		t.Fatalf("LoadCheckpoint = found %v, err %v", found, err)
 	}
 	if loaded.Version != 1 {
 		t.Fatalf("initial version = %d, want 1", loaded.Version)
 	}
-	if loaded.Run.RunID != checkpoint.Run.RunID ||
-		loaded.Revision.ExecutionContext != checkpoint.Revision.ExecutionContext ||
-		loaded.Revision.Generation != checkpoint.Revision.Generation {
+	if loaded.Run.RunID != "combined-file-run" ||
+		loaded.Revision.ExecutionContext != revision.ExecutionContext() ||
+		loaded.Revision.Generation != revision.Generation() {
 		t.Fatalf("combined checkpoint identity changed: %#v", loaded)
 	}
 
