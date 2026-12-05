@@ -339,8 +339,26 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 			resultErr = errors.Join(resultErr, fmt.Errorf("Record.FromTable iterator close: %w", closeErr))
 		}
 	}()
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
 	fields := make([]RecordField, 0)
 	seen := make(map[string]struct{})
+	if materialized && len(table.rows) > 0 {
+		// The output field count is exact for a plain materialized table.
+		// Reserve the RecordField backing array before allocating it so append
+		// cannot geometrically over-allocate beyond the accounted capacity.
+		const recordFieldSlotBytes int64 = 24
+		rowCount := int64(len(table.rows))
+		if rowCount > int64(^uint64(0)>>1)/recordFieldSlotBytes {
+			return Value{}, fmt.Errorf("Record.FromTable field capacity size overflow")
+		}
+		if err := context.consumeBytes(rowCount * recordFieldSlotBytes); err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable field capacity: %w", err)
+		}
+		fields = make([]RecordField, 0, len(table.rows))
+		seen = make(map[string]struct{}, len(table.rows))
+	}
 	for rowIndex := 0; ; rowIndex++ {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		row, more, nextErr := iterator.Next(context)
