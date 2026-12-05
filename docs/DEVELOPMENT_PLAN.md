@@ -4256,3 +4256,8 @@ Exercise comparer-backed Distinct when user callback code returns a decision and
 ## P8-174 — Repeated projection cancellation
 
 Cancel from a lazy projected-field thunk on consecutive consumer contexts in Filter → Project → Distinct. Verify field cursor, source row, Filter decision, and callback counts across all attempts. Next investigate the Actions runner failures and validate the accumulated regression suite before expanding the operator matrix.
+
+
+## P8-175 — Group → Filter → Project recovery
+
+Build a real lazy Group → Filter → Project chain. Cancel immediately after the Filter callback returns its decision, then retry with a fresh context and verify the decision is committed once, Project emits all expected grouped rows, and EOF cleanup is correct. Follow with Group → Filter → Project budget-transfer and cancellation during Group's blocking initialization.
