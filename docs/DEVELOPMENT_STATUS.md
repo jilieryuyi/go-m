@@ -9670,3 +9670,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regressions for callback assignment, root generic inference, nested callback constraint collection, and atomic rejection of the incompatible direction.
 - Commits: `1d8fd8c`, `0aab1c7`, `a2dfe34`, `658b519`, `0420b04`, `36dea97`, `552a894`, `1d7257c`, plus documentation updates.
 - Exact-HEAD Go tests, gofmt, vet, and race checks remain unverified while Actions jobs fail before runner allocation.
+
+
+## P9-05 — Canonical effective domains for optional function parameters (2026-12-05)
+
+- Introduced `effectiveFunctionParameterType` and reused it across assignability, type rendering, type fingerprints, function joins, generic bound collection, generic unification, and mismatch diagnostics.
+- Optional `T` and optional `T?` now share the same effective domain and canonical function type identity, while the optionality bit remains distinct from a required nullable parameter.
+- Function joins intersect effective parameter domains; an optional `T` joined with a required `T?` becomes required `T?`.
+- Added tests for canonical fingerprints/rendering, nullable joins, and nullable generic evidence from optional function parameters.
+- Commits: `6da87dd`, `8623753`, `ade347f`, `0fcd3c0`, `218b574`, `da7b47e`, `a01f07a`, `f9960e7`, `aa3189f`, plus documentation commits.
+- Exact-HEAD tests, gofmt, vet, and race checks remain unverified while Actions jobs fail before runner allocation.
