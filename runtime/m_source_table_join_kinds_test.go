@@ -102,3 +102,19 @@ func TestMSourceTableJoinTreatsNullKeysAsEqual(t *testing.T) {
 		t.Fatalf("null-key join result=%s, want %s", got, want)
 	}
 }
+
+func TestMSourceTableJoinCompositeKeysMatchNullComponents(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{null, "east"}, {null, "west"}}, {"key", "region"}),
+		right = Table.FromRows({{null, "east", "matched"}, {null, "north", "other"}}, {"otherKey", "zone", "value"}),
+		flat = Table.Join(left, {"key", "region"}, right, {"otherKey", "zone"}, JoinKind.Inner),
+		nested = Table.NestedJoin(left, {"key", "region"}, right, {"otherKey", "zone"}, "matches", JoinKind.Inner),
+		expanded = Table.ExpandTableColumn(nested, "matches", {"value"})
+	in
+		{Table.ToRows(flat), Table.ToRows(expanded)}`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{{null, "east", null, "east", "matched"}}, {{null, "east", "matched"}}}`
+	if got != want {
+		t.Fatalf("composite NULL-key join result=%s, want %s", got, want)
+	}
+}
