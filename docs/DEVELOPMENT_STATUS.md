@@ -9326,3 +9326,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added nested `Nullable<List<T>>` propagation coverage to verify structural traversal reaches the inner generic variable.
 - Implementation commit: `4c94102`; regression commits: `ec86e4e`, `ff25faf`.
 - Verification remains pending: no local Go execution is available in this session; CI results must be checked for the exact commits.
+
+## P7-811 — Table row and nested Record constraint traversal (2026-12-05)
+
+- Added regression coverage for generic collection through `Table<Row>` where the row is a Record.
+- A nested required-field mismatch after an earlier generic-bearing field must reject collection without leaking the earlier inferred variable.
+- Added a positive case for `Table<Record<payload: Nullable<T>, tag?: text>>` against a row without the optional tag; the nested variable must infer as number.
+- This batch adds regression coverage to the existing recursive Table/Record/Nullable traversal; it does not claim full table type compatibility.
+- Test commit: `b2f7706`.
+- Verification remains pending until the exact commit is tested; no local Go execution is available.
