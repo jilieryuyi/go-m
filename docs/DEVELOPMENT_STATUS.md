@@ -8640,3 +8640,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Preserved graph-root output order and stage order within each output. Existing fixed/generated tests cover exact output membership and deterministic storage-order behavior.
 - Added a complexity note: final materialization changes from O(outputs × recompute nodes) membership probes to O(total node/output memberships) appends.
 - Exact-HEAD tests, race, vet, and benchmark remain unverified; the observed GitHub Actions job had no steps.
+
+
+## P7-715 — Added and removed output path lifecycle
+
+- Fixed revision path mapping to enumerate added-output routes and removed-output routes instead of skipping outputs absent from one endpoint snapshot.
+- Added regression tests for path mapping and end-to-end incremental impact: new output nodes are recomputed, retired output nodes are reported removed, and output ordering is preserved.
+- Existing global shared-node invalidation behavior is unchanged. Exact-HEAD Go tests, race, and vet remain unverified.
