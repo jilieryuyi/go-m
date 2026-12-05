@@ -744,3 +744,46 @@ func TestIncrementalMemberStatusesIdentifyReusedMembers(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluationSessionAffectedDependencyComponentsPreserveSCCs(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = B; shared B = A; shared C = B; shared D = 1; shared E = D + 1;`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	d := semantic.MemberIdentity{Section: "Main", Member: "D"}
+	e := semantic.MemberIdentity{Section: "Main", Member: "E"}
+	unknown := semantic.MemberIdentity{Section: "Other", Member: "Missing"}
+	components := session.AffectedDependencyComponents(a, a, unknown)
+	if len(components) != 2 {
+		t.Fatalf("affected components = %#v; want SCC(A,B) and C", components)
+	}
+	if len(components[0]) != 2 {
+		t.Fatalf("first affected component = %#v; want complete A/B SCC", components[0])
+	}
+	first := map[semantic.MemberIdentity]bool{}
+	for _, identity := range components[0] { first[identity] = true }
+	if !first[a] || !first[b] {
+		t.Fatalf("first component = %#v; want A and B together", components[0])
+	}
+	if len(components[1]) != 1 || components[1][0] != c {
+		t.Fatalf("second affected component = %#v; want only C", components[1])
+	}
+	components[0][0] = unknown
+	second := session.AffectedDependencyComponents(a)
+	if len(second) != 2 { t.Fatalf("second plan = %#v; want two components", second) }
+	for _, component := range second {
+		for _, identity := range component {
+			if identity == unknown { t.Fatal("caller mutation corrupted affected plan") }
+		}
+	}
+	if got := session.AffectedDependencyComponents(unknown); len(got) != 0 {
+		t.Fatalf("unknown-only affected plan = %#v; want empty", got)
+	}
+	if got := session.AffectedDependencyComponents(d); len(got) != 2 || got[0][0] != d || got[1][0] != e {
+		t.Fatalf("D affected plan = %#v; want D then E", got)
+	}
+}
