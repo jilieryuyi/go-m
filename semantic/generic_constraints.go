@@ -193,7 +193,8 @@ func (s *GenericConstraintSet) Fingerprint() string {
 	hash := sha256.New()
 	write := func(value string) { writeFingerprintString(hash, value) }
 	if s == nil {
-		return hex.EncodeToString(hash.Sum(nil))
+		// Nil and empty constraint sets represent the same state.
+		s = &GenericConstraintSet{}
 	}
 	names := make([]string, 0, len(s.variables))
 	for name := range s.variables { names = append(names, name) }
