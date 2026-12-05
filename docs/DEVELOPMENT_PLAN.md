@@ -4725,3 +4725,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Next: revalidate plan against current preflight immediately before executing any sink action, then persist per-action receipts for crash-safe continuation.
 - Validation status: implementation and regression tests committed; exact-HEAD Go checks pending.
 
+
+
+## P7-796 — Nested callback variance regression coverage
+
+- Lock down recursive generic mismatch paths through nested callback return positions and nested record fields.
+- Ensure callback parameter domains remain excluded from covariant result-evidence paths at every nesting level.
+- Cover missing callback return positions explicitly.
+- Validation status: regression tests and documentation committed; exact-HEAD gofmt, semantic package tests, full suite, race detector, vet, and CI remain pending.
