@@ -57,7 +57,9 @@ func TestFileStoreAuditSnapshotRejectsMalformedReport(t *testing.T) {
 }
 
 func TestFileStorePersistsEmptyAuditSnapshot(t *testing.T) {
-	coordinator, _, _, _ := prepareAuditFixture(t, "audit-empty")
+	run, err := NewTableIncrementalExecutionRun("audit-empty", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	coordinator := &TableIncrementalExecutionRecoveryCoordinator{Run:run, Results:NewMemoryTableIncrementalTaskResultStore(), Sink:NewMemoryTableIncrementalTransactionalSink(), Checkpoints:NewTableIncrementalExecutionMemoryStore(), CompletionManifests:NewMemoryTableIncrementalTaskCompletionManifestStore()}
 	report, err := coordinator.AuditCommittedRun()
 	if err != nil { t.Fatal(err) }
 	if len(report.Tasks) != 0 || report.CommittedOperationCount != 0 { t.Fatalf("expected empty audit report: %#v", report) }
