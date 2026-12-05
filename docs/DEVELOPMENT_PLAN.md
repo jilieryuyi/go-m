@@ -4144,3 +4144,7 @@ Audit and enforce the same terminal lifecycle contract across list/table adapter
 
 
 P8-142 follow-up: permanent failures from list-field evaluation, list iteration, row expansion, and working-set admission now pass through the same failure boundary: transient context errors remain retryable, while permanent failures close the owned source and retain cleanup causes. This closes the non-outer-Next failure paths in the adapter.
+
+## P8-143 — ExpandTableColumn terminal lifecycle
+
+Unify the outer and nested iterator ownership contract in `Table.ExpandTableColumn`: normal EOF closes the outer source; permanent outer/nested read or row-conversion failures terminate and clean up all owned iterators; cleanup errors remain discoverable with `errors.Is`; transient context failures retain resumable state; explicit Close detaches owned references and is idempotent. Require direct lifecycle regression tests and exact-HEAD formatting, unit, race, vet, fuzz, and compatibility validation.
