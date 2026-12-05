@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-54 — List shape-preserving builtin inference
+
+- Registered and specialized generic inference for List.Reverse, List.Buffer, and List.Distinct; added source-level regression cases.
+- This extends static semantic coverage only; runtime behavior and full M conformance remain separate.
+- Exact-HEAD validation is pending; no push workflow run was returned for the final commit.
+
+
 ### P1-01 — Token model and initial lexer
 
 - Status: Implemented; acceptance remains coupled to P1-02 conformance.
