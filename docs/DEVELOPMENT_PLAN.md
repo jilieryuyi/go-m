@@ -5593,3 +5593,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Document exact snapshot benchmark commands, environment metadata, output fields, interpretation, and optimization acceptance criteria.
 - Next: P10-60 inspect incremental runtime implementation and add differential correctness/benchmark baselines for edit batches, cache hits, invalidation fan-out, and full-evaluation fallback.
+
+
+## P10-60 — Incremental edit-batch differential coverage
+
+- Extend incremental runtime differential correctness from single-root changes to multi-component edit batches.
+- Benchmark 1, 10, and 50 edited chains in a 1,000-member program, including cache reuse/invalidation metrics.
+- Next: P10-61 assert cache-accounting boundaries for unchanged independent components versus changed roots and descendants; assess explainability of cache rejection reasons.
