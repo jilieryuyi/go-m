@@ -4814,3 +4814,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Follow-up: attach exact AST source spans to individual structural path segments and reconcile all generic inference diagnostics with callback assignability rules.
 
 - Follow-up: prefix low-level mismatch paths with the actual invocation parameter name so diagnostics identify the exact argument contract, not only a relative type-tree position.
+
+## P7-825 — Nullability-preserving conditional type joins
+
+- Make `any` dominate conditional branch joins before permissive assignability checks.
+- Join `null` with a concrete branch as the corresponding nullable type; preserve nullable and null-only joins.
+- Add parser-to-semantic regression coverage for both branch orders and `any` interactions.
+- Validation: exact-HEAD Go checks and CI remain pending.
+- Next: P7-826 — structural conditional joins for compatible record/table branches, preserving open/closed and optional-field constraints.
