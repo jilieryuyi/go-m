@@ -10031,3 +10031,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Deterministic ordering is retained by sorting adjacency lists after construction.
 - Added chain/star/cycle SCC graph benchmarks at 64, 256, and 1024 vertices, plus a 512-edge high-fanout regression test.
 - Benchmark results and executable test status are pending a functioning Go runner.
+
+
+## P44 — Versioned SCC condensation cache (2026-12-05)
+
+- Added relation-version tracking and lazy caching for the SCC condensation graph.
+- New subtype relations invalidate the cache; duplicate/self-relations and bound-only changes do not.
+- Solve reuses the internal graph snapshot. Public graph inspection returns a deep copy.
+- Clone starts with an independent lazy cache; Merge inherits invalidation through its staged clone.
+- Added lifecycle tests and cached-versus-rebuild graph benchmarks.
+- The mutable constraint set remains explicitly not safe for concurrent mutation/cache population. CI runner allocation remains unavailable; execution is pending.
