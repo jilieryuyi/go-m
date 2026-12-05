@@ -11365,3 +11365,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added a table-driven matrix for empty, model-only, resolution-only, inference-only, dependency-only, diagnostics-only, and intentionally invalid typed-nil inference results.
 - Validates source results, first-generation snapshots, and second-generation snapshots; covers nil receiver behavior.
 - The test is committed but unexecuted because Actions continues to fail before exposing runner-step evidence. No Go test pass is claimed.
+
+
+## P10-54 — Cross-generation symbol identity and isolation
+
+- Added a regression test asserting canonical shared-symbol pointer identity across model indexes, ordered symbols, global/section scopes, declaration indexes, and section-access bindings.
+- Verifies two snapshot generations remain internally consistent, retain canonical AST program identity, and isolate mutable symbol metadata from each other and the original.
+- Test is committed but unexecuted; Actions still fails before exposing runner IDs, steps, or logs. No Go test pass is claimed.
