@@ -656,3 +656,46 @@ func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
 		t.Fatalf("row Value = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
+
+
+func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing.T) {
+	first, err := RecordValue(
+		RecordField{Name: "Name", Value: TextValue("first")},
+		RecordField{Name: "Value", Value: NumberFromInt64(1)},
+	)
+	if err != nil { t.Fatal(err) }
+	second, err := RecordValue(
+		RecordField{Name: "Name", Value: TextValue("second")},
+	)
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{first, second})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if err == nil { t.Fatal("Record.FromTable succeeded with a row missing Value") }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed conversion retained %d budget bytes, want 0", got)
+	}
+}
+
+func TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName(t *testing.T) {
+	rows := make([]Value, 2)
+	for i := range rows {
+		row, err := RecordValue(
+			RecordField{Name: "Name", Value: TextValue("duplicate")},
+			RecordField{Name: "Value", Value: NumberFromInt64(int64(i))},
+		)
+		if err != nil { t.Fatal(err) }
+		rows[i] = row
+	}
+	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, rows)
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if err == nil { t.Fatal("Record.FromTable succeeded with duplicate field names") }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("duplicate-name failure retained %d budget bytes, want 0", got)
+	}
+}
