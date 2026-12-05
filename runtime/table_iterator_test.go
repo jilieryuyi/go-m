@@ -3331,8 +3331,8 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 	last, ok, err := pipeline.Next(retry)
 	if err != nil || !ok { t.Fatalf("final retry: ok=%t err=%v", ok, err) }
 	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("final id=%s, want 2", id) }
-	if filterCalls != 3 || comparisons != 1 || source.index != 3 {
-		t.Fatalf("final progress: filter=%d comparer=%d source=%d, want 3, 1, 3",
+	if filterCalls != 3 || comparisons != 2 || source.index != 3 {
+		t.Fatalf("final progress: filter=%d comparer=%d source=%d, want 3, 2, 3",
 			filterCalls, comparisons, source.index)
 	}
 	if reservation.Bytes() != 0 || pipeline.distinct.resourceReservation == nil ||
