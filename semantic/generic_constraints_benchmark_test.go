@@ -155,6 +155,36 @@ func BenchmarkGenericConstraintFingerprint(b *testing.B) {
 }
 
 
+func BenchmarkGenericConstraintFingerprintRelations(b *testing.B) {
+	for _, count := range []int{64, 256, 1024} {
+		for _, reverse := range []bool{false, true} {
+			name := "sorted"
+			if reverse {
+				name = "reverse"
+			}
+			b.Run(fmt.Sprintf("%s/%d", name, count), func(b *testing.B) {
+				constraints := NewGenericConstraintSet()
+				for index := 0; index < count; index++ {
+					position := index
+					if reverse {
+						position = count - index - 1
+					}
+					sub := fmt.Sprintf("T%04d", position)
+					super := fmt.Sprintf("T%04d", position+1)
+					if err := constraints.AddSubtypeRelation(sub, super); err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					_ = constraints.Fingerprint()
+				}
+			})
+		}
+	}
+}
+
 func BenchmarkGenericBoundLookup(b *testing.B) {
 	for _, count := range []int{8, 64, 256} {
 		bounds := make([]Type, count)
