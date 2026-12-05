@@ -172,3 +172,58 @@ func TestRunTableLineageGraphRevisionRejectsTypedNilCache(t *testing.T) {
 		t.Fatal("expected typed-nil cache to be rejected")
 	}
 }
+
+
+func TestRunTableLineageGraphRevisionPreventsLateOlderPublication(t *testing.T) {
+	graph := lineageRevisionRunnerFixture()
+	cache := NewMemoryTableLineageResultCache()
+	oldStarted := make(chan struct{})
+	releaseOld := make(chan struct{})
+	oldDone := make(chan error, 1)
+	go func() {
+		_, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "same-context", cache, 1,
+			func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+				if node.ID == "leaf" {
+					close(oldStarted)
+					<-releaseOld
+				}
+				return "old:" + node.ID, nil
+			})
+		oldDone <- err
+	}()
+	select {
+	case <-oldStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("older revision did not start")
+	}
+
+	newer, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "same-context", cache, 1,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			return "new:" + node.ID, nil
+		})
+	if err != nil {
+		t.Fatalf("newer revision failed to publish: %v", err)
+	}
+	if newer.Execution.Values["root"] != "new:root" {
+		t.Fatalf("newer execution result = %#v", newer.Execution.Values)
+	}
+
+	close(releaseOld)
+	select {
+	case err := <-oldDone:
+		if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+			t.Fatalf("older revision error = %v, want superseded", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("older revision did not finish")
+	}
+
+	for _, id := range []string{"root", "leaf"} {
+		key, err := TableLineageGraphNodeResultCacheKey(graph, id, "same-context")
+		if err != nil { t.Fatal(err) }
+		value, ok := cache.Get(key)
+		if !ok || value != "new:"+id {
+			t.Fatalf("cache[%s] = %v, %v; want newer revision value", id, value, ok)
+		}
+	}
+}
