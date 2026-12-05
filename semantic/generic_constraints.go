@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"crypto/sha256"
+	"sync"
 	"encoding/hex"
 	"fmt"
 	"sort"
@@ -221,6 +222,69 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		write(relation.Super)
 	}
 	return hex.EncodeToString(hash.Sum(nil))
+}
+
+
+type GenericInferenceCache struct {
+	mu sync.RWMutex
+	entries map[string]map[string]Type
+}
+
+func NewGenericInferenceCache() *GenericInferenceCache {
+	return &GenericInferenceCache{entries: make(map[string]map[string]Type)}
+}
+
+func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[string]Type, bool) {
+	if c == nil { return nil, false }
+	key := constraints.Fingerprint()
+	c.mu.RLock()
+	value, ok := c.entries[key]
+	if !ok {
+		c.mu.RUnlock()
+		return nil, false
+	}
+	result := cloneGenericSubstitution(value)
+	c.mu.RUnlock()
+	return result, true
+}
+
+func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
+	if c == nil { return }
+	key := constraints.Fingerprint()
+	value := cloneGenericSubstitution(substitution)
+	c.mu.Lock()
+	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
+	c.entries[key] = value
+	c.mu.Unlock()
+}
+
+func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
+	if c == nil { return }
+	key := constraints.Fingerprint()
+	c.mu.Lock()
+	delete(c.entries, key)
+	c.mu.Unlock()
+}
+
+func (c *GenericInferenceCache) Clear() {
+	if c == nil { return }
+	c.mu.Lock()
+	c.entries = make(map[string]map[string]Type)
+	c.mu.Unlock()
+}
+
+func (c *GenericInferenceCache) Len() int {
+	if c == nil { return 0 }
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return len(c.entries)
+}
+
+func cloneGenericSubstitution(source map[string]Type) map[string]Type {
+	if source == nil { return nil }
+	result := make(map[string]Type, len(source))
+	for name, typ := range source { result[name] = cloneType(typ) }
+	return result
 }
 
 // Solve computes a detached substitution map. It propagates relational bounds
