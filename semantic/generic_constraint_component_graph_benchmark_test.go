@@ -33,7 +33,7 @@ func BenchmarkGenericConstraintSCCGraph(b *testing.B) {
 					_ = constraints.relationComponentGraph()
 					b.ResetTimer()
 					for iteration := 0; iteration < b.N; iteration++ {
-						_ = constraints.RelationComponentGraph()
+						_ = constraints.relationComponentGraph()
 					}
 				})
 				b.Run("rebuild", func(b *testing.B) {
