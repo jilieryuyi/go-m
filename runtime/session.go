@@ -210,7 +210,7 @@ type MemberDependencySnapshot struct {
 // MemberDependencies returns a detached direct-dependency snapshot for every
 // member in dependency-first SCC order. It does not evaluate any member.
 // Duplicate declaration identities remain separate entries because each
-entry represents one concrete declaration in the session's syntax snapshot.
+// entry represents one concrete declaration in the session's syntax snapshot.
 func (s *EvaluationSession) MemberDependencies() []MemberDependencySnapshot {
 	if s == nil || s.dependencyGraph == nil {
 		return nil
