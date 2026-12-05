@@ -31,7 +31,7 @@ func reserveTableFromListSplitScratch(ctx *EvaluationContext, text string) error
 	partCount := int64(strings.Count(text, ",") + 1)
 	textBytes := int64(len(text))
 	maxInt64 := int64(^uint64(0) >> 1)
-	if partCount > (maxInt64-fixedBytes-textBytes)/perPartBytes {
+	if textBytes > maxInt64-fixedBytes || partCount > (maxInt64-fixedBytes-textBytes)/perPartBytes {
 		return fmt.Errorf("Table.FromList splitter scratch size overflow")
 	}
 	return ctx.consumeBytes(fixedBytes + textBytes + partCount*perPartBytes)
