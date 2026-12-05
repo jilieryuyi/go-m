@@ -4344,3 +4344,7 @@ Strengthen the parsed-M `Table.Join` acceptance test to validate actual row valu
 ## P8-194 — M-source NestedJoin JoinKind conformance
 
 Add parser-to-runtime acceptance coverage for every JoinKind accepted by `Table.NestedJoin`. Assert observable row ordering, unmatched-left behavior, synthetic right-only rows, and nested table cardinality. Follow with type/schema and comparer edge-case audits; do not treat these fixtures as passing until exact-HEAD CI or local Go execution is available.
+
+## P8-195 — NestedJoin comparer argument boundary
+
+Reject ambiguous multiple variadic comparer-list arguments rather than silently using only the first. Preserve the existing M-source validation matrix for comparer function kind, per-key arity, return values restricted to -1/0/1, and composite keys. Continue with null-key and error/cancellation propagation cases.
