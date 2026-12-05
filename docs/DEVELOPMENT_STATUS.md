@@ -8837,3 +8837,13 @@ Parent-context cancellation is externally controlled and is observed at operatio
 
 
 - P7-746 CI follow-up: GitHub Actions run 7782 and subsequent runs fail immediately with `runner_id=0`, no executed steps, and unavailable job logs. This indicates the job did not reach a runner; it is not a test pass or a diagnosable source-level test failure. Go tests, race, vet, and formatting remain unverified.
+
+
+## P7-747 — Recovery-aware checkpoint version fencing (2026-12-05)
+
+- Added a per-run checkpoint-version cursor, initialized to zero and advanced only after successful CAS persistence.
+- Restored combined checkpoints now transfer their persisted version into the reconstructed execution run.
+- Added `CheckpointVersion` and local expected-version validation to prevent a run instance from accidentally checkpointing against a caller-supplied version that it has not adopted.
+- Added an end-to-end file-store recovery test that resumes at the persisted version and proves a pre-recovery run instance cannot overwrite the new checkpoint.
+- The store CAS remains authoritative across independent instances; the local cursor is an additional guard, not a distributed lease. External side effects still require idempotency/fencing.
+- GitHub Actions continues to fail before runner assignment (`runner_id=0`, no executed steps, no logs). Unit tests, race, vet, and formatting remain unverified.
