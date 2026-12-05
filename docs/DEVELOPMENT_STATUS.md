@@ -10702,3 +10702,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added M-source tests that feed equivalent Number+Null, Logical, and Text datasets through List.Sort and Table.Sort.
 - Both public operations are checked against the same expected scalar ordering.
 - CI remains unresolved because prior job-log downloads return BlobNotFound; see `docs/P8-234.md`.
+
+## P8-235 — Unified comparer result validation (2026-12-06)
+
+- Found a contract mismatch: List.Sort required exact integer -1/0/1, while Table.SortBy accepted any number and used its sign.
+- Added shared `comparisonResultSign`; both sort paths now reject fractions and out-of-range integers.
+- Added direct and M-level boundary tests. See `docs/P8-235.md`.
+- CI validation remains unresolved; do not treat the committed tests as passing.
