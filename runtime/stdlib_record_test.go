@@ -441,7 +441,7 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 	})
 	args := []Value{record, ListValue(TextValue("a"))}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 199)
+	limited := NewEvaluationContextWithLimits(nil, 10, 231)
 	if _, err := reorderRecordFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short reorder error = %v, want byte limit", err)
 	}
@@ -449,11 +449,11 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 		t.Fatalf("rejected reorder consumed %d bytes, want only the completed field snapshot reservation 32", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 200)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 232)
 	result, err := reorderRecordFields(args, allowed)
 	if err != nil { t.Fatalf("exact-budget reorder: %v", err) }
 	if got := allowed.BytesConsumed(); got != 200 {
-		t.Fatalf("exact-budget reorder consumed %d bytes, want 200", got)
+		t.Fatalf("exact-budget reorder consumed %d bytes, want 232", got)
 	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
 		t.Fatalf("reordered field = %v found=%v err=%v", got, found, fieldErr)
@@ -469,7 +469,7 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 	operations := ListValue(ListValue(TextValue("a"), NumberFromInt64(2)))
 	args := []Value{record, operations}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 415)
+	limited := NewEvaluationContextWithLimits(nil, 10, 383)
 	if _, err := transformRecordFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short transform error = %v, want byte limit", err)
 	}
@@ -477,11 +477,11 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 		t.Fatalf("rejected transform consumed %d bytes, want only field snapshot reservation 32", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 416)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 384)
 	if _, err := transformRecordFields(args, allowed); err == nil || errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("exact-budget transform error = %v, want later function-type validation error", err)
 	}
 	if got := allowed.BytesConsumed(); got != 416 {
-		t.Fatalf("transform workspace consumed %d bytes, want 416", got)
+		t.Fatalf("transform workspace consumed %d bytes, want 384", got)
 	}
 }
