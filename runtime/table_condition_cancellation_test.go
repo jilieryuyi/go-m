@@ -10,7 +10,7 @@ func TestConditionIteratorChecksCancellationBeforeReadingHostSource(t *testing.T
 	source := &windowCancelAfterReadIterator{
 		rows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
 	}
-	iterator := &conditionTableIterator{inner: source, predicate: Null(), takeWhile: true}
+	iterator := &conditionTableIterator{inner: source, predicate: NullValue(), takeWhile: true}
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -36,7 +36,7 @@ func TestConditionIteratorPreservesRowWhenHostCancelsDuringRead(t *testing.T) {
 	}
 	host, cancel := context.WithCancel(context.Background())
 	source := &windowCancelAfterReadIterator{rows: rows, cancel: cancel}
-	iterator := &conditionTableIterator{inner: source, predicate: Null(), takeWhile: true}
+	iterator := &conditionTableIterator{inner: source, predicate: NullValue(), takeWhile: true}
 	cancelable := NewEvaluationContextWithContext(host)
 
 	_, ok, err := iterator.Next(cancelable)
