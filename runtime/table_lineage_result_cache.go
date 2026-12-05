@@ -236,9 +236,16 @@ func (c *MemoryTableLineageResultCache) CommitRevision(executionContext string, 
 	if executionContext == "" || generation == 0 {
 		return result, fmt.Errorf("execution context and non-zero revision generation are required")
 	}
+	entryKeys := make(map[string]struct{}, len(entries))
 	for i, entry := range entries {
 		if entry.Key == "" {
 			return result, fmt.Errorf("cache batch entry %d has an empty key", i)
+		}
+		entryKeys[entry.Key] = struct{}{}
+	}
+	for _, key := range obsoleteKeys {
+		if _, conflict := entryKeys[key]; key != "" && conflict {
+			return result, fmt.Errorf("cache key %q cannot be both published and invalidated in one revision commit", key)
 		}
 	}
 	c.mu.Lock()
