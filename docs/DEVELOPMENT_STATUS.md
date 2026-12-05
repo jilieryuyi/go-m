@@ -8647,3 +8647,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Fixed revision path mapping to enumerate added-output routes and removed-output routes instead of skipping outputs absent from one endpoint snapshot.
 - Added regression tests for path mapping and end-to-end incremental impact: new output nodes are recomputed, retired output nodes are reported removed, and output ordering is preserved.
 - Existing global shared-node invalidation behavior is unchanged. Exact-HEAD Go tests, race, and vet remain unverified.
+
+
+## P7-716 — Incremental route retention and affected-output normalization
+
+- Added a multi-terminal partial-change regression: unchanged sibling routes remain reusable, replaced routes produce added/removed impacts, shared ancestors on new routes are invalidated, and only absent final node IDs are retired.
+- Deduplicated explicit affected-output names in first-seen order before path enumeration, preventing duplicate route counts and repeated work.
+- Added duplicate-output regression coverage. Tests, race, and vet are not yet verified on exact HEAD.
