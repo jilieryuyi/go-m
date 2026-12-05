@@ -8195,3 +8195,9 @@ Validation remains unresolved: local gofmt/tests/race/vet were not run. Exact-HE
 Added a regression test composing a generated List inside a row of a lazy Table, then embedding that Table in a Record across Record.ToTable / Record.FromTable. The test verifies that outer conversion and field access remain lazy, a transient cancellation during nested list demand can be retried, the successful list prefix remains memoized across a second Table traversal, and the Table factory is independently reopened for replay. No production behavior or public API changed. See `docs/P8-125.md`.
 
 Validation remains unresolved: local gofmt/tests/race/vet were not run. Recent GitHub Actions failures expose no step details or logs, so the failing stage cannot be identified from available evidence.
+
+## P8-126 concurrent nested lazy Table traversals (2026-12-05)
+
+Added a concurrency regression test for a lazy Table embedded in a Record and passed through Record.ToTable / Record.FromTable. Twenty-four independent table traversals concurrently demand the same nested generated List item. The test checks that the table factory opens independently for each traversal while the nested List generator publishes and computes the shared prefix exactly once. Atomic counters and a synchronized start gate make the lifecycle assertions deterministic. No production code or public API changed. See `docs/P8-126.md`.
+
+Validation remains unresolved: local gofmt/tests/race/vet were not run. GitHub Actions failures still provide no step details or downloadable logs through the available API.
