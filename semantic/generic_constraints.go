@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"container/heap"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -550,7 +551,12 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// Seed only arcs whose source already carries evidence. Empty source
 	// variables cannot propagate anything until an incoming arc changes them;
 	// those outgoing arcs are scheduled by the normal changed-target path.
-	queue := make([]int, 0, len(arcs))
+	// Arc indexes are already sorted by propagation direction and SCC
+	// topological rank. A min-heap preserves that priority when newly enabled
+	// arcs are scheduled, unlike a FIFO queue that can process downstream work
+	// before an earlier-ranked pending component.
+	queue := &genericPropagationArcHeap{}
+	heap.Init(queue)
 	inQueue := make([]bool, len(arcs))
 	for index, arc := range arcs {
 		source := bounds[arc.source]
@@ -559,12 +565,12 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			hasEvidence = len(source.upper) != 0
 		}
 		if hasEvidence {
-			queue = append(queue, index)
+			heap.Push(queue, index)
 			inQueue[index] = true
 		}
 	}
-	for cursor := 0; cursor < len(queue); cursor++ {
-		arcIndex := queue[cursor]
+	for queue.Len() > 0 {
+		arcIndex := heap.Pop(queue).(int)
 		inQueue[arcIndex] = false
 		arc := arcs[arcIndex]
 		source := bounds[arc.source]
@@ -632,17 +638,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			bounds[arc.target] = target
 			for _, nextArc := range outgoing[arc.target] {
 				if !inQueue[nextArc] {
-					// Discard the consumed prefix before extending the worklist.
-					// Long propagation chains should not retain every processed
-					// queue slot when only a small frontier remains pending.
-					if cursor > 1024 && cursor*2 >= len(queue) {
-						remaining := copy(queue, queue[cursor+1:])
-						queue = queue[:remaining]
-						// The loop increments cursor after this arc finishes; use -1
-						// so the first retained pending entry is processed at index zero.
-						cursor = -1
-					}
-					queue = append(queue, nextArc)
+					heap.Push(queue, nextArc)
 					inQueue[nextArc] = true
 				}
 			}
@@ -689,6 +685,22 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		result[name] = cloneType(candidate)
 	}
 	return result, nil
+}
+
+// genericPropagationArcHeap prioritizes the already-ranked propagation arcs.
+// Arc indexes encode lower-before-upper and SCC topological ordering.
+type genericPropagationArcHeap []int
+
+func (h genericPropagationArcHeap) Len() int { return len(h) }
+func (h genericPropagationArcHeap) Less(i, j int) bool { return h[i] < h[j] }
+func (h genericPropagationArcHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *genericPropagationArcHeap) Push(value any) { *h = append(*h, value.(int)) }
+func (h *genericPropagationArcHeap) Pop() any {
+	old := *h
+	last := len(old) - 1
+	value := old[last]
+	*h = old[:last]
+	return value
 }
 
 // initialGenericConstraintRoutes seeds each bound with its owning variable.
