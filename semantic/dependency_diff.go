@@ -24,6 +24,7 @@ const (
 	MemberValueChanged MemberModificationKind = 1 << iota
 	MemberAttributesChanged
 	MemberSharedFlagChanged
+	MemberNameFormChanged
 )
 
 // MemberChange describes one logical member change. Previous is nil for an
@@ -288,6 +289,7 @@ func memberModificationKinds(previous, current *ast.SectionMember) MemberModific
 	if previous == nil || current == nil { return 0 }
 	var kinds MemberModificationKind
 	if previous.Shared != current.Shared { kinds |= MemberSharedFlagChanged }
+	if previous.Name != nil && current.Name != nil && (previous.Name.Quoted != current.Name.Quoted || previous.Name.Generalized != current.Name.Generalized) { kinds |= MemberNameFormChanged }
 	if !sameExpressionStructure(previous.Attributes, current.Attributes) { kinds |= MemberAttributesChanged }
 	if !sameExpressionStructure(previous.Value, current.Value) { kinds |= MemberValueChanged }
 	return kinds
