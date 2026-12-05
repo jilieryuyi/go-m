@@ -161,23 +161,31 @@ func TestEvaluationSessionConcurrentParentForcingAndChildSnapshots(t *testing.T)
 	}
 
 	const workers = 12
+	const parentWorkers = 8
 	start := make(chan struct{})
 	var wait sync.WaitGroup
-	errors := make(chan error, workers+1)
+	errors := make(chan error, workers+parentWorkers+1)
 
-	wait.Add(1)
-	go func() {
-		defer wait.Done()
-		<-start
-		for i := members - 1; i >= 0; i-- {
-			name := fmt.Sprintf("N%d", i)
-			got, found, err := parentValue.FieldWithContext(name, NewEvaluationContext())
-			if err != nil || !found || got.String() != fmt.Sprint(i+1) {
-				errors <- fmt.Errorf("parent %s=%v found=%v err=%v; want %d", name, got, found, err, i+1)
-				return
+	// Several independent contexts demand overlapping members concurrently.
+	// All callers must observe the same memoized values without sharing an
+	// EvaluationContext between goroutines.
+	for worker := 0; worker < parentWorkers; worker++ {
+		worker := worker
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			<-start
+			for _, index := range []int{members - 1, 63, 31, 0} {
+				name := fmt.Sprintf("N%d", index)
+				got, found, err := parentValue.FieldWithContext(name, NewEvaluationContext())
+				if err != nil || !found || got.String() != fmt.Sprint(index+1) {
+					errors <- fmt.Errorf("parent worker %d %s=%v found=%v err=%v; want %d",
+						worker, name, got, found, err, index+1)
+					return
+				}
 			}
-		}
-	}()
+		}()
+	}
 
 	for worker := 0; worker < workers; worker++ {
 		worker := worker
