@@ -319,3 +319,26 @@ func TestStandardLibraryNestedJoinExpandSelectTransformPipeline(t *testing.T) {
 		t.Fatalf("NestedJoin/Expand/Select/Transform pipeline = %s, want %s", got, want)
 	}
 }
+
+func TestNestedJoinRejectsMultipleComparerLists(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner,
+		nil, nil,
+	)
+	if err == nil {
+		t.Fatal("NestedJoin silently accepted multiple comparer lists; want argument error")
+	}
+}
