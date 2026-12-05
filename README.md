@@ -962,3 +962,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-836 — Nested upper-bound mismatch diagnostics](docs/P7-836.md)
 - [P7-837 — Nested generic variable identity](docs/P7-837.md)
 - [P7-838 — Preserve unresolved variables during nested substitution](docs/P7-838.md)
+
+- [P7-850 — Direct member dependent snapshots](docs/P7-850.md)
