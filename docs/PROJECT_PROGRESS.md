@@ -3579,3 +3579,11 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 - Unknown and generic-variable subtrees remain explicitly unverified; concrete sibling/descendant declarations are still compared.
 - Added focused comparator tests for nested list, nullable, table-row, record-optional, nested-function, and generic-deferred cases.
 - GitHub Actions runner provisioning remains blocked; no test pass is claimed.
+
+
+## P9-74 — Collection signature graph validation and parameter-order correction
+
+- Extended recursive type-graph integrity checks to all List and Table semantic builtin descriptors.
+- Added malformed-graph regressions for missing child nodes, empty type/parameter/field names, duplicate record fields, and duplicate function parameters.
+- Corrected the validator to allow required parameters after optional parameters: M's named-argument binding checks omission per parameter, not by requiring optional parameters to form a suffix.
+- Code and documentation committed, but Actions runner provisioning remains unavailable; no Go test or formatting pass is claimed.
