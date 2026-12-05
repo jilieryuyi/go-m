@@ -8161,3 +8161,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a Close-failure regression test and round-trip tests for stable field order, null values, case-distinct names, and empty records.
 - Details: `docs/P8-120.md`.
 - Local Go validation remains unexecuted; current Actions jobs have no assigned runner.
+
+
+## Additional continuation (2026-12-05, P8-121)
+
+- Added deterministic property-style Record.ToTable / Record.FromTable round-trip coverage over 128 generated records.
+- The corpus includes empty records, varied field counts, null, logical, integer, and text values; a fixed seed keeps cases reproducible without external dependencies.
+- Details: `docs/P8-121.md`.
+- Validation remains pending: the container cannot resolve github.com, and current Actions jobs have no runner assignment.
