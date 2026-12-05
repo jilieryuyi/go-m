@@ -10759,3 +10759,7 @@ Added semantic primitives for selecting, removing, renaming, and adding columns 
 ## P9-37 — Source-level Table schema inference (2026-12-06)
 
 Connected static `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColumns`, and `Table.AddColumn` calls to expression type inference. Added generic registry signatures with runtime optional parameters and advanced registry version to v2. Static column lists transform record row schemas; AddColumn infers callback return types and checks explicit `columnType`; dynamic names retain conservative source types. MissingField policy effects remain unsupported. Source-level regression tests were added; exact-HEAD validation is pending.
+
+## P9-38 — Expanded Table schema inference (2026-12-06)
+
+Extended the standard library registry to v3 with `Table.TransformColumnTypes`, `Table.ReorderColumns`, and `Table.AddIndexColumn`. Connected static calls to source-level inference. Added static `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull` handling for the covered schema operations. Dynamic names/policies remain conservative. Added semantic and source-level tests. Existing Go CI workflow includes formatting, unit tests, vet, race, Unicode validation, and fuzz jobs; check actual run status before claiming validation.
