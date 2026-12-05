@@ -309,7 +309,16 @@ func (c *GenericInferenceCache) getFingerprint(key string) (map[string]Type, boo
 // Store records a detached substitution and evicts the oldest entry when full.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
 	if c == nil { return }
-	c.storeFingerprint(constraints.Fingerprint(), substitution)
+	key := constraints.Fingerprint()
+	value := cloneGenericSubstitution(substitution)
+	c.mu.Lock()
+	// An explicit Store supersedes any older computation for this key.
+	if flight := c.flights[key]; flight != nil {
+		flight.invalidated = true
+		delete(c.flights, key)
+	}
+	c.storeFingerprintLocked(key, value)
+	c.mu.Unlock()
 }
 
 // Delete removes the entry associated with constraints.
