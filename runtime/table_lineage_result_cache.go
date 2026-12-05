@@ -62,6 +62,13 @@ type TableLineageResultCacheRevisionWriter interface {
 }
 
 
+// TableLineageResultCacheRevisionGenerationReader exposes the current
+// generation so a coordinator can validate a checkpoint before resuming it.
+// Durable cache adapters should implement this using their persisted fence.
+type TableLineageResultCacheRevisionGenerationReader interface {
+	CurrentRevisionGeneration(executionContext string) (uint64, bool)
+}
+
 // TableLineageResultCacheRevisionCommitter atomically publishes a revision's
 // result batch and removes obsolete keys under the same generation fence.
 // Implementations must leave the cache unchanged when validation fails.
@@ -158,6 +165,19 @@ func (c *MemoryTableLineageResultCache) BeginRevision(executionContext string) (
 	}
 	c.revisionGenerations[executionContext]++
 	return c.revisionGenerations[executionContext], nil
+}
+
+
+// CurrentRevisionGeneration returns the current generation for an execution
+// context without changing cache state.
+func (c *MemoryTableLineageResultCache) CurrentRevisionGeneration(executionContext string) (uint64, bool) {
+	if c == nil || executionContext == "" {
+		return 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	generation, ok := c.revisionGenerations[executionContext]
+	return generation, ok && generation != 0
 }
 
 // SetManyForRevision atomically publishes entries only if generation is still
