@@ -446,7 +446,16 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		ok,err:=it.loadLeft(ctx)
 		if err!=nil{return Value{},false,err}
 		if ok {continue}
-		if !it.trackRight{return Value{},false,nil}
+		if !it.trackRight {
+			// Even joins without a right-side tail must close the probe source
+			// when EOF is observed. Close is idempotent, and its error is
+			// replayed by subsequent Next calls.
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
 		for it.rightTailIndex<len(it.rightRows.rows) {
 			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 			i:=it.rightTailIndex
