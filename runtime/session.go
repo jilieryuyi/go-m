@@ -29,6 +29,16 @@ type EvaluationSession struct {
 	evaluationFailures        atomic.Uint64
 }
 
+// EvaluationStatus reports the lifecycle state of the session's top-level
+// memoized evaluation. It is a non-forcing snapshot: querying status never
+// starts or waits for evaluation.
+func (s *EvaluationSession) EvaluationStatus() ThunkStatus {
+	if s == nil || s.result == nil {
+		return ThunkFailed
+	}
+	return s.result.Status()
+}
+
 // MemberEvaluationStatus is a detached snapshot of one section member's
 // lazy evaluation lifecycle. Reused is true when the value was seeded from a
 // compatible prior-session cache and therefore has no member thunk to force.
