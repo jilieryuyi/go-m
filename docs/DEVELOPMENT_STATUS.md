@@ -10288,6 +10288,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-193 — Repeatable lazy ExpandTableColumn traversal
+
+- Added `runtime/table_expand_table_column_repeatable_iteration_test.go`.
+- Verifies lazy planning opens no sources; two independent traversals each open and close fresh outer and nested cursors.
+- Each traversal deliberately closes early after producing its first row, then the next traversal still returns the expected nested payload.
+- CI validation is pending; no test pass is claimed.
+
 ## P7-933 — Missing optional fields in NestedJoin keys
 
 - Added M-source coverage for Table.FromRecords normalizing an omitted join-key field with MissingField.UseNull.
