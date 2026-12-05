@@ -82,3 +82,36 @@ func TestTableLineageRevisionCoordinatorParentCancellation(t *testing.T) {
 		t.Fatalf("publish after parent cancellation = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestTableLineageRevisionCoordinatorRejectsTypedNilCache(t *testing.T) {
+	var cache *MemoryTableLineageResultCache
+	if _, err := NewTableLineageRevisionCoordinator(cache); err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
+
+func TestTableLineageRevisionCoordinatorKeepsContextsIndependent(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := coordinator.Begin(context.Background(), "tenant-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := coordinator.Begin(context.Background(), "tenant-two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Context().Err() != nil {
+		t.Fatalf("starting another context cancelled first revision: %v", first.Context().Err())
+	}
+	if err := first.Publish([]TableLineageCacheEntry{{Key: "one", Value: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Publish([]TableLineageCacheEntry{{Key: "two", Value: 2}}); err != nil {
+		t.Fatal(err)
+	}
+}
