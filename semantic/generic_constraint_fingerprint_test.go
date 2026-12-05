@@ -195,3 +195,40 @@ func TestGenericConstraintFingerprintIgnoresFunctionParameterNames(t *testing.T)
 		t.Fatal("generic constraint cache identity must ignore function formal parameter names")
 	}
 }
+
+
+func TestGenericConstraintFingerprintCanonicalizesEquivalentBoundsAndMergesSources(t *testing.T) {
+	functionBound := func(parameterName string) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: parameterName, Type: primitive("number")}},
+			Return: typePointer(primitive("text")),
+		}
+	}
+	first := NewGenericConstraintSet()
+	if err := first.AddLowerBoundAt("T", functionBound("left"), "argument.left"); err != nil { t.Fatal(err) }
+	if err := first.AddLowerBoundAt("T", functionBound("right"), "argument.right"); err != nil { t.Fatal(err) }
+
+	second := NewGenericConstraintSet()
+	if err := second.AddLowerBoundAt("T", functionBound("right"), "argument.right"); err != nil { t.Fatal(err) }
+	if err := second.AddLowerBoundAt("T", functionBound("left"), "argument.left"); err != nil { t.Fatal(err) }
+
+	if got, want := first.Fingerprint(), second.Fingerprint(); got != want {
+		t.Fatalf("equivalent bound sets with reversed insertion order differ: %s != %s", got, want)
+	}
+
+	single := NewGenericConstraintSet()
+	if err := single.AddLowerBoundAt("T", functionBound("canonical"), "argument.left"); err != nil { t.Fatal(err) }
+	if single.Fingerprint() == first.Fingerprint() {
+		t.Fatal("canonical deduplication discarded distinct provenance paths")
+	}
+
+	cache := NewGenericInferenceCache()
+	cache.Store(first, map[string]Type{"T": functionBound("cached")})
+	if _, ok := cache.Get(second); !ok {
+		t.Fatal("cache missed a structurally equivalent generic constraint set")
+	}
+	if stats := cache.Stats(); stats.Hits != 1 {
+		t.Fatalf("cache hits = %d, want 1", stats.Hits)
+	}
+}
