@@ -3,7 +3,10 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Environment errors distinguish an absent name from a declared but
@@ -15,6 +18,8 @@ var (
 	ErrAlreadyInitialized  = errors.New("binding already initialized")
 	ErrInvalidThunk        = errors.New("invalid thunk")
 )
+
+var nextEnvironmentIdentity atomic.Uint64
 
 type binding struct {
 	mu          sync.RWMutex
@@ -31,6 +36,8 @@ type binding struct {
 // treated as immutable; mutable objects captured by Callable implementations
 // remain the callable's responsibility.
 type Environment struct {
+	identity uint64
+	revision atomic.Uint64
 	mu      sync.RWMutex
 	parent  *Environment
 	bindings map[string]*binding
@@ -39,6 +46,7 @@ type Environment struct {
 // NewEnvironment creates a scope whose parent may be nil.
 func NewEnvironment(parent *Environment) *Environment {
 	return &Environment{
+		identity: nextEnvironmentIdentity.Add(1),
 		parent:   parent,
 		bindings: make(map[string]*binding),
 	}
@@ -81,6 +89,7 @@ func (e *Environment) Define(name string, value Value) error {
 		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
 	}
 	e.bindings[name] = &binding{value: value, initialized: true}
+	e.revision.Add(1)
 	return nil
 }
 
@@ -102,6 +111,7 @@ func (e *Environment) DefineThunk(name string, thunk *Thunk) error {
 		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
 	}
 	e.bindings[name] = &binding{thunk: thunk, initialized: true}
+	e.revision.Add(1)
 	return nil
 }
 
@@ -138,6 +148,7 @@ func (e *Environment) DefineThunks(names []string, thunks []*Thunk) error {
 	for name, slot := range pending {
 		e.bindings[name] = slot
 	}
+	if len(pending) != 0 { e.revision.Add(1) }
 	return nil
 }
 
@@ -158,6 +169,7 @@ func (e *Environment) Declare(name string) error {
 		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
 	}
 	e.bindings[name] = &binding{}
+	e.revision.Add(1)
 	return nil
 }
 
@@ -180,6 +192,7 @@ func (e *Environment) Initialize(name string, value Value) error {
 	}
 	slot.value = value
 	slot.initialized = true
+	e.revision.Add(1)
 	return nil
 }
 
@@ -205,6 +218,7 @@ func (e *Environment) InitializeThunk(name string, thunk *Thunk) error {
 	}
 	slot.thunk = thunk
 	slot.initialized = true
+	e.revision.Add(1)
 	return nil
 }
 
@@ -303,6 +317,8 @@ func snapshotEnvironment(source *Environment) *Environment {
 	}
 	parent := snapshotEnvironment(source.parent)
 	snapshot := NewEnvironment(parent)
+	snapshot.identity = source.identity
+	snapshot.revision.Store(source.revision.Load())
 
 	source.mu.RLock()
 	copied := make(map[string]*binding, len(source.bindings))
@@ -319,4 +335,24 @@ func snapshotEnvironment(source *Environment) *Environment {
 
 	snapshot.bindings = copied
 	return snapshot
+}
+
+
+// Fingerprint identifies the lexical environment structure and its mutation
+// revisions. It is stable across snapshots of the same environment and changes
+// whenever any scope in the parent chain is mutated through Environment APIs.
+func (e *Environment) Fingerprint() string {
+	if e == nil {
+		return "nil-environment"
+	}
+	var builder strings.Builder
+	for scope := e; scope != nil; scope = scope.parent {
+		if builder.Len() != 0 {
+			builder.WriteByte('/')
+		}
+		builder.WriteString(strconv.FormatUint(scope.identity, 10))
+		builder.WriteByte(':')
+		builder.WriteString(strconv.FormatUint(scope.revision.Load(), 10))
+	}
+	return builder.String()
 }
