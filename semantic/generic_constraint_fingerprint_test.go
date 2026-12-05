@@ -56,3 +56,54 @@ func TestGenericConstraintSetFingerprintDoesNotMutateAndHandlesNil(t *testing.T)
 		t.Fatalf("Fingerprint() mutated set: %s != %s", got, want)
 	}
 }
+
+
+func TestTypeFingerprintDistinguishesStructuralMetadata(t *testing.T) {
+	number := primitive("number")
+	cases := []struct {
+		name string
+		left Type
+		right Type
+	}{
+		{name: "record optionality", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number, Optional: true}}}},
+		{name: "record openness", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: number}}, Open: true}},
+		{name: "function parameter name", left: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number}}, Return: typePointer(number)}, right: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "y", Type: number}}, Return: typePointer(number)}},
+		{name: "function optionality", left: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number}}, Return: typePointer(number)}, right: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number, Optional: true}}, Return: typePointer(number)}},
+		{name: "nil versus explicit unknown", left: Type{Kind: TypeList}, right: Type{Kind: TypeList, Item: typePointer(UnknownType())}},
+		{name: "primitive name", left: primitive("number"), right: primitive("text")},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if typeFingerprint(test.left) == typeFingerprint(test.right) {
+				t.Fatal("different type structures produced the same fingerprint")
+			}
+		})
+	}
+}
+
+func TestTypeFingerprintHandlesCyclesWithoutPointerIdentity(t *testing.T) {
+	first := Type{Kind: TypeList}
+	first.Item = &first
+	second := Type{Kind: TypeList}
+	second.Item = &second
+	if typeFingerprint(first) != typeFingerprint(second) {
+		t.Fatal("equivalent recursive shapes should have stable fingerprints")
+	}
+	different := Type{Kind: TypeRecord}
+	different.Fields = []TypeField{{Name: "self", Type: Type{Kind: TypeList, Item: &different}}}
+	if typeFingerprint(first) == typeFingerprint(different) {
+		t.Fatal("different recursive shapes produced the same fingerprint")
+	}
+}
+
+func TestGenericConstraintFingerprintUsesStructuralTypeEncoding(t *testing.T) {
+	first := NewGenericConstraintSet()
+	second := NewGenericConstraintSet()
+	firstBound := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: primitive("number")}}}
+	secondBound := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: primitive("number"), Optional: true}}}
+	if err := first.AddLowerBoundAt("T", firstBound, "source"); err != nil { t.Fatal(err) }
+	if err := second.AddLowerBoundAt("T", secondBound, "source"); err != nil { t.Fatal(err) }
+	if first.Fingerprint() == second.Fingerprint() {
+		t.Fatal("optional field metadata was lost from constraint fingerprint")
+	}
+}
