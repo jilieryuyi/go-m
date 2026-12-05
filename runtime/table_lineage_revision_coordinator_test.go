@@ -178,3 +178,61 @@ func TestTableLineageRevisionFinishDoesNotRemoveNewerActiveRevision(t *testing.T
 		t.Fatalf("finishing superseded revision affected newer revision: %v", err)
 	}
 }
+
+
+func TestTableLineageRevisionCancelReleasesActiveSlot(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := coordinator.Begin(context.Background(), "tenant-cancel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Cancel()
+	if first.Context().Err() != context.Canceled {
+		t.Fatalf("cancelled revision context error = %v, want context.Canceled", first.Context().Err())
+	}
+	if err := first.Publish([]TableLineageCacheEntry{{Key: "blocked-after-cancel", Value: true}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("publish after cancel = %v, want context.Canceled", err)
+	}
+	second, err := coordinator.Begin(context.Background(), "tenant-cancel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Publish([]TableLineageCacheEntry{{Key: "after-cancel", Value: true}}); err != nil {
+		t.Fatalf("new revision after cancellation failed: %v", err)
+	}
+}
+
+func TestTableLineageRevisionCoordinatorCancelTargetsCurrentOnly(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	coordinator, err := NewTableLineageRevisionCoordinator(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := coordinator.Begin(context.Background(), "tenant-current")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := coordinator.Begin(context.Background(), "tenant-current")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coordinator.cancelRevision(old) {
+		t.Fatal("cancelling a superseded revision should not report active cancellation")
+	}
+	if current.Context().Err() != nil {
+		t.Fatalf("stale cancellation affected current revision: %v", current.Context().Err())
+	}
+	if !coordinator.Cancel("tenant-current") {
+		t.Fatal("expected active revision to be cancelled")
+	}
+	if coordinator.Cancel("tenant-current") {
+		t.Fatal("second cancellation should report no active revision")
+	}
+	if current.Context().Err() != context.Canceled {
+		t.Fatalf("current revision context error = %v, want context.Canceled", current.Context().Err())
+	}
+}
