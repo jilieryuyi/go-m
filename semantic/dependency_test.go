@@ -1235,3 +1235,50 @@ func TestRebuildDependencyGraphMatchesIndependentFullBuildAcrossTransitions(t *t
 		})
 	}
 }
+
+
+func TestDependencyGraphSnapshotVersionsAndCloneIdentity(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if graph.SnapshotVersion() == 0 {
+		t.Fatal("builder-created snapshot must have a non-zero version")
+	}
+	clone := graph.CloneSnapshot()
+	if clone.SnapshotVersion() != graph.SnapshotVersion() {
+		t.Fatalf("clone version = %d; want preserved version %d", clone.SnapshotVersion(), graph.SnapshotVersion())
+	}
+
+	independentProgram := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	independent := BuildDependencyGraph(independentProgram, Resolve(independentProgram))
+	if independent.SnapshotVersion() == graph.SnapshotVersion() {
+		t.Fatal("independent build must receive a distinct snapshot version")
+	}
+	if (DependencyGraph{}).SnapshotVersion() != 0 {
+		t.Fatal("manually assembled graph must remain unversioned")
+	}
+}
+
+func TestIncrementalAnalysisPlanRejectsStaleSnapshots(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A;")
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
+
+	if err := plan.ValidateSnapshots(oldGraph, newGraph); err != nil {
+		t.Fatalf("plan should accept its source snapshots: %v", err)
+	}
+	if err := plan.ValidateSnapshots(oldGraph.CloneSnapshot(), newGraph.CloneSnapshot()); err != nil {
+		t.Fatalf("plan should accept clones of the same snapshots: %v", err)
+	}
+
+	equivalentProgram := parseDependencyProgram(t, "section Main; A = 2; B = A;")
+	equivalentButNew := BuildDependencyGraph(equivalentProgram, Resolve(equivalentProgram))
+	if err := plan.ValidateSnapshots(oldGraph, equivalentButNew); err == nil {
+		t.Fatal("plan should reject a separately built equivalent current snapshot")
+	}
+	if err := plan.ValidateSnapshots(nil, newGraph); err == nil {
+		t.Fatal("plan should reject missing previous snapshot")
+	}
+}
