@@ -14,15 +14,15 @@ import (
 // when source or host bindings change; existing sessions remain valid for
 // evaluations already in flight.
 type EvaluationSession struct {
-	mu sync.RWMutex
-	revision    uint64
-	evaluator   *Evaluator
-	program     *ast.Program
-	environment *Environment
+	mu                        sync.RWMutex
+	revision                  uint64
+	evaluator                 *Evaluator
+	program                   *ast.Program
+	environment               *Environment
 	hostEnvironmentFingerprint string
-	result      *Thunk
-	memberValues map[semantic.MemberIdentity]Value
-	memberThunks map[semantic.MemberIdentity]*Thunk
+	result                    *Thunk
+	memberValues              map[semantic.MemberIdentity]Value
+	memberThunks              map[semantic.MemberIdentity]*Thunk
 }
 
 // NewEvaluationSession creates an isolated execution version. The program
