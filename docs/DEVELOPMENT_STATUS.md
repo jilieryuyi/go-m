@@ -8931,3 +8931,6 @@ Parent-context cancellation is externally controlled and is observed at operatio
 ## P7-754 validation note
 
 The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing any executed steps or logs. The failure cause is unknown; this is neither a passing test result nor evidence of a source-level test failure. A later regression adjustment deliberately places the join key before the source key to verify dependency-aware recovery. Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
+
+
+- P7-754 latest CI check: workflow run #7865 failed with no executed steps or logs. This does not identify a source-level failure and does not validate the code. Exact-HEAD tests, race, vet, and formatting remain unverified.
