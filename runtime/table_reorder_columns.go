@@ -82,34 +82,20 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if openErr != nil {
 			return nil, openErr
 		}
-		return &transformTableIterator{
-			inner: inner,
-			label: "Table.ReorderColumns",
-			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-				if err := rowContext.HostContext().Err(); err != nil {
-					return Value{}, err
+		return newLazyRecordProjectionIterator(inner, "Table.ReorderColumns", len(outputNames), func(row Value, rowContext *EvaluationContext) ([]RecordField, error) {
+			fields := make([]RecordField, 0, len(outputNames))
+			for _, name := range outputNames {
+				value, found, fieldErr := row.FieldWithContext(name, rowContext)
+				if fieldErr != nil { return nil, fieldErr }
+				if !found {
+					if _, existed := byName[name]; existed { return nil, fmt.Errorf("source row is missing column %q", name) }
+					fields = append(fields, RecordField{Name: name, Value: NullValue()})
+					continue
 				}
-				if err := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.ReorderColumns"); err != nil {
-					return Value{}, err
-				}
-				fields := make([]RecordField, 0, len(outputNames))
-				for _, name := range outputNames {
-					value, found, fieldErr := row.FieldWithContext(name, rowContext)
-					if fieldErr != nil {
-						return Value{}, fieldErr
-					}
-					if !found {
-						if _, existed := byName[name]; existed {
-							return Value{}, fmt.Errorf("source row is missing column %q", name)
-						}
-						fields = append(fields, RecordField{Name: name, Value: NullValue()})
-						continue
-					}
-					fields = append(fields, RecordField{Name: name, Value: value})
-				}
-				return RecordValue(fields...)
-			},
-		}, nil
+				fields = append(fields, RecordField{Name: name, Value: value})
+			}
+			return fields, nil
+		})
 	})
 	if err != nil {
 		return Value{}, err
