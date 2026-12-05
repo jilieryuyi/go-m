@@ -59,7 +59,11 @@ func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type)
 // for either variable to resolve the other without choosing an arbitrary type.
 func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints *GenericConstraintSet) error {
 	if constraints == nil { constraints = NewGenericConstraintSet() }
-	for name, typ := range candidate {
+	names := make([]string, 0, len(candidate))
+	for name := range candidate { names = append(names, name) }
+	sort.Strings(names)
+	for _, name := range names {
+		typ := candidate[name]
 		resolved := substituteKnownTypeVariables(typ, candidate)
 		switch resolved.Kind {
 		case TypeUnknown:
