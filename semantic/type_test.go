@@ -405,6 +405,76 @@ func TestMergeTypesIsCommutativeAndIdempotent(t *testing.T) {
 	}
 }
 
+func TestMergeTypesAssociativeAcrossStructuralFamilies(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	logical := primitive("logical")
+	recordA := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "name", Type: text},
+	}}
+	recordB := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: NullableType(number)},
+		{Name: "active", Type: logical},
+	}}
+	recordC := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "name", Type: text, Optional: true},
+		{Name: "active", Type: logical},
+	}}
+	functionA := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "x", Type: AnyType()}},
+		Return: typePointer(number),
+	}
+	functionB := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(NullableType(number)),
+	}
+	functionC := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: NullableType(number)}},
+		Return: typePointer(text),
+	}
+	values := []struct {
+		name string
+		typeInfo Type
+	}{
+		{"number", number},
+		{"text", text},
+		{"logical", logical},
+		{"nullable number", NullableType(number)},
+		{"null", Type{Kind: TypeNull}},
+		{"any", AnyType()},
+		{"unknown", UnknownType()},
+		{"list number", Type{Kind: TypeList, Item: typePointer(number)}},
+		{"list nullable number", Type{Kind: TypeList, Item: typePointer(NullableType(number))}},
+		{"record A", recordA},
+		{"record B", recordB},
+		{"record C", recordC},
+		{"table A", Type{Kind: TypeTable, Row: typePointer(recordA)}},
+		{"table B", Type{Kind: TypeTable, Row: typePointer(recordB)}},
+		{"function A", functionA},
+		{"function B", functionB},
+		{"function C", functionC},
+	}
+	equivalent := func(left, right Type) bool {
+		return IsAssignable(left, right) && IsAssignable(right, left)
+	}
+	for i := range values {
+		for j := range values {
+			for k := range values {
+				a, b, c := values[i], values[j], values[k]
+				t.Run(a.name+"/"+b.name+"/"+c.name, func(t *testing.T) {
+					leftAssociated := MergeTypes(MergeTypes(a.typeInfo, b.typeInfo), c.typeInfo)
+					rightAssociated := MergeTypes(a.typeInfo, MergeTypes(b.typeInfo, c.typeInfo))
+					if !equivalent(leftAssociated, rightAssociated) {
+						t.Fatalf("merge is not associative for (%s, %s, %s): left-associated=%s, right-associated=%s",
+							a.typeInfo, b.typeInfo, c.typeInfo, leftAssociated, rightAssociated)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestMergeTypesOpenAndClosedRecordCompatibility(t *testing.T) {
 	number := primitive("number")
 	closed := Type{Kind: TypeRecord, Fields: []TypeField{
