@@ -415,3 +415,29 @@ func TestUnifyTypeVariablesExplicitAnyRemainsValidEvidence(t *testing.T) {
 		t.Fatalf("T = %s, want any", variables["T"].String())
 	}
 }
+
+
+func TestGenericConstraintMismatchPathTraversesNestedContainers(t *testing.T) {
+	leftRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("number")}}}
+	rightRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("text")}}}
+	left := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Rows", Type: Type{Kind: TypeList, Item: typePointer(leftRecord)}},
+	}})}
+	right := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Rows", Type: Type{Kind: TypeList, Item: typePointer(rightRecord)}},
+	}})}
+	if got := genericConstraintMismatchPath(left, right); got != "Rows.Value" {
+		t.Fatalf("mismatch path = %q, want Rows.Value", got)
+	}
+}
+
+func TestGenericConstraintMismatchPathIgnoresCompatibleEvidence(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("number")}}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: primitive("number")},
+		{Name: "Extra", Type: primitive("text"), Optional: true},
+	}}
+	if got := genericConstraintMismatchPath(left, right); got != "" {
+		t.Fatalf("compatible evidence mismatch path = %q, want empty", got)
+	}
+}
