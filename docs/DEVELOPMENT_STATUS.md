@@ -10902,3 +10902,13 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - The semantic registry version assertion was stale (`v8`); updated it to the current `v12` in `semantic/stdlib_registry_test.go`.
 - Exact-HEAD workflow runs 10014 and 10015 reported failures across multiple jobs. The GitHub job-log endpoint returned `BlobNotFound`, so diagnostics are unavailable through the current integration. Treat tests and static analysis as failing/unverified until rerun with accessible logs and resolved.
 - P9-57 runtime implementations are committed, but must not be marked validated.
+
+
+## P9-58 correction (2026-12-06)
+
+A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List.NonNullCount` already had implementations in `runtime/stdlib_list_extra.go`. The P9-57 edit mistakenly added duplicate registrations in `runtime/stdlib.go` and unnecessarily advanced the public inventory version. Removed those duplicate registrations and restored `StandardLibraryVersion` to 79; the existing resource-aware implementations remain authoritative. Added byte-budget and cancellation tests for `List.Buffer` and cancellation tests for `List.NonNullCount`.
+
+
+## CI runner availability
+
+Inspection of the rerun (attempt 2) showed all jobs completed as failures within roughly two seconds, with `runner_id: 0`, empty `steps`, and no runner name. This indicates jobs did not reach execution on a runner; it is not evidence that Go tests themselves failed. Job-log downloads return `BlobNotFound`, so CI validation remains unavailable rather than a confirmed source-test failure.
