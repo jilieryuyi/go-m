@@ -3346,3 +3346,50 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+
+func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(9)},
+		RecordField{Name: "label", Value: TextValue("nine")},
+	)
+	sourceIterator := &lifecycleTestIterator{rows: []Value{row}}
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	source.columnLineage = []ColumnLineage{
+		{OutputName: "id", SourceName: "source_id", SourcePath: []string{"record", "id"}},
+		{OutputName: "label", SourceName: "source_label", SourcePath: []string{"record", "label"}},
+	}
+
+	projected, err := source.SelectColumnsWithContext(NewEvaluationContext(), []string{"label"})
+	if err != nil { t.Fatal(err) }
+	if projected.iteratorFactory == nil {
+		t.Fatal("SelectColumnsWithContext materialized lazy input")
+	}
+	if factoryCalls != 0 {
+		t.Fatalf("source factory called %d times during projection construction, want 0", factoryCalls)
+	}
+	if projected.Plan().Operation != "SelectColumns" {
+		t.Fatalf("plan operation = %q, want SelectColumns", projected.Plan().Operation)
+	}
+	lineage := projected.Plan().ColumnLineage
+	if len(lineage) != 1 || lineage[0].OutputName != "label" ||
+		lineage[0].SourceName != "source_label" ||
+		len(lineage[0].SourcePath) != 2 || lineage[0].SourcePath[0] != "record" ||
+		lineage[0].SourcePath[1] != "label" {
+		t.Fatalf("projected lineage = %#v", lineage)
+	}
+
+	iterator, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next = (ok=%t, err=%v)", ok, err) }
+	value, found := result.Field("label")
+	if !found || value.String() != "nine" { t.Fatalf("projected label = %v, found=%t", value, found) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if factoryCalls != 1 { t.Fatalf("source factory calls = %d, want 1", factoryCalls) }
+}
