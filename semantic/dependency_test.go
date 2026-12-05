@@ -566,3 +566,24 @@ func TestDependencyGraphCyclicComponentsSkipsMalformedComponents(t *testing.T) {
 		t.Fatalf("cycles = %#v; want only the valid self-cycle", cycles)
 	}
 }
+
+
+func TestDependencyGraphAffectedByChangesFiltersMalformedReverseIndex(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	c := memberByName(t, program, "C")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a},
+			b: {Member: b},
+		},
+		reverseDependencies: map[*ast.SectionMember][]*ast.SectionMember{
+			a: {nil, c, b, b},
+		},
+	}
+	affected := graph.AffectedByChanges(a)
+	if len(affected) != 2 || affected[0] != a || affected[1] != b {
+		t.Fatalf("affected members = %#v; want A and B only", affected)
+	}
+}
