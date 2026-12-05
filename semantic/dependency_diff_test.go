@@ -172,3 +172,15 @@ func TestDiffDependencyIdentitiesMergesSortedUniqueSets(t *testing.T) {
 		t.Fatalf("removed = %#v; want A!B and A!D", removed)
 	}
 }
+
+
+func TestDependencyGraphDiffEmptyAffectedMembersReturnsNil(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = A + 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	if got := (DependencyGraphDiff{}).AffectedMembers(graph, graph); len(got) != 0 {
+		t.Fatalf("empty diff affected %d members; want none", len(got))
+	}
+	if got := (DependencyGraphDiff{}).AffectedComponents(graph, graph); len(got) != 0 {
+		t.Fatalf("empty diff affected %d components; want none", len(got))
+	}
+}
