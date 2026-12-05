@@ -196,17 +196,16 @@ func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGra
 			report.Invalidated++
 			continue
 		}
-		currentMembers := currentGraph.MembersWithIdentity(identity)
-		if len(currentMembers) > 1 {
+		currentCount := currentGraph.IdentityCount(identity)
+		if currentCount > 1 {
 			report.Ambiguous++
 			continue
 		}
-		if len(currentMembers) == 0 {
+		if currentCount == 0 {
 			report.MissingCurrent++
 			continue
 		}
-		previousMembers := previousGraph.MembersWithIdentity(identity)
-		if len(previousMembers) != 1 {
+		if previousGraph.IdentityCount(identity) != 1 {
 			report.MissingPrevious++
 			continue
 		}
