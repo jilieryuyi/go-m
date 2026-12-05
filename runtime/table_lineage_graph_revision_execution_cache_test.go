@@ -98,3 +98,23 @@ func TestExecuteTableLineageGraphRevisionWithCacheRejectsContextMismatch(t *test
 		t.Fatal("evaluator ran with a mismatched execution context")
 	}
 }
+
+
+func TestExecuteTableLineageGraphRevisionWithCacheRejectsTypedNilCache(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	var cache *MemoryTableLineageResultCache
+	called := false
+	_, err := ExecuteTableLineageGraphRevisionWithCache(
+		context.Background(), graph, plan, "ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return nil, nil
+		},
+	)
+	if err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+	if called {
+		t.Fatal("evaluator ran with a typed-nil cache")
+	}
+}
