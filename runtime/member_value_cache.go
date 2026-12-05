@@ -1,0 +1,128 @@
+package runtime
+
+import (
+	"errors"
+	"math/big"
+	"sync"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+var ErrValueNotReusable = errors.New("runtime value is not safe for cross-session reuse")
+
+// MemberValueCache stores only values whose representation cannot retain an
+// evaluation environment, thunk, closure, or mutable container.
+type MemberValueCache struct {
+	mu     sync.RWMutex
+	values map[semantic.MemberIdentity]Value
+}
+
+func NewMemberValueCache() *MemberValueCache {
+	return &MemberValueCache{values: make(map[semantic.MemberIdentity]Value)}
+}
+
+// Store accepts only immutable scalar values. Composite and executable values
+// are rejected because they may contain lazy work or capture an old scope.
+func (c *MemberValueCache) Store(identity semantic.MemberIdentity, value Value) error {
+	if c == nil || identity.Section == "" || identity.Member == "" {
+		return ErrValueNotReusable
+	}
+	safe, ok := cloneReusableScalar(value)
+	if !ok {
+		return ErrValueNotReusable
+	}
+	c.mu.Lock()
+	if c.values == nil {
+		c.values = make(map[semantic.MemberIdentity]Value)
+	}
+	c.values[identity] = safe
+	c.mu.Unlock()
+	return nil
+}
+
+// Lookup returns a defensive scalar copy.
+func (c *MemberValueCache) Lookup(identity semantic.MemberIdentity) (Value, bool) {
+	if c == nil {
+		return Value{}, false
+	}
+	c.mu.RLock()
+	value, exists := c.values[identity]
+	c.mu.RUnlock()
+	if !exists {
+		return Value{}, false
+	}
+	copy, ok := cloneReusableScalar(value)
+	return copy, ok
+}
+
+// RetainUnchanged creates a cache containing only values whose identities still
+// exist uniquely in currentGraph and are outside the diff's invalidation set.
+func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, previousGraph, currentGraph *semantic.DependencyGraph) *MemberValueCache {
+	result := NewMemberValueCache()
+	if c == nil || currentGraph == nil {
+		return result
+	}
+	affected := make(map[semantic.MemberIdentity]struct{})
+	add := func(changes []semantic.MemberChange) {
+		for _, change := range changes {
+			affected[change.Identity] = struct{}{}
+		}
+	}
+	add(diff.Added)
+	add(diff.Removed)
+	add(diff.Modified)
+	add(diff.DependenciesChanged)
+	for _, member := range diff.AffectedMembers(previousGraph, currentGraph) {
+		if identity, ok := currentGraph.IdentityOf(member); ok {
+			affected[identity] = struct{}{}
+		}
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for identity, value := range c.values {
+		if _, invalid := affected[identity]; invalid {
+			continue
+		}
+		members := currentGraph.MembersWithIdentity(identity)
+		if len(members) != 1 {
+			continue
+		}
+		if safe, ok := cloneReusableScalar(value); ok {
+			result.values[identity] = safe
+		}
+	}
+	return result
+}
+
+func (c *MemberValueCache) snapshot() map[semantic.MemberIdentity]Value {
+	result := make(map[semantic.MemberIdentity]Value)
+	if c == nil {
+		return result
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for identity, value := range c.values {
+		if safe, ok := cloneReusableScalar(value); ok {
+			result[identity] = safe
+		}
+	}
+	return result
+}
+
+func cloneReusableScalar(value Value) (Value, bool) {
+	switch value.kind {
+	case KindNull:
+		return NullValue(), true
+	case KindLogical:
+		return LogicalValue(value.logical), true
+	case KindNumber:
+		if value.number == nil {
+			return NumberValue(new(big.Rat)), true
+		}
+		return NumberValue(value.number), true
+	case KindText:
+		return TextValue(value.text), true
+	default:
+		return Value{}, false
+	}
+}
