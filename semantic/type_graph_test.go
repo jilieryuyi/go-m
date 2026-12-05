@@ -71,3 +71,46 @@ func TestInstantiateGenericTypeCachedCheckedRejectsCycles(t *testing.T) {
 		t.Fatal("invalid recursive type was inserted into cache")
 	}
 }
+
+func TestInstantiateGenericTypeCachedCheckedCachesDetachedValidResult(t *testing.T) {
+	signature := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})}
+	substitution := map[string]Type{"T": Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: primitive("number")},
+	}}}
+	cache := NewGenericInstantiationCache(4)
+
+	first, err := InstantiateGenericTypeCachedChecked(signature, substitution, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := first.String(), "list<record{id: number}>"; got != want {
+		t.Fatalf("first checked instantiation = %q, want %q", got, want)
+	}
+	first.Item.Fields[0].Name = "mutated"
+
+	second, err := InstantiateGenericTypeCachedChecked(signature, substitution, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := second.String(), "list<record{id: number}>"; got != want {
+		t.Fatalf("cached checked instantiation = %q, want %q", got, want)
+	}
+	stats := cache.Stats()
+	if stats.Hits != 1 || stats.Misses != 1 || stats.Entries != 1 {
+		t.Fatalf("unexpected cache stats after checked hit: %+v", stats)
+	}
+}
+
+func TestInstantiateGenericTypeCachedCheckedRejectsCyclicSignatureWithoutCacheMutation(t *testing.T) {
+	cyclic := Type{Kind: TypeTable}
+	cyclic.Row = &cyclic
+	cache := NewGenericInstantiationCache(4)
+
+	if _, err := InstantiateGenericTypeCachedChecked(cyclic, nil, cache); err == nil {
+		t.Fatal("expected cyclic signature to be rejected")
+	}
+	stats := cache.Stats()
+	if stats.Entries != 0 || stats.Hits != 0 || stats.Misses != 0 {
+		t.Fatalf("invalid signature touched cache: %+v", stats)
+	}
+}
