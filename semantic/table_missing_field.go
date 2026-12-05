@@ -62,3 +62,30 @@ func ReorderTableColumnsWithMissingPolicy(source Type, columns []string, policy 
 	}
 	return ReorderTableColumns(source, filtered)
 }
+
+func TransformTableColumnTypesWithMissingPolicy(source Type, changes []TableColumnTypeChange, policy string) (Type, error) {
+	ignore, useNull, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	filtered := make([]TableColumnTypeChange, 0, len(changes))
+	missing := make([]TableColumnTypeChange, 0)
+	for _, change := range changes {
+		if _, exists := findTypeField(row.Fields, change.Name); exists {
+			filtered = append(filtered, change)
+			continue
+		}
+		if ignore { continue }
+		if useNull { missing = append(missing, change); continue }
+		return Type{}, fmt.Errorf("table schema has no column %q", change.Name)
+	}
+	result, err := TransformTableColumnTypes(source, filtered)
+	if err != nil { return Type{}, err }
+	if len(missing) == 0 { return result, nil }
+	updated := cloneType(*result.Row)
+	for _, change := range missing {
+		if change.Type.Kind == TypeUnknown { return Type{}, fmt.Errorf("column %q has unknown target type", change.Name) }
+		updated.Fields = append(updated.Fields, TypeField{Name:change.Name, Type:NullableType(change.Type)})
+	}
+	return Type{Kind:TypeTable, Row:typePointer(updated)}, nil
+}
