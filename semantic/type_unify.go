@@ -206,10 +206,9 @@ func unifyTypeVariablesGraph(pattern, actual *Type, variables map[string]Type, a
 			if p.Parameters[index].Optional && !a.Parameters[index].Optional { return false }
 		}
 		if (p.Return == nil) != (a.Return == nil) { return false }
-		for index := range p.Parameters {
-			if !unifyTypeVariablesGraph(&p.Parameters[index].Type, &a.Parameters[index].Type, variables, active) { return false }
-		}
-		if p.Return != nil { return unifyTypeVariablesGraph(p.Return, a.Return, variables, active) }
+		// Nested functions are callbacks: their parameter domains are checked
+		// for shape only; only covariant result positions provide evidence.
+		if p.Return != nil { return unifyCovariantTypeVariablesGraph(p.Return, a.Return, variables, active) }
 		return true
 	case TypePrimitive:
 		return p.Name == a.Name
@@ -600,68 +599,59 @@ func unifyCallbackTypeVariablesDetailed(pattern, actual Type, variables map[stri
 // parameter domains are checked later by callbackAssignable and must not bind
 // variables, while their return positions can contribute evidence.
 func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type) bool {
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown {
-		return true
-	}
-	if pattern.Kind == TypeVariable {
-		return unifyTypeVariablesInto(pattern, actual, variables)
-	}
-	if pattern.Kind != actual.Kind {
-		if pattern.Kind == TypeNullable && pattern.Item != nil {
-			if actual.Kind == TypeNull {
-				return true
-			}
-			return unifyCovariantTypeVariables(*pattern.Item, actual, variables)
+	return unifyCovariantTypeVariablesGraph(&pattern, &actual, variables, make(map[genericUnificationNodePair]bool))
+}
+
+// unifyCovariantTypeVariablesGraph follows only covariant result evidence.
+// Callback parameter domains are shape-checked but never used to infer types.
+func unifyCovariantTypeVariablesGraph(pattern, actual *Type, variables map[string]Type, active map[genericUnificationNodePair]bool) bool {
+	if pattern == nil || actual == nil { return pattern == actual }
+	pair := genericUnificationNodePair{pattern: pattern, actual: actual}
+	if active[pair] { return true }
+	active[pair] = true
+	defer delete(active, pair)
+	p, a := *pattern, *actual
+	if p.Kind == TypeUnknown || a.Kind == TypeUnknown { return true }
+	if p.Kind == TypeVariable { return unifyTypeVariablesGraph(pattern, actual, variables, active) }
+	if p.Kind != a.Kind {
+		if p.Kind == TypeNullable && p.Item != nil {
+			if a.Kind == TypeNull { return true }
+			return unifyCovariantTypeVariablesGraph(p.Item, actual, variables, active)
 		}
 		return false
 	}
-	switch pattern.Kind {
+	switch p.Kind {
 	case TypeNullable, TypeList:
-		if pattern.Item == nil || actual.Item == nil {
-			return true
-		}
-		return unifyCovariantTypeVariables(*pattern.Item, *actual.Item, variables)
+		if p.Item == nil || a.Item == nil { return true }
+		return unifyCovariantTypeVariablesGraph(p.Item, a.Item, variables, active)
 	case TypeTable:
-		if pattern.Row == nil || actual.Row == nil {
-			return true
-		}
-		return unifyCovariantTypeVariables(*pattern.Row, *actual.Row, variables)
+		if p.Row == nil || a.Row == nil { return true }
+		return unifyCovariantTypeVariablesGraph(p.Row, a.Row, variables, active)
 	case TypeRecord:
-		actualFields := make(map[string]TypeField, len(actual.Fields))
-		for _, field := range actual.Fields {
-			actualFields[field.Name] = field
+		actualFields := make(map[string]TypeField, len(a.Fields))
+		actualIndexes := make(map[string]int, len(a.Fields))
+		for index := range a.Fields {
+			actualFields[a.Fields[index].Name] = a.Fields[index]
+			actualIndexes[a.Fields[index].Name] = index
 		}
-		if !recordUnificationShapeCompatible(pattern, actual, actualFields) {
-			return false
-		}
-		for _, field := range pattern.Fields {
-			other, ok := actualFields[field.Name]
-			if !ok { continue }
-			if !unifyCovariantTypeVariables(field.Type, other.Type, variables) {
-				return false
-			}
+		if !recordUnificationShapeCompatible(p, a, actualFields) { return false }
+		for index := range p.Fields {
+			field := &p.Fields[index]
+			otherIndex, exists := actualIndexes[field.Name]
+			if exists && !unifyCovariantTypeVariablesGraph(&field.Type, &a.Fields[otherIndex].Type, variables, active) { return false }
 		}
 		return true
 	case TypeFunction:
-		if len(pattern.Parameters) != len(actual.Parameters) {
-			return false
+		if len(p.Parameters) != len(a.Parameters) || (p.Return == nil) != (a.Return == nil) { return false }
+		for index := range p.Parameters {
+			if p.Parameters[index].Optional && !a.Parameters[index].Optional { return false }
 		}
-		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
-				return false
-			}
-		}
-		if (pattern.Return == nil) != (actual.Return == nil) {
-			return false
-		}
-		if pattern.Return == nil {
-			return true
-		}
-		return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables)
+		if p.Return != nil { return unifyCovariantTypeVariablesGraph(p.Return, a.Return, variables, active) }
+		return true
 	case TypePrimitive:
-		return pattern.Name == actual.Name
+		return p.Name == a.Name
 	default:
-		return pattern.Kind == actual.Kind
+		return p.Kind == a.Kind
 	}
 }
 
