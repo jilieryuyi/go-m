@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
+
+var dependencySnapshotSequence atomic.Uint64
 
 // DependencyGraph describes references between section members. An edge A -> B
 // means evaluating A may require B. The graph records possible dependencies;
@@ -20,6 +23,10 @@ import (
 // Validate reports structural/index/cache inconsistencies but does not repair
 // reverse or identity indexes. Rebuild the graph after AST or topology edits.
 type DependencyGraph struct {
+	// version uniquely identifies this built snapshot within the process. It is
+	// preserved by CloneSnapshot and changes on every fresh graph build.
+	version uint64
+
 	Nodes      map[*ast.SectionMember]*DependencyNode
 	Components [][]*ast.SectionMember
 
@@ -204,7 +211,7 @@ func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 	if g == nil {
 		return nil
 	}
-	clone := &DependencyGraph{}
+	clone := &DependencyGraph{version: g.version}
 	if g.Nodes != nil {
 		clone.Nodes = make(map[*ast.SectionMember]*DependencyNode, len(g.Nodes))
 	}
@@ -331,7 +338,7 @@ func BuildDependencyGraph(program *ast.Program, resolution *Resolution) *Depende
 // declaration model. Resolution supplies occurrence-level name bindings;
 // the model supplies the authoritative set of member declarations.
 func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution) *DependencyGraph {
-	graph := &DependencyGraph{Nodes: make(map[*ast.SectionMember]*DependencyNode)}
+	graph := &DependencyGraph{version: dependencySnapshotSequence.Add(1), Nodes: make(map[*ast.SectionMember]*DependencyNode)}
 	if model == nil || model.Program == nil || resolution == nil {
 		return graph
 	}
@@ -1075,3 +1082,16 @@ func (q *dependencyComponentQueue) Pop() any {
 	return value
 }
 
+
+
+// SnapshotVersion returns the process-local identity of this graph snapshot.
+// A freshly built graph receives a new non-zero version; CloneSnapshot
+// preserves the version because it represents the same logical snapshot.
+// A nil or manually assembled graph that was not created by the builder
+// returns zero and cannot be used for version-based stale-plan detection.
+func (g *DependencyGraph) SnapshotVersion() uint64 {
+	if g == nil {
+		return 0
+	}
+	return g.version
+}
