@@ -420,15 +420,15 @@ func TestDependencyGraphDiffChangeSummariesEdgeOnlyAndEmpty(t *testing.T) {
 
 func TestDependencyGraphDiffInvalidationPathsExplainOldAndNewClosures(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, `section Main;
-		A = B;
-		B = C;
-		C = 1;
+		A = B + 1;
+		B = A;
+		C = B;
 		D = B;
 		Independent = 9;`)
 	currentProgram := parseDependencyProgram(t, `section Main;
 		A = 1;
-		B = 1;
-		C = 1;
+		B = A;
+		C = B;
 		D = B;
 		Independent = 9;`)
 	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
