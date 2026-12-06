@@ -70,3 +70,19 @@ func TestResourceManagerStatsAggregate(t *testing.T) {
 	_ = leaseB.Release(context.Background())
 	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
 }
+
+func TestResourceManagerRetryCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "temp", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("transient cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if err := manager.RetryCleanup(context.Background(), "temp", "resource"); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.FailedCleanup != 0 || stats.Entries != 0 { t.Fatalf("stats after recovery = %+v", stats) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+}
