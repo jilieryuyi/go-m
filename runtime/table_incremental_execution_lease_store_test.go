@@ -163,3 +163,43 @@ func TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates(t *testing.T) {
 		t.Fatalf("claim produced invalid snapshot: %v", err)
 	}
 }
+
+
+func TestSharedLeaseClaimMaintainsSchedulerIndexesAndExpiryHeap(t *testing.T) {
+	run := newLeaseIndexTestRun(t, "alpha", "beta")
+	store := NewMemoryTableIncrementalTaskLeaseStore()
+	lease, ok, err := run.ClaimReadyTaskWithLeaseStore(store, "worker", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim = %#v, ok=%v, err=%v", lease, ok, err)
+	}
+
+	run.mu.Lock()
+	if got := run.stateCounts[TableIncrementalTaskRunning]; got != 1 {
+		t.Errorf("running count = %d, want 1", got)
+	}
+	if got := run.stateCounts[TableIncrementalTaskReady]; got != 1 {
+		t.Errorf("ready count = %d, want 1", got)
+	}
+	if got := run.firstReadyTaskIDLocked(); got != "beta" {
+		t.Errorf("first ready task = %q, want beta", got)
+	}
+	if got := run.leaseExpiry.Len(); got != 1 {
+		t.Errorf("lease expiry heap length = %d, want 1", got)
+	}
+	run.mu.Unlock()
+
+	if err := run.CompleteTaskWithLeaseStore(store, lease, nil); err != nil {
+		t.Fatal(err)
+	}
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	if got := run.stateCounts[TableIncrementalTaskSucceeded]; got != 1 {
+		t.Errorf("succeeded count = %d, want 1", got)
+	}
+	if got := run.stateCounts[TableIncrementalTaskReady]; got != 1 {
+		t.Errorf("ready count after completion = %d, want 1", got)
+	}
+	if got := run.expiredLeaseTaskIndicesLocked(time.Now().UTC().Add(2*time.Minute), 1); len(got) != 0 {
+		t.Errorf("completed task remained in expired lease candidates: %v", got)
+	}
+}
