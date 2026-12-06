@@ -17,7 +17,7 @@ var (
 )
 
 // FileResourceRecoveryTaskConsumerWALV1 is a single-writer append-only WAL.
-// Callers must ensure that no other WAL instance or process writes the same path.
+// Open acquires an exclusive sibling lock file to reject concurrent writers.
 type FileResourceRecoveryTaskConsumerWALV1 struct {
 	mu sync.Mutex
 	path string
@@ -181,7 +181,6 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) Close() error {
 	defer w.mu.Unlock()
 	if w.closed { return nil }
 	w.closed = true
-	if w.file == nil { return nil }
 	var fileErr error
 	if w.file != nil {
 		fileErr = w.file.Close()
