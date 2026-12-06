@@ -35,6 +35,12 @@ type ResourceRecoveryTaskEventConsumerLeaseStore interface {
 	Release(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error
 }
 
+// ResourceRecoveryTaskEventConsumerLeaseValidator verifies that a lease
+// snapshot is still the current, unexpired owner for its group.
+type ResourceRecoveryTaskEventConsumerLeaseValidator interface {
+	Validate(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error
+}
+
 // MemoryResourceRecoveryTaskEventConsumerLeaseStore is a concurrency-safe,
 // process-local lease store. It is useful for embedded runtimes and tests.
 type MemoryResourceRecoveryTaskEventConsumerLeaseStore struct {
@@ -124,6 +130,21 @@ func (s *MemoryResourceRecoveryTaskEventConsumerLeaseStore) Renew(ctx context.Co
 	current.UpdatedAt = now
 	s.leases[lease.GroupID] = current
 	return current, nil
+}
+
+func (s *MemoryResourceRecoveryTaskEventConsumerLeaseStore) Validate(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error {
+	if s == nil { return fmt.Errorf("nil consumer lease store") }
+	if ctx == nil { return fmt.Errorf("nil consumer lease context") }
+	if err := ctx.Err(); err != nil { return err }
+	if lease.GroupID == "" || lease.ConsumerID == "" || lease.Generation == 0 { return fmt.Errorf("invalid consumer lease identity") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	current, ok := s.leases[lease.GroupID]
+	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation || !current.ExpiresAt.After(time.Now()) {
+		return ErrResourceRecoveryConsumerLeaseLost
+	}
+	return nil
 }
 
 func (s *MemoryResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error {
@@ -326,6 +347,21 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Renew(ctx context.Cont
 	}
 	s.leases = next
 	return current, nil
+}
+
+func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Validate(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error {
+	if s == nil { return fmt.Errorf("nil consumer lease store") }
+	if ctx == nil { return fmt.Errorf("nil consumer lease context") }
+	if err := ctx.Err(); err != nil { return err }
+	if lease.GroupID == "" || lease.ConsumerID == "" || lease.Generation == 0 { return fmt.Errorf("invalid consumer lease identity") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	current, ok := s.leases[lease.GroupID]
+	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation || !current.ExpiresAt.After(time.Now()) {
+		return ErrResourceRecoveryConsumerLeaseLost
+	}
+	return nil
 }
 
 func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease) error {
