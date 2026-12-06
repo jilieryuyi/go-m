@@ -182,8 +182,9 @@ type resourceRecoveryConsumerLeaseSnapshot struct {
 }
 
 // FileResourceRecoveryTaskEventConsumerLeaseStore persists lease generations
-// to a JSON file. One instance serializes its own operations; multiple
-// processes must not concurrently write the same file.
+// to a JSON file. A filesystem lock and read-before-mutate refresh serialize
+// operations across instances and processes sharing the same local filesystem.
+// Stale lock directories require operator inspection.
 type FileResourceRecoveryTaskEventConsumerLeaseStore struct {
 	mu     sync.Mutex
 	path   string
@@ -405,6 +406,9 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Co
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if lease.GroupID == "" || lease.ConsumerID == "" || lease.Generation == 0 {
+		return fmt.Errorf("invalid consumer lease identity")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
