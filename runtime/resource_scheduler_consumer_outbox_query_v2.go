@@ -58,21 +58,20 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ListOutboxPag
 	}
 	start := 0
 	if afterID != "" {
-		start = sort.Search(len(ids), func(i int) bool { return ids[i] > afterID })
+		start = sort.Search(len(ids), func(i int) bool { return ids[i].ID > afterID })
 	}
 	end := start + limit + 1
 	if end > len(ids) {
 		end = len(ids)
 	}
-	recordsByID := make(map[string]ResourceRecoveryTaskConsumerOutboxRecord, len(snapshot.Outbox))
-	for _, record := range snapshot.Outbox {
-		recordsByID[record.ID] = record
-	}
 	filtered := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, end-start)
-	for _, id := range ids[start:end] {
-		record, ok := recordsByID[id]
-		if !ok {
-			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("outbox index references missing record %q", id)
+	for _, entry := range ids[start:end] {
+		if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("outbox index position %d is out of range", entry.Position)
+		}
+		record := snapshot.Outbox[entry.Position]
+		if record.ID != entry.ID {
+			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("outbox index entry %q points to record %q", entry.ID, record.ID)
 		}
 		filtered = append(filtered, cloneResourceRecoveryTaskConsumerOutboxRecord(record))
 	}
