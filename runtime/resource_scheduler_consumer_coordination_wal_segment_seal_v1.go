@@ -11,6 +11,29 @@ import (
 	"time"
 )
 
+// CreateActiveResourceRecoveryTaskConsumerWALSegmentV1 creates an empty
+// append target with exclusive creation and durable file/directory barriers.
+// The manifest must be updated before a writer starts appending to this file.
+func CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, id, fileName string) error {
+	if directory == "" || id == "" || fileName == "" { return fmt.Errorf("active WAL segment directory, ID and filename must not be empty") }
+	if filepath.Base(fileName) != fileName || strings.ContainsAny(fileName, "/\\\\") || fileName == "." || fileName == ".." {
+		return fmt.Errorf("invalid active WAL segment filename %q", fileName)
+	}
+	if strings.ContainsAny(id, "/\\\\") || id == "." || id == ".." { return fmt.Errorf("invalid active WAL segment ID %q", id) }
+	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create active WAL segment directory: %w", err) }
+	path := filepath.Join(directory, fileName)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil { return fmt.Errorf("create active WAL segment: %w", err) }
+	if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure active WAL segment: %w", err) }
+	if err := file.Sync(); err != nil { _ = file.Close(); return fmt.Errorf("sync active WAL segment: %w", err) }
+	if err := file.Close(); err != nil { return fmt.Errorf("close active WAL segment: %w", err) }
+	dir, err := os.Open(directory)
+	if err != nil { return fmt.Errorf("open active WAL segment directory: %w", err) }
+	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync active WAL segment directory: %w", err) }
+	if err := dir.Close(); err != nil { return fmt.Errorf("close active WAL segment directory: %w", err) }
+	return nil
+}
+
 // WriteSealedResourceRecoveryTaskConsumerWALSegmentV1 installs an immutable
 // segment file with O_EXCL, validates the complete frame stream, syncs the file
 // and directory, and returns metadata suitable for a later manifest CAS.
