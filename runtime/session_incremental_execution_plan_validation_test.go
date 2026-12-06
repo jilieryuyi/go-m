@@ -566,3 +566,36 @@ func TestValidateIncrementalExecutionPlanForSessionBindsEdgeDiffToCurrentGraph(t
 		}
 	})
 }
+
+
+func TestValidateIncrementalExecutionPlanBetweenSessionsBindsPreviousRevisionAndSnapshot(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main; A = 1; B = A + 1; Stable = 9;`)
+	currentProgram := parseSessionProgram(t, `section Main; A = 2; B = A + 1; Stable = 9;`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 901)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 902)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if err := ValidateIncrementalExecutionPlanBetweenSessions(plan, previous, current); err != nil {
+		t.Fatalf("valid plan rejected: %v", err)
+	}
+
+	t.Run("wrong previous revision", func(t *testing.T) {
+		mutated := plan
+		mutated.PreviousRevision++
+		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "previous revision") {
+			t.Fatalf("error = %v, want previous revision mismatch", err)
+		}
+	})
+	t.Run("wrong previous snapshot", func(t *testing.T) {
+		mutated := plan
+		mutated.PreviousSnapshotVersion++
+		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "previous graph snapshot") {
+			t.Fatalf("error = %v, want previous snapshot mismatch", err)
+		}
+	})
+}
