@@ -207,6 +207,7 @@ func (r *TableIncrementalExecutionRun) Cancel() error {
 			r.snapshot.Tasks[i].LeaseExpiresAt=nil
 		}
 	}
+	r.leaseExpiry = nil
 	r.snapshot.State=TableIncrementalRunCancelled;r.snapshot.UpdatedAt=now
 	return nil
 }
