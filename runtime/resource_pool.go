@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // ResourceFactory creates one pooled value and its final cleanup callback.
@@ -21,6 +22,32 @@ type ResourcePoolStats struct {
 	Closed        bool
 }
 
+type resourceLeaseInfo struct {
+	owner string
+	acquiredAt time.Time
+}
+
+// ResourceLeaseDiagnostic describes one outstanding lease without exposing
+// the underlying resource value.
+type ResourceLeaseDiagnostic struct {
+	Owner string
+	AcquiredAt time.Time
+	Age time.Duration
+}
+
+// ResourcePoolLeak describes a resource whose oldest outstanding lease
+// exceeds the requested diagnostic threshold.
+type ResourcePoolLeak struct {
+	Key string
+	ValueType string
+	References int
+	CreatedAt time.Time
+	Age time.Duration
+	OldestLeaseAge time.Duration
+	Leases []ResourceLeaseDiagnostic
+	CleanupFailed bool
+}
+
 type resourcePoolEntry struct {
 	key      string
 	value    any
@@ -30,6 +57,8 @@ type resourcePoolEntry struct {
 	releasing bool
 	failed   error
 	changed  chan struct{}
+	createdAt time.Time
+	leases map[uint64]resourceLeaseInfo
 }
 
 // ResourcePool shares lazily created resources by key. It is safe for
@@ -39,12 +68,14 @@ type ResourcePool struct {
 	mu      sync.Mutex
 	entries map[string]*resourcePoolEntry
 	closed  bool
+	nextLeaseID uint64
 }
 
 // ResourceLease is one independently releasable reference to a pooled value.
 type ResourceLease struct {
 	pool    *ResourcePool
 	entry   *resourcePoolEntry
+	leaseID uint64
 	once    sync.Once
 }
 
@@ -105,12 +136,12 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 				return nil, nil, fmt.Errorf("resource %q cleanup requires retry: %w", key, err)
 			}
 			entry.refs++
-			lease := &ResourceLease{pool: p, entry: entry}
+			lease := p.newLeaseLocked(entry, owner)
 			value := entry.value
 			p.mu.Unlock()
 			return lease, value, nil
 		}
-		entry = &resourcePoolEntry{key: key, refs: 1, creating: true, changed: make(chan struct{})}
+		entry = &resourcePoolEntry{key: key, refs: 1, creating: true, changed: make(chan struct{}), createdAt: time.Now(), leases: make(map[uint64]resourceLeaseInfo)}
 		p.entries[key] = entry
 		p.mu.Unlock()
 
@@ -163,7 +194,7 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 		entry.value = value
 		entry.cleanup = cleanup
 		signalResourcePoolEntry(entry)
-		lease := &ResourceLease{pool: p, entry: entry}
+		lease := p.newLeaseLocked(entry, owner)
 		p.mu.Unlock()
 		return lease, value, nil
 	}
@@ -182,6 +213,16 @@ func signalResourcePoolEntry(entry *resourcePoolEntry) {
 	close(entry.changed)
 	entry.changed = make(chan struct{})
 }
+
+func (p *ResourcePool) newLeaseLocked(entry *resourcePoolEntry, owner string) *ResourceLease {
+	p.nextLeaseID++
+	id := p.nextLeaseID
+	now := time.Now()
+	if entry.leases == nil { entry.leases = make(map[uint64]resourceLeaseInfo) }
+	entry.leases[id] = resourceLeaseInfo{owner: owner, acquiredAt: now}
+	return &ResourceLease{pool: p, entry: entry, leaseID: id}
+}
+
 
 // Value returns the resource value associated with the lease.
 func (l *ResourceLease) Value() any {
@@ -202,17 +243,22 @@ func (l *ResourceLease) Release(ctx context.Context) error {
 	}
 	var releaseErr error
 	l.once.Do(func() {
-		releaseErr = l.pool.releaseEntry(ctx, l.entry)
+		releaseErr = l.pool.releaseEntry(ctx, l.entry, l.leaseID)
 	})
 	return releaseErr
 }
 
-func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntry) error {
+func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntry, leaseID uint64) error {
 	p.mu.Lock()
 	if p.entries[entry.key] != entry || entry.refs <= 0 {
 		p.mu.Unlock()
 		return nil
 	}
+	if _, exists := entry.leases[leaseID]; !exists {
+		p.mu.Unlock()
+		return nil
+	}
+	delete(entry.leases, leaseID)
 	entry.refs--
 	if entry.refs > 0 {
 		p.mu.Unlock()
@@ -282,6 +328,34 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 	signalResourcePoolEntry(entry)
 	p.mu.Unlock()
 	return err
+}
+
+// Leaks returns detached diagnostics for entries with outstanding leases
+// whose oldest lease is at least minAge old. A zero or negative threshold
+// includes every currently leased entry.
+func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
+	if p == nil { return nil }
+	now := time.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var leaks []ResourcePoolLeak
+	for _, entry := range p.entries {
+		if entry.refs == 0 { continue }
+		leak := ResourcePoolLeak{
+			Key: entry.key, ValueType: fmt.Sprintf("%T", entry.value),
+			References: entry.refs, CreatedAt: entry.createdAt,
+			Age: now.Sub(entry.createdAt), CleanupFailed: entry.failed != nil,
+		}
+		for _, lease := range entry.leases {
+			age := now.Sub(lease.acquiredAt)
+			if age > leak.OldestLeaseAge { leak.OldestLeaseAge = age }
+			leak.Leases = append(leak.Leases, ResourceLeaseDiagnostic{
+				Owner: lease.owner, AcquiredAt: lease.acquiredAt, Age: age,
+			})
+		}
+		if leak.OldestLeaseAge >= minAge { leaks = append(leaks, leak) }
+	}
+	return leaks
 }
 
 // Stats returns aggregate pool state without exposing internal entries.
