@@ -13604,3 +13604,6 @@ P10-221 validation note: GitHub Actions run 47678268982 failed all five jobs bef
 
 
 P10-222 validation note: GitHub Actions run 47678584081 failed all five jobs before any step ran (zero steps reported). Source-level build/test/race/vet status remains unknown; no pass is claimed.
+
+
+P10-222 CI retry note: failed jobs in run 47678584081 were rerun; all five failed again before any steps were reported. Source-level build/test/race/vet status remains unknown.
