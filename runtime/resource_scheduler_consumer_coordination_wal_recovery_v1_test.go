@@ -170,3 +170,60 @@ func TestWALRecoveryV1CheckpointSurvivesFileCoordinationRestart(t *testing.T) {
 		t.Fatalf("reopened checkpoint=%+v report=%+v", checkpoint, report.Checkpoint)
 	}
 }
+
+func TestWALRecoveryV1ResumesAfterVerifiedCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	resolved := make([]uint64, 0)
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			resolved = append(resolved, frame.Sequence)
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"incremental-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	first := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")})
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "incremental-stream", first); err != nil { t.Fatal(err) }
+	second := append(append([]byte(nil), first...), encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")})...)
+	report, err := recovery.RecoverAndCheckpoint(ctx, "incremental-stream", second)
+	if err != nil { t.Fatal(err) }
+	if report.Frames != 2 || report.AlreadyCommitted != 1 || report.Replayed != 1 || report.LastSequence != 2 {
+		t.Fatalf("unexpected incremental report: %+v", report)
+	}
+	if len(resolved) != 2 || resolved[0] != 1 || resolved[1] != 2 {
+		t.Fatalf("unexpected resolver calls: %v", resolved)
+	}
+}
+
+func TestWALRecoveryV1RejectsChangedCheckpointedPrefix(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"prefix-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	first := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")})
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "prefix-stream", first); err != nil { t.Fatal(err) }
+	changed := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("tampered")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")},
+	)
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "prefix-stream", changed); err == nil {
+		t.Fatal("changed checkpointed WAL prefix was accepted")
+	}
+	if _, found, err := coordination.GetWALCommit(ctx, token.GroupID, token.TaskID, 2); err != nil || found {
+		t.Fatalf("frame after changed prefix was replayed: found=%v err=%v", found, err)
+	}
+}
