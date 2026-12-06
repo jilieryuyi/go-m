@@ -396,7 +396,23 @@ func (c *MemberTypeCache) enforceConfiguredLimitsLocked() {
 		if c.evictOldestAnyPartitionLocked() {
 			continue
 		}
-		break
+		// Only one partition remains; trim entries within it to preserve the
+		// configured hard global bound.
+		for version, partition := range c.entries {
+			for identity := range partition.entries {
+				delete(partition.entries, identity)
+				c.entryCount--
+				c.evictedEntries.Add(1)
+				if c.entryCount <= c.options.MaxEntries {
+					break
+				}
+			}
+			if len(partition.entries) == 0 {
+				delete(c.entries, version)
+				c.evictedPartitions.Add(1)
+			}
+			break
+		}
 	}
 }
 
