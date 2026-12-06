@@ -82,10 +82,18 @@ func (s *ResourceRecoveryTaskConsumerCoordinationGroupStateStoreV2) CompareAndSw
 			return fmt.Errorf("consumer group epoch cannot move backwards")
 		}
 		if nextGroup.Epoch != current.Epoch || !reflect.DeepEqual(nextGroup.Assignment, current.Assignment) {
+			hasOwnerHistory := false
 			for _, owner := range snapshot.Owners {
-				if owner.GroupID == nextGroup.GroupID {
-					return fmt.Errorf("group assignment changes with active owner history must use atomic v2 handoff")
-				}
+				if owner.GroupID == nextGroup.GroupID { hasOwnerHistory = true; break }
+			}
+			stagingNextEpoch := nextGroup.Epoch == current.Epoch+1 &&
+				reflect.DeepEqual(nextGroup.Assignment, current.Assignment) &&
+				nextGroup.Rebalance != nil &&
+				(nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalancePreparing ||
+					nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceReady) &&
+				nextGroup.Rebalance.Epoch == nextGroup.Epoch
+			if hasOwnerHistory && !stagingNextEpoch {
+				return fmt.Errorf("group assignment changes with active owner history must use atomic v2 handoff")
 			}
 		}
 	}
