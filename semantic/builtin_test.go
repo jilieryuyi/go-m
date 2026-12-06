@@ -188,7 +188,7 @@ func TestBuiltinRegistryCopiesGenericSignatureMetadata(t *testing.T) {
 		Name: "HostIdentity", GenericSignature: &generic,
 	}})
 	if err != nil { t.Fatal(err) }
-	upper.Kind = TypeText
+	upper = primitive("text")
 	generic.Function.Parameters[0].Type = primitive("text")
 	loaded, ok := registry.Lookup("HostIdentity")
 	if !ok || loaded.GenericSignature == nil {
