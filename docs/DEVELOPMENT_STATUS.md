@@ -50,7 +50,7 @@ Last updated: 2026-12-07
 - A takeover during computation now causes the old token's final commit to be rejected; regression tests cover successful execution, takeover during work, and invalid request rejection.
 - The callback is computation-only; irreversible external effects must be routed through a compatible fenced commit boundary. The activator and effect store must share the same authority; the v2 coordination adapter is required when lease/member/assignment expiry must be checked inside the commit transaction.
 - Corrected a pre-existing effect lookup test invocation. See docs/P10-268.md.
-- Formatting, compilation, unit, race, and vet checks have not been run in this environment; CI remains unverified.
+- Formatting, compilation, unit, race, and vet checks have not been run in this environment. Workflow run 47692333623 for HEAD d9192954 failed all five jobs with null step summaries and no runner/log details; actual test execution is not confirmed.
 
 ## Overall
 
