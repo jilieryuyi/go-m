@@ -59,32 +59,57 @@ func rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot *ResourceRecovery
 func validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot ResourceRecoveryTaskConsumerCoordinationSnapshotV2) error {
 	index := snapshot.OutboxIndex
 	if index == nil {
-		return nil // Legacy snapshots are upgraded on their next mutation.
+		return nil // Legacy snapshots are upgraded on their next Outbox mutation.
 	}
 	if index.Version != 1 {
 		return fmt.Errorf("unsupported outbox index version %d", index.Version)
 	}
-	expected := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{Outbox: snapshot.Outbox}
-	rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&expected)
-	if len(index.ByID) != len(expected.OutboxIndex.ByID) {
+	if len(index.ByID) != len(snapshot.Outbox) {
 		return fmt.Errorf("outbox ID index cardinality mismatch")
 	}
-	for i := range index.ByID {
-		if index.ByID[i] != expected.OutboxIndex.ByID[i] {
-			return fmt.Errorf("outbox ID index mismatch at position %d", i)
+	seenPositions := make([]bool, len(snapshot.Outbox))
+	for i, entry := range index.ByID {
+		if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+			return fmt.Errorf("outbox ID index position %d is out of range", entry.Position)
+		}
+		if seenPositions[entry.Position] {
+			return fmt.Errorf("duplicate outbox ID index position %d", entry.Position)
+		}
+		seenPositions[entry.Position] = true
+		if snapshot.Outbox[entry.Position].ID != entry.ID {
+			return fmt.Errorf("outbox ID index entry %q points to a different record", entry.ID)
+		}
+		if i > 0 && index.ByID[i-1].ID >= entry.ID {
+			return fmt.Errorf("outbox ID index is not strictly sorted")
 		}
 	}
-	if len(index.ByState) != len(expected.OutboxIndex.ByState) {
+	expectedStateCounts := make(map[ResourceRecoveryTaskConsumerOutboxState]int)
+	for _, record := range snapshot.Outbox {
+		expectedStateCounts[record.State]++
+	}
+	if len(index.ByState) != len(expectedStateCounts) {
 		return fmt.Errorf("outbox state index cardinality mismatch")
 	}
-	for state, expectedIDs := range expected.OutboxIndex.ByState {
-		actualIDs, ok := index.ByState[state]
-		if !ok || len(actualIDs) != len(expectedIDs) {
+	seenStatePositions := make([]bool, len(snapshot.Outbox))
+	for state, expectedCount := range expectedStateCounts {
+		entries, ok := index.ByState[state]
+		if !ok || len(entries) != expectedCount {
 			return fmt.Errorf("outbox state index mismatch for %q", state)
 		}
-		for i := range expectedIDs {
-			if actualIDs[i] != expectedIDs[i] {
-				return fmt.Errorf("outbox state index mismatch for %q at position %d", state, i)
+		for i, entry := range entries {
+			if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+				return fmt.Errorf("outbox state index position %d is out of range", entry.Position)
+			}
+			if seenStatePositions[entry.Position] {
+				return fmt.Errorf("duplicate outbox state index position %d", entry.Position)
+			}
+			seenStatePositions[entry.Position] = true
+			record := snapshot.Outbox[entry.Position]
+			if record.ID != entry.ID || record.State != state {
+				return fmt.Errorf("outbox state index entry %q does not match canonical record", entry.ID)
+			}
+			if i > 0 && entries[i-1].ID >= entry.ID {
+				return fmt.Errorf("outbox state index for %q is not strictly sorted", state)
 			}
 		}
 	}
