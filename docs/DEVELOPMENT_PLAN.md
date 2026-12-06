@@ -5786,3 +5786,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added a benchmark with dense complete-bipartite links between adjacent SCCs while preserving a forward-only condensation DAG.
 - Benchmark sizes: 8, 32, 128, and 256 components, each containing four vertices.
 - Next: execute the full semantic test suite and benchmark on a runner; use measurements to identify whether cross-component arc scheduling or per-bound metadata dominates.
+
+
+## P9-156 — Reuse SCC propagation queue across components
+
+- Reuse a single local work-queue backing slice across SCCs instead of allocating a fresh queue for every component and polarity.
+- Preserve the existing per-component reset, queue membership bitmap, fixed-point processing, and queue compaction behavior.
+- Add a focused benchmark for 256, 1,024, and 4,096 singleton SCCs to expose allocation behavior on large condensation DAGs.
+- No performance improvement is claimed until benchmark measurements are available on a functioning runner.
+- Next: validate queue reuse against the full semantic suite, race detector, and generated SCC differential tests; then inspect remaining per-SCC allocations.
