@@ -3,7 +3,18 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
+
+func evaluateNativeTestSource(t *testing.T, source string, environment *Environment) (Value, error) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
+	return NewEvaluator().Evaluate(program.Expression, environment)
+}
 
 func nativeReturning(name string, number int64) *NativeFunction {
 	return &NativeFunction{
@@ -45,7 +56,7 @@ func TestNativeRegistryReconcileReplacesAndRemovesOwnedBindings(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{"alpha()": "10", "gamma()": "3", "hostValue": "80", "parentValue": "90"} {
-		value, err := NewEvaluator().EvaluateSource(name, environment)
+		value, err := evaluateNativeTestSource(t, name, environment)
 		if err != nil || value.String() != want {
 			t.Fatalf("%s = %v, %v; want %s", name, value, err, want)
 		}
@@ -107,7 +118,7 @@ func TestNativeRegistryReconcileTracksOwnershipAcrossRegistries(t *testing.T) {
 	if _, err := second.ReconcileVersioned(environment); err != nil {
 		t.Fatalf("second registry could not claim released name: %v", err)
 	}
-	value, err := NewEvaluator().EvaluateSource("shared()", environment)
+	value, err := evaluateNativeTestSource(t, "shared()", environment)
 	if err != nil || value.String() != "2" {
 		t.Fatalf("second registry callable = %v, %v; want 2", value, err)
 	}
