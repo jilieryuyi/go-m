@@ -37,6 +37,11 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil {
 		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store")
 	}
+	// Serialize reconciliation for one in-memory run. Sink idempotency protects
+	// external publication, while this gate protects the scheduler transition
+	// and checkpoint sequence from competing recovery callers.
+	c.Run.recoveryExecutionGate.Lock()
+	defer c.Run.recoveryExecutionGate.Unlock()
 	snapshot := c.Run.Snapshot()
 	key, err := TableIncrementalTaskIdempotencyKey(snapshot.RunID, planNodeID, operationIdentity)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
