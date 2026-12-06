@@ -1223,3 +1223,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-205 — Explicit resource lifecycle snapshots](docs/P10-205.md)
+
+
+- [P10-206 — Bounded resource lifecycle event history](docs/P10-206.md)
