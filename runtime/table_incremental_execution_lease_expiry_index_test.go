@@ -144,3 +144,27 @@ func BenchmarkExpiredLeaseIndexLookup(b *testing.B) {
 		})
 	}
 }
+
+func TestLeaseExpiryIndexCompactsRepeatedRenewals(t *testing.T) {
+	run:=newLeaseIndexTestRun(t,"task")
+	now:=time.Now().UTC()
+	run.mu.Lock()
+	status:=&run.snapshot.Tasks[0]
+	run.setTaskStateLocked(0,TableIncrementalTaskRunning)
+	status.LeaseOwner="worker"
+	for token:=uint64(1);token<=128;token++ {
+		status.Attempt=int(token)
+		status.LeaseToken=token
+		expires:=now.Add(time.Duration(token)*time.Hour)
+		status.LeaseExpiresAt=&expires
+		run.pushLeaseExpiryLocked(status)
+	}
+	if got:=run.leaseExpiry.Len();got>4*len(run.snapshot.Tasks)+64 {
+		run.mu.Unlock()
+		t.Fatalf("stale expiry heap grew to %d entries; bound is %d",got,4*len(run.snapshot.Tasks)+64)
+	}
+	lastExpiry:=*status.LeaseExpiresAt
+	got:=run.expiredLeaseTaskIndicesLocked(lastExpiry.Add(time.Second),1)
+	run.mu.Unlock()
+	if len(got)!=1||got[0]!=0 { t.Fatalf("current renewed lease candidate=%v, want task index 0",got) }
+}
