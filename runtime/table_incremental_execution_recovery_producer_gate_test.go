@@ -9,10 +9,12 @@ import (
 func TestRecoveryEntryPointsWaitForProducerOperationCommitGate(t *testing.T) {
 	tests := []struct {
 		name string
+		wantErr bool
 		run func(*TableIncrementalExecutionRecoveryCoordinator) error
 	}{
 		{
 			name: "single-task",
+			wantErr: true,
 			run: func(c *TableIncrementalExecutionRecoveryCoordinator) error {
 				_, err := c.ReconcileCommittedTask("source", "op-a", time.Unix(1300, 0).UTC())
 				return err
@@ -57,7 +59,10 @@ func TestRecoveryEntryPointsWaitForProducerOperationCommitGate(t *testing.T) {
 			run.operationCommitGate.RUnlock()
 			select {
 			case err := <-done:
-				if err != nil {
+				if test.wantErr && err == nil {
+					t.Fatal("single-task recovery unexpectedly accepted a multi-operation task")
+				}
+				if !test.wantErr && err != nil {
 					t.Fatalf("recovery after producer batch completed: %v", err)
 				}
 			case <-time.After(time.Second):
