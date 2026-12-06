@@ -325,6 +325,69 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 	return TableIncrementalTaskLease{RunID:r.snapshot.RunID, PlanNodeID:id, WorkerID:workerID, Token:status.LeaseToken, ExpiresAt:expires}, true, nil
 }
 
+// ClaimReadyTasksWithLease claims up to limit tasks under one scheduler lock.
+// Expired leases are reclaimed before never-claimed ready tasks; each priority
+// class is ordered lexically by PlanNodeID for deterministic assignment.
+func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string, duration time.Duration, limit int) ([]TableIncrementalTaskLease, error) {
+	if r == nil { return nil, fmt.Errorf("execution run is nil") }
+	if workerID == "" { return nil, fmt.Errorf("worker ID must not be empty") }
+	if duration <= 0 { return nil, fmt.Errorf("lease duration must be positive") }
+	if limit <= 0 { return nil, fmt.Errorf("claim limit must be positive") }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.snapshot.State == TableIncrementalRunCancelled || r.snapshot.State == TableIncrementalRunSucceeded || r.snapshot.State == TableIncrementalRunFailed {
+		return nil, nil
+	}
+	now := time.Now().UTC()
+	expired := make([]int, 0)
+	ready := make([]int, 0)
+	for i := range r.snapshot.Tasks {
+		status := &r.snapshot.Tasks[i]
+		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
+			expired = append(expired, i)
+		} else if status.State == TableIncrementalTaskReady {
+			ready = append(ready, i)
+		}
+	}
+	less := func(indices []int) {
+		sort.Slice(indices, func(i, j int) bool {
+			return r.snapshot.Tasks[indices[i]].PlanNodeID < r.snapshot.Tasks[indices[j]].PlanNodeID
+		})
+	}
+	less(expired)
+	less(ready)
+	selected := make([]int, 0, limit)
+	for _, group := range [][]int{expired, ready} {
+		for _, index := range group {
+			if len(selected) == limit { break }
+			if r.snapshot.Tasks[index].Attempt == int(^uint(0)>>1) {
+				return nil, fmt.Errorf("task %q attempt counter exhausted", r.snapshot.Tasks[index].PlanNodeID)
+			}
+			selected = append(selected, index)
+		}
+		if len(selected) == limit { break }
+	}
+	leases := make([]TableIncrementalTaskLease, 0, len(selected))
+	for _, index := range selected {
+		status := &r.snapshot.Tasks[index]
+		status.Attempt++
+		status.State = TableIncrementalTaskRunning
+		status.Error = ""
+		status.StartedAt = &now
+		status.FinishedAt = nil
+		status.LeaseOwner = workerID
+		status.LeaseToken = uint64(status.Attempt)
+		expiresAt := now.Add(duration)
+		status.LeaseExpiresAt = &expiresAt
+		leases = append(leases, TableIncrementalTaskLease{RunID:r.snapshot.RunID, PlanNodeID:status.PlanNodeID, WorkerID:workerID, Token:status.LeaseToken, ExpiresAt:expiresAt})
+	}
+	if len(leases) > 0 {
+		r.snapshot.UpdatedAt = now
+		r.updateRunStateLocked()
+	}
+	return leases, nil
+}
+
 // RenewTaskLease extends a lease only while its current fencing token is valid.
 func (r *TableIncrementalExecutionRun) RenewTaskLease(lease TableIncrementalTaskLease, duration time.Duration) (TableIncrementalTaskLease, error) {
 	if r == nil {
