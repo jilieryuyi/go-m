@@ -12716,3 +12716,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The check remains per-member, so the same dependency may legitimately be shared by multiple members.
 - Added a regression test for a duplicated dependency and verified the expected diagnostic contract in the test fixture.
 - No public API or evaluation semantics changed. GitHub Actions execution remains unverified; no passing test result is claimed.
+
+
+## P10-122 — Session-bound diff/graph consistency (2026-12-06)
+
+- The session-bound incremental-plan validator now checks that added and modified member identities exist in the current graph.
+- Added dependency edges must match actual current graph edges; removed edges must be absent while their consumers remain present.
+- Added regression cases cover forged edge metadata and nonexistent added members.
+- Removed edge targets may be absent from the current graph, preserving valid dependency-target removal semantics.
+- No API or evaluation behavior changed. Exact-HEAD CI remains unverified until a successful workflow run is observed.

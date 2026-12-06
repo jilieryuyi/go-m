@@ -446,3 +446,51 @@ func TestValidateIncrementalExecutionPlanRejectsDuplicateMemberDependencies(t *t
 		t.Fatalf("error = %v, want duplicate dependency rejection", err)
 	}
 }
+
+
+func TestValidateIncrementalExecutionPlanForSessionBindsEdgeDiffToCurrentGraph(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main;
+		A = B;
+		B = 1;
+		Stable = 9;
+	`)
+	currentProgram := parseSessionProgram(t, `section Main;
+		A = C + 1;
+		B = 1;
+		C = 2;
+		Stable = 9;
+	`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 41)
+	if err != nil { t.Fatal(err) }
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 42)
+	if err != nil { t.Fatal(err) }
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
+		t.Fatalf("valid plan rejected: %v", err)
+	}
+
+	t.Run("added edge absent from graph", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.AddedEdges[0].Dependency = semantic.MemberIdentity{Section: "Main", Member: "B"}
+		if err := ValidateIncrementalExecutionPlanForSession(mutated, current); err == nil || !strings.Contains(err.Error(), "absent from current session graph") {
+			t.Fatalf("error = %v, want added edge graph mismatch", err)
+		}
+	})
+	t.Run("removed edge still present", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.RemovedEdges[0].Dependency = semantic.MemberIdentity{Section: "Main", Member: "C"}
+		if err := ValidateIncrementalExecutionPlanForSession(mutated, current); err == nil || !strings.Contains(err.Error(), "still present in current session graph") {
+			t.Fatalf("error = %v, want removed edge graph mismatch", err)
+		}
+	})
+	t.Run("added member absent from graph", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Added[0].Identity = semantic.MemberIdentity{Section: "Main", Member: "Ghost"}
+		if err := ValidateIncrementalExecutionPlanForSession(mutated, current); err == nil || !strings.Contains(err.Error(), "added diff member") {
+			t.Fatalf("error = %v, want added member graph mismatch", err)
+		}
+	})
+}

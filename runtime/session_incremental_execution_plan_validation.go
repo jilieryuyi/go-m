@@ -367,5 +367,46 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("current graph member %s is omitted from both steps and unaffected members", identity)
 		}
 	}
+
+	// Bind the current-side diff metadata to the graph, rather than merely
+	// checking that its identities are well-formed. Added edges must exist in
+	// the current graph; removed edges must not. Both edge kinds describe a
+	// surviving consumer whose dependency set changed.
+	for _, change := range plan.Diff.Added {
+		if _, exists := componentOf[change.Identity]; !exists {
+			return fmt.Errorf("added diff member %s is absent from current session graph", change.Identity)
+		}
+	}
+	for _, change := range plan.Diff.Modified {
+		if _, exists := componentOf[change.Identity]; !exists {
+			return fmt.Errorf("modified diff member %s is absent from current session graph", change.Identity)
+		}
+	}
+	for _, change := range plan.Diff.DependenciesChanged {
+		if _, exists := componentOf[change.Identity]; !exists {
+			return fmt.Errorf("dependencies-changed member %s is absent from current session graph", change.Identity)
+		}
+	}
+	for _, edge := range plan.Diff.AddedEdges {
+		dependencies, exists := actualDependencies[edge.Consumer]
+		if !exists {
+			return fmt.Errorf("added dependency edge consumer %s is absent from current session graph", edge.Consumer)
+		}
+		if _, exists := componentOf[edge.Dependency]; !exists {
+			return fmt.Errorf("added dependency edge target %s is absent from current session graph", edge.Dependency)
+		}
+		if _, exists := dependencies[edge.Dependency]; !exists {
+			return fmt.Errorf("added dependency edge %s -> %s is absent from current session graph", edge.Consumer, edge.Dependency)
+		}
+	}
+	for _, edge := range plan.Diff.RemovedEdges {
+		dependencies, exists := actualDependencies[edge.Consumer]
+		if !exists {
+			return fmt.Errorf("removed dependency edge consumer %s is absent from current session graph", edge.Consumer)
+		}
+		if _, exists := dependencies[edge.Dependency]; exists {
+			return fmt.Errorf("removed dependency edge %s -> %s is still present in current session graph", edge.Consumer, edge.Dependency)
+		}
+	}
 	return nil
 }
