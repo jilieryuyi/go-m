@@ -52,3 +52,50 @@ func TestValidateIncrementalExecutionPlanAcceptsUnaffectedDependenciesAndSCCEdge
 	}
 	if err := ValidateIncrementalExecutionPlan(plan, 2); err != nil { t.Fatal(err) }
 }
+
+func TestValidateIncrementalExecutionPlanForSessionRejectsWrongGraphSnapshot(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 22)
+	if err != nil { t.Fatal(err) }
+	plan := session.IncrementalExecutionPlanFrom(session)
+	plan.CurrentSnapshotVersion++
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "graph snapshot") {
+		t.Fatalf("error = %v, want graph snapshot mismatch", err)
+	}
+}
+
+func TestValidateIncrementalExecutionPlanForSessionRejectsSplitSCC(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = B; B = A;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 23)
+	if err != nil { t.Fatal(err) }
+	snapshot := session.PlanSnapshot()
+	if len(snapshot.Components) != 1 || len(snapshot.Components[0].Members) != 2 { t.Fatalf("unexpected graph: %+v", snapshot) }
+	plan := IncrementalExecutionPlan{CurrentRevision:23, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion(),
+		Steps: []IncrementalExecutionStep{
+			{Index:0, Members: []EvaluationPlanMember{snapshot.Components[0].Members[0]}},
+			{Index:1, Members: []EvaluationPlanMember{snapshot.Components[0].Members[1]}},
+		},
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "SCC") {
+		t.Fatalf("error = %v, want SCC validation error", err)
+	}
+}
+
+func TestValidateIncrementalExecutionPlanForSessionRejectsForgedDependencies(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 24)
+	if err != nil { t.Fatal(err) }
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{CurrentRevision:24, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion()}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index:i}
+		for _, member := range component.Members {
+			member.Dependencies = nil
+			step.Members = append(step.Members, member)
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "dependency list") {
+		t.Fatalf("error = %v, want dependency mismatch", err)
+	}
+}
