@@ -1100,3 +1100,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-166 — Nested Record/List constraint propagation](docs/P9-166.md)
 
 - [P9-167 — Runtime NativeFunction generic instantiation](docs/P9-167.md)
+
+- [P9-168 — Automatic generic NativeFunction specialization](docs/P9-168.md)
