@@ -638,19 +638,29 @@ func genericEvidenceParameterName(sourcePath string, candidates ...string) (stri
 	// the longest known formal parameter name that matches a complete path
 	// segment; this also handles names where one parameter prefixes another.
 	matched := ""
+	matches := 0
 	for _, candidate := range candidates {
-		if candidate == "" || len(candidate) < len(matched) || !strings.HasPrefix(remainder, candidate) {
+		if candidate == "" || !strings.HasPrefix(remainder, candidate) {
 			continue
 		}
 		suffix := remainder[len(candidate):]
-		if suffix == "" || strings.HasPrefix(suffix, ".") {
-			if len(candidate) > len(matched) {
-				matched = candidate
-			}
+		if suffix != "" && !strings.HasPrefix(suffix, ".") {
+			continue
+		}
+		matches++
+		if len(candidate) > len(matched) {
+			matched = candidate
 		}
 	}
-	if matched != "" {
+	if matches == 1 {
 		return matched, true
+	}
+	// A dotted parameter name can be indistinguishable from a nested field
+	// path when another formal parameter is its prefix (for example, a.b
+	// versus field b on parameter a). Do not attach a misleading source
+	// location; an absent highlight is safer than pointing at the wrong arg.
+	if matches > 1 {
+		return "", false
 	}
 
 	// Preserve the helper's historical standalone behavior for callers that
