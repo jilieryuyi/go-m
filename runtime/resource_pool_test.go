@@ -131,3 +131,20 @@ func TestResourcePoolCloseCanBeRetriedAfterCleanupFailure(t *testing.T) {
 	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after successful retry: %+v", stats) }
 	if calls.Load() != 3 { t.Fatalf("cleanup calls = %d, want 3", calls.Load()) }
 }
+
+func TestResourcePoolCanceledFactoryRetainsFailedRollback(t *testing.T) {
+	pool := NewResourcePool()
+	ctx, cancel := context.WithCancel(context.Background())
+	var cleanupCalls atomic.Int32
+	_, _, err := pool.Acquire(ctx, "cancel-create", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 { return errors.New("rollback failed") }
+			return nil
+		}, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("failed rollback not retained: %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "cancel-create"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after rollback retry = %d, want 0", stats.Entries) }
+}
