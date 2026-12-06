@@ -82,3 +82,49 @@ func TestGenericSignatureInvocationLocationsSupportDottedParameterNames(t *testi
 		t.Fatalf("missing evidence for dotted parameter name: %+v", conflict.Evidence)
 	}
 }
+
+
+func TestGenericSignatureDoesNotMapEvidenceForInvalidInvocation(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "first", Type: variable},
+				{Name: "second", Type: variable},
+			},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "first", Type: primitive("number")},
+			{Name: "second", Type: primitive("text")},
+		},
+		Return: typePointer(primitive("number")),
+	}
+	firstValue := &ast.Literal{Kind: token.Number, Value: "1"}
+	secondValue := &ast.Literal{Kind: token.Text, Value: "text"}
+	invocation := &ast.InvokeExpr{Arguments: []*ast.Argument{
+		{Name: &ast.Identifier{Name: "first"}, Value: firstValue},
+		{Name: &ast.Identifier{Name: "first"}, Value: secondValue},
+		{Name: &ast.Identifier{Name: "second"}, Value: secondValue},
+	}}
+
+	_, _, err := signature.InstantiateFromAST(actual, invocation, "invalid-call.m")
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok {
+		t.Fatalf("InstantiateFromAST() error = %v, want GenericConstraintError", err)
+	}
+	if constraintErr.Location != nil {
+		t.Fatalf("invalid invocation received a guessed primary location: %+v", constraintErr.Location)
+	}
+	for _, evidence := range constraintErr.Evidence {
+		if evidence.Location != nil {
+			t.Fatalf("invalid invocation evidence received a guessed location: %+v", evidence.Location)
+		}
+	}
+	if len(constraintErr.Related) != 0 {
+		t.Fatalf("invalid invocation received guessed related locations: %+v", constraintErr.Related)
+	}
+}
