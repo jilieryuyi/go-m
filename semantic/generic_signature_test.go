@@ -1919,3 +1919,55 @@ func TestUpdateSubtypeRelationsCommitsAtomically(t *testing.T) {
 	if err := set.UpdateSubtypeRelations(nil, []GenericTypeRelation{{Sub: "U", Super: "V", Location: &third}}); err != nil { t.Fatal(err) }
 	if len(set.relations[0].Locations) != 2 { t.Fatalf("additive update discarded existing origins: %+v", set.relations[0].Locations) }
 }
+
+// Structural dependent-bound propagation must not depend on the source order
+// of generic binders. A nested U reference in T's record/list upper bound
+// contributes evidence for U, which is then checked against U's own bound.
+func TestGenericSignatureDependentStructuralBoundsIgnoreBinderOrder(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	listU := Type{Kind: TypeList, Item: typePointer(uVar)}
+	recordBound := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: listU},
+	}}
+	number := primitive("number")
+	signatures := []GenericSignature{
+		{
+			Parameters: []GenericParameter{
+				{Name: "T", UpperBound: &recordBound},
+				{Name: "U", UpperBound: &number},
+			},
+			Function: genericTestPairFunction(tVar, uVar, tVar),
+		},
+		{
+			Parameters: []GenericParameter{
+				{Name: "U", UpperBound: &number},
+				{Name: "T", UpperBound: &recordBound},
+			},
+			Function: genericTestPairFunction(tVar, uVar, tVar),
+		},
+	}
+	actualRecord := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: Type{Kind: TypeList, Item: typePointer(number)}},
+	}}
+	actual := genericTestPairFunction(actualRecord, number, actualRecord)
+
+	var expectedInstantiation Type
+	for index, signature := range signatures {
+		instantiated, substitution, err := signature.Instantiate(actual)
+		if err != nil {
+			t.Fatalf("binder order %d: Instantiate() error = %v", index, err)
+		}
+		for _, name := range []string{"T", "U"} {
+			got, exists := substitution[name]
+			if !exists || got.String() != map[string]string{"T": actualRecord.String(), "U": "number"}[name] {
+				t.Fatalf("binder order %d: substitution[%s] = %v, want inferred concrete type", index, name, got)
+			}
+		}
+		if index == 0 {
+			expectedInstantiation = instantiated
+		} else if instantiated.String() != expectedInstantiation.String() {
+			t.Fatalf("instantiation differs by binder order: %v vs %v", instantiated, expectedInstantiation)
+		}
+	}
+}
