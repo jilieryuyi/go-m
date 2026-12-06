@@ -3,10 +3,12 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -172,6 +174,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	defer lock.release()
 	if err := s.refreshLocked(); err != nil { return err }
 	if s.snapshot.Revision != expected { return fmt.Errorf("coordination revision conflict: expected %d, actual %d", expected, s.snapshot.Revision) }
+	currentSnapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(s.snapshot)
 	if next.Revision != expected+1 { return fmt.Errorf("next coordination revision must equal expected revision plus one") }
 	if err := ctx.Err(); err != nil { return err }
 	file := resourceRecoveryTaskConsumerCoordinationFileV2{Version: 2, Snapshot: CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)}
@@ -183,7 +186,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return fmt.Errorf("secure v2 coordination temporary file: %w", err) }
-		written, err := tmp.Write(data)
+	written, err := tmp.Write(data)
 	if err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("write v2 coordination snapshot: %w", err)
@@ -195,8 +198,26 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync v2 coordination snapshot: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close v2 coordination snapshot: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
-	if err := s.replaceFile(tmpName, s.path); err != nil { return fmt.Errorf("install v2 coordination snapshot: %w", err) }
-	s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)
+	replaceErr := s.replaceFile(tmpName, s.path)
+	if replaceErr != nil {
+		// A replacement adapter or filesystem may report an error after the
+		// rename has already taken effect. Re-read while still holding the
+		// cross-instance lock before deciding whether retrying is safe.
+		if refreshErr := s.refreshLocked(); refreshErr != nil {
+			return fmt.Errorf("install v2 coordination snapshot failed (%v) and installed state could not be verified: %w", replaceErr, refreshErr)
+		}
+		switch {
+		case reflect.DeepEqual(s.snapshot, next):
+			// The requested snapshot is already installed; continue to the
+			// directory durability barrier.
+		case reflect.DeepEqual(s.snapshot, currentSnapshot):
+			return fmt.Errorf("install v2 coordination snapshot: %w", replaceErr)
+		default:
+			return fmt.Errorf("install v2 coordination snapshot failed (%v); on-disk revision %d differs from previous revision %d and requested revision %d", replaceErr, s.snapshot.Revision, currentSnapshot.Revision, next.Revision)
+		}
+	} else {
+		s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)
+	}
 	if err := s.syncDirectory(dir); err != nil {
 		return fmt.Errorf("coordination snapshot was installed at revision %d but directory durability is uncertain: %w", next.Revision, err)
 	}
