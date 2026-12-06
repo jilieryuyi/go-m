@@ -251,3 +251,45 @@ func TestCompletedSharedTaskCannotBeClaimedByAnotherExecutor(t *testing.T) {
 		t.Fatalf("completed run snapshot invalid: %v", err)
 	}
 }
+
+
+func TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire(t *testing.T) {
+	fileStore, err := NewFileTableIncrementalTaskLeaseStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	stores := []struct {
+		name string
+		store TableIncrementalTaskLeaseStore
+	}{
+		{name: "memory", store: NewMemoryTableIncrementalTaskLeaseStore()},
+		{name: "file", store: fileStore},
+	}
+	for _, tc := range stores {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now().UTC()
+			lease, err := tc.store.Acquire("linear-run", "linear-task", "owner", now, time.Minute)
+			if err != nil { t.Fatal(err) }
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			errs := make(chan error, 32)
+			for i := 0; i < cap(errs); i++ {
+				wg.Add(1)
+				go func(i int) {
+					defer wg.Done()
+					<-start
+					_, err := tc.store.Acquire("linear-run", "linear-task", workerName(i), now, time.Minute)
+					errs <- err
+				}(i)
+			}
+			close(start)
+			completeErr := tc.store.Complete(lease, now.Add(time.Millisecond))
+			wg.Wait()
+			close(errs)
+			if completeErr != nil { t.Fatal(completeErr) }
+			for err := range errs {
+				if !errors.Is(err, ErrTableIncrementalTaskLeaseHeld) && !errors.Is(err, ErrTableIncrementalTaskLeaseCompleted) {
+					t.Fatalf("concurrent Acquire error=%v; want held or completed", err)
+				}
+			}
+		})
+	}
+}
