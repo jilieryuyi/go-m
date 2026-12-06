@@ -1,0 +1,92 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestResourceRecoverySchedulerRetriesAndDeduplicates(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 4, MaxAttempts: 3,
+		BaseBackoff: time.Millisecond, MaxBackoff: 2 * time.Millisecond,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "resource"); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "resource"); err != nil { t.Fatalf("duplicate schedule: %v", err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatalf("Close: %v", err) }
+	stats := scheduler.Stats()
+	if stats.Succeeded != 1 || stats.Failed != 0 || stats.Attempts != 1 {
+		t.Fatalf("stats = %+v, want one successful attempt", stats)
+	}
+	if got := manager.Stats(); got.Entries != 0 || got.FailedCleanup != 0 {
+		t.Fatalf("manager stats after recovery = %+v", got)
+	}
+	if err := scheduler.Schedule("pool", "resource"); !errors.Is(err, ErrResourceRecoverySchedulerClosed) {
+		t.Fatalf("Schedule after close = %v, want closed error", err)
+	}
+}
+
+func TestResourceRecoverySchedulerRetriesToLimit(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "pool", "persistent", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			calls.Add(1)
+			return errors.New("persistent cleanup failure")
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 3,
+		BaseBackoff: time.Millisecond, MaxBackoff: 2 * time.Millisecond,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "persistent"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatalf("Close: %v", err) }
+	stats := scheduler.Stats()
+	if stats.Failed != 1 || stats.Succeeded != 0 || stats.Attempts != 3 {
+		t.Fatalf("stats = %+v, want one failed task with three attempts", stats)
+	}
+	if got := calls.Load(); got != 4 { t.Fatalf("cleanup calls = %d, want initial plus three retries", got) }
+}
+
+func TestResourceRecoverySchedulerCloseHonorsWaitContext(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "pool", "blocked", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return errors.New("initial failure") }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 1, MaxAttempts: 1,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "blocked"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := scheduler.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Close error = %v, want context.Canceled", err)
+	}
+	if err := scheduler.Close(context.Background()); err != nil {
+		t.Fatalf("second Close should wait for completion: %v", err)
+	}
+}
