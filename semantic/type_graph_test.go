@@ -163,3 +163,39 @@ func TestCloneTypeDetachesSlicesAndPreservesGraphTopology(t *testing.T) {
 		t.Fatal("clone did not detach and preserve recursive pointer cycle")
 	}
 }
+
+
+func TestCloneTypeHandlesDeeplyNestedPointerGraphs(t *testing.T) {
+	const depth = 20000
+	source := primitive("number")
+	for index := 0; index < depth; index++ {
+		child := source
+		source = Type{Kind: TypeList, Item: &child}
+	}
+
+	cloned := CloneType(source)
+	for index := 0; index < depth; index++ {
+		if cloned.Kind != TypeList || cloned.Item == nil {
+			t.Fatalf("clone stopped at depth %d", index)
+		}
+		cloned = *cloned.Item
+	}
+	if cloned.Kind != TypePrimitive || cloned.Name != "number" {
+		t.Fatalf("deep clone leaf = %#v, want primitive number", cloned)
+	}
+}
+
+func TestCloneTypePreservesNilAndEmptySlices(t *testing.T) {
+	source := Type{
+		Kind: TypeRecord,
+		Fields: make([]TypeField, 0),
+		Parameters: nil,
+	}
+	cloned := CloneType(source)
+	if cloned.Fields == nil {
+		t.Fatal("non-nil empty Fields slice became nil")
+	}
+	if cloned.Parameters != nil {
+		t.Fatal("nil Parameters slice became non-nil")
+	}
+}
