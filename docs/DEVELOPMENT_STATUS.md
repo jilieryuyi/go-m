@@ -13088,3 +13088,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added dependency-first ordering assertions for scheduled cross-component edges.
 - Added a benchmark comparing full dependency graph rebuild with kind-aware incremental plan construction at 100, 500, and 1,000 members.
 - Added `docs/P10-144.md`. Tests and benchmarks are committed but not executed; CI runner allocation must be restored before reporting results.
+
+
+## P10-145 — Random multi-snapshot differential validation (2026-12-06)
+
+- Added a reproducible 48-transition edit-chain test over a 12-member dependency graph.
+- Covered dependency rewrites, deletion/re-creation, member renaming, self-cycles, edge changes, and duplicate declarations that produce ambiguous identities.
+- Compared incremental affected and invalidated identity sets against the independent occurrence-edge closure oracle on every transition for Value, Type, and combined dependency kinds.
+- Exercised type-cache migration on the same chain, verifying invalidated misses, unaffected migration, and recomputation before the next transition.
+- Added `docs/P10-145.md`. Test execution remains pending a functioning CI runner; no pass claim is made.
