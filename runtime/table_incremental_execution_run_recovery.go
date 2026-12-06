@@ -91,7 +91,7 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 			// successful. Partial sink progress is replayed by idempotency key.
 			groupReceipts := make([]TableIncrementalRunRecoveryReceipt, 0, len(group.Operations))
 			for _, record := range group.Operations {
-				sinkReceipt, applyErr := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+				sinkReceipt, applyErr := c.applyCommittedResultToSink(record, now)
 				if applyErr != nil { return receipts, applyErr }
 				if sinkReceipt.IdempotencyKey != record.IdempotencyKey || sinkReceipt.FencingToken < record.FencingToken || sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
 					return receipts, fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
