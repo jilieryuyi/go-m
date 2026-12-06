@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-134 — Atomic lock-path claim during release
+
+- Changed unlock to atomically rename the canonical lock path to an owner-specific release path before checking LockID.
+- Matching ownership removes the claimed lock. A replacement/corrupt lock is restored with a no-overwrite hard link; if another owner has already acquired the canonical path, the release artifact is retained for manual inspection.
+- Extended the ownership-guard regression to verify replacement metadata remains intact and no release artifact remains after successful restoration.
+- This reduces the check-then-remove race but is not a portable conditional-unlink guarantee; hard-link and network-filesystem behavior remain platform dependent.
+- Go tests and race checks have not been executed in this session.
+
 ## P10-133 — Strict lock metadata validation
 
 - Lock inspection now strictly decodes the versioned metadata, rejects unknown fields and trailing JSON, and validates the version, 128-bit hexadecimal ownership token, positive PID, normalized hostname, and creation timestamp.
