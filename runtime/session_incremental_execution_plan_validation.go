@@ -70,3 +70,106 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 	}
 	return nil
 }
+
+
+// ValidateIncrementalExecutionPlanForSession binds a structurally valid plan
+// to the exact dependency-graph snapshot owned by a session. It also verifies
+// that each scheduled step is exactly one current SCC and that copied member
+// dependency lists still match the graph.
+func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, session *EvaluationSession) error {
+	if session == nil || session.result == nil {
+		return fmt.Errorf("nil M evaluation session")
+	}
+	if err := ValidateIncrementalExecutionPlan(plan, session.revision); err != nil {
+		return err
+	}
+	graph := session.dependencyGraph
+	if graph == nil {
+		if len(plan.Steps) != 0 || len(plan.Unaffected) != 0 {
+			return fmt.Errorf("incremental plan contains section members but session has no dependency graph")
+		}
+		return nil
+	}
+	version := graph.SnapshotVersion()
+	if version == 0 || plan.CurrentSnapshotVersion == 0 || plan.CurrentSnapshotVersion != version {
+		return fmt.Errorf("incremental plan graph snapshot %d does not match session graph snapshot %d",
+			plan.CurrentSnapshotVersion, version)
+	}
+	if err := graph.Validate(); err != nil {
+		return fmt.Errorf("session dependency graph is invalid: %w", err)
+	}
+
+	componentOf := make(map[semantic.MemberIdentity]int)
+	actualDependencies := make(map[semantic.MemberIdentity]map[semantic.MemberIdentity]struct{})
+	for componentIndex, component := range graph.DependencyOrder() {
+		for _, declaration := range component {
+			identity, ok := graph.IdentityOf(declaration)
+			if !ok {
+				continue
+			}
+			if graph.IdentityCount(identity) != 1 {
+				return fmt.Errorf("session graph identity %s is ambiguous", identity)
+			}
+			componentOf[identity] = componentIndex
+			dependencies := make(map[semantic.MemberIdentity]struct{})
+			if node := graph.Nodes[declaration]; node != nil {
+				for _, dependency := range node.Dependencies {
+					dependencyIdentity, exists := graph.IdentityOf(dependency)
+					if exists {
+						dependencies[dependencyIdentity] = struct{}{}
+					}
+				}
+			}
+			actualDependencies[identity] = dependencies
+		}
+	}
+
+	seenComponents := make(map[int]int)
+	for stepIndex, step := range plan.Steps {
+		componentIndex := -1
+		for _, member := range step.Members {
+			actualComponent, exists := componentOf[member.Identity]
+			if !exists {
+				return fmt.Errorf("scheduled member %s is absent from current session graph", member.Identity)
+			}
+			if componentIndex == -1 {
+				componentIndex = actualComponent
+			} else if componentIndex != actualComponent {
+				return fmt.Errorf("step %d combines members from different SCCs", stepIndex)
+			}
+			actual := actualDependencies[member.Identity]
+			provided := make(map[semantic.MemberIdentity]struct{}, len(member.Dependencies))
+			for _, dependency := range member.Dependencies {
+				provided[dependency] = struct{}{}
+			}
+			if len(actual) != len(provided) {
+				return fmt.Errorf("dependency list for %s does not match session graph", member.Identity)
+			}
+			for dependency := range actual {
+				if _, exists := provided[dependency]; !exists {
+					return fmt.Errorf("dependency list for %s omits %s", member.Identity, dependency)
+				}
+			}
+		}
+		if previous, exists := seenComponents[componentIndex]; exists {
+			return fmt.Errorf("SCC %d is split across steps %d and %d", componentIndex, previous, stepIndex)
+		}
+		seenComponents[componentIndex] = stepIndex
+		// A scheduled SCC must include every declaration in that component.
+		expectedCount := 0
+		for _, candidate := range componentOf {
+			if candidate == componentIndex {
+				expectedCount++
+			}
+		}
+		if expectedCount != len(step.Members) {
+			return fmt.Errorf("step %d contains %d members; SCC %d contains %d", stepIndex, len(step.Members), componentIndex, expectedCount)
+		}
+	}
+	for _, identity := range plan.Unaffected {
+		if _, exists := componentOf[identity]; !exists {
+			return fmt.Errorf("unaffected member %s is absent from current session graph", identity)
+		}
+	}
+	return nil
+}
