@@ -31,6 +31,14 @@ type fingerprintTask struct {
 // Its explicit work stack avoids consuming the Go call stack for deeply nested
 // or adversarial type graphs.
 func writeTypeFingerprint(dst io.Writer, typ Type) {
+	writeTypeFingerprintWithParameterNames(dst, typ, false)
+}
+
+// writeTypeFingerprintWithParameterNames emits the same canonical structural
+// encoding while optionally including formal function parameter names. Names
+// are omitted by ordinary type equivalence, but are part of the materialized
+// invocation contract used by generic instantiation cache entries.
+func writeTypeFingerprintWithParameterNames(dst io.Writer, typ Type, includeParameterNames bool) {
 	active := make(map[*Type]uint64)
 	var nextID uint64
 	stack := []fingerprintTask{{kind: fingerprintValue, typ: typ}}
@@ -70,6 +78,9 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 			writeFingerprintBool(dst, task.field.Optional)
 			stack = append(stack, fingerprintTask{kind: fingerprintValue, typ: task.field.Type})
 		case fingerprintParameter:
+			if includeParameterNames {
+				writeFingerprintString(dst, task.parameter.Name)
+			}
 			writeFingerprintBool(dst, task.parameter.Optional)
 			effectiveType := effectiveFunctionParameterType(*task.parameter)
 			stack = append(stack, fingerprintTask{kind: fingerprintValue, typ: effectiveType})
@@ -137,4 +148,14 @@ func writeFingerprintUint(dst io.Writer, value uint64) {
 	var buffer [binary.MaxVarintLen64]byte
 	size := binary.PutUvarint(buffer[:], value)
 	_, _ = dst.Write(buffer[:size])
+}
+
+
+// encodeInstantiationTypeFingerprint returns a canonical structural encoding
+// for cached instantiated callables. Unlike type-equivalence fingerprints it
+// retains formal parameter names, including those in nested callback types.
+func encodeInstantiationTypeFingerprint(typ Type) []byte {
+	var encoded bytes.Buffer
+	writeTypeFingerprintWithParameterNames(&encoded, typ, true)
+	return encoded.Bytes()
 }
