@@ -174,7 +174,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	case "Table.TransformColumnTypes":
 		transformArgument := byName["typeTransformations"]
 		if transformArgument == nil { return fallback }
-		changes, static := staticTypeChanges(transformArgument.Value)
+		changes, static := in.staticTypeChanges(transformArgument.Value)
 		if !static { return fallback }
 		result, err = TransformTableColumnTypesWithMissingPolicy(source, changes, staticMissingFieldPolicy(byName["missingField"]))
 	case "Table.ReorderColumns":
