@@ -2015,3 +2015,43 @@ func TestGenericSignaturePropagatesMultiHopStructuralBounds(t *testing.T) {
 		t.Fatalf("instantiated return = %v, want %v", instantiated.Return, actualNested)
 	}
 }
+
+// Structural dependency solving is independent of binder declaration order,
+// including permutations that place downstream binders before their sources.
+func TestGenericSignatureMultiHopStructuralBoundsArePermutationInvariant(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	number := primitive("number")
+	parameters := map[string]GenericParameter{
+		"T": {Name: "T", UpperBound: typePointer(list(uVar))},
+		"U": {Name: "U", UpperBound: typePointer(list(vVar))},
+		"V": {Name: "V", UpperBound: &number},
+	}
+	orders := [][]string{
+		{"T", "U", "V"}, {"T", "V", "U"},
+		{"U", "T", "V"}, {"U", "V", "T"},
+		{"V", "T", "U"}, {"V", "U", "T"},
+	}
+	actualNested := list(list(number))
+	actual := genericTestFunction(actualNested, actualNested)
+	var canonical string
+	for index, order := range orders {
+		binders := make([]GenericParameter, 0, len(order))
+		for _, name := range order { binders = append(binders, parameters[name]) }
+		signature := GenericSignature{Parameters: binders, Function: genericTestFunction(tVar, tVar)}
+		instantiated, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("order %v: Instantiate() error = %v", order, err) }
+		want := map[string]Type{"T": actualNested, "U": list(number), "V": number}
+		for name, expected := range want {
+			got, exists := substitution[name]
+			if !exists || got.String() != expected.String() {
+				t.Fatalf("order %v: substitution[%s] = %v (exists=%v), want %v", order, name, got, exists, expected)
+			}
+		}
+		if index == 0 { canonical = instantiated.String() } else if instantiated.String() != canonical {
+			t.Fatalf("order %v: instantiated type %s differs from %s", order, instantiated, canonical)
+		}
+	}
+}
