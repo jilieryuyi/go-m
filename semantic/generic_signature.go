@@ -381,7 +381,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		return Type{}, nil, &GenericSignatureError{Reason:"actual callback shape is incompatible at "+mismatchPath, Code:GenericDiagnosticShapeMismatch, Path:mismatchPath}
 	}
 	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
-		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature"}
+		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature", Code:GenericDiagnosticShapeMismatch, Path:"function"}
 	}
 	// Feed non-dependent declared bounds into the same constraint graph as
 	// argument evidence. Direct variable bounds become subtype relations, so
@@ -391,20 +391,20 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		variable := Type{Kind: TypeVariable, Name: parameter.Name}
 		if parameter.LowerBound != nil && len(freeTypeVariables(*parameter.LowerBound)) == 0 {
 			if err := constraints.AddLowerBoundAt(parameter.Name, *parameter.LowerBound, "declared."+parameter.Name+".lower"); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error()}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".lower", Location:cloneSourceSpan(parameter.LowerBoundLocation)}
 			}
 		} else if parameter.LowerBound != nil && parameter.LowerBound.Kind == TypeVariable {
 			if err := constraints.AddSubtypeRelationAt(parameter.LowerBound.Name, variable.Name, parameter.LowerBoundLocation); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error()}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".lower", Location:cloneSourceSpan(parameter.LowerBoundLocation)}
 			}
 		}
 		if parameter.UpperBound != nil && len(freeTypeVariables(*parameter.UpperBound)) == 0 {
 			if err := constraints.AddUpperBoundAt(parameter.Name, *parameter.UpperBound, "declared."+parameter.Name+".upper"); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error()}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".upper", Location:cloneSourceSpan(parameter.UpperBoundLocation)}
 			}
 		} else if parameter.UpperBound != nil && parameter.UpperBound.Kind == TypeVariable {
 			if err := constraints.AddSubtypeRelationAt(variable.Name, parameter.UpperBound.Name, parameter.UpperBoundLocation); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error()}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".upper", Location:cloneSourceSpan(parameter.UpperBoundLocation)}
 			}
 		}
 	}
@@ -428,7 +428,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	for pass := 0; pass < maxPropagationPasses; pass++ {
 		before := constraints.Fingerprint()
 		if _, repeated := seenPropagationStates[before]; repeated {
-			return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state"}
+			return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state", Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
 		}
 		seenPropagationStates[before] = struct{}{}
 		for _, parameter := range s.Parameters {
@@ -491,7 +491,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		}
 	}
 	if !converged {
-		return Type{}, nil, &GenericSignatureError{Reason: fmt.Sprintf("structural dependent-bound propagation did not converge within %d passes", maxPropagationPasses)}
+		return Type{}, nil, &GenericSignatureError{Reason: fmt.Sprintf("structural dependent-bound propagation did not converge within %d passes", maxPropagationPasses), Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
 	}
 
 	// Preserve the structural unifier as a completion step for upper-only
@@ -499,7 +499,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// silently replace the constraint engine's selected solution.
 	substitution := cloneTypeSubstitution(inferred)
 	if err := unifyTypeVariablesDetailed(s.Function, actual, substitution); err != nil {
-		return Type{}, nil, err
+		return Type{}, nil, &GenericSignatureError{Reason:"could not complete generic substitution: "+err.Error(), Code:GenericDiagnosticInferenceFailure, Path:"function"}
 	}
 
 	parameters := append([]GenericParameter(nil), s.Parameters...)
@@ -507,7 +507,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	for _, parameter := range parameters {
 		inferredType, exists := substitution[parameter.Name]
 		if !exists || inferredType.Kind == TypeUnknown || inferredType.Kind == TypeVariable {
-			return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"could not infer a concrete type"}
+			return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"could not infer a concrete type", Code:GenericDiagnosticInferenceFailure, Path:"parameters."+parameter.Name}
 		}
 		if parameter.LowerBound != nil {
 			lower := SubstituteType(*parameter.LowerBound, substitution)
