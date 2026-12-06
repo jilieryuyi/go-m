@@ -206,6 +206,8 @@ func TestRecoveryCoordinatorRetriesAmbiguousSinkCommitWithSameKey(t *testing.T) 
 		}
 		if second.Sink.IdempotencyKey!=key{t.Fatalf("retry changed idempotency key %q; want %q",second.Sink.IdempotencyKey,key)}
 		snapshot,err:=checkpoints.Load(lease.RunID);if err!=nil{t.Fatal(err)}
-		for _,task:=range snapshot.Tasks{if task.PlanNodeID==lease.PlanNodeID&&task.State!=TableIncrementalTaskSucceeded{t.Fatalf("checkpoint task state=%q",task.State)}}
+		found:=false
+		for _,task:=range snapshot.Tasks{if task.PlanNodeID==lease.PlanNodeID{found=true;if task.State!=TableIncrementalTaskSucceeded{t.Fatalf("checkpoint task state=%q",task.State)}}}
+		if !found{t.Fatal("recovered task missing from checkpoint")}
 	})}
 }
