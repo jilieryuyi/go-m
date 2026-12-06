@@ -68,6 +68,11 @@ type MemoryResourceRecoveryTaskStore struct {
 	records map[string]ResourceRecoveryTaskRecord
 }
 
+func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) ResourceRecoveryTaskRecord {
+	record.DependsOn = append([]string(nil), record.DependsOn...)
+	return record
+}
+
 func NewMemoryResourceRecoveryTaskStore() *MemoryResourceRecoveryTaskStore {
 	return &MemoryResourceRecoveryTaskStore{records: make(map[string]ResourceRecoveryTaskRecord)}
 }
@@ -81,7 +86,7 @@ func (s *MemoryResourceRecoveryTaskStore) Save(ctx context.Context, record Resou
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.records == nil { s.records = make(map[string]ResourceRecoveryTaskRecord) }
-	s.records[record.ID] = record
+	s.records[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	return nil
 }
 
@@ -92,7 +97,7 @@ func (s *MemoryResourceRecoveryTaskStore) Get(ctx context.Context, id string) (R
 	s.mu.RLock()
 	record, ok := s.records[id]
 	s.mu.RUnlock()
-	return record, ok, nil
+	return cloneResourceRecoveryTaskRecord(record), ok, nil
 }
 
 func (s *MemoryResourceRecoveryTaskStore) Delete(ctx context.Context, id string) error {
@@ -111,7 +116,7 @@ func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceR
 	if err := ctx.Err(); err != nil { return nil, err }
 	s.mu.RLock()
 	records := make([]ResourceRecoveryTaskRecord, 0, len(s.records))
-	for _, record := range s.records { records = append(records, record) }
+	for _, record := range s.records { records = append(records, cloneResourceRecoveryTaskRecord(record)) }
 	s.mu.RUnlock()
 	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
 	return records, nil
