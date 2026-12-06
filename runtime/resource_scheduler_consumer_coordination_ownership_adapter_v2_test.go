@@ -17,7 +17,7 @@ func newV2OwnershipFixture(t *testing.T) (*MemoryResourceRecoveryTaskConsumerCoo
 	}
 	group := ResourceRecoveryTaskConsumerGroupState{
 		GroupID: "g", Revision: 2, Epoch: 2,
-		Rebalance: &ResourceRecoveryTaskConsumerRebalance{Phase: ResourceRecoveryTaskConsumerRebalanceCommitted},
+		Rebalance: &ResourceRecoveryTaskConsumerRebalanceSnapshot{GroupID: "g", Epoch: 2, Phase: ResourceRecoveryTaskConsumerRebalanceCommitted, PendingRevocations: map[string][]string{}, AcknowledgedRevocations: map[string][]string{}, GrantsByConsumer: map[string][]string{}, Assignment: ResourceRecoveryTaskConsumerAssignment{GroupID: "g", Epoch: 2, TasksByConsumer: map[string][]string{"a": {"task"}, "b": {}}}},
 		Assignment: ResourceRecoveryTaskConsumerAssignment{
 			GroupID: "g", Epoch: 2, TasksByConsumer: map[string][]string{"a": {"task"}, "b": {}},
 		},
@@ -93,7 +93,7 @@ func TestCoordinationOwnershipAdapterV2FencesOldConsumerAfterHandoff(t *testing.
 		ConsumerID: "b", Generation: 1, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour),
 	}
 	group.Assignment.TasksByConsumer = map[string][]string{"b": {"task"}}
-	group.Rebalance = &ResourceRecoveryTaskConsumerRebalance{Phase: ResourceRecoveryTaskConsumerRebalanceCommitted}
+	group.Rebalance = &ResourceRecoveryTaskConsumerRebalanceSnapshot{GroupID: "g", Epoch: group.Epoch, Phase: ResourceRecoveryTaskConsumerRebalanceCommitted, PendingRevocations: map[string][]string{}, AcknowledgedRevocations: map[string][]string{}, GrantsByConsumer: map[string][]string{}, Assignment: cloneResourceRecoveryTaskConsumerAssignment(group.Assignment)}
 	snapshot.Groups["g"] = group
 	snapshot.Leases["g"]["b"] = ResourceRecoveryTaskEventConsumerLease{
 		GroupID: "g", ConsumerID: "b", Generation: 2, ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
