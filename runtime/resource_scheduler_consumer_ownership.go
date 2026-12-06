@@ -89,6 +89,13 @@ func ValidateResourceRecoveryTaskConsumerOwnershipToken(
 	return nil
 }
 
+// ResourceRecoveryTaskConsumerOwnershipActivator installs the token that
+// becomes authoritative at the fenced effect boundary. Activation must happen
+// before the new consumer is allowed to execute the task.
+type ResourceRecoveryTaskConsumerOwnershipActivator interface {
+	ActivateOwnership(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken) error
+}
+
 // ResourceRecoveryTaskConsumerFencedEffectStore is the required atomic
 // side-effect boundary for strict fencing. Implementations must compare the
 // token's group/epoch/member/lease generations and apply the effect in the same
