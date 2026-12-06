@@ -55,7 +55,7 @@ func TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances(t *testing.
 	var mu sync.Mutex
 	claimedIDs := make(map[string]string, total)
 	var group sync.WaitGroup
-	errs := make(chan error, workers)
+	errs := make(chan error, total*workers)
 	for worker := 0; worker < workers; worker++ {
 		group.Add(1)
 		go func(worker int) {
