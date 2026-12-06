@@ -99,3 +99,73 @@ func TestWALRecoveryV1RejectsCommittedSequencePayloadConflict(t *testing.T) {
 
 type testWALAppenderV1 struct { sequence uint64 }
 func (a *testWALAppenderV1) Append([]byte) (uint64, error) { a.sequence++; return a.sequence, nil }
+
+func TestWALRecoveryV1CommitsAndVerifiesCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"checkpoint-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")},
+	)
+	report, err := recovery.RecoverAndCheckpoint(ctx, "stream-a", data)
+	if err != nil { t.Fatal(err) }
+	if report.Checkpoint == nil || report.Checkpoint.ThroughSequence != 2 || report.Checkpoint.CoordinationRevision == 0 {
+		t.Fatalf("checkpoint missing or incomplete: %+v", report.Checkpoint)
+	}
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if report.Checkpoint.CoordinationRevision != snapshot.Revision {
+		t.Fatalf("checkpoint revision=%d snapshot revision=%d", report.Checkpoint.CoordinationRevision, snapshot.Revision)
+	}
+	second, err := recovery.RecoverAndCheckpoint(ctx, "stream-a", data)
+	if err != nil { t.Fatal(err) }
+	if second.Checkpoint == nil || second.Checkpoint.WALPrefixHash != report.Checkpoint.WALPrefixHash {
+		t.Fatalf("idempotent checkpoint differs: first=%+v second=%+v", report.Checkpoint, second.Checkpoint)
+	}
+}
+
+func TestWALRecoveryV1CheckpointSurvivesFileCoordinationRestart(t *testing.T) {
+	ctx := context.Background()
+	memory, token := newV2OwnershipFixture(t)
+	initial, err := memory.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	fileStore, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	if err := fileStore.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(fileStore)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"persisted-checkpoint"}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence:17, Payload:[]byte("durable")})
+	report, err := recovery.RecoverAndCheckpoint(ctx, "stream-persisted", data)
+	if err != nil { t.Fatal(err) }
+
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	reopenedOwnership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(reopened)
+	if err != nil { t.Fatal(err) }
+	checkpoint, ok, err := reopenedOwnership.GetWALCheckpoint(ctx, "stream-persisted")
+	if err != nil || !ok { t.Fatalf("reopened checkpoint missing: ok=%v err=%v", ok, err) }
+	if checkpoint.ThroughSequence != 17 || checkpoint.WALPrefixHash != report.Checkpoint.WALPrefixHash {
+		t.Fatalf("reopened checkpoint=%+v report=%+v", checkpoint, report.Checkpoint)
+	}
+}
