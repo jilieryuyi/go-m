@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/ast"
 )
 
 func assertIncrementalPlanMatchesOracle(t *testing.T, previousSource, currentSource string, kinds MemberDependencyKind) {
@@ -76,4 +75,3 @@ func TestIncrementalPlanBoundaryEditScenariosMatchOracle(t *testing.T) {
 	}
 }
 
-var _ = (*ast.SectionMember)(nil)
