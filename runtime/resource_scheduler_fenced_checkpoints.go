@@ -300,7 +300,7 @@ func (s *FileResourceRecoveryTaskEventConsumerStateStore) Save(ctx context.Conte
 	if checkpoint.ConsumerID == "" { return fmt.Errorf("consumer ID must not be empty") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveLocked(ctx, checkpoint, nil)
+	return s.saveLocked(ctx, checkpoint)
 }
 
 func (s *FileResourceRecoveryTaskEventConsumerStateStore) SaveFenced(ctx context.Context, lease ResourceRecoveryTaskEventConsumerLease, checkpoint ResourceRecoveryTaskEventCheckpoint) error {
@@ -313,10 +313,10 @@ func (s *FileResourceRecoveryTaskEventConsumerStateStore) SaveFenced(ctx context
 	defer s.mu.Unlock()
 	current, ok := s.leases[lease.GroupID]
 	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation || !current.ExpiresAt.After(time.Now()) { return ErrResourceRecoveryConsumerLeaseLost }
-	return s.saveLocked(ctx, checkpoint, &lease)
+	return s.saveLocked(ctx, checkpoint)
 }
 
-func (s *FileResourceRecoveryTaskEventConsumerStateStore) saveLocked(ctx context.Context, checkpoint ResourceRecoveryTaskEventCheckpoint, lease *ResourceRecoveryTaskEventConsumerLease) error {
+func (s *FileResourceRecoveryTaskEventConsumerStateStore) saveLocked(ctx context.Context, checkpoint ResourceRecoveryTaskEventCheckpoint) error {
 	if err := ctx.Err(); err != nil { return err }
 	if previous, ok := s.checkpoints[checkpoint.ConsumerID]; ok && checkpoint.Sequence < previous.Sequence { return fmt.Errorf("checkpoint sequence cannot move backwards: current %d, requested %d", previous.Sequence, checkpoint.Sequence) }
 	if checkpoint.UpdatedAt.IsZero() { checkpoint.UpdatedAt = time.Now() }
