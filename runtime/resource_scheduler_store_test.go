@@ -631,3 +631,35 @@ func TestResourceRecoveryTaskStoreDeepCopiesExecutorPayloadAndResult(t *testing.
 	if err != nil { t.Fatal(err) }
 	if string(listed[0].Payload) != "input" || string(listed[0].Result) != "output" { t.Fatalf("Get snapshot aliases stored bytes: %+v", listed[0]) }
 }
+
+
+func TestMemoryResourceRecoveryTaskStoreEnforcesStateMachineAndRecordsEvents(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{ID:recoveryTaskID("state","machine"), Pool:"state", Key:"machine", State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now()}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskSucceeded
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskFailed
+	if err := store.Save(context.Background(), record); !errors.Is(err, ErrResourceRecoveryInvalidTransition) { t.Fatalf("terminal transition error = %v", err) }
+	events, err := store.ListEvents(context.Background(), record.ID)
+	if err != nil { t.Fatal(err) }
+	if len(events) != 3 { t.Fatalf("event count = %d, want 3: %+v", len(events), events) }
+	want := []ResourceRecoveryTaskState{ResourceRecoveryTaskPending, ResourceRecoveryTaskRunning, ResourceRecoveryTaskSucceeded}
+	for i, event := range events {
+		if event.Sequence != uint64(i+1) || event.To != want[i] || event.TaskID != record.ID { t.Fatalf("event[%d] = %+v", i, event) }
+	}
+}
+
+func TestMemoryResourceRecoveryTaskStoreAllowsExplicitRescheduleAfterFailure(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{ID:recoveryTaskID("retry-state","key"), Pool:"retry-state", Key:"key", State:ResourceRecoveryTaskPending}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskFailed
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskPending
+	if err := store.Save(context.Background(), record); err != nil { t.Fatalf("explicit reschedule failed: %v", err) }
+}
