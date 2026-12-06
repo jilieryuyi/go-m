@@ -98,7 +98,7 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 					group := wave[i]
 					applied := appliedGroup{group:group, operations:make([]appliedOperation,0,len(group.Operations))}
 					for _, record := range group.Operations {
-						receipt, applyErr := c.Sink.Apply(record.IdempotencyKey,record.FencingToken,record.Result)
+						receipt, applyErr := c.applyCommittedResultToSink(record, now)
 						if applyErr == nil && (receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result)) {
 							applyErr = fmt.Errorf("sink returned a receipt inconsistent with committed task result %q",record.IdempotencyKey)
 						}
