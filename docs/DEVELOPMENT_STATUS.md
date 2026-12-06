@@ -13541,3 +13541,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added per-pool concurrency caps; dispatch skips saturated pools so other pools continue. Global Workers remains the upper bound.
 - Added detached per-pool queued/running stats and deep-copy handling for payload/result bytes in stores.
 - Added tests for executor invocation/result persistence, unknown executor, payload isolation, per-pool dispatch fairness, limit validation, stats isolation, and file-store persistence. Tests remain unverified pending runner execution. See docs/P10-216.md.
+
+
+## P10-217 — Task state machine and durable transition events (2026-12-07)
+
+- Added centralized recovery-task transition validation in both built-in stores. Invalid terminal mutations are rejected; retry/reschedule paths back to Pending remain supported.
+- Added append-only state-transition events in memory and file stores. File task state and event history are committed in the same atomic JSON snapshot; old version-1 snapshots without events remain readable.
+- Added TaskEvents API and event retention independent of terminal task pruning. Heartbeat lease refreshes do not create duplicate state events.
+- Added tests for transition rejection, explicit reschedule, ordered memory events, scheduler event API, and file event persistence. Exact-HEAD compilation/tests remain unverified because recent Actions jobs fail before executing steps. See docs/P10-217.md.
