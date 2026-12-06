@@ -5795,3 +5795,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add a focused benchmark for 256, 1,024, and 4,096 singleton SCCs to expose allocation behavior on large condensation DAGs.
 - No performance improvement is claimed until benchmark measurements are available on a functioning runner.
 - Next: validate queue reuse against the full semantic suite, race detector, and generated SCC differential tests; then inspect remaining per-SCC allocations.
+
+
+## P9-157 — Index SCC arc ranges by propagation polarity
+
+- Exploit the deterministic arc ordering to record the Lower/Upper boundary for each component's internal and incoming-cross arc lists.
+- Visit only the current polarity's contiguous arc range during each condensation pass, avoiding repeated scans and polarity checks over the opposite range.
+- Add a regression test covering lower propagation forward and upper propagation backward across multiple SCCs, including provenance and route diagnostics.
+- Existing dense SCC DAG and singleton-SCC benchmarks remain the measurement targets; no runtime gain is claimed until CI can execute them.
