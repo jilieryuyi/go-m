@@ -775,6 +775,13 @@ func joinFunctionBranchTypes(a,b Type) (Type,bool) {
 	return combineNestedTypes(a,b,false)
 }
 func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
+	// Combination is defined over finite structural inputs. Unlike assignability,
+	// which is coinductive, producing a finite meet/join for an arbitrary
+	// recursive graph is not guaranteed. Reject cycles explicitly while
+	// allowing shared acyclic subgraphs.
+	if ValidateAcyclicType(a) != nil || ValidateAcyclicType(b) != nil {
+		return Type{}, false
+	}
 	type task struct { left,right Type; destination *Type; meet bool; validateRecord bool }
 	var result Type
 	stack:=[]task{{left:a,right:b,destination:&result,meet:meet}}
