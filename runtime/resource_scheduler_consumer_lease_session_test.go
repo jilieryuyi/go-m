@@ -76,3 +76,23 @@ func TestConsumerLeaseSessionShutdownIsNotReportedAsLeaseLoss(t *testing.T) {
 		t.Fatalf("acquire after shutdown cleanup: %v", err)
 	}
 }
+
+func TestConsumerLeaseSessionRetriesReleaseAfterCanceledCloseContext(t *testing.T) {
+	store:=NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	ctx:=context.Background()
+	session,err:=StartResourceRecoveryTaskEventConsumerLeaseSession(ctx,store,"close-retry","worker-a",time.Second,20*time.Millisecond)
+	if err!=nil { t.Fatal(err) }
+	canceled,cancel:=context.WithCancel(ctx)
+	cancel()
+	if err:=session.Close(canceled); !errors.Is(err,context.Canceled) {
+		t.Fatalf("first Close error=%v, want context.Canceled",err)
+	}
+	if _,err:=store.Acquire(ctx,"close-retry","worker-b",time.Second); !errors.Is(err,ErrResourceRecoveryConsumerLeaseHeld) {
+		t.Fatalf("lease should remain held until cleanup retry, got %v",err)
+	}
+	if err:=session.Close(ctx); err!=nil { t.Fatalf("retry Close: %v",err) }
+	if _,err:=store.Acquire(ctx,"close-retry","worker-b",time.Second); err!=nil {
+		t.Fatalf("acquire after successful cleanup retry: %v",err)
+	}
+	if err:=session.Close(ctx); err!=nil { t.Fatalf("idempotent Close: %v",err) }
+}
