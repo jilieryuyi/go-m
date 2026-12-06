@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-158 — Atomic Host Executor registration into NativeRegistry
+
+- Added HostFunctionSpec and HostRegistry.RegisterNativeFunctions to validate and publish a batch of host-backed M functions through one NativeRegistry.RegisterBatch operation.
+- The HostRegistry read lock spans adapter construction and publication, preventing Close from shutting down backing executors midway through a successful registration.
+- Capability errors and target registry name conflicts leave the NativeRegistry function set and revision unchanged.
+- Added expression-level integration, atomic-failure, and post-close invocation regressions.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-158.md.
+
 ## P10-157 — Reconcile versioned native registry bindings
 
 - Added owner-scoped, atomic native binding reconciliation to Environment and a versioned NativeRegistry API.

@@ -41,6 +41,16 @@ type hostEntry struct {
 	capabilities map[string]struct{}
 }
 
+// HostFunctionSpec describes one M-visible function backed by a registered
+// HostExecutor. Capabilities are checked against the executor's grants before
+// any native registry mutation takes place.
+type HostFunctionSpec struct {
+	FunctionName string
+	ExecutorName string
+	Parameters   []NativeParameter
+	Capabilities []string
+}
+
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
 	mu       sync.RWMutex
@@ -93,24 +103,41 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 		return nil, ErrInvalidHostExecutor
 	}
 	r.mu.RLock()
-	entry, exists := r.entries[executorName]
-	closed := r.closed
-	r.mu.RUnlock()
-	if closed {
+	defer r.mu.RUnlock()
+	if r.closed {
 		return nil, ErrHostRegistryClosed
 	}
+	return r.functionLocked(functionName, executorName, parameters, capabilities)
+}
+
+// functionLocked creates an adapter while the caller holds r.mu for reading.
+// This keeps the selected executor alive through a batch registration and
+// prevents Close from racing the transition into NativeRegistry.
+func (r *HostRegistry) functionLocked(functionName, executorName string, parameters []NativeParameter, capabilities []string) (*NativeFunction, error) {
+	if functionName == "" || executorName == "" {
+		return nil, ErrInvalidHostExecutor
+	}
+	entry, exists := r.entries[executorName]
 	if !exists {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownHost, executorName)
 	}
 	requested := append([]string(nil), capabilities...)
+	seen := make(map[string]struct{}, len(requested))
 	for _, capability := range requested {
+		if capability == "" {
+			return nil, fmt.Errorf("%w: empty requested capability", ErrInvalidHostExecutor)
+		}
+		if _, duplicate := seen[capability]; duplicate {
+			return nil, fmt.Errorf("%w: duplicate requested capability %q", ErrInvalidHostExecutor, capability)
+		}
+		seen[capability] = struct{}{}
 		if _, allowed := entry.capabilities[capability]; !allowed {
 			return nil, fmt.Errorf("host %q does not grant capability %q", executorName, capability)
 		}
 	}
 	return &NativeFunction{
 		Name:       functionName,
-		Parameters: append([]NativeParameter(nil), parameters...),
+		Parameters: cloneNativeParameters(parameters),
 		Contextual: func(arguments []Value, evaluation *EvaluationContext) (Value, error) {
 			r.mu.Lock()
 			if r.closed {
@@ -128,7 +155,7 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 				return Value{}, err
 			}
 			call := HostCall{
-						Function:     functionName,
+				Function:     functionName,
 				Arguments:    append([]Value(nil), arguments...),
 				Capabilities: append([]string(nil), requested...),
 				Evaluation:   evaluation,
@@ -140,6 +167,39 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 			return value, nil
 		},
 	}, nil
+}
+
+// RegisterNativeFunctions builds and atomically registers a batch of host-backed
+// M functions. The HostRegistry read lock spans adapter construction and the
+// NativeRegistry commit, so Close cannot shut down an executor halfway through
+// a successful registration. Any invalid spec or NativeRegistry conflict
+// leaves the target registry unchanged.
+func (r *HostRegistry) RegisterNativeFunctions(target *NativeRegistry, specs []HostFunctionSpec) error {
+	if r == nil || target == nil {
+		return ErrInvalidHostExecutor
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed {
+		return ErrHostRegistryClosed
+	}
+	functions := make([]*NativeFunction, len(specs))
+	seenNames := make(map[string]struct{}, len(specs))
+	for index, spec := range specs {
+		if spec.FunctionName == "" || spec.ExecutorName == "" {
+			return fmt.Errorf("%w: host function spec at index %d has an empty name", ErrInvalidHostExecutor, index)
+		}
+		if _, duplicate := seenNames[spec.FunctionName]; duplicate {
+			return fmt.Errorf("%w: duplicate host function name %q", ErrDuplicateNative, spec.FunctionName)
+		}
+		seenNames[spec.FunctionName] = struct{}{}
+		function, err := r.functionLocked(spec.FunctionName, spec.ExecutorName, spec.Parameters, spec.Capabilities)
+		if err != nil {
+			return fmt.Errorf("host function spec %q: %w", spec.FunctionName, err)
+		}
+		functions[index] = function
+	}
+	return target.RegisterBatch(functions)
 }
 
 func executeHostSafely(executor HostExecutor, context context.Context, call HostCall) (value Value, err error) {

@@ -6261,3 +6261,20 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Exercise the API through host executor installation/reload workflows, including environment snapshots and closures that retain old callable values.
 - Run the complete formatting, unit, race, and vet gates on the exact commit before marking this slice validated.
 - Continue with a host-facing registry lifecycle API only after the ownership and concurrency contracts are validated.
+
+
+## P10-158 — Atomic Host Executor to NativeRegistry bridge
+
+### Delivered
+
+- Declarative HostFunctionSpec and batch registration from HostRegistry into NativeRegistry.
+- One atomic NativeRegistry publication after all host names, executor references, and capability grants validate.
+- Close is excluded during batch construction/publication, so the backing executor lifecycle cannot be closed midway through a successful commit.
+
+### Acceptance and follow-up
+
+- Verify successful M-expression invocation through the complete HostRegistry → NativeRegistry → Environment chain.
+- Verify capability and duplicate-name failures preserve the target registry's names and revision.
+- Verify post-close adapters fail deterministically and in-flight calls still drain before executor close.
+- Run exact-HEAD gofmt, focused tests, full tests, race detector, and vet.
+- Next: introduce owner-scoped host function replacement/removal and a generation-aware reload policy without deleting unrelated native functions.

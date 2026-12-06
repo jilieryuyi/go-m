@@ -278,3 +278,121 @@ func TestConcurrentHostRegistryCloseWaitsForFirstClose(t *testing.T) {
 		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
 }
+
+
+func TestHostRegistryRegistersNativeFunctionsAsOneBatch(t *testing.T) {
+	executor := &testHostExecutor{
+		execute: func(_ context.Context, call HostCall) (Value, error) {
+			if call.Function != "remoteValue" {
+				t.Fatalf("host function = %q, want remoteValue", call.Function)
+			}
+			if len(call.Capabilities) != 1 || call.Capabilities[0] != "data.read" {
+				t.Fatalf("host capabilities = %#v", call.Capabilities)
+			}
+			return NumberFromInt64(42), nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor, "data.read"); err != nil {
+		t.Fatal(err)
+	}
+	natives := NewNativeRegistry()
+	if err := natives.Register(nativeReturning("localValue", 8)); err != nil {
+		t.Fatal(err)
+	}
+
+	err := hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "remoteValue", ExecutorName: "python", Capabilities: []string{"data.read"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := natives.Revision(); got != 2 {
+		t.Fatalf("native registry revision = %d, want 2 (one batch commit)", got)
+	}
+	environment := NewEnvironment(nil)
+	if _, err := natives.InstallVersioned(environment); err != nil {
+		t.Fatal(err)
+	}
+	for source, want := range map[string]string{"remoteValue()": "42", "localValue()": "8"} {
+		value, err := evaluateNativeTestSource(t, source, environment)
+		if err != nil || value.String() != want {
+			t.Fatalf("%s = %v, %v; want %s", source, value, err, want)
+		}
+	}
+	if executor.calls.Load() != 1 {
+		t.Fatalf("executor calls = %d, want 1", executor.calls.Load())
+	}
+}
+
+func TestHostRegistryNativeBatchValidationIsAtomic(t *testing.T) {
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", &testHostExecutor{}, "data.read"); err != nil {
+		t.Fatal(err)
+	}
+	natives := NewNativeRegistry()
+	if err := natives.Register(nativeReturning("existing", 1)); err != nil {
+		t.Fatal(err)
+	}
+	beforeNames := natives.Names()
+	beforeRevision := natives.Revision()
+
+	err := hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "wouldBePartial", ExecutorName: "python"},
+		{FunctionName: "denied", ExecutorName: "python", Capabilities: []string{"filesystem.write"}},
+	})
+	if err == nil {
+		t.Fatal("batch with an ungranted capability succeeded")
+	}
+	if got := natives.Names(); len(got) != len(beforeNames) || got[0] != beforeNames[0] {
+		t.Fatalf("native names changed after invalid host spec: %#v", got)
+	}
+	if got := natives.Revision(); got != beforeRevision {
+		t.Fatalf("native revision changed after invalid host spec: %d, want %d", got, beforeRevision)
+	}
+
+	err = hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "wouldBePartial", ExecutorName: "python"},
+		{FunctionName: "existing", ExecutorName: "python"},
+	})
+	if !errors.Is(err, ErrDuplicateNative) {
+		t.Fatalf("target registry conflict = %v, want ErrDuplicateNative", err)
+	}
+	if got := natives.Names(); len(got) != len(beforeNames) || got[0] != beforeNames[0] {
+		t.Fatalf("native names changed after target conflict: %#v", got)
+	}
+	if got := natives.Revision(); got != beforeRevision {
+		t.Fatalf("native revision changed after target conflict: %d, want %d", got, beforeRevision)
+	}
+}
+
+func TestHostRegistryCloseCannotSplitNativeFunctionBatchRegistration(t *testing.T) {
+	executor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	natives := NewNativeRegistry()
+	if err := hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "first", ExecutorName: "python"},
+		{FunctionName: "second", ExecutorName: "python"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := natives.Names(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		t.Fatalf("registered native names = %#v", got)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+	environment := NewEnvironment(nil)
+	if _, err := natives.InstallVersioned(environment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evaluateNativeTestSource(t, "first()", environment); !errors.Is(err, ErrHostRegistryClosed) {
+		t.Fatalf("call after host shutdown = %v, want ErrHostRegistryClosed", err)
+	}
+}
