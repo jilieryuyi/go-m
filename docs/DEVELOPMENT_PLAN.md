@@ -6610,3 +6610,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Inject rotation intent/manifest persistence failures and verify restart reconciliation.
 - [ ] Add subprocess crash/restart tests for lock and rotation boundaries.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet.
+
+
+## P10-320 — WAL manifest persistence fault boundary
+
+- [x] Add an instance-owned Manifest persistence function, defaulting to the existing atomic file writer.
+- [x] Fail closed if the persistence operation is absent.
+- [x] Inject a pre-commit persistence failure; verify committed bytes and generation remain unchanged after reopening.
+- [ ] Inject each temp-file operation (create, chmod, write, file Sync, close, rename, directory open/Sync/close).
+- [ ] Add equivalent Rotation Intent persistence injection and crash-window recovery matrix.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet.
