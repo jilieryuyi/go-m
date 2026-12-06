@@ -384,7 +384,7 @@ func (f *NativeFunction) InstantiateForArguments(arguments []Value, supplied []b
 	patterns := make([]semantic.Type, 0, len(arguments))
 	actuals := make([]semantic.Type, 0, len(arguments))
 	for index, parameter := range f.Parameters {
-		if parameter.Type == nil {
+		if parameter.Type == nil || !runtimeTypeContainsVariable(*parameter.Type) {
 			continue
 		}
 		patterns = append(patterns, *parameter.Type)
@@ -483,4 +483,33 @@ func nativeParameterType(parameter NativeParameter) semantic.Type {
 
 func runtimeSemanticTypePointer(value semantic.Type) *semantic.Type {
 	return &value
+}
+
+func runtimeTypeContainsVariable(root semantic.Type) bool {
+	seen := make(map[*semantic.Type]bool)
+	values := []semantic.Type{root}
+	for len(values) > 0 {
+		last := len(values)-1
+		current := values[last]
+		values = values[:last]
+		if current.Kind == semantic.TypeVariable {
+			return true
+		}
+		push := func(pointer *semantic.Type) {
+			if pointer != nil && !seen[pointer] {
+				seen[pointer] = true
+				values = append(values, *pointer)
+			}
+		}
+		push(current.Item)
+		push(current.Row)
+		push(current.Return)
+		for index := range current.Fields {
+			values = append(values, current.Fields[index].Type)
+		}
+		for index := range current.Parameters {
+			values = append(values, current.Parameters[index].Type)
+		}
+	}
+	return false
 }
