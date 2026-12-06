@@ -3809,3 +3809,8 @@ Generic subtype edges now preserve multiple declaration locations across merging
 ## P9-216 (2026-12-06)
 
 Generic subtype declaration sources now have deterministic individual identities and can be removed independently without deleting the logical relation. The identity is preserved through fingerprints, propagation evidence, and graph snapshots. This improves semantic provenance lifecycle management rather than expanding syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
+
+
+## P9-217 (2026-12-06)
+
+Generic subtype relations now support explicit logical-edge deletion, canonical source replacement, and atomic batch remove/add updates. This completes a clearer distinction between semantic graph mutations and provenance-only changes. It improves semantic infrastructure and incremental-analysis foundations, not M syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
