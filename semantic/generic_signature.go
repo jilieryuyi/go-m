@@ -447,7 +447,11 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// Re-solving after each pass allows evidence to travel through chains of
 	// structural dependencies without teaching the finite-bound solver to
 	// store unresolved composite types as ordinary concrete bounds.
-	maxPropagationPasses := len(s.Parameters) + 1
+	propagationParameters := append([]GenericParameter(nil), s.Parameters...)
+	sort.Slice(propagationParameters, func(i, j int) bool {
+		return propagationParameters[i].Name < propagationParameters[j].Name
+	})
+	maxPropagationPasses := len(propagationParameters) + 1
 	converged := false
 	seenPropagationStates := make(map[string]struct{}, maxPropagationPasses)
 	for pass := 0; pass < maxPropagationPasses; pass++ {
@@ -456,7 +460,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state", Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
 		}
 		seenPropagationStates[before] = struct{}{}
-		for _, parameter := range s.Parameters {
+		for _, parameter := range propagationParameters {
 			candidate, exists := inferred[parameter.Name]
 			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
 				continue
