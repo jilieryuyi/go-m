@@ -77,3 +77,87 @@ func TestDurableRebalanceRejectsConcurrentBeginAndStaleEpoch(t *testing.T) {
 	if _, err := coordinator.Commit(ctx, started.Revision, "g", 1); err == nil { t.Fatal("stale epoch accepted") }
 	if !started.UpdatedAt.IsZero() && started.UpdatedAt.Before(time.Time{}) { t.Fatal("unreachable timestamp check") }
 }
+
+
+type failingConsumerOwnershipActivator struct{}
+func (failingConsumerOwnershipActivator) ActivateOwnership(context.Context, ResourceRecoveryTaskConsumerOwnershipToken) error {
+	return context.DeadlineExceeded
+}
+
+func TestDurableRebalanceCommitFencesOwnersBeforePublishingGrants(t *testing.T) {
+	ctx:=context.Background()
+	store:=NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+	coordinator,_:=NewResourceRecoveryTaskConsumerGroupCoordinator(store)
+	now:=time.Now()
+	members:=map[string]ResourceRecoveryTaskConsumerGroupMember{
+		"a":{ConsumerID:"a",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+		"b":{ConsumerID:"b",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+	}
+	initial:=ResourceRecoveryTaskConsumerGroupState{GroupID:"g",Revision:1,Epoch:1,Members:members,Assignment:ResourceRecoveryTaskConsumerAssignment{GroupID:"g",Epoch:1,TasksByConsumer:map[string][]string{"a":{"t1","t2"}}}}
+	if err:=store.CompareAndSwap(ctx,0,initial); err!=nil { t.Fatal(err) }
+	started,err:=coordinator.Begin(ctx,1,coordinatorTestPlan(t)); if err!=nil { t.Fatal(err) }
+	for member,tasks:=range started.Rebalance.PendingRevocations {
+		for _,task:=range tasks {
+			started,err=coordinator.AcknowledgeRevoke(ctx,started.Revision,"g",member,task,2)
+			if err!=nil { t.Fatal(err) }
+		}
+	}
+	fences:=NewMemoryResourceRecoveryTaskConsumerFencedEffectStore()
+	oldToken:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"a",TaskID:"t2",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	if err:=fences.ActivateOwnership(ctx,oldToken); err!=nil { t.Fatal(err) }
+	var tokens []ResourceRecoveryTaskConsumerOwnershipToken
+	for consumer,tasks:=range started.Rebalance.Assignment.TasksByConsumer {
+		for _,task:=range tasks {
+			tokens=append(tokens,ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:consumer,TaskID:task,AssignmentEpoch:2,MemberGeneration:members[consumer].Generation,LeaseGeneration:2})
+		}
+	}
+	committed,err:=coordinator.CommitFenced(ctx,started.Revision,"g",2,tokens,fences)
+	if err!=nil { t.Fatal(err) }
+	if committed.Assignment.Epoch!=2 || committed.Rebalance.Phase!=ResourceRecoveryTaskConsumerRebalanceCommitted { t.Fatalf("not committed: %+v",committed) }
+	if _,err:=coordinator.Grants(ctx,"g","b",2); err!=nil { t.Fatalf("grants unavailable after fenced commit: %v",err) }
+	if err:=fences.CommitFenced(ctx,oldToken,"late",[]byte("stale")); err==nil { t.Fatal("old owner committed after fenced assignment commit") }
+	for _,token:=range tokens {
+		if err:=fences.CommitFenced(ctx,token,"current-"+token.TaskID,[]byte("current")); err!=nil { t.Fatalf("new owner could not commit task %s: %v",token.TaskID,err) }
+	}
+}
+
+func TestDurableRebalanceFencedCommitRejectsInvalidTokenSetBeforeActivation(t *testing.T) {
+	ctx:=context.Background()
+	store:=NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+	coordinator,_:=NewResourceRecoveryTaskConsumerGroupCoordinator(store)
+	now:=time.Now()
+	members:=map[string]ResourceRecoveryTaskConsumerGroupMember{
+		"a":{ConsumerID:"a",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+		"b":{ConsumerID:"b",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+	}
+	initial:=ResourceRecoveryTaskConsumerGroupState{GroupID:"g",Revision:1,Epoch:1,Members:members,Assignment:ResourceRecoveryTaskConsumerAssignment{GroupID:"g",Epoch:1,TasksByConsumer:map[string][]string{"a":{"t1","t2"}}}}
+	if err:=store.CompareAndSwap(ctx,0,initial); err!=nil { t.Fatal(err) }
+	started,err:=coordinator.Begin(ctx,1,coordinatorTestPlan(t)); if err!=nil { t.Fatal(err) }
+	for member,tasks:=range started.Rebalance.PendingRevocations { for _,task:=range tasks { started,err=coordinator.AcknowledgeRevoke(ctx,started.Revision,"g",member,task,2); if err!=nil { t.Fatal(err) } } }
+	fences:=NewMemoryResourceRecoveryTaskConsumerFencedEffectStore()
+	bad:=[]ResourceRecoveryTaskConsumerOwnershipToken{{GroupID:"g",ConsumerID:"a",TaskID:"not-assigned",AssignmentEpoch:2,MemberGeneration:1,LeaseGeneration:1}}
+	if _,err:=coordinator.CommitFenced(ctx,started.Revision,"g",2,bad,fences); err==nil { t.Fatal("invalid token set accepted") }
+	if _,ok:=fences.GetEffect("g","t1","none"); ok { t.Fatal("unexpected effect") }
+	state,ok,err:=store.Load(ctx,"g"); if err!=nil || !ok { t.Fatalf("load state: %v %v",ok,err) }
+	if state.Rebalance.Phase!=ResourceRecoveryTaskConsumerRebalanceReady { t.Fatalf("invalid token set changed phase: %v",state.Rebalance.Phase) }
+}
+
+func TestDurableRebalanceFencedCommitStopsWhenActivationFails(t *testing.T) {
+	ctx:=context.Background()
+	store:=NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+	coordinator,_:=NewResourceRecoveryTaskConsumerGroupCoordinator(store)
+	now:=time.Now()
+	members:=map[string]ResourceRecoveryTaskConsumerGroupMember{
+		"a":{ConsumerID:"a",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+		"b":{ConsumerID:"b",Generation:1,JoinedAt:now,HeartbeatAt:now,ExpiresAt:now.Add(time.Hour)},
+	}
+	initial:=ResourceRecoveryTaskConsumerGroupState{GroupID:"g",Revision:1,Epoch:1,Members:members,Assignment:ResourceRecoveryTaskConsumerAssignment{GroupID:"g",Epoch:1,TasksByConsumer:map[string][]string{"a":{"t1","t2"}}}}
+	if err:=store.CompareAndSwap(ctx,0,initial); err!=nil { t.Fatal(err) }
+	started,err:=coordinator.Begin(ctx,1,coordinatorTestPlan(t)); if err!=nil { t.Fatal(err) }
+	for member,tasks:=range started.Rebalance.PendingRevocations { for _,task:=range tasks { started,err=coordinator.AcknowledgeRevoke(ctx,started.Revision,"g",member,task,2); if err!=nil { t.Fatal(err) } } }
+	var tokens []ResourceRecoveryTaskConsumerOwnershipToken
+	for consumer,tasks:=range started.Rebalance.Assignment.TasksByConsumer { for _,task:=range tasks { tokens=append(tokens,ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:consumer,TaskID:task,AssignmentEpoch:2,MemberGeneration:1,LeaseGeneration:1}) } }
+	if _,err:=coordinator.CommitFenced(ctx,started.Revision,"g",2,tokens,failingConsumerOwnershipActivator{}); err==nil { t.Fatal("activation failure ignored") }
+	state,ok,err:=store.Load(ctx,"g"); if err!=nil || !ok { t.Fatalf("load state: %v %v",ok,err) }
+	if state.Rebalance.Phase!=ResourceRecoveryTaskConsumerRebalanceReady || state.Assignment.Epoch!=1 { t.Fatalf("assignment published despite activation failure: %+v",state) }
+}
