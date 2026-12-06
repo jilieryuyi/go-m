@@ -86,7 +86,7 @@ func TestEagerCompositeFingerprintMatchesEqualityMatrix(t *testing.T) {
 		ListValue(NumberFromInt64(1),TextValue("a")),
 		ListValue(NumberFromInt64(1),TextValue("b")),
 		recordA,recordB,recordReordered,
-		RecordValueForFingerprintTest(t,RecordField{Name:"empty",Value:ListValue()}),
+		recordValueForFingerprintTest(t,RecordField{Name:"empty",Value:ListValue()}),
 	}
 	for i,left:=range values {
 		leftFP,leftOK:=eagerCompositeFingerprint(left)
@@ -108,7 +108,7 @@ func mustNumberFromStringForFingerprintTest(t *testing.T,value string) Value {
 	return result
 }
 
-func RecordValueForFingerprintTest(t *testing.T,fields ...RecordField) Value {
+func recordValueForFingerprintTest(t *testing.T,fields ...RecordField) Value {
 	t.Helper()
 	value,err:=RecordValue(fields...)
 	if err!=nil { t.Fatal(err) }
