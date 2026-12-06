@@ -382,3 +382,32 @@ func TestWALManifestV1MissingPersistenceOperationFailsClosed(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if got.Generation != initial.Generation { t.Fatalf("generation changed without persistence: %d", got.Generation) }
 }
+
+func TestWALManifestV1DirectorySyncFailureReportsUncertainCommit(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+
+	wantErr := errors.New("injected directory sync failure")
+	store.syncDirectory = func(string) error { return wantErr }
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) {
+		t.Fatalf("expected durability-uncertain error, got %v", err)
+	} else if !errors.Is(err, wantErr) {
+		t.Fatalf("injected cause not preserved: %v", err)
+	}
+
+	// Rename has already installed the new manifest. The failed directory Sync
+	// means crash durability is uncertain, not that the CAS was rolled back.
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != next.Generation {
+		t.Fatalf("renamed manifest is not visible: got generation %d want %d", persisted.Generation, next.Generation)
+	}
+}
