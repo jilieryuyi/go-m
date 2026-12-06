@@ -217,6 +217,59 @@ func TestWALManifestV1CASCoordinatesIndependentInstances(t *testing.T) {
 	}
 }
 
+
+func TestWALManifestV1CASRejectsSealedHistoryRemovalAndMutation(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "append-only.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+
+	segmentPath := filepath.Join(filepath.Dir(path), "sealed-1.wal")
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("immutable"),
+	})
+	if err != nil { t.Fatal(err) }
+	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), "sealed-1", filepath.Base(segmentPath), data)
+	if err != nil { t.Fatal(err) }
+	initial.Generation = 1
+	initial.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{segment}
+	initial.ActiveSegmentID = "active-2"
+	initial.ActiveFileName = "active-2.wal"
+	initial.ActiveFirstSequence = 2
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), initial.ActiveSegmentID, initial.ActiveFileName); err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+
+	removed := initial
+	removed.Generation = 2
+	removed.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
+	if err := store.CompareAndSwap(ctx, 1, removed); err == nil {
+		t.Fatal("ordinary manifest CAS removed sealed history")
+	}
+
+	mutated := initial
+	mutated.Generation = 2
+	mutated.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), initial.Segments...)
+	mutated.Segments[0].SHA256[0] ^= 0xff
+	if err := store.CompareAndSwap(ctx, 1, mutated); err == nil {
+		t.Fatal("ordinary manifest CAS modified immutable sealed metadata")
+	}
+
+	appended := initial
+	appended.Generation = 2
+	appended.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), initial.Segments...), ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "sealed-2", FileName: "sealed-2.wal", FirstSequence: 2, LastSequence: 2,
+		FrameCount: 1, ByteSize: 1, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
+	})
+	appended.ActiveSegmentID = "active-3"
+	appended.ActiveFileName = "active-3.wal"
+	appended.ActiveFirstSequence = 3
+	if err := store.CompareAndSwap(ctx, 1, appended); err != nil {
+		t.Fatalf("append-only manifest extension was rejected: %v", err)
+	}
+}
+
 func TestWALManifestV1RequiresActiveFilename(t *testing.T) {
 	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
 		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
