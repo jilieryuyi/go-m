@@ -28,7 +28,7 @@ type fileResourceRecoveryTaskConsumerWALLockOpsV1 struct {
 
 func defaultFileResourceRecoveryTaskConsumerWALLockOpsV1() fileResourceRecoveryTaskConsumerWALLockOpsV1 {
 	return fileResourceRecoveryTaskConsumerWALLockOpsV1{
-		openFile: os.OpenFile,
+		openFile: func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) { return os.OpenFile(path, flag, mode) },
 		lstat: os.Lstat,
 		remove: os.Remove,
 		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
