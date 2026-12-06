@@ -131,3 +131,35 @@ func TestRunRenewsSharedTaskLeaseAndUpdatesSnapshot(t *testing.T) {
 	if err != nil || !current { t.Fatalf("renewed lease current=%v err=%v", current, err) }
 	if err := run.CompleteTaskWithLeaseStore(store, renewed, nil); err != nil { t.Fatal(err) }
 }
+
+func TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates(t *testing.T) {
+	run := newLeaseIndexTestRun(t, "alpha-expired", "beta-ready")
+	now := time.Now().UTC()
+	run.mu.Lock()
+	alpha := &run.snapshot.Tasks[run.taskIndex["alpha-expired"]]
+	run.setTaskStateLocked(run.taskIndex["alpha-expired"], TableIncrementalTaskRunning)
+	alpha.Attempt = 1
+	alpha.LeaseOwner = "local-stale-worker"
+	alpha.LeaseToken = 1
+	expiredAt := now.Add(-time.Second)
+	alpha.LeaseExpiresAt = &expiredAt
+	run.pushLeaseExpiryLocked(alpha)
+	run.mu.Unlock()
+
+	store := NewMemoryTableIncrementalTaskLeaseStore()
+	// Another executor still owns the authoritative lease even though this
+	// run's local snapshot considers the previous attempt expired.
+	if _, err := store.Acquire(run.snapshot.RunID, "alpha-expired", "remote-worker", now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	lease, ok, err := run.ClaimReadyTaskWithLeaseStore(store, "claim-worker", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || lease.PlanNodeID != "beta-ready" {
+		t.Fatalf("shared claim = %#v, ok=%v; want beta-ready after skipping held expired candidate", lease, ok)
+	}
+	if err := validateIncrementalRunSnapshot(run.Snapshot()); err != nil {
+		t.Fatalf("claim produced invalid snapshot: %v", err)
+	}
+}
