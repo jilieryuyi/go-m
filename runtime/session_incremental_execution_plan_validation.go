@@ -100,6 +100,7 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 	}
 
 	componentOf := make(map[semantic.MemberIdentity]int)
+	componentSizes := make(map[int]int)
 	actualDependencies := make(map[semantic.MemberIdentity]map[semantic.MemberIdentity]struct{})
 	for componentIndex, component := range graph.DependencyOrder() {
 		for _, declaration := range component {
@@ -111,6 +112,7 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 				return fmt.Errorf("session graph identity %s is ambiguous", identity)
 			}
 			componentOf[identity] = componentIndex
+			componentSizes[componentIndex]++
 			dependencies := make(map[semantic.MemberIdentity]struct{})
 			if node := graph.Nodes[declaration]; node != nil {
 				for _, dependency := range node.Dependencies {
@@ -156,12 +158,10 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 		}
 		seenComponents[componentIndex] = stepIndex
 		// A scheduled SCC must include every declaration in that component.
-		expectedCount := 0
-		for _, candidate := range componentOf {
-			if candidate == componentIndex {
-				expectedCount++
-			}
-		}
+		// Count members once while building componentOf; rescanning the entire
+		// identity map for every step made validation quadratic for wide DAGs
+		// containing many independent SCCs.
+		expectedCount := componentSizes[componentIndex]
 		if expectedCount != len(step.Members) {
 			return fmt.Errorf("step %d contains %d members; SCC %d contains %d", stepIndex, len(step.Members), componentIndex, expectedCount)
 		}
