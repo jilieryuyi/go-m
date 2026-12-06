@@ -27901,3 +27901,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 
 - Added 32-way simultaneous acquisition coverage: exactly one goroutine can own the O_EXCL lock, losing attempts must receive `os.ErrExist`, and the winner remains intact until release. Verified subsequent reacquisition and rejected empty/directory lock paths.
 - Tests are committed but not executed here. No format, compile, unit, race, or vet pass is claimed. Subprocess crash testing and injectable filesystem fault testing remain outstanding. See docs/P10-317.md.
+
+
+## P10-318 — WAL lock filesystem fault-injection seam
+
+- Added per-instance filesystem operations for lock creation, path identity lookup, removal, and parent-directory sync. Production callers retain the same acquisition function and real OS operations; no global mutable test hook was introduced.
+- Added injected-failure regressions for create, acquisition directory sync with cleanup, release removal, and release directory sync. See docs/P10-318.md.
+- The seam does not yet inject file write/chmod/Sync/Stat/Close or Rotation intent/manifest stores. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified; no CI pass is claimed.
