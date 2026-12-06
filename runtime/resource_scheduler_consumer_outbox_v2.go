@@ -126,6 +126,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitFencedO
 			State:ResourceRecoveryTaskConsumerOutboxPending, Attempts:0,
 			AvailableAt:now, CreatedAt:now, UpdatedAt:now,
 		})
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 		return true, nil
 	})
 }
@@ -155,6 +156,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutbox(
 			record.UpdatedAt = now
 			claimed = cloneResourceRecoveryTaskConsumerOutboxRecord(*record)
 			found = true
+			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 			return true, nil
 		}
 		return false, nil
@@ -176,6 +178,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutbox(ctx
 			record.DeliveryLeaseUntil = time.Time{}
 			record.LastError = ""
 			record.UpdatedAt = time.Now()
+			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 			return true, nil
 		}
 		return false, fmt.Errorf("outbox record %q not found", id)
@@ -206,6 +209,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutbox(
 				record.AvailableAt = availableAt
 			}
 			state = record.State
+			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 			return true, nil
 		}
 		return false, fmt.Errorf("outbox record %q not found", id)
