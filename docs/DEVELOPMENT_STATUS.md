@@ -12941,3 +12941,15 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests, race checks, and benchmarks have not been executed in this environment. CI status must be checked at the latest source revision; zero-step runner failures are not test results.
 
 - Follow-up test hardening: the counter consistency helper now compares the full seven-state domain, including zero-count states, so transitions that leave a state at zero are checked as well (test commit e82fc9c7d6304a85db2e6af10c7091fc1c2bf550).
+
+
+## P10-137 — Indexed lease-expiration discovery (2026-12-06)
+
+- Added a run-local min-heap keyed by lease expiration time and PlanNodeID. Single and batch lease claims now inspect the expired heap prefix instead of scanning every Running task to discover expired leases.
+- Preserved the established scheduling contract: expired leases have priority over Ready tasks, and among all expired candidates the lexically smallest PlanNodeIDs are selected, independent of their relative expiration timestamps. Batch selection retains only the requested lexical minima.
+- Heap entries carry the task fencing token and expiration timestamp. Renewals append a new entry; old entries are discarded lazily when they reach the heap head and no longer match the authoritative Running task. Completion, reclaim, and cancellation invalidate stale entries; cancellation also releases the heap.
+- Checkpoint restore rebuilds the expiry index from restored task state. Running tasks recovered to Ready do not retain their old lease entries.
+- Added tests for lexical ordering across differently timed expirations, stale-entry invalidation after renewal, claim/renew/complete lifecycle, checkpoint restore, and bounded heap growth under repeated renewals. Added allocation-reporting lookup benchmarks at 256/4096/16384 Running tasks with one expired lease.
+- To prevent repeated long-duration renewals from accumulating unbounded stale entries, the heap is rebuilt when its size exceeds four times the task count plus 64. This is an amortized maintenance scan; ordinary lookup examines the expired heap prefix, but a compaction can still be O(n).
+- Implementation: f645e6d912106b059c63e4f0f3b317896fe593aa. Restore integration: 5dcad47feca167020a7e5214a564bd7c566f5b80. Lifecycle/order tests: 27f2207040d369f0c6302052c2875137b5781c07, 0fee8249d1d28bcba0c66ed50f179d3c6a61e286, 52f4dc3311ff72cc8e4c04de5d80a108beb4b900, 616d121a49cd13c1fd0b75fd4607568c4536451a. Heap maintenance/benchmark: 019f81abc9b5a1512af64086e9ad5c0a2c33f953, cafa83b2a3f05b06812853915bbcce72ec54d5ae, 2fea7e7b9cf990842d45e59fae4928e0a5287ec9, 127b64a5538ebe1f3e078cded027fca2b6f96b92.
+- Go tests, race checks, and benchmarks have not been executed in this environment. CI must be checked at the latest HEAD; zero-step runner failures are not test results.
