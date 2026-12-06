@@ -9,6 +9,24 @@ import (
 )
 
 // IncrementalExecutionReport is the detached outcome of executing an SCC plan.
+// ExecuteIncrementalPlanBetweenSessions validates the plan against both
+// the previous and current session snapshots before starting any worker. Use
+// this entry point when the plan was produced by
+// current.IncrementalExecutionPlanFrom(previous); it prevents a structurally
+// valid plan with forged or stale previous-side diff metadata from executing.
+func (s *EvaluationSession) ExecuteIncrementalPlanBetweenSessions(
+	ctx context.Context,
+	plan IncrementalExecutionPlan,
+	previous *EvaluationSession,
+	maxWorkers int,
+) (IncrementalExecutionReport, error) {
+	report := IncrementalExecutionReport{Results: make(map[semantic.MemberIdentity]IncrementalMemberResult)}
+	if err := ValidateIncrementalExecutionPlanBetweenSessions(plan, previous, s); err != nil {
+		return report, err
+	}
+	return s.ExecuteIncrementalPlan(ctx, plan, maxWorkers)
+}
+
 type IncrementalExecutionReport struct {
 	Steps []IncrementalStepStatus
 	Results map[semantic.MemberIdentity]IncrementalMemberResult
