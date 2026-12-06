@@ -13557,3 +13557,6 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Integrated dispatcher publication with memory and file stores; durable file events are published only after the atomic snapshot write succeeds.
 - Added scheduler SubscribeTaskEvents API; TaskEvents remains the durable history/replay API.
 - Added tests for filtering, backpressure/drop accounting, close safety, scheduler live delivery, and file-store post-commit publication. See docs/P10-218.md. Exact-HEAD CI validation remains pending.
+
+
+P10-218 validation note: GitHub Actions run 47676981202 and its retry both failed before any job step executed (zero steps in all five jobs). No source-level validation result is available; see docs/P10-218.md.
