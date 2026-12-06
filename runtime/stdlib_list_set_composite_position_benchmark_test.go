@@ -55,7 +55,9 @@ func BenchmarkListValueSetCompositeLookupPositions(b *testing.B) {
 				}
 				b.StopTimer()
 				comparisons := set.stats.CompositeComparisons - startComparisons
+				fingerprintHits := set.stats.FingerprintHits
 				b.ReportMetric(float64(comparisons)/float64(b.N), "cmp/op")
+				b.ReportMetric(float64(fingerprintHits)/float64(b.N), "fp-hit/op")
 			})
 		}
 	}
