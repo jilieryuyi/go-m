@@ -3681,3 +3681,8 @@ Added composite lookup scaling benchmark at 100, 1,000, and 10,000 Record entrie
 ## P9-173 (2026-12-06)
 
 Added source-level regression coverage for explicit generic type variables through nested structural evidence. A variable introduced by `typevar T` is inferred from a list element type, reused across a second scalar parameter, and rejected when the two evidence sources conflict. This is a semantic inference test increment, not a new runtime feature. Whole-project engineering completion remains approximately 38% (low confidence); this test-only milestone does not justify increasing the estimate. Exact-HEAD validation remains pending because no workflow run or status check is currently reported for the resulting commit.
+
+
+## P9-174 (2026-12-06)
+
+Added parser-to-inference regression tests for generic substitution isolation: repeated calls to one generic identity function with number and text, and separate generic declarations reusing the name T. Each invocation is expected to infer its own concrete result without leaking substitutions. This remains a test-contract increment; no runtime feature or overall completion increase is claimed. Local Go validation has not been run.
