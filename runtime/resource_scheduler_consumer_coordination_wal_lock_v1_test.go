@@ -100,3 +100,82 @@ func TestWALCoordinationLockV1RejectsEmptyAndDirectoryPaths(t *testing.T) {
 		t.Fatal("directory path was accepted as a lock file")
 	}
 }
+
+func TestWALCoordinationLockV1InjectedCreateFailure(t *testing.T) {
+	wantErr := errors.New("injected create failure")
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(string, int, os.FileMode) (*os.File, error) {
+		return nil, wantErr
+	}
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	if _, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops); !errors.Is(err, wantErr) {
+		t.Fatalf("create failure not propagated: %v", err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed create unexpectedly left a lock path: %v", err)
+	}
+}
+
+func TestWALCoordinationLockV1InjectedDirectorySyncFailureCleansOwnedLock(t *testing.T) {
+	wantErr := errors.New("injected directory sync failure")
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	calls := 0
+	ops.syncDirectory = func(path string) error {
+		calls++
+		if calls == 1 {
+			return wantErr
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	if _, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops); !errors.Is(err, wantErr) {
+		t.Fatalf("directory sync failure not propagated: %v", err)
+	}
+	if calls < 2 {
+		t.Fatalf("expected cleanup directory sync after failed acquisition, got %d calls", calls)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned lock was not cleaned up after failed acquisition: %v", err)
+	}
+}
+
+func TestWALCoordinationLockV1InjectedReleaseRemoveFailurePreservesPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("injected remove failure")
+	lock.ops.remove = func(string) error { return wantErr }
+	if err := lock.release(); !errors.Is(err, wantErr) {
+		t.Fatalf("remove failure not propagated: %v", err)
+	}
+	if lock.file != nil {
+		t.Fatal("lock descriptor was not closed after remove failure")
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("lock path should remain for operator/recovery after failed remove: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("test cleanup: %v", err)
+	}
+}
+
+func TestWALCoordinationLockV1InjectedReleaseDirectorySyncFailureReportsDurabilityError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("injected release directory sync failure")
+	lock.ops.syncDirectory = func(string) error { return wantErr }
+	if err := lock.release(); !errors.Is(err, wantErr) {
+		t.Fatalf("release directory sync failure not propagated: %v", err)
+	}
+	if lock.file != nil {
+		t.Fatal("lock descriptor was not closed after directory sync failure")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock path should have been removed before directory sync failed: %v", err)
+	}
+}
