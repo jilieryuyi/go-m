@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -81,8 +82,15 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			if current.lazyFields != nil {
 				return false
 			}
-			appendLength(len(current.record))
-			for _, field := range current.record {
+			// M record equality is field-name based and ignores declaration
+			// order. Canonicalize a shallow copy so equal records share keys
+			// without mutating the immutable-by-convention Value.
+			fields := append([]RecordField(nil), current.record...)
+			sort.Slice(fields, func(i, j int) bool {
+				return fields[i].Name < fields[j].Name
+			})
+			appendLength(len(fields))
+			for _, field := range fields {
 				appendString(field.Name)
 				if !appendValue(field.Value, depth+1) {
 					return false
