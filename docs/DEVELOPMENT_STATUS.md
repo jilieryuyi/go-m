@@ -12570,3 +12570,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added an end-to-end AST invocation test that verifies both a call-site argument span and the originating structural bound span, plus a relation-diagnostic regression.
 - Existing primary locations are preserved and related entries use the established duplicate suppression helper.
 - Local Go validation has not been run. CI validation remains pending until a runner executes the workflow.
+
+
+## P9-213 — Deterministic generic diagnostic provenance (2026-12-06)
+
+- Related diagnostic locations are sorted canonically by file, byte start/end, start line/column, and message after all bound/relation/binder sources are attached.
+- Duplicate message/source-span pairs remain suppressed; distinct messages at one source span are preserved.
+- Added a permutation regression that reverses evidence and generic-parameter order and verifies byte-for-byte equivalent Related entries.
+- Solver evidence ordering and primary diagnostic location selection are intentionally unchanged.
+- Local Go validation was not run; CI must allocate a runner before formatting/tests can be verified.
