@@ -59,7 +59,7 @@ func TestBindInvocationArgumentsReportsInvalidBindings(t *testing.T) {
 	}
 }
 
-func TestBindInvocationArgumentsFillsUnboundSlotsAfterNamedArgument(t *testing.T) {
+func TestBindInvocationArgumentsRejectsPositionalAfterNamedArgument(t *testing.T) {
 	parameters := []FunctionTypeParameter{
 		{Name: "first", Type: UnknownType()},
 		{Name: "second", Type: UnknownType()},
@@ -70,13 +70,13 @@ func TestBindInvocationArgumentsFillsUnboundSlotsAfterNamedArgument(t *testing.T
 	bindings, supplied, diagnostics := bindInvocationArguments(
 		[]*ast.Argument{namedThird, positional}, parameters,
 	)
-	if len(diagnostics) != 0 {
-		t.Fatalf("unexpected diagnostics: %+v", diagnostics)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "positional argument cannot follow a named argument" {
+		t.Fatalf("diagnostics = %+v, want positional-after-named error", diagnostics)
 	}
-	if len(bindings) != 2 || bindings[0].parameter != 2 || bindings[1].parameter != 0 {
-		t.Fatalf("bindings = %+v, want parameter order [2, 0]", bindings)
+	if len(bindings) != 1 || bindings[0].parameter != 2 {
+		t.Fatalf("bindings = %+v, want only named argument -> parameter 2", bindings)
 	}
-	if supplied[0] != true || supplied[1] || supplied[2] != true {
-		t.Fatalf("supplied = %v, want [true false true]", supplied)
+	if supplied[0] || supplied[1] || !supplied[2] {
+		t.Fatalf("supplied = %v, want [false false true]", supplied)
 	}
 }
