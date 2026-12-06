@@ -300,3 +300,82 @@ func TestResourcePoolCanceledFactoryRollbackRetainsRetryableCleanupFailure(t *te
 	if err := pool.RetryCleanup(context.Background(), "cancel-retry-context"); err != nil { t.Fatal(err) }
 	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("stats after retry = %+v", stats) }
 }
+
+func TestResourcePoolConcurrentRetryWaitsForSuccessfulCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "retry-shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-unblock
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "retry-shared") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(context.Background(), "retry-shared") }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("concurrent retry returned before cleanup completed: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second retry should observe completed cleanup: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
+
+func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "retry-cancel", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "retry-cancel") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(ctx, "retry-cancel") }()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting retry error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting retry did not honor context cancellation")
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
+}

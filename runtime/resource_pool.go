@@ -309,18 +309,41 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	p.mu.Lock()
-	entry := p.entries[key]
-	if entry == nil || entry.refs != 0 || entry.failed == nil || entry.releasing || entry.creating {
+	waitedForRelease := false
+	for {
+		p.mu.Lock()
+		entry := p.entries[key]
+		if entry == nil {
+			p.mu.Unlock()
+			if waitedForRelease {
+				// Another retry completed the cleanup while this caller waited.
+				return nil
+			}
+			return fmt.Errorf("resource %q is not in a retryable failed state", key)
+		}
+		if entry.releasing || entry.creating {
+			changed := entry.changed
+			if entry.releasing {
+				waitedForRelease = true
+			}
+			p.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-changed:
+				continue
+			}
+		}
+		if entry.refs != 0 || entry.failed == nil {
+			p.mu.Unlock()
+			return fmt.Errorf("resource %q is not in a retryable failed state", key)
+		}
+		entry.releasing = true
+		signalResourcePoolEntry(entry)
+		cleanup := entry.cleanup
 		p.mu.Unlock()
-		return fmt.Errorf("resource %q is not in a retryable failed state", key)
-	}
-	entry.releasing = true
-	signalResourcePoolEntry(entry)
-	cleanup := entry.cleanup
-	p.mu.Unlock()
 
-	err := callResourceCleanup(ctx, cleanup)
+		err := callResourceCleanup(ctx, cleanup)
 	p.mu.Lock()
 	entry.releasing = false
 	if err != nil {
@@ -334,6 +357,7 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 	signalResourcePoolEntry(entry)
 	p.mu.Unlock()
 	return err
+	}
 }
 
 // Leaks returns detached diagnostics for entries with outstanding leases

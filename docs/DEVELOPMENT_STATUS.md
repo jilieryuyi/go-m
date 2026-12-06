@@ -13382,3 +13382,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - ResourceManager.Close now revisits busy-only pools when another pool's cleanup made progress. It stops when all pools close or a full pass makes no progress, preserving errors for genuinely outstanding leases and cleanup failures.
 - Added a cross-pool aggregate-cycle regression: the resource-level graph is acyclic, but collapsing two resource pools produces opposing pool-level dependencies. One manager Close must still clean dependent resources before their dependencies and leave no entries or leases.
 - Go tests and race checks remain unverified locally. GitHub Actions has continued to fail all jobs without retrievable logs; no passing validation is claimed.
+
+
+## P10-200 — Concurrent cleanup retry coordination (2026-12-06)
+
+- ResourcePool.RetryCleanup now waits for an in-flight cleanup/retry of the same entry instead of reporting a misleading non-retryable-state error.
+- Waiters observe entry state changes and re-evaluate under the pool mutex. If another retry removed the entry successfully, a waiter returns nil rather than attempting duplicate cleanup.
+- Waiting remains context-aware: a caller can cancel without interrupting the active cleanup attempt.
+- Added regressions for two concurrent retries converging on one successful cleanup and for cancellation of a retry waiter.
+- Local Go tests and race checks remain unverified. Recent GitHub Actions runs fail all jobs and job logs remain unavailable; no passing validation is claimed.
