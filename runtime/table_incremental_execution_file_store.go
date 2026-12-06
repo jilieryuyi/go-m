@@ -270,12 +270,26 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 				return nil, fmt.Errorf("close execution checkpoint lock: %w", closeErr)
 			}
 			return func() {
-				// Never remove a lock whose ownership token no longer matches.
-				current, readErr := os.ReadFile(lockPath)
-				if readErr != nil { return }
+				// Rename atomically claims the pathname before inspecting ownership.
+				// If the pathname was replaced by another owner, restore the claimed
+				// file without overwriting a lock acquired in the meantime.
+				releasedPath := lockPath + ".release." + info.LockID
+				if err := os.Rename(lockPath, releasedPath); err != nil {
+					return
+				}
+				current, readErr := os.ReadFile(releasedPath)
 				var currentInfo TableIncrementalExecutionFileLockInfo
-				if json.Unmarshal(current, &currentInfo) != nil || currentInfo.LockID != info.LockID { return }
-				_ = os.Remove(lockPath)
+				if readErr == nil && json.Unmarshal(current, &currentInfo) == nil && currentInfo.LockID == info.LockID {
+					_ = os.Remove(releasedPath)
+					return
+				}
+				// A different/corrupt lock was moved aside. Restore it only when
+				// the canonical path is still absent; never overwrite a new owner.
+				if err := os.Link(releasedPath, lockPath); err == nil {
+					_ = os.Remove(releasedPath)
+				}
+				// If another owner acquired the path, retain the release file for
+				// operator inspection rather than discarding someone else's lock.
 			}, nil
 		}
 		if !os.IsExist(err) { return nil, fmt.Errorf("acquire execution checkpoint lock: %w", err) }
