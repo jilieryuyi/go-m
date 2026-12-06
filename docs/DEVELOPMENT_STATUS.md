@@ -27969,3 +27969,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Reopened a fresh Manifest store to model process restart, then recovered from the authoritative on-disk target generation and finalized the Intent to committed.
 - Verified the recovery result exactly matches a fresh persisted Manifest load. This is deterministic fault injection, not physical power-loss simulation. See docs/P10-326.md.
 - Exact-HEAD formatting/build/test/race/vet remain unverified; recent GitHub Actions failures have not yielded retrievable logs.
+
+## P10-327 — Reconcile uncertain CAS from inside WAL rotation recovery
+
+- Added a recovery-path regression where the recovery function's own Manifest CAS installs the target via Rename but directory Sync returns an injected error.
+- Verified recovery re-reads the authoritative Manifest, recognizes the exact target state, finalizes Intent as committed, and returns bytes equal to a fresh Load.
+- Repeated recovery is checked for idempotency without another Manifest generation change. This is deterministic fault injection, not physical power-loss validation. See docs/P10-327.md.
+- Exact-HEAD formatting/build/test/race/vet remain unverified; recent Actions logs were not retrievable.
