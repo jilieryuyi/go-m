@@ -1,6 +1,13 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-279 — Durable Outbox crash recovery and stale-worker fencing
+
+- Added a file-backed recovery regression: Worker A claims and disappears; a separately opened store observes the persisted lease; after expiry Worker B reclaims the same record with a higher delivery generation.
+- The test verifies Worker A's delayed ACK is fenced, Worker B's ACK succeeds, and the Delivered state survives another store reopen.
+- This validates lease-expiry recovery and coordination fencing, not remote-effect exactly-once semantics. Delivery remains at-least-once; downstream deduplication by stable effect/outbox ID is required. See docs/P10-279.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. GitHub Actions results have not established successful Go test execution.
+
 ## P10-278 — Independent file-store Outbox claim contention
 
 - Added a concurrency regression using six independently opened file-backed coordination stores sharing one local snapshot path.
