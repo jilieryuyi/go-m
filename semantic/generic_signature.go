@@ -447,10 +447,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// Re-solving after each pass allows evidence to travel through chains of
 	// structural dependencies without teaching the finite-bound solver to
 	// store unresolved composite types as ordinary concrete bounds.
-	propagationParameters := append([]GenericParameter(nil), s.Parameters...)
-	sort.Slice(propagationParameters, func(i, j int) bool {
-		return propagationParameters[i].Name < propagationParameters[j].Name
-	})
+	propagationParameters := genericStructuralBoundPropagationOrder(s.Parameters)
 	maxPropagationPasses := len(propagationParameters) + 1
 	converged := false
 	seenPropagationStates := make(map[string]struct{}, maxPropagationPasses)
@@ -562,6 +559,70 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		}
 	}
 	return InstantiateGenericTypeCached(s.Function, substitution, instantiationCache), cloneTypeSubstitution(substitution), nil
+}
+
+
+// genericStructuralBoundPropagationOrder schedules binders whose inferred
+// candidates can contribute evidence to other binders before those dependents.
+// A bound on T that mentions U creates T -> U: once T is known, matching its
+// structural bound may add evidence for U. A deterministic Kahn traversal
+// handles the acyclic portion; binders left in dependency cycles are appended
+// in lexical order and continue to rely on the fixed-point/convergence guard.
+func genericStructuralBoundPropagationOrder(parameters []GenericParameter) []GenericParameter {
+	byName := make(map[string]GenericParameter, len(parameters))
+	dependencies := make(map[string]map[string]struct{}, len(parameters))
+	indegree := make(map[string]int, len(parameters))
+	names := make([]string, 0, len(parameters))
+	for _, parameter := range parameters {
+		byName[parameter.Name] = parameter
+		names = append(names, parameter.Name)
+		indegree[parameter.Name] = 0
+	}
+	sort.Strings(names)
+	for _, parameter := range parameters {
+		for _, bound := range []*Type{parameter.LowerBound, parameter.UpperBound} {
+			if bound == nil { continue }
+			for _, dependency := range freeTypeVariables(*bound) {
+				if _, declared := byName[dependency]; !declared { continue }
+				if dependencies[parameter.Name] == nil {
+					dependencies[parameter.Name] = make(map[string]struct{})
+				}
+				if _, exists := dependencies[parameter.Name][dependency]; exists { continue }
+				dependencies[parameter.Name][dependency] = struct{}{}
+				indegree[dependency]++
+			}
+		}
+	}
+	ready := make([]string, 0, len(names))
+	for _, name := range names {
+		if indegree[name] == 0 { ready = append(ready, name) }
+	}
+	orderedNames := make([]string, 0, len(names))
+	processed := make(map[string]struct{}, len(names))
+	for len(ready) > 0 {
+		name := ready[0]
+		ready = ready[1:]
+		orderedNames = append(orderedNames, name)
+		processed[name] = struct{}{}
+		neighbors := make([]string, 0, len(dependencies[name]))
+		for dependency := range dependencies[name] { neighbors = append(neighbors, dependency) }
+		sort.Strings(neighbors)
+		for _, dependency := range neighbors {
+			indegree[dependency]--
+			if indegree[dependency] == 0 {
+				ready = append(ready, dependency)
+				sort.Strings(ready)
+			}
+		}
+	}
+	// A dependency cycle has no topological first member. Keep the remaining
+	// component members deterministic; later passes solve newly exposed bounds.
+	for _, name := range names {
+		if _, exists := processed[name]; !exists { orderedNames = append(orderedNames, name) }
+	}
+	ordered := make([]GenericParameter, 0, len(orderedNames))
+	for _, name := range orderedNames { ordered = append(ordered, byName[name]) }
+	return ordered
 }
 
 // InstantiateFromAST performs ordinary generic instantiation and enriches
