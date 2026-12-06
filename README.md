@@ -1118,3 +1118,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-175 — Explicit generic binders and bounded instantiation](docs/P9-175.md)
 
 - [P9-176 — Dependent generic bounds](docs/P9-176.md)
+
+- [P9-177 — Nested dependent generic bounds](docs/P9-177.md)
