@@ -102,7 +102,7 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 	return Type{}, false
 }
 
-func (c *MemberTypeCache) evictPartitionLocked(version uint64) int {
+func (c *MemberTypeCache) removePartitionLocked(version uint64, evicted bool) int {
 	partition := c.entries[version]
 	if partition == nil {
 		return 0
@@ -110,8 +110,10 @@ func (c *MemberTypeCache) evictPartitionLocked(version uint64) int {
 	removed := len(partition.entries)
 	delete(c.entries, version)
 	c.entryCount -= removed
-	c.evictedPartitions.Add(1)
-	c.evictedEntries.Add(uint64(removed))
+	if evicted {
+		c.evictedPartitions.Add(1)
+		c.evictedEntries.Add(uint64(removed))
+	}
 	return removed
 }
 
@@ -133,7 +135,7 @@ func (c *MemberTypeCache) evictOldestPartitionLocked(protected uint64) bool {
 	if oldest == nil {
 		return false
 	}
-	c.evictPartitionLocked(oldestVersion)
+	c.removePartitionLocked(oldestVersion, true)
 	return true
 }
 
@@ -154,7 +156,7 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 	defer c.mu.Unlock()
 
 	partition := c.entries[version]
-	_, alreadyPresent := false, false
+	alreadyPresent := false
 	if partition != nil {
 		_, alreadyPresent = partition.entries[identity]
 	}
@@ -284,7 +286,7 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 	if partition == nil {
 		return 0
 	}
-	removed := c.evictPartitionLocked(version)
+	removed := c.removePartitionLocked(version, false)
 	c.invalidated.Add(uint64(removed))
 	return removed
 }
@@ -306,7 +308,7 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 		if _, ok := keep[version]; ok {
 			continue
 		}
-		removed += c.evictPartitionLocked(version)
+		removed += c.removePartitionLocked(version, false)
 	}
 	c.invalidated.Add(uint64(removed))
 	return removed
