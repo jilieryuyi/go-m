@@ -323,7 +323,11 @@ func TestFileCoordinationStoreV2TempCleanupTreatsSnapshotNameLiterally(t *testin
 	if err := os.WriteFile(ownTemp, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Load(context.Background()); err != nil {
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
