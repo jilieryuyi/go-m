@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-276 — Outbox lease renewal and Dispatcher heartbeat
+
+- Added atomic `RenewOutboxBatch`; it validates all IDs, owners, active leases, and delivery generations before extending any lease.
+- Dispatcher now heartbeats active claims every one-third of the configured lease and cancels dispatch work if renewal fails.
+- Added tests for renewal, stale-generation all-or-nothing behavior, and a delivery callback exceeding its initial lease.
+- Callback code must honor context cancellation; high CAS contention can still exhaust the bounded renewal retry budget. Delivery remains at-least-once and downstream idempotency is required. See docs/P10-276.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. No passing CI result is claimed.
+
 ## P10-275 — Bounded concurrent Outbox dispatcher
 
 - Added a configurable bounded worker-pool dispatcher that claims a batch, runs delivery callbacks concurrently, then ACKs successes and retries failures in separate atomic batches.
