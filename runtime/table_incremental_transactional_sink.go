@@ -27,6 +27,11 @@ type TableIncrementalSinkReceipt struct {
 // TableIncrementalTransactionalSink atomically applies one logical output.
 // Implementations must persist the idempotency key, token, payload and receipt
 // as one atomic unit. Repeated keys with identical payloads are harmless.
+//
+// An Apply error does not necessarily prove that no output was committed: a
+// process or transport may fail after the durable write but before the receipt
+// reaches the caller. Callers must resolve this ambiguity by retrying the same
+// idempotency key and payload (or by Load), never by inventing a new key.
 type TableIncrementalTransactionalSink interface {
 	Apply(idempotencyKey string, fencingToken uint64, payload []byte) (TableIncrementalSinkReceipt, error)
 	Load(idempotencyKey string) (TableIncrementalSinkReceipt, []byte, error)
