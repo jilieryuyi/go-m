@@ -844,6 +844,10 @@ func TestHostRegistryCloseContextCancelsCallsAndClosesAfterDrain(t *testing.T) {
 	if statuses := hosts.ExecutorStatuses(); len(statuses) != 0 {
 		t.Fatalf("statuses after completed shutdown = %#v, want empty", statuses)
 	}
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].State != "closed" || metrics[0].Cancellations != 1 {
+		t.Fatalf("canceled invocation metrics = %#v, want one closed generation with one cancellation", metrics)
+	}
 	if err := hosts.Close(); err != nil {
 		t.Fatalf("Close after completed CloseContext = %v", err)
 	}
@@ -998,6 +1002,48 @@ func TestHostRegistryExecutorMetricsRetainRetiredGeneration(t *testing.T) {
 	}
 	if !foundRetired {
 		t.Fatalf("retired generation %d missing from metrics: %#v", oldGeneration, metrics)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+
+func TestHostRegistryExecutorMetricsExposeActiveCalls(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	executor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			close(started)
+			<-release
+			return NumberFromInt64(9), nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("slowRemote", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "slowRemote()", function)
+		callDone <- callErr
+	}()
+	<-started
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].TotalCalls != 1 || metrics[0].ActiveCalls != 1 {
+		t.Fatalf("active call metrics = %#v, want total=1 active=1", metrics)
+	}
+	close(release)
+	if err := <-callDone; err != nil {
+		t.Fatal(err)
+	}
+	metrics = hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].ActiveCalls != 0 || metrics[0].Successes != 1 {
+		t.Fatalf("completed call metrics = %#v, want active=0 successes=1", metrics)
 	}
 	if err := hosts.Close(); err != nil {
 		t.Fatal(err)
