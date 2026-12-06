@@ -64,3 +64,22 @@ func TestInferTypeExpressionStopsCyclicTypeValueAliases(t *testing.T) {
 		t.Fatalf("cyclic type alias function type = %s, %v; want unknown parameter", got.String(), ok)
 	}
 }
+
+func TestInferTypeExpressionFollowsSectionQualifiedTypeAlias(t *testing.T) {
+	program, diagnostics := parser.Parse("section Types; shared NumberType = type number; shared Convert = (x as type (Types!NumberType)) => x;")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	result := InferTypes(program, Resolve(program))
+	if len(program.Sections) != 1 { t.Fatalf("sections = %d, want 1", len(program.Sections)) }
+	var function *ast.FunctionExpr
+	for _, member := range program.Sections[0].Members {
+		if member != nil && member.Name != nil && member.Name.Name == "Convert" {
+			function, _ = member.Value.(*ast.FunctionExpr)
+		}
+	}
+	if function == nil { t.Fatal("Convert function was not parsed") }
+	got, ok := result.TypeFor(function)
+	if !ok || got.Kind != TypeFunction || len(got.Parameters) != 1 ||
+		got.Parameters[0].Type.Kind != TypePrimitive || got.Parameters[0].Type.Name != "number" {
+		t.Fatalf("section-qualified alias function type = %s, %v; want number parameter", got.String(), ok)
+	}
+}
