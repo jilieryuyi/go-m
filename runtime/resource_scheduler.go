@@ -27,14 +27,14 @@ const (
 
 // ResourceRecoveryTaskRecord is a detached, serializable task snapshot.
 type ResourceRecoveryTaskRecord struct {
-	ID string
-	Pool string
-	Key string
-	State ResourceRecoveryTaskState
-	Attempts int
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	LastError string
+	ID string `json:"id"`
+	Pool string `json:"pool"`
+	Key string `json:"key"`
+	State ResourceRecoveryTaskState `json:"state"`
+	Attempts int `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	LastError string `json:"last_error,omitempty"`
 }
 
 // ResourceRecoveryTaskStore persists recovery task state. Implementations must
