@@ -91,7 +91,9 @@ func (s GenericSignature) Instantiate(actual Type) (Type, map[string]Type, error
 	if err := unifyTypeVariablesDetailed(s.Function, actual, substitution); err != nil {
 		return Type{}, nil, err
 	}
-	for _, parameter := range s.Parameters {
+	parameters := append([]GenericParameter(nil), s.Parameters...)
+	sort.Slice(parameters, func(i, j int) bool { return parameters[i].Name < parameters[j].Name })
+	for _, parameter := range parameters {
 		inferred, exists := substitution[parameter.Name]
 		if !exists || inferred.Kind == TypeUnknown || inferred.Kind == TypeVariable {
 			return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"could not infer a concrete type"}
