@@ -203,3 +203,66 @@ func TestInferTypesGenericInvocationInfersNestedListInsideRecordCallbackResult(t
 		t.Fatalf("nested list/record callback diagnostics = %#v", inferred.Diagnostics)
 	}
 }
+
+
+func genericPairSignature() Type {
+	tValue := Type{Kind: TypeVariable, Name: "T"}
+	return Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "first", Type: tValue},
+			{Name: "second", Type: tValue},
+		},
+		Return: typePointer(tValue),
+	}
+}
+
+func TestInferTypesGenericInvocationMergesEvidenceAcrossArguments(t *testing.T) {
+	program, diagnostics := parser.Parse(`Merge(1, 2)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericPairSignature()
+	registry, err := NewBuiltinRegistry("generic-pair-evidence-v1", []BuiltinDescriptor{{Name: "Merge", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got, want := inferred.Types[program.Expression].String(), "number"; got != want {
+		t.Fatalf("merged generic result = %s, want %s; diagnostics=%#v", got, want, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("unexpected evidence merge diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesGenericInvocationReportsConflictingEvidenceSources(t *testing.T) {
+	program, diagnostics := parser.Parse(`Merge(1, "two")`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericPairSignature()
+	registry, err := NewBuiltinRegistry("generic-pair-conflict-v1", []BuiltinDescriptor{{Name: "Merge", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("incompatible evidence for T from first and second must be rejected")
+	}
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "conflicts with earlier evidence from parameters first") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("missing evidence provenance in diagnostic: %#v", inferred.Diagnostics)
+	}
+	if got, want := signature.String(), "function(first: T, second: T) as T"; got != want {
+		t.Fatalf("failed inference mutated registered signature: %s, want %s", got, want)
+	}
+}
