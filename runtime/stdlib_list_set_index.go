@@ -9,9 +9,9 @@ type listValueKey struct {
 
 type listValueSet struct {
 	scalars               map[listValueKey]struct{}
-	composites            []Value
-	compositeFingerprints []string
-	fingerprinted          map[string]struct{}
+	composites       []Value
+	lazyComposites   []Value
+	fingerprinted    map[string]struct{}
 	stats                  listValueSetStats
 }
 
@@ -65,7 +65,9 @@ func (set *listValueSet) addWithFingerprint(value Value, fingerprint string, fin
 		fingerprint = ""
 	}
 	set.composites = append(set.composites, value)
-	set.compositeFingerprints = append(set.compositeFingerprints, fingerprint)
+	if fingerprint == "" {
+		set.lazyComposites = append(set.lazyComposites, value)
+	}
 	if fingerprint != "" {
 		if set.fingerprinted == nil {
 			set.fingerprinted = make(map[string]struct{})
@@ -110,14 +112,14 @@ func (set *listValueSet) containsWithFingerprint(value Value, context *Evaluatio
 			return true, queryFingerprint, true, nil
 		}
 	}
-	for *cursor < len(set.composites) {
+	candidates := set.composites
+	if queryIsEager {
+		candidates = set.lazyComposites
+	}
+	for *cursor < len(candidates) {
 		index := *cursor
-		if queryIsEager && set.compositeFingerprints[index] != "" {
-			(*cursor)++
-			continue
-		}
 		set.stats.CompositeComparisons++
-		equal, err := valuesEqualWithContext(value, set.composites[index], context)
+		equal, err := valuesEqualWithContext(value, candidates[index], context)
 		if err != nil {
 			return false, queryFingerprint, queryIsEager, err
 		}
