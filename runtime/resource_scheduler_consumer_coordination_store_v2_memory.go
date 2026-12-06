@@ -27,6 +27,7 @@ func NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2() *MemoryResourceR
 			Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
 			Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
 			Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+			Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
 		},
 	}
 }
