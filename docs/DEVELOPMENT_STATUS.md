@@ -107,6 +107,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regressions for nullable primitive Join, operand-order stability, nested list normalization, and idempotent canonical shape.
 - Exact-HEAD Actions run #11002 failed all five jobs, but GitHub exposed no step metadata or job logs, so no source-level diagnostic is available. Failed jobs were re-queued for retry; results remain pending. Local Go execution is unavailable, and no passing test result is claimed.
 
+### P9-149 — Callable lattice algebraic-law regression matrix
+
+- Added callable Meet/Join idempotence checks over required, optional, nullable, and Any parameter domains.
+- Added a triple-product associativity matrix for signatures sharing a parameter domain while varying return types and optionality; results are compared modulo mutual assignability rather than printed shape.
+- Added a commutativity matrix mixing nullable, optional, Any, and conflicting parameter labels.
+- These are regression assertions, not a claim that the complete semantic type grammar forms a mathematical lattice. Exact-HEAD execution is pending; CI runner allocation continues to fail without exposing test steps or logs.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
