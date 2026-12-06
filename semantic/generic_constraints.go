@@ -10,9 +10,20 @@ import (
 	"sync"
 )
 
+// GenericConstraintEvidence is one side of a failed generic constraint,
+// including its original source and the variable route used during propagation.
+type GenericConstraintEvidence struct {
+	Type Type
+	SourcePath string
+	PropagationPath string
+	BoundKind string
+}
+
 // GenericConstraintError describes a failed pair of generic type constraints.
 // Paths identify the structural positions that contributed the two types.
 type GenericConstraintError struct {
+	Code GenericDiagnosticCode
+	Evidence []GenericConstraintEvidence
 	Variable string
 	First Type
 	Second Type
@@ -779,6 +790,11 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute,
 					Constraint: "has incompatible lower bounds",
 					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
+					Code: GenericDiagnosticBoundViolation,
+					Evidence: []GenericConstraintEvidence{
+						{Type: cloneType(candidate), SourcePath: candidateSource, PropagationPath: candidateRoute, BoundKind: "lower"},
+						{Type: cloneType(evidence), SourcePath: evidenceSource, PropagationPath: evidenceRoute, BoundKind: "lower"},
+					},
 				}
 			}
 			candidate = merged
@@ -793,6 +809,11 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper),
 					Constraint: "lower bound is not assignable to upper bound",
 					MismatchPath: genericConstraintMismatchPath(candidate, upper),
+					Code: GenericDiagnosticBoundViolation,
+					Evidence: []GenericConstraintEvidence{
+						{Type: cloneType(candidate), SourcePath: candidateSource, PropagationPath: candidateRoute, BoundKind: "lower"},
+						{Type: cloneType(upper), SourcePath: genericBoundSource(upperSources, name, upper), PropagationPath: genericConstraintRoute(upperRoutes, name, upper), BoundKind: "upper"},
+					},
 				}
 			}
 		}
