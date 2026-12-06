@@ -102,3 +102,25 @@ func TestRecoverFileWALRotationV1FinalizesIntentAfterManifestCAS(t *testing.T) {
 		t.Fatalf("intent phase was not finalized after CAS: %s", loaded.Phase)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1IsIdempotent(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
+	first, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	second, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(first, second) || second.Generation != intent.TargetGeneration {
+		t.Fatalf("repeated recovery changed manifest: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestRecoverFileWALRotationV1DoesNotStealRotationLock(t *testing.T) {
+	ctx, dir, store, _ := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
+	lockPath := filepath.Join(dir, ".wal-rotation.lock")
+	if err := os.WriteFile(lockPath, []byte("possibly-live-owner"), 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery stole an existing rotation lock")
+	}
+	if _, err := os.Stat(lockPath); err != nil { t.Fatalf("recovery removed pre-existing lock: %v", err) }
+}
