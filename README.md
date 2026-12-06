@@ -1290,3 +1290,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-257 — Scoped abandoned temporary-file recovery](docs/P10-257.md)
 
 - [P10-258 — Snapshot durability and literal-path recovery](docs/P10-258.md)
+
+- [P10-259 — Injectable file persistence failures](docs/P10-259.md)
