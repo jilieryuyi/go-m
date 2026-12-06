@@ -122,3 +122,26 @@ func TestSubstituteTypeVariablesKeepsAliasCyclesUnknown(t *testing.T) {
 	if got.Fields[0].Type.Kind != TypeUnknown { t.Fatalf("cyclic alias = %#v, want unknown", got.Fields[0].Type) }
 	if got.Fields[1].Type.Name != "number" { t.Fatalf("known sibling = %#v, want number", got.Fields[1].Type) }
 }
+
+
+func TestSubstituteKnownTypeVariablesHandlesDeepAliasChains(t *testing.T) {
+	const depth = 20000
+	variables := make(map[string]Type, depth)
+	for i := 0; i < depth-1; i++ {
+		variables[fmt.Sprintf("T%d", i)] = Type{Kind: TypeVariable, Name: fmt.Sprintf("T%d", i+1)}
+	}
+	variables[fmt.Sprintf("T%d", depth-1)] = primitive("number")
+	got := substituteKnownTypeVariables(Type{Kind: TypeVariable, Name: "T0"}, variables)
+	if got.Kind != TypePrimitive || got.Name != "number" { t.Fatalf("deep alias result = %#v, want number", got) }
+}
+
+func TestSubstituteTypeVariablesHandlesDeepAliasChains(t *testing.T) {
+	const depth = 20000
+	variables := make(map[string]Type, depth)
+	for i := 0; i < depth-1; i++ {
+		variables[fmt.Sprintf("T%d", i)] = Type{Kind: TypeVariable, Name: fmt.Sprintf("T%d", i+1)}
+	}
+	variables[fmt.Sprintf("T%d", depth-1)] = primitive("logical")
+	got := substituteTypeVariables(Type{Kind: TypeVariable, Name: "T0"}, variables)
+	if got.Kind != TypePrimitive || got.Name != "logical" { t.Fatalf("deep full alias result = %#v, want logical", got) }
+}
