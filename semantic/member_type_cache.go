@@ -393,25 +393,40 @@ func (c *MemberTypeCache) enforceConfiguredLimitsLocked() {
 		}
 	}
 	for c.options.MaxEntries > 0 && c.entryCount > c.options.MaxEntries {
-		if c.evictOldestAnyPartitionLocked() {
+		c.evictEntriesLocked(c.entryCount - c.options.MaxEntries)
+	}
+}
+
+// evictEntriesLocked removes the requested number of entries from the
+// least-recently-used partitions, retaining a partially needed partition.
+func (c *MemberTypeCache) evictEntriesLocked(count int) {
+	for count > 0 {
+		var oldestVersion uint64
+		var oldest *memberTypeCachePartition
+		var oldestTick int64
+		for version, partition := range c.entries {
+			tick := partition.lastUsed.Load()
+			if oldest == nil || tick < oldestTick {
+				oldestVersion, oldest, oldestTick = version, partition, tick
+			}
+		}
+		if oldest == nil {
+			return
+		}
+		if len(oldest.entries) <= count {
+			removed := len(oldest.entries)
+			c.removePartitionLocked(oldestVersion, true)
+			count -= removed
 			continue
 		}
-		// Only one partition remains; trim entries within it to preserve the
-		// configured hard global bound.
-		for version, partition := range c.entries {
-			for identity := range partition.entries {
-				delete(partition.entries, identity)
-				c.entryCount--
-				c.evictedEntries.Add(1)
-				if c.entryCount <= c.options.MaxEntries {
-					break
-				}
+		for identity := range oldest.entries {
+			delete(oldest.entries, identity)
+			c.entryCount--
+			count--
+			c.evictedEntries.Add(1)
+			if count == 0 {
+				break
 			}
-			if len(partition.entries) == 0 {
-				delete(c.entries, version)
-				c.evictedPartitions.Add(1)
-			}
-			break
 		}
 	}
 }
