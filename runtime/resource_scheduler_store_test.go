@@ -741,3 +741,23 @@ func TestResourceRecoverySchedulerLiveTaskEventSubscription(t *testing.T) {
 		}
 	}
 }
+
+
+func TestMemoryResourceRecoveryTaskStoreConcurrentEventSubscriptions(t *testing.T) {
+	store := &MemoryResourceRecoveryTaskStore{}
+	const subscribers = 24
+	var wg sync.WaitGroup
+	errs := make(chan error, subscribers)
+	for i := 0; i < subscribers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sub, err := store.SubscribeTaskEvents(ResourceRecoveryTaskEventFilter{}, 1)
+			if err != nil { errs <- err; return }
+			sub.Close()
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Error(err) }
+}
