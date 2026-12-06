@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -72,11 +74,20 @@ func BenchmarkMemberTypeCacheStore(b *testing.B) {
 }
 
 func BenchmarkMemberTypeCacheRetainSnapshots(b *testing.B) {
-	graph, member := benchmarkMemberTypeCacheTarget(b)
-	cache := NewMemberTypeCache()
+	var source strings.Builder
+	source.WriteString("section Main;\n")
 	for i := 0; i < 256; i++ {
+		fmt.Fprintf(&source, "Member%d = %d;\n", i, i)
+	}
+	program, diagnostics := parser.Parse(source.String())
+	if len(diagnostics) != 0 {
+		b.Fatalf("parse benchmark program: %v", diagnostics)
+	}
+	graph := BuildDependencyGraph(program, Resolve(program))
+	cache := NewMemberTypeCache()
+	for member := range graph.Nodes {
 		if !cache.Store(graph, member, primitive("number")) {
-			b.Fatal("store failed")
+			b.Fatal("failed to seed cache")
 		}
 	}
 	version := graph.SnapshotVersion()
