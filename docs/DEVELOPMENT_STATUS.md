@@ -13178,3 +13178,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added deterministic `Names` and detached sorted `Snapshot` APIs. Centralized native descriptor cloning, including parameter and return type metadata.
 - Confirmed lifecycle semantics in tests: removing a registry entry does not revoke callables already installed into an Environment; concurrent register/get/snapshot/unregister cycles are serialized safely by the registry lock.
 - See `docs/P10-155.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
+
+## P10-156 — Versioned native registry and atomic replacement (2026-12-06)
+
+- Added monotonic registry revisions, detached versioned snapshots, atomic `ReplaceBatch`, and `InstallVersioned` returning the exact revision installed into an Environment.
+- Successful non-empty registry mutations advance the revision once; rejected/empty operations do not. Previously installed environment callables remain stable snapshots after later registry replacement.
+- Installation is still an initial atomic publication, not live reconciliation of stale bindings in an existing Environment. See `docs/P10-156.md`.
+- Exact-HEAD formatting, compilation, unit tests, and race validation remain unverified.
