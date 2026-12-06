@@ -17,12 +17,15 @@ type GenericConstraintEvidence struct {
 	SourcePath string
 	PropagationPath string
 	BoundKind string
+	Location *SourceSpan
 }
 
 // GenericConstraintError describes a failed pair of generic type constraints.
 // Paths identify the structural positions that contributed the two types.
 type GenericConstraintError struct {
 	Code GenericDiagnosticCode
+	Location *SourceSpan
+	Related []GenericRelatedInformation
 	Evidence []GenericConstraintEvidence
 	Variable string
 	First Type
@@ -49,7 +52,9 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 		evidence[index].Type = cloneType(item.Type)
 	}
 	return GenericDiagnostic{
-		Code:e.Code, Path:e.MismatchPath, Message:e.Error(), Evidence:evidence,
+		Code:e.Code, Path:e.MismatchPath, Message:e.Error(),
+		Location:cloneSourceSpan(e.Location),
+		Related:cloneRelatedInformation(e.Related), Evidence:evidence,
 	}
 }
 
