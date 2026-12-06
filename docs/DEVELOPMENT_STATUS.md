@@ -13426,3 +13426,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Detect orphaned zero-reference entries that have neither a failure nor an active creation/release transition.
 - Added table-driven regressions for each invalid state and a valid in-flight release state.
 - Tests, race detection, and vet remain unverified; no passing validation is claimed.
+
+
+## P10-205 — Explicit resource lifecycle snapshots (2026-12-06)
+
+- Added exported lifecycle states for creating, active, releasing, cleanup_failed, cleanup_retrying, and invalid entries.
+- Added ResourcePool.ResourceStatuses(), a key-sorted detached snapshot API that reports state, reference/lease counts, cleanup availability, creation time, and failure text without exposing mutable internals.
+- Centralized state classification so cleanup retry-in-progress is distinguishable from ordinary release and retained cleanup failure.
+- Added coverage for all classifications, deterministic ordering, and snapshot detachment. Build, tests, race detection, and vet remain unverified.
