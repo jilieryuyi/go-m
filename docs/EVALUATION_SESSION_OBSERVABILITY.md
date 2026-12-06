@@ -290,3 +290,10 @@ worker counts. Seeds are fixed so a failure is reproducible from its subtest
 name. These tests establish deterministic DAG coverage, not a proof of
 correctness for arbitrary programs, side effects, or cyclic fixed-point
 semantics.
+
+
+The graph fuzz campaign also executes each non-initial revision's generated
+SCC plan before comparing values. Worker count is derived from the fuzz input
+and bounded to one through four. This exercises plan validation, cache reuse,
+dependency scheduling, and executor/report accounting under fuzz-generated
+edit sequences, rather than testing only lazy full-session evaluation.
