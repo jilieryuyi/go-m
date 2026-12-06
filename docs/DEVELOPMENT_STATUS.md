@@ -11658,3 +11658,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added direct index and builder-level tests for nested generated-list equality that fails once and succeeds on retry, including duplicate suppression and no repeated storage charge.
 - Composite List/Record values remain on structural equality; no unproven structural hash shortcut was introduced.
 - Exact-HEAD CI validation remains unavailable; Actions jobs fail without exposing execution steps or logs.
+
+
+### P9-91 — Output seen-set comparison recovery (2026-12-06)
+
+- Completed resumable structural duplicate insertion in the Intersect/Difference output filter by retaining the seen-set insertion cursor across retries.
+- Added nested Record-with-generated-List equality retry coverage to membership-index construction.
+- Added a composite Record/List set lookup benchmark baseline alongside the scalar lookup benchmark.
+- Composite values intentionally remain on structural equality; no hash shortcut has been introduced. Exact-HEAD validation remains unverified.
