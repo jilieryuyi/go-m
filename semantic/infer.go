@@ -52,7 +52,12 @@ func (i *TypeInference) Snapshot() *TypeInference {
 // signatures that have not been supplied as declarations.
 func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 	result := &TypeInference{Types: make(map[ast.Expr]Type)}
-	inferencer := typeInferencer{result: result, resolution: resolution, active: make(map[ast.Node]bool), declarations: make(map[ast.Node]Type)}
+	inferencer := typeInferencer{
+		result: result, resolution: resolution,
+		active: make(map[ast.Node]bool), declarations: make(map[ast.Node]Type),
+		genericInferenceCache: NewGenericInferenceCache(),
+		genericInstantiationCache: NewGenericInstantiationCache(),
+	}
 	if program == nil { return result }
 	for _, section := range program.Sections {
 		if section == nil { continue }
@@ -92,6 +97,8 @@ type typeInferencer struct {
 	resolution *Resolution
 	active map[ast.Node]bool
 	declarations map[ast.Node]Type
+	genericInferenceCache *GenericInferenceCache
+	genericInstantiationCache *GenericInstantiationCache
 	eachParameterTypes map[ast.Node]Type
 	parameterTypes map[ast.Node]Type
 	narrowedTypes map[ast.Node]Type
@@ -311,6 +318,32 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if _, checked := boundArguments[argument]; !checked { in.infer(argument.Value) }
 			}
 			if fn.Return != nil { typ = substituteTypeVariables(*fn.Return, variables) }
+			if generic := in.genericBuiltinSignature(n.Function); generic != nil {
+				actualFunction := CloneType(fn)
+				for index := range actualFunction.Parameters {
+					if actualFunction.Parameters[index].Type.Kind == TypeUnknown {
+						continue
+					}
+					for _, binding := range bindings {
+						if binding.parameter != index || binding.argument == nil { continue }
+						if actual, exists := actualTypes[binding.argument]; exists && actual.Kind != TypeUnknown {
+							actualFunction.Parameters[index].Type = CloneType(actual)
+						}
+						break
+					}
+					actualFunction.Parameters[index].Type = substituteTypeVariables(actualFunction.Parameters[index].Type, variables)
+				}
+				if actualFunction.Return != nil {
+					actualFunction.Return = typePointer(CloneType(typ))
+				}
+				instantiated, _, genericErr := generic.InstantiateWithCaches(actualFunction, in.genericInferenceCache, in.genericInstantiationCache)
+				if genericErr != nil {
+					in.addDiagnostic("generic builtin invocation: "+genericErr.Error(), n.GetSpan())
+					typ = UnknownType()
+				} else if instantiated.Return != nil {
+					typ = CloneType(*instantiated.Return)
+				}
+			}
 			typ = in.specializeTableBuiltinInvocation(n, fn.Parameters, actualTypes, typ)
 			typ = in.specializeListBuiltinInvocation(n, fn.Parameters, actualTypes, typ)
 		} else {
@@ -1056,4 +1089,22 @@ func narrowerRecordParameterType(a, b Type) (Type, bool) {
 // its result must satisfy both return contracts (covariant intersection).
 func narrowerFunctionValueType(a,b Type) (Type,bool) {
 	return combineNestedTypes(a,b,true)
+}
+
+
+// genericBuiltinSignature resolves generic metadata for a builtin callee.
+// Parentheses are transparent, matching ordinary callable inference.
+func (in *typeInferencer) genericBuiltinSignature(expression ast.Expr) *GenericSignature {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	identifier, ok := expression.(*ast.Identifier)
+	if !ok || identifier == nil || in.resolution == nil { return nil }
+	binding := in.resolution.NodeBindings[identifier]
+	if binding == nil || binding.Symbol == nil || binding.Symbol.Builtin == nil {
+		return nil
+	}
+	return binding.Symbol.Builtin.GenericSignature
 }
