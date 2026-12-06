@@ -1070,3 +1070,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-98 — Fingerprint/equality conformance and benchmark instrumentation](docs/P9-98.md)
 
 - [P9-99 — Isolate lazy composite fallback and reuse fingerprints](docs/P9-99.md)
+- [P9-100 — Reduce eager fingerprint allocation overhead](docs/P9-100.md)
