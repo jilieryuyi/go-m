@@ -13045,3 +13045,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `semantic/member_type_cache_ambiguity_test.go`: transitions `Main!A` from unique to ambiguous, expects invalidation of A and its type consumer, and checks an unrelated stable member is migrated.
 - Added `docs/P10-139.md` with rationale and validation commands.
 - Validation is pending. Existing Actions failures at this repository revision have been runner-provisioning failures with `runner_id=0` and no steps; no Go test success is claimed.
+
+
+## P10-140 — Complete invalidation identity closure (2026-12-06)
+
+- `KindAwareIncrementalAnalysisPlan` now retains `InvalidatedIdentities`: sorted identities for changed seeds plus consumers discovered in the previous graph's selected-kind reverse closure.
+- `MemberTypeCache.ApplyPlan` now invalidates from that full identity closure and additionally includes current affected SCC peers. Cache correctness no longer depends on every invalidated identity being representable in current-snapshot schedule components.
+- Regression coverage checks the ambiguous declaration and its previous type consumer remain in the invalidation list, the unrelated member migrates, and plan cloning detaches the new slice.
+- Added `docs/P10-140.md`. Validation commands are documented but have not yet been executed in this editing environment.
