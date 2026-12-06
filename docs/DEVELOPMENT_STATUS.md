@@ -58,6 +58,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-135 — Function variance conformance
+
+- Expanded function assignability tests for parameter contravariance, return covariance, incompatible parameter/result types, nullable domains, and optional-parameter effective domains.
+- Added a regression for GreatestLowerBound on comparable function signatures.
+- Validation remains pending: Actions runs fail without step summaries and the GitHub API did not provide retrievable job logs; root cause is unknown.
+
 ### P9-134 — GLB associativity and record symmetry
 
 - Added a scalar-domain associativity matrix for GreatestLowerBound, comparing results modulo mutual assignability.
