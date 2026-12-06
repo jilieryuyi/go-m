@@ -44,10 +44,13 @@ func TestEvaluateIncrementalStepRejectsStalePlan(t *testing.T) {
 
 
 func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main; A = try B otherwise 0; B = A / 0;`)
 	program := parseSessionProgram(t, `section Main; A = try B otherwise 1; B = A / 0;`)
-	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 31)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 30)
 	if err != nil { t.Fatal(err) }
-	plan := session.FullIncrementalExecutionPlan()
+	session, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 31)
+	if err != nil { t.Fatal(err) }
+	plan := session.IncrementalExecutionPlanFrom(previous)
 	if len(plan.Steps) != 1 || len(plan.Steps[0].Members) != 2 {
 		t.Fatalf("plan = %#v; want one two-member SCC", plan.Steps)
 	}
@@ -64,10 +67,13 @@ func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testi
 }
 
 func TestEvaluateIncrementalStepStagesCacheUntilExplicitCommit(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main; A = 0; B = A + 1;`)
 	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
-	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 32)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 31)
 	if err != nil { t.Fatal(err) }
-	plan := session.FullIncrementalExecutionPlan()
+	session, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 32)
+	if err != nil { t.Fatal(err) }
+	plan := session.IncrementalExecutionPlanFrom(previous)
 	if len(plan.Steps) != 2 { t.Fatalf("steps = %d, want two", len(plan.Steps)) }
 	results, err := session.evaluateIncrementalStep(plan, 0, NewEvaluationContext(), false)
 	if err != nil { t.Fatal(err) }
