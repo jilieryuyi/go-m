@@ -4,8 +4,8 @@ Last updated: 2026-12-07
 
 ## P10-262 — Coordination revision overflow protection
 
-- The file-backed v2 coordination store now rejects a CAS when the expected revision is `^uint64(0)`, before evaluating `expected + 1`. This prevents uint64 wraparound from publishing revision zero after the maximum generation.
-- Added a persistence regression that seeds the maximum valid revision, attempts the wrapped transition, and reopens the store to verify the prior snapshot remains intact.
+- Both built-in v2 coordination stores (file-backed and in-memory) now reject a CAS when the expected revision is `^uint64(0)`, before evaluating `expected + 1`. This prevents uint64 wraparound from publishing revision zero after the maximum generation.
+- Added persistence and in-memory regressions that attempt the wrapped transition and verify the maximum revision remains authoritative.
 - Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified; no local test execution is claimed. See docs/P10-262.md.
 
 ## Overall
