@@ -438,7 +438,6 @@ func typeStringValue(typ Type) string {
 					stack = append(stack,
 						typeStringTask{kind: typeStringTextTask, text: "?"},
 						typeStringTask{kind: typeStringPointerTask, pointer: node.Item},
-						typeStringTask{kind: typeStringTextTask, text: "nullable<"},
 					)
 				}
 			case TypeList:
