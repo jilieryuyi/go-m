@@ -186,9 +186,7 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 			return nil, fmt.Errorf("persisted recovery task %q has an invalid identity", record.ID)
 		}
 		if record.State == ResourceRecoveryTaskRunning && !record.LeaseExpiresAt.IsZero() && record.LeaseExpiresAt.After(time.Now()) {
-			// A different live scheduler still owns this attempt. Leave its lease
-			// untouched; it can be reclaimed after expiry on a later startup.
-			continue
+			return nil, fmt.Errorf("persisted recovery task %q still has an active lease until %s", record.ID, record.LeaseExpiresAt.Format(time.RFC3339Nano))
 		}
 		if len(s.queue) >= cap(s.queue) { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
 		record.State = ResourceRecoveryTaskPending
