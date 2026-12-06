@@ -271,11 +271,6 @@ func TestFileResourceRecoveryTaskConsumerWALV1CrossProcessWriterLock(t *testing.
 		"GO_M_WAL_LOCK_READY="+ready,
 		"GO_M_WAL_LOCK_RELEASE="+release,
 	)
-	if output, err := cmd.StdoutPipe(); err != nil {
-		t.Fatal(err)
-	} else {
-		_ = output
-	}
 	if err := cmd.Start(); err != nil { t.Fatalf("start child process: %v", err) }
 	defer func() {
 		_ = os.WriteFile(release, []byte("release"), 0600)
