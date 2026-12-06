@@ -44,6 +44,14 @@ Last updated: 2026-12-07
 - Added regression coverage for revision overflow and independent-instance read freshness. See docs/P10-267.md.
 - Formatting, compilation, unit, race, and vet checks have not been run in this environment; CI is not yet verified.
 
+## P10-268 — Unified fenced task execution boundary
+
+- Added a reusable execution coordinator that validates ownership before computation, activates the fence, revalidates before and after computation, and commits results through the atomic fenced-effect API.
+- A takeover during computation now causes the old token's final commit to be rejected; regression tests cover successful execution, takeover during work, and invalid request rejection.
+- The callback is computation-only; irreversible external effects must be routed through a compatible fenced commit boundary. The activator and effect store must share the same authority; the v2 coordination adapter is required when lease/member/assignment expiry must be checked inside the commit transaction.
+- Corrected a pre-existing effect lookup test invocation. See docs/P10-268.md.
+- Formatting, compilation, unit, race, and vet checks have not been run in this environment; CI remains unverified.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
