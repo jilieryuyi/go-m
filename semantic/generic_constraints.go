@@ -37,7 +37,7 @@ type GenericConstraintEvidence struct {
 // compatibility strings and structured provenance components.
 func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind string) GenericConstraintEvidence {
 	steps := splitGenericProvenance(propagationPath, " -> ")
-	edges := make([]GenericConstraintPropagationStep, 0, maxInt(0, len(steps)-1))
+	edges := make([]GenericConstraintPropagationStep, 0, len(steps))
 	for index := 1; index < len(steps); index++ {
 		edges = append(edges, GenericConstraintPropagationStep{
 			From: steps[index-1], To: steps[index], BoundKind: boundKind,
