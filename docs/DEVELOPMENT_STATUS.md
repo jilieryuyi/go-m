@@ -13601,3 +13601,6 @@ P10-221 validation note: GitHub Actions run 47678268982 failed all five jobs bef
 - Added tests for exclusive concurrent acquisition, expiry takeover, generation advancement, stale-owner rejection, persistence, and validation.
 - Boundaries: this is a lease primitive, not an automatic heartbeat/rebalance coordinator. File-store synchronization is process-local; distributed deployments need transactional shared storage. Downstream side effects must enforce fencing tokens.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-222.md.
+
+
+P10-222 validation note: GitHub Actions run 47678584081 failed all five jobs before any step ran (zero steps reported). Source-level build/test/race/vet status remains unknown; no pass is claimed.
