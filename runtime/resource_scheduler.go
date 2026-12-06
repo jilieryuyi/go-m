@@ -605,7 +605,7 @@ func (s *ResourceRecoveryScheduler) worker() {
 	}
 }
 
-func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, pool, key string, record ResourceRecoveryTaskRecord) error {
+func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, pool, key string, record ResourceRecoveryTaskRecord) ([]byte, error) {
 	taskCtx := ctx
 	cancel := func() {}
 	if s.config.TaskTimeout > 0 {
@@ -651,7 +651,15 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 		}
 	}()
 
-	err := s.manager.RetryCleanup(taskCtx, pool, key)
+	var result []byte
+	var err error
+	if record.Executor == "" {
+		err = s.manager.RetryCleanup(taskCtx, pool, key)
+	} else if executor := s.executors[record.Executor]; executor == nil {
+		err = fmt.Errorf("%w: %s", ErrResourceRecoveryExecutorNotFound, record.Executor)
+	} else {
+		result, err = executor(taskCtx, cloneResourceRecoveryTaskRecord(record))
+	}
 	timedOut := s.config.TaskTimeout > 0 && ctx.Err() == nil && errors.Is(taskCtx.Err(), context.DeadlineExceeded)
 	close(heartbeatStop)
 	cancel()
@@ -662,9 +670,9 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 	default:
 	}
 	if timedOut {
-		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskTimeout, err)
+		return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskTimeout, err)
 	}
-	return err
+	return result, err
 }
 
 func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
@@ -687,7 +695,7 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		s.attempts++
 		s.mu.Unlock()
 		attemptStarted := time.Now()
-		err := s.retryCleanupWithLease(task.ctx, task.pool, task.key, record)
+		result, err := s.retryCleanupWithLease(task.ctx, task.pool, task.key, record)
 		attemptFinished := time.Now()
 		attemptRecord := ResourceRecoveryAttemptRecord{Number: attempt, StartedAt: attemptStarted, FinishedAt: attemptFinished}
 		s.mu.Lock()
@@ -697,6 +705,7 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 			attemptRecord.State = ResourceRecoveryTaskSucceeded
 			record.History = append(record.History, attemptRecord)
 			record.State = ResourceRecoveryTaskSucceeded
+			record.Result = append([]byte(nil), result...)
 			record.LeaseOwner = ""
 			record.LeaseExpiresAt = time.Time{}
 			record.LastError = ""
