@@ -44,6 +44,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if filepath.Clean(absoluteDirectory) != filepath.Clean(filepath.Dir(store.path)) {
 		return zero, fmt.Errorf("WAL rotation directory must match manifest directory")
 	}
+	directory = absoluteDirectory
 	lockPath := filepath.Join(directory, ".wal-rotation.lock")
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
