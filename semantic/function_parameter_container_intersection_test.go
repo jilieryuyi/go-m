@@ -202,3 +202,22 @@ func TestNarrowerFunctionParameterTypeMatchesRecursiveReference(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNarrowerFunctionParameterTypeReturnsNeverForRequiredEmptyRecordField(t *testing.T) {
+	left:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:primitive("number")}}}
+	right:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:primitive("text")}}}
+	got,ok:=narrowerFunctionParameterType(left,right)
+	if !ok { t.Fatal("record meet should be representable") }
+	if got.Kind!=TypeNever { t.Fatalf("record meet = %s, want never because required field has empty domain",got.String()) }
+}
+
+func TestNarrowerFunctionParameterTypeKeepsOptionalEmptyRecordField(t *testing.T) {
+	left:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:primitive("number"),Optional:true}}}
+	right:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:primitive("text"),Optional:true}}}
+	got,ok:=narrowerFunctionParameterType(left,right)
+	if !ok { t.Fatal("record meet should be representable") }
+	if got.Kind!=TypeRecord||len(got.Fields)!=1||!got.Fields[0].Optional||got.Fields[0].Type.Kind!=TypeNever {
+		t.Fatalf("optional empty field should remain optional in record meet, got %s",got.String())
+	}
+}
