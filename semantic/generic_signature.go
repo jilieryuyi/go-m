@@ -447,22 +447,26 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// Re-solving after each pass allows evidence to travel through chains of
 	// structural dependencies without teaching the finite-bound solver to
 	// store unresolved composite types as ordinary concrete bounds.
-	propagationParameters := genericStructuralBoundPropagationOrder(s.Parameters)
-	maxPropagationPasses := len(propagationParameters) + 1
-	converged := false
-	seenPropagationStates := make(map[string]struct{}, maxPropagationPasses)
-	for pass := 0; pass < maxPropagationPasses; pass++ {
-		before := constraints.Fingerprint()
-		if _, repeated := seenPropagationStates[before]; repeated {
-			return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state", Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
-		}
-		seenPropagationStates[before] = struct{}{}
-		for _, parameter := range propagationParameters {
-			candidate, exists := inferred[parameter.Name]
-			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
-				continue
+	propagationComponents := genericStructuralBoundPropagationComponents(s.Parameters)
+	for _, component := range propagationComponents {
+		// Only binders in the same SCC can feed structural evidence back into
+		// one another. Iterate that component to a local fixed point before
+		// publishing its solved substitutions to downstream components.
+		maxComponentPasses := len(component) + 1
+		seenComponentStates := make(map[string]struct{}, maxComponentPasses)
+		componentConverged := false
+		for pass := 0; pass < maxComponentPasses; pass++ {
+			before := constraints.Fingerprint()
+			if _, repeated := seenComponentStates[before]; repeated {
+				return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state inside component " + genericStructuralComponentName(component), Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
 			}
-			for _, bound := range []struct {
+			seenComponentStates[before] = struct{}{}
+			for _, parameter := range component {
+				candidate, exists := inferred[parameter.Name]
+				if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
+					continue
+				}
+				for _, bound := range []struct {
 					label string
 					typ *Type
 					polarity genericConstraintPolarity
@@ -476,9 +480,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 					staged := NewGenericConstraintSet()
 					boundPath := "declared."+parameter.Name+"."+bound.label
 					boundLocation := parameter.UpperBoundLocation
-					if bound.label == "lower" {
-						boundLocation = parameter.LowerBoundLocation
-					}
+					if bound.label == "lower" { boundLocation = parameter.LowerBoundLocation }
 					related := genericParameterRelated(parameter, "generic parameter declared here")
 					if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
 						return Type{}, nil, &GenericSignatureError{
@@ -505,19 +507,23 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 					}
 				}
 			}
+			after := constraints.Fingerprint()
+			if after == before {
+				componentConverged = true
+				break
+			}
+			inferred, err = constraints.SolveCached(inferenceCache)
+			if err != nil {
+				attachGenericConstraintDeclarationLocations(err, s.Parameters)
+				return Type{}, nil, err
+			}
 		}
-		if constraints.Fingerprint() == before {
-			converged = true
-			break
+		if !componentConverged {
+			return Type{}, nil, &GenericSignatureError{
+				Reason: fmt.Sprintf("structural dependent-bound propagation for component %s did not converge within %d passes", genericStructuralComponentName(component), maxComponentPasses),
+				Code: GenericDiagnosticPropagationFailure, Path: "bounds",
+			}
 		}
-		inferred, err = constraints.SolveCached(inferenceCache)
-		if err != nil {
-			attachGenericConstraintDeclarationLocations(err, s.Parameters)
-			return Type{}, nil, err
-		}
-	}
-	if !converged {
-		return Type{}, nil, &GenericSignatureError{Reason: fmt.Sprintf("structural dependent-bound propagation did not converge within %d passes", maxPropagationPasses), Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
 	}
 
 	// Preserve the structural unifier as a completion step for upper-only
@@ -561,6 +567,15 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	return InstantiateGenericTypeCached(s.Function, substitution, instantiationCache), cloneTypeSubstitution(substitution), nil
 }
 
+
+
+// genericStructuralComponentName returns a stable diagnostic label for an SCC.
+func genericStructuralComponentName(component []GenericParameter) string {
+	names := make([]string, len(component))
+	for index, parameter := range component { names[index] = parameter.Name }
+	sort.Strings(names)
+	return "[" + strings.Join(names, ", ") + "]"
+}
 
 // genericStructuralBoundPropagationOrder schedules binders whose inferred
 // candidates can contribute evidence to other binders before those dependents.
