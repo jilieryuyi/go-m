@@ -1075,3 +1075,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-102 — Record fingerprint ordering and allocation coverage](docs/P9-102.md)
 - [P9-103 — Unordered Record structural equality](docs/P9-103.md)
 - [P9-104 — Lazy Record equality and annotation boundaries](docs/P9-104.md)
+- [P9-105 — EmbeddedDocument and annotation equality boundaries](docs/P9-105.md)
