@@ -848,3 +848,14 @@ func TestGreatestLowerBoundComparableFunctionTypes(t *testing.T) {
 		t.Fatalf("function GLB = %s, want the narrower comparable operand %s", got, wide)
 	}
 }
+
+
+func TestTypeFromASTPreservesExplicitGenericTypeVariable(t *testing.T) {
+	got := TypeFromAST(&ast.TypeVariable{Name: "T"})
+	if got.Kind != TypeVariable || got.Name != "T" {
+		t.Fatalf("type = %#v, want type variable T", got)
+	}
+	if got.String() != "T" {
+		t.Fatalf("type string = %q, want T", got.String())
+	}
+}
