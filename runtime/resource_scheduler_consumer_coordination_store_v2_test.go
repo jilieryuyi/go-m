@@ -108,3 +108,20 @@ func TestCoordinationSnapshotV2CloneDetachesNestedMaps(t *testing.T) {
 		t.Fatal("clone shares nested lease map")
 	}
 }
+
+func TestCoordinationSnapshotV2RejectsDuplicateWALSequencePerTask(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if err := adapter.CommitWALFenced(ctx, token, 5, "one", []byte("one")); err != nil { t.Fatal(err) }
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	duplicate := cloneResourceRecoveryTaskConsumerFencedEffect(snapshot.Effects[0])
+	duplicate.EffectID = "two"
+	snapshot.Effects = append(snapshot.Effects, duplicate)
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
+		t.Fatal("snapshot with duplicate WAL sequence for one task was accepted")
+	}
+}
