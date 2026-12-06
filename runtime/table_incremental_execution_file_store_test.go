@@ -393,3 +393,46 @@ func TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard(t *testing.T
 		t.Fatalf("expected absent lock, got %v", err)
 	}
 }
+
+
+func TestIncrementalExecutionFileStoreRepairsUnpublishedHistoryAfterInterruptedCheckpoint(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("interrupted-history-run", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if err := store.Save(snapshot); err != nil { t.Fatal(err) }
+
+	latestPath := store.snapshotPath(snapshot.RunID)
+	previousLatest, err := os.ReadFile(latestPath)
+	if err != nil { t.Fatal(err) }
+
+	// Simulate a crash after revision 2 is durably written to history but
+	// before the latest-snapshot pointer is published.
+	if err := store.saveLocked(snapshot, 2); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(latestPath, previousLatest, 0o600); err != nil { t.Fatal(err) }
+
+	audit, err := store.Audit(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if audit.LatestRevision != 1 || len(audit.UnpublishedRevisions) != 1 || audit.UnpublishedRevisions[0] != 2 {
+		t.Fatalf("audit = %#v; want latest 1 and unpublished [2]", audit)
+	}
+
+	repaired, err := store.RepairUnpublishedHistory(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if len(repaired) != 1 || repaired[0] != 2 {
+		t.Fatalf("repaired revisions = %v; want [2]", repaired)
+	}
+	if _, err := os.Stat(store.historyPath(snapshot.RunID, 2)); !os.IsNotExist(err) {
+		t.Fatalf("unpublished revision 2 still exists: %v", err)
+	}
+
+	next, err := store.SaveIfRevision(snapshot, 1)
+	if err != nil { t.Fatalf("retry checkpoint after repair: %v", err) }
+	if next != 2 { t.Fatalf("retry revision = %d, want 2", next) }
+	audit, err = store.Audit(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if audit.LatestRevision != 2 || len(audit.UnpublishedRevisions) != 0 {
+		t.Fatalf("post-repair audit = %#v; want published revision 2 and no orphan", audit)
+	}
+}
