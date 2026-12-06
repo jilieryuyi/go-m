@@ -219,6 +219,10 @@ type GenericConstraintSet struct {
 	// position, allowing constant-time forward-edge checks during incremental
 	// relation insertion.
 	componentGraphPosition []int
+	// componentGraphComponentOf maps every relation variable to its cached SCC.
+	// It is reused by incremental edge insertion/removal to avoid rescanning
+	// all component members on each mutation.
+	componentGraphComponentOf map[string]int
 }
 
 type genericVariableBounds struct {
@@ -428,11 +432,10 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 	if s == nil || !s.componentGraphCached || s.componentGraphVersion+1 != s.relationVersion {
 		return
 	}
-	componentOf := make(map[string]int)
-	for index, component := range s.componentGraphCache.Components {
-		for _, name := range component {
-			componentOf[name] = index
-		}
+	componentOf := s.componentGraphComponentOf
+	if len(componentOf) == 0 {
+		componentOf = genericComponentIndexByName(s.componentGraphCache.Components)
+		s.componentGraphComponentOf = componentOf
 	}
 	from, fromOK := componentOf[sub]
 	to, toOK := componentOf[super]
