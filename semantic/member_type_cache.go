@@ -23,6 +23,7 @@ type MemberTypeCacheStats struct {
 type MemberTypeCache struct {
 	mu          sync.RWMutex
 	entries     map[uint64]map[MemberIdentity]Type
+	entryCount  int
 	hits        atomic.Uint64
 	misses      atomic.Uint64
 	stores      atomic.Uint64
@@ -77,6 +78,9 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 	}
 	if c.entries[version] == nil {
 		c.entries[version] = make(map[MemberIdentity]Type)
+	}
+	if _, exists := c.entries[version][identity]; !exists {
+		c.entryCount++
 	}
 	c.entries[version][identity] = value
 	c.stores.Add(1)
@@ -137,11 +141,15 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 		next[identity] = CloneType(value)
 	}
 	delete(c.entries, plan.PreviousSnapshotVersion)
+	c.entryCount -= len(previous)
 	if len(next) != 0 {
 		if c.entries[plan.CurrentSnapshotVersion] == nil {
 			c.entries[plan.CurrentSnapshotVersion] = make(map[MemberIdentity]Type, len(next))
 		}
 		for identity, value := range next {
+			if _, exists := c.entries[plan.CurrentSnapshotVersion][identity]; !exists {
+				c.entryCount++
+			}
 			c.entries[plan.CurrentSnapshotVersion][identity] = value
 		}
 	}
@@ -159,6 +167,7 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 	removed := len(c.entries[version])
 	if removed != 0 {
 		delete(c.entries, version)
+		c.entryCount -= removed
 	}
 	c.invalidated.Add(uint64(removed))
 	return removed
@@ -186,6 +195,7 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 		removed += len(entries)
 		delete(c.entries, version)
 	}
+	c.entryCount -= removed
 	c.invalidated.Add(uint64(removed))
 	return removed
 }
@@ -197,6 +207,7 @@ func (c *MemberTypeCache) Clear() {
 	}
 	c.mu.Lock()
 	c.entries = make(map[uint64]map[MemberIdentity]Type)
+	c.entryCount = 0
 	c.mu.Unlock()
 }
 
@@ -207,13 +218,9 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 		return MemberTypeCacheStats{}
 	}
 	c.mu.RLock()
-	entries := 0
-	for _, snapshot := range c.entries {
-		entries += len(snapshot)
-	}
 	stats := MemberTypeCacheStats{
 		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
-		Invalidated: c.invalidated.Load(), Entries: entries,
+		Invalidated: c.invalidated.Load(), Entries: c.entryCount,
 	}
 	c.mu.RUnlock()
 	return stats
