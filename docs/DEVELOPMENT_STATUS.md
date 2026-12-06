@@ -27961,3 +27961,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added pre-rename and post-rename fault matrices; tests assert committed bytes remain unchanged before Rename and intent visibility after uncertain post-Rename outcomes.
 - Rotation recovery reconciliation and subprocess crash simulation remain separate work. Exact-HEAD format/build/test/race/vet are unverified; current GitHub Actions failures remain undiagnosed because logs were unavailable.
 - See docs/P10-325.md.
+
+## P10-326 — Reconcile uncertain Manifest publication during WAL rotation recovery
+
+- Added a regression test for Manifest Rename success followed by injected directory Sync failure during rotation publication.
+- Verified the CAS error retains both the durability-uncertain sentinel and underlying injected cause.
+- Reopened a fresh Manifest store to model process restart, then recovered from the authoritative on-disk target generation and finalized the Intent to committed.
+- Verified the recovery result exactly matches a fresh persisted Manifest load. This is deterministic fault injection, not physical power-loss simulation. See docs/P10-326.md.
+- Exact-HEAD formatting/build/test/race/vet remain unverified; recent GitHub Actions failures have not yielded retrievable logs.
