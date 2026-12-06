@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -130,7 +131,7 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 			signalResourcePoolEntry(entry)
 			p.mu.Unlock()
 			if rollbackErr != nil {
-				return nil, nil, fmt.Errorf("resource %q creation canceled (%v) and rollback failed: %w", key, cancelErr, rollbackErr)
+				return nil, nil, fmt.Errorf("resource %q creation canceled and rollback failed: %w", key, errors.Join(cancelErr, rollbackErr))
 			}
 			return nil, nil, cancelErr
 		}
