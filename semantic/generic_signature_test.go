@@ -1654,3 +1654,74 @@ func TestGenericConstraintRelatedLocationsHaveCanonicalOrderAndDeduplicate(t *te
 		t.Fatalf("related locations are not in canonical file/range order: %+v", first)
 	}
 }
+
+
+func TestGenericConstraintMergePreservesAllBoundOrigins(t *testing.T) {
+	left := NewGenericConstraintSet()
+	right := NewGenericConstraintSet()
+	bound := primitive("number")
+	if err := left.AddLowerBoundAt("T", bound, "declared.T.lower"); err != nil {
+		t.Fatal(err)
+	}
+	if err := right.AddLowerBoundAt("T", bound, "argument.first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := right.AddLowerBoundAt("T", bound, "argument.second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := left.Merge(right); err != nil {
+		t.Fatalf("Merge() error = %v", err)
+	}
+	got := left.lowerSources["T"][bound.String()]
+	want := "argument.first; argument.second; declared.T.lower"
+	if got != want {
+		t.Fatalf("merged lower-bound origins = %q, want %q", got, want)
+	}
+	if source := genericBoundSource(left.lowerSources, "T", bound); source != want {
+		t.Fatalf("solver-visible lower-bound origin = %q, want %q", source, want)
+	}
+}
+
+func TestGenericConstraintCloneDetachesBoundProvenanceMaps(t *testing.T) {
+	original := NewGenericConstraintSet()
+	bound := primitive("number")
+	if err := original.AddLowerBoundAt("T", bound, "declared.T.lower"); err != nil {
+		t.Fatal(err)
+	}
+	clone := original.Clone()
+	if err := clone.AddLowerBoundAt("T", bound, "argument.value"); err != nil {
+		t.Fatal(err)
+	}
+	if got := genericBoundSource(original.lowerSources, "T", bound); got != "declared.T.lower" {
+		t.Fatalf("original provenance mutated through clone: %q", got)
+	}
+	if got := genericBoundSource(clone.lowerSources, "T", bound); got != "argument.value; declared.T.lower" {
+		t.Fatalf("clone provenance = %q, want both origins", got)
+	}
+}
+
+func TestGenericInferenceCacheReturnsDetachedNestedTypes(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	cache := NewGenericInferenceCache(4)
+	nested := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	cache.Store(constraints, map[string]Type{"T": nested})
+
+	first, ok := cache.Get(constraints)
+	if !ok {
+		t.Fatal("cache.Get() missed stored substitution")
+	}
+	firstType := first["T"]
+	if firstType.Item == nil {
+		t.Fatal("cached list item is nil")
+	}
+	firstType.Item.Name = "corrupted"
+	first["T"] = firstType
+
+	second, ok := cache.Get(constraints)
+	if !ok {
+		t.Fatal("second cache.Get() missed stored substitution")
+	}
+	if second["T"].Item == nil || second["T"].Item.Name != "number" {
+		t.Fatalf("cache entry was mutated through returned substitution: %#v", second["T"])
+	}
+}
