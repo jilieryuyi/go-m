@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-140 — Stack-safe common-supertype merging
+
+- Routed `MergeTypes` / `LeastUpperBound` through an explicit post-order work stack for Nullable, List, Table, Record, and Function return structures.
+- Preserved contravariant function parameter-domain intersection through the existing intersection implementation; function result types are merged by the iterative worklist.
+- Preserved conservative Any/Unknown widening, Never identity, nullability normalization, optional-field widening, open-record union, stable field order, and table row validation.
+- Removed the obsolete recursive merge implementation to leave one active structural merge path.
+- Added deep regressions for 25,000 List layers, 12,000 Record layers, and 8,000 nested Function return layers.
+- Validation remains pending: no local Go execution; exact-HEAD CI results must be inspected.
+
 ### P9-139 — Stack-safe greatest lower bounds
 
 - Routed structural GLB evaluation through an explicit post-order work stack instead of recursive descent.
