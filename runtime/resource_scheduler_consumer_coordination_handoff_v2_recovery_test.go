@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"testing"
+	"sync"
 	"time"
 )
 
@@ -59,4 +60,81 @@ func TestCoordinationHandoffV2RecoveryRejectsLiveLeaseGenerationBump(t *testing.
 	snapshot, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	if snapshot.Revision != 1 { t.Fatal("rejected recovery handoff mutated snapshot") }
+}
+
+func TestCoordinationHandoffV2RecoveryConcurrentTakeoverHasSingleWinner(t *testing.T) {
+	ctx := context.Background()
+	store, group, leases, owners := newV2HandoffFixture(t)
+	now := time.Now()
+
+	// Persist an expired predecessor before starting competing coordinators.
+	snapshot, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired := snapshot.Leases["g"]["a"]
+	expired.ExpiresAt = now.Add(-time.Minute)
+	expired.UpdatedAt = now.Add(-2 * time.Minute)
+	snapshot.Leases["g"]["a"] = expired
+	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	leases["a"] = ResourceRecoveryTaskEventConsumerLease{
+		GroupID: "g", ConsumerID: "a", Generation: 2,
+		ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
+	}
+	owners[0].LeaseGeneration = 2
+
+	// Both independent handoff adapters target the same aggregate revision.
+	first, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, handoff := range []*ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2{first, second} {
+		wg.Add(1)
+		go func(h *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) {
+			defer wg.Done()
+			<-start
+			results <- h.CommitRecoveryHandoff(ctx, 2, group, leases, owners)
+		}(handoff)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	successes := 0
+	for err := range results {
+		if err == nil {
+			successes++
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("concurrent recovery successes = %d, want exactly one", successes)
+	}
+
+	got, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Revision != 3 {
+		t.Fatalf("aggregate revision = %d, want 3", got.Revision)
+	}
+	if got.Leases["g"]["a"].Generation != 2 {
+		t.Fatalf("recovered lease generation = %d, want exactly 2", got.Leases["g"]["a"].Generation)
+	}
+	if len(got.Owners) != len(owners) {
+		t.Fatalf("owner count = %d, want %d", len(got.Owners), len(owners))
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(got); err != nil {
+		t.Fatalf("concurrent recovery produced invalid snapshot: %v", err)
+	}
 }
