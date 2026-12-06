@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"math/rand"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -185,5 +188,78 @@ func TestIncrementalPlanAndFullEvaluationAgreeOnFailure(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if _, fullErr := full.Evaluate(); fullErr == nil {
 		t.Fatal("full evaluation should fail for the same unresolved identifier")
+	}
+}
+
+
+// generatedDifferentialProgram builds a deterministic acyclic dependency graph.
+// The first member is the edit seed; periodic literal-only members form
+// independent branches that should remain eligible for cache reuse.
+func generatedDifferentialProgram(seed int64, base int) (string, []string) {
+	rng := rand.New(rand.NewSource(seed))
+	const count = 18
+	var source strings.Builder
+	source.WriteString("section Main;\\n")
+	names := make([]string, 0, count)
+	for i := 0; i < count; i++ {
+		name := fmt.Sprintf("M%02d", i)
+		names = append(names, name)
+		switch {
+		case i == 0:
+			fmt.Fprintf(&source, "shared %s = %d;\\n", name, base)
+		case i%5 == 0:
+			fmt.Fprintf(&source, "shared %s = %d;\\n", name, rng.Intn(20)+1)
+		default:
+			left := rng.Intn(i)
+			if i%3 == 0 && i > 1 {
+				right := rng.Intn(i - 1)
+				if right >= left { right++ }
+				fmt.Fprintf(&source, "shared %s = M%02d + M%02d + %d;\\n", name, left, right, rng.Intn(7)+1)
+			} else {
+				fmt.Fprintf(&source, "shared %s = M%02d * 2 + %d;\\n", name, left, rng.Intn(7)+1)
+			}
+		}
+	}
+	return source.String(), names
+}
+
+func TestIncrementalPlanGeneratedDAGsMatchFullEvaluation(t *testing.T) {
+	for _, seed := range []int64{3, 11, 29, 47, 101, 211, 997, 2029} {
+		t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) {
+			environment := NewEnvironment(nil)
+			oldSource, names := generatedDifferentialProgram(seed, 2)
+			newSource, _ := generatedDifferentialProgram(seed, 13)
+			oldProgram := parseSessionProgram(t, oldSource)
+			newProgram := parseSessionProgram(t, newSource)
+			previous, err := NewEvaluationSession(nil, oldProgram, environment, uint64(seed*10))
+			if err != nil { t.Fatal(err) }
+			_ = readDifferentialMembers(t, previous, names...)
+
+			for _, workers := range []int{1, 3, 8} {
+				t.Run(fmt.Sprintf("workers-%d", workers), func(t *testing.T) {
+					incremental, _, err := NewIncrementalEvaluationSession(previous, newProgram, environment, uint64(seed*10+int64(workers)))
+					if err != nil { t.Fatal(err) }
+					plan := incremental.IncrementalExecutionPlanFrom(previous)
+					if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
+						t.Fatalf("validate generated plan: %v", err)
+					}
+					report, err := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
+					if err != nil { t.Fatalf("execute generated plan: %v; report=%+v", err, report) }
+
+					full, err := NewEvaluationSession(nil, newProgram, environment, uint64(seed*10+100+int64(workers)))
+					if err != nil { t.Fatal(err) }
+					want := readDifferentialMembers(t, full, names...)
+					got := readDifferentialMembers(t, incremental, names...)
+					for identity, expected := range want {
+						if actual := got[identity]; actual != expected {
+							t.Errorf("%s: incremental=%s full=%s", identity, actual, expected)
+						}
+					}
+					if report.Completed != len(plan.Steps) {
+						t.Errorf("completed steps=%d, planned=%d; report=%+v", report.Completed, len(plan.Steps), report)
+					}
+				})
+			}
+		})
 	}
 }
