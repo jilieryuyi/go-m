@@ -6061,7 +6061,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add an AST-aware generic instantiation entry point without changing the existing Instantiate API.
 - [x] Map positional and named invocation arguments to generic constraint evidence paths.
 - [x] Preserve argument SourceSpan values on GenericConstraintEvidence and use one as the primary diagnostic location.
-- [x] Add a regression test for multiple conflicting call arguments.
+- [x] Add regression tests for positional and named conflicting call arguments.
 - [ ] Wire the source-aware entry point into every AST-driven generic invocation analysis path.
 - [ ] Cover named, optional, nested callback, and dependent-bound argument evidence end to end.
 - [ ] Restore a reliable CI signal and run the complete Go test suite.
