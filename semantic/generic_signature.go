@@ -439,7 +439,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			converged = true
 			break
 		}
-		inferred, err = constraints.SolveCached(cache)
+		inferred, err = constraints.SolveCached(inferenceCache)
 		if err != nil {
 			attachGenericConstraintDeclarationLocations(err, s.Parameters)
 			return Type{}, nil, err
