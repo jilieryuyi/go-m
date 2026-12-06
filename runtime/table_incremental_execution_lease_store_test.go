@@ -336,3 +336,62 @@ func TestFileLeaseStoreReadsLegacyTerminalRecord(t *testing.T) {
 		t.Fatalf("legacy terminal record = %#v, found=%v; want completed token %d", got, found, record.Token)
 	}
 }
+
+
+func TestTaskLeaseRecordLookupAndStateAcrossImplementations(t *testing.T) {
+	fileStore, err := NewFileTableIncrementalTaskLeaseStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	stores := []struct {
+		name string
+		store TableIncrementalTaskLeaseStore
+		reader TableIncrementalTaskLeaseRecordReader
+	}{
+		{name: "memory", store: NewMemoryTableIncrementalTaskLeaseStore(), reader: NewMemoryTableIncrementalTaskLeaseStore()},
+		{name: "file", store: fileStore, reader: fileStore},
+	}
+	// Use the same memory instance for both the command and read interfaces.
+	stores[0].reader = stores[0].store.(TableIncrementalTaskLeaseRecordReader)
+	for _, tc := range stores {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+			if _, found, err := tc.reader.Lookup("lookup-run", "task"); err != nil || found {
+				t.Fatalf("missing lookup found=%v err=%v; want false,nil", found, err)
+			}
+			lease, err := tc.store.Acquire("lookup-run", "task", "worker-a", now, time.Minute)
+			if err != nil { t.Fatal(err) }
+			record, found, err := tc.reader.Lookup("lookup-run", "task")
+			if err != nil || !found { t.Fatalf("active lookup found=%v err=%v", found, err) }
+			if state := record.StateAt(now.Add(time.Second)); state != TableIncrementalTaskLeaseRecordActive {
+				t.Fatalf("active record state=%q", state)
+			}
+			if state := record.StateAt(lease.ExpiresAt); state != TableIncrementalTaskLeaseRecordExpired {
+				t.Fatalf("lease at exact expiry state=%q; want expired", state)
+			}
+			if record.Token != lease.Token || record.WorkerID != lease.WorkerID || !record.ExpiresAt.Equal(lease.ExpiresAt) {
+				t.Fatalf("lookup record does not match acquired lease: %#v", record)
+			}
+			reclaimed, err := tc.store.Acquire("lookup-run", "task", "worker-b", lease.ExpiresAt, time.Minute)
+			if err != nil { t.Fatal(err) }
+			record, found, err = tc.reader.Lookup("lookup-run", "task")
+			if err != nil || !found { t.Fatalf("reclaimed lookup found=%v err=%v", found, err) }
+			if record.Token != reclaimed.Token || record.WorkerID != "worker-b" {
+				t.Fatalf("lookup after reclaim=%#v; want token %d owned by worker-b", record, reclaimed.Token)
+			}
+			if err := tc.store.Complete(reclaimed, lease.ExpiresAt.Add(time.Second)); err != nil { t.Fatal(err) }
+			record, found, err = tc.reader.Lookup("lookup-run", "task")
+			if err != nil || !found { t.Fatalf("completed lookup found=%v err=%v", found, err) }
+			if state := record.StateAt(lease.ExpiresAt.Add(2*time.Minute)); state != TableIncrementalTaskLeaseRecordCompleted {
+				t.Fatalf("completed record state=%q", state)
+			}
+			if record.CompletedWorkerID != reclaimed.WorkerID || record.Token != reclaimed.Token {
+				t.Fatalf("completed lookup lost completion identity: %#v", record)
+			}
+		})
+	}
+}
+
+func TestTaskLeaseRecordStateAtUnclaimed(t *testing.T) {
+	if got := (TableIncrementalTaskLeaseRecord{}).StateAt(time.Now().UTC()); got != TableIncrementalTaskLeaseRecordUnclaimed {
+		t.Fatalf("zero record state=%q; want unclaimed", got)
+	}
+}
