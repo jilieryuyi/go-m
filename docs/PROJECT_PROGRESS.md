@@ -3711,3 +3711,8 @@ Added cyclic subtype-relation regression coverage around the existing SCC-based 
 ## P9-179 (2026-12-06)
 
 Exposed a detached, deterministic view of the generic constraint graph. The snapshot includes variable evidence, directed subtype relations, SCCs, cyclic SCCs, and a stable topological order of the condensation graph. Relation-only and isolated variables are preserved; returned type graphs and slices do not alias solver state. Added graph-order, cycle, isolation, and mutation-isolation tests. Local Go validation remains unexecuted.
+
+
+### P9-179 follow-up
+
+Extended graph snapshots with sorted, detached lower/upper bound evidence and aligned provenance paths. Added insertion-order invariance checks and a 1,200-node chain regression; cyclic SCC extraction now reuses the computed SCC list.
