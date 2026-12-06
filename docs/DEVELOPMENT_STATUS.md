@@ -13672,5 +13672,6 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Bounded live event subscriptions now signal overflow. The durable consumer atomically re-subscribes from its last delivered sequence and replays events missed by the notification buffer.
 - Added crash-window coverage: delivered-but-unacknowledged events are replayed after restart (at-least-once semantics).
 - Lease-session Close now permits release retries after canceled contexts/transient errors, caches successful cleanup, and retains lease-loss errors even if Lost() was consumed.
+- Consumer Close is synchronized with overflow-driven subscription replacement and unblocks a pending Next call.
 - Overflow recovery requires an atomic replay-capable store. Application side effects still require idempotency/generation fencing. File stores remain single-process/single-writer.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-228.md.
