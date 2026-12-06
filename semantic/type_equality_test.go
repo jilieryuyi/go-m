@@ -144,7 +144,8 @@ func TestFunctionAssignabilityUsesEffectiveOptionalParameterDomains(t *testing.T
 	if !IsAssignable(optionalNumber, optionalNullableNumber) || !IsAssignable(optionalNullableNumber, optionalNumber) {
 		t.Fatal("optional number and optional nullable number function parameters should have equivalent domains")
 	}
-	if IsAssignable(optionalNumber, Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "required", Type: number}}}) {
+	requiredNumber := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "required", Type: number}}}
+	if IsAssignable(requiredNumber, optionalNumber) {
 		t.Fatal("a function that requires an argument must not satisfy an optional-argument contract")
 	}
 }
