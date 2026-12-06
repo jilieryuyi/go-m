@@ -394,6 +394,9 @@ func (f *NativeFunction) InstantiateForArguments(arguments []Value, supplied []b
 			actuals = append(actuals, semantic.UnknownType())
 		}
 	}
+	if len(patterns) == 0 {
+		return f, nil
+	}
 	substitution, err := semantic.InferTypeArguments(patterns, actuals)
 	if err != nil {
 		return nil, err
