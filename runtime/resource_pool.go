@@ -94,6 +94,11 @@ func NewResourcePool() *ResourcePool {
 // Concurrent callers for the same key wait for the in-flight factory rather
 // than creating duplicate values. Different keys can be created concurrently.
 func (p *ResourcePool) Acquire(ctx context.Context, key string, factory ResourceFactory) (*ResourceLease, any, error) {
+	return p.AcquireOwned(ctx, key, "", factory)
+}
+
+// AcquireOwned records a diagnostic owner label for the returned lease.
+func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, factory ResourceFactory) (*ResourceLease, any, error) {
 	if p == nil {
 		return nil, nil, fmt.Errorf("nil M resource pool")
 	}
