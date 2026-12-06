@@ -145,3 +145,57 @@ func TestCoordinationSnapshotV2RejectsCheckpointBeyondSnapshotRevision(t *testin
 		t.Fatal("checkpoint from a future coordination revision was accepted")
 	}
 }
+
+
+func TestCoordinationSnapshotV2VersionedWALCheckpointCloneAndValidation(t *testing.T) {
+	now := time.Now().UTC()
+	legacy := ResourceRecoveryTaskConsumerWALCheckpointV1{
+		StreamID: "stream-a", ThroughSequence: 10, WALPrefixHash: [32]byte{1},
+		CoordinationRevision: 2, CreatedAt: now,
+	}
+	versioned, err := NewResourceRecoveryTaskConsumerWALCheckpointChainLegacyV1(
+		legacy.StreamID, legacy.ThroughSequence, legacy.WALPrefixHash,
+		legacy.CoordinationRevision, legacy.CreatedAt,
+	)
+	if err != nil { t.Fatal(err) }
+	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 3,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+		WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{"stream-a": legacy},
+		WALCheckpointChains: map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1{"stream-a": versioned},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil { t.Fatal(err) }
+	cloned := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot)
+	delete(cloned.WALCheckpointChains, "stream-a")
+	if _, ok := snapshot.WALCheckpointChains["stream-a"]; !ok { t.Fatal("clone shares versioned checkpoint map") }
+	snapshot.WALCheckpointChains["stream-a"] = versioned
+	snapshot.WALCheckpointChains["stream-a"] = ResourceRecoveryTaskConsumerWALCheckpointChainV1{
+		Version: versioned.Version, StreamID: versioned.StreamID,
+		DigestAlgorithm: versioned.DigestAlgorithm, ThroughSequence: versioned.ThroughSequence,
+		ChainDigest: [32]byte{9}, CoordinationRevision: versioned.CoordinationRevision, CreatedAt: versioned.CreatedAt,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
+		t.Fatal("divergent legacy and versioned checkpoint representations accepted")
+	}
+}
+
+func TestWALCheckpointLegacyMigrationPreservesIdentity(t *testing.T) {
+	now := time.Now().UTC()
+	legacy := map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{
+		"stream": {StreamID:"stream", ThroughSequence:21, WALPrefixHash:[32]byte{3}, CoordinationRevision:8, CreatedAt:now},
+	}
+	migrated, err := MigrateResourceRecoveryTaskConsumerWALCheckpointsV1(legacy)
+	if err != nil { t.Fatal(err) }
+	got := migrated["stream"]
+	if got.ThroughSequence != 21 || got.ChainDigest != legacy["stream"].WALPrefixHash ||
+		got.CoordinationRevision != 8 || !got.CreatedAt.Equal(now) {
+		t.Fatalf("migration changed checkpoint identity: %+v", got)
+	}
+	legacy["bad"] = ResourceRecoveryTaskConsumerWALCheckpointV1{StreamID:"other", ThroughSequence:1, WALPrefixHash:[32]byte{1}, CoordinationRevision:1, CreatedAt:now}
+	if _, err := MigrateResourceRecoveryTaskConsumerWALCheckpointsV1(legacy); err == nil {
+		t.Fatal("mismatched legacy checkpoint key accepted")
+	}
+}
