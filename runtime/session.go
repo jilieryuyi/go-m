@@ -16,6 +16,7 @@ import (
 // evaluations already in flight.
 type EvaluationSession struct {
 	mu                        sync.RWMutex
+	executionMu               sync.Mutex
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
