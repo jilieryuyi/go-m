@@ -1287,3 +1287,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-254 — Deterministic handoff time boundary](docs/P10-254.md)
 - [P10-255 — Cross-instance file-store CAS fencing](docs/P10-255.md)
 - [P10-256 — File-lock cancellation and deadlines](docs/P10-256.md)
+- [P10-257 — Scoped abandoned temporary-file recovery](docs/P10-257.md)
