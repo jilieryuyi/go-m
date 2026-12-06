@@ -3804,3 +3804,8 @@ Added regression coverage for multi-origin bound merging, clone provenance isola
 ## P9-215 (2026-12-06)
 
 Generic subtype edges now preserve multiple declaration locations across merging, cloning, fingerprints, propagation evidence, diagnostics, and graph snapshots. This strengthens source provenance and tooling fidelity without claiming additional M language syntax or runtime coverage. Overall completion remains approximately 38% (low confidence).
+
+
+## P9-216 (2026-12-06)
+
+Generic subtype declaration sources now have deterministic individual identities and can be removed independently without deleting the logical relation. The identity is preserved through fingerprints, propagation evidence, and graph snapshots. This improves semantic provenance lifecycle management rather than expanding syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
