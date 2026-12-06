@@ -86,6 +86,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 		return Value{}, false, nil
 	}
 	source := ListValue(
+		ListValue(NumberFromInt64(7)),
 		Value{kind: KindList, listGenerator: nested},
 		ListValue(ListValue(NumberFromInt64(9))),
 	)
@@ -97,8 +98,8 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
 		t.Fatalf("first advance = done:%t err:%v; want retryable structural comparison error", done, err)
 	}
-	if len(builder.set.composites) != 1 || builder.duplicateCursor != 0 {
-		t.Fatalf("partial builder state = composites:%d cursor:%d; want one indexed value and comparison cursor 0",
+	if len(builder.set.composites) != 2 || builder.duplicateCursor != 1 {
+		t.Fatalf("partial builder state = composites:%d cursor:%d; want two indexed values and comparison cursor 1",
 			len(builder.set.composites), builder.duplicateCursor)
 	}
 
@@ -109,7 +110,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	if len(builder.set.composites) != 1 {
 		t.Fatalf("composite entries after retry = %d, want duplicate suppressed", len(builder.set.composites))
 	}
-	if builder.itemIndex != 2 {
-		t.Fatalf("builder item index = %d, want 2", builder.itemIndex)
+	if builder.itemIndex != 3 {
+		t.Fatalf("builder item index = %d, want 3", builder.itemIndex)
 	}
 }
