@@ -1227,3 +1227,20 @@ func TestParserRejectsDuplicateFunctionTypeParameters(t *testing.T) {
 	}
 	t.Fatalf("Parse(%q) diagnostics = %v, want duplicate-parameter diagnostic", source, diagnostics)
 }
+
+
+func TestFunctionSignatureParsesExplicitGenericTypeVariables(t *testing.T) {
+	expression := parseOK(t, "(value as typevar T) as typevar T => value")
+	function, ok := expression.(*ast.FunctionExpr)
+	if !ok {
+		t.Fatalf("expression = %T, want function", expression)
+	}
+	parameterType, ok := function.Parameters[0].Type.(*ast.TypeVariable)
+	if !ok || parameterType.Name != "T" {
+		t.Fatalf("parameter type = %#v, want typevar T", function.Parameters[0].Type)
+	}
+	returnType, ok := function.ReturnType.(*ast.TypeVariable)
+	if !ok || returnType.Name != "T" {
+		t.Fatalf("return type = %#v, want typevar T", function.ReturnType)
+	}
+}
