@@ -411,8 +411,17 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 		current := canonicalGenericRelationLocations(*relation)
 		if len(current) == len(requested) {
 			equal := true
-			for i := range current { if current[i] != requested[i] { equal = false; break } }
-				if equal { break }
+			for i := range current {
+				if current[i] != requested[i] {
+					equal = false
+					break
+				}
+			}
+			if equal {
+				// The canonical provenance set is unchanged. Preserve the graph
+				// version and any cached component graph.
+				return nil
+			}
 		}
 		changed = true
 		relation.Location = nil
