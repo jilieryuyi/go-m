@@ -11680,3 +11680,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added parser/evaluator/standard-library tests for Record Difference with nested List fields, mixed scalar/Record/List Intersect, three-list Intersect, and multi-list Difference.
 - The cases assert stable first-input output order and exclusion when a value occurs in any later Difference input.
 - Performance work remains measurement-led; no structural hash optimization is claimed. Exact-HEAD CI remains unverified.
+
+
+### P9-94 — Membership index work counters (2026-12-06)
+
+- Added per-index scalar lookup/hit and composite structural comparison/hit counters to `listValueSet`.
+- Added a regression test proving scalar probes use the scalar map and composite probes count each structural candidate examined.
+- Counters are per-index, avoiding global state and cross-evaluation contention. They are diagnostic instrumentation, not a performance claim.
+- Exact-HEAD CI remains unverified. The previous workflow also failed its runner-only smoke job with no exposed steps/logs, so the CI failure cannot currently be attributed solely to Go source changes.
