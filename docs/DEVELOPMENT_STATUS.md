@@ -12460,3 +12460,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - GenericConstraintError now exposes a stable bound-violation code and both sides of the conflicting evidence.
 - Added a multi-variable regression: lower evidence flows A -> B while upper evidence flows B -> A; the final conflict retains both original origins and routes.
 - Changes are committed; local Go validation has not been run. Exact-HEAD CI remains the acceptance gate.
+
+
+## P9-194 — Unified generic diagnostic envelope
+
+- Added GenericDiagnostic as a common structured view for generic signature and constraint errors.
+- Added Diagnostic() methods to both error families, preserving existing Error() behavior and fields.
+- Constraint evidence snapshots clone nested Type values to avoid aliasing.
+- Added regression coverage for common fields, detached evidence, and nil receivers.
+- Local Go validation has not been run; exact-HEAD CI remains pending.
