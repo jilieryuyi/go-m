@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 )
 
 type resourceRecoveryTaskConsumerCoordinationFileV2 struct {
@@ -26,6 +28,7 @@ type FileResourceRecoveryTaskConsumerCoordinationStoreV2 struct {
 	mu sync.Mutex
 	path string
 	snapshot ResourceRecoveryTaskConsumerCoordinationSnapshotV2
+	syncDirectory func(string) error
 }
 
 func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileResourceRecoveryTaskConsumerCoordinationStoreV2, error) {
@@ -35,6 +38,7 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create coordination store directory: %w", err) }
 	s := &FileResourceRecoveryTaskConsumerCoordinationStoreV2{
 		path: absolute,
+		syncDirectory: syncCoordinationSnapshotDirectory,
 		snapshot: ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
 			Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
@@ -42,7 +46,7 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 			Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
 		},
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5_000_000_000)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, absolute+".lock")
 	if err != nil { return nil, err }
@@ -52,15 +56,39 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 }
 
 func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) cleanupTemporaryFilesLocked() error {
-	pattern := filepath.Join(filepath.Dir(s.path), "."+filepath.Base(s.path)+".consumer-coordination-v2-*.tmp")
-	matches, err := filepath.Glob(pattern)
+	entries, err := os.ReadDir(filepath.Dir(s.path))
 	if err != nil {
-		return fmt.Errorf("find abandoned coordination temporary files: %w", err)
+		return fmt.Errorf("read coordination store directory for temporary-file recovery: %w", err)
 	}
-	for _, name := range matches {
+	prefix := "." + filepath.Base(s.path) + ".consumer-coordination-v2-"
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), prefix) || !strings.HasSuffix(entry.Name(), ".tmp") {
+			continue
+		}
+		// Do not follow or remove directories and symlinks; only regular temp files
+		// created by os.CreateTemp are eligible for cleanup.
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		name := filepath.Join(filepath.Dir(s.path), entry.Name())
 		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("remove abandoned coordination temporary file %q: %w", name, err)
 		}
+	}
+	return nil
+}
+
+func syncCoordinationSnapshotDirectory(dir string) error {
+	directory, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("open coordination snapshot directory: %w", err)
+	}
+	if err := directory.Sync(); err != nil {
+		_ = directory.Close()
+		return fmt.Errorf("sync coordination snapshot directory: %w", err)
+	}
+	if err := directory.Close(); err != nil {
+		return fmt.Errorf("close coordination snapshot directory: %w", err)
 	}
 	return nil
 }
@@ -145,8 +173,10 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close v2 coordination snapshot: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
 	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil { return fmt.Errorf("install v2 coordination snapshot: %w", err) }
-	if directory, err := os.Open(dir); err == nil { _ = directory.Sync(); _ = directory.Close() }
 	s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)
+	if err := s.syncDirectory(dir); err != nil {
+		return fmt.Errorf("coordination snapshot was installed at revision %d but directory durability is uncertain: %w", next.Revision, err)
+	}
 	return nil
 }
 
