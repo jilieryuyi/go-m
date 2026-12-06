@@ -365,8 +365,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 		Origins: func() []GenericRelationOrigin { if location == nil { return nil }; return []GenericRelationOrigin{{ID: genericRelationOriginID(id, *location), Location: *location}} }(),
 	})
 	s.relationVersion++
-	s.componentGraphCached = false
-	s.componentGraphCache = GenericConstraintComponentGraph{}
+	s.updateCachedComponentGraphForAddedRelation(sub, super)
 	return nil
 }
 
