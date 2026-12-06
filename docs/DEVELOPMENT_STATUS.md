@@ -28083,3 +28083,13 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Missing files are accepted only in the post-publication phase, enabling retry after crash between unlink and intent update. Committed retries are idempotent.
 - Tests cover successful cleanup, committed retry, still-referenced rejection, and digest tampering. CI/local gofmt, compile, tests, race, and vet are not verified; no passing result is claimed. See docs/P10-339.md.
 - Safety gap remains: all sealed-segment readers and other lifecycle operations must participate in compatible fencing before enabling production GC; the end-to-end planner must freshly build proof and persist Prepared -> CAS -> ManifestPublished before calling finalization.
+
+
+## P10-340 — WAL retention planner and transaction executor
+
+- Added `RunFileResourceRecoveryTaskConsumerWALRetentionV1`: acquires the shared retention fence, fences the active WAL writer, verifies and concatenates sealed segments plus active bytes, builds a fresh checkpoint proof, selects only complete sealed segments covered by the checkpoint, persists Prepared, publishes through proof-bound Retention CAS, persists ManifestPublished, and invokes idempotent finalization.
+- Added recovery for the crash window after Manifest CAS but before intent phase persistence: target generation plus absence of selected segment IDs/names is required before promoting Prepared to ManifestPublished.
+- Committed intents can be retired durably before a later transaction; unfinished Prepared intents at source generation fail closed.
+- Fixed P10-338 CAS fence marker validation: the durable fence is an exclusive regular lock file, not a directory. CAS now validates regular-file type.
+- Added initial fail-closed executor tests and P10-340 docs. Exact-HEAD gofmt/build/tests/race/vet remain unverified; no passing CI is claimed.
+- Remaining critical limitation: all readers and all WAL lifecycle mutations must join a compatible reader/writer fencing protocol before concurrent production GC. Prepared-at-source crash reconciliation also needs a dedicated recovery policy.
