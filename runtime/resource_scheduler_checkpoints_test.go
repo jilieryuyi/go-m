@@ -191,3 +191,24 @@ func TestResourceRecoveryTaskEventConsumerCloseUnblocksNext(t *testing.T) {
 		t.Fatal("Close did not unblock pending Next")
 	}
 }
+
+
+func TestResourceRecoveryTaskEventConsumerCloseDiscardsPendingReplay(t *testing.T) {
+	ctx := context.Background()
+	store := &MemoryResourceRecoveryTaskStore{}
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("close-replay", "task"), Pool: "close-replay", Key: "task",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	consumer, err := OpenResourceRecoveryTaskEventConsumer(ctx, "close-replay-consumer", ResourceRecoveryTaskEventFilter{TaskID: record.ID}, 1, store, NewMemoryResourceRecoveryTaskEventCheckpointStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumer.Close()
+	if event, ok, err := consumer.Next(ctx); err != nil || ok {
+		t.Fatalf("Next after Close = (%+v, %v, %v), want no event and no error", event, ok, err)
+	}
+}
