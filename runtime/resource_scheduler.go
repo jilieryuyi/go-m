@@ -41,6 +41,8 @@ type ResourceRecoveryTaskRecord struct {
 	LastError string `json:"last_error,omitempty"`
 	LeaseOwner string `json:"lease_owner,omitempty"`
 	LeaseExpiresAt time.Time `json:"lease_expires_at,omitempty"`
+	Priority int `json:"priority,omitempty"`
+	DependsOn []string `json:"depends_on,omitempty"`
 }
 
 // ResourceRecoveryTaskStore persists recovery task state. Implementations must
@@ -118,6 +120,12 @@ func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceR
 // ResourceRecoverySchedulerConfig controls bounded retry execution.
 // LeaseDuration controls how long a Running task is owned before its lease must
 // be renewed. TaskTimeout bounds each cleanup attempt; zero disables that bound.
+// ResourceRecoveryTaskOptions controls optional scheduling order and prerequisites.
+type ResourceRecoveryTaskOptions struct {
+	Priority int
+	DependsOn []string
+}
+
 type ResourceRecoverySchedulerConfig struct {
 	Workers int
 	QueueCapacity int
@@ -146,6 +154,7 @@ type resourceRecoveryTask struct {
 	key string
 	ctx context.Context
 	record ResourceRecoveryTaskRecord
+	sequence uint64
 }
 
 type resourceRecoveryTaskKey struct {
@@ -161,7 +170,10 @@ type ResourceRecoveryScheduler struct {
 	manager *ResourceManager
 	config ResourceRecoverySchedulerConfig
 	store ResourceRecoveryTaskStore
-	queue chan resourceRecoveryTask
+	queue []resourceRecoveryTask
+	queueCapacity int
+	queueChanged *sync.Cond
+	queueSequence uint64
 	mu sync.Mutex
 	closing bool
 	pending map[resourceRecoveryTaskKey]struct{}
@@ -193,10 +205,11 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
 		manager: manager, config: config, store: store,
-		queue: make(chan resourceRecoveryTask, config.QueueCapacity),
+		queueCapacity: config.QueueCapacity,
 		pending: make(map[resourceRecoveryTaskKey]struct{}), done: make(chan struct{}),
 		owner: fmt.Sprintf("%d-%d", os.Getpid(), atomic.AddUint64(&recoverySchedulerOwnerSequence, 1)),
 	}
+	s.queueChanged = sync.NewCond(&s.mu)
 	// Restore unfinished work before starting workers, so queue-capacity errors
 	// are reported synchronously and no partially initialized goroutines escape.
 	records, err := store.List(context.Background())
@@ -209,17 +222,20 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 		if record.State == ResourceRecoveryTaskRunning && !record.LeaseExpiresAt.IsZero() && record.LeaseExpiresAt.After(time.Now()) {
 			return nil, fmt.Errorf("persisted recovery task %q still has an active lease until %s", record.ID, record.LeaseExpiresAt.Format(time.RFC3339Nano))
 		}
-		if len(s.queue) >= cap(s.queue) { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
+		if len(s.queue) >= s.queueCapacity { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
 		record.State = ResourceRecoveryTaskPending
 		record.LeaseOwner = ""
 		record.LeaseExpiresAt = time.Time{}
 		record.UpdatedAt = time.Now()
 		if err := store.Save(context.Background(), record); err != nil { return nil, fmt.Errorf("reset persisted recovery task %q: %w", record.ID, err) }
 		task := resourceRecoveryTask{pool: record.Pool, key: record.Key, ctx: context.Background(), record: record}
-		s.queue <- task
+		s.queueSequence++
+		task.sequence = s.queueSequence
+		s.queue = append(s.queue, task)
 		s.pending[resourceRecoveryTaskKey{pool: record.Pool, key: record.Key}] = struct{}{}
 	}
 	s.workers.Add(config.Workers)
+	s.queueChanged.Broadcast()
 	for i := 0; i < config.Workers; i++ { go s.worker() }
 	go func() { s.workers.Wait(); close(s.done) }()
 	return s, nil
