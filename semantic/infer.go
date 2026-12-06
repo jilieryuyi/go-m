@@ -15,6 +15,9 @@ import (
 type TypeInference struct {
 	Types       map[ast.Expr]Type
 	Diagnostics []Diagnostic
+	// GenericDiagnostics preserves structured constraint evidence for tooling
+	// without forcing consumers to parse the human-readable diagnostic message.
+	GenericDiagnostics []GenericDiagnostic
 }
 
 // TypeFor returns a detached semantic type for an expression. The AST
@@ -44,6 +47,7 @@ func (i *TypeInference) Snapshot() *TypeInference {
 	return &TypeInference{
 		Types: i.TypesSnapshot(),
 		Diagnostics: cloneDiagnostics(i.Diagnostics),
+		GenericDiagnostics: cloneGenericDiagnostics(i.GenericDiagnostics),
 	}
 }
 
@@ -343,6 +347,10 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 						span = argumentSpan
 					}
 					in.addDiagnostic("generic builtin invocation: "+genericErr.Error(), span)
+					if structured, ok := genericErr.(interface { Diagnostic() GenericDiagnostic }); ok {
+						diagnostic := structured.Diagnostic()
+						in.result.GenericDiagnostics = append(in.result.GenericDiagnostics, diagnostic)
+					}
 					typ = UnknownType()
 				} else if instantiated.Return != nil {
 					typ = CloneType(*instantiated.Return)
