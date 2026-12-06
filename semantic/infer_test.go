@@ -1746,3 +1746,53 @@ func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
 		t.Fatalf("outer function unexpectedly captures its own parameter: %#v", outerCaptures)
 	}
 }
+
+
+func TestResolutionPropagatesCapturesThroughEnclosingClosures(t *testing.T) {
+	unwrap := func(expression ast.Expr) ast.Expr {
+		for {
+			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+			if !ok || parenthesized == nil { return expression }
+			expression = parenthesized.Expression
+		}
+	}
+	t.Run("outer binding is forwarded by every closure", func(t *testing.T) {
+		program, diagnostics := parser.Parse("let captured = 10, outer = () => () => captured in outer()")
+		if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+		resolution := Resolve(program)
+		letExpr := program.Expression.(*ast.LetExpr)
+		outer, ok := unwrap(letExpr.Bindings[1].Value).(*ast.FunctionExpr)
+		if !ok { t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[1].Value)) }
+		inner, ok := unwrap(outer.Body).(*ast.FunctionExpr)
+		if !ok { t.Fatalf("inner function = %T", unwrap(outer.Body)) }
+		for name, function := range map[string]*ast.FunctionExpr{"outer":outer, "inner":inner} {
+			captures := resolution.CapturedSymbols(function)
+			if len(captures) != 1 || captures[0].Name != "captured" {
+				t.Fatalf("%s captures = %#v; want forwarded captured binding", name, captures)
+			}
+		}
+		inferred := InferTypes(program, resolution)
+		for name, function := range map[string]*ast.FunctionExpr{"outer":outer, "inner":inner} {
+			variables := inferred.CapturedVariables(function)
+			if len(variables) != 1 || variables[0].Type.String() != "number" {
+				t.Fatalf("%s typed captures = %#v; want captured:number", name, variables)
+			}
+		}
+	})
+	t.Run("activation local is not captured by its owner", func(t *testing.T) {
+		program, diagnostics := parser.Parse("let outer = () => let local = 1 in () => local in outer()")
+		if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+		resolution := Resolve(program)
+		letExpr := program.Expression.(*ast.LetExpr)
+		outer, ok := unwrap(letExpr.Bindings[0].Value).(*ast.FunctionExpr)
+		if !ok { t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[0].Value)) }
+		inner, ok := unwrap(outer.Body.(*ast.LetExpr).In).(*ast.FunctionExpr)
+		if !ok { t.Fatalf("inner function = %T", unwrap(outer.Body.(*ast.LetExpr).In)) }
+		if captures := resolution.CapturedSymbols(outer); len(captures) != 0 {
+			t.Fatalf("outer captures = %#v; activation local must not be captured by owner", captures)
+		}
+		if captures := resolution.CapturedSymbols(inner); len(captures) != 1 || captures[0].Name != "local" {
+			t.Fatalf("inner captures = %#v; want local", captures)
+		}
+	})
+}
