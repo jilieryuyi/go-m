@@ -1080,3 +1080,62 @@ func TestNativeFunctionInfersNestedGenericTypesFromMaterializedArguments(t *test
 		t.Fatalf("nested generic argument error = %v, want ErrNativeArgumentType", err)
 	}
 }
+
+
+func TestLazyNativeFunctionSpecializesFromCompletedThunkWithoutForcingPendingArguments(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	completed := NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(12), nil
+	})
+	if _, err := completed.Force(NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	pendingCalls := 0
+	pending := NewThunk(func(*EvaluationContext) (Value, error) {
+		pendingCalls++
+		return TextValue("unused"), nil
+	})
+	function := &NativeFunction{
+		Name: "lazyGeneric",
+		Parameters: []NativeParameter{
+			{Name: "known", Type: &variable},
+			{Name: "unused", Type: &variable, Optional: true},
+		},
+		ReturnType: &variable,
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			value, err := arguments[0].Force(context)
+			if err != nil {
+				return Value{}, err
+			}
+			return value, nil
+		},
+	}
+	got, err := function.InvokeWithThunks([]*Thunk{completed, pending}, NewEvaluationContext())
+	if err != nil || got.String() != "12" {
+		t.Fatalf("lazy generic invocation = %v, %v", got, err)
+	}
+	if pendingCalls != 0 {
+		t.Fatalf("generic inference forced pending thunk %d time(s)", pendingCalls)
+	}
+}
+
+func TestLazyNativeFunctionUsesInferredReturnContract(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	argument := NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(5), nil
+	})
+	if _, err := argument.Force(NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	function := &NativeFunction{
+		Name: "badLazyGeneric",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Lazy: func([]*Thunk, *EvaluationContext) (Value, error) {
+			return TextValue("wrong"), nil
+		},
+	}
+	if _, err := function.InvokeWithThunks([]*Thunk{argument}, NewEvaluationContext()); !errors.Is(err, ErrNativeReturnType) {
+		t.Fatalf("lazy inferred return contract error = %v, want ErrNativeReturnType", err)
+	}
+}
