@@ -86,13 +86,21 @@ func (s *ResourceRecoveryTaskConsumerCoordinationGroupStateStoreV2) CompareAndSw
 			for _, owner := range snapshot.Owners {
 				if owner.GroupID == nextGroup.GroupID { hasOwnerHistory = true; break }
 			}
-			stagingNextEpoch := nextGroup.Epoch == current.Epoch+1 &&
+			stagingNextEpoch := current.Epoch < ^uint64(0) &&
+				nextGroup.Epoch == current.Epoch+1 &&
 				reflect.DeepEqual(nextGroup.Assignment, current.Assignment) &&
 				nextGroup.Rebalance != nil &&
 				(nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalancePreparing ||
 					nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceReady) &&
 				nextGroup.Rebalance.Epoch == nextGroup.Epoch
-			if hasOwnerHistory && !stagingNextEpoch {
+			continuingStagedRebalance := nextGroup.Epoch == current.Epoch &&
+				reflect.DeepEqual(nextGroup.Assignment, current.Assignment) &&
+				current.Rebalance != nil && nextGroup.Rebalance != nil &&
+				current.Rebalance.Epoch == current.Epoch && nextGroup.Rebalance.Epoch == current.Epoch &&
+				(nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalancePreparing ||
+					nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceReady ||
+					nextGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceAborted)
+			if hasOwnerHistory && !stagingNextEpoch && !continuingStagedRebalance {
 				return fmt.Errorf("group assignment changes with active owner history must use atomic v2 handoff")
 			}
 		}
