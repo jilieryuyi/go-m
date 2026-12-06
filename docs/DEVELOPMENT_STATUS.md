@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-152 — Dependency-ordered structural bound propagation
+
+- Replaced lexical-only binder visitation with a deterministic dependency schedule derived from free variables in declared lower/upper bounds.
+- If a bound on T references U, T is scheduled before U because matching T's inferred candidate can contribute new evidence for U. A deterministic Kahn traversal orders the acyclic portion; cyclic leftovers retain lexical order and remain protected by the existing fixed-point and repeated-state guards.
+- Added direct tests for the T → U → V schedule and deterministic fallback when a dependency cycle prevents a complete topological order.
+- This changes propagation scheduling only; it does not alter constraint polarity, candidate selection, or the solver's conflict semantics. CI execution remains unverified until Actions produces actual step results.
+
 ## P9-151 — Multi-hop binder permutation invariance
 
 - Expanded the multi-hop structural-bound regression coverage to all six declaration-order permutations of the T → U → V dependency chain.
