@@ -145,7 +145,7 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 	for key, value := range moved {
 		c.entries[key] = value
 	}
-	c.invalidated += uint64(removed)
+	c.invalidated.Add(uint64(removed))
 	return removed
 }
 
