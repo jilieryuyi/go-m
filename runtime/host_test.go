@@ -505,3 +505,141 @@ func TestHostRegistryNativeFunctionOwnershipIsScopedPerTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+func TestHostRegistryReplacementDrainsOldGenerationBeforeClose(t *testing.T) {
+	oldStarted := make(chan struct{})
+	releaseOld := make(chan struct{})
+	oldExecutor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			close(oldStarted)
+			<-releaseOld
+			return NumberFromInt64(1), nil
+		},
+	}
+	newExecutor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			return NumberFromInt64(2), nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", oldExecutor, "data.read"); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remoteValue", "python", nil, "data.read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldGeneration, err := hosts.ExecutorGeneration("python")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldCallDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "remoteValue()", function)
+		oldCallDone <- callErr
+	}()
+	<-oldStarted
+
+	replacementDone := make(chan error, 1)
+	go func() {
+		replacementDone <- hosts.ReplaceExecutor("python", newExecutor, "data.read")
+	}()
+	deadline := time.After(2 * time.Second)
+	for {
+		generation, generationErr := hosts.ExecutorGeneration("python")
+		if generationErr != nil {
+			t.Fatal(generationErr)
+		}
+		if generation != oldGeneration {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("replacement did not publish a new generation")
+		case <-time.After(time.Millisecond):
+		}
+	}
+
+	if oldExecutor.closed.Load() != 0 {
+		t.Fatal("old executor closed while its call was still running")
+	}
+	if _, err := evalHostSource(t, "remoteValue()", function); err != nil {
+		t.Fatalf("new call through existing native descriptor: %v", err)
+	}
+	if newExecutor.calls.Load() != 1 {
+		t.Fatalf("new executor calls = %d, want 1", newExecutor.calls.Load())
+	}
+	select {
+	case err := <-replacementDone:
+		t.Fatalf("replacement returned before old call drained: %v", err)
+	default:
+	}
+
+	close(releaseOld)
+	if err := <-oldCallDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-replacementDone; err != nil {
+		t.Fatal(err)
+	}
+	if oldExecutor.closed.Load() != 1 {
+		t.Fatalf("old executor close count = %d, want 1", oldExecutor.closed.Load())
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if newExecutor.closed.Load() != 1 {
+		t.Fatalf("new executor close count = %d, want 1", newExecutor.closed.Load())
+	}
+}
+
+func TestHostRegistryReplacementRejectsCapabilityDriftAtomically(t *testing.T) {
+	oldExecutor := &testHostExecutor{}
+	newExecutor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("node", oldExecutor, "filesystem.read"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := hosts.ExecutorGeneration("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.ReplaceExecutor("node", newExecutor, "filesystem.write"); !errors.Is(err, ErrInvalidHostExecutor) {
+		t.Fatalf("replacement with changed grants = %v, want ErrInvalidHostExecutor", err)
+	}
+	after, err := hosts.ExecutorGeneration("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("generation changed after rejected replacement: %d -> %d", before, after)
+	}
+	if oldExecutor.closed.Load() != 0 || newExecutor.closed.Load() != 0 {
+		t.Fatal("rejected replacement unexpectedly closed an executor")
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHostRegistryReplacementRejectsSameExecutorInstance(t *testing.T) {
+	executor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.ReplaceExecutor("python", executor); !errors.Is(err, ErrInvalidHostExecutor) {
+		t.Fatalf("same-instance replacement = %v, want ErrInvalidHostExecutor", err)
+	}
+	if executor.closed.Load() != 0 {
+		t.Fatal("same-instance rejection closed active executor")
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+}
