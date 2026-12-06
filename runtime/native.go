@@ -288,29 +288,95 @@ func NewNativeRegistry() *NativeRegistry {
 }
 
 func (r *NativeRegistry) Register(function *NativeFunction) error {
-	if r == nil || function == nil || function.Name == "" {
+	return r.RegisterBatch([]*NativeFunction{function})
+}
+
+// RegisterBatch validates and publishes a set of native functions atomically.
+// Duplicate names within the batch or against the registry reject the entire
+// batch. The registry stores detached copies of all declarative type metadata.
+func (r *NativeRegistry) RegisterBatch(functions []*NativeFunction) error {
+	if r == nil {
 		return ErrInvalidNativeFunction
 	}
-	if function.Implementation == nil && function.Contextual == nil && function.PresenceAware == nil && function.Lazy == nil {
-		return ErrInvalidNativeFunction
+	pending := make(map[string]*NativeFunction, len(functions))
+	for index, function := range functions {
+		if function == nil || function.Name == "" {
+			return fmt.Errorf("%w: function at index %d has no name", ErrInvalidNativeFunction, index)
+		}
+		copyOfFunction := cloneNativeFunction(function)
+		if err := copyOfFunction.validateSignature(); err != nil {
+			return err
+		}
+		if _, exists := pending[copyOfFunction.Name]; exists {
+			return fmt.Errorf("%w: %s", ErrDuplicateNative, copyOfFunction.Name)
+		}
+		pending[copyOfFunction.Name] = copyOfFunction
 	}
-	// Validate signature metadata before publishing the function.
-	if err := function.validateSignature(); err != nil {
-		return err
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name := range pending {
+		if _, exists := r.functions[name]; exists {
+			return fmt.Errorf("%w: %s", ErrDuplicateNative, name)
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	if r.functions == nil {
+		r.functions = make(map[string]*NativeFunction, len(pending))
+	}
+	for name, function := range pending {
+		r.functions[name] = function
+	}
+	return nil
+}
+
+// Unregister removes a function by name. Functions already installed in an
+// Environment are independent callable snapshots and are not affected.
+func (r *NativeRegistry) Unregister(name string) error {
+	if r == nil || name == "" {
+		return ErrUnknownNative
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.functions == nil {
-		r.functions = make(map[string]*NativeFunction)
+	if _, exists := r.functions[name]; !exists {
+		return fmt.Errorf("%w: %s", ErrUnknownNative, name)
 	}
-	if _, exists := r.functions[function.Name]; exists {
-		return fmt.Errorf("%w: %s", ErrDuplicateNative, function.Name)
-	}
-	copyOfFunction := *function
-	copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
-	if function.ReturnType != nil { returnType := cloneType(*function.ReturnType); copyOfFunction.ReturnType = &returnType }
-	r.functions[function.Name] = &copyOfFunction
+	delete(r.functions, name)
 	return nil
+}
+
+// Names returns the registered function names in deterministic lexical order.
+func (r *NativeRegistry) Names() []string {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	names := make([]string, 0, len(r.functions))
+	for name := range r.functions {
+		names = append(names, name)
+	}
+	r.mu.RUnlock()
+	sortStrings(names)
+	return names
+}
+
+// Snapshot returns detached function descriptors from one consistent registry
+// revision. Callers may safely modify returned type metadata without changing
+// the registry.
+func (r *NativeRegistry) Snapshot() []*NativeFunction {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	functions := make([]*NativeFunction, 0, len(r.functions))
+	for _, function := range r.functions {
+		functions = append(functions, cloneNativeFunction(function))
+	}
+	r.mu.RUnlock()
+	sortNativeFunctions(functions)
+	return functions
 }
 
 func requiredNativeArguments(parameters []NativeParameter) int {
@@ -323,14 +389,14 @@ func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
 	}
 	r.mu.RLock()
 	function := r.functions[name]
+	if function != nil {
+		function = cloneNativeFunction(function)
+	}
 	r.mu.RUnlock()
 	if function == nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownNative, name)
 	}
-	copyOfFunction := *function
-	copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
-	if function.ReturnType != nil { returnType := cloneType(*function.ReturnType); copyOfFunction.ReturnType = &returnType }
-	return &copyOfFunction, nil
+	return function, nil
 }
 
 // Install atomically defines all registered functions in an environment.
@@ -368,6 +434,29 @@ func sortNativeFunctions(functions []*NativeFunction) {
 			functions[j], functions[j-1] = functions[j-1], functions[j]
 		}
 	}
+}
+
+func sortStrings(values []string) {
+	for i := 1; i < len(values); i++ {
+		for j := i; j > 0 && values[j] < values[j-1]; j-- {
+			values[j], values[j-1] = values[j-1], values[j]
+		}
+	}
+}
+
+// cloneNativeFunction detaches all mutable declarative metadata while keeping
+// the host implementation callbacks and validators as function values.
+func cloneNativeFunction(function *NativeFunction) *NativeFunction {
+	if function == nil {
+		return nil
+	}
+	copyOfFunction := *function
+	copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
+	if function.ReturnType != nil {
+		returnType := cloneType(*function.ReturnType)
+		copyOfFunction.ReturnType = &returnType
+	}
+	return &copyOfFunction
 }
 
 
