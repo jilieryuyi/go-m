@@ -6185,3 +6185,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Classify missing concrete substitutions and structural-unification failures as inference failures.
 - [x] Add regressions for unused generic binders and optional callback-shape mismatches.
 - [ ] Run focused semantic tests, full Go tests, race detection, vet, and fuzz campaigns on the exact commit; Actions runner allocation remains unreliable.
+
+
+## P9-944 — Preserve named-argument contracts in generic instantiation cache identity
+
+- [x] Keep structural type fingerprints canonical for record field declaration order.
+- [x] Include a canonical materialization identity that retains function parameter names at every nesting depth.
+- [x] Keep recursive/deep type traversal iterative and operate on detached graphs.
+- [x] Add regression coverage proving nested function parameter names cannot leak across cache hits.
+- [x] Retain cache reuse for equivalent signatures whose record fields are declared in different orders.
+- [ ] Execute focused semantic tests, full Go tests, race detector, vet, and fuzz campaigns on the exact HEAD; CI runner execution remains unavailable.
