@@ -565,10 +565,15 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if leftTable == nil || rightTable == nil { state.finish(false); return false, nil }
 				leftColumns, rightColumns := leftTable.columns, rightTable.columns
 				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
-				rightNames := make(map[string]struct{}, len(rightColumns))
-				for _, column := range rightColumns { rightNames[column.Name] = struct{}{} }
-				for _, column := range leftColumns {
-					if _, found := rightNames[column.Name]; !found { state.finish(false); return false, nil }
+				for _, leftColumn := range leftColumns {
+					found := false
+					for _, rightColumn := range rightColumns {
+						if leftColumn.Name == rightColumn.Name {
+							found = true
+							break
+						}
+					}
+					if !found { state.finish(false); return false, nil }
 				}
 				leftIterator, err := leftTable.Iterate()
 				if err != nil { return false, err }
