@@ -495,10 +495,25 @@ func (s *EvaluationSession) ResourceStats() SessionResourceStats {
 
 // RetryFailedCleanup retries one failed session cleanup by its stable resource ID.
 // It is available only after Close has completed. Successful resources are never
-// retried, and concurrent attempts for the same ID are rejected.
+// retried, and concurrent attempts for the same ID are rejected. Context-aware
+// callbacks receive a background context; use RetryFailedCleanupContext to bound them.
 func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
+	return s.RetryFailedCleanupContext(context.Background(), id)
+}
+
+// RetryFailedCleanupContext retries one failed cleanup with caller-controlled
+// cancellation and deadlines. A nil or already-canceled context is rejected
+// before the failed resource is claimed, leaving it available for a later retry.
+// Legacy callbacks cannot be interrupted; context-aware callbacks receive ctx.
+func (s *EvaluationSession) RetryFailedCleanupContext(ctx context.Context, id uint64) error {
 	if s == nil {
 		return fmt.Errorf("nil M evaluation session")
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil cleanup retry context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if s.State() != EvaluationSessionClosed {
 		return fmt.Errorf("session cleanup can only be retried after Close completes")
@@ -522,7 +537,7 @@ func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
 	started := time.Now()
 	var err error
 	if resource.cleanupWithContext != nil {
-		err = runSessionContextCleanup(context.Background(), resource.cleanupWithContext)
+		err = runSessionContextCleanup(ctx, resource.cleanupWithContext)
 	} else {
 		err = runSessionCleanup(resource.cleanup)
 	}
