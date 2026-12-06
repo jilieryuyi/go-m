@@ -1123,3 +1123,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 \n- [P9-178 — Cyclic generic constraint propagation](docs/P9-178.md)\n\n- [P9-179 — Deterministic generic constraint graph snapshots](docs/P9-179.md)\n\nP9-179 follow-up: graph snapshots now include sorted bound evidence and provenance paths, with insertion-order and large-chain regression coverage. See [P9-179](docs/P9-179.md).\n\n- [P9-180 — Unified variance-aware generic instantiation](docs/P9-180.md)\n
 
 - [P9-190 — Nested structural mismatch diagnostics](docs/P9-190.md)
+
+
+- [P9-191 — Deterministic structural diagnostics](docs/P9-191.md)
