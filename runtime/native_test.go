@@ -1013,3 +1013,41 @@ func TestNativeFunctionInstantiateSubstitutesNestedTypeMetadata(t *testing.T) {
 		t.Fatalf("nested instantiated contract error = %v, want ErrNativeArgumentType", err)
 	}
 }
+
+
+func TestEvaluatorAutomaticallyInstantiatesGenericNativeFunction(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "genericIdentity",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Implementation: func(arguments []Value) (Value, error) { return arguments[0], nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "genericIdentity(42)", registry)
+	if err != nil || got.String() != "42" {
+		t.Fatalf("automatically specialized native call = %v, %v", got, err)
+	}
+	got, err = evalWithNative(t, `genericIdentity("text")`, registry)
+	if err != nil || got.String() != `"text"` {
+		t.Fatalf("text specialization = %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorGenericNativeReturnContractUsesInferredType(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "badGeneric",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Implementation: func([]Value) (Value, error) { return TextValue("wrong"), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalWithNative(t, "badGeneric(42)", registry); !errors.Is(err, ErrNativeReturnType) {
+		t.Fatalf("generic return contract error = %v, want ErrNativeReturnType", err)
+	}
+}
