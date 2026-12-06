@@ -156,3 +156,34 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory after clear: %w", err) }
 	return dir.Close()
 }
+
+
+// RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1 serializes
+// intent retirement with both rotation and recovery. Unlike the low-level
+// Clear helper, this public operation acquires the rotation lock itself.
+func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation retirement context") }
+	if err := ctx.Err(); err != nil { return err }
+	if store == nil { return fmt.Errorf("nil WAL manifest store") }
+	if directory == "" { return fmt.Errorf("empty WAL rotation retirement directory") }
+	absolute, err := filepath.Abs(directory)
+	if err != nil { return fmt.Errorf("resolve WAL rotation retirement directory: %w", err) }
+	if filepath.Clean(absolute) != filepath.Clean(filepath.Dir(store.path)) {
+		return fmt.Errorf("WAL rotation retirement directory must match manifest directory")
+	}
+	lockPath := filepath.Join(absolute, ".wal-rotation.lock")
+	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if os.IsExist(err) { return fmt.Errorf("WAL rotation lock exists; retirement refused: %w", err) }
+		return fmt.Errorf("acquire WAL rotation retirement lock: %w", err)
+	}
+	if err := lock.Sync(); err != nil { _ = lock.Close(); _ = os.Remove(lockPath); return fmt.Errorf("sync WAL rotation retirement lock: %w", err) }
+	if err := lock.Close(); err != nil { _ = os.Remove(lockPath); return fmt.Errorf("close WAL rotation retirement lock: %w", err) }
+	defer os.Remove(lockPath)
+	if err := ctx.Err(); err != nil { return err }
+	return ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, absolute, store)
+}
