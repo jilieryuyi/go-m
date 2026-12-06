@@ -59,6 +59,7 @@ func StartResourceRecoveryTaskEventConsumerLeaseSession(
 
 func (s *ResourceRecoveryTaskEventConsumerLeaseSession) run(ctx context.Context, interval time.Duration) {
 	defer close(s.done)
+	defer close(s.lost)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -125,9 +126,11 @@ func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Close(ctx context.Contex
 		s.cancel()
 		<-s.done
 		select {
-		case err := <-s.lost:
-			s.closeErr = err
-			return
+		case err, ok := <-s.lost:
+			if ok && err != nil {
+				s.closeErr = err
+				return
+			}
 		default:
 		}
 		if ctx == nil {
