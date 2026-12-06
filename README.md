@@ -1313,3 +1313,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-288 — File coordination store startup recovery I/O](docs/P10-288.md)
 
 - [P10-289 — Million-record Outbox scale coverage](docs/P10-289.md)
+
+- [P10-290 — File snapshot copy reduction](docs/P10-290.md)
