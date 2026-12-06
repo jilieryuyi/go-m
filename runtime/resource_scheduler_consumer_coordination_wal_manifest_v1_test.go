@@ -259,7 +259,7 @@ func TestWALManifestV1CASRejectsSealedHistoryRemovalAndMutation(t *testing.T) {
 	appended := initial
 	appended.Generation = 2
 	appended.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), initial.Segments...), ResourceRecoveryTaskConsumerWALSegmentV1{
-		ID: "sealed-2", FileName: "sealed-2.wal", FirstSequence: 2, LastSequence: 2,
+		ID: "active-2", FileName: "active-2.wal", FirstSequence: 2, LastSequence: 2,
 		FrameCount: 1, ByteSize: 1, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
 	})
 	appended.ActiveSegmentID = "active-3"
@@ -267,6 +267,47 @@ func TestWALManifestV1CASRejectsSealedHistoryRemovalAndMutation(t *testing.T) {
 	appended.ActiveFirstSequence = 3
 	if err := store.CompareAndSwap(ctx, 1, appended); err != nil {
 		t.Fatalf("append-only manifest extension was rejected: %v", err)
+	}
+}
+
+
+func TestWALManifestV1RotationMustSealPreviousActiveIdentity(t *testing.T) {
+	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "active-1", FileName: "active-1.wal", FirstSequence: 10, LastSequence: 12,
+		FrameCount: 3, ByteSize: 64, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
+	}
+	current := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 4, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active-1", ActiveFileName: "active-1.wal", ActiveFirstSequence: 10,
+	}
+	next := current
+	next.Generation++
+	next.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{sealed}
+	next.ActiveSegmentID = "active-2"
+	next.ActiveFileName = "active-2.wal"
+	next.ActiveFirstSequence = 13
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, next); err != nil {
+		t.Fatalf("valid active-to-sealed rotation rejected: %v", err)
+	}
+
+	wrongIdentity := next
+	wrongIdentity.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), next.Segments...)
+	wrongIdentity.Segments[0].ID = "forged-segment"
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, wrongIdentity); err == nil {
+		t.Fatal("rotation accepted a sealed segment with a different identity")
+	}
+
+	wrongNextSequence := next
+	wrongNextSequence.ActiveFirstSequence = 14
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, wrongNextSequence); err == nil {
+		t.Fatal("rotation accepted a gap after the sealed segment")
+	}
+
+	missingSeal := next
+	missingSeal.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, missingSeal); err == nil {
+		t.Fatal("rotation changed active segment without sealing the previous one")
 	}
 }
 
