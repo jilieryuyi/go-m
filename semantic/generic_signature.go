@@ -61,9 +61,14 @@ func (s GenericSignature) Validate() error {
 				}
 			}
 		}
-		if parameter.LowerBound != nil && parameter.UpperBound != nil &&
-			!IsAssignable(*parameter.LowerBound, *parameter.UpperBound) {
-			return &GenericSignatureError{Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound"}
+		if parameter.LowerBound != nil && parameter.UpperBound != nil {
+			// Bounds may refer to other binders. Their compatibility cannot be
+			// decided until all variables have been inferred and substituted.
+			dependent := len(freeTypeVariables(*parameter.LowerBound)) > 0 ||
+				len(freeTypeVariables(*parameter.UpperBound)) > 0
+			if !dependent && !IsAssignable(*parameter.LowerBound, *parameter.UpperBound) {
+				return &GenericSignatureError{Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound"}
+			}
 		}
 	}
 	for _, name := range freeTypeVariables(s.Function) {
