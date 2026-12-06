@@ -13532,3 +13532,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added ErrResourceRecoveryTaskNotFound and scheduler-owned task cancellation contexts, including restored tasks.
 - Close overrides pause and preserves graceful shutdown behavior.
 - Added regression tests for pause/resume, queued cancellation, running cancellation, and unknown-task errors. Tests are committed but remain unverified: Latest Actions run 47675292082 failed all five jobs before any step ran (zero steps), so source-level compile/test outcomes are unknown. See docs/P10-215.md.
+
+
+## P10-216 — Extensible recovery executors and per-pool concurrency (2026-12-07)
+
+- Added named ResourceRecoveryExecutor registration through scheduler config; existing cleanup execution remains the default.
+- Added optional executor name, opaque payload, and persisted result bytes to task records/options. Unknown executor names are rejected, including during restore.
+- Added per-pool concurrency caps; dispatch skips saturated pools so other pools continue. Global Workers remains the upper bound.
+- Added detached per-pool queued/running stats and deep-copy handling for payload/result bytes in stores.
+- Added tests for executor invocation/result persistence, unknown executor, payload isolation, per-pool dispatch fairness, limit validation, stats isolation, and file-store persistence. Tests remain unverified pending runner execution. See docs/P10-216.md.
