@@ -90,3 +90,39 @@ func TestResourceRecoverySchedulerCloseHonorsWaitContext(t *testing.T) {
 		t.Fatalf("second Close should wait for completion: %v", err)
 	}
 }
+
+
+func TestResourceRecoverySchedulerCancelsScheduledTask(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	retryStarted := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "pool", "cancel-me", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			n := calls.Add(1)
+			if n == 2 { close(retryStarted) }
+			return errors.New("cleanup remains unavailable")
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 5,
+		BaseBackoff: time.Second, MaxBackoff: time.Second,
+	})
+	if err != nil { t.Fatal(err) }
+	taskCtx, cancelTask := context.WithCancel(context.Background())
+	if err := scheduler.ScheduleContext(taskCtx, "pool", "cancel-me"); err != nil { t.Fatal(err) }
+	select {
+	case <-retryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("recovery attempt did not start")
+	}
+	cancelTask()
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), time.Second)
+	defer cancelClose()
+	if err := scheduler.Close(closeCtx); err != nil { t.Fatalf("Close: %v", err) }
+	stats := scheduler.Stats()
+	if stats.Attempts != 1 || stats.Failed != 1 {
+		t.Fatalf("stats = %+v, want one canceled attempt and failed task", stats)
+	}
+}
