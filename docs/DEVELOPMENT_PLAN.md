@@ -6533,3 +6533,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve compatibility with version-1 file snapshots that omit the optional event list.
 - [x] Add transition, event ordering, scheduler API, and file reopen tests.
 - [ ] Verify gofmt, compilation, focused tests, full suite, race detector, fuzzing, and vet on a functioning runner.
+
+
+## P10-218 — Bounded live task-event subscriptions
+
+- [x] Add a bounded, non-blocking event dispatcher.
+- [x] Add TaskID/Pool/Key event filters and per-subscriber drop accounting.
+- [x] Add safe idempotent subscription close semantics.
+- [x] Integrate dispatch after successful memory/file store event commits.
+- [x] Expose live subscription through scheduler API while retaining durable event replay.
+- [x] Add filtering, backpressure, close, scheduler delivery, and file-store tests.
+- [ ] Verify gofmt, compilation, focused tests, full suite, race detector, fuzzing, and vet on a functioning runner.
