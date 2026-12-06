@@ -1317,3 +1317,46 @@ func TestUnifyTypeVariablesRejectsOptionalActualForRequiredGenericRecordField(t 
 		t.Fatalf("failed optionality check leaked generic evidence: %#v", variables)
 	}
 }
+
+
+func TestUnifyTypeVariablesInfersNestedListFromOptionalRecordField(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	listOfT := Type{Kind: TypeList, Item: typePointer(variable)}
+	pattern := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "Values", Type: listOfT, Optional: true},
+	}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Values", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "Extra", Type: primitive("text")},
+	}}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("nested optional list field should unify: %v", err)
+	}
+	if got := variables["T"].String(); got != "number" {
+		t.Fatalf("nested optional field inferred T = %s, want number", got)
+	}
+}
+
+func TestUnifyTypeVariablesRejectsConflictingEvidenceAcrossNestedRecordFields(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "First", Type: Type{Kind: TypeList, Item: typePointer(variable)}},
+		{Name: "Second", Type: Type{Kind: TypeRecord, Fields: []TypeField{
+			{Name: "Value", Type: variable},
+		}}},
+	}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "First", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "Second", Type: Type{Kind: TypeRecord, Fields: []TypeField{
+			{Name: "Value", Type: primitive("text")},
+		}}},
+	}}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err == nil {
+		t.Fatal("nested number/text evidence for T must conflict")
+	}
+	if len(variables) != 0 {
+		t.Fatalf("nested conflict leaked partial generic substitutions: %#v", variables)
+	}
+}
