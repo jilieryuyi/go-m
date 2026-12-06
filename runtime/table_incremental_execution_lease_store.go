@@ -44,7 +44,7 @@ type TableIncrementalTaskLeaseRecord struct {
 }
 
 // TableIncrementalTaskLeaseStore is the cross-executor authority for task
-// ownership. Implementations must serialize Acquire/Renew/IsCurrent per task.
+// ownership. Implementations must serialize Acquire/Renew/IsCurrent/Complete per task.
 type TableIncrementalTaskLeaseStore interface {
 	Acquire(runID, planNodeID, workerID string, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error)
 	Renew(lease TableIncrementalTaskLease, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error)
