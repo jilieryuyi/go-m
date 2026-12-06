@@ -44,7 +44,10 @@ func TestDurableRebalanceSurvivesRestartAndCommitsAfterRevokes(t *testing.T) {
 	started, err = coordinator.Commit(ctx, started.Revision, "g", 2)
 	if err != nil { t.Fatal(err) }
 	if started.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted || started.Assignment.Epoch != 2 { t.Fatalf("committed=%+v",started) }
-	if _, err := coordinator.Grants(ctx, "g", "b", 2); err != nil { t.Fatal(err) }
+	grants, err := coordinator.Grants(ctx, "g", "b", 2)
+	if err != nil { t.Fatal(err) }
+	if len(grants) != 1 || grants[0] != "t2" { t.Fatalf("grants=%v, want [t2]", grants) }
+	if _, err := coordinator.AcknowledgeRevoke(ctx, started.Revision, "g", "a", "invented", 2); err == nil { t.Fatal("unknown revoke acknowledgment accepted") }
 }
 
 func TestDurableRebalanceCASConflictAndAbort(t *testing.T) {
