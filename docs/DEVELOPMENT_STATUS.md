@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-07
 
+## P10-336 — Durable WAL retention intent and shared fencing foundation
+
+- Added a durable, atomic WAL retention intent with immutable proof/manifest/checkpoint identity and monotonic transaction phases.
+- Added prefix metadata validation, checkpoint coverage checks, timestamp monotonicity, and a durable `.wal-retention.lock` fence.
+- WAL rotation and rotation recovery now acquire the retention fence first, using a consistent lock order.
+- This is protocol groundwork only: no Manifest retention transition, segment deletion, or GC recovery executor exists yet. Checkpoint writers, general replay/recovery entry points, and external readers still need fencing before deletion can be safe.
+- See [P10-336](P10-336.md).
+- Formatting, compilation, tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-335 — Enforce continuity in checkpointed WAL prefixes
 
 - The global checkpoint-prefix retention proof now rejects sequence gaps through the committed checkpoint, matching the segment-level proof and manifest invariants.
