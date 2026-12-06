@@ -1777,6 +1777,9 @@ func TestGenericConstraintEvidenceCarriesAllRelationDeclarationLocations(t *test
 	if len(edge.RelationLocations) != 2 || edge.RelationLocations[0] != first || edge.RelationLocations[1] != second {
 		t.Fatalf("evidence relation locations = %+v, want both declaration spans", edge.RelationLocations)
 	}
+	if len(edge.RelationOrigins) != 2 || edge.RelationOrigins[0].ID == "" || edge.RelationOrigins[1].ID == "" {
+		t.Fatalf("evidence relation origins = %+v, want stable origin IDs", edge.RelationOrigins)
+	}
 	diagnostic := (&GenericConstraintError{Evidence: []GenericConstraintEvidence{evidence}}).Diagnostic()
 	diagnostic.Evidence[0].PropagationEdges[0].RelationLocations[0].File = "diagnostic.m"
 	if evidence.PropagationEdges[0].RelationLocations[0].File != "one.m" {
@@ -1827,6 +1830,7 @@ func TestGenericRelationOriginIDsAreStableAndIndependentlyRemovable(t *testing.T
 	for i := range leftOrigins {
 		if leftOrigins[i] != rightOrigins[i] { t.Fatalf("origin IDs depend on insertion order: left=%+v right=%+v", leftOrigins, rightOrigins) }
 	}
+	if left.Fingerprint() != right.Fingerprint() { t.Fatal("relation fingerprint depends on declaration insertion order") }
 	if !left.RemoveSubtypeRelationOrigin(leftOrigins[0].ID) { t.Fatal("RemoveSubtypeRelationOrigin() did not remove known origin") }
 	if len(left.relations) != 1 { t.Fatalf("removing one origin removed logical relation: %+v", left.relations) }
 	remaining := canonicalGenericRelationOrigins(left.relations[0])
