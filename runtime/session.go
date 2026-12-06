@@ -74,20 +74,26 @@ var ErrSessionResourceReleased = fmt.Errorf("M session resource has been release
 // reference; each successful ShareTo call adds one independently released
 // reference to the target session.
 type SessionSharedResource struct {
-	mu      sync.Mutex
-	refs    int
+	mu       sync.Mutex
+	refs     int
+	holders  map[*EvaluationSession]int
 	released bool
-	cleanup func() error
+	cleanup  func() error
 }
 
-func (r *SessionSharedResource) release() error {
-	if r == nil {
+func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
+	if r == nil || holder == nil {
 		return nil
 	}
 	r.mu.Lock()
-	if r.released {
+	if r.released || r.holders[holder] == 0 {
 		r.mu.Unlock()
 		return nil
+	}
+	if r.holders[holder] == 1 {
+		delete(r.holders, holder)
+	} else {
+		r.holders[holder]--
 	}
 	r.refs--
 	if r.refs > 0 {
@@ -124,13 +130,19 @@ func (s *EvaluationSession) ShareTo(target *EvaluationSession, resource *Session
 		s.resourceMu.Unlock()
 		return nil, ErrSessionResourceReleased
 	}
+	if resource.holders[s] == 0 {
+		resource.mu.Unlock()
+		s.resourceMu.Unlock()
+		return nil, fmt.Errorf("source session does not hold this shared resource")
+	}
 	resource.refs++
+	resource.holders[target]++
 	resource.mu.Unlock()
 	s.resourceMu.Unlock()
 
 	var once sync.Once
 	release := func() (releaseErr error) {
-		once.Do(func() { releaseErr = resource.release() })
+		once.Do(func() { releaseErr = resource.releaseFor(target) })
 		return releaseErr
 	}
 	unregister, err := target.RegisterCleanup(name, release)
@@ -148,11 +160,14 @@ func (s *EvaluationSession) ShareTo(target *EvaluationSession, resource *Session
 // returns a lease that may be explicitly shared with descendant sessions.
 // The underlying cleanup runs only after the owner and all borrowers release.
 func (s *EvaluationSession) RegisterSharedResource(name string, cleanup func() error) (*SessionSharedResource, error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil M evaluation session")
+	}
 	if cleanup == nil {
 		return nil, fmt.Errorf("nil session cleanup callback")
 	}
-	resource := &SessionSharedResource{refs: 1, cleanup: cleanup}
-	if _, err := s.RegisterCleanup(name, resource.release); err != nil {
+	resource := &SessionSharedResource{refs: 1, holders: map[*EvaluationSession]int{s: 1}, cleanup: cleanup}
+	if _, err := s.RegisterCleanup(name, func() error { return resource.releaseFor(s) }); err != nil {
 		return nil, err
 	}
 	return resource, nil
