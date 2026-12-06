@@ -34,7 +34,7 @@ func TestFencedEffectStoreIdempotencyAndPayloadConflict(t *testing.T) {
 	got,ok:=store.GetEffect("g","t","result-1")
 	if !ok { t.Fatal("effect missing") }
 	got.Payload[0]='X'
-	again,_:=store.GetEffect("t","result-1")
+	again,_:=store.GetEffect("g","t","result-1")
 	if string(again.Payload)!="payload" { t.Fatal("effect payload was not detached") }
 }
 
