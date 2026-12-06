@@ -53,3 +53,33 @@ func BenchmarkIncrementalExecutionTrackerScheduling(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkIncrementalExecutionTrackerFailurePropagation measures the cost of
+// blocking a large dependent closure without evaluating expressions.
+func BenchmarkIncrementalExecutionTrackerFailurePropagation(b *testing.B) {
+	for _, steps := range []int{256, 2048, 8192} {
+		b.Run(fmt.Sprintf("fanout/%d-steps", steps), func(b *testing.B) {
+			plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, steps)}
+			root := semantic.MemberIdentity{Section:"FailureBench", Member:"Root"}
+			plan.Steps[0] = IncrementalExecutionStep{
+				Index:0,
+				Members: []EvaluationPlanMember{{Identity:root}},
+			}
+			for index := 1; index < steps; index++ {
+				identity := semantic.MemberIdentity{Section:"FailureBench", Member:fmt.Sprintf("M%d", index)}
+				plan.Steps[index] = IncrementalExecutionStep{
+					Index:index,
+					Members: []EvaluationPlanMember{{Identity:identity, Dependencies: []semantic.MemberIdentity{root}}},
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				tracker := NewIncrementalExecutionTracker(plan)
+				if err := tracker.Start(0); err != nil { b.Fatal(err) }
+				if err := tracker.Fail(0, fmt.Errorf("benchmark failure")); err != nil { b.Fatal(err) }
+			}
+		})
+	}
+}
