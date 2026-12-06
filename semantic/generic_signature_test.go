@@ -1332,3 +1332,41 @@ func TestGenericSignatureInstantiateFromASTMapsNamedArguments(t *testing.T) {
 		t.Fatalf("named second argument location = %+v", got)
 	}
 }
+
+
+func TestGenericSignatureInstantiateFromASTMapsMixedArgumentsWithoutReusingNamedSlots(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestPairFunction(variable, variable, variable),
+	}
+	actual := genericTestPairFunction(primitive("number"), primitive("text"), primitive("number"))
+	namedFirst := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:5, Line:1, Column:6},
+		End:token.Position{Offset:11, Line:1, Column:12},
+	}}, Kind:token.Identifier, Value:"first"}
+	positionalSecond := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:20, Line:1, Column:21},
+		End:token.Position{Offset:26, Line:1, Column:27},
+	}}, Kind:token.Identifier, Value:"second"}
+	invocation := &ast.InvokeExpr{Arguments:[]*ast.Argument{
+		{Name:&ast.Identifier{Name:"first"}, Value:namedFirst},
+		{Value:positionalSecond},
+	}}
+
+	_, _, err := signature.InstantiateFromAST(actual, invocation, "mixed-call.m")
+	var conflict *GenericConstraintError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("InstantiateFromAST() error = %v, want GenericConstraintError", err)
+	}
+	locations := map[string]SourceSpan{}
+	for _, evidence := range conflict.Evidence {
+		if evidence.Location != nil { locations[evidence.SourcePath] = *evidence.Location }
+	}
+	if got := locations["parameter.first"]; got.File != "mixed-call.m" || got.Start != 5 {
+		t.Fatalf("named first argument location = %+v", got)
+	}
+	if got := locations["parameter.second"]; got.File != "mixed-call.m" || got.Start != 20 {
+		t.Fatalf("positional second argument location = %+v", got)
+	}
+}
