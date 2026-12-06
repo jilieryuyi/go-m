@@ -281,6 +281,14 @@ func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, c
 type NativeRegistry struct {
 	mu        sync.RWMutex
 	functions map[string]*NativeFunction
+	revision  uint64
+}
+
+// NativeRegistrySnapshot is an immutable-by-convention view of one registry
+// revision. Function descriptors are detached from the live registry.
+type NativeRegistrySnapshot struct {
+	Revision  uint64
+	Functions []*NativeFunction
 }
 
 func NewNativeRegistry() *NativeRegistry {
@@ -329,7 +337,74 @@ func (r *NativeRegistry) RegisterBatch(functions []*NativeFunction) error {
 	for name, function := range pending {
 		r.functions[name] = function
 	}
+	r.revision++
 	return nil
+}
+
+// ReplaceBatch atomically adds or replaces the supplied native functions.
+// Unlike RegisterBatch, existing names are intentionally overwritten. The
+// registry revision advances once for every successful non-empty batch.
+func (r *NativeRegistry) ReplaceBatch(functions []*NativeFunction) error {
+	if r == nil {
+		return ErrInvalidNativeFunction
+	}
+	pending := make(map[string]*NativeFunction, len(functions))
+	for index, function := range functions {
+		if function == nil || function.Name == "" {
+			return fmt.Errorf("%w: function at index %d has no name", ErrInvalidNativeFunction, index)
+		}
+		copyOfFunction := cloneNativeFunction(function)
+		if err := copyOfFunction.validateSignature(); err != nil {
+			return err
+		}
+		if _, exists := pending[copyOfFunction.Name]; exists {
+			return fmt.Errorf("%w: %s", ErrDuplicateNative, copyOfFunction.Name)
+		}
+		pending[copyOfFunction.Name] = copyOfFunction
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.functions == nil {
+		r.functions = make(map[string]*NativeFunction, len(pending))
+	}
+	for name, function := range pending {
+		r.functions[name] = function
+	}
+	r.revision++
+	return nil
+}
+
+// Revision returns the monotonically increasing registry revision.
+func (r *NativeRegistry) Revision() uint64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.RLock()
+	revision := r.revision
+	r.mu.RUnlock()
+	return revision
+}
+
+// VersionedSnapshot returns detached descriptors and the revision observed
+// under the same read lock.
+func (r *NativeRegistry) VersionedSnapshot() NativeRegistrySnapshot {
+	if r == nil {
+		return NativeRegistrySnapshot{}
+	}
+	r.mu.RLock()
+	snapshot := NativeRegistrySnapshot{
+		Revision: r.revision,
+		Functions: make([]*NativeFunction, 0, len(r.functions)),
+	}
+	for _, function := range r.functions {
+		snapshot.Functions = append(snapshot.Functions, cloneNativeFunction(function))
+	}
+	r.mu.RUnlock()
+	sortNativeFunctions(snapshot.Functions)
+	return snapshot
 }
 
 // Unregister removes a function by name. Functions already installed in an
@@ -344,6 +419,7 @@ func (r *NativeRegistry) Unregister(name string) error {
 		return fmt.Errorf("%w: %s", ErrUnknownNative, name)
 	}
 	delete(r.functions, name)
+	r.revision++
 	return nil
 }
 
@@ -372,6 +448,9 @@ func (r *NativeRegistry) UnregisterBatch(names []string) error {
 	}
 	for name := range unique {
 		delete(r.functions, name)
+	}
+	if len(unique) != 0 {
+		r.revision++
 	}
 	return nil
 }
