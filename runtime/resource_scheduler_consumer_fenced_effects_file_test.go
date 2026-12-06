@@ -1,7 +1,9 @@
 package runtime
-
 import (
 	"context"
+	"fmt"
+	"sync"
+	"time"
 	"os"
 	"path/filepath"
 	"testing"
@@ -59,3 +61,49 @@ func TestFileFencedEffectStoreUsesPrivateFilePermissions(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	if info.Mode().Perm()!=0600 { t.Fatalf("file permissions=%o, want 600",info.Mode().Perm()) }
 }
+
+
+func TestFileFencedEffectStoreIndependentInstancesReloadBeforeMutation(t *testing.T) {
+	ctx:=context.Background()
+	path:=filepath.Join(t.TempDir(),"shared.json")
+	first,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	second,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	old:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"old",TaskID:"t",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	newOwner:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"new",TaskID:"t",AssignmentEpoch:2,MemberGeneration:1,LeaseGeneration:2}
+	if err:=first.ActivateOwnership(ctx,old); err!=nil { t.Fatal(err) }
+	if err:=second.ActivateOwnership(ctx,newOwner); err!=nil { t.Fatal(err) }
+	if err:=first.CommitFenced(ctx,old,"stale",[]byte("no")); err==nil { t.Fatal("stale independent instance committed with cached owner") }
+	if err:=first.CommitFenced(ctx,newOwner,"fresh",[]byte("yes")); err!=nil { t.Fatalf("first instance did not reload new owner: %v",err) }
+	third,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	if got,ok:=third.GetEffect("g","t","fresh"); !ok || string(got.Payload)!="yes" { t.Fatalf("effect missing after independent instance write: %+v %v",got,ok) }
+}
+
+func TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates(t *testing.T) {
+	ctx:=context.Background()
+	path:=filepath.Join(t.TempDir(),"shared.json")
+	const writers=8
+	stores:=make([]*FileResourceRecoveryTaskConsumerFencedEffectStore,writers)
+	for i:=range stores {
+		var err error
+		stores[i],err=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path)
+		if err!=nil { t.Fatal(err) }
+	}
+	var wg sync.WaitGroup
+	errCh:=make(chan error,writers)
+	for i:=0;i<writers;i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			token:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"c",TaskID:fmt.Sprintf("task-%d",i),AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+			errCh<-stores[i].ActivateOwnership(ctx,token)
+		}(i)
+	}
+	wg.Wait(); close(errCh)
+	for err:=range errCh { if err!=nil { t.Fatal(err) } }
+	latest,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	for i:=0;i<writers;i++ {
+		token:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"c",TaskID:fmt.Sprintf("task-%d",i),AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+		if err:=latest.CommitFenced(ctx,token,fmt.Sprintf("effect-%d",i),[]byte("ok")); err!=nil { t.Fatalf("task %d missing after concurrent independent writes: %v",i,err) }
+	}
+}
+
