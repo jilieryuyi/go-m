@@ -86,3 +86,30 @@ func TestResourceManagerRetryCleanup(t *testing.T) {
 	if stats := manager.Stats(); stats.FailedCleanup != 0 || stats.Entries != 0 { t.Fatalf("stats after recovery = %+v", stats) }
 	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
 }
+
+func TestEvaluationSessionCloseContextReachesPooledResourceCleanup(t *testing.T) {
+	session := newResourceTestSession(t, 804)
+	manager := NewResourceManager()
+	entered := make(chan struct{})
+	var calls atomic.Int32
+	_, _, err := session.AcquireResource(context.Background(), manager, "network", "socket", func(context.Context) (any, func(context.Context) error, error) {
+		return "socket", func(ctx context.Context) error {
+			if calls.Add(1) == 1 {
+				close(entered)
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- session.Close(ctx) }()
+	<-entered
+	cancel()
+	if err := <-closeDone; !errors.Is(err, context.Canceled) { t.Fatalf("session Close error = %v, want context.Canceled", err) }
+	if stats := manager.Stats(); stats.FailedCleanup != 1 { t.Fatalf("manager stats after canceled cleanup = %+v", stats) }
+	if err := manager.RetryCleanup(context.Background(), "network", "socket"); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("manager stats after retry = %+v", stats) }
+}
