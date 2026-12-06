@@ -51,7 +51,24 @@ type GenericConstraintEvidence struct {
 
 // genericConstraintEvidence builds a detached evidence record with both
 // compatibility strings and structured provenance components.
+type genericConstraintRelationKey struct {
+	sub string
+	super string
+}
+
+func indexGenericConstraintRelations(relations []GenericTypeRelation) map[genericConstraintRelationKey]GenericTypeRelation {
+	index := make(map[genericConstraintRelationKey]GenericTypeRelation, len(relations))
+	for _, relation := range relations {
+		index[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = relation
+	}
+	return index
+}
+
 func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind string, relations ...GenericTypeRelation) GenericConstraintEvidence {
+	return genericConstraintEvidenceWithIndex(typ, sourcePath, propagationPath, boundKind, indexGenericConstraintRelations(relations))
+}
+
+func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, boundKind string, relationIndex map[genericConstraintRelationKey]GenericTypeRelation) GenericConstraintEvidence {
 	steps := splitGenericProvenance(propagationPath, " -> ")
 	edges := make([]GenericConstraintPropagationStep, 0, len(steps))
 	for index := 1; index < len(steps); index++ {
@@ -63,14 +80,11 @@ func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind 
 		} else {
 			step.RelationSub, step.RelationSuper = step.From, step.To
 		}
-		for _, relation := range relations {
-			if relation.Sub == step.RelationSub && relation.Super == step.RelationSuper {
-				step.RelationID = relation.ID
-				step.RelationLocation = cloneSourceSpan(relation.Location)
-				step.RelationLocations = cloneSourceSpans(relation.Locations)
-				step.RelationOrigins = canonicalGenericRelationOrigins(relation)
-				break
-			}
+		if relation, ok := relationIndex[genericConstraintRelationKey{sub: step.RelationSub, super: step.RelationSuper}]; ok {
+			step.RelationID = relation.ID
+			step.RelationLocation = cloneSourceSpan(relation.Location)
+			step.RelationLocations = cloneSourceSpans(relation.Locations)
+			step.RelationOrigins = canonicalGenericRelationOrigins(relation)
 		}
 		edges = append(edges, step)
 	}
@@ -1200,6 +1214,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			evidenceRoute := genericConstraintRoute(lowerRoutes, name, evidence)
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
+				relationIndex := indexGenericConstraintRelations(s.relations)
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(evidence),
 					FirstPath: candidateSource, SecondPath: evidenceSource,
@@ -1208,7 +1223,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
-						genericConstraintEvidence(candidate, candidateSource, candidateRoute, "lower", s.relations),
+						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
 						genericConstraintEvidence(evidence, evidenceSource, evidenceRoute, "lower", s.relations),
 					},
 				}
@@ -1219,6 +1234,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
+				relationIndex := indexGenericConstraintRelations(s.relations)
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(upper),
 					FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper),
@@ -1228,7 +1244,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidence(candidate, candidateSource, candidateRoute, "lower", s.relations),
-						genericConstraintEvidence(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper", s.relations),
+						genericConstraintEvidenceWithIndex(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper", relationIndex),
 					},
 				}
 			}
