@@ -246,12 +246,10 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 	visit(reflect.ValueOf(root))
 }
 
-// inferTypeExpression resolves type expressions that depend on a value expression.
- // TypeFromExpression is intentionally conservative: only an explicit type value
- // can currently be reduced without executing M code. Other expressions remain
- // unknown rather than being guessed from their ordinary value type.
-// inferStaticTypeValue follows only statically transparent aliases to a
+// inferStaticTypeValue follows statically transparent aliases to a
 // first-class type value. It deliberately does not execute arbitrary M code.
+// Identifier and section-qualified references are followed through Resolver
+// bindings, so lexical shadowing and section identity remain authoritative.
 func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[ast.Expr]bool) Type {
 	for {
 		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
