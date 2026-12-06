@@ -3844,3 +3844,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - **P10-205 — Explicit resource lifecycle snapshots (2026-12-06):** introduced an exported resource-entry state vocabulary and deterministic, detached lifecycle snapshots. Diagnostics now distinguish normal release from an in-progress retry that retains an earlier cleanup error. Added coverage for all states, ordering, snapshot isolation, and the end-to-end cleanup retry transition. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
+
+
+- **P10-206 — Bounded resource lifecycle event history (2026-12-06):** added a per-pool chronological event stream with monotonically increasing sequence numbers and a 256-event retention cap. The detached LifecycleEvents API records acquisition, final release, rollback, cleanup failure/retry, and shutdown transitions without retaining resource values or callbacks. Added ordering, failure detail, snapshot isolation, and bounded-retention regressions. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
