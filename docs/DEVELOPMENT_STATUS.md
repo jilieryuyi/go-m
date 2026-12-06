@@ -13311,3 +13311,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added manager-level dependency graph cycle detection and DependencyEdges statistics. Dependency declarations persist for the manager lifetime.
 - Added EvaluationSession.AcquireResourceWithDependencies to bind the composed lifecycle to session Close context.
 - Added tests for release ordering, cycle rejection, rollback after dependency acquisition failure, shared-primary dependency lease accounting, cleanup retry, and session integration. No successful exact-HEAD CI result has been confirmed. Workflow runs 12445 and 12447 failed all five jobs, including runner smoke; logs and artifacts were unavailable, so the cause remains unknown. See docs/P10-190.md.
+
+## P10-191 — Resource graph snapshots and lifecycle audit
+
+- Added deterministic ResourceManager.DependencyGraph snapshots with sorted nodes/edges and a topological order that places dependents before dependencies for safe cleanup.
+- Added bounded lifecycle audit events with monotonic sequence numbers, UTC timestamps, owner labels, action names, and error text. AuditEvents supports incremental reads by sequence and returns detached copies.
+- Recorded resource acquisitions, dependency declarations/rejections, primary cleanup transitions, dependency release transitions, retries, and manager shutdown.
+- Added aggregate audit event count to ResourceManagerStats.
+- Added regression tests for graph topology and determinism, detached snapshots, audit sequence/filtering, aggregate counts, and bounded retention.
+- Validation is pending: no successful exact-HEAD CI result has been confirmed; see docs/P10-191.md.
