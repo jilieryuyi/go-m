@@ -196,3 +196,17 @@ func TestCovariantGenericUnificationHandlesDeepCallbackResults(t *testing.T) {
 		t.Fatalf("R = %s, want text", got)
 	}
 }
+
+
+func TestKnownGenericSubstitutionHandlesDeepNestedTypes(t *testing.T) {
+	const depth = 20000
+	value := primitive("number")
+	for index := 0; index < depth; index++ {
+		child := value
+		value = Type{Kind: TypeList, Item: &child}
+	}
+	resolved := substituteKnownTypeVariables(value, nil)
+	if !TypesEqual(value, resolved) {
+		t.Fatal("deep known-type substitution changed the type")
+	}
+}
