@@ -520,3 +520,55 @@ func TestGenericSignatureUsesDependentVariableBoundsDuringInference(t *testing.T
 		}
 	})
 }
+
+
+// Structural dependent bounds feed nested generic evidence back into the
+// shared solver, including across more than one binder dependency pass.
+func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	unknown := Type{Kind: TypeUnknown}
+
+	t.Run("lower bound extracts nested upper evidence", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T", LowerBound: typePointer(list(uVar))},
+				{Name: "U"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: list(primitive("number"))}, {Name: "u", Type: unknown},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		if got := substitution["U"].String(); got != "number" {
+			t.Fatalf("U = %s, want number", got)
+		}
+	})
+
+	t.Run("upper bound extracts nested lower evidence", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T"},
+				{Name: "U", UpperBound: typePointer(list(vVar))},
+				{Name: "V"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar}, {Name: "v", Type: vVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: primitive("number")}, {Name: "u", Type: list(primitive("text"))}, {Name: "v", Type: unknown},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		if got := substitution["V"].String(); got != "text" {
+			t.Fatalf("V = %s, want text", got)
+		}
+	})
+}
