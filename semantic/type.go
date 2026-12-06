@@ -324,9 +324,12 @@ func functionAssignableGraph(source, target Type, active map[typePair]bool) bool
 	for index := range source.Parameters {
 		sp, tp := source.Parameters[index], target.Parameters[index]
 		if tp.Optional && !sp.Optional { return false }
-		// Optionality is checked above; comparing the declared inner
-		// domains avoids allocating fresh nullable wrappers on recursive edges.
-		if !functionParameterDomainAssignableGraph(&target.Parameters[index].Type, &source.Parameters[index].Type, active) { return false }
+		// Optional parameters admit null even when their declared type is
+		// non-nullable. Compare complete argument domains in the contravariant
+		// direction, while retaining the specialized Any handling below.
+		targetDomain := effectiveFunctionParameterType(tp)
+		sourceDomain := effectiveFunctionParameterType(sp)
+		if !functionParameterDomainAssignableGraph(&targetDomain, &sourceDomain, active) { return false }
 	}
 	if source.Return == nil || target.Return == nil {
 		return source.Return == nil && target.Return == nil || source.Return == nil && target.Return.Kind == TypeUnknown || target.Return == nil && source.Return.Kind == TypeUnknown
@@ -418,58 +421,8 @@ func cloneType(source Type) Type {
 }
 
  
-// EqualTypes reports structural equality of two normalized type descriptions.
-// Unlike IsAssignable, equality does not treat Any, Unknown, or Never as
-// wildcards or lattice bounds. Function parameter names are intentionally
-// ignored because they do not affect a function's type contract.
+// EqualTypes is the compatibility alias for TypesEqual. Keep a single
+// implementation so public equality entry points cannot drift semantically.
 func EqualTypes(left, right Type) bool {
-	return equalTypeGraph(&left, &right, make(map[typePair]bool))
-}
-
-func equalTypeGraph(left, right *Type, active map[typePair]bool) bool {
-	if left == nil || right == nil {
-		return left == right
-	}
-	pair := typePair{source: left, target: right}
-	if active[pair] {
-		return true
-	}
-	active[pair] = true
-	defer delete(active, pair)
-
-	l, r := *left, *right
-	if l.Kind != r.Kind || l.Name != r.Name || l.Open != r.Open {
-		return false
-	}
-	if !equalTypeGraph(l.Item, r.Item, active) || !equalTypeGraph(l.Row, r.Row, active) || !equalTypeGraph(l.Return, r.Return, active) {
-		return false
-	}
-	if len(l.Fields) != len(r.Fields) || len(l.Parameters) != len(r.Parameters) {
-		return false
-	}
-	rightFields := make(map[string]TypeField, len(r.Fields))
-	for _, field := range r.Fields {
-		if _, exists := rightFields[field.Name]; exists {
-			return false
-		}
-		rightFields[field.Name] = field
-	}
-	leftFieldNames := make(map[string]struct{}, len(l.Fields))
-	for _, field := range l.Fields {
-		if _, duplicate := leftFieldNames[field.Name]; duplicate {
-			return false
-		}
-		leftFieldNames[field.Name] = struct{}{}
-		other, exists := rightFields[field.Name]
-		if !exists || field.Optional != other.Optional || !equalTypeGraph(&field.Type, &other.Type, active) {
-			return false
-		}
-	}
-	for index, parameter := range l.Parameters {
-		other := r.Parameters[index]
-		if parameter.Optional != other.Optional || !equalTypeGraph(&parameter.Type, &other.Type, active) {
-			return false
-		}
-	}
-	return true
+	return TypesEqual(left, right)
 }
