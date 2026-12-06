@@ -13633,3 +13633,12 @@ P10-223 CI note: run 47679093455 failed all five jobs with no steps reported. Bu
 
 
 P10-224 CI note: no workflow run was returned for the milestone status commit. Build and test results remain unverified.
+
+
+## P10-225 — Consumer Group lifecycle manager (2026-12-07)
+
+- Added process-local lifecycle manager for start, lookup, listing, stop, and close of heartbeat-managed consumer group sessions.
+- Same-group starts are serialized; manager shutdown cancels pending lease waits and joins in-flight startup cleanup before closing registered sessions.
+- Tests cover lifecycle, duplicate/concurrent start, and shutdown during a pending start.
+- Boundaries: process-local manager, no distributed rebalance; JSON lease store remains single-process; checkpoint writes are not yet atomically fenced by generation.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-225.md.
