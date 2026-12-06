@@ -12641,3 +12641,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The variadic evidence helper and both solver conflict paths now share the lazy construction rule; propagated lower/upper evidence continues to resolve relation identity and declaration provenance.
 - Added regression coverage for the no-hop fast path and the propagated lookup path.
 - Formatting, tests, race detection, and vet remain unverified until a CI runner executes the workflow.
+
+
+## P9-233 — Topological fast path for incremental condensation edges (2026-12-06)
+
+- Optimized warm SCC-condensation updates for newly added relations between existing components.
+- When the new component edge respects the cached topological order, the cache now appends the edge and advances its version without rebuilding adjacency or running reachability DFS; the existing order is already a valid topological order.
+- Backward edges retain the reachability check: cycle-forming edges invalidate the cache for a full SCC rebuild, while backward-but-acyclic edges recompute the condensation topological order.
+- Added a regression for backward acyclic insertion and verified the resulting order against every condensation edge.
+- Formatting and Go tests remain unverified; Actions runner allocation has been unreliable in recent runs.
