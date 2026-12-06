@@ -67,3 +67,61 @@ func TestRecoveryCoordinatorRejectsUncommittedResultBeforeSink(t *testing.T){
 func TableIncrementalTaskIdempotencyKeyMustForTest(t *testing.T,lease TableIncrementalTaskLease,operation string)string{
 	t.Helper();key,err:=TableIncrementalTaskIdempotencyKey(lease.RunID,lease.PlanNodeID,operation);if err!=nil{t.Fatal(err)};return key
 }
+
+
+func TestRecoveryCoordinatorValidatesCompletedSharedLeaseBeforePublishing(t *testing.T) {
+	run, results, taskLease, now := prepareCommittedRecovery(t, "coordinator-shared-lease-valid")
+	shared := NewMemoryTableIncrementalTaskLeaseStore()
+	sharedLease, err := shared.Acquire(taskLease.RunID, taskLease.PlanNodeID, taskLease.WorkerID, now, time.Minute)
+	if err != nil { t.Fatal(err) }
+	if sharedLease.Token != taskLease.Token { t.Fatalf("shared token=%d, result token=%d", sharedLease.Token, taskLease.Token) }
+	if err := shared.Complete(sharedLease, now.Add(2*time.Second)); err != nil { t.Fatal(err) }
+	sink := NewMemoryTableIncrementalTransactionalSink()
+	coordinator := &TableIncrementalExecutionRecoveryCoordinator{
+		Run: run, Results: results, Sink: sink,
+		Checkpoints: NewTableIncrementalExecutionMemoryStore(),
+		LeaseRecords: shared,
+	}
+	receipt, err := coordinator.ReconcileCommittedTask(taskLease.PlanNodeID, "write-output", now.Add(3*time.Second))
+	if err != nil { t.Fatal(err) }
+	if !receipt.TaskMarkedSucceeded || !receipt.Sink.Applied { t.Fatalf("receipt=%#v", receipt) }
+}
+
+func TestRecoveryCoordinatorRejectsStaleFencingTokenBeforeSinkWrite(t *testing.T) {
+	run, results, taskLease, now := prepareCommittedRecovery(t, "coordinator-shared-lease-stale")
+	shared := NewMemoryTableIncrementalTaskLeaseStore()
+	first, err := shared.Acquire(taskLease.RunID, taskLease.PlanNodeID, taskLease.WorkerID, now, time.Second)
+	if err != nil { t.Fatal(err) }
+	if _, err := shared.Acquire(taskLease.RunID, taskLease.PlanNodeID, "replacement-worker", first.ExpiresAt, time.Minute); err != nil { t.Fatal(err) }
+	sink := NewMemoryTableIncrementalTransactionalSink()
+	coordinator := &TableIncrementalExecutionRecoveryCoordinator{
+		Run: run, Results: results, Sink: sink,
+		Checkpoints: NewTableIncrementalExecutionMemoryStore(),
+		LeaseRecords: shared,
+	}
+	if _, err := coordinator.ReconcileCommittedTask(taskLease.PlanNodeID, "write-output", now.Add(2*time.Second)); !errors.Is(err, ErrTableIncrementalTaskLeaseFenced) {
+		t.Fatalf("stale committed result error=%v; want lease fenced", err)
+	}
+	key := TableIncrementalTaskIdempotencyKeyMustForTest(t, taskLease, "write-output")
+	if _, _, err := sink.Load(key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale result reached sink: %v", err)
+	}
+}
+
+func TestRecoveryCoordinatorRejectsMissingSharedLeaseRecord(t *testing.T) {
+	run, results, taskLease, now := prepareCommittedRecovery(t, "coordinator-shared-lease-missing")
+	shared := NewMemoryTableIncrementalTaskLeaseStore()
+	sink := NewMemoryTableIncrementalTransactionalSink()
+	coordinator := &TableIncrementalExecutionRecoveryCoordinator{
+		Run: run, Results: results, Sink: sink,
+		Checkpoints: NewTableIncrementalExecutionMemoryStore(),
+		LeaseRecords: shared,
+	}
+	if _, err := coordinator.ReconcileCommittedTask(taskLease.PlanNodeID, "write-output", now.Add(2*time.Second)); err == nil {
+		t.Fatal("committed result without shared lease record was accepted")
+	}
+	key := TableIncrementalTaskIdempotencyKeyMustForTest(t, taskLease, "write-output")
+	if _, _, err := sink.Load(key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("result without lease record reached sink: %v", err)
+	}
+}
