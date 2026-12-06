@@ -38,9 +38,22 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 }
 
 func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
-	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_RDWR, 0600)
+	// Create exclusively first so we can distinguish a new directory entry
+	// from an existing WAL. The parent directory must be synced before the
+	// newly created file is treated as durable.
+	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	created := err == nil
+	if err != nil && errors.Is(err, os.ErrExist) {
+		file, err = os.OpenFile(w.path, os.O_RDWR, 0600)
+	}
 	if err != nil { return fmt.Errorf("open WAL file: %w", err) }
 	if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure WAL file: %w", err) }
+	if created {
+		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(w.path)); err != nil {
+			_ = file.Close()
+			return fmt.Errorf("sync WAL directory after creation: %w", err)
+		}
+	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil { _ = file.Close(); return fmt.Errorf("seek WAL file: %w", err) }
 	var offset int64
 	var last uint64
@@ -115,5 +128,16 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) Close() error {
 	err := w.file.Close()
 	w.file = nil
 	if err != nil { return fmt.Errorf("close WAL file: %w", err) }
+	return nil
+}
+
+// syncResourceRecoveryTaskConsumerWALDirectoryV1 persists a newly created WAL
+// directory entry. File.Sync alone does not guarantee that the name survives
+// a crash before the containing directory is synchronized.
+func syncResourceRecoveryTaskConsumerWALDirectoryV1(path string) error {
+	dir, err := os.Open(path)
+	if err != nil { return err }
+	if err := dir.Sync(); err != nil { _ = dir.Close(); return err }
+	if err := dir.Close(); err != nil { return err }
 	return nil
 }
