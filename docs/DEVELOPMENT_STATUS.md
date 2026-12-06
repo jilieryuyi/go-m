@@ -13171,3 +13171,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Changed `NativeRegistry.Install` to publish its complete sorted callable snapshot atomically. A local binding conflict no longer leaves a partially installed registry; parent-scope shadowing remains supported.
 - Added regressions for batch validation, all-or-nothing conflict behavior, complete native callable installation, and parent shadowing.
 - See `docs/P10-154.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
+
+## P10-155 — Native registry lifecycle and consistent snapshots (2026-12-06)
+
+- Added atomic `RegisterBatch` and `UnregisterBatch`; malformed entries, duplicates, or missing names reject the whole operation without partial mutation. Single-item Register/Unregister APIs remain available.
+- Added deterministic `Names` and detached sorted `Snapshot` APIs. Centralized native descriptor cloning, including parameter and return type metadata.
+- Confirmed lifecycle semantics in tests: removing a registry entry does not revoke callables already installed into an Environment; concurrent register/get/snapshot/unregister cycles are serialized safely by the registry lock.
+- See `docs/P10-155.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
