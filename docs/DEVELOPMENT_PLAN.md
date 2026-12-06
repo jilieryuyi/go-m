@@ -5759,3 +5759,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added a polarity regression for `Sub <: Super`: lower evidence propagates `Sub -> Super`, while upper evidence propagates `Super -> Sub`; incompatible evidence must be diagnosed at `Sub`.
 - Exact-HEAD Go execution remains unverified; do not claim passing tests until a runner executes the workflow or local Go validation is available.
 - Next: P9-153 cover cyclic SCC fixed-point behavior with both lower and upper evidence, including multiple entry points and deterministic diagnostics under relation/evidence insertion permutations.
+
+
+## P9-153 — Multi-entry cyclic SCC fixed points and deterministic diagnostics
+
+- Added a cyclic three-variable SCC case with multiple lower-bound and upper-bound entry points; all variables must receive the compatible fixed-point substitution.
+- Added a conflicting multi-entry SCC case that permutes both relation insertion order and lower-bound evidence insertion order, requiring byte-for-byte stable diagnostics.
+- These tests target SCC-local propagation and evidence-order determinism; they do not claim broader parser or runtime integration.
+- Exact-HEAD Go execution remains unverified while Actions jobs fail before runner allocation.
+- Next: expand generated differential coverage to multiple lower/upper seeds per cyclic graph and compare both substitutions and conflict locations against an independent full-scan reference.
