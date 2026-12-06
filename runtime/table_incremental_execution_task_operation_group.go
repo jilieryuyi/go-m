@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"errors"
 	"sort"
 )
 
@@ -41,12 +42,28 @@ func groupCommittedTaskOperations(records []TableIncrementalTaskExecutionResult,
 					generation.WorkerID, generation.FencingToken, operation.WorkerID, operation.FencingToken)
 			}
 		}
-		if len(operations) > 1 {
-			if manifests == nil { return nil, fmt.Errorf("task %q has %d committed operations but no completion manifest store is configured", id, len(operations)) }
+		if len(operations) > 1 && manifests == nil {
+			return nil, fmt.Errorf("task %q has %d committed operations but no completion manifest store is configured", id, len(operations))
+		}
+		if manifests != nil {
 			manifest, err := manifests.LoadTaskCompletionManifest(runID, id)
-			if err != nil { return nil, fmt.Errorf("task %q operation set is not sealed: %w", id, err) }
-			if manifest.RunID != runID || manifest.PlanNodeID != id || len(manifest.OperationKeys) != len(operations) { return nil, fmt.Errorf("task %q completion manifest does not match committed operation set", id) }
-			for i, operation := range operations { if manifest.OperationKeys[i] != operation.IdempotencyKey { return nil, fmt.Errorf("task %q completion manifest does not match committed operation set", id) } }
+			if err != nil {
+				// A missing manifest remains compatible only with the historical
+				// one-operation protocol. Corrupt or inaccessible manifests fail closed.
+				if len(operations) == 1 && errors.Is(err, ErrTableIncrementalTaskCompletionManifestNotFound) {
+					groups = append(groups, committedTaskOperationGroup{PlanNodeID:id, Operations:operations})
+					continue
+				}
+				return nil, fmt.Errorf("task %q operation set is not sealed: %w", id, err)
+			}
+			if manifest.RunID != runID || manifest.PlanNodeID != id || len(manifest.OperationKeys) != len(operations) {
+				return nil, fmt.Errorf("task %q completion manifest does not match committed operation set", id)
+			}
+			for i, operation := range operations {
+				if manifest.OperationKeys[i] != operation.IdempotencyKey {
+					return nil, fmt.Errorf("task %q completion manifest does not match committed operation set", id)
+				}
+			}
 		}
 		groups = append(groups, committedTaskOperationGroup{PlanNodeID:id, Operations:operations})
 	}
