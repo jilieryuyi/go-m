@@ -223,16 +223,16 @@ func BenchmarkOutboxIncrementalStateIndexTransition(b *testing.B) {
 					To: ResourceRecoveryTaskConsumerOutboxDelivered,
 				}
 			}
+			positions, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&base, mapIDsForOutboxBatchV2(batch))
+			if err != nil {
+				b.Fatal(err)
+			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				snapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(base)
-				for id := range batch {
-					positions, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&snapshot, map[string]uint64{id: 1})
-					if err != nil {
-						b.Fatal(err)
-					}
-					snapshot.Outbox[positions[id]].State = ResourceRecoveryTaskConsumerOutboxDelivered
+				for id, position := range positions {
+					snapshot.Outbox[position].State = batch[id].To
 				}
 				if err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(&snapshot, batch); err != nil {
 					b.Fatal(err)
@@ -240,4 +240,12 @@ func BenchmarkOutboxIncrementalStateIndexTransition(b *testing.B) {
 			}
 		})
 	}
+}
+
+func mapIDsForOutboxBatchV2(changes map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1) map[string]uint64 {
+	ids := make(map[string]uint64, len(changes))
+	for id := range changes {
+		ids[id] = 1
+	}
+	return ids
 }
