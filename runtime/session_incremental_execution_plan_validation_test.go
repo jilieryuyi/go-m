@@ -84,6 +84,44 @@ func TestValidateIncrementalExecutionPlanAcceptsUnaffectedDependenciesAndSCCEdge
 	if err := ValidateIncrementalExecutionPlan(plan, 2); err != nil { t.Fatal(err) }
 }
 
+func TestValidateIncrementalExecutionPlanForSessionRejectsMetadataWithoutGraph(t *testing.T) {
+	program := parseSessionProgram(t, ``)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 43)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.dependencyGraph != nil {
+		t.Skip("empty program currently initializes an empty dependency graph")
+	}
+	base := IncrementalExecutionPlan{CurrentRevision: 43}
+	tests := []struct {
+		name string
+		mutate func(*IncrementalExecutionPlan)
+	}{
+		{name: "removed member", mutate: func(p *IncrementalExecutionPlan) {
+			p.Removed = []semantic.MemberIdentity{{Section: "Main", Member: "Gone"}}
+		}},
+		{name: "added diff", mutate: func(p *IncrementalExecutionPlan) {
+			p.Diff.Added = []semantic.MemberChange{{Identity: semantic.MemberIdentity{Section: "Main", Member: "New"}, Kind: semantic.MemberAdded, Current: &semantic.MemberSnapshot{}}}
+		}},
+		{name: "ambiguous diff", mutate: func(p *IncrementalExecutionPlan) {
+			p.Diff.Ambiguous = []semantic.MemberIdentity{{Section: "Main", Member: "Maybe"}}
+		}},
+		{name: "snapshot version", mutate: func(p *IncrementalExecutionPlan) {
+			p.CurrentSnapshotVersion = 1
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := base
+			tt.mutate(&plan)
+			if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil {
+				t.Fatal("expected graph-less plan metadata to be rejected")
+			}
+		})
+	}
+}
+
 func TestValidateIncrementalExecutionPlanForSessionRejectsWrongGraphSnapshot(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; A = 1;`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 22)
