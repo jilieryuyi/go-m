@@ -1,0 +1,167 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+const resourceRecoveryStoreFormatVersion = 1
+
+type resourceRecoveryStoreFile struct {
+	Version int `json:"version"`
+	Records []ResourceRecoveryTaskRecord `json:"records"`
+}
+
+// FileResourceRecoveryTaskStore persists task snapshots in one JSON file.
+// It is safe for concurrent use through one store instance. Multiple
+// processes or independent instances must not write the same path concurrently.
+type FileResourceRecoveryTaskStore struct {
+	mu sync.RWMutex
+	path string
+	records map[string]ResourceRecoveryTaskRecord
+}
+
+// NewFileResourceRecoveryTaskStore opens or creates a file-backed task store.
+// The parent directory is created when necessary. The data file is restricted
+// to owner read/write permissions where the platform supports them.
+func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskStore, error) {
+	if path == "" { return nil, fmt.Errorf("recovery task store path must not be empty") }
+	absolute, err := filepath.Abs(path)
+	if err != nil { return nil, fmt.Errorf("resolve recovery task store path: %w", err) }
+	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
+		return nil, fmt.Errorf("create recovery task store directory: %w", err)
+	}
+	s := &FileResourceRecoveryTaskStore{path: absolute, records: make(map[string]ResourceRecoveryTaskRecord)}
+	if err := s.load(); err != nil { return nil, err }
+	return s, nil
+}
+
+func (s *FileResourceRecoveryTaskStore) load() error {
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		if os.IsNotExist(err) { return nil }
+		return fmt.Errorf("read recovery task store: %w", err)
+	}
+	var snapshot resourceRecoveryStoreFile
+	if err := json.Unmarshal(data, &snapshot); err != nil {
+		return fmt.Errorf("decode recovery task store %q: %w", s.path, err)
+	}
+	if snapshot.Version != resourceRecoveryStoreFormatVersion {
+		return fmt.Errorf("unsupported recovery task store version %d", snapshot.Version)
+	}
+	for _, record := range snapshot.Records {
+		if err := validateResourceRecoveryTaskRecord(record); err != nil {
+			return fmt.Errorf("invalid recovery task record %q: %w", record.ID, err)
+		}
+		if _, exists := s.records[record.ID]; exists {
+			return fmt.Errorf("duplicate recovery task ID %q", record.ID)
+		}
+		s.records[record.ID] = record
+	}
+	return nil
+}
+
+func validateResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) error {
+	if record.ID == "" || record.Pool == "" || record.Key == "" {
+		return fmt.Errorf("task ID, pool, and key must not be empty")
+	}
+	if record.ID != recoveryTaskID(record.Pool, record.Key) {
+		return fmt.Errorf("task ID does not match pool and key")
+	}
+	switch record.State {
+	case ResourceRecoveryTaskPending, ResourceRecoveryTaskRunning,
+		ResourceRecoveryTaskSucceeded, ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled:
+	default:
+		return fmt.Errorf("unknown task state %q", record.State)
+	}
+	if record.Attempts < 0 { return fmt.Errorf("attempt count must not be negative") }
+	return nil
+}
+
+func (s *FileResourceRecoveryTaskStore) Save(ctx context.Context, record ResourceRecoveryTaskRecord) error {
+	if s == nil { return fmt.Errorf("nil file recovery task store") }
+	if ctx == nil { return fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return err }
+	if err := validateResourceRecoveryTaskRecord(record); err != nil { return err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	next := make(map[string]ResourceRecoveryTaskRecord, len(s.records)+1)
+	for id, existing := range s.records { next[id] = existing }
+	next[record.ID] = record
+	if err := s.writeSnapshot(ctx, next); err != nil { return err }
+	s.records = next
+	return nil
+}
+
+func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, records map[string]ResourceRecoveryTaskRecord) error {
+	items := make([]ResourceRecoveryTaskRecord, 0, len(records))
+	for _, record := range records { items = append(items, record) }
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	data, err := json.MarshalIndent(resourceRecoveryStoreFile{
+		Version: resourceRecoveryStoreFormatVersion, Records: items,
+	}, "", "  ")
+	if err != nil { return fmt.Errorf("encode recovery task store: %w", err) }
+	if err := ctx.Err(); err != nil { return err }
+	dir := filepath.Dir(s.path)
+	tmp, err := os.CreateTemp(dir, ".resource-recovery-*.tmp")
+	if err != nil { return fmt.Errorf("create recovery task store temporary file: %w", err) }
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return fmt.Errorf("secure recovery task store temporary file: %w", err) }
+	if _, err := tmp.Write(data); err != nil { _ = tmp.Close(); return fmt.Errorf("write recovery task store: %w", err) }
+	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync recovery task store: %w", err) }
+	if err := tmp.Close(); err != nil { return fmt.Errorf("close recovery task store: %w", err) }
+	if err := ctx.Err(); err != nil { return err }
+	if err := os.Rename(tmpName, s.path); err != nil { return fmt.Errorf("replace recovery task store: %w", err) }
+	if directory, err := os.Open(dir); err == nil {
+		syncErr := directory.Sync()
+		closeErr := directory.Close()
+		if syncErr != nil { return fmt.Errorf("sync recovery task store directory: %w", syncErr) }
+		if closeErr != nil { return fmt.Errorf("close recovery task store directory: %w", closeErr) }
+	}
+	return nil
+}
+
+func (s *FileResourceRecoveryTaskStore) Get(ctx context.Context, id string) (ResourceRecoveryTaskRecord, bool, error) {
+	if s == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil file recovery task store") }
+	if ctx == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskRecord{}, false, err }
+	s.mu.RLock()
+	record, ok := s.records[id]
+	s.mu.RUnlock()
+	return record, ok, nil
+}
+
+func (s *FileResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
+	if s == nil { return nil, fmt.Errorf("nil file recovery task store") }
+	if ctx == nil { return nil, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	s.mu.RLock()
+	records := make([]ResourceRecoveryTaskRecord, 0, len(s.records))
+	for _, record := range s.records { records = append(records, record) }
+	s.mu.RUnlock()
+	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
+	return records, nil
+}
+
+// Path returns the absolute backing-file path.
+func (s *FileResourceRecoveryTaskStore) Path() string {
+	if s == nil { return "" }
+	return s.path
+}
+
+// Compile-time conformance checks for the built-in stores.
+var (
+	_ ResourceRecoveryTaskStore = (*MemoryResourceRecoveryTaskStore)(nil)
+	_ ResourceRecoveryTaskStore = (*FileResourceRecoveryTaskStore)(nil)
+)
+
+// Keep time imported here as part of the serialized record's documented time semantics.
+var _ = time.Time{}
