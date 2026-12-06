@@ -102,3 +102,54 @@ func TestExecuteIncrementalPlanReturnsCancellationForEmptyPlan(t *testing.T) {
 		t.Fatalf("empty plan report = %+v, want empty report", report)
 	}
 }
+
+func TestExecuteIncrementalPlanDoesNotPublishPartialSCCWithConcurrentIndependentWork(t *testing.T) {
+	program := parseSessionProgram(t, `section Main;
+		A = try B otherwise 1;
+		B = A / 0;
+		C = A + 1;
+		D = 40 + 2;
+	`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 70)
+	if err != nil { t.Fatal(err) }
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{CurrentRevision:70, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion()}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index:i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{
+				Identity: member.Identity,
+				Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...),
+			})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+
+	report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 4)
+	if runErr == nil { t.Fatal("expected SCC member evaluation failure") }
+	if report.Failed != 1 || report.Blocked != 1 || report.Completed != 1 {
+		t.Fatalf("execution states failed=%d blocked=%d completed=%d; want 1,1,1: %+v",
+			report.Failed, report.Blocked, report.Completed, report.Steps)
+	}
+	if len(report.Results) != 1 {
+		t.Fatalf("published results = %#v; only independent D may publish", report.Results)
+	}
+	if result, ok := report.Results[semantic.MemberIdentity{Section:"Main",Member:"D"}]; !ok || result.Value.String() != "42" {
+		t.Fatalf("independent D result = %#v, want 42", result)
+	}
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main",Member:"A"},
+		{Section:"Main",Member:"B"},
+		{Section:"Main",Member:"C"},
+	} {
+		if _, ok := report.Results[identity]; ok {
+			t.Fatalf("failed SCC or blocked dependent %v was published: %#v", identity, report.Results)
+		}
+		if _, ok := session.ExportCompletedMemberValues().Lookup(identity); ok {
+			t.Fatalf("failed SCC or blocked dependent %v leaked into reusable cache", identity)
+		}
+	}
+	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"D"}); !ok {
+		t.Fatal("successful independent D missing from reusable cache")
+	}
+}
