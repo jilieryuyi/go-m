@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"fmt"
+	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -198,4 +200,109 @@ func TestCachedComponentAdjacencyTracksIncrementalMutations(t *testing.T) {
 		t.Fatal("removing the inter-component edge should retain the cache")
 	}
 	assertAdjacency("edge removal")
+}
+
+
+func TestBackwardAcyclicInsertionReordersOnlyAffectedInterval(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{
+		{"A", "B"}, {"C", "D"}, {"E", "F"}, {"G", "H"},
+	} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := constraints.RelationComponentGraph()
+	componentOf := make(map[string]int)
+	for index, component := range before.Components {
+		for _, name := range component {
+			componentOf[name] = index
+		}
+	}
+	from, to := componentOf["D"], componentOf["A"]
+	low, high := constraints.componentGraphPosition[to], constraints.componentGraphPosition[from]
+	if low >= high {
+		t.Fatalf("test setup expected backward edge, positions: from=%d to=%d", high, low)
+	}
+	oldOrder := append([]int(nil), before.TopologicalOrder...)
+	if err := constraints.AddSubtypeRelation("D", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("acyclic backward edge should preserve the cache")
+	}
+	after := constraints.RelationComponentGraph()
+	for index := 0; index < low; index++ {
+		if after.TopologicalOrder[index] != oldOrder[index] {
+			t.Fatalf("prefix changed outside affected interval at %d: %v -> %v", index, oldOrder, after.TopologicalOrder)
+		}
+	}
+	for index := high + 1; index < len(oldOrder); index++ {
+		if after.TopologicalOrder[index] != oldOrder[index] {
+			t.Fatalf("suffix changed outside affected interval at %d: %v -> %v", index, oldOrder, after.TopologicalOrder)
+		}
+	}
+	assertGenericComponentGraphTopologicalOrder(t, after)
+}
+
+func TestIncrementalCondensationGraphMatchesFullRebuildRandomized(t *testing.T) {
+	for seed := int64(0); seed < 12; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		incremental := NewGenericConstraintSet()
+		for index := 0; index < 18; index++ {
+			if err := incremental.AddSubtypeRelation(
+				fmt.Sprintf("N%02d", index), fmt.Sprintf("N%02d", index),
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Self-relations make all vertices part of the initial graph without
+		// introducing edges between distinct components.
+		_ = incremental.RelationComponentGraph()
+		for step := 0; step < 120; step++ {
+			from, to := random.Intn(18), random.Intn(18)
+			if from == to {
+				to = (to + 1) % 18
+			}
+			sub := fmt.Sprintf("N%02d", from)
+			super := fmt.Sprintf("N%02d", to)
+			if random.Intn(4) == 0 {
+				incremental.RemoveSubtypeRelation(sub, super)
+			} else {
+				if err := incremental.AddSubtypeRelation(sub, super); err != nil {
+					t.Fatalf("seed %d step %d: %v", seed, step, err)
+				}
+			}
+
+			got := incremental.RelationComponentGraph()
+			full := incremental.Clone().RelationComponentGraph()
+			if !reflect.DeepEqual(got, full) {
+				t.Fatalf("seed %d step %d incremental graph differs from full rebuild
+ got: %#v
+want: %#v",
+					seed, step, got, full)
+			}
+			assertGenericComponentGraphTopologicalOrder(t, got)
+		}
+	}
+}
+
+func assertGenericComponentGraphTopologicalOrder(t *testing.T, graph GenericConstraintComponentGraph) {
+	t.Helper()
+	if len(graph.TopologicalOrder) != len(graph.Components) {
+		t.Fatalf("topological order length = %d, want %d", len(graph.TopologicalOrder), len(graph.Components))
+	}
+	position := genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
+	seen := make([]bool, len(graph.Components))
+	for _, component := range graph.TopologicalOrder {
+		if component < 0 || component >= len(seen) || seen[component] {
+			t.Fatalf("invalid or duplicate component in topological order: %v", graph.TopologicalOrder)
+		}
+		seen[component] = true
+	}
+	for _, edge := range graph.Edges {
+		if position[edge[0]] >= position[edge[1]] {
+			t.Fatalf("topological order %v violates edge %v", graph.TopologicalOrder, edge)
+		}
+	}
 }
