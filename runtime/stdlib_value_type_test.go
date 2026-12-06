@@ -1550,14 +1550,7 @@ func TestTypeFunctionParametersRejectsSynthesizedNameCollision(t *testing.T) {
 		{Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}},
 		{Name: "arg1", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
 	}
-	seen := make(map[string]struct{}, len(parameters))
-	for i, parameter := range parameters {
-		name := parameter.Name
-		if name == "" { name = fmt.Sprintf("arg%d", i+1) }
-		if _, duplicate := seen[name]; duplicate {
-			return
-		}
-		seen[name] = struct{}{}
+	if _, err := functionParameterNames(parameters); err == nil || !strings.Contains(err.Error(), "duplicate parameter name") {
+		t.Fatalf("parameter name collision error = %v", err)
 	}
-	t.Fatal("expected synthesized arg1 to collide with explicit arg1")
 }
