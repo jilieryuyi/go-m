@@ -342,6 +342,7 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 				task.record.UpdatedAt = time.Now()
 				_ = s.store.Save(context.Background(), task.record)
 				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
+				s.failed++
 				s.queue = append(s.queue[:i], s.queue[i+1:]...)
 				i--
 				continue
@@ -366,6 +367,7 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 				task.record.UpdatedAt = time.Now()
 				_ = s.store.Save(context.Background(), task.record)
 				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
+				s.failed++
 			}
 			s.queue = nil
 			return resourceRecoveryTask{}, false
@@ -617,7 +619,7 @@ func (s *ResourceRecoveryScheduler) Close(ctx context.Context) error {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
 		s.closing = true
-		close(s.queue)
+		s.queueChanged.Broadcast()
 		s.mu.Unlock()
 	})
 	select {
