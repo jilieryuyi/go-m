@@ -6228,3 +6228,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Diagnose nil argument entries instead of silently shifting later positional bindings.
 - [x] Cover nil-node positional shifts with a generic diagnostic source-mapping regression test.
 - [ ] Run focused semantic tests and full validation when CI logs/runner are available.
+
+
+## P9-949 — Guard outer generic diagnostic source mapping
+
+- [x] Prevent generic builtin errors from mapping to partial argument bindings after binder diagnostics.
+- [x] Preserve precise argument spans for valid invocations.
+- [x] Add focused regression tests for valid and invalid binding paths.
+- [ ] Run focused semantic tests and the full validation suite on a functioning runner.
