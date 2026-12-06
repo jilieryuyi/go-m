@@ -13778,3 +13778,13 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Lock directories are deliberately fail-closed: if a process crashes while holding one, automatic stale-lock reclamation is not attempted. Operators must inspect and remove a stale lock only after verifying no writer is active. Network filesystems and cross-host locking are not guaranteed.
 - Read-only `GetEffect` reads the instance's last refreshed in-memory snapshot; call `Revision(ctx)` to refresh the durable view before making coordination decisions.
 - Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-237.md.
+
+
+## P10-238 — Unified durable consumer coordination transaction store (2026-12-07)
+
+- Added `ResourceRecoveryTaskConsumerCoordinationSnapshot`, a single revisioned snapshot containing consumer-group state, leases, task ownership tokens, and committed effects.
+- Added `ResourceRecoveryTaskConsumerCoordinationStore` with atomic `Load` and global-revision `CompareAndSwap` contracts, plus memory and file-backed implementations.
+- The file implementation uses the existing local-filesystem lock-directory protocol, reloads the durable snapshot under lock, validates the full candidate, and atomically replaces the complete JSON document. Independent instances cannot overwrite one another's successful transaction on supported local filesystems.
+- Added deep-copy isolation, whole-snapshot reopen, invalid cross-domain effect rejection, private file permissions, and two-instance CAS contention tests.
+- This establishes the unified transaction primitive, but existing GroupCoordinator, LeaseStore, and FencedEffectStore are not yet automatically adapted to it; callers must currently transact through the aggregate snapshot API. P10-239 will integrate the existing coordinators and ownership/effect operations with this shared boundary.
+- Local gofmt/build/test/race/vet have not been executed; GitHub Actions results must be checked separately. See docs/P10-238.md.
