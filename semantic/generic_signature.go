@@ -306,14 +306,33 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 					}
 					staged := NewGenericConstraintSet()
 					boundPath := "declared."+parameter.Name+"."+bound.label
+					boundLocation := parameter.UpperBoundLocation
+					if bound.label == "lower" {
+						boundLocation = parameter.LowerBoundLocation
+					}
+					related := genericParameterRelated(parameter, "generic parameter declared here")
 					if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
-						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath, Code:GenericDiagnosticShapeMismatch, Path:mismatchPath}
+						return Type{}, nil, &GenericSignatureError{
+							Variable: parameter.Name,
+							Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath,
+							Code: GenericDiagnosticShapeMismatch, Path: mismatchPath,
+							Location: cloneSourceSpan(boundLocation), Related: related,
+						}
 					}
 					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, boundPath) {
-						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String()}
+						return Type{}, nil, &GenericSignatureError{
+							Variable: parameter.Name,
+							Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String(),
+							Code: GenericDiagnosticBoundViolation, Path: boundPath,
+							Location: cloneSourceSpan(boundLocation), Related: related,
+						}
 					}
 					if err := constraints.Merge(staged); err != nil {
-						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error()}
+						return Type{}, nil, &GenericSignatureError{
+							Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error(),
+							Code: GenericDiagnosticPropagationFailure, Path: boundPath,
+							Location: cloneSourceSpan(boundLocation), Related: related,
+						}
 					}
 				}
 			}
