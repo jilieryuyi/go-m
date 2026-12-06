@@ -94,7 +94,7 @@ func TestResourceRecoveryTaskEventConsumerResumesFromAcknowledgedSequence(t *tes
 
 func TestResourceRecoveryTaskEventConsumerDoesNotAdvanceCheckpointOnSaveFailure(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemoryResourceRecoveryTaskStore()
+	store := &MemoryResourceRecoveryTaskStore{}
 	record := ResourceRecoveryTaskRecord{
 		ID: recoveryTaskID("consumer-fail", "task"), Pool: "consumer-fail", Key: "task",
 		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
