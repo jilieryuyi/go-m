@@ -12379,3 +12379,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added regression tests for both lower-bound and upper-bound propagation directions.
 - Composite dependent bounds remain validated after substitution; full structural dependent-bound propagation is not claimed.
 - See [P9-183](P9-183.md). Local Go validation has not been run; CI jobs currently fail without step-level diagnostics.
+
+
+## P9-184 — Structural dependent generic-bound propagation
+
+- Dependent bounds with nested free variables are matched against concrete inferred binder candidates after ordinary inference.
+- Extracted nested constraints are merged into the shared graph and re-solved until the constraint fingerprint stabilizes, bounded by the number of declared binders plus one.
+- Added regressions for lower-bound-derived upper constraints and upper-bound-derived nested lower evidence.
+- Arbitrary higher-kinded/recursive equation solving and inference from upper bounds without a concrete candidate remain out of scope.
+- See [P9-184](P9-184.md). Local Go validation has not been run; Actions diagnostics remain unavailable.
