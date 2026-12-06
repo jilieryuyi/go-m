@@ -52,10 +52,11 @@ func BenchmarkOutboxListPageBySnapshotSize(b *testing.B) {
 		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
 			store := &benchmarkOutboxSnapshotStoreV2{snapshot: newBenchmarkOutboxSnapshotV2(size)}
 			adapter := &ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2{store: store}
+			cursor := fmt.Sprintf("outbox-%09d", size/2)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, "outbox-000050000", 50); err != nil {
+				if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, cursor, 50); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -144,10 +145,11 @@ func BenchmarkOutboxFileStorePageBySnapshotSize(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
+			cursor := fmt.Sprintf("file-outbox-%09d", size/2)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, "file-outbox-000050000", 50); err != nil {
+				if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, cursor, 50); err != nil {
 					b.Fatal(err)
 				}
 			}
