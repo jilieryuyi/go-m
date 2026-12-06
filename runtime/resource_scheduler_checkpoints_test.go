@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -164,4 +165,29 @@ func TestResourceRecoveryTaskEventConsumerReplaysUnacknowledgedDeliveryAfterRest
 	replayed,ok,err:=restarted.Next(ctx)
 	if err!=nil || !ok { t.Fatalf("restarted Next=(%+v,%v,%v)",replayed,ok,err) }
 	if replayed.Sequence!=delivered.Sequence { t.Fatalf("replayed sequence=%d, delivered before crash=%d",replayed.Sequence,delivered.Sequence) }
+}
+
+func TestResourceRecoveryTaskEventConsumerCloseUnblocksNext(t *testing.T) {
+	ctx:=context.Background()
+	store:=&MemoryResourceRecoveryTaskStore{}
+	record:=ResourceRecoveryTaskRecord{
+		ID:recoveryTaskID("close-next","task"), Pool:"close-next", Key:"task",
+		State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now(),
+	}
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	consumer,err:=OpenResourceRecoveryTaskEventConsumer(ctx,"close-next-consumer",ResourceRecoveryTaskEventFilter{TaskID:record.ID},1,store,NewMemoryResourceRecoveryTaskEventCheckpointStore())
+	if err!=nil { t.Fatal(err) }
+	if _,ok,err:=consumer.Next(ctx); err!=nil || !ok { t.Fatalf("initial Next: ok=%v err=%v",ok,err) }
+	result:=make(chan error,1)
+	go func() {
+		_,ok,err:=consumer.Next(ctx)
+		if err==nil && ok { result<-fmt.Errorf("Next unexpectedly delivered an event") } else { result<-err }
+	}()
+	consumer.Close()
+	select {
+	case err:=<-result:
+		if err!=nil { t.Fatalf("Next after Close: %v",err) }
+	case <-time.After(time.Second):
+		t.Fatal("Close did not unblock pending Next")
+	}
 }
