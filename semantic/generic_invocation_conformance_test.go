@@ -266,3 +266,54 @@ func TestInferTypesGenericInvocationReportsConflictingEvidenceSources(t *testing
 		t.Fatalf("failed inference mutated registered signature: %s, want %s", got, want)
 	}
 }
+
+
+func genericOpenRecordSignature() Type {
+	tValue := Type{Kind: TypeVariable, Name: "T"}
+	record := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "Value", Type: tValue}}}
+	return Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "record", Type: record}},
+		Return: typePointer(tValue),
+	}
+}
+
+func TestInferTypesGenericInvocationAcceptsExtraFieldsForOpenRecord(t *testing.T) {
+	program, diagnostics := parser.Parse(`ReadValue([Value = 42, Extra = "kept"])`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericOpenRecordSignature()
+	registry, err := NewBuiltinRegistry("generic-open-record-v1", []BuiltinDescriptor{{Name: "ReadValue", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got, want := inferred.Types[program.Expression].String(), "number"; got != want {
+		t.Fatalf("open record generic result = %s, want %s; diagnostics=%#v", got, want, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("open record invocation diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesGenericInvocationRejectsExtraFieldsForClosedRecord(t *testing.T) {
+	program, diagnostics := parser.Parse(`ReadValue([Value = 42, Extra = "kept"])`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericOpenRecordSignature()
+	record := *signature.Parameters[0].Type
+	record.Open = false
+	signature.Parameters[0].Type = record
+	registry, err := NewBuiltinRegistry("generic-closed-record-v1", []BuiltinDescriptor{{Name: "ReadValue", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("closed record contract must reject an undeclared extra field")
+	}
+}
