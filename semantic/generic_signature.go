@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"container/heap"
 	"fmt"
 	"sort"
 	"strings"
@@ -479,6 +480,14 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			}
 			index := queue[queueHead]
 			queueHead++
+			// Bound retained queue storage during long fixed-point runs. The
+			// work budget limits total processing, but without compaction a
+			// queue that repeatedly refills can retain every historical item.
+			if queueHead > 1024 && queueHead*2 >= len(queue) {
+				remaining := copy(queue, queue[queueHead:])
+				queue = queue[:remaining]
+				queueHead = 0
+			}
 			queued[index] = false
 			parameter := component[index]
 			candidate, exists := inferred[parameter.Name]
@@ -608,6 +617,29 @@ func genericStructuralBoundPropagationOrder(parameters []GenericParameter) []Gen
 	return ordered
 }
 
+
+type genericStructuralComponentHeap struct {
+	components []int
+	keys [][]string
+}
+func (h genericStructuralComponentHeap) Len() int { return len(h.components) }
+func (h genericStructuralComponentHeap) Less(i, j int) bool {
+	return h.keys[h.components[i]][0] < h.keys[h.components[j]][0]
+}
+func (h genericStructuralComponentHeap) Swap(i, j int) {
+	h.components[i], h.components[j] = h.components[j], h.components[i]
+}
+func (h *genericStructuralComponentHeap) Push(value any) {
+	h.components = append(h.components, value.(int))
+}
+func (h *genericStructuralComponentHeap) Pop() any {
+	old := h.components
+	last := len(old)-1
+	value := old[last]
+	h.components = old[:last]
+	return value
+}
+
 // genericStructuralBoundPropagationComponents computes SCCs for the directed
 // relation "binder -> variables mentioned by its bounds". Tarjan's algorithm
 // finds cyclic groups; Kahn's algorithm then orders the condensation DAG.
@@ -634,76 +666,104 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 		sort.Strings(adjacency[parameter.Name])
 	}
 
-	index := 0
-	indices, lowLinks := make(map[string]int, len(names)), make(map[string]int, len(names))
-	onStack := make(map[string]bool, len(names))
-	stack := make([]string, 0, len(names))
-	sccs := make([][]string, 0, len(names))
-	var visit func(string)
-	visit = func(name string) {
-		index++
-		indices[name], lowLinks[name] = index, index
-		stack = append(stack, name)
-		onStack[name] = true
-		for _, next := range adjacency[name] {
-			if indices[next] == 0 {
-				visit(next)
-				if lowLinks[next] < lowLinks[name] { lowLinks[name] = lowLinks[next] }
-			} else if onStack[next] && indices[next] < lowLinks[name] {
-				lowLinks[name] = indices[next]
-			}
+	// Iterative Kosaraju traversal avoids recursion depth depending on
+	// user-authored generic-bound graphs. Both adjacency directions are
+	// canonicalized so component membership and scheduling are reproducible.
+	reverse := make(map[string][]string, len(names))
+	for _, name := range names { reverse[name] = nil }
+	for source, targets := range adjacency {
+		for _, target := range targets {
+			reverse[target] = append(reverse[target], source)
 		}
-		if lowLinks[name] != indices[name] { return }
-		component := make([]string, 0, 1)
-		for {
-			last := stack[len(stack)-1]
+	}
+	for name := range reverse { sort.Strings(reverse[name]) }
+
+	visited := make(map[string]bool, len(names))
+	finishOrder := make([]string, 0, len(names))
+	type dfsFrame struct { name string; next int }
+	for _, root := range names {
+		if visited[root] { continue }
+		visited[root] = true
+		stack := []dfsFrame{{name: root}}
+		for len(stack) > 0 {
+			top := &stack[len(stack)-1]
+			neighbors := adjacency[top.name]
+			if top.next < len(neighbors) {
+				next := neighbors[top.next]
+				top.next++
+				if !visited[next] {
+					visited[next] = true
+					stack = append(stack, dfsFrame{name: next})
+				}
+				continue
+			}
+			finishOrder = append(finishOrder, top.name)
 			stack = stack[:len(stack)-1]
-			onStack[last] = false
-			component = append(component, last)
-			if last == name { break }
+		}
+	}
+
+	clear(visited)
+	sccs := make([][]string, 0, len(names))
+	for index := len(finishOrder)-1; index >= 0; index-- {
+		root := finishOrder[index]
+		if visited[root] { continue }
+		visited[root] = true
+		component := make([]string, 0, 1)
+		stack := []string{root}
+		for len(stack) > 0 {
+			last := len(stack)-1
+			name := stack[last]
+			stack = stack[:last]
+			component = append(component, name)
+			for _, next := range reverse[name] {
+				if !visited[next] {
+					visited[next] = true
+					stack = append(stack, next)
+				}
+			}
 		}
 		sort.Strings(component)
 		sccs = append(sccs, component)
 	}
-	for _, name := range names { if indices[name] == 0 { visit(name) } }
 
 	componentOf := make(map[string]int, len(names))
 	for componentIndex, component := range sccs {
 		for _, name := range component { componentOf[name] = componentIndex }
 	}
-	componentEdges := make(map[int]map[int]struct{}, len(sccs))
+	componentEdges := make([][]int, len(sccs))
 	indegree := make([]int, len(sccs))
+	edgeSets := make([]map[int]struct{}, len(sccs))
 	for _, name := range names {
 		from := componentOf[name]
 		for _, dependency := range adjacency[name] {
 			to := componentOf[dependency]
 			if from == to { continue }
-			if componentEdges[from] == nil { componentEdges[from] = make(map[int]struct{}) }
-			if _, exists := componentEdges[from][to]; exists { continue }
-			componentEdges[from][to] = struct{}{}
+			if edgeSets[from] == nil { edgeSets[from] = make(map[int]struct{}) }
+			if _, exists := edgeSets[from][to]; exists { continue }
+			edgeSets[from][to] = struct{}{}
+			componentEdges[from] = append(componentEdges[from], to)
 			indegree[to]++
 		}
 	}
-	componentKey := func(componentIndex int) string { return sccs[componentIndex][0] }
-	ready := make([]int, 0, len(sccs))
-	for componentIndex := range sccs { if indegree[componentIndex] == 0 { ready = append(ready, componentIndex) } }
-	sort.Slice(ready, func(i, j int) bool { return componentKey(ready[i]) < componentKey(ready[j]) })
+	for index := range componentEdges {
+		sort.Slice(componentEdges[index], func(i, j int) bool {
+			return sccs[componentEdges[index][i]][0] < sccs[componentEdges[index][j]][0]
+		})
+	}
+	ready := &genericStructuralComponentHeap{components: make([]int, 0, len(sccs)), keys: sccs}
+	heap.Init(ready)
+	for index := range sccs {
+		if indegree[index] == 0 { heap.Push(ready, index) }
+	}
 	orderedComponents := make([][]GenericParameter, 0, len(sccs))
-	for len(ready) > 0 {
-		current := ready[0]
-		ready = ready[1:]
+	for ready.Len() > 0 {
+		current := heap.Pop(ready).(int)
 		component := make([]GenericParameter, 0, len(sccs[current]))
 		for _, name := range sccs[current] { component = append(component, byName[name]) }
 		orderedComponents = append(orderedComponents, component)
-		neighbors := make([]int, 0, len(componentEdges[current]))
-		for next := range componentEdges[current] { neighbors = append(neighbors, next) }
-		sort.Slice(neighbors, func(i, j int) bool { return componentKey(neighbors[i]) < componentKey(neighbors[j]) })
-		for _, next := range neighbors {
+		for _, next := range componentEdges[current] {
 			indegree[next]--
-			if indegree[next] == 0 {
-				ready = append(ready, next)
-				sort.Slice(ready, func(i, j int) bool { return componentKey(ready[i]) < componentKey(ready[j]) })
-			}
+			if indegree[next] == 0 { heap.Push(ready, next) }
 		}
 	}
 	return orderedComponents
