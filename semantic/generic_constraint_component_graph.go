@@ -196,7 +196,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		return graph.Edges[i][1] < graph.Edges[j][1]
 	})
 	order, ok := genericComponentLocalTopologicalOrder(
-		graph.TopologicalOrder, adjacency, position, low, high,
+		graph.TopologicalOrder, s.componentGraphAdjacency, position, low, high,
 	)
 	if !ok {
 		s.invalidateComponentGraphCache()
