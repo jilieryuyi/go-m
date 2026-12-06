@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-111 — Harden structural type equality against malformed kinds
+
+- Structural equality now rejects out-of-range exported TypeKind values rather than treating identical invalid enum values as equal.
+- Added regressions for invalid kind reflexivity, malformed duplicate record field ordering, and unknown-typed function parameter arity.
+- Unknown remains a valid semantic kind; parameter presence and arity remain part of function identity.
+- Source files were re-read after commits; exact-HEAD formatting and Go tests remain unverified.
+
+
 ### P9-110 — Verify type identity and generic cache key parity
 
 - Added differential coverage for recursive multi-branch records under field reordering.
