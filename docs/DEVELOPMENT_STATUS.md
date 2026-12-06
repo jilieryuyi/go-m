@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-151 — Multi-hop binder permutation invariance
+
+- Expanded the multi-hop structural-bound regression coverage to all six declaration-order permutations of the T → U → V dependency chain.
+- Every permutation must produce the same concrete substitutions and instantiated callable type, including orders that declare downstream binders before their sources.
+- This guards both the canonical propagation order and the multi-round solve boundary against accidental dependence on source declaration order.
+- CI remains unverified until the Actions jobs execute actual steps; recent runs terminate across all five jobs with empty step lists.
+
 ## P9-150 — Multi-hop structural dependent-bound coverage
 
 - Added a three-binder dependency chain in which T's structural upper bound infers U, then U's structural upper bound infers V, and V is checked against a concrete numeric upper bound.
