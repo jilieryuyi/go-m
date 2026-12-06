@@ -542,6 +542,25 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					return false, nil
 				}
 				continue
+			case KindType:
+				left, leftOK := pair.left.TypeInfo()
+				right, rightOK := pair.right.TypeInfo()
+				state.popPending()
+				if !leftOK || !rightOK || !semantic.EqualTypes(left, right) {
+					state.finish(false)
+					return false, nil
+				}
+				continue
+			case KindFunction:
+				left, leftOK := pair.left.Function()
+				right, rightOK := pair.right.Function()
+				equal := leftOK && rightOK && sameCallableIdentity(left, right)
+				state.popPending()
+				if !equal {
+					state.finish(false)
+					return false, nil
+				}
+				continue
 			case KindList:
 				leftLength, leftOK := pair.left.ListLength()
 				rightLength, rightOK := pair.right.ListLength()
@@ -727,6 +746,20 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 
 func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool, error) {
 	return newValueEqualityState(left, right).Next(context)
+}
+
+// sameCallableIdentity compares pointer-backed callable objects by identity.
+// Value-backed callable implementations have no stable object identity and
+// therefore are not considered equal merely because their contents match.
+func sameCallableIdentity(left, right Callable) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	leftValue, rightValue := reflect.ValueOf(left), reflect.ValueOf(right)
+	if leftValue.Type() != rightValue.Type() || leftValue.Kind() != reflect.Ptr || rightValue.Kind() != reflect.Ptr {
+		return false
+	}
+	return leftValue.Pointer() == rightValue.Pointer()
 }
 
 func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment, context *EvaluationContext) (Value, error) {
