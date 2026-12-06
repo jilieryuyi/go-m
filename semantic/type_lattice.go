@@ -68,7 +68,9 @@ func greatestLowerBoundAcyclic(left, right Type) Type {
 	case TypeTable:
 		if left.Row == nil || right.Row == nil { return NeverType() }
 		row := greatestLowerBoundAcyclic(*left.Row, *right.Row)
-		if row.Kind != TypeRecord { return NeverType() }
+		if row.Kind != TypeRecord && row.Kind != TypeNever { return NeverType() }
+		// Like lists, tables can be empty. Even when two row schemas have no
+		// common row, the empty table inhabits both table domains.
 		return Type{Kind:TypeTable, Row:typePointer(row)}
 	case TypeFunction:
 		// The current grammar has no overload/intersection function node.
