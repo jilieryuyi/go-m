@@ -60,6 +60,7 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 			Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
 			Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
 			Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+			Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
 		},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -130,6 +131,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 			Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
 			Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
 			Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+			Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
 		}
 		return nil
 	}
