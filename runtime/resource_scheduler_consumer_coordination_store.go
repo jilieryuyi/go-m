@@ -55,6 +55,12 @@ func validateResourceRecoveryTaskConsumerCoordinationSnapshot(snapshot ResourceR
 		key:=resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID,taskID:token.TaskID}
 		if _,ok:=owners[key]; ok { return fmt.Errorf("duplicate coordination owner for group %q task %q",token.GroupID,token.TaskID) }
 		owners[key]=token
+		group,ok:=snapshot.Groups[token.GroupID]
+		if !ok { return fmt.Errorf("owner references missing consumer group %q",token.GroupID) }
+		member,ok:=group.Members[token.ConsumerID]
+		if !ok || member.Generation!=token.MemberGeneration { return fmt.Errorf("owner references missing or stale group member %q",token.ConsumerID) }
+		lease,ok:=snapshot.Leases[token.GroupID]
+		if !ok || lease.ConsumerID!=token.ConsumerID || lease.Generation!=token.LeaseGeneration { return fmt.Errorf("owner references missing or stale group lease %q",token.GroupID) }
 	}
 	effects:=make(map[resourceRecoveryTaskConsumerEffectKey]struct{},len(snapshot.Effects))
 	for _,effect:=range snapshot.Effects {
