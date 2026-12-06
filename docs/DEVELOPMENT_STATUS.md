@@ -13718,3 +13718,15 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added restart recovery, stale revision/epoch, abort, overlapping transition, and exact grant tests.
 - Limitation remains: the file store CAS is serialized per instance only, not across independent processes. Durable group state is not yet atomically coupled to a separate lease store or external task side-effect; consumers must still enforce fencing at the effect boundary.
 - Exact-HEAD Go formatting/build/test/race/vet remain unverified. See docs/P10-232.md.
+
+
+## P10-233 — Assignment/member/lease ownership fencing (2026-12-07)
+
+- Added a composite ownership token binding Group ID, Consumer ID, Task ID, committed Assignment Epoch, member Generation, and lease Generation.
+- Token issuance requires a committed current assignment, a live registered member, a live lease for the same group/consumer, and task ownership in the assignment.
+- Added a lease-validator interface and implementations for both memory and file lease stores; validation checks current consumer identity, generation, and expiry.
+- Added point-in-time token validation against the latest group snapshot and current lease store. Old assignment epochs, replaced member generations, expired members, expired/replaced leases, and lost task ownership are rejected.
+- Added an explicit FencedEffectStore contract for sinks that can atomically validate the complete token and apply the side effect in one transaction.
+- Important boundary: the standalone validator is not an atomic side-effect transaction. Calling it and then writing to an unrelated sink has a TOCTOU race. Strict production fencing requires the effect store itself to serialize token validation with the effect; the file stores are still single-process-instance only.
+- Added tests for valid token issuance, unowned tasks, stale epochs, stale member generations, expired membership, and lease-generation replacement.
+- Exact-HEAD gofmt/build/test/race/vet remain unverified. See docs/P10-233.md.
