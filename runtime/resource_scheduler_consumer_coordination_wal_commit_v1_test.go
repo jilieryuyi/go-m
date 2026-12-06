@@ -28,6 +28,12 @@ func TestWALCommitterV1AppendAndCommit(t *testing.T) {
 	if effect.WALSequence != sequence || string(effect.Payload) != "payload-1" {
 		t.Fatalf("effect does not match WAL frame: %+v", effect)
 	}
+	bySequence, found, err := coordination.GetWALCommit(ctx, token.GroupID, token.TaskID, sequence)
+	if err != nil || !found || bySequence.EffectID != "effect-1" {
+		t.Fatalf("WAL sequence lookup=%+v found=%v err=%v", bySequence, found, err)
+	}
+	last, err := coordination.LastCommittedWALSequence(ctx, token.GroupID, token.TaskID)
+	if err != nil || last != sequence { t.Fatalf("last committed WAL sequence=%d err=%v", last, err) }
 }
 
 func TestWALCommitterV1ReplaysDurableFrameAfterCoordinationFailure(t *testing.T) {
