@@ -595,12 +595,20 @@ func (s *ResourceRecoveryScheduler) PruneTerminalTasks(ctx context.Context, maxR
 	if !ok { return 0, fmt.Errorf("recovery task store does not support terminal-history deletion") }
 	records, err := s.store.List(ctx)
 	if err != nil { return 0, fmt.Errorf("list recovery task history for pruning: %w", err) }
+	// Keep terminal prerequisites while any unfinished task still refers to
+	// them; otherwise retention could turn a valid dependency into a missing one.
+	protectedDependencies := make(map[string]struct{})
+	for _, record := range records {
+		if record.State == ResourceRecoveryTaskPending || record.State == ResourceRecoveryTaskRunning {
+			for _, dependencyID := range record.DependsOn { protectedDependencies[dependencyID] = struct{}{} }
+		}
+	}
 	terminal := make([]ResourceRecoveryTaskRecord, 0, len(records))
 	for _, record := range records {
 		switch record.State {
 		case ResourceRecoveryTaskSucceeded, ResourceRecoveryTaskFailed,
 			ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
-			terminal = append(terminal, record)
+			if _, protected := protectedDependencies[record.ID]; !protected { terminal = append(terminal, record) }
 		}
 	}
 	sort.Slice(terminal, func(i, j int) bool {
