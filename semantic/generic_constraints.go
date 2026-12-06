@@ -56,9 +56,13 @@ type genericConstraintRelationKey struct {
 	super string
 }
 
-func indexGenericConstraintRelations(relations []GenericTypeRelation) map[genericConstraintRelationKey]GenericTypeRelation {
-	index := make(map[genericConstraintRelationKey]GenericTypeRelation, len(relations))
-	for _, relation := range relations {
+func indexGenericConstraintRelations(relations []GenericTypeRelation) map[genericConstraintRelationKey]*GenericTypeRelation {
+	// Keep pointers into the immutable relation slice instead of copying each
+	// relation value and its provenance slice headers into the map. The slice
+	// remains alive through the diagnostic materialization using this index.
+	index := make(map[genericConstraintRelationKey]*GenericTypeRelation, len(relations))
+	for relationIndex := range relations {
+		relation := &relations[relationIndex]
 		index[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = relation
 	}
 	return index
@@ -68,7 +72,7 @@ func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind 
 	return genericConstraintEvidenceWithIndex(typ, sourcePath, propagationPath, boundKind, indexGenericConstraintRelations(relations))
 }
 
-func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, boundKind string, relationIndex map[genericConstraintRelationKey]GenericTypeRelation) GenericConstraintEvidence {
+func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, boundKind string, relationIndex map[genericConstraintRelationKey]*GenericTypeRelation) GenericConstraintEvidence {
 	steps := splitGenericProvenance(propagationPath, " -> ")
 	edges := make([]GenericConstraintPropagationStep, 0, len(steps))
 	for index := 1; index < len(steps); index++ {
