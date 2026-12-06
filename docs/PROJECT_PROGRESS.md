@@ -3721,3 +3721,4 @@ Extended graph snapshots with sorted, detached lower/upper bound evidence and al
 ## P9-180 (2026-12-06)
 
 Unified generic function instantiation with the constraint collector/solver. Added a cache-aware entry point, retained structural unification as completion for upper-only variables, and preserved post-inference dependent-bound validation. Added nested callback variance-conflict and cache-reuse regressions. Local tests were not run; CI status is not yet confirmed.
+\n- Follow-up regression: verify structural completion of variables with upper-only evidence, while keeping lower-bound solver results authoritative.\n
