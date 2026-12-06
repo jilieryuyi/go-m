@@ -419,33 +419,20 @@ func (f *NativeFunction) InstantiateForThunks(arguments []*Thunk, supplied []boo
 	if len(arguments) != len(f.Parameters) {
 		return nil, fmt.Errorf("generic thunk argument count mismatch: got %d, want %d", len(arguments), len(f.Parameters))
 	}
-	patterns := make([]semantic.Type, 0, len(arguments))
-	actuals := make([]semantic.Type, 0, len(arguments))
+	patterns := make([]semantic.Type, len(f.Parameters))
 	for index, parameter := range f.Parameters {
-		if parameter.Type == nil || !runtimeTypeContainsVariable(*parameter.Type) {
-			continue
+		if parameter.Type == nil {
+			patterns[index] = semantic.UnknownType()
+		} else {
+			patterns[index] = semantic.CloneType(*parameter.Type)
 		}
-		patterns = append(patterns, *parameter.Type)
-		if index < len(arguments) && arguments[index] != nil {
-			if staticType, ok := arguments[index].StaticType(); ok && staticType.Kind != semantic.TypeUnknown {
-				actuals = append(actuals, staticType)
-				continue
-			}
-			if index < len(supplied) && supplied[index] {
-				if value, ok := arguments[index].CompletedValue(); ok {
-					actuals = append(actuals, semanticTypeFromRuntimeValue(value, nil, 0))
-					continue
-				}
-			}
-		}
-		actuals = append(actuals, semantic.UnknownType())
 	}
-	if len(patterns) == 0 {
-		return f, nil
-	}
-	substitution, err := semantic.InferTypeArguments(patterns, actuals)
+	_, substitution, err := specializeCallableTypes(patterns, arguments, supplied)
 	if err != nil {
 		return nil, err
+	}
+	if len(substitution) == 0 {
+		return f, nil
 	}
 	return f.Instantiate(substitution)
 }
