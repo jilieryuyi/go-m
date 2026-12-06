@@ -237,7 +237,7 @@ type testEqualityTableIterator struct {
 func (it *testEqualityTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.index == 0 {
 		it.index++
-		*it.calls++
+		(*it.calls)++
 		row, err := RecordValue(RecordField{Name: "A", Value: NumberFromInt64(1)})
 		if err != nil { return Value{}, false, err }
 		if it.cancel != nil { it.cancel() }
