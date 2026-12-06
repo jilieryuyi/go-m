@@ -128,3 +128,61 @@ func TestGenericSignatureDoesNotMapEvidenceForInvalidInvocation(t *testing.T) {
 		t.Fatalf("invalid invocation received guessed related locations: %+v", constraintErr.Related)
 	}
 }
+
+
+func TestGenericSignatureDoesNotMapEvidenceForOtherInvalidInvocations(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "first", Type: variable},
+				{Name: "second", Type: variable},
+			},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "first", Type: primitive("number")},
+			{Name: "second", Type: primitive("text")},
+		},
+		Return: typePointer(primitive("number")),
+	}
+	value := &ast.Literal{Kind: token.Number, Value: "1"}
+	cases := []struct {
+		name string
+		arguments []*ast.Argument
+	}{
+		{
+			name: "unknown named argument",
+			arguments: []*ast.Argument{{Name: &ast.Identifier{Name: "missing"}, Value: value}},
+		},
+		{
+			name: "excess positional argument",
+			arguments: []*ast.Argument{{Value: value}, {Value: value}, {Value: value}},
+		},
+		{
+			name: "missing argument value",
+			arguments: []*ast.Argument{{Name: &ast.Identifier{Name: "first"}}},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			invocation := &ast.InvokeExpr{Arguments: test.arguments}
+			_, _, err := signature.InstantiateFromAST(actual, invocation, "invalid-call.m")
+			constraintErr, ok := err.(*GenericConstraintError)
+			if !ok {
+				t.Fatalf("InstantiateFromAST() error = %v, want GenericConstraintError", err)
+			}
+			if constraintErr.Location != nil || len(constraintErr.Related) != 0 {
+				t.Fatalf("invalid invocation received guessed diagnostic locations: location=%+v related=%+v", constraintErr.Location, constraintErr.Related)
+			}
+			for _, evidence := range constraintErr.Evidence {
+				if evidence.Location != nil {
+					t.Fatalf("invalid invocation evidence received guessed location: %+v", evidence.Location)
+				}
+			}
+		})
+	}
+}
