@@ -181,3 +181,36 @@ func TestGenericConstraintRelationIdentityIsStableAcrossLocationEnrichment(t *te
 		t.Fatalf("cloned relation location aliases original: %q", got)
 	}
 }
+
+
+func TestGenericConstraintRelationIndexRetainsCanonicalRelation(t *testing.T) {
+	location := SourceSpan{File: "query.m", Start: 4, End: 9}
+	relation := GenericTypeRelation{
+		Sub: "A", Super: "B", ID: "relation-A-B",
+		Location: &location, Locations: []SourceSpan{location},
+		Origins: []GenericRelationOrigin{{ID: "origin-A-B", Location: location}},
+	}
+	relations := []GenericTypeRelation{relation}
+	index := indexGenericConstraintRelations(relations)
+	key := genericConstraintRelationKey{sub: "A", super: "B"}
+	got, ok := index[key]
+	if !ok {
+		t.Fatal("relation index lost the directed relation")
+	}
+	if got != &relations[0] {
+		t.Fatal("relation index must retain a reference instead of copying relation values")
+	}
+	evidence := genericConstraintEvidenceWithIndex(
+		primitive("number"), "argument.value", "A -> B", "lower", index,
+	)
+	if len(evidence.PropagationEdges) != 1 {
+		t.Fatalf("propagation edges = %d, want 1", len(evidence.PropagationEdges))
+	}
+	edge := evidence.PropagationEdges[0]
+	if edge.RelationID != relation.ID || edge.RelationLocation == nil || *edge.RelationLocation != location {
+		t.Fatalf("indexed relation metadata was not preserved: %+v", edge)
+	}
+	if len(edge.RelationOrigins) != 1 || edge.RelationOrigins[0].ID != "origin-A-B" {
+		t.Fatalf("indexed relation origins = %+v", edge.RelationOrigins)
+	}
+}
