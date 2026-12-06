@@ -344,3 +344,57 @@ func TestGenericSignatureInstantiateRejectsRecursiveActualType(t *testing.T) {
 		t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err)
 	}
 }
+
+
+// Optional generic parameters contribute their underlying value type as
+// evidence; the implicit nullability of the parameter domain must not leak
+// into the inferred type variable.
+func TestGenericSignatureOptionalParameterInfersUnderlyingType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: variable, Optional: true}},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
+		Return: typePointer(primitive("number")),
+	}
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil {
+		t.Fatalf("Instantiate() error = %v", err)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number (not nullable<number>)", got)
+	}
+	if instantiated.Return == nil || instantiated.Return.Kind != TypePrimitive || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated return = %v, want number", instantiated.Return)
+	}
+	if len(instantiated.Parameters) != 1 || !instantiated.Parameters[0].Optional {
+		t.Fatalf("instantiated optional parameter metadata lost: %#v", instantiated.Parameters)
+	}
+}
+
+func TestGenericSignatureOptionalParameterRejectsRequiredActual(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: variable, Optional: true}},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("number")),
+	}
+	if _, _, err := signature.Instantiate(actual); err == nil {
+		t.Fatal("Instantiate() accepted a required actual parameter for an optional generic contract")
+	}
+}
