@@ -46,17 +46,12 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	}
 	directory = absoluteDirectory
 	lockPath := filepath.Join(directory, ".wal-rotation.lock")
-	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(lockPath)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation already in progress: %w", err) }
-		return zero, fmt.Errorf("acquire WAL rotation lock: %w", err)
+		return zero, fmt.Errorf("acquire durable WAL rotation lock: %w", err)
 	}
-	if err := lock.Sync(); err != nil {
-		_ = lock.Close(); _ = os.Remove(lockPath)
-		return zero, fmt.Errorf("sync WAL rotation lock: %w", err)
-	}
-	if err := lock.Close(); err != nil { _ = os.Remove(lockPath); return zero, fmt.Errorf("close WAL rotation lock: %w", err) }
-	defer os.Remove(lockPath)
+	defer func() { _ = lock.release() }()
 
 	current, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest before rotation: %w", err) }
@@ -83,17 +78,12 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	// This both rejects an existing writer and prevents a new writer opening
 	// between the quiescence check and manifest publication.
 	writerLockPath := activePath + ".lock"
-	writerLock, err := os.OpenFile(writerLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	writerLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(writerLockPath)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("active WAL writer is still present: %w", err) }
-		return zero, fmt.Errorf("acquire active WAL rotation fence: %w", err)
+		return zero, fmt.Errorf("acquire durable active WAL rotation fence: %w", err)
 	}
-	if err := writerLock.Sync(); err != nil {
-		_ = writerLock.Close(); _ = os.Remove(writerLockPath)
-		return zero, fmt.Errorf("sync active WAL rotation fence: %w", err)
-	}
-	if err := writerLock.Close(); err != nil { _ = os.Remove(writerLockPath); return zero, fmt.Errorf("close active WAL rotation fence: %w", err) }
-	defer os.Remove(writerLockPath)
+	defer func() { _ = writerLock.release() }()
 	info, err := os.Lstat(activePath)
 	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
