@@ -119,6 +119,7 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 	}
 	effects := make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect, len(snapshot.Effects))
+	walSequences := make(map[resourceRecoveryTaskConsumerTaskKey]uint64)
 	for _, effect := range snapshot.Effects {
 		token := ResourceRecoveryTaskConsumerOwnershipToken{
 			GroupID: effect.GroupID, ConsumerID: effect.ConsumerID, TaskID: effect.TaskID,
@@ -130,6 +131,13 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 		if sha256.Sum256(effect.Payload) != effect.PayloadHash {
 			return fmt.Errorf("v2 effect payload hash mismatch")
+		}
+		if effect.WALSequence > 0 {
+			taskKey := resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}
+			if effect.WALSequence <= walSequences[taskKey] {
+				return fmt.Errorf("v2 WAL effect sequence is not strictly increasing for group %q task %q", effect.GroupID, effect.TaskID)
+			}
+			walSequences[taskKey] = effect.WALSequence
 		}
 		key := resourceRecoveryTaskConsumerEffectKey{groupID: effect.GroupID, taskID: effect.TaskID, effectID: effect.EffectID}
 		if _, exists := effects[key]; exists {
