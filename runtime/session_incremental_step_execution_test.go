@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -98,5 +100,35 @@ func TestEvaluateIncrementalStepStagesCacheUntilExplicitCommit(t *testing.T) {
 	session.commitIncrementalStepResults(results)
 	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"A"}); !ok {
 		t.Fatal("committed SCC value missing from exported cache")
+	}
+}
+
+
+func TestEvaluateIncrementalStepCancellationCanRetryWithoutCacheLeak(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main; A = 0; B = A + 1;`)
+	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 40)
+	if err != nil { t.Fatal(err) }
+	session, _, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 41)
+	if err != nil { t.Fatal(err) }
+	plan := session.IncrementalExecutionPlanFrom(previous)
+	if len(plan.Steps) != 2 { t.Fatalf("steps = %d, want two", len(plan.Steps)) }
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = session.EvaluateIncrementalStep(plan, 0, NewEvaluationContextWithContext(ctx))
+	if !errors.Is(err, context.Canceled) { t.Fatalf("first evaluation error = %v, want context.Canceled", err) }
+	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"A"}); ok {
+		t.Fatal("canceled SCC leaked a reusable cache value")
+	}
+
+	results, err := session.EvaluateIncrementalStep(plan, 0, NewEvaluationContext())
+	if err != nil { t.Fatalf("retry after cancellation: %v", err) }
+	if len(results) != 1 { t.Fatalf("retry results = %#v, want only A", results) }
+	if got := session.Stats().CompletedMembers; got != 1 {
+		t.Fatalf("completed members after retry = %d, want 1", got)
+	}
+	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"A"}); !ok {
+		t.Fatal("successful retry did not publish A")
 	}
 }
