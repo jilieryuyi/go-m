@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-124 — Iterative full generic substitution and traversal-order preservation
+
+- Replaced recursive full substitution with an explicit task stack and pointer memoization.
+- Preserved its policy distinction from partial known-binding substitution: unresolved variables and alias cycles become Unknown in full substitution, while partial substitution retains unresolved variable nodes.
+- Added 20,000-level substitution coverage, alias-cycle sibling-resolution regression, and deterministic depth-first variable-discovery order tests.
+- Callback evidence collection continues to exclude parameter domains while preserving result traversal order.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful CI runner execution.
+
+
 ### P9-124 — Iterative full generic substitution
 
 - Replaced recursive full substitution with an explicit task stack and pointer memoization.
