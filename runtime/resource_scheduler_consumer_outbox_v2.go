@@ -50,7 +50,7 @@ func validateResourceRecoveryTaskConsumerOutboxRecord(record ResourceRecoveryTas
 	if record.ID == "" || record.GroupID == "" || record.TaskID == "" || record.EffectID == "" ||
 		record.ConsumerID == "" || record.AssignmentEpoch == 0 || record.MemberGeneration == 0 ||
 		record.LeaseGeneration == 0 {
-		return fmt.Errorf("outbox identity and attempt count must be complete")
+		return fmt.Errorf("outbox identity must be complete")
 	}
 	if sha256.Sum256(record.Payload) != record.PayloadHash {
 		return fmt.Errorf("outbox payload hash mismatch")
@@ -211,9 +211,19 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutbox(
 }
 
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ListOutbox(ctx context.Context) ([]ResourceRecoveryTaskConsumerOutboxRecord, error) {
+	if s == nil || s.store == nil { return nil, fmt.Errorf("nil v2 coordination ownership adapter") }
 	snapshot, err := s.store.Load(ctx)
 	if err != nil { return nil, err }
 	out := make([]ResourceRecoveryTaskConsumerOutboxRecord, len(snapshot.Outbox))
 	for i, record := range snapshot.Outbox { out[i] = cloneResourceRecoveryTaskConsumerOutboxRecord(record) }
 	return out, nil
 }
+
+
+// ResourceRecoveryTaskConsumerFencedOutboxCommitter atomically commits a
+// task result and its durable external-delivery intent.
+type ResourceRecoveryTaskConsumerFencedOutboxCommitter interface {
+	CommitFencedOutbox(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, []byte) error
+}
+
+var _ ResourceRecoveryTaskConsumerFencedOutboxCommitter = (*ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2)(nil)
