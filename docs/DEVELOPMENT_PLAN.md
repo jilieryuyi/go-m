@@ -6688,3 +6688,16 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify retry recognizes the already-committed Manifest and safely finalizes the Intent.
 - [ ] Add deterministic lock-release failure injection and verify returned-result semantics.
 - [ ] Add subprocess interruption tests and resolve CI failure baseline.
+
+
+## P10-337 — Checkpoint-authorized WAL retention Manifest transition
+
+- [x] Add a pure validator for an exact current Manifest prefix selected by a durable retention intent.
+- [x] Require source/target generation agreement and exactly one generation increment.
+- [x] Preserve all unselected sealed segments, their order, and immutable metadata.
+- [x] Preserve Active Segment identity and first sequence.
+- [x] Reject non-Prepared intent publication, forged prefix metadata, middle-segment selection, suffix removal/reordering, and generation mismatch.
+- [ ] Recompute checkpoint proof under the retention fence immediately before publication.
+- [ ] Add a dedicated retention-authorized Manifest CAS path without weakening ordinary append-only CAS.
+- [ ] Implement crash-recoverable post-publication prefix unlink and restart reconciliation.
+- [ ] Run gofmt, focused tests, full suite, race detector, and vet on a functioning runner.
