@@ -338,3 +338,36 @@ func TestFileResourceRecoveryTaskStoreDeletePersistsAndIsIdempotent(t *testing.T
 		t.Fatalf("Delete with canceled context = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestFileResourceRecoveryTaskStorePersistsAndDetachesDependencies(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dependencies.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "child"), Pool: "pool", Key: "child",
+		State: ResourceRecoveryTaskPending, Priority: 7,
+		DependsOn: []string{recoveryTaskID("pool", "root")},
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.DependsOn[0] = "mutated-input"
+	got, ok, err := store.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if got.Priority != 7 || got.DependsOn[0] != recoveryTaskID("pool", "root") {
+		t.Fatalf("stored scheduling metadata = %+v", got)
+	}
+	got.DependsOn[0] = "mutated-output"
+	listed, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if listed[0].DependsOn[0] != recoveryTaskID("pool", "root") {
+		t.Fatalf("file store returned a shared dependency slice: %+v", listed[0])
+	}
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	restored, ok, err := reopened.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("reopened Get = (%+v, %v, %v)", restored, ok, err) }
+	if restored.Priority != 7 || restored.DependsOn[0] != recoveryTaskID("pool", "root") {
+		t.Fatalf("reopened scheduling metadata = %+v", restored)
+	}
+}
