@@ -1140,3 +1140,80 @@ func TestHostRegistryMetricsHistoryLimitCanBeReducedImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+func TestHostRegistryConcurrentExecuteReplaceMetricsAndClose(t *testing.T) {
+	hosts := NewHostRegistry()
+	if err := hosts.Register("worker", &testHostExecutor{}); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remote", "worker", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var workers sync.WaitGroup
+	errs := make(chan error, 8*40+32)
+	for worker := 0; worker < 8; worker++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := 0; i < 40; i++ {
+				_, callErr := function.Contextual(nil, NewEvaluationContext())
+				if callErr != nil && !errors.Is(callErr, ErrHostRegistryClosed) {
+					errs <- callErr
+					return
+				}
+			}
+		}()
+	}
+
+	replaceDone := make(chan struct{})
+	go func() {
+		defer close(replaceDone)
+		for i := 0; i < 24; i++ {
+			replaceErr := hosts.ReplaceExecutorContext(context.Background(), "worker", &testHostExecutor{})
+			if errors.Is(replaceErr, ErrHostRegistryClosed) {
+				return
+			}
+			if replaceErr != nil {
+				errs <- replaceErr
+				return
+			}
+		}
+	}()
+
+	metricsDone := make(chan struct{})
+	go func() {
+		defer close(metricsDone)
+		for i := 0; i < 200; i++ {
+			snapshots := hosts.ExecutorMetrics()
+			for _, snapshot := range snapshots {
+				if snapshot.ActiveCalls < 0 || snapshot.Successes+snapshot.Failures+snapshot.Cancellations > snapshot.TotalCalls {
+					errs <- fmt.Errorf("inconsistent metrics snapshot: %#v", snapshot)
+					return
+				}
+			}
+		}
+	}()
+
+	workers.Wait()
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- hosts.CloseContext(context.Background()) }()
+	<-replaceDone
+	<-metricsDone
+	if closeErr := <-closeDone; closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	select {
+	case callErr := <-errs:
+		t.Fatal(callErr)
+	default:
+	}
+	metrics := hosts.ExecutorMetrics()
+	for _, snapshot := range metrics {
+		if snapshot.ActiveCalls != 0 {
+			t.Fatalf("active calls remain after shutdown: %#v", snapshot)
+		}
+	}
+}
