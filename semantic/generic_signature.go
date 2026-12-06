@@ -50,11 +50,14 @@ func (s GenericSignature) Validate() error {
 	allowed := make(map[string]struct{}, len(declared))
 	for name := range declared { allowed[name] = struct{}{} }
 	for _, parameter := range s.Parameters {
-		for label, bound := range map[string]*Type{"lower bound":parameter.LowerBound, "upper bound":parameter.UpperBound} {
-			if bound == nil { continue }
-			for _, name := range freeTypeVariables(*bound) {
+		for _, entry := range []struct{ label string; bound *Type }{
+			{label:"lower bound",bound:parameter.LowerBound},
+			{label:"upper bound",bound:parameter.UpperBound},
+		} {
+			if entry.bound == nil { continue }
+			for _, name := range freeTypeVariables(*entry.bound) {
 				if _, exists := allowed[name]; !exists {
-					return &GenericSignatureError{Variable:parameter.Name, Reason:label+" references unbound type variable "+name}
+					return &GenericSignatureError{Variable:parameter.Name, Reason:entry.label+" references unbound type variable "+name}
 				}
 			}
 		}
