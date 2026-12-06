@@ -61,11 +61,6 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			return fmt.Errorf("member %s is both added and dependencies-changed", identity)
 		}
 	}
-	for identity := range modified {
-		if _, exists := dependenciesChanged[identity]; exists {
-			continue // A changed expression may also change its dependency edges.
-		}
-	}
 	validateEdges := func(label string, edges []semantic.DependencyEdgeChange) error {
 		seen := make(map[semantic.DependencyEdgeChange]struct{}, len(edges))
 		for _, edge := range edges {
@@ -142,6 +137,17 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			return fmt.Errorf("unaffected member %s!%s occurs more than once", identity.Section, identity.Member)
 		}
 		unaffected[identity] = struct{}{}
+	}
+	for label, identities := range map[string]map[semantic.MemberIdentity]struct{}{
+		"added": added,
+		"modified": modified,
+		"dependencies-changed": dependenciesChanged,
+	} {
+		for identity := range identities {
+			if _, scheduled := stepOf[identity]; !scheduled {
+				return fmt.Errorf("%s member %s is absent from scheduled steps", label, identity)
+			}
+		}
 	}
 	for identity := range removed {
 		if _, scheduled := stepOf[identity]; scheduled {
