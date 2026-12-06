@@ -747,3 +747,66 @@ func TestCollectGenericBoundsRejectsNestedCallbackShapeMismatchAtomically(t *tes
 		t.Fatalf("failed callback collection mutated constraints: before %s, after %s", before, got)
 	}
 }
+
+
+// Two nested callback parameter positions reverse variance twice. The
+// innermost U therefore receives lower-bound evidence from the concrete
+// callback input, not an upper bound.
+func TestGenericSignaturePropagatesDoubleCallbackVariance(t *testing.T) {
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	innerPattern := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: uVar}},
+		Return: typePointer(primitive("text")),
+	}
+	outerPattern := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "transform", Type: innerPattern}},
+		Return: typePointer(primitive("text")),
+	}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "U"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "handler", Type: outerPattern}},
+			Return: typePointer(primitive("boolean")),
+		},
+	}
+	innerActual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	outerActual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "callback", Type: innerActual}},
+		Return: typePointer(primitive("text")),
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "handler", Type: outerActual}},
+		Return: typePointer(primitive("boolean")),
+	}
+	_, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+	if got := substitution["U"].String(); got != "number" {
+		t.Fatalf("double-contravariant callback inferred U = %s, want number", got)
+	}
+}
+
+func TestCollectGenericBoundsRejectsNestedCallbackOptionalMismatchAtomically(t *testing.T) {
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	patternCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: uVar, Optional: true}},
+		Return: typePointer(primitive("text")),
+	}
+	actualCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: patternCallback}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: actualCallback}}}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("Existing", primitive("logical"), "seed"); err != nil { t.Fatal(err) }
+	before := constraints.Fingerprint()
+	if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("collector accepted required actual callback parameter for optional contract")
+	}
+	if got := constraints.Fingerprint(); got != before {
+		t.Fatalf("failed optional callback collection mutated constraints: before %s, after %s", before, got)
+	}
+}
