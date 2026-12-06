@@ -373,3 +373,26 @@ func TestFileResourceRecoveryTaskStorePersistsAndDetachesDependencies(t *testing
 		t.Fatalf("reopened scheduling metadata = %+v", restored)
 	}
 }
+
+
+func TestFileResourceRecoveryTaskStorePersistsExecutorPayloadAndResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "executor.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID:recoveryTaskID("executor","persist"), Pool:"executor", Key:"persist",
+		State:ResourceRecoveryTaskSucceeded, Executor:"render",
+		Payload:[]byte("input"), Result:[]byte("output"),
+		CreatedAt:time.Now(), UpdatedAt:time.Now(),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.Payload[0] = 'X'
+	record.Result[0] = 'Y'
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	got, ok, err := reopened.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if got.Executor != "render" || string(got.Payload) != "input" || string(got.Result) != "output" {
+		t.Fatalf("executor metadata did not survive reopen: %+v", got)
+	}
+}
