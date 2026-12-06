@@ -246,6 +246,47 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	})
 }
 
+// GetWALCommit returns the immutable effect associated with one task WAL
+// sequence. It is intended for replay scanners deciding whether a durable
+// frame has already crossed the coordination commit boundary.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommit(
+	ctx context.Context, groupID, taskID string, sequence uint64,
+) (ResourceRecoveryTaskConsumerFencedEffect, bool, error) {
+	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	if groupID == "" || taskID == "" || sequence == 0 { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("WAL commit lookup identity and sequence must be non-zero") }
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	for _, effect := range snapshot.Effects {
+		if effect.GroupID == groupID && effect.TaskID == taskID && effect.WALSequence == sequence {
+			return cloneResourceRecoveryTaskConsumerFencedEffect(effect), true, nil
+		}
+	}
+	return ResourceRecoveryTaskConsumerFencedEffect{}, false, nil
+}
+
+// LastCommittedWALSequence returns the largest committed WAL sequence for one
+// task. It is a coordination watermark, not proof that all earlier frames were
+// committed; callers must still handle sequence gaps during replay.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) LastCommittedWALSequence(
+	ctx context.Context, groupID, taskID string,
+) (uint64, error) {
+	if s == nil || s.store == nil { return 0, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return 0, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return 0, err }
+	if groupID == "" || taskID == "" { return 0, fmt.Errorf("WAL commit lookup identity must not be empty") }
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return 0, err }
+	var last uint64
+	for _, effect := range snapshot.Effects {
+		if effect.GroupID == groupID && effect.TaskID == taskID && effect.WALSequence > last {
+			last = effect.WALSequence
+		}
+	}
+	return last, nil
+}
+
 // GetEffect returns a detached copy of an immutable effect record.
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetEffect(
 	ctx context.Context, groupID, taskID, effectID string,
