@@ -887,3 +887,35 @@ func genericUnificationTypeMismatchPath(pattern,actual Type,path string) string 
 	}
 	return ""
 }
+
+
+// InferTypeArguments infers a single generic substitution from corresponding
+// parameter patterns and actual argument types. All evidence is collected
+// atomically: an incompatible argument leaves no partially inferred result.
+// Unknown actual types contribute no evidence. Function-valued arguments use
+// the callback variance rules used by invocation inference.
+func InferTypeArguments(patterns, actuals []Type) (map[string]Type, error) {
+	if len(patterns) != len(actuals) {
+		return nil, fmt.Errorf("generic inference pattern/actual count mismatch: %d != %d", len(patterns), len(actuals))
+	}
+	substitution := make(map[string]Type)
+	for index := range patterns {
+		if actuals[index].Kind == TypeUnknown {
+			continue
+		}
+		var err error
+		if patterns[index].Kind == TypeFunction {
+			err = unifyCallbackTypeVariablesDetailed(patterns[index], actuals[index], substitution)
+		} else {
+			err = unifyTypeVariablesDetailed(patterns[index], actuals[index], substitution)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("generic argument %d: %w", index+1, err)
+		}
+	}
+	result := make(map[string]Type, len(substitution))
+	for name, typ := range substitution {
+		result[name] = CloneType(typ)
+	}
+	return result, nil
+}
