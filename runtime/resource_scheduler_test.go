@@ -71,8 +71,17 @@ func TestResourceRecoverySchedulerRetriesToLimit(t *testing.T) {
 
 func TestResourceRecoverySchedulerCloseHonorsWaitContext(t *testing.T) {
 	manager := NewResourceManager()
+	retryEntered := make(chan struct{})
+	unblockRetry := make(chan struct{})
+	var calls atomic.Int32
 	lease, _, err := manager.Acquire(context.Background(), "pool", "blocked", func(context.Context) (any, func(context.Context) error, error) {
-		return "value", func(context.Context) error { return errors.New("initial failure") }, nil
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 2 {
+				close(retryEntered)
+				<-unblockRetry
+			}
+			return errors.New("cleanup failure")
+		}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial failure") }
@@ -81,11 +90,18 @@ func TestResourceRecoverySchedulerCloseHonorsWaitContext(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	if err := scheduler.Schedule("pool", "blocked"); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "blocked"); err != nil { t.Fatal(err) }
+	select {
+	case <-retryEntered:
+	case <-time.After(time.Second):
+		t.Fatal("retry did not start")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := scheduler.Close(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Close error = %v, want context.Canceled", err)
 	}
+	close(unblockRetry)
 	if err := scheduler.Close(context.Background()); err != nil {
 		t.Fatalf("second Close should wait for completion: %v", err)
 	}
