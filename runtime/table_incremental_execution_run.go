@@ -75,6 +75,7 @@ type TableIncrementalExecutionRun struct {
 	taskIndex map[string]int
 	dependencies map[string][]string
 	dependents map[string][]string
+	readyTaskIDs []string // sorted lexical index; guarded by mu
 	revision *TableLineageRevision
 	checkpointVersion uint64
 }
@@ -114,6 +115,7 @@ func NewTableIncrementalExecutionRun(runID string, schedule TableIncrementalExec
 	}
 	for id:=range run.dependents { sort.Strings(run.dependents[id]) }
 	if err:=run.refreshReadyLocked();err!=nil{return nil,err}
+	run.rebuildReadyIndexLocked()
 	fingerprint, err := tableIncrementalScheduleFingerprint(schedule)
 	if err != nil { return nil, err }
 	run.snapshot.ScheduleFingerprint = fingerprint
@@ -127,17 +129,12 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTask() (TableIncrementalTaskSta
 	if r==nil{return TableIncrementalTaskStatus{},false,fmt.Errorf("execution run is nil")}
 	r.mu.Lock();defer r.mu.Unlock()
 	if r.snapshot.State==TableIncrementalRunCancelled{return TableIncrementalTaskStatus{},false,nil}
-	id := ""
-	for _, status := range r.snapshot.Tasks {
-		if status.State == TableIncrementalTaskReady && (id == "" || status.PlanNodeID < id) {
-			id = status.PlanNodeID
-		}
-	}
+	id := r.popFirstReadyTaskIDLocked()
 	if id == "" { return TableIncrementalTaskStatus{}, false, nil }
 	index:=r.taskIndex[id];now:=time.Now().UTC()
 	status:=&r.snapshot.Tasks[index]
 	if status.Attempt == int(^uint(0)>>1) { return TableIncrementalTaskStatus{}, false, fmt.Errorf("task %q attempt counter exhausted", id) }
-	status.State=TableIncrementalTaskRunning;status.Attempt++;status.StartedAt=&now
+	r.setTaskStateLocked(index, TableIncrementalTaskRunning);status.Attempt++;status.StartedAt=&now
 	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
 	return cloneIncrementalTaskStatus(*status),true,nil
 }
@@ -156,11 +153,11 @@ func (r *TableIncrementalExecutionRun) CompleteTask(planNodeID string, taskErr e
 	}
 	now:=time.Now().UTC();status.FinishedAt=&now
 	if taskErr!=nil {
-		status.State=TableIncrementalTaskFailed
+		r.setTaskStateLocked(index, TableIncrementalTaskFailed)
 		status.Error=taskErr.Error()
 		r.skipDescendantsLocked(planNodeID,now)
 	} else {
-		status.State=TableIncrementalTaskSucceeded
+		r.setTaskStateLocked(index, TableIncrementalTaskSucceeded)
 		status.Error=""
 		if r.snapshot.State!=TableIncrementalRunCancelled { r.refreshDependentsLocked(planNodeID,now) }
 	}
@@ -176,7 +173,7 @@ func (r *TableIncrementalExecutionRun) Cancel() error {
 	for i:=range r.snapshot.Tasks {
 		state:=r.snapshot.Tasks[i].State
 		if state==TableIncrementalTaskPending||state==TableIncrementalTaskReady||state==TableIncrementalTaskRunning {
-			r.snapshot.Tasks[i].State=TableIncrementalTaskCancelled;r.snapshot.Tasks[i].FinishedAt=&now
+			r.setTaskStateLocked(i, TableIncrementalTaskCancelled);r.snapshot.Tasks[i].FinishedAt=&now
 			r.snapshot.Tasks[i].LeaseOwner=""
 			r.snapshot.Tasks[i].LeaseToken=0
 			r.snapshot.Tasks[i].LeaseExpiresAt=nil
@@ -203,7 +200,7 @@ func (r *TableIncrementalExecutionRun) skipDescendantsLocked(failedID string,now
 		if _,ok:=seen[id];ok{continue};seen[id]=struct{}{}
 		index:=r.taskIndex[id];status:=&r.snapshot.Tasks[index]
 		if status.State==TableIncrementalTaskPending||status.State==TableIncrementalTaskReady {
-			status.State=TableIncrementalTaskSkipped;status.Error="dependency_failed";status.FinishedAt=&now
+			r.setTaskStateLocked(index, TableIncrementalTaskSkipped);status.Error="dependency_failed";status.FinishedAt=&now
 		}
 		queue=append(queue,r.dependents[id]...)
 	}
@@ -225,7 +222,7 @@ func (r *TableIncrementalExecutionRun) refreshDependentsLocked(completedID strin
 			if !exists { allSucceeded = false; break }
 			dependencyState := r.snapshot.Tasks[dependencyIndex].State
 			if dependencyState == TableIncrementalTaskFailed || dependencyState == TableIncrementalTaskSkipped || dependencyState == TableIncrementalTaskCancelled {
-				status.State = TableIncrementalTaskSkipped
+				r.setTaskStateLocked(index, TableIncrementalTaskSkipped)
 				status.Error = "dependency_not_successful"
 				status.FinishedAt = timePointer(now)
 				r.skipDescendantsLocked(dependentID, now)
@@ -234,7 +231,7 @@ func (r *TableIncrementalExecutionRun) refreshDependentsLocked(completedID strin
 			}
 			if dependencyState != TableIncrementalTaskSucceeded { allSucceeded = false }
 		}
-		if allSucceeded { status.State = TableIncrementalTaskReady }
+		if allSucceeded { r.setTaskStateLocked(index, TableIncrementalTaskReady) }
 	}
 }
 
@@ -246,13 +243,66 @@ func (r *TableIncrementalExecutionRun) refreshReadyLocked() error {
 		for _,dependency:=range r.dependencies[status.PlanNodeID] {
 			dependencyState:=r.snapshot.Tasks[r.taskIndex[dependency]].State
 			if dependencyState==TableIncrementalTaskFailed||dependencyState==TableIncrementalTaskSkipped||dependencyState==TableIncrementalTaskCancelled {
-				status.State=TableIncrementalTaskSkipped;status.Error="dependency_not_successful";status.FinishedAt=timePointer(time.Now().UTC());allSucceeded=false;break
+				r.setTaskStateLocked(i, TableIncrementalTaskSkipped);status.Error="dependency_not_successful";status.FinishedAt=timePointer(time.Now().UTC());allSucceeded=false;break
 			}
 			if dependencyState!=TableIncrementalTaskSucceeded{allSucceeded=false}
 		}
-		if allSucceeded{status.State=TableIncrementalTaskReady}
+		if allSucceeded{r.setTaskStateLocked(i, TableIncrementalTaskReady)}
 	}
 	return nil
+}
+
+// setTaskStateLocked maintains the sorted Ready index for every scheduler transition.
+func (r *TableIncrementalExecutionRun) setTaskStateLocked(index int, state TableIncrementalTaskState) {
+	status := &r.snapshot.Tasks[index]
+	if status.State == state { return }
+	if status.State == TableIncrementalTaskReady {
+		position := sort.SearchStrings(r.readyTaskIDs, status.PlanNodeID)
+		if position < len(r.readyTaskIDs) && r.readyTaskIDs[position] == status.PlanNodeID {
+			r.readyTaskIDs = append(r.readyTaskIDs[:position], r.readyTaskIDs[position+1:]...)
+		}
+	}
+	status.State = state
+	if state == TableIncrementalTaskReady {
+		position := sort.SearchStrings(r.readyTaskIDs, status.PlanNodeID)
+		r.readyTaskIDs = append(r.readyTaskIDs, "")
+		copy(r.readyTaskIDs[position+1:], r.readyTaskIDs[position:])
+		r.readyTaskIDs[position] = status.PlanNodeID
+	}
+}
+
+func (r *TableIncrementalExecutionRun) rebuildReadyIndexLocked() {
+	r.readyTaskIDs = r.readyTaskIDs[:0]
+	for _, status := range r.snapshot.Tasks {
+		if status.State == TableIncrementalTaskReady { r.readyTaskIDs = append(r.readyTaskIDs, status.PlanNodeID) }
+	}
+	sort.Strings(r.readyTaskIDs)
+}
+
+func (r *TableIncrementalExecutionRun) firstReadyTaskIDLocked() string {
+	for len(r.readyTaskIDs) > 0 {
+		id := r.readyTaskIDs[0]
+		index, ok := r.taskIndex[id]
+		if ok && r.snapshot.Tasks[index].State == TableIncrementalTaskReady { return id }
+		r.readyTaskIDs = r.readyTaskIDs[1:]
+	}
+	return ""
+}
+
+func (r *TableIncrementalExecutionRun) popFirstReadyTaskIDLocked() string {
+	id := r.firstReadyTaskIDLocked()
+	if id != "" { r.readyTaskIDs = r.readyTaskIDs[1:] }
+	return id
+}
+
+func (r *TableIncrementalExecutionRun) firstExpiredLeaseTaskIDLocked(now time.Time) string {
+	id := ""
+	for _, status := range r.snapshot.Tasks {
+		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
+			if id == "" || status.PlanNodeID < id { id = status.PlanNodeID }
+		}
+	}
+	return id
 }
 
 func (r *TableIncrementalExecutionRun) updateRunStateLocked() {
@@ -296,14 +346,8 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 	// Expired leases take priority over never-claimed ready tasks. Track
 	// the lexical minimum in each class in one pass, avoiding temporary slices
 	// and an O(n log n) sort on every worker claim.
-	expiredID, readyID := "", ""
-	for _, status := range r.snapshot.Tasks {
-		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			if expiredID == "" || status.PlanNodeID < expiredID { expiredID = status.PlanNodeID }
-		} else if status.State == TableIncrementalTaskReady {
-			if readyID == "" || status.PlanNodeID < readyID { readyID = status.PlanNodeID }
-		}
-	}
+	expiredID := r.firstExpiredLeaseTaskIDLocked(now)
+	readyID := r.firstReadyTaskIDLocked()
 	id := expiredID
 	if id == "" { id = readyID }
 	if id == "" { return TableIncrementalTaskLease{}, false, nil }
@@ -312,7 +356,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 		return TableIncrementalTaskLease{}, false, fmt.Errorf("task %q attempt counter exhausted", id)
 	}
 	status.Attempt++
-	status.State = TableIncrementalTaskRunning
+	r.setTaskStateLocked(r.taskIndex[id], TableIncrementalTaskRunning)
 	status.Error = ""
 	status.StartedAt = &now
 	status.FinishedAt = nil
@@ -348,12 +392,15 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 	ready := make([]int, 0, capacity)
 	for i := range r.snapshot.Tasks {
 		status := &r.snapshot.Tasks[i]
-		switch {
-		case status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now):
+		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
 			expired = retainLexicalMinTaskIndices(expired, i, capacity, r.snapshot.Tasks)
-		case status.State == TableIncrementalTaskReady:
-			ready = retainLexicalMinTaskIndices(ready, i, capacity, r.snapshot.Tasks)
 		}
+	}
+	for _, id := range r.readyTaskIDs {
+		index, ok := r.taskIndex[id]
+		if !ok || r.snapshot.Tasks[index].State != TableIncrementalTaskReady { continue }
+		ready = append(ready, index)
+		if len(ready) == capacity { break }
 	}
 	less := func(indices []int) {
 		sort.Slice(indices, func(i, j int) bool {
@@ -378,7 +425,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 	for _, index := range selected {
 		status := &r.snapshot.Tasks[index]
 		status.Attempt++
-		status.State = TableIncrementalTaskRunning
+		r.setTaskStateLocked(index, TableIncrementalTaskRunning)
 		status.Error = ""
 		status.StartedAt = &now
 		status.FinishedAt = nil
@@ -465,11 +512,11 @@ func (r *TableIncrementalExecutionRun) CompleteTaskWithLease(lease TableIncremen
 	status.LeaseToken = 0
 	status.LeaseExpiresAt = nil
 	if taskErr != nil {
-		status.State = TableIncrementalTaskFailed
+		r.setTaskStateLocked(r.taskIndex[lease.PlanNodeID], TableIncrementalTaskFailed)
 		status.Error = taskErr.Error()
 		r.skipDescendantsLocked(lease.PlanNodeID, now)
 	} else {
-		status.State = TableIncrementalTaskSucceeded
+		r.setTaskStateLocked(r.taskIndex[lease.PlanNodeID], TableIncrementalTaskSucceeded)
 		status.Error = ""
 	}
 	if r.snapshot.State != TableIncrementalRunCancelled {
