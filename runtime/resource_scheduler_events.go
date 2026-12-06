@@ -16,15 +16,22 @@ type ResourceRecoveryTaskEventFilter struct {
 	Key    string
 }
 
-// ResourceRecoveryTaskEventSubscription is a bounded live stream. Consumers
-// must drain Events; slow consumers lose notifications rather than blocking
-// task persistence or worker goroutines.
+// ErrResourceRecoveryTaskEventSubscriptionOverflow indicates that a bounded
+// live subscription dropped at least one notification. Consumers with durable
+// replay support should re-subscribe from their last processed sequence.
+var ErrResourceRecoveryTaskEventSubscriptionOverflow = errors.New("task event subscription overflow")
+
+// ResourceRecoveryTaskEventSubscription is a bounded live stream. A slow
+// subscriber never blocks task persistence; overflow is signaled so durable
+// consumers can recover missed notifications through replay.
 type ResourceRecoveryTaskEventSubscription struct {
 	Events     <-chan ResourceRecoveryTaskEvent
 	channel    chan ResourceRecoveryTaskEvent
 	dispatcher *ResourceRecoveryTaskEventDispatcher
 	id         uint64
 	dropped    uint64
+	overflow   chan struct{}
+	overflowOnce sync.Once
 	once       sync.Once
 }
 
@@ -56,6 +63,8 @@ func (s *ResourceRecoveryTaskEventSubscription) Next(ctx context.Context) (Resou
 			return ResourceRecoveryTaskEvent{}, false, nil
 		}
 		return event, true, nil
+	case <-s.overflow:
+		return ResourceRecoveryTaskEvent{}, false, ErrResourceRecoveryTaskEventSubscriptionOverflow
 	case <-ctx.Done():
 		return ResourceRecoveryTaskEvent{}, false, ctx.Err()
 	}
@@ -112,7 +121,7 @@ func (d *ResourceRecoveryTaskEventDispatcher) Subscribe(filter ResourceRecoveryT
 	d.nextID++
 	ch := make(chan ResourceRecoveryTaskEvent, buffer)
 	sub := &ResourceRecoveryTaskEventSubscription{
-		Events: ch, channel: ch, dispatcher: d, id: d.nextID,
+		Events: ch, channel: ch, dispatcher: d, id: d.nextID, overflow: make(chan struct{}),
 	}
 	d.subscribers[sub.id] = resourceRecoveryEventSubscriber{filter: filter, subscription: sub}
 	return sub, nil
@@ -141,6 +150,9 @@ func (d *ResourceRecoveryTaskEventDispatcher) Publish(event ResourceRecoveryTask
 		case subscriber.subscription.channel <- event:
 		default:
 			atomic.AddUint64(&subscriber.subscription.dropped, 1)
+			subscriber.subscription.overflowOnce.Do(func() {
+				close(subscriber.subscription.overflow)
+			})
 		}
 	}
 }
