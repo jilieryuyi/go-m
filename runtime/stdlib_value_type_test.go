@@ -1612,3 +1612,38 @@ func TestTypeDescriptorFieldsRejectEmptyNames(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTypeReflectionRoundTripsNestedRecordAndFunctionTypes(t *testing.T) {
+	record := evalTypeLibrary(t, `Type.ForRecord(Type.RecordFields(type [Id = number, optional Tags = {text}, Payload = table [Value = nullable logical]]))`)
+	recordInfo, ok := record.TypeInfo()
+	if !ok {
+		t.Fatal("record round-trip did not return a type value")
+	}
+	wantRecord := "record{Id: number, optional Tags: list<text>, Payload: table<record{Value: logical?}>}"
+	if got := recordInfo.String(); got != wantRecord {
+		t.Fatalf("nested record round-trip = %q, want %q", got, wantRecord)
+	}
+
+	function := evalTypeLibrary(t, `Type.ForFunction(Type.FunctionParameters(type function (value as number, optional fallback as text) as logical), Type.FunctionReturn(type function (value as number, optional fallback as text) as logical))`)
+	functionInfo, ok := function.TypeInfo()
+	if !ok {
+		t.Fatal("function round-trip did not return a type value")
+	}
+	wantFunction := "function(value: number, optional fallback: text) as logical"
+	if got := functionInfo.String(); got != wantFunction {
+		t.Fatalf("function round-trip = %q, want %q", got, wantFunction)
+	}
+}
+
+func TestTypeRecordReflectionRoundTripPreservesOpenShape(t *testing.T) {
+	original := evalTypeLibrary(t, `Type.ForRecord(Type.RecordFields(type [Id = number, optional Label = text, ...]), true)`)
+	info, ok := original.TypeInfo()
+	if !ok {
+		t.Fatal("open record round-trip did not return a type value")
+	}
+	want := "record{Id: number, optional Label: text, ...}"
+	if got := info.String(); got != want {
+		t.Fatalf("open record round-trip = %q, want %q", got, want)
+	}
+}
