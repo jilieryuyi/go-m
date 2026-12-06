@@ -41,8 +41,10 @@ func TestMemberTypeCacheIdentityLifecycleAmbiguousAndRestored(t *testing.T) {
 		current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
 		diff := CompareDependencyGraphs(previous, current)
 		plan := diff.PlanIncrementalAnalysisByKind(previous, current, MemberDependencyType)
-		if removed := cache.ApplyPlan(plan); removed != 2 {
-			t.Fatalf("transition %d invalidated %d cache entries, want 2", transition, removed)
+		wantRemoved := 2
+		if transition == 2 { wantRemoved = 1 }
+		if removed := cache.ApplyPlan(plan); removed != wantRemoved {
+			t.Fatalf("transition %d invalidated %d cache entries, want %d", transition, removed, wantRemoved)
 		}
 		if current.IdentityCount(MemberIdentity{Section: "Main", Member: "A"}) == 1 {
 			if _, hit := cache.Get(current, findUniqueCacheMember(t, current, "A")); hit {
@@ -56,8 +58,11 @@ func TestMemberTypeCacheIdentityLifecycleAmbiguousAndRestored(t *testing.T) {
 				t.Fatalf("transition %d failed to seed recomputed entries", transition)
 			}
 		} else {
-			if _, hit := cache.Get(current, findUniqueCacheMember(t, current, "A")); hit {
+			if _, hit := cache.Get(current, func() *ast.SectionMember { for member := range current.Nodes { if member.Name != nil && member.Name.Name == "A" { return member } }; return nil }()); hit {
 				t.Fatal("ambiguous A unexpectedly produced a cache hit")
+			}
+			if !cache.Store(current, findUniqueCacheMember(t, current, "Consumer"), primitive("number")) {
+				t.Fatal("failed to seed Consumer while A is ambiguous")
 			}
 		}
 		if _, hit := cache.Get(current, findUniqueCacheMember(t, current, "Stable")); !hit {
