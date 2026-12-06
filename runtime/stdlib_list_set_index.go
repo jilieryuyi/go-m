@@ -13,6 +13,17 @@ type listValueKey struct {
 type listValueSet struct {
 	scalars    map[listValueKey]struct{}
 	composites []Value
+	stats      listValueSetStats
+}
+
+// listValueSetStats records the work performed by the membership index. It is
+// intentionally local to one set so tests and benchmarks can inspect algorithm
+// costs without global counters or cross-evaluation contention.
+type listValueSetStats struct {
+	ScalarLookups       uint64
+	CompositeComparisons uint64
+	ScalarHits          uint64
+	CompositeHits       uint64
 }
 
 func scalarListValueKey(value Value) (listValueKey, bool) {
@@ -54,19 +65,25 @@ func (set *listValueSet) add(value Value) {
 // transient nested-list/record failure can be retried at the same pair.
 func (set *listValueSet) contains(value Value, context *EvaluationContext, cursor *int) (bool, error) {
 	if key, ok := scalarListValueKey(value); ok {
+		set.stats.ScalarLookups++
 		_, found := set.scalars[key]
+		if found {
+			set.stats.ScalarHits++
+		}
 		return found, nil
 	}
 	if value.Kind() != KindList && value.Kind() != KindRecord {
 		return false, nil
 	}
 	for *cursor < len(set.composites) {
+		set.stats.CompositeComparisons++
 		equal, err := valuesEqualWithContext(value, set.composites[*cursor], context)
 		if err != nil {
 			return false, err
 		}
 		(*cursor)++
 		if equal {
+			set.stats.CompositeHits++
 			return true, nil
 		}
 	}
