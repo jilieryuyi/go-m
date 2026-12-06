@@ -1360,3 +1360,23 @@ func TestUnifyTypeVariablesRejectsConflictingEvidenceAcrossNestedRecordFields(t 
 		t.Fatalf("nested conflict leaked partial generic substitutions: %#v", variables)
 	}
 }
+
+
+func TestInferTypeArgumentsMergesEvidenceAcrossParametersAtomically(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	number := primitive("number")
+	textType := primitive("text")
+	substitution, err := InferTypeArguments(
+		[]Type{variable, Type{Kind: TypeList, Item: typePointer(variable)}},
+		[]Type{number, Type{Kind: TypeList, Item: typePointer(number)}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := substitution["T"].String(); got != "number" {
+		t.Fatalf("T = %s, want number", got)
+	}
+	if _, err := InferTypeArguments([]Type{variable, variable}, []Type{number, textType}); err == nil {
+		t.Fatal("conflicting argument evidence unexpectedly succeeded")
+	}
+}
