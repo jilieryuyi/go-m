@@ -249,7 +249,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 // CommitWALCheckpoint atomically records a fully reconciled WAL prefix in
 // the coordination snapshot. The caller must only invoke this after a complete
 // scan has verified/replayed every frame through sequence.
-func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALCheckpoint(
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) commitWALCheckpoint(
 	ctx context.Context, streamID string, sequence uint64, prefixHash [32]byte,
 ) error {
 	if streamID == "" || sequence == 0 { return fmt.Errorf("WAL checkpoint stream and sequence must be non-zero") }
