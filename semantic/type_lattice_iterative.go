@@ -96,13 +96,15 @@ func prepareGLBFrame(left, right Type) (*Type, []typeCompositionPair, func([]Typ
 	case TypeRecord:
 		return prepareRecordGLB(left, right)
 	case TypeFunction:
-		if IsAssignable(left, right) {
-			return immediate(cloneType(left))
+		// Function intersections are not limited to choosing one operand:
+		// parameter domains compose contravariantly and return domains
+		// covariantly. The callable composer uses an explicit work stack, so
+		// this remains safe for deeply nested finite signatures.
+		combined, ok := combineNestedTypes(left, right, true)
+		if !ok {
+			return immediate(NeverType())
 		}
-		if IsAssignable(right, left) {
-			return immediate(cloneType(right))
-		}
-		return immediate(NeverType())
+		return immediate(combined)
 	default:
 		if TypesEqual(left, right) {
 			return immediate(cloneType(left))
