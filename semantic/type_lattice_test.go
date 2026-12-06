@@ -137,3 +137,55 @@ func TestGreatestLowerBoundNestedTablesRetainsEmptyTableAtEachLevel(t *testing.T
 		t.Fatalf("nested empty-table lower bound %s must satisfy both operands", got)
 	}
 }
+
+func TestGreatestLowerBoundTableLaws(t *testing.T) {
+	numberRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}}}
+	textRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("text")}}}
+	openNumberRow := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: primitive("number")}}}
+	values := []Type{
+		{Kind: TypeTable, Row: typePointer(numberRow)},
+		{Kind: TypeTable, Row: typePointer(textRow)},
+		{Kind: TypeTable, Row: typePointer(openNumberRow)},
+		{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Open: true})},
+	}
+	for i, left := range values {
+		if got := GreatestLowerBound(left, left); !TypesEqual(got, left) {
+			t.Errorf("table GLB idempotence[%d]: got %s, want %s", i, got, left)
+		}
+		for j, right := range values {
+			lr := GreatestLowerBound(left, right)
+			rl := GreatestLowerBound(right, left)
+			if !IsAssignable(lr, rl) || !IsAssignable(rl, lr) {
+				t.Errorf("table GLB commutativity[%d,%d]: %s and %s are not equivalent", i, j, lr, rl)
+			}
+			if !IsAssignable(lr, left) || !IsAssignable(lr, right) {
+				t.Errorf("table GLB lower-bound validity[%d,%d]: %s is not below both operands", i, j, lr)
+			}
+		}
+	}
+}
+
+func TestGreatestLowerBoundTableAssociativity(t *testing.T) {
+	rows := []Type{
+		{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}}},
+		{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("text")}}},
+		{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: primitive("number")}}},
+		{Kind: TypeRecord, Open: true},
+	}
+	tables := make([]Type, len(rows))
+	for index, row := range rows {
+		tables[index] = Type{Kind: TypeTable, Row: typePointer(row)}
+	}
+	for i, a := range tables {
+		for j, b := range tables {
+			for k, c := range tables {
+				left := GreatestLowerBound(GreatestLowerBound(a, b), c)
+				right := GreatestLowerBound(a, GreatestLowerBound(b, c))
+				if !IsAssignable(left, right) || !IsAssignable(right, left) {
+					t.Errorf("table GLB associativity[%d,%d,%d]: (%s ∩ %s) ∩ %s = %s; %s ∩ (%s ∩ %s) = %s",
+						i, j, k, a, b, c, left, a, b, c, right)
+				}
+			}
+		}
+	}
+}
