@@ -12428,3 +12428,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added path-aware preflight diagnostics for nested callback parameter-count, return-presence, and optionality mismatches.
 - Applied the same diagnostic path reporting during structural dependent-bound propagation.
 - Added a regression asserting the full nested optionality path. Tests committed, not locally executed; CI logs remain unavailable.
+
+
+## P9-190 — Nested structural mismatch diagnostics
+
+- Extended the generic-signature structural preflight to report missing required Record fields, unexpected fields in closed Records, field optionality mismatches, and concrete primitive/container-kind mismatches.
+- Paths identify the first incompatible nested component; inference wildcards (type variables, Any, Unknown) continue through the existing solver.
+- Added public API regressions for missing Record fields and nested List-versus-Table mismatch paths.
+- Changes are committed; local Go validation has not been run. Exact-HEAD CI remains unresolved until actionable logs are available.
