@@ -102,6 +102,7 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	if found { return nil }
 	const scalarEntryOverhead int64=64
 	const compositeEntryBytes int64=24
+	const fingerprintEntryOverhead int64=64
 	var bytes int64
 	if key,ok:=scalarListValueKey(value); ok {
 		if int64(len(key.text))>int64(^uint64(0)>>1)-scalarEntryOverhead { return fmt.Errorf("%s index entry size overflow",operation) }
@@ -109,6 +110,8 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	} else if value.Kind()==KindList || value.Kind()==KindRecord {
 		bytes=compositeEntryBytes
 		if fingerprint,ok:=eagerCompositeFingerprint(value); ok {
+			if fingerprintEntryOverhead > int64(^uint64(0)>>1)-bytes { return fmt.Errorf("%s index entry size overflow",operation) }
+			bytes+=fingerprintEntryOverhead
 			if int64(len(fingerprint))>int64(^uint64(0)>>1)-bytes { return fmt.Errorf("%s index entry size overflow",operation) }
 			bytes+=int64(len(fingerprint))
 		}
