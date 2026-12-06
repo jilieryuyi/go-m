@@ -85,7 +85,7 @@ func readinessBenchmarkRun(b *testing.B, count int) *TableIncrementalExecutionRu
 		TableIncrementalExecutionTask{PlanNodeID: "other-root"},
 		TableIncrementalExecutionTask{PlanNodeID: "child", DependsOn: []string{"root"}},
 	)
-	for i := 3; i < count+1; i++ {
+	for i := 3; i < count; i++ {
 		tasks = append(tasks, TableIncrementalExecutionTask{PlanNodeID: fmt.Sprintf("task-%05d", i), DependsOn: []string{"other-root"}})
 	}
 	run, err := NewTableIncrementalExecutionRun("readiness-benchmark", TableIncrementalExecutionSchedule{
