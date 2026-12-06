@@ -1431,3 +1431,31 @@ func TestValueMatchesTypeStopsRecursiveTypeAndValueGraphs(t *testing.T) {
 		t.Fatalf("recursive type check = (%v, %v), want depth-limit error", matches, err)
 	}
 }
+
+func TestValueMatchesTypeRejectsDuplicateExpectedRecordFields(t *testing.T) {
+	value, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: number},
+		{Name: "id", Type: number},
+	}}
+	matches, err := valueMatchesType(value, expected, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if matches { t.Fatal("record unexpectedly matched a type with duplicate field declarations") }
+}
+
+func TestValueMatchesTableTypeRejectsDuplicateExpectedRowFields(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	expectedRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: number},
+		{Name: "id", Type: number},
+	}}
+	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expectedRow}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if matches { t.Fatal("table unexpectedly matched a row type with duplicate field declarations") }
+}
