@@ -35,6 +35,7 @@ type ResourceRecoveryTaskConsumerOutboxRecord struct {
 	Attempts uint64 `json:"attempts"`
 	AvailableAt time.Time `json:"available_at"`
 	DeliveryOwner string `json:"delivery_owner,omitempty"`
+	DeliveryGeneration uint64 `json:"delivery_generation"`
 	DeliveryLeaseUntil time.Time `json:"delivery_lease_until,omitempty"`
 	LastError string `json:"last_error,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -61,7 +62,7 @@ func validateResourceRecoveryTaskConsumerOutboxRecord(record ResourceRecoveryTas
 			return fmt.Errorf("non-delivering outbox record retains delivery lease")
 		}
 	case ResourceRecoveryTaskConsumerOutboxDelivering:
-		if record.DeliveryOwner == "" || record.DeliveryLeaseUntil.IsZero() {
+		if record.DeliveryOwner == "" || record.DeliveryGeneration == 0 || record.DeliveryLeaseUntil.IsZero() {
 			return fmt.Errorf("delivering outbox record has no active delivery lease")
 		}
 	case ResourceRecoveryTaskConsumerOutboxDelivered, ResourceRecoveryTaskConsumerOutboxDeadLetter:
@@ -145,8 +146,10 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutbox(
 			expired := record.State == ResourceRecoveryTaskConsumerOutboxDelivering && !record.DeliveryLeaseUntil.After(now)
 			if !eligible && !expired { continue }
 			if record.Attempts == ^uint64(0) { return false, fmt.Errorf("outbox attempt counter overflow for %q", record.ID) }
+			if record.DeliveryGeneration == ^uint64(0) { return false, fmt.Errorf("outbox delivery generation overflow for %q", record.ID) }
 			record.State = ResourceRecoveryTaskConsumerOutboxDelivering
 			record.DeliveryOwner = workerID
+			record.DeliveryGeneration++
 			record.DeliveryLeaseUntil = now.Add(lease)
 			record.Attempts++
 			record.UpdatedAt = now
@@ -160,12 +163,12 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutbox(
 }
 
 // AckOutbox marks a delivery complete only for the worker holding its lease.
-func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutbox(ctx context.Context, id, workerID string) error {
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutbox(ctx context.Context, id, workerID string, deliveryGeneration uint64) error {
 	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		for i := range snapshot.Outbox {
 			record := &snapshot.Outbox[i]
 			if record.ID != id { continue }
-			if record.State != ResourceRecoveryTaskConsumerOutboxDelivering || record.DeliveryOwner != workerID || !record.DeliveryLeaseUntil.After(time.Now()) {
+			if record.State != ResourceRecoveryTaskConsumerOutboxDelivering || record.DeliveryOwner != workerID || record.DeliveryGeneration != deliveryGeneration || !record.DeliveryLeaseUntil.After(time.Now()) {
 				return false, fmt.Errorf("outbox delivery lease lost for %q", id)
 			}
 			record.State = ResourceRecoveryTaskConsumerOutboxDelivered
@@ -182,14 +185,14 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutbox(ctx
 // RetryOutbox schedules another delivery or moves the record to dead letter.
 // The caller supplies the retry time so backoff policy stays outside storage.
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutbox(
-	ctx context.Context, id, workerID, reason string, availableAt time.Time, maxAttempts uint64,
+	ctx context.Context, id, workerID string, deliveryGeneration uint64, reason string, availableAt time.Time, maxAttempts uint64,
 ) (ResourceRecoveryTaskConsumerOutboxState, error) {
 	var state ResourceRecoveryTaskConsumerOutboxState
 	err := s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		for i := range snapshot.Outbox {
 			record := &snapshot.Outbox[i]
 			if record.ID != id { continue }
-			if record.State != ResourceRecoveryTaskConsumerOutboxDelivering || record.DeliveryOwner != workerID || !record.DeliveryLeaseUntil.After(time.Now()) {
+			if record.State != ResourceRecoveryTaskConsumerOutboxDelivering || record.DeliveryOwner != workerID || record.DeliveryGeneration != deliveryGeneration || !record.DeliveryLeaseUntil.After(time.Now()) {
 				return false, fmt.Errorf("outbox delivery lease lost for %q", id)
 			}
 			record.DeliveryOwner = ""
