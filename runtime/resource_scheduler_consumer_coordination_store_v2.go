@@ -15,6 +15,7 @@ type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
 	Owners []ResourceRecoveryTaskConsumerOwnershipToken `json:"owners"`
 	Effects []ResourceRecoveryTaskConsumerFencedEffect `json:"effects"`
 	Outbox []ResourceRecoveryTaskConsumerOutboxRecord `json:"outbox,omitempty"`
+	OutboxIndex *ResourceRecoveryTaskConsumerOutboxIndexV1 `json:"outbox_index,omitempty"`
 }
 
 // MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
@@ -201,5 +202,6 @@ func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 	for i, record := range in.Outbox {
 		out.Outbox[i] = cloneResourceRecoveryTaskConsumerOutboxRecord(record)
 	}
+	out.OutboxIndex = cloneResourceRecoveryTaskConsumerOutboxIndexV1(in.OutboxIndex)
 	return out
 }
