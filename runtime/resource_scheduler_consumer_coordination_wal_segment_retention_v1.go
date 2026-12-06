@@ -105,8 +105,11 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 
 	for i, frame := range frames {
 		if err := ctx.Err(); err != nil { return proof, err }
-		if i > 0 && frame.Sequence <= frames[i-1].Sequence {
-			return proof, fmt.Errorf("sealed WAL segment sequence is not strictly increasing")
+		if i > 0 {
+			previous := frames[i-1].Sequence
+			if previous == ^uint64(0) || frame.Sequence != previous+1 {
+				return proof, fmt.Errorf("sealed WAL segment sequence is not contiguous")
+			}
 		}
 		target, err := r.Resolver(frame)
 		if err != nil { return proof, fmt.Errorf("resolve sealed WAL sequence %d: %w", frame.Sequence, err) }
