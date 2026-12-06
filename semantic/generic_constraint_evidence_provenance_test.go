@@ -42,14 +42,14 @@ func TestGenericConstraintEvidenceExposesStructuredProvenance(t *testing.T) {
 func TestGenericConstraintEvidenceBuildsTypedPropagationEdges(t *testing.T) {
 	evidence := genericConstraintEvidence(primitive("number"), "argument.value", "T -> U -> V", "lower")
 	want := []GenericConstraintPropagationStep{
-		{From: "T", To: "U", BoundKind: "lower"},
-		{From: "U", To: "V", BoundKind: "lower"},
+		{From: "T", To: "U", RelationSub: "T", RelationSuper: "U", BoundKind: "lower"},
+		{From: "U", To: "V", RelationSub: "U", RelationSuper: "V", BoundKind: "lower"},
 	}
 	if !reflect.DeepEqual(evidence.PropagationEdges, want) {
 		t.Fatalf("propagation edges = %#v, want %#v", evidence.PropagationEdges, want)
 	}
 	upper := genericConstraintEvidence(primitive("number"), "result.value", "V -> U", "upper")
-	if len(upper.PropagationEdges) != 1 || upper.PropagationEdges[0] != (GenericConstraintPropagationStep{From: "V", To: "U", BoundKind: "upper"}) {
+	if len(upper.PropagationEdges) != 1 || upper.PropagationEdges[0] != (GenericConstraintPropagationStep{From: "V", To: "U", RelationSub: "U", RelationSuper: "V", BoundKind: "upper"}) {
 		t.Fatalf("upper propagation edge = %#v", upper.PropagationEdges)
 	}
 }
@@ -61,7 +61,7 @@ func TestGenericConstraintDiagnosticClonesStructuredProvenance(t *testing.T) {
 		SourceSegments: []string{"argument.value", "result.value"},
 		PropagationPath: "T -> U",
 		PropagationSteps: []string{"T", "U"},
-		PropagationEdges: []GenericConstraintPropagationStep{{From: "T", To: "U", BoundKind: "lower"}},
+		PropagationEdges: []GenericConstraintPropagationStep{{From: "T", To: "U", RelationSub: "T", RelationSuper: "U", BoundKind: "lower"}},
 		BoundKind: "lower",
 	}
 	constraintErr := &GenericConstraintError{Evidence: []GenericConstraintEvidence{evidence}}
