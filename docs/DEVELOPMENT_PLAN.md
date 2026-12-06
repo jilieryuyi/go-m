@@ -6175,3 +6175,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Classify non-function and recursive actual callable shapes in generic instantiation.
 - [x] Add regression coverage for structured codes, paths, primary locations, and related locations.
 - [ ] Run gofmt, focused semantic tests, full Go tests, race detection, vet, and fuzz campaigns on the exact commit; current Actions log retrieval is failing with BlobNotFound.
+
+
+## P9-943 — Complete generic instantiation diagnostic classification
+
+- [x] Assign structured shape-mismatch diagnostics when callable structure cannot be collected.
+- [x] Classify invalid declared lower/upper bounds and subtype relations with stable paths and declaration locations.
+- [x] Classify structural dependent-bound propagation cycles and non-convergence.
+- [x] Classify missing concrete substitutions and structural-unification failures as inference failures.
+- [x] Add regressions for unused generic binders and optional callback-shape mismatches.
+- [ ] Run focused semantic tests, full Go tests, race detection, vet, and fuzz campaigns on the exact commit; Actions runner allocation remains unreliable.
