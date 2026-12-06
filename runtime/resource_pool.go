@@ -345,7 +345,9 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 	defer p.mu.Unlock()
 	var leaks []ResourcePoolLeak
 	for _, entry := range p.entries {
-		if entry.refs == 0 { continue }
+		// A creating entry reserves one reference before a lease is published.
+		// It is an in-flight acquisition, not an outstanding lease or leak.
+		if entry.refs == 0 || entry.creating || entry.releasing || len(entry.leases) == 0 { continue }
 		leak := ResourcePoolLeak{
 			Key: entry.key, ValueType: fmt.Sprintf("%T", entry.value),
 			References: entry.refs, CreatedAt: entry.createdAt,
