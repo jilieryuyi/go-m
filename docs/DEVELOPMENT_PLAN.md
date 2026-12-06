@@ -5856,3 +5856,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Verify extra-field compatibility for open Record generic parameters and strict rejection for closed Records.
 - Continue with optional-field presence/absence and nested open Record evidence, then align generic substitutions with runtime/native invocation contracts.
+
+
+## P9-165 / P9-166 — Optional and nested Record constraints
+
+- Optional Record fields contribute generic evidence only when present; absence does not invent a type binding.
+- Required fields reject optional actual fields.
+- Nested optional Record/List paths propagate generic evidence and reject contradictory evidence atomically.
+- Next: trace instantiated semantic types into runtime native/closure invocation and verify how runtime type validation handles unresolved type variables.
