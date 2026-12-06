@@ -58,6 +58,21 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-119 — Stack-safe structural type equality
+
+- Converted structural equality to an explicit work stack while preserving canonical fingerprint comparison for pointer topology.
+- Preserved record field order independence, duplicate-name rejection, function parameter-name independence, optionality and effective optional parameter domains.
+- Added 20,000-level nested equality/assignability regression coverage.
+- Exact-HEAD gofmt and tests remain unverified because Actions jobs have runner_id=0 and no executed steps.
+
+### P9-118 — Stack-safe structural assignability
+
+- Replaced recursive assignability pair comparison with an explicit worklist.
+- Preserved Unknown/Never/Any, nullable widening, record shape/optionality, list/table structure, function argument contravariance, return covariance, and specialized Any handling.
+- Added 20,000-level nested assignability coverage and function variance checks.
+- Exact-HEAD gofmt and tests remain unverified because Actions jobs have runner_id=0 and no executed steps.
+
+
 ### P9-117 — Stack-safe semantic type substitution
 
 - Replaced recursive generic type substitution with an explicit work stack.
