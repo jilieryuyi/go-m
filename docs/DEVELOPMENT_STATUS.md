@@ -13592,3 +13592,12 @@ GitHub Actions run 47677766117 was created for the implementation commit, but al
 
 
 P10-221 validation note: GitHub Actions run 47678268982 failed all five jobs before any step ran (zero steps reported). Source-level build/test/race/vet status remains unknown; no pass is claimed.
+
+
+## P10-222 — Consumer Group leases and fencing generations (2026-12-07)
+
+- Added optional consumer-group lease capability with exclusive acquisition, same-owner renewal, explicit release, and monotonically increasing fencing generations.
+- Added memory and versioned JSON-file implementations; released records remain as tombstones so generations cannot be reused after restart.
+- Added tests for exclusive concurrent acquisition, expiry takeover, generation advancement, stale-owner rejection, persistence, and validation.
+- Boundaries: this is a lease primitive, not an automatic heartbeat/rebalance coordinator. File-store synchronization is process-local; distributed deployments need transactional shared storage. Downstream side effects must enforce fencing tokens.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-222.md.
