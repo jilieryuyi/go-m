@@ -226,3 +226,23 @@ func TestResourceLeaseConcurrentReleaseReturnsSameFailure(t *testing.T) {
 	}
 	if err := pool.RetryCleanup(context.Background(), "once"); err == nil { t.Fatal("retry should retain cleanup failure") }
 }
+
+func TestResourcePoolLeaksExcludeInFlightFactory(t *testing.T) {
+	pool := NewResourcePool()
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		lease, _, err := pool.AcquireOwned(context.Background(), "creating", "factory-owner", func(context.Context) (any, func(context.Context) error, error) {
+			close(entered)
+			<-unblock
+			return "ready", func(context.Context) error { return nil }, nil
+		})
+		if err == nil { err = lease.Release(context.Background()) }
+		done <- err
+	}()
+	<-entered
+	if leaks := pool.Leaks(0); len(leaks) != 0 { t.Fatalf("in-flight factory reported as leak: %+v", leaks) }
+	close(unblock)
+	if err := <-done; err != nil { t.Fatal(err) }
+}
