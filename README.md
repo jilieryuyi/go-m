@@ -1058,3 +1058,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-92 — Public M expression coverage for composite set values](docs/P9-92.md)
 
 - [P9-93 — Multi-input and mixed-value set semantics](docs/P9-93.md)
+
+- [P9-94 — Membership index work counters](docs/P9-94.md)
