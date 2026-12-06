@@ -81,7 +81,7 @@ func indexGenericConstraintRelations(relations []GenericTypeRelation) map[generi
 }
 
 func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind string, relations ...GenericTypeRelation) GenericConstraintEvidence {
-	return genericConstraintEvidenceWithIndex(typ, sourcePath, propagationPath, boundKind, indexGenericConstraintRelations(relations))
+	return genericConstraintEvidenceWithIndex(typ, sourcePath, propagationPath, boundKind, genericConstraintRelationIndexForPaths(relations, propagationPath))
 }
 
 func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, boundKind string, relationIndex map[genericConstraintRelationKey]*GenericTypeRelation) GenericConstraintEvidence {
