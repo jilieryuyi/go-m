@@ -334,7 +334,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 							Location: cloneSourceSpan(boundLocation), Related: related,
 						}
 					}
-					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, boundPath) {
+					if !collectGenericBoundsAtPolarityWithRelationLocation(*bound.typ, candidate, bound.polarity, staged, boundPath, boundLocation) {
 						return Type{}, nil, &GenericSignatureError{
 							Variable: parameter.Name,
 							Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String(),
