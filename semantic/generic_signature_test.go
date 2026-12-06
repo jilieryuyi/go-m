@@ -1783,3 +1783,26 @@ func TestGenericConstraintEvidenceCarriesAllRelationDeclarationLocations(t *test
 		t.Fatal("Diagnostic() returned aliased relation declaration locations")
 	}
 }
+
+
+func TestGenericConstraintDiagnosticReportsEveryRelationDeclaration(t *testing.T) {
+	first := SourceSpan{File: "alpha.m", Start: 10, End: 14}
+	second := SourceSpan{File: "beta.m", Start: 20, End: 24}
+	constraintErr := &GenericConstraintError{
+		Variable: "T",
+		Evidence: []GenericConstraintEvidence{{
+			PropagationEdges: []GenericConstraintPropagationStep{{
+				RelationSub: "T", RelationSuper: "U",
+				RelationLocation: &second,
+				RelationLocations: []SourceSpan{second, first},
+			}},
+		}},
+	}
+	attachGenericConstraintDeclarationLocations(constraintErr, nil)
+	if len(constraintErr.Related) != 2 {
+		t.Fatalf("related declarations = %+v, want both spans", constraintErr.Related)
+	}
+	if constraintErr.Related[0].Location != first || constraintErr.Related[1].Location != second {
+		t.Fatalf("related declarations not canonical: %+v", constraintErr.Related)
+	}
+}
