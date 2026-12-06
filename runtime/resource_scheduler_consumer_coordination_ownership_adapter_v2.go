@@ -292,6 +292,17 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCheckpo
 // GetWALCommit returns the immutable effect associated with one task WAL
 // sequence. It is intended for replay scanners deciding whether a durable
 // frame has already crossed the coordination commit boundary.
+// LoadSnapshot returns one consistent, detached coordination snapshot for
+// recovery audits and retention-proof construction.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) LoadSnapshot(
+	ctx context.Context,
+) (ResourceRecoveryTaskConsumerCoordinationSnapshotV2, error) {
+	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerCoordinationSnapshotV2{}, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerCoordinationSnapshotV2{}, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerCoordinationSnapshotV2{}, err }
+	return s.store.Load(ctx)
+}
+
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommit(
 	ctx context.Context, groupID, taskID string, sequence uint64,
 ) (ResourceRecoveryTaskConsumerFencedEffect, bool, error) {
