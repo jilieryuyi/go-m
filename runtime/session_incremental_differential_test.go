@@ -537,8 +537,8 @@ func TestIncrementalPlanTopologyEditsMatchFullEvaluation(t *testing.T) {
 
 		if previous != nil {
 			plan := incremental.IncrementalExecutionPlanFrom(previous)
-			if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
-				t.Fatalf("revision %d validate topology plan: %v", revision, err)
+			if err := ValidateIncrementalExecutionPlanBetweenSessions(plan, previous, incremental); err != nil {
+				t.Fatalf("revision %d validate topology plan against both snapshots: %v", revision, err)
 			}
 			workers := []int{1, 2, 5, 9}[revision%4]
 			report, runErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
