@@ -149,6 +149,11 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			}
 		}
 	}
+	for identity := range ambiguous {
+		if _, exists := removed[identity]; exists {
+			return fmt.Errorf("ambiguous member %s is also removed", identity)
+		}
+	}
 	for identity := range removed {
 		if _, scheduled := stepOf[identity]; scheduled {
 			return fmt.Errorf("removed member %s!%s is also scheduled", identity.Section, identity.Member)
