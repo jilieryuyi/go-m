@@ -6544,3 +6544,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Expose live subscription through scheduler API while retaining durable event replay.
 - [x] Add filtering, backpressure, close, scheduler delivery, and file-store tests.
 - [ ] Verify gofmt, compilation, focused tests, full suite, race detector, fuzzing, and vet on a functioning runner.
+
+
+## P10-313 — Verify committed WAL active-file identity during recovery
+
+- [x] Re-open the committed target active path after Lstat and compare the opened inode with the inspected path using os.SameFile.
+- [x] Reject non-regular opened files and propagate open/stat/close failures.
+- [x] Add directory and symlink regressions proving failed verification leaves the committed manifest and intent unchanged.
+- [ ] Run gofmt, focused recovery tests, full tests, race detector, and vet on a functioning runner.
