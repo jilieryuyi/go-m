@@ -251,3 +251,23 @@ func TestGenericCallbackEvidenceCollectionSkipsParameterDomains(t *testing.T) {
 		t.Fatalf("callback evidence variables = %v, want [R]", names)
 	}
 }
+
+
+func TestGenericConstraintMismatchPathHandlesDeepTypes(t *testing.T) {
+	const depth = 20000
+	left, right := primitive("number"), primitive("text")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeList, Item: &l}
+		right = Type{Kind: TypeList, Item: &r}
+	}
+	path := genericConstraintMismatchPath(left, right)
+	want := ""
+	for i := 0; i < depth; i++ {
+		if want != "" { want += "." }
+		want += "item"
+	}
+	if path != want {
+		t.Fatalf("constraint mismatch path length = %d, want %d", len(path), len(want))
+	}
+}
