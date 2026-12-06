@@ -86,27 +86,26 @@ func TestIncrementalPlanMatchesOracleAcrossRandomSnapshotChains(t *testing.T) {
 			if !reflect.DeepEqual(plan.InvalidatedIdentities, sortedIdentitySet(wantInvalidated)) {
 				t.Fatalf("round %d kinds %d invalidated mismatch: got %v want %v", round, kinds, plan.InvalidatedIdentities, sortedIdentitySet(wantInvalidated))
 			}
-			if kinds&MemberDependencyType != 0 {
-				invalidated := make(map[MemberIdentity]struct{}, len(plan.InvalidatedIdentities))
-				for _, identity := range plan.InvalidatedIdentities { invalidated[identity] = struct{}{} }
-				cache.ApplyPlan(plan)
-				for member := range current.Nodes {
-					identity, ok := current.IdentityOf(member)
-					if !ok { continue }
-					_, shouldMiss := invalidated[identity]
-					_, hit := cache.Get(current, member)
-					if shouldMiss == hit {
-						t.Fatalf("round %d cache identity %v: invalidated=%v hit=%v", round, identity, shouldMiss, hit)
-					}
-					if !shouldMiss && !hit { t.Fatalf("round %d unaffected cache entry %v did not migrate", round, identity) }
-				}
-				for member := range current.Nodes {
-					if !cache.Store(current, member, primitive("number")) { t.Fatalf("round %d cache recompute failed", round) }
-				}
+		}
+		typePlan := diff.PlanIncrementalAnalysisByKind(previous, current, MemberDependencyType)
+		invalidated := make(map[MemberIdentity]struct{}, len(typePlan.InvalidatedIdentities))
+		for _, identity := range typePlan.InvalidatedIdentities { invalidated[identity] = struct{}{} }
+		cache.ApplyPlan(typePlan)
+		for member := range current.Nodes {
+			identity, ok := current.IdentityOf(member)
+			if !ok { continue }
+			_, shouldMiss := invalidated[identity]
+			_, hit := cache.Get(current, member)
+			if shouldMiss == hit {
+				t.Fatalf("round %d cache identity %v: invalidated=%v hit=%v", round, identity, shouldMiss, hit)
 			}
+			if !shouldMiss && !hit { t.Fatalf("round %d unaffected cache entry %v did not migrate", round, identity) }
+		}
+		for member := range current.Nodes {
+			if !cache.Store(current, member, primitive("number")) { t.Fatalf("round %d cache recompute failed", round) }
 		}
 		names, dependencies, removed = nextNames, nextDependencies, nextRemoved
-		previous, previousProgram = current, currentProgram
-		_ = previousProgram
+		previous = current
+		_ = currentProgram
 	}
 }
