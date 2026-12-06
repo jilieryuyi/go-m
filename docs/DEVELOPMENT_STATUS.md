@@ -12763,3 +12763,9 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Verifies only the successful independent member is committed to reusable cache.
 - Verifies a repaired descendant inherits exactly that one member and reschedules only the repaired branch.
 - Test-only; no runtime API changes. Execution and CI remain unverified.
+### P10-128 — Worker-count invariant failure propagation (2026-12-06)
+
+- Added a deterministic two-failure-branch topology with three transitive blocked members and two independent successful members.
+- Executes fresh sessions with 1, 2, 4, and 8 workers and compares per-member terminal states, published results, and reusable cache contents.
+- Asserts failed/blocked members never publish or enter reusable cache, while independent successful values remain available.
+- Test-only; no runtime API changes. Local execution is unavailable; exact-HEAD CI must be inspected before claiming validation.
