@@ -262,7 +262,13 @@ func TestFileCoordinationStoreV2CleansOnlyItsAbandonedTemporaryFiles(t *testing.
 			t.Fatal(err)
 		}
 	}
-	if _, err := store.Load(context.Background()); err != nil {
+	// Recovery cleanup runs when a process opens the store, not on every
+	// operation of an already-open instance.
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatalf("reopen after abandoned temp file: %v", err)
+	}
+	if _, err := reopened.Load(context.Background()); err != nil {
 		t.Fatalf("Load after abandoned temp file: %v", err)
 	}
 	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
