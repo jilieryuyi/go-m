@@ -1403,3 +1403,31 @@ func TestValueCompareStandardLibraryUsesSharedOrdering(t *testing.T) {
 		t.Fatal("Value.Compare should reject mixed non-null scalar kinds")
 	}
 }
+
+func TestValueMatchesTypeRejectsExcessiveNestedValues(t *testing.T) {
+	value := NumberFromInt64(1)
+	expected := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	for i := 0; i < maxValueTypeCheckDepth+2; i++ {
+		value = ListValue(value)
+		item := expected
+		expected = semantic.Type{Kind: semantic.TypeList, Item: &item}
+	}
+	matches, err := valueMatchesType(value, expected, NewEvaluationContext())
+	if matches || !errors.Is(err, ErrValueTypeCheckDepthLimit) {
+		t.Fatalf("deep value type check = (%v, %v), want depth-limit error", matches, err)
+	}
+}
+
+func TestValueMatchesTypeStopsRecursiveTypeAndValueGraphs(t *testing.T) {
+	var value Value
+	value = lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return value, nil }),
+	})
+	expected := &semantic.Type{Kind: semantic.TypeList}
+	expected.Item = expected
+
+	matches, err := valueMatchesType(value, *expected, NewEvaluationContext())
+	if matches || !errors.Is(err, ErrValueTypeCheckDepthLimit) {
+		t.Fatalf("recursive type check = (%v, %v), want depth-limit error", matches, err)
+	}
+}
