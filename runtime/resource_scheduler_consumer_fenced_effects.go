@@ -73,7 +73,7 @@ func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(
 		if token.AssignmentEpoch == current.AssignmentEpoch {
 			if token.ConsumerID != current.ConsumerID { return fmt.Errorf("task owner cannot change within assignment epoch %d", token.AssignmentEpoch) }
 			if token.MemberGeneration < current.MemberGeneration { return fmt.Errorf("member generation cannot move backwards") }
-			if token.MemberGeneration == current.MemberGeneration && token.LeaseGeneration < current.LeaseGeneration { return fmt.Errorf("lease generation cannot move backwards") }
+			if token.LeaseGeneration < current.LeaseGeneration { return fmt.Errorf("lease generation cannot move backwards") }
 			if token.MemberGeneration == current.MemberGeneration && token.LeaseGeneration == current.LeaseGeneration { return nil }
 		}
 	}
