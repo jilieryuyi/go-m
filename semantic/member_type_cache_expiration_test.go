@@ -84,23 +84,12 @@ func TestMemberTypeCacheMigrationDoesNotCarryExpiredDestination(t *testing.T) {
 	newProgram := parseDependencyProgram(t, "section Main; A = 3; B = 2;")
 	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
 	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
-	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Minute})
+	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Hour})
 	if !cache.Store(oldGraph, findUniqueCacheMember(t, oldGraph, "B"), primitive("logical")) {
 		t.Fatal("failed to seed previous snapshot")
 	}
-	// Seed the destination partition and make its absolute lifetime expire.
 	if !cache.Store(newGraph, findUniqueCacheMember(t, newGraph, "A"), primitive("number")) {
 		t.Fatal("failed to seed destination snapshot")
-	}
-	cache.PruneExpired(time.Now().Add(2 * time.Minute))
-	// Re-seed only the previous partition after pruning using a fresh cache
-	// clock baseline, then advance the destination's timestamp independently.
-	cache = NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Hour})
-	if !cache.Store(oldGraph, findUniqueCacheMember(t, oldGraph, "B"), primitive("logical")) {
-		t.Fatal("failed to seed previous snapshot after reset")
-	}
-	if !cache.Store(newGraph, findUniqueCacheMember(t, newGraph, "A"), primitive("number")) {
-		t.Fatal("failed to seed destination snapshot after reset")
 	}
 	cache.mu.Lock()
 	cache.entries[newGraph.SnapshotVersion()].createdAt.Store(time.Now().Add(-2 * time.Hour).UnixNano())
