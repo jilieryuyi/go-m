@@ -17,6 +17,7 @@ type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
 	Outbox []ResourceRecoveryTaskConsumerOutboxRecord `json:"outbox,omitempty"`
 	OutboxIndex *ResourceRecoveryTaskConsumerOutboxIndexV1 `json:"outbox_index,omitempty"`
 	WALCheckpoints map[string]ResourceRecoveryTaskConsumerWALCheckpointV1 `json:"wal_checkpoints,omitempty"`
+	WALCheckpointChains map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1 `json:"wal_checkpoint_chains,omitempty"`
 }
 
 // MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
@@ -191,6 +192,31 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("invalid v2 WAL checkpoint for stream %q", streamID)
 		}
 	}
+	for streamID, checkpoint := range snapshot.WALCheckpointChains {
+		if streamID == "" || checkpoint.StreamID != streamID {
+			return fmt.Errorf("v2 WAL chain checkpoint stream key mismatch %q", streamID)
+		}
+		if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(checkpoint, snapshot.Revision); err != nil {
+			return fmt.Errorf("invalid v2 WAL chain checkpoint for stream %q: %w", streamID, err)
+		}
+		// During the compatibility window, only the legacy digest algorithm is
+		// writable through the old recovery API. Both representations must match.
+		if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestLegacyV1 {
+			return fmt.Errorf("anchored WAL chain checkpoint %q is not yet enabled in coordination storage", streamID)
+		}
+		legacy, exists := snapshot.WALCheckpoints[streamID]
+		if !exists || legacy.ThroughSequence != checkpoint.ThroughSequence ||
+			legacy.WALPrefixHash != checkpoint.ChainDigest ||
+			legacy.CoordinationRevision != checkpoint.CoordinationRevision ||
+			!legacy.CreatedAt.Equal(checkpoint.CreatedAt) {
+			return fmt.Errorf("v2 WAL checkpoint representations diverge for stream %q", streamID)
+		}
+	}
+	for streamID := range snapshot.WALCheckpoints {
+		if _, exists := snapshot.WALCheckpointChains[streamID]; len(snapshot.WALCheckpointChains) > 0 && !exists {
+			return fmt.Errorf("v2 legacy WAL checkpoint %q has no versioned identity", streamID)
+		}
+	}
 	if err := validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot); err != nil {
 		return fmt.Errorf("invalid v2 outbox index: %w", err)
 	}
@@ -227,6 +253,10 @@ func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 	out.WALCheckpoints = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointV1, len(in.WALCheckpoints))
 	for streamID, checkpoint := range in.WALCheckpoints {
 		out.WALCheckpoints[streamID] = checkpoint
+	}
+	out.WALCheckpointChains = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1, len(in.WALCheckpointChains))
+	for streamID, checkpoint := range in.WALCheckpointChains {
+		out.WALCheckpointChains[streamID] = checkpoint
 	}
 	return out
 }
