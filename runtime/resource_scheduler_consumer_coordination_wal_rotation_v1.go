@@ -80,6 +80,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
 	activeFile, err := os.OpenFile(activePath, os.O_RDWR, 0600)
 	if err != nil { return zero, fmt.Errorf("open active WAL segment for sealing: %w", err) }
+	defer activeFile.Close()
 	openedInfo, statErr := activeFile.Stat()
 	if statErr != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
 		_ = activeFile.Close()
