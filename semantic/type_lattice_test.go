@@ -298,3 +298,59 @@ func TestMergeTypesDeepFunctionReturnsAreStackSafe(t *testing.T) {
 		t.Fatalf("deep function return leaf = %s, want any", got)
 	}
 }
+
+func TestMeetAndJoinShareStackSafeNullableTraversal(t *testing.T) {
+	const depth = 10000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeNullable, Item: typePointer(left)}
+		right = Type{Kind: TypeNullable, Item: typePointer(right)}
+	}
+
+	meet := GreatestLowerBound(left, right)
+	join := LeastUpperBound(left, right)
+	for i := 0; i < depth; i++ {
+		if meet.Kind != TypeNullable || meet.Item == nil {
+			t.Fatalf("meet lost nullable layer %d at depth %d", i, depth)
+		}
+		if join.Kind != TypeNullable || join.Item == nil {
+			t.Fatalf("join lost nullable layer %d at depth %d", i, depth)
+		}
+		meet = *meet.Item
+		join = *join.Item
+	}
+	if meet.Kind != TypeNull {
+		t.Fatalf("deep nullable meet leaf = %s, want null", meet)
+	}
+	if join.Kind != TypeAny {
+		t.Fatalf("deep nullable join leaf = %s, want any", join)
+	}
+}
+
+func TestMeetAndJoinStructuralBoundsAcrossSharedWorklist(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	values := []Type{
+		number,
+		text,
+		NullableType(number),
+		Type{Kind: TypeList, Item: typePointer(number)},
+		Type{Kind: TypeList, Item: typePointer(text)},
+		Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "id", Type: number}}},
+		Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "id", Type: text}, {Name: "tag", Type: text, Optional: true}}},
+		Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "id", Type: number}}})},
+	}
+	for i, left := range values {
+		for j, right := range values {
+			meet := GreatestLowerBound(left, right)
+			join := LeastUpperBound(left, right)
+			if !IsAssignable(meet, left) || !IsAssignable(meet, right) {
+				t.Errorf("meet[%d,%d]=%s is not a lower bound of %s and %s", i, j, meet, left, right)
+			}
+			if !IsAssignable(left, join) || !IsAssignable(right, join) {
+				t.Errorf("join[%d,%d]=%s is not an upper bound of %s and %s", i, j, join, left, right)
+			}
+		}
+	}
+}
