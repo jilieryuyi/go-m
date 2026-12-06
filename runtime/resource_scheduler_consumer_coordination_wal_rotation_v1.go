@@ -2,11 +2,13 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // RotateFileResourceRecoveryTaskConsumerWALV1 seals the manifest's current
