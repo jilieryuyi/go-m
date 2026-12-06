@@ -6500,3 +6500,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Deep-copy attempt history in memory and file stores.
 - [x] Add regression tests for retry history, aging, cancellation propagation, and persistence.
 - [ ] Verify formatting, compilation, full unit suite, race detector, and vet on a functioning CI runner.
+
+
+## P10-215 — Resource recovery task lifecycle controls
+
+- [x] Add scheduler-wide Pause and Resume without preempting running tasks.
+- [x] Add queued-task cancellation with immediate durable terminal state.
+- [x] Add running-task cancellation through owned contexts.
+- [x] Define explicit unknown-task cancellation behavior.
+- [x] Ensure Close wakes paused workers and drains accepted work.
+- [x] Add lifecycle regression tests.
+- [ ] Verify formatting, compilation, focused tests, full suite, race detector, and vet on a functioning CI runner.
