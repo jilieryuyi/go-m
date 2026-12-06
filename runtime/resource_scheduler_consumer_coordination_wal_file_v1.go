@@ -13,6 +13,7 @@ var (
 	ErrResourceRecoveryTaskConsumerWALClosed = errors.New("WAL file is closed")
 	ErrResourceRecoveryTaskConsumerWALNeedsRecovery = errors.New("WAL file requires reopen and recovery after write failure")
 	ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence = errors.New("WAL frame sequence is not strictly increasing")
+	ErrResourceRecoveryTaskConsumerWALLocked = errors.New("WAL path is already locked by another writer")
 )
 
 // FileResourceRecoveryTaskConsumerWALV1 is a single-writer append-only WAL.
@@ -21,6 +22,8 @@ type FileResourceRecoveryTaskConsumerWALV1 struct {
 	mu sync.Mutex
 	path string
 	file *os.File
+	lockFile *os.File
+	lockPath string
 	lastSequence uint64
 	closed bool
 	syncDirectory func(string) error
@@ -33,9 +36,66 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create WAL directory: %w", err)
 	}
-	w := &FileResourceRecoveryTaskConsumerWALV1{path: absolute, syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1}
-	if err := w.openAndRecoverLocked(); err != nil { return nil, err }
+	w := &FileResourceRecoveryTaskConsumerWALV1{
+		path: absolute,
+		lockPath: absolute + ".lock",
+		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	}
+	if err := w.acquireWriterLock(); err != nil { return nil, err }
+	if err := w.openAndRecoverLocked(); err != nil {
+		_ = w.releaseWriterLock()
+		return nil, err
+	}
 	return w, nil
+}
+
+// acquireWriterLock uses exclusive lock-file creation as a cross-process
+// single-writer guard. A lock left by a crashed process is deliberately not
+// reclaimed automatically: guessing that an owner is stale can create two writers.
+func (w *FileResourceRecoveryTaskConsumerWALV1) acquireWriterLock() error {
+	file, err := os.OpenFile(w.lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return fmt.Errorf("%w: %s", ErrResourceRecoveryTaskConsumerWALLocked, w.lockPath) }
+		return fmt.Errorf("create WAL writer lock: %w", err)
+	}
+	w.lockFile = file
+	if err := file.Chmod(0600); err != nil {
+		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
+		return fmt.Errorf("secure WAL writer lock: %w", err)
+	}
+	if _, err := fmt.Fprintf(file, "pid=%d\n", os.Getpid()); err != nil {
+		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
+		return fmt.Errorf("write WAL writer lock owner: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
+		return fmt.Errorf("sync WAL writer lock: %w", err)
+	}
+	syncDirectory := w.syncDirectory
+	if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+	if err := syncDirectory(filepath.Dir(w.lockPath)); err != nil {
+		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
+		return fmt.Errorf("sync WAL writer lock directory: %w", err)
+	}
+	return nil
+}
+
+func (w *FileResourceRecoveryTaskConsumerWALV1) releaseWriterLock() error {
+	if w.lockFile == nil { return nil }
+	closeErr := w.lockFile.Close()
+	w.lockFile = nil
+	removeErr := os.Remove(w.lockPath)
+	if errors.Is(removeErr, os.ErrNotExist) { removeErr = nil }
+	var syncErr error
+	if removeErr == nil {
+		syncDirectory := w.syncDirectory
+		if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+		syncErr = syncDirectory(filepath.Dir(w.lockPath))
+	}
+	if closeErr != nil { closeErr = fmt.Errorf("close WAL writer lock: %w", closeErr) }
+	if removeErr != nil { removeErr = fmt.Errorf("remove WAL writer lock: %w", removeErr) }
+	if syncErr != nil { syncErr = fmt.Errorf("sync WAL writer lock removal: %w", syncErr) }
+	return errors.Join(closeErr, removeErr, syncErr)
 }
 
 func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
@@ -122,10 +182,14 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) Close() error {
 	if w.closed { return nil }
 	w.closed = true
 	if w.file == nil { return nil }
-	err := w.file.Close()
-	w.file = nil
-	if err != nil { return fmt.Errorf("close WAL file: %w", err) }
-	return nil
+	var fileErr error
+	if w.file != nil {
+		fileErr = w.file.Close()
+		w.file = nil
+		if fileErr != nil { fileErr = fmt.Errorf("close WAL file: %w", fileErr) }
+	}
+	lockErr := w.releaseWriterLock()
+	return errors.Join(fileErr, lockErr)
 }
 
 // syncResourceRecoveryTaskConsumerWALDirectoryV1 persists a newly created WAL
