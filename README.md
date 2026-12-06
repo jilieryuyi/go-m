@@ -21,6 +21,7 @@ See:
 - [P10-115 — Indexed candidate selection for shared task leases](docs/P10-115.md)
 - [P10-116 — Shared lease scheduler index consistency](docs/P10-116.md)
 - [P10-117 — Atomic terminal completion for shared task leases](docs/P10-117.md)
+- [P10-118 — Idempotent shared lease completion and crash recovery](docs/P10-118.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
