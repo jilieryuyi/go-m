@@ -249,15 +249,15 @@ func TestIncrementalCondensationGraphMatchesFullRebuildRandomized(t *testing.T) 
 	for seed := int64(0); seed < 12; seed++ {
 		random := rand.New(rand.NewSource(seed))
 		incremental := NewGenericConstraintSet()
-		for index := 0; index < 18; index++ {
+		for index := 0; index < 18; index += 2 {
 			if err := incremental.AddSubtypeRelation(
-				fmt.Sprintf("N%02d", index), fmt.Sprintf("N%02d", index),
+				fmt.Sprintf("N%02d", index), fmt.Sprintf("N%02d", index+1),
 			); err != nil {
 				t.Fatal(err)
 			}
 		}
-		// Self-relations make all vertices part of the initial graph without
-		// introducing edges between distinct components.
+		// Disjoint initial edges introduce every vertex while keeping all
+		// eighteen variables in separate singleton SCCs.
 		_ = incremental.RelationComponentGraph()
 		for step := 0; step < 120; step++ {
 			from, to := random.Intn(18), random.Intn(18)
