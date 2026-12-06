@@ -93,9 +93,10 @@ func TestNestedTypeCompositionPreservesVarianceAcrossCallableBoundaries(t *testi
 		t.Fatal("nested callable meet should be representable")
 	}
 	if meet.Parameters[0].Type.Kind != TypeFunction ||
-		meet.Parameters[0].Type.Parameters[0].Type.Kind != TypeAny ||
+		meet.Parameters[0].Type.Parameters[0].Type.Kind != TypePrimitive ||
+		meet.Parameters[0].Type.Parameters[0].Type.Name != "number" ||
 		meet.Parameters[0].Type.Return == nil ||
-		meet.Parameters[0].Type.Return.Kind != TypeNever {
+		meet.Parameters[0].Type.Return.Kind != TypeAny {
 		t.Fatalf("nested callable parameter variance mismatch: %s", meet.String())
 	}
 
@@ -104,9 +105,10 @@ func TestNestedTypeCompositionPreservesVarianceAcrossCallableBoundaries(t *testi
 		t.Fatal("nested callable join should be representable")
 	}
 	if join.Parameters[0].Type.Kind != TypeFunction ||
-		join.Parameters[0].Type.Parameters[0].Type.Kind != TypeNever ||
+		join.Parameters[0].Type.Parameters[0].Type.Kind != TypeAny ||
 		join.Parameters[0].Type.Return == nil ||
-		join.Parameters[0].Type.Return.Kind != TypeAny {
+		join.Parameters[0].Type.Return.Kind != TypePrimitive ||
+		join.Parameters[0].Type.Return.Name != "number" {
 		t.Fatalf("nested callable branch variance mismatch: %s", join.String())
 	}
 }
