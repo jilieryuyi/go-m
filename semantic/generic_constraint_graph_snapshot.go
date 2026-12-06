@@ -44,8 +44,14 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 	if s == nil {
 		return GenericConstraintGraphSnapshot{}
 	}
+	// Reuse the versioned condensation graph instead of rebuilding SCCs
+	// and their topological order for every diagnostic/tooling snapshot.
+	// The internal cache is immutable to callers; copy its component metadata
+	// before assembling the detached snapshot.
+	componentGraph := s.relationComponentGraph()
 	snapshot := GenericConstraintGraphSnapshot{
-		Components: s.RelationComponents(),
+		Components: cloneGenericConstraintComponentGraph(componentGraph).Components,
+		TopologicalOrder: append([]int(nil), componentGraph.TopologicalOrder...),
 	}
 	for _, component := range snapshot.Components {
 		if len(component) > 1 {
@@ -88,41 +94,7 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 		return snapshot.Edges[i].Super < snapshot.Edges[j].Super
 	})
 
-	// Build the SCC condensation graph. Multiple variable-level relations
-	// between the same pair of components contribute only one DAG edge.
-	adjacency := make([]map[int]struct{}, len(snapshot.Components))
-	indegree := make([]int, len(snapshot.Components))
-	for index := range adjacency { adjacency[index] = make(map[int]struct{}) }
-	for _, edge := range snapshot.Edges {
-		from, to := componentOf[edge.Sub], componentOf[edge.Super]
-		if from == to { continue }
-		if _, exists := adjacency[from][to]; exists { continue }
-		adjacency[from][to] = struct{}{}
-		indegree[to]++
-	}
-	lessComponent := func(left,right int) bool {
-		return snapshot.Components[left][0] < snapshot.Components[right][0]
-	}
-	ready := make([]int,0,len(indegree))
-	for index, degree := range indegree { if degree==0 { ready=append(ready,index) } }
-	sort.Slice(ready,func(i,j int) bool { return lessComponent(ready[i],ready[j]) })
-	for len(ready)>0 {
-		current := ready[0]
-		ready = ready[1:]
-		snapshot.TopologicalOrder = append(snapshot.TopologicalOrder,current)
-		next := make([]int,0,len(adjacency[current]))
-		for target := range adjacency[current] { next=append(next,target) }
-		sort.Slice(next,func(i,j int) bool { return lessComponent(next[i],next[j]) })
-		for _, target := range next {
-			indegree[target]--
-			if indegree[target]==0 {
-				position := sort.Search(len(ready),func(i int) bool { return !lessComponent(ready[i],target) })
-				ready=append(ready,0)
-				copy(ready[position+1:],ready[position:])
-				ready[position]=target
-			}
-		}
-	}
+
 	return snapshot
 }
 
