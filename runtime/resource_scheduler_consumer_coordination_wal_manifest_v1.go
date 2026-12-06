@@ -73,8 +73,10 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 		if segment.FirstSequence == 0 || segment.LastSequence < segment.FirstSequence || segment.FrameCount == 0 || segment.ByteSize == 0 {
 			return fmt.Errorf("invalid WAL segment range or size for %q", segment.ID)
 		}
-		if i > 0 && segment.FirstSequence <= previousLast {
-			return fmt.Errorf("WAL segment %q overlaps or precedes previous segment", segment.ID)
+		if i > 0 {
+			if previousLast == ^uint64(0) || segment.FirstSequence != previousLast+1 {
+				return fmt.Errorf("WAL segment %q does not continue the previous sealed sequence range", segment.ID)
+			}
 		}
 		if segment.SHA256 == ([32]byte{}) || segment.SealedAt.IsZero() {
 			return fmt.Errorf("WAL segment %q lacks seal digest or timestamp", segment.ID)
@@ -93,8 +95,10 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 			return fmt.Errorf("invalid active WAL segment filename")
 		}
 		if _, exists := names[manifest.ActiveFileName]; exists { return fmt.Errorf("active WAL filename is already sealed") }
-		if len(manifest.Segments) > 0 && manifest.ActiveFirstSequence <= previousLast {
-			return fmt.Errorf("active WAL segment overlaps or precedes sealed history")
+		if len(manifest.Segments) > 0 {
+			if previousLast == ^uint64(0) || manifest.ActiveFirstSequence != previousLast+1 {
+				return fmt.Errorf("active WAL segment does not continue sealed history")
+			}
 		}
 	}
 	return nil
