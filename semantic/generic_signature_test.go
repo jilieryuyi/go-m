@@ -398,3 +398,73 @@ func TestGenericSignatureOptionalParameterRejectsRequiredActual(t *testing.T) {
 		t.Fatal("Instantiate() accepted a required actual parameter for an optional generic contract")
 	}
 }
+
+
+// Distinct binders must collect evidence independently across nested
+// parameter positions and both must be substituted throughout the result.
+func TestGenericSignatureInfersMultipleBindersAcrossNestedParameters(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(tVar)}
+	tableU := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: uVar}}})}
+	result := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: listT},
+		{Name: "Rows", Type: tableU},
+	}}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "items", Type: listT},
+				{Name: "rows", Type: tableU},
+			},
+			Return: typePointer(result),
+		},
+	}
+	number, textType := primitive("number"), primitive("text")
+	actualTable := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: textType}}})}
+	actualResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(number)}},
+		{Name: "Rows", Type: actualTable},
+	}}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "items", Type: Type{Kind: TypeList, Item: typePointer(number)}},
+			{Name: "rows", Type: actualTable},
+		},
+		Return: typePointer(actualResult),
+	}
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil {
+		t.Fatalf("Instantiate() error = %v", err)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number", got)
+	}
+	if got := substitution["U"]; got.Kind != TypePrimitive || got.Name != "text" {
+		t.Fatalf("substitution[U] = %v, want text", got)
+	}
+	if instantiated.Return == nil || instantiated.Return.String() != actualResult.String() {
+		t.Fatalf("instantiated return = %v, want %v", instantiated.Return, actualResult)
+	}
+}
+
+func TestGenericSignatureReportsBinderMissingAcrossAllArguments(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
+		Function: genericTestPairFunction(tVar, primitive("number"), tVar),
+	}
+	actual := genericTestPairFunction(primitive("number"), primitive("number"), primitive("number"))
+	_, _, err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError for uninferred U", err)
+	}
+	if signatureErr.Variable != "U" {
+		t.Fatalf("error variable = %q, want U", signatureErr.Variable)
+	}
+}
