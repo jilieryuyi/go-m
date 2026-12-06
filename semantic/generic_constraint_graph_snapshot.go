@@ -8,6 +8,10 @@ type GenericConstraintGraphNode struct {
 	Name string
 	LowerBounds []Type
 	UpperBounds []Type
+	// LowerBoundSources and UpperBoundSources align with their respective
+	// evidence slices. Empty entries mean the caller supplied no source path.
+	LowerBoundSources []string
+	UpperBoundSources []string
 	Component int
 }
 
@@ -37,7 +41,11 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 	}
 	snapshot := GenericConstraintGraphSnapshot{
 		Components: s.RelationComponents(),
-		CyclicComponents: s.CyclicRelationComponents(),
+	}
+	for _, component := range snapshot.Components {
+		if len(component) > 1 {
+			snapshot.CyclicComponents = append(snapshot.CyclicComponents, append([]string(nil), component...))
+		}
 	}
 	componentOf := make(map[string]int)
 	for index, component := range snapshot.Components {
@@ -52,9 +60,19 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 	snapshot.Nodes = make([]GenericConstraintGraphNode, 0, len(names))
 	for _, name := range names {
 		bounds := s.variables[name]
+		lowerSources := make([]string, len(bounds.lower))
+		for index, bound := range bounds.lower {
+			lowerSources[index] = s.lowerSources[name][bound.String()]
+		}
+		upperSources := make([]string, len(bounds.upper))
+		for index, bound := range bounds.upper {
+			upperSources[index] = s.upperSources[name][bound.String()]
+		}
 		snapshot.Nodes = append(snapshot.Nodes, GenericConstraintGraphNode{
 			Name: name, LowerBounds: cloneTypeSlice(bounds.lower),
-			UpperBounds: cloneTypeSlice(bounds.upper), Component: componentOf[name],
+			UpperBounds: cloneTypeSlice(bounds.upper),
+			LowerBoundSources: lowerSources, UpperBoundSources: upperSources,
+			Component: componentOf[name],
 		})
 	}
 	snapshot.Edges = make([]GenericConstraintGraphEdge, 0, len(s.relations))
