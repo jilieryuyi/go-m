@@ -606,6 +606,7 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 	}
 	var diagnostics []Diagnostic
 	nextPositional := 0
+	namedStarted := false
 	for _, argument := range arguments {
 		if argument == nil {
 			diagnostics = append(diagnostics, Diagnostic{
@@ -624,6 +625,7 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 		}
 		parameterIndex := -1
 		if argument.Name != nil {
+			namedStarted = true
 			if index, exists := parameterIndexes[argument.Name.Name]; exists {
 				parameterIndex = index
 			}
@@ -632,6 +634,14 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 				continue
 			}
 		} else {
+			if namedStarted {
+				diagnostics = append(diagnostics, Diagnostic{
+					Code: DiagnosticInvalidInvocation, Severity: SeverityError,
+					Message: "positional argument cannot follow a named argument",
+					Span: argument.GetSpan(),
+				})
+				continue
+			}
 			for nextPositional < len(parameters) && used[nextPositional] {
 				nextPositional++
 			}
