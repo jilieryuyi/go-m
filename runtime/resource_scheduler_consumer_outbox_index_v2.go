@@ -115,3 +115,37 @@ func validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot ResourceRecovery
 	}
 	return nil
 }
+
+// findResourceRecoveryTaskConsumerOutboxPositionsV1 resolves a bounded set of IDs
+// through the sorted materialized ID index. It validates each hit against the
+// canonical slice before returning positions, and never trusts stale offsets.
+func findResourceRecoveryTaskConsumerOutboxPositionsV1(
+	snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2,
+	ids map[string]uint64,
+) (map[string]int, error) {
+	if snapshot.OutboxIndex == nil {
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+	}
+	index := snapshot.OutboxIndex
+	if index.Version != 1 {
+		return nil, fmt.Errorf("unsupported outbox index version %d", index.Version)
+	}
+	positions := make(map[string]int, len(ids))
+	for id := range ids {
+		i := sort.Search(len(index.ByID), func(i int) bool {
+			return index.ByID[i].ID >= id
+		})
+		if i == len(index.ByID) || index.ByID[i].ID != id {
+			return nil, fmt.Errorf("outbox record %q not found", id)
+		}
+		entry := index.ByID[i]
+		if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+			return nil, fmt.Errorf("outbox ID index position %d is out of range", entry.Position)
+		}
+		if snapshot.Outbox[entry.Position].ID != id {
+			return nil, fmt.Errorf("outbox ID index entry %q points to a different record", id)
+		}
+		positions[id] = entry.Position
+	}
+	return positions, nil
+}
