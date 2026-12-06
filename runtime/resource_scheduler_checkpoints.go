@@ -150,6 +150,79 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	return nil
 }
 
+
+ // ResourceRecoveryTaskEventConsumer combines replay, live delivery, and
+ // durable acknowledgements for one logical consumer. Next must be called
+ // by one goroutine at a time.
+ type ResourceRecoveryTaskEventConsumer struct {
+	ConsumerID string
+	Subscription *ResourceRecoveryTaskEventSubscription
+	replay []ResourceRecoveryTaskEvent
+	replayIndex int
+	lastDelivered uint64
+	acknowledged uint64
+	mu sync.Mutex
+	checkpoints ResourceRecoveryTaskEventCheckpointStore
+ }
+
+ // OpenResourceRecoveryTaskEventConsumer restores the durable cursor and
+ // atomically joins replay to live delivery.
+ func OpenResourceRecoveryTaskEventConsumer(ctx context.Context, consumerID string, filter ResourceRecoveryTaskEventFilter, buffer int, replayStore ResourceRecoveryTaskEventReplayStore, checkpoints ResourceRecoveryTaskEventCheckpointStore) (*ResourceRecoveryTaskEventConsumer, error) {
+	if ctx == nil { return nil, fmt.Errorf("nil event consumer context") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	if consumerID == "" { return nil, fmt.Errorf("consumer ID must not be empty") }
+	if replayStore == nil { return nil, fmt.Errorf("nil event replay store") }
+	if checkpoints == nil { return nil, fmt.Errorf("nil event checkpoint store") }
+	checkpoint, ok, err := checkpoints.Get(ctx, consumerID)
+	if err != nil { return nil, err }
+	var cursor uint64
+	if ok { cursor = checkpoint.Sequence }
+	replay, sub, err := replayStore.SubscribeTaskEventsFrom(ctx, filter, cursor, buffer)
+	if err != nil { return nil, err }
+	return &ResourceRecoveryTaskEventConsumer{ConsumerID:consumerID, Subscription:sub, replay:replay, lastDelivered:cursor, acknowledged:cursor, checkpoints:checkpoints}, nil
+ }
+
+ // Next returns replay events first, then waits for live events.
+ func (c *ResourceRecoveryTaskEventConsumer) Next(ctx context.Context) (ResourceRecoveryTaskEvent, bool, error) {
+	if c == nil { return ResourceRecoveryTaskEvent{}, false, fmt.Errorf("nil event consumer") }
+	if ctx == nil { return ResourceRecoveryTaskEvent{}, false, fmt.Errorf("nil event consumer context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskEvent{}, false, err }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.replayIndex < len(c.replay) {
+		event := c.replay[c.replayIndex]
+		c.replayIndex++
+		if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
+		return event, true, nil
+	}
+	event, ok, err := c.Subscription.Next(ctx)
+	if err != nil || !ok { return ResourceRecoveryTaskEvent{}, ok, err }
+	if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
+	return event, true, nil
+ }
+
+ // Acknowledge durably advances the cursor only through an event already
+ // returned by Next. Applications should acknowledge after processing.
+ func (c *ResourceRecoveryTaskEventConsumer) Acknowledge(ctx context.Context, sequence uint64) error {
+	if c == nil { return fmt.Errorf("nil event consumer") }
+	if ctx == nil { return fmt.Errorf("nil event consumer context") }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	if sequence < c.acknowledged { return fmt.Errorf("acknowledged sequence cannot move backwards") }
+	if sequence > c.lastDelivered { return fmt.Errorf("cannot acknowledge undelivered sequence %d (last delivered %d)", sequence, c.lastDelivered) }
+	if sequence == c.acknowledged { return nil }
+	if err := c.checkpoints.Save(ctx, ResourceRecoveryTaskEventCheckpoint{ConsumerID:c.ConsumerID, Sequence:sequence}); err != nil { return err }
+	c.acknowledged = sequence
+	return nil
+ }
+
+ // Close releases the live subscription but retains the durable checkpoint.
+ func (c *ResourceRecoveryTaskEventConsumer) Close() {
+	if c == nil || c.Subscription == nil { return }
+	c.Subscription.Close()
+ }
+
 var (
 	_ ResourceRecoveryTaskEventCheckpointStore = (*MemoryResourceRecoveryTaskEventCheckpointStore)(nil)
 	_ ResourceRecoveryTaskEventCheckpointStore = (*FileResourceRecoveryTaskEventCheckpointStore)(nil)
