@@ -181,6 +181,9 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	defer lock.release()
 	if err := s.refreshLocked(); err != nil { return err }
 	if s.snapshot.Revision != expected { return fmt.Errorf("coordination revision conflict: expected %d, actual %d", expected, s.snapshot.Revision) }
+	if expected == ^uint64(0) {
+		return fmt.Errorf("coordination revision overflow: cannot advance beyond %d", expected)
+	}
 	currentSnapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(s.snapshot)
 	if next.Revision != expected+1 { return fmt.Errorf("next coordination revision must equal expected revision plus one") }
 	if err := ctx.Err(); err != nil { return err }
