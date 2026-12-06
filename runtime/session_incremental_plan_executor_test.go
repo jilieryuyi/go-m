@@ -158,12 +158,12 @@ func TestExecuteIncrementalPlanDoesNotPublishPartialSCCWithConcurrentIndependent
 func TestExecuteIncrementalPlanCancelsUnstartedStepsAfterInFlightCancellation(t *testing.T) {
 	started := make(chan struct{}, 1)
 	environment := NewEnvironment(nil)
-	if err := environment.DefineThunk("Gate", NewThunk(func(ctx *EvaluationContext) (Value, error) {
+	if err := environment.DefineThunk("GateValue", NewThunk(func(ctx *EvaluationContext) (Value, error) {
 		started <- struct{}{}
 		<-ctx.HostContext().Done()
 		return Value{}, ctx.HostContext().Err()
 	})); err != nil { t.Fatal(err) }
-	program := parseSessionProgram(t, `section Main; Gate = Gate; B = 2; C = 3; D = Gate + 1;`)
+	program := parseSessionProgram(t, `section Main; Gate = GateValue; B = 2; C = 3; D = Gate + 1;`)
 	session, err := NewEvaluationSession(nil, program, environment, 81)
 	if err != nil { t.Fatal(err) }
 	snapshot := session.PlanSnapshot()
