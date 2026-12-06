@@ -11666,3 +11666,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added nested Record-with-generated-List equality retry coverage to membership-index construction.
 - Added a composite Record/List set lookup benchmark baseline alongside the scalar lookup benchmark.
 - Composite values intentionally remain on structural equality; no hash shortcut has been introduced. Exact-HEAD validation remains unverified.
+
+
+### P9-92 — Public composite set-expression coverage (2026-12-06)
+
+- Added parser/evaluator/standard-library expression tests for nested List Intersect, nested List Difference, Record Intersect with nested List fields, and Record equality when source field order differs.
+- Expected results are checked using runtime structural equality after materialization.
+- Exact-HEAD CI remains unverified; no successful run is claimed.
