@@ -166,6 +166,10 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("step %d contains %d members; SCC %d contains %d", stepIndex, len(step.Members), componentIndex, expectedCount)
 		}
 	}
+	scheduledSet := make(map[semantic.MemberIdentity]struct{}, len(stepOf))
+	for identity := range stepOf {
+		scheduledSet[identity] = struct{}{}
+	}
 	unaffectedSet := make(map[semantic.MemberIdentity]struct{}, len(plan.Unaffected))
 	for _, identity := range plan.Unaffected {
 		if _, exists := componentOf[identity]; !exists {
@@ -176,7 +180,7 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 	// The plan is a partition of the current graph: every current member must
 	// be either scheduled exactly once or explicitly retained as unaffected.
 	for identity := range componentOf {
-		if _, scheduled := stepOf[identity]; scheduled {
+		if _, scheduled := scheduledSet[identity]; scheduled {
 			continue
 		}
 		if _, retained := unaffectedSet[identity]; !retained {
