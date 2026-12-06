@@ -329,3 +329,56 @@ func TestWALManifestV1RequiresActiveFilename(t *testing.T) {
 		t.Fatal("active segment without filename was accepted")
 	}
 }
+
+
+func TestWALManifestV1InjectedPersistenceFailurePreservesCommittedSnapshot(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected manifest persistence failure")
+	calls := 0
+	store.persist = func(ResourceRecoveryTaskConsumerWALManifestV1) error {
+		calls++
+		return wantErr
+	}
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); !errors.Is(err, wantErr) {
+		t.Fatalf("persistence failure not propagated: %v", err)
+	}
+	if calls != 1 { t.Fatalf("persistence seam calls=%d, want 1", calls) }
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if string(after) != string(before) { t.Fatal("failed manifest persistence changed committed bytes") }
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != initial.Generation || !EqualWALManifestBytes(persisted, initial) {
+		t.Fatalf("failed persistence advanced authoritative generation: got=%+v want=%+v", persisted, initial)
+	}
+}
+
+func TestWALManifestV1MissingPersistenceOperationFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	store.persist = nil
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); err == nil {
+		t.Fatal("manifest CAS succeeded without a configured persistence operation")
+	}
+	persisted, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(store.path)
+	if err != nil { t.Fatal(err) }
+	got, err := persisted.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if got.Generation != initial.Generation { t.Fatalf("generation changed without persistence: %d", got.Generation) }
+}
