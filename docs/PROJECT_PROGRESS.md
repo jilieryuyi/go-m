@@ -3777,3 +3777,10 @@ Validation is still pending. No local Go toolchain commands were run, and GitHub
 
 
 P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
+
+
+## P9-211 (2026-12-06)
+
+Structural dependent-bound propagation now threads the originating lower/upper declaration span through nested type matching. Relations discovered inside Record → Table → Record → List and callback structures use the source-aware relation API; the existing location-free collector remains compatible. A regression checks nested relation endpoints, identity, and exact declaration span.
+
+This improves semantic evidence traceability, not language surface coverage. Whole-project completion remains approximately 38% (low confidence); no overall percentage increase is justified. End-to-end nested conflict diagnostics and local/CI validation remain pending.
