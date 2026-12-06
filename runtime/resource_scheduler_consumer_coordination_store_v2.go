@@ -118,7 +118,7 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 owner references missing or stale lease for consumer %q", token.ConsumerID)
 		}
 	}
-	effects := make(map[resourceRecoveryTaskConsumerEffectKey]struct{}, len(snapshot.Effects))
+	effects := make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect, len(snapshot.Effects))
 	for _, effect := range snapshot.Effects {
 		token := ResourceRecoveryTaskConsumerOwnershipToken{
 			GroupID: effect.GroupID, ConsumerID: effect.ConsumerID, TaskID: effect.TaskID,
@@ -135,7 +135,7 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if _, exists := effects[key]; exists {
 			return fmt.Errorf("duplicate v2 effect %q", effect.EffectID)
 		}
-		effects[key] = struct{}{}
+		effects[key] = effect
 		owner, exists := owners[resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}]
 		if !exists || owner.AssignmentEpoch < effect.AssignmentEpoch ||
 			(owner.AssignmentEpoch == effect.AssignmentEpoch &&
@@ -159,17 +159,13 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 				(owner.ConsumerID != record.ConsumerID || owner.MemberGeneration < record.MemberGeneration || owner.LeaseGeneration < record.LeaseGeneration)) {
 			return fmt.Errorf("v2 outbox record has no compatible owner history")
 		}
-		effectFound := false
-		for _, effect := range snapshot.Effects {
-			if effect.GroupID == record.GroupID && effect.TaskID == record.TaskID && effect.EffectID == record.EffectID &&
-				effect.PayloadHash == record.PayloadHash && effect.ConsumerID == record.ConsumerID &&
-				effect.AssignmentEpoch == record.AssignmentEpoch && effect.MemberGeneration == record.MemberGeneration &&
-				effect.LeaseGeneration == record.LeaseGeneration {
-				effectFound = true
-				break
-			}
+		effectKey := resourceRecoveryTaskConsumerEffectKey{
+			groupID: record.GroupID, taskID: record.TaskID, effectID: record.EffectID,
 		}
-		if !effectFound {
+		effect, effectFound := effects[effectKey]
+		if !effectFound || effect.PayloadHash != record.PayloadHash ||
+			effect.ConsumerID != record.ConsumerID || effect.AssignmentEpoch != record.AssignmentEpoch ||
+			effect.MemberGeneration != record.MemberGeneration || effect.LeaseGeneration != record.LeaseGeneration {
 			return fmt.Errorf("v2 outbox record has no matching fenced effect")
 		}
 	}
