@@ -14,6 +14,7 @@ var (
 	ErrResourceRecoveryTaskConsumerWALNeedsRecovery = errors.New("WAL file requires reopen and recovery after write failure")
 	ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence = errors.New("WAL frame sequence is not strictly increasing")
 	ErrResourceRecoveryTaskConsumerWALLocked = errors.New("WAL path is already locked by another writer")
+	ErrResourceRecoveryTaskConsumerWALLockLost = errors.New("WAL writer lock ownership was lost")
 )
 
 // FileResourceRecoveryTaskConsumerWALV1 is a single-writer append-only WAL.
@@ -26,6 +27,7 @@ type FileResourceRecoveryTaskConsumerWALV1 struct {
 	lockPath string
 	lastSequence uint64
 	closed bool
+	lockLost bool
 	syncDirectory func(string) error
 }
 
@@ -91,17 +93,49 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) acquireWriterLock() error {
 	return nil
 }
 
+func (w *FileResourceRecoveryTaskConsumerWALV1) verifyWriterLock() error {
+	if w.lockLost || w.lockFile == nil {
+		w.lockLost = true
+		return ErrResourceRecoveryTaskConsumerWALLockLost
+	}
+	owned, err := w.lockFile.Stat()
+	if err != nil {
+		w.lockLost = true
+		return fmt.Errorf("%w: stat owned lock: %v", ErrResourceRecoveryTaskConsumerWALLockLost, err)
+	}
+	current, err := os.Stat(w.lockPath)
+	if err != nil {
+		w.lockLost = true
+		return fmt.Errorf("%w: stat lock path: %v", ErrResourceRecoveryTaskConsumerWALLockLost, err)
+	}
+	if !os.SameFile(owned, current) {
+		w.lockLost = true
+		return ErrResourceRecoveryTaskConsumerWALLockLost
+	}
+	return nil
+}
+
 func (w *FileResourceRecoveryTaskConsumerWALV1) releaseWriterLock() error {
 	if w.lockFile == nil { return nil }
+	owned, statErr := w.lockFile.Stat()
 	closeErr := w.lockFile.Close()
 	w.lockFile = nil
-	removeErr := os.Remove(w.lockPath)
-	if errors.Is(removeErr, os.ErrNotExist) { removeErr = nil }
+	var removeErr error
 	var syncErr error
-	if removeErr == nil {
-		syncDirectory := w.syncDirectory
-		if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
-		syncErr = syncDirectory(filepath.Dir(w.lockPath))
+	if statErr != nil {
+		removeErr = fmt.Errorf("%w: stat owned lock before release: %v", ErrResourceRecoveryTaskConsumerWALLockLost, statErr)
+	} else if current, err := os.Stat(w.lockPath); err != nil {
+		if !errors.Is(err, os.ErrNotExist) { removeErr = fmt.Errorf("stat WAL writer lock before release: %w", err) }
+	} else if !os.SameFile(owned, current) {
+		removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+	} else {
+		removeErr = os.Remove(w.lockPath)
+		if errors.Is(removeErr, os.ErrNotExist) { removeErr = nil }
+		if removeErr == nil {
+			syncDirectory := w.syncDirectory
+			if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+			syncErr = syncDirectory(filepath.Dir(w.lockPath))
+		}
 	}
 	if closeErr != nil { closeErr = fmt.Errorf("close WAL writer lock: %w", closeErr) }
 	if removeErr != nil { removeErr = fmt.Errorf("remove WAL writer lock: %w", removeErr) }
@@ -163,6 +197,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) Append(payload []byte) (uint64, 
 	defer w.mu.Unlock()
 	if w.closed { return 0, ErrResourceRecoveryTaskConsumerWALClosed }
 	if w.file == nil { return 0, ErrResourceRecoveryTaskConsumerWALNeedsRecovery }
+	if err := w.verifyWriterLock(); err != nil { return 0, err }
 	if w.lastSequence == ^uint64(0) { return 0, fmt.Errorf("WAL sequence exhausted") }
 	sequence := w.lastSequence + 1
 	if err := WriteResourceRecoveryTaskConsumerWALFrameV1(w.file, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: sequence, Payload: payload}); err != nil {
