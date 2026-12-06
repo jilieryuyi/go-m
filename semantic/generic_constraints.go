@@ -400,18 +400,24 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 	if err := validateGenericConstraintName(super); err != nil { return err }
 	if sub == super { return nil }
 	staged := s.Clone()
-	found := false
+	found, changed := false, false
+	requested := make([]SourceSpan, 0, len(locations))
+	for _, location := range locations { requested = appendGenericSourceSpanUnique(requested, location) }
+	sortGenericSourceSpans(requested)
 	for index := range staged.relations {
 		relation := &staged.relations[index]
 		if relation.Sub != sub || relation.Super != super { continue }
 		found = true
-		relation.Location = nil
-		relation.Locations = nil
-		relation.Origins = nil
-		for _, location := range locations {
-			relation.Locations = appendGenericSourceSpanUnique(relation.Locations, location)
+		current := canonicalGenericRelationLocations(*relation)
+		if len(current) == len(requested) {
+			equal := true
+			for i := range current { if current[i] != requested[i] { equal = false; break } }
+				if equal { break }
 		}
-		sortGenericSourceSpans(relation.Locations)
+		changed = true
+		relation.Location = nil
+		relation.Locations = cloneSourceSpans(requested)
+		relation.Origins = nil
 		if len(relation.Locations) > 0 {
 			primary := relation.Locations[0]
 			relation.Location = &primary
@@ -424,9 +430,11 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 		break
 	}
 	if !found { return fmt.Errorf("generic subtype relation %q <: %q does not exist", sub, super) }
-	staged.relationVersion++
-	staged.componentGraphCached = false
-	staged.componentGraphCache = GenericConstraintComponentGraph{}
+	if changed {
+		staged.relationVersion++
+		staged.componentGraphCached = false
+		staged.componentGraphCache = GenericConstraintComponentGraph{}
+	}
 	*s = *staged
 	return nil
 }
