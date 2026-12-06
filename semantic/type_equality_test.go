@@ -149,3 +149,29 @@ func TestFunctionAssignabilityUsesEffectiveOptionalParameterDomains(t *testing.T
 		t.Fatal("a function that requires an argument must not satisfy an optional-argument contract")
 	}
 }
+
+
+func TestIsAssignableAndTypesEqualHandleDeeplyNestedTypes(t *testing.T) {
+	const depth = 20000
+	left := primitive("number")
+	right := primitive("number")
+	for index := 0; index < depth; index++ {
+		leftChild := left
+		rightChild := right
+		left = Type{Kind: TypeList, Item: &leftChild}
+		right = Type{Kind: TypeList, Item: &rightChild}
+	}
+	if !TypesEqual(left, right) {
+		t.Fatal("deeply nested equivalent types should compare equal")
+	}
+	if !IsAssignable(left, right) {
+		t.Fatal("deeply nested equivalent types should be assignable")
+	}
+	right.Item = typePointer(primitive("text"))
+	if TypesEqual(left, right) {
+		t.Fatal("deeply nested types with different leaves should not compare equal")
+	}
+	if IsAssignable(left, right) {
+		t.Fatal("deeply nested types with incompatible leaves should not be assignable")
+	}
+}
