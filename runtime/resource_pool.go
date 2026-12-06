@@ -13,6 +13,29 @@ import (
 // The callback is invoked exactly once after the last lease is released.
 type ResourceFactory func(context.Context) (value any, cleanup func(context.Context) error, err error)
 
+// ResourcePoolEntryState is the observable lifecycle state of one pooled resource.
+type ResourcePoolEntryState string
+
+const (
+	ResourcePoolEntryCreating ResourcePoolEntryState = "creating"
+	ResourcePoolEntryActive ResourcePoolEntryState = "active"
+	ResourcePoolEntryReleasing ResourcePoolEntryState = "releasing"
+	ResourcePoolEntryCleanupFailed ResourcePoolEntryState = "cleanup_failed"
+	ResourcePoolEntryCleanupRetrying ResourcePoolEntryState = "cleanup_retrying"
+	ResourcePoolEntryInvalid ResourcePoolEntryState = "invalid"
+)
+
+// ResourcePoolEntryStatus is an immutable point-in-time resource lifecycle snapshot.
+type ResourcePoolEntryStatus struct {
+	Key string
+	State ResourcePoolEntryState
+	References int
+	LeaseCount int
+	HasCleanup bool
+	Failure string
+	CreatedAt time.Time
+}
+
 // ResourcePoolStats is a point-in-time snapshot of a ResourcePool.
 type ResourcePoolStats struct {
 	Entries       int
@@ -485,6 +508,65 @@ func (p *ResourcePool) Validate() error {
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// resourcePoolEntryState classifies a locked entry without mutating it.
+func resourcePoolEntryState(entry *resourcePoolEntry) ResourcePoolEntryState {
+	if entry == nil || (entry.creating && entry.releasing) {
+		return ResourcePoolEntryInvalid
+	}
+	if entry.creating {
+		return ResourcePoolEntryCreating
+	}
+	if entry.releasing {
+		if entry.failed != nil {
+			return ResourcePoolEntryCleanupRetrying
+		}
+		return ResourcePoolEntryReleasing
+	}
+	if entry.failed != nil {
+		return ResourcePoolEntryCleanupFailed
+	}
+	if entry.refs > 0 {
+		return ResourcePoolEntryActive
+	}
+	return ResourcePoolEntryInvalid
+}
+
+// ResourceStatuses returns detached, key-sorted lifecycle snapshots.
+// The snapshot is point-in-time: later transitions do not mutate returned values.
+func (p *ResourcePool) ResourceStatuses() []ResourcePoolEntryStatus {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	keys := make([]string, 0, len(p.entries))
+	for key := range p.entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	statuses := make([]ResourcePoolEntryStatus, 0, len(keys))
+	for _, key := range keys {
+		entry := p.entries[key]
+		if entry == nil {
+			statuses = append(statuses, ResourcePoolEntryStatus{Key: key, State: ResourcePoolEntryInvalid})
+			continue
+		}
+		status := ResourcePoolEntryStatus{
+			Key: key,
+			State: resourcePoolEntryState(entry),
+			References: entry.refs,
+			LeaseCount: len(entry.leases),
+			HasCleanup: entry.cleanup != nil,
+			CreatedAt: entry.createdAt,
+		}
+		if entry.failed != nil {
+			status.Failure = entry.failed.Error()
+		}
+		statuses = append(statuses, status)
+	}
+	return statuses
 }
 
 // Stats returns aggregate pool state without exposing internal entries.
