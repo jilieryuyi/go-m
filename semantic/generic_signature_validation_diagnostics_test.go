@@ -90,3 +90,34 @@ func TestGenericSignatureValidateReportsBothIncompatibleBoundLocations(t *testin
 		t.Fatalf("related locations = %+v, want upper bound and binder spans", got.Related)
 	}
 }
+
+func TestGenericSignatureInstantiateReportsNonFunctionShapeCodeAndPath(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name:"T"}},
+		Function: Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variable}}, Return:typePointer(variable)},
+	}
+	_, _, err := signature.InstantiateCached(primitive("number"), nil)
+	got, ok := err.(*GenericSignatureError)
+	if !ok { t.Fatalf("InstantiateCached() error = %T %v, want *GenericSignatureError", err, err) }
+	if got.Code != GenericDiagnosticInvalidSignature || got.Path != "function" {
+		t.Fatalf("diagnostic code/path = %q/%q", got.Code, got.Path)
+	}
+}
+
+func TestGenericSignatureInstantiateReportsRecursiveActualShapeCodeAndPath(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name:"T"}},
+		Function: Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variable}}, Return:typePointer(variable)},
+	}
+	recursive := Type{Kind:TypeList}
+	recursive.Item = &recursive
+	actual := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:recursive}}, Return:typePointer(primitive("number"))}
+	_, _, err := signature.InstantiateCached(actual, nil)
+	got, ok := err.(*GenericSignatureError)
+	if !ok { t.Fatalf("InstantiateCached() error = %T %v, want *GenericSignatureError", err, err) }
+	if got.Code != GenericDiagnosticInvalidSignature || got.Path != "actual" {
+		t.Fatalf("diagnostic code/path = %q/%q", got.Code, got.Path)
+	}
+}
