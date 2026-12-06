@@ -12916,3 +12916,15 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added regressions for selecting the lexical minimum from 1,000 reverse-ordered tasks and for a MaxInt claim limit on a two-task run. Added allocation-reporting benchmarks for 256/4096/16384 tasks with batch limit 8; benchmark measurements are not yet available.
 - Runtime implementation: f057c9fc37f22c1c25183a21f2017a57c62b28f2. Tests/benchmarks: 6b07ea740ffac69d20b8b7df85969464de2322f0.
 - Tests, race checks, and benchmark execution remain unverified in this environment. Do not treat GitHub Actions jobs that fail with zero steps as code-test results.
+
+
+## P10-135 — Sorted Ready-task index (2026-12-06)
+
+- Added a run-local, lexically sorted Ready-task index guarded by the scheduler mutex. Legacy single-task claims now select the first indexed Ready task rather than scanning every task record for the lexical minimum.
+- Lease-based single claims use the same Ready index while retaining the existing full scan for expired Running leases, which must continue to take priority.
+- Batch lease claims read only the first requested Ready IDs from the index; expired lease candidates continue to use the bounded heap introduced in P10-134.
+- Centralized production task-state transitions through `setTaskStateLocked`, including completion, dependency release, failure propagation, cancellation, lease completion, and committed-result recovery. Checkpoint restoration rebuilds the index after snapshot state has been restored.
+- Added lifecycle regressions for claims, successful dependency release, lease completion, failure propagation, cancellation, checkpoint restore, and Attempt overflow. The overflow test specifically guards against losing a Ready index entry when a legacy claim is rejected.
+- The run-state aggregator still scans task statuses after transitions, and expired-lease discovery still scans Running tasks. Therefore this change optimizes Ready-candidate selection, not the full end-to-end claim complexity; state counters and an expiry index remain follow-up work.
+- Implementation: 8ac744bf01bbddd121f55192e6e92ce18884a0b2; recovery/checkpoint integration: 0f2c7f0c073d335f95436bedbf3babb171953115 and d93aba07ba4f39b3008aea0569cb1dc40b6b6eea; overflow correction: 094862a8b935c36f7c9e804cb2e1ce5ee883ead1; tests: 9e6de12362aae2516a2b425ac006b713cc9b17fa.
+- Go tests, race checks, and benchmarks have not been run in this environment. CI must be checked at the exact latest HEAD before making validation claims.
