@@ -17,8 +17,17 @@ func oracleAffectedIdentities(graph *DependencyGraph, kinds MemberDependencyKind
 	if graph == nil || kinds == 0 {
 		return result
 	}
+	present := make(map[MemberIdentity]struct{}, len(graph.Nodes))
+	for member := range graph.Nodes {
+		if identity, ok := graph.IdentityOf(member); ok {
+			present[identity] = struct{}{}
+		}
+	}
 	queue := make([]MemberIdentity, 0, len(seeds))
 	for identity := range seeds {
+		if _, exists := present[identity]; !exists {
+			continue
+		}
 		queue = append(queue, identity)
 		result[identity] = struct{}{}
 	}
