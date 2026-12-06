@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-275 — Bounded concurrent Outbox dispatcher
+
+- Added a configurable bounded worker-pool dispatcher that claims a batch, runs delivery callbacks concurrently, then ACKs successes and retries failures in separate atomic batches.
+- Dispatch callback panics become retryable delivery failures; delivery-generation fencing remains enforced by batch ACK/Retry.
+- Added tests for concurrent batch delivery, successful ACK, callback error/panic handling, dead-letter transitions, and invalid concurrency settings.
+- Delivery remains at-least-once; the destination must be idempotent. Lease renewal during slow callbacks is not implemented; cancellation may leave unstarted claimed records leased until expiry. See docs/P10-275.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. No passing CI result is claimed.
+
 ## P10-274 — Atomic batch Outbox delivery
 
 - Added `ClaimOutboxBatch`, `AckOutboxBatch`, and `RetryOutboxBatch` with a bounded batch size of 1–1000.
