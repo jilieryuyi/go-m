@@ -58,3 +58,18 @@ func TestListValueSetFingerprintFallbackResumesAfterTransientFailure(t *testing.
 	if cursor!=1 { t.Fatalf("cursor=%d, want 1",cursor) }
 	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=nil || !found { t.Fatalf("retry=(%t,%v)",found,err) }
 }
+
+func TestListValueSetFingerprintTraversalHonorsRowBudgetAndRetries(t *testing.T) {
+	set:=&listValueSet{}
+	set.add(ListValue(NumberFromInt64(1)))
+	candidate:=ListValue(NumberFromInt64(1))
+	cursor:=0
+	limited:=NewEvaluationContextWithRowLimit(nil,1)
+	if found,err:=set.contains(candidate,limited,&cursor); err!=ErrEvaluationRowLimit || found {
+		t.Fatalf("limited fingerprint lookup=(%t,%v), want row-limit error",found,err)
+	}
+	if cursor!=0 { t.Fatalf("cursor after failed fingerprint=%d, want 0",cursor) }
+	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=nil || !found {
+		t.Fatalf("fingerprint retry=(%t,%v), want hit",found,err)
+	}
+}
