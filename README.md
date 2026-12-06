@@ -1064,3 +1064,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-95 — Composite lookup scaling benchmark](docs/P9-95.md)
 
 - [P9-96 — Composite lookup position and miss characterization](docs/P9-96.md)
+
+- [P9-97 — Eager composite fingerprints for set membership](docs/P9-97.md)
