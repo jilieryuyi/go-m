@@ -251,40 +251,9 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 // Identifier and section-qualified references are followed through Resolver
 // bindings, so lexical shadowing and section identity remain authoritative.
 func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[ast.Expr]bool) Type {
-	for {
-		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
-		if !ok || parenthesized == nil { break }
-		expression = parenthesized.Expression
-	}
-	if expression == nil || active[expression] { return UnknownType() }
-	active[expression] = true
-	defer delete(active, expression)
-	switch node := expression.(type) {
-	case *ast.TypeValueExpr:
-		if node == nil { return UnknownType() }
-		return in.inferTypeExpression(node.Type)
-	case *ast.Identifier, *ast.SectionAccessExpr:
-		if in.resolution == nil { return UnknownType() }
-		var symbol *Symbol
-		if binding := in.resolution.NodeBindings[expression]; binding != nil {
-			symbol = binding.Symbol
-		}
-		if symbol == nil {
-			if identifier, ok := expression.(*ast.Identifier); ok {
-				symbol = in.resolution.Bindings[identifier]
-			}
-		}
-		if symbol == nil || symbol.Declaration == nil { return UnknownType() }
-		switch declaration := symbol.Declaration.(type) {
-		case *ast.LetBinding:
-			if declaration == nil { return UnknownType() }
-			return in.inferStaticTypeValue(declaration.Value, active)
-		case *ast.SectionMember:
-			if declaration == nil { return UnknownType() }
-			return in.inferStaticTypeValue(declaration.Value, active)
-		}
-	}
-	return UnknownType()
+	result := resolveStaticTypeValue(expression, in.resolution, active)
+	if result.Status != StaticTypeValueResolved { return UnknownType() }
+	return result.Type
 }
 
 func (in *typeInferencer) inferTypeExpression(source ast.TypeExpr) Type {
