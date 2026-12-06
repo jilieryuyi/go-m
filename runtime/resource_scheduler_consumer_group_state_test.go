@@ -74,7 +74,7 @@ func TestConsumerGroupStateStoresRejectRevisionOverflow(t *testing.T) {
 	maxRevision := ^uint64(0)
 	next := ResourceRecoveryTaskConsumerGroupState{
 		GroupID: "overflow",
-		Revision: 0,
+		Revision: 1,
 		Epoch: 1,
 		Members: map[string]ResourceRecoveryTaskConsumerGroupMember{},
 	}
