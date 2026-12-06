@@ -172,12 +172,18 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	releaseDependencies := func(cleanupCtx context.Context) error {
 		var failures []error
 		for i := len(leases)-1; i >= 0; i-- {
+			dep := deps[i]
+			m.recordAudit("dependency-release-start", dep.PoolName, dep.Key, dep.Owner, nil)
 			if err := leases[i].Release(cleanupCtx); err != nil {
-				dep := deps[i]
+				m.recordAudit("dependency-release-failed", dep.PoolName, dep.Key, dep.Owner, err)
 				retryErr := m.RetryCleanup(cleanupCtx, dep.PoolName, dep.Key)
 				if retryErr != nil {
 					failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, errors.Join(err, retryErr)))
+				} else {
+					m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
 				}
+			} else {
+				m.recordAudit("dependency-release-finished", dep.PoolName, dep.Key, dep.Owner, nil)
 			}
 		}
 		return errors.Join(failures...)
