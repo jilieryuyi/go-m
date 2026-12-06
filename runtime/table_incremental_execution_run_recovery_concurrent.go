@@ -46,6 +46,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 	maxConcurrency := options.MaxConcurrency
 	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil { return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store") }
 	if ctx == nil { return nil, fmt.Errorf("recovery context must not be nil") }
+	// Hold the run recovery barrier across all DAG waves and checkpoint writes.
+	c.Run.recoveryExecutionGate.Lock()
+	defer c.Run.recoveryExecutionGate.Unlock()
 	if maxConcurrency <= 0 { return nil, fmt.Errorf("max concurrency must be positive") }
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
 	if !ok { return nil, fmt.Errorf("task result store does not support run enumeration") }
