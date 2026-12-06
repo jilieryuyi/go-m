@@ -1226,7 +1226,10 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 		}
 		return true
 	case TypeFunction:
-		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
+		// A callback is part of the enclosing structural contract. Treat an
+		// arity or result-shape mismatch as incompatible instead of silently
+		// dropping all evidence from this subtree.
+		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return false }
 		for index := range pattern.Parameters {
 			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
 		}
