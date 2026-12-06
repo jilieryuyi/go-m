@@ -13336,3 +13336,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Applied the rollback context to dependency acquisition rollback, unused dependency lease rollback, primary lease rollback, and EvaluationSession resource registration failure rollback.
 - Added regression coverage for dependency rollback context values, canceled-context detachment, and EvaluationSession registration-failure rollback.
 - Validation: no local Go toolchain execution is available. Exact-commit CI must be checked; previous workflow runs failed without retrievable job logs.
+
+## P10-194 — ResourcePool rollback context preservation (2026-12-06)
+
+- Replaced detached background cleanup in both ResourcePool compensating paths: factory failure after partial allocation, and successful factory completion racing with caller cancellation.
+- Rollback now uses the shared resourceRollbackContext(ctx) policy: caller values survive while cancellation and deadlines are detached so cleanup still runs.
+- Added regressions for both rollback paths and for retaining/retrying a failed cancellation rollback.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified until CI jobs are inspected. See docs/P10-194.md.

@@ -158,7 +158,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 		}
 		if err == nil && ctx.Err() != nil {
 			cancelErr := ctx.Err()
-			rollbackErr := callResourceCleanup(context.Background(), cleanup)
+			rollbackErr := callResourceCleanup(resourceRollbackContext(ctx), cleanup)
 			p.mu.Lock()
 			entry.creating = false
 			if rollbackErr != nil {
@@ -177,7 +177,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 			return nil, nil, cancelErr
 		}
 		if err != nil && cleanup != nil {
-			rollbackErr := callResourceCleanup(context.Background(), cleanup)
+			rollbackErr := callResourceCleanup(resourceRollbackContext(ctx), cleanup)
 			if rollbackErr != nil {
 				p.mu.Lock()
 				entry.creating = false

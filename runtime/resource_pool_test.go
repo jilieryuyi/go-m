@@ -249,3 +249,54 @@ func TestResourcePoolLeaksExcludeInFlightFactory(t *testing.T) {
 	close(unblock)
 	if err := <-done; err != nil { t.Fatal(err) }
 }
+
+// P10-194: ResourcePool rollback preserves caller values while detaching cancellation.
+func TestResourcePoolCanceledFactoryRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	base := context.WithValue(context.Background(), key, "pool-cancel-rollback")
+	ctx, cancel := context.WithCancel(base)
+	var cleanupValue any
+	var cleanupErr error
+	_, _, err := NewResourcePool().Acquire(ctx, "cancel-context", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(cleanupCtx context.Context) error { cleanupValue = cleanupCtx.Value(key); cleanupErr = cleanupCtx.Err(); return nil }, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if cleanupValue != "pool-cancel-rollback" { t.Fatalf("rollback context value = %v", cleanupValue) }
+	if cleanupErr != nil { t.Fatalf("rollback context error = %v, want nil", cleanupErr) }
+}
+
+func TestResourcePoolFactoryErrorRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx := context.WithValue(context.Background(), key, "pool-factory-rollback")
+	var cleanupValue any
+	var cleanupErr error
+	_, _, err := NewResourcePool().Acquire(ctx, "factory-context", func(context.Context) (any, func(context.Context) error, error) {
+		return "partially-allocated", func(cleanupCtx context.Context) error { cleanupValue = cleanupCtx.Value(key); cleanupErr = cleanupCtx.Err(); return nil }, errors.New("factory failed after partial allocation")
+	})
+	if err == nil || err.Error() != "factory failed after partial allocation" { t.Fatalf("Acquire error = %v, want factory error", err) }
+	if cleanupValue != "pool-factory-rollback" { t.Fatalf("rollback context value = %v", cleanupValue) }
+	if cleanupErr != nil { t.Fatalf("rollback context error = %v, want nil", cleanupErr) }
+}
+
+func TestResourcePoolCanceledFactoryRollbackRetainsRetryableCleanupFailure(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), key, "retry-context"))
+	var calls atomic.Int32
+	pool := NewResourcePool()
+	_, _, err := pool.Acquire(ctx, "cancel-retry-context", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(cleanupCtx context.Context) error {
+			if cleanupCtx.Value(key) != "retry-context" { t.Errorf("rollback context lost value: %v", cleanupCtx.Value(key)) }
+			if cleanupCtx.Err() != nil { t.Errorf("rollback context unexpectedly canceled: %v", cleanupCtx.Err()) }
+			if calls.Add(1) == 1 { return errors.New("first rollback attempt failed") }; return nil
+		}, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("failed rollback was not retained: %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "cancel-retry-context"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("stats after retry = %+v", stats) }
+}
