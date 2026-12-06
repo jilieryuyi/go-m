@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"math/rand"
+	"testing"
+)
 
 func TestEagerCompositeFingerprintPreservesMEquality(t *testing.T) {
 	one,err:=NumberFromString("1.00"); if err!=nil { t.Fatal(err) }
@@ -12,11 +15,18 @@ func TestEagerCompositeFingerprintPreservesMEquality(t *testing.T) {
 	if !aok || !bok || a!=b { t.Fatalf("equal values have different fingerprints: %t %t",aok,bok) }
 }
 
-func TestEagerCompositeFingerprintPreservesRecordFieldOrder(t *testing.T) {
-	a,_:=RecordValue(RecordField{Name:"a",Value:NumberFromInt64(1)},RecordField{Name:"b",Value:NumberFromInt64(2)})
-	b,_:=RecordValue(RecordField{Name:"b",Value:NumberFromInt64(2)},RecordField{Name:"a",Value:NumberFromInt64(1)})
-	af,aok:=eagerCompositeFingerprint(a); bf,bok:=eagerCompositeFingerprint(b)
-	if !aok || !bok || af==bf { t.Fatal("fingerprint did not preserve Record field order") }
+func TestEagerCompositeFingerprintIgnoresRecordFieldOrder(t *testing.T) {
+	a, _ := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)})
+	b, _ := RecordValue(RecordField{Name: "b", Value: NumberFromInt64(2)}, RecordField{Name: "a", Value: NumberFromInt64(1)})
+	af, aok := eagerCompositeFingerprint(a)
+	bf, bok := eagerCompositeFingerprint(b)
+	if !aok || !bok || af != bf {
+		t.Fatal("equal Records with reordered fields received different fingerprints")
+	}
+	equal, err := valuesEqualWithContext(a, b, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("reordered Record equality = (%t, %v), want true", equal, err)
+	}
 }
 
 func TestEagerCompositeFingerprintDoesNotForceLazyValues(t *testing.T) {
@@ -178,6 +188,65 @@ func BenchmarkEagerCompositeFingerprint(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		if _, ok := eagerCompositeFingerprint(value); !ok {
 			b.Fatal("eager value unexpectedly rejected")
+		}
+	}
+}
+
+func TestEagerCompositeFingerprintRandomizedEqualityConformance(t *testing.T) {
+	rng := rand.New(rand.NewSource(101))
+	var makeValue func(int) Value
+	makeValue = func(depth int) Value {
+		if depth >= 3 {
+			switch rng.Intn(5) {
+			case 0:
+				return NullValue()
+			case 1:
+				return LogicalValue(rng.Intn(2) == 1)
+			case 2:
+				return NumberFromInt64(int64(rng.Intn(9) - 4))
+			case 3:
+				return TextValue(string(rune('a' + rng.Intn(4))))
+			default:
+				return Value{}
+			}
+		}
+		switch rng.Intn(3) {
+		case 0:
+			return ListValue(makeValue(depth+1), makeValue(depth+1))
+		case 1:
+			fields := []RecordField{
+				{Name: "a", Value: makeValue(depth+1)},
+				{Name: "b", Value: makeValue(depth+1)},
+				{Name: "c", Value: makeValue(depth+1)},
+			}
+			rng.Shuffle(len(fields), func(i, j int) { fields[i], fields[j] = fields[j], fields[i] })
+			value, err := RecordValue(fields...)
+			if err != nil {
+				t.Fatalf("construct random Record: %v", err)
+			}
+			return value
+		default:
+			return makeValue(3)
+		}
+	}
+
+	values := make([]Value, 180)
+	for i := range values {
+		values[i] = makeValue(0)
+	}
+	for i, left := range values {
+		leftFingerprint, leftOK := eagerCompositeFingerprint(left)
+		for j := i; j < len(values); j++ {
+			right := values[j]
+			rightFingerprint, rightOK := eagerCompositeFingerprint(right)
+			equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("equality pair (%d,%d): %v", i, j, err)
+			}
+			if leftOK && rightOK && (leftFingerprint == rightFingerprint) != equal {
+				t.Fatalf("fingerprint/equality mismatch for pair (%d,%d): fingerprintEqual=%t equality=%t; left=%s right=%s",
+					i, j, leftFingerprint == rightFingerprint, equal, left.String(), right.String())
+			}
 		}
 	}
 }
