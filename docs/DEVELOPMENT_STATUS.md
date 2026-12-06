@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-131 — Callable variance conformance and benchmarks
+
+- Added a nested callback variance regression to verify meet/join operation switching at each callable boundary.
+- Added allocation-reporting benchmarks for List, Nullable, Record, and nested Function shapes at depths 16, 64, 256, and 1,024.
+- Benchmark fixtures are created before timed iterations.
+- Benchmark execution and test results remain pending; no successful runner logs are available.
+
+
 ### P9-130 — Cycle and shared-subgraph contracts
 
 - Unified type meet/join now validates both operands using iterative `ValidateAcyclicType`.
