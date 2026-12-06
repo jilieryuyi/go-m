@@ -217,6 +217,26 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	return nil
  }
 
+ // AcknowledgeFenced advances the checkpoint only if the supplied lease
+ // still owns its group generation at the checkpoint commit boundary. The
+ // backing store must implement the atomic fenced checkpoint capability.
+ func (c *ResourceRecoveryTaskEventConsumer) AcknowledgeFenced(ctx context.Context, sequence uint64, lease ResourceRecoveryTaskEventConsumerLease) error {
+	if c == nil { return fmt.Errorf("nil event consumer") }
+	if ctx == nil { return fmt.Errorf("nil event consumer context") }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	if lease.ConsumerID != c.ConsumerID { return fmt.Errorf("lease consumer %q does not match event consumer %q", lease.ConsumerID, c.ConsumerID) }
+	if sequence < c.acknowledged { return fmt.Errorf("acknowledged sequence cannot move backwards") }
+	if sequence > c.lastDelivered { return fmt.Errorf("cannot acknowledge undelivered sequence %d (last delivered %d)", sequence, c.lastDelivered) }
+	if sequence == c.acknowledged { return nil }
+	fenced, ok := c.checkpoints.(ResourceRecoveryTaskEventFencedCheckpointStore)
+	if !ok { return fmt.Errorf("checkpoint store does not support atomic lease fencing") }
+	if err := fenced.SaveFenced(ctx, lease, ResourceRecoveryTaskEventCheckpoint{ConsumerID:c.ConsumerID, Sequence:sequence}); err != nil { return err }
+	c.acknowledged = sequence
+	return nil
+ }
+
  // Close releases the live subscription but retains the durable checkpoint.
  func (c *ResourceRecoveryTaskEventConsumer) Close() {
 	if c == nil || c.Subscription == nil { return }
