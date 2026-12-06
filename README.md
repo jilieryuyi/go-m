@@ -1073,3 +1073,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-100 — Reduce eager fingerprint allocation overhead](docs/P9-100.md)
 - [P9-101 — Canonical Record fingerprints and equality conformance](docs/P9-101.md)
 - [P9-102 — Record fingerprint ordering and allocation coverage](docs/P9-102.md)
+- [P9-103 — Unordered Record structural equality](docs/P9-103.md)
