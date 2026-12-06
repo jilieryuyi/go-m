@@ -67,6 +67,30 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Evaluate a planned SCC through existing member thunks
+
+```go
+results, err := current.EvaluateIncrementalStep(
+    work, stepIndex, runtime.NewEvaluationContext(),
+)
+if err != nil {
+    _ = tracker.Fail(stepIndex, err)
+    return err
+}
+if err := tracker.Complete(stepIndex); err != nil {
+    return err
+}
+```
+
+The session initializes its section scopes once, then forces the selected
+members through the same memoizing thunks used by ordinary M evaluation.
+Successful reusable scalar results are published to the session cache;
+composite values remain owned by their thunks. The method validates the plan's
+current revision and does not claim tracker state on the caller's behalf.
+Cyclic SCCs remain indivisible, but recursive thunk cycles still report the
+runtime's existing cycle error rather than receiving invented fixed-point
+semantics.
+
 ## Coordinate incremental SCC work
 
 ```go
