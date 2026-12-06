@@ -838,8 +838,7 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 				stack=append(stack,task{left:typeOrUnknown(left.Row),right:typeOrUnknown(right.Row),destination:child})
 				continue
 			case TypeRecord:
-				leftFields:=make(map[string]TypeField,len(left.Fields));rightFields:=make(map[string]TypeField,len(right.Fields))
-				for _,field:=range left.Fields { leftFields[field.Name]=field }
+				rightFields:=make(map[string]TypeField,len(right.Fields))
 				for _,field:=range right.Fields { rightFields[field.Name]=field }
 				merged:=Type{Kind:TypeRecord,Open:left.Open&&right.Open}
 				seen:=make(map[string]struct{},len(left.Fields)+len(right.Fields))
@@ -852,8 +851,6 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 					}
 					optional:=field.Optional&&other.Optional
 					merged.Fields=append(merged.Fields,TypeField{Name:field.Name,Optional:optional})
-					childIndex:=len(merged.Fields)-1
-					stack=append(stack,task{left:field.Type,right:other.Type,destination:&merged.Fields[childIndex].Type})
 					seen[field.Name]=struct{}{}
 				}
 				for _,field:=range right.Fields {
@@ -863,6 +860,13 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 				}
 				sort.Slice(merged.Fields,func(i,j int)bool{return merged.Fields[i].Name<merged.Fields[j].Name})
 				*d=merged
+				for i:=range merged.Fields {
+					leftField:=TypeField{}
+					for _,candidate:=range left.Fields { if candidate.Name==merged.Fields[i].Name { leftField=candidate;break } }
+					if rightField,ok:=rightFields[merged.Fields[i].Name];ok {
+						stack=append(stack,task{left:leftField.Type,right:rightField.Type,destination:&d.Fields[i].Type})
+					}
+				}
 				continue
 			case TypeFunction:
 				merged,ok:=narrowerFunctionValueType(left,right)
