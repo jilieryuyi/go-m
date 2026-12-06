@@ -73,6 +73,11 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 		if segment.FirstSequence == 0 || segment.LastSequence < segment.FirstSequence || segment.FrameCount == 0 || segment.ByteSize == 0 {
 			return fmt.Errorf("invalid WAL segment range or size for %q", segment.ID)
 		}
+		// WAL sequence numbers are contiguous within a segment. Validate the
+		// declared count against the inclusive range without overflowing.
+		if segment.LastSequence-segment.FirstSequence == ^uint64(0) || segment.FrameCount != segment.LastSequence-segment.FirstSequence+1 {
+			return fmt.Errorf("WAL segment %q frame count does not match its sequence range", segment.ID)
+		}
 		if i > 0 {
 			if previousLast == ^uint64(0) || segment.FirstSequence != previousLast+1 {
 				return fmt.Errorf("WAL segment %q does not continue the previous sealed sequence range", segment.ID)
