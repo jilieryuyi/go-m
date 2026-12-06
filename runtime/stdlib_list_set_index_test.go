@@ -231,3 +231,40 @@ func TestListValueSetAddWithContextResumesStructuralDuplicateCheck(t *testing.T)
 		t.Fatalf("retry charged %d bytes; duplicate must not reserve storage", retryContext.BytesConsumed())
 	}
 }
+
+
+func BenchmarkListValueSetCompositeLookup100(b *testing.B) {
+	const size = 100
+	set := &listValueSet{}
+	for i := 0; i < size; i++ {
+		value, err := RecordValue(
+			RecordField{Name: "id", Value: NumberFromInt64(int64(i))},
+			RecordField{Name: "payload", Value: ListValue(TextValue("stable"), NumberFromInt64(int64(i%7)))},
+		)
+		if err != nil {
+			b.Fatal(err)
+		}
+		set.add(value)
+	}
+	queries := make([]Value, size)
+	for i := range queries {
+		value, err := RecordValue(
+			RecordField{Name: "id", Value: NumberFromInt64(int64(i))},
+			RecordField{Name: "payload", Value: ListValue(TextValue("stable"), NumberFromInt64(int64(i%7)))},
+		)
+		if err != nil {
+			b.Fatal(err)
+		}
+		queries[i] = value
+	}
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		for _, query := range queries {
+			cursor := 0
+			found, err := set.contains(query, NewEvaluationContext(), &cursor)
+			if err != nil || !found {
+				b.Fatalf("composite lookup = %v, err=%v; want true", found, err)
+			}
+		}
+	}
+}
