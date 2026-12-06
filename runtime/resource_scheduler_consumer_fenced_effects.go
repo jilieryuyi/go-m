@@ -18,6 +18,9 @@ type ResourceRecoveryTaskConsumerFencedEffect struct {
 	AssignmentEpoch uint64
 	MemberGeneration uint64
 	LeaseGeneration uint64
+	// WALSequence links this committed effect to a durable WAL frame. Zero
+	// means the effect was committed through the legacy non-WAL API.
+	WALSequence uint64
 	Payload []byte
 	PayloadHash [32]byte
 	CommittedAt time.Time
