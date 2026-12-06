@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-274 — Atomic batch Outbox delivery
+
+- Added `ClaimOutboxBatch`, `AckOutboxBatch`, and `RetryOutboxBatch` with a bounded batch size of 1–1000.
+- Batch claim performs one coordination update; ACK and Retry validate every record's owner, lease, and delivery generation before mutating any record.
+- Added tests for batch transitions, stale-generation rejection without partial mutation, retry state, and bounds.
+- Claims remain snapshot-order scans; indexed scheduling and concurrent Dispatcher workers remain future work. External delivery remains at-least-once and requires downstream idempotency.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. See docs/P10-274.md.
+
 ## P10-272 — Revision-bound Outbox snapshot pagination
 
 - Added `ListOutboxSnapshotPage`, returning a page with its coordination revision and an opaque versioned cursor containing revision, state filter, and last ID.
