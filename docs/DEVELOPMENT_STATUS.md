@@ -13622,3 +13622,11 @@ P10-223 follow-up: corrected shutdown handling so cancellation during an in-flig
 
 
 P10-223 CI note: run 47679093455 failed all five jobs with no steps reported. Build, tests, race detector, and vet remain unverified.
+
+
+## P10-224 — Consumer lease wait and failover acquisition (2026-12-07)
+
+- Added a context-aware wait helper that retries only lease-held errors and starts a heartbeat-managed session after ownership becomes available.
+- Added tests for takeover after release, takeover after expiry, context cancellation, and retry-interval validation.
+- This is polling-based failover, not group rebalance. External side effects still need generation validation; checkpoint fencing is not yet atomic.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-224.md.
