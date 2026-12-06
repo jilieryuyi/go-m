@@ -163,7 +163,7 @@ func genericInstantiationKey(signature Type, substitution map[string]Type) strin
 		fmt.Fprintf(&builder, "%d:", len(value))
 		builder.WriteString(value)
 	}
-	write("generic-instantiation-v2")
+	write("generic-instantiation-v3")
 	writeTypeKey(&builder, signature)
 	names := make([]string, 0, len(substitution))
 	for name := range substitution {
@@ -251,12 +251,52 @@ func cloneTypeGraph(source Type) Type {
 }
 
 func writeTypeKey(builder *strings.Builder, typ Type) {
-    // Keep cache identity aligned with semantic type identity: record field
-    // declaration order and formal function parameter names are non-semantic.
-    // The structural encoder is length-delimited and cycle-safe.
-    encoded := encodeTypeFingerprint(typ)
-    fmt.Fprintf(builder, "%d:", len(encoded))
-    builder.Write(encoded)
+	// The structural fingerprint canonicalizes record field order and ignores
+	// formal function parameter names. Instantiation results, however, retain
+	// those names because M supports named-argument invocation. Include a
+	// canonical display encoding as well, so signatures with different nested
+	// function parameter names cannot reuse each other's materialized result.
+	encoded := encodeTypeFingerprint(typ)
+	fmt.Fprintf(builder, "%d:", len(encoded))
+	builder.Write(encoded)
+
+	canonical := canonicalInstantiationTypeString(typ)
+	fmt.Fprintf(builder, "%d:", len(canonical))
+	builder.WriteString(canonical)
+}
+
+// canonicalInstantiationTypeString sorts record fields on a detached graph
+// before formatting it. This preserves cache reuse across equivalent record
+// field orders while retaining function parameter names at every nesting
+// depth. The iterative walk is safe for deeply nested and recursive types.
+func canonicalInstantiationTypeString(source Type) string {
+	root := cloneTypeGraph(source)
+	stack := []*Type{&root}
+	seen := make(map[*Type]struct{})
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		node := stack[last]
+		stack = stack[:last]
+		if node == nil {
+			continue
+		}
+		if _, exists := seen[node]; exists {
+			continue
+		}
+		seen[node] = struct{}{}
+
+		sort.SliceStable(node.Fields, func(i, j int) bool {
+			return node.Fields[i].Name < node.Fields[j].Name
+		})
+		stack = append(stack, node.Item, node.Row, node.Return)
+		for index := range node.Fields {
+			stack = append(stack, &node.Fields[index].Type)
+		}
+		for index := range node.Parameters {
+			stack = append(stack, &node.Parameters[index].Type)
+		}
+	}
+	return root.String()
 }
 
 func writeOptionalTypeKeyWithActive(builder *strings.Builder, typ *Type, active map[*Type]bool) {
