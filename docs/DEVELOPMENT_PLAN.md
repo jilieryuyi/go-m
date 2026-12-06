@@ -6600,3 +6600,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add subprocess crash and stale-lock recovery tests.
 - [ ] Inject rotation intent/manifest persistence failures and verify restart reconciliation.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet.
+
+
+## P10-319 — WAL lock file-operation fault injection
+
+- [x] Abstract lock-file Write, Chmod, Sync, Stat, and Close behind a narrow instance-owned interface.
+- [x] Inject Chmod, Write, Sync, one-shot Stat, and cleanup Close failures; verify error propagation and owned-path cleanup.
+- [x] Inject release Close failure and verify the handle is cleared and lock path remains absent.
+- [ ] Inject rotation intent/manifest persistence failures and verify restart reconciliation.
+- [ ] Add subprocess crash/restart tests for lock and rotation boundaries.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet.
