@@ -949,7 +949,7 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	case *ast.LetBinding:
 		typ = in.infer(d.Value)
 	case *ast.Parameter:
-		typ = TypeFromAST(d.Type)
+		typ = in.inferTypeExpression(d.Type)
 	case *ast.EachExpr:
 		if contextual, ok := in.eachParameterTypes[d]; ok { typ = contextual } else { typ = UnknownType() }
 	case *ast.SectionMember:
@@ -971,10 +971,10 @@ func provisionalFunctionExpressionType(function *ast.FunctionExpr) Type {
 		name := ""
 		if parameter.Name != nil { name = parameter.Name.Name }
 		parameters = append(parameters, FunctionTypeParameter{
-			Name: name, Type: TypeFromAST(parameter.Type), Optional: parameter.Optional,
+			Name: name, Type: in.inferTypeExpression(parameter.Type), Optional: parameter.Optional,
 		})
 	}
-	returnType := TypeFromAST(function.ReturnType)
+	returnType := in.inferTypeExpression(function.ReturnType)
 	return Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(returnType)}
 }
 
@@ -998,7 +998,7 @@ func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type
 				if in.parameterTypes == nil { in.parameterTypes = make(map[ast.Node]Type) }
 				var contextual []ast.Node
 				for index, parameter := range callback.Parameters {
-					if parameter != nil && TypeFromAST(parameter.Type).Kind == TypeUnknown {
+					if parameter != nil && in.inferTypeExpression(parameter.Type).Kind == TypeUnknown {
 						in.parameterTypes[parameter] = expected.Parameters[index].Type
 						contextual = append(contextual, parameter)
 					}
