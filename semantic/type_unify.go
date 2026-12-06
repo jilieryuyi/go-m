@@ -584,35 +584,48 @@ func typeContainsVariable(typ Type, name string) bool {
 // checking for an occurs condition. Unlike substitution, it must preserve
 // unresolved variable identity: replacing an unbound T with unknown here
 // would hide an indirect recursive binding.
-func typeContainsVariableThroughBindings(typ Type, name string, variables map[string]Type, active map[string]bool) bool {
-	return typeContainsVariableThroughBindingsGraph(typ, name, variables, active, make(map[*Type]bool))
+func typeContainsVariableThroughBindings(typ Type, name string, variables map[string]Type, _ map[string]bool) bool {
+	return typeContainsVariableThroughBindingsGraph(typ, name, variables, nil, nil)
 }
 
-func typeContainsVariableThroughBindingsPointer(typ *Type, name string, variables map[string]Type, active, seen map[*Type]bool) bool {
-	if typ == nil || seen[typ] { return false }
-	seen[typ] = true
-	return typeContainsVariableThroughBindingsGraph(*typ, name, variables, active, seen)
+func typeContainsVariableThroughBindingsPointer(typ *Type, name string, variables map[string]Type, _, seen map[*Type]bool) bool {
+	if typ == nil { return false }
+	return typeContainsVariableThroughBindingsGraph(*typ, name, variables, nil, seen)
 }
 
-func typeContainsVariableThroughBindingsGraph(typ Type, name string, variables map[string]Type, active map[string]bool, seen map[*Type]bool) bool {
-	if typ.Kind == TypeVariable {
-		if typ.Name == name { return true }
-		if active[typ.Name] { return false }
-		bound, ok := variables[typ.Name]
-		if !ok { return false }
-		active[typ.Name] = true
-		found := typeContainsVariableThroughBindingsGraph(bound, name, variables, active, seen)
-		delete(active, typ.Name)
-		return found
+// typeContainsVariableThroughBindingsGraph performs an iterative occurs
+// check over both type pointers and variable aliases. Since this is an
+// existential query, global visited sets preserve the result and terminate
+// shared/cyclic graphs without recursive stack growth.
+func typeContainsVariableThroughBindingsGraph(typ Type, name string, variables map[string]Type, _ map[string]bool, seen map[*Type]bool) bool {
+	values := []Type{typ}
+	pointers := make(map[*Type]bool)
+	aliases := make(map[string]bool)
+	if seen != nil {
+		for pointer, visited := range seen { if visited { pointers[pointer] = true } }
 	}
-	if typeContainsVariableThroughBindingsPointer(typ.Item, name, variables, active, seen) { return true }
-	if typeContainsVariableThroughBindingsPointer(typ.Row, name, variables, active, seen) { return true }
-	if typeContainsVariableThroughBindingsPointer(typ.Return, name, variables, active, seen) { return true }
-	for index := range typ.Fields {
-		if typeContainsVariableThroughBindingsGraph(typ.Fields[index].Type, name, variables, active, seen) { return true }
+	pushPointer := func(pointer *Type) {
+		if pointer == nil || pointers[pointer] { return }
+		pointers[pointer] = true
+		values = append(values, *pointer)
 	}
-	for index := range typ.Parameters {
-		if typeContainsVariableThroughBindingsGraph(typ.Parameters[index].Type, name, variables, active, seen) { return true }
+	for len(values) > 0 {
+		index := len(values)-1
+		current := values[index]
+		values = values[:index]
+		if current.Kind == TypeVariable {
+			if current.Name == name { return true }
+			if current.Name != "" && !aliases[current.Name] {
+				aliases[current.Name] = true
+				if bound, ok := variables[current.Name]; ok { values = append(values, bound) }
+			}
+			continue
+		}
+		pushPointer(current.Item)
+		pushPointer(current.Row)
+		pushPointer(current.Return)
+		for index := len(current.Fields)-1; index >= 0; index-- { values = append(values, current.Fields[index].Type) }
+		for index := len(current.Parameters)-1; index >= 0; index-- { values = append(values, current.Parameters[index].Type) }
 	}
 	return false
 }
