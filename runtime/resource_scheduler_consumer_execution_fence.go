@@ -87,3 +87,47 @@ func (e *ResourceRecoveryTaskConsumerFencedExecution) Execute(
 	}
 	return nil
 }
+
+
+// ExecuteWithOutbox computes a result and atomically commits both the fenced
+// result and its durable delivery intent. The configured activator must also
+// implement the outbox committer so both operations share one CAS authority.
+func (e *ResourceRecoveryTaskConsumerFencedExecution) ExecuteWithOutbox(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	effectID, outboxID string,
+	compute func(context.Context) ([]byte, error),
+) error {
+	if e == nil || e.groups == nil || e.leases == nil || e.activator == nil {
+		return fmt.Errorf("nil fenced execution coordinator")
+	}
+	committer, ok := e.activator.(ResourceRecoveryTaskConsumerFencedOutboxCommitter)
+	if !ok {
+		return fmt.Errorf("fenced ownership activator does not support atomic outbox commits")
+	}
+	if ctx == nil { return fmt.Errorf("nil fenced execution context") }
+	if err := ctx.Err(); err != nil { return err }
+	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
+	if effectID == "" || outboxID == "" { return fmt.Errorf("effect and outbox IDs must not be empty") }
+	if compute == nil { return fmt.Errorf("fenced execution compute callback must not be nil") }
+
+	if err := ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx, e.groups, e.leases, token); err != nil {
+		return fmt.Errorf("validate ownership before execution: %w", err)
+	}
+	if err := e.activator.ActivateOwnership(ctx, token); err != nil {
+		return fmt.Errorf("activate execution ownership: %w", err)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx, e.groups, e.leases, token); err != nil {
+		return fmt.Errorf("revalidate ownership before execution: %w", err)
+	}
+	payload, err := compute(ctx)
+	if err != nil { return fmt.Errorf("execute task computation: %w", err) }
+	if err := ctx.Err(); err != nil { return err }
+	if err := ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx, e.groups, e.leases, token); err != nil {
+		return fmt.Errorf("revalidate ownership before result commit: %w", err)
+	}
+	if err := committer.CommitFencedOutbox(ctx, token, effectID, outboxID, payload); err != nil {
+		return fmt.Errorf("commit fenced result and outbox intent: %w", err)
+	}
+	return nil
+}
