@@ -67,6 +67,33 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Compare two execution plans
+
+```go
+previousPlan := previous.PlanSnapshot()
+next, _, err := runtime.NewIncrementalEvaluationSession(
+    previous, editedProgram, environment, nextRevision,
+)
+if err != nil {
+    return err
+}
+planDiff := runtime.CompareEvaluationPlanSnapshots(previousPlan, next.PlanSnapshot())
+for _, identity := range planDiff.Added {
+    fmt.Printf("added: %s\\n", identity)
+}
+for _, change := range planDiff.Changed {
+    fmt.Printf("dependencies changed: %s\\n", change.Identity)
+}
+for _, identity := range planDiff.Removed {
+    fmt.Printf("removed: %s\\n", identity)
+}
+```
+
+The comparison is structural: it reports declaration additions/removals and
+changes to direct dependencies. Lifecycle-only changes such as Pending to
+Completed are intentionally excluded. Added and changed members are grouped
+by the current plan's SCCs; removed members are reported separately.
+
 ## Inspect incremental cache inheritance
 
 ```go
