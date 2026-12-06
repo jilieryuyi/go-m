@@ -6744,3 +6744,17 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add full integration fixtures with coordination snapshots and resolver-backed proof verification.
 - [ ] Define automated reconciliation for Prepared-at-source crashes and prove retry behavior across process restarts.
 - [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
+
+
+## P10-341 — Durable WAL Retention Anchor chain
+
+- [x] Define immutable anchor with original prefix digest and checkpoint identity.
+- [x] Add canonical anchor digest and strict validation.
+- [x] Add atomic load/save with file and directory synchronization.
+- [x] Enforce monotonic sequence/generation and predecessor hash continuity.
+- [x] Test persistence, advancement, idempotency, tamper and broken-chain rejection.
+- [ ] Extend checkpoint proof verification to accept a trusted anchor and verify only subsequent WAL frames/effects.
+- [ ] Define and implement a composable chained WAL digest for post-anchor frames; preserve backward compatibility with existing full-prefix SHA-256 checkpoints.
+- [ ] Publish anchor as part of retention transaction before physical segment deletion and recover every crash window.
+- [ ] Integrate compatible reader/writer fencing into every WAL reader and mutator.
+- [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
