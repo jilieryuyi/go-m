@@ -6312,3 +6312,20 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Add context-aware draining and explicit shutdown deadlines without leaking retired executors.
 - Expose generation and lifecycle diagnostics for host adapters.
 - Add stress coverage for concurrent invocation, replacement, and Close; verify under the race detector.
+
+
+## P10-161 — Cancellable executor replacement and lifecycle snapshots
+
+### Delivered
+
+- Add ReplaceExecutorContext(ctx, ...) while retaining ReplaceExecutor as the compatibility wrapper.
+- Reject a pre-canceled context before publishing a replacement.
+- If cancellation occurs after publication, return promptly but retain the retired generation in registry tracking; background cleanup waits for drain, closes it once, and removes it from snapshots.
+- Expose deterministic ExecutorStatuses snapshots with active/draining state, generation, and in-flight call count.
+- Coordinate background retirement with HostRegistry.Close through the existing generation close-once gate.
+
+### Follow-up acceptance
+
+- Add bounded shutdown APIs with explicit semantics for executors that ignore cancellation.
+- Add aggregate and per-executor metrics hooks without exposing mutable internal counters.
+- Run replacement/Close/invocation stress tests under the race detector.

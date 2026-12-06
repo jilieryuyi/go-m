@@ -1172,3 +1172,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-160 — Generation-fenced HostExecutor replacement](docs/P10-160.md)
+
+- [P10-161 — Cancellable executor replacement and lifecycle snapshots](docs/P10-161.md)

@@ -13218,3 +13218,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Successful non-empty registry mutations advance the revision once; rejected/empty operations do not. Previously installed environment callables remain stable snapshots after later registry replacement.
 - Installation is still an initial atomic publication, not live reconciliation of stale bindings in an existing Environment. See `docs/P10-156.md`.
 - Exact-HEAD formatting, compilation, unit tests, and race validation remain unverified.
+
+
+## P10-161 — Cancellable executor replacement and lifecycle snapshots
+
+- Added ReplaceExecutorContext. Cancellation before publication leaves the active generation unchanged; cancellation while draining returns the context error while background cleanup retains responsibility for the retired generation.
+- Added ExecutorStatuses snapshots for active and draining generations, including executor name, generation ID, and in-flight count, with deterministic ordering.
+- Kept ReplaceExecutor as a backwards-compatible non-cancellable wrapper.
+- Generation cleanup is idempotent and coordinated with HostRegistry.Close; shutdown clears the generation snapshot after all resources have been closed.
+- Added tests for pre-canceled replacement, cancellation after publication, continued old-generation draining, background cleanup, and final status state.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-161.md.
