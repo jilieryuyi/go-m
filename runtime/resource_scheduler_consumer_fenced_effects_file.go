@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"runtime"
 	"sync"
 	"time"
 )
@@ -194,7 +193,7 @@ func acquireResourceRecoveryTaskConsumerFenceFileLock(ctx context.Context, path 
 		if !os.IsExist(err) { return nil, fmt.Errorf("claim fence file lock: %w", err) }
 		select {
 		case <-ctx.Done(): return nil, ctx.Err()
-		case <-time.After(10 * time.Millisecond): runtime.Gosched()
+		case <-time.After(10 * time.Millisecond):
 		}
 	}
 }
@@ -214,7 +213,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) refreshFromDisk() er
 	if err := os.Chmod(s.path,0600); err != nil { return fmt.Errorf("secure fenced effect store: %w",err) }
 	var snapshot resourceRecoveryTaskConsumerFenceFile
 	if err:=json.Unmarshal(data,&snapshot); err!=nil { return fmt.Errorf("decode fenced effect store: %w",err) }
-	if snapshot.Version!=2 { return fmt.Errorf("unsupported fenced effect store version %d",snapshot.Version) }
+	if snapshot.Version!=1 && snapshot.Version!=2 { return fmt.Errorf("unsupported fenced effect store version %d",snapshot.Version) }
 	for _, record := range snapshot.Owners {
 		token:=record.Token
 		if err:=validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err!=nil { return fmt.Errorf("invalid persisted owner token: %w",err) }
