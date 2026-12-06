@@ -6758,3 +6758,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Publish anchor as part of retention transaction before physical segment deletion and recover every crash window.
 - [ ] Integrate compatible reader/writer fencing into every WAL reader and mutator.
 - [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
+
+
+## P10-342 — Composable WAL chain digest
+
+- [x] Define stream-specific domain-separated chain digest genesis.
+- [x] Bind previous digest, global sequence, encoded frame length and canonical frame bytes at every step.
+- [x] Enforce sequence continuity and reject invalid/tampered frames.
+- [x] Test batch composability and tamper/gap rejection.
+- [ ] Add versioned checkpoint metadata for digest algorithm, base Anchor hash/sequence and chain digest.
+- [ ] Update coordination snapshot validation, cloning, file and memory stores with backward-compatible legacy checkpoint migration.
+- [ ] Commit checkpoint and chain identity atomically under one coordination revision.
+- [ ] Implement anchor-aware proof verification and integrate anchor publication/recovery into retention transaction.
