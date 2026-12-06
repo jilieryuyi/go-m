@@ -15,6 +15,13 @@ Last updated: 2026-12-07
 - Added regression coverage for max-revision CAS in both stores and directory-sync open failure. See docs/P10-263.md.
 - Formatting, compilation, unit, race, and vet checks remain unverified in this environment.
 
+## P10-264 — Legacy coordination snapshot hardening
+
+- The legacy unified memory and file coordination stores now reject revision overflow before increment arithmetic.
+- File persistence rejects short writes and reports directory open/sync/close failures after atomic installation as durability-uncertain outcomes; the in-memory snapshot tracks the installed revision.
+- Added overflow regressions for both store implementations and directory-sync failure coverage. See docs/P10-264.md.
+- Previous workflow run 47690678753 failed all jobs almost immediately without runner/step/log details; failed-job rerun was requested. New commits still require independent CI verification.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
