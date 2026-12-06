@@ -1832,3 +1832,24 @@ func TestInferTypesContextualParameterFlowsIntoNestedClosureCapture(t *testing.T
 	}
 	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
 }
+
+
+func TestInferTypesForwardFunctionReturnReachesFixedPoint(t *testing.T) {
+	program, inferred := inferSource(t, "let first = () => second(), second = () => 1 in first()")
+	if got := inferred.Types[program.Expression].String(); got != "number" {
+		t.Fatalf("forward recursive dependency result = %s; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("forward function dependency produced diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesMutuallyRecursiveFunctionReturnPropagatesAcrossBindings(t *testing.T) {
+	program, inferred := inferSource(t, "let first = () => second(), second = () => third(), third = () => 42 in first()")
+	if got := inferred.Types[program.Expression].String(); got != "number" {
+		t.Fatalf("multi-hop function dependency result = %s; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("multi-hop function dependency produced diagnostics: %#v", inferred.Diagnostics)
+	}
+}
