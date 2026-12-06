@@ -296,3 +296,51 @@ func TestGenericSignatureInstantiationCompletesUpperOnlyVariableStructurally(t *
 		t.Fatalf("instantiated callback parameter = %v, want text",instantiated.Parameters[0].Type.Parameters[0].Type)
 	}
 }
+
+
+// Generic signatures are public semantic inputs. Reject recursive type graphs
+// before free-variable traversal, constraint collection, or substitution.
+func TestGenericSignatureValidateRejectsRecursiveFunctionType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: genericTestFunction(recursive, variable),
+	}
+	if err := signature.Validate(); err == nil {
+		t.Fatal("Validate() accepted a recursive function type")
+	}
+}
+
+func TestGenericSignatureValidateRejectsRecursiveDependentBound(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &recursive}},
+		Function: genericTestFunction(variable, variable),
+	}
+	var signatureErr *GenericSignatureError
+	if err := signature.Validate(); !errors.As(err, &signatureErr) {
+		t.Fatalf("Validate() error = %v, want GenericSignatureError", err)
+	}
+	if signatureErr.Variable != "T" {
+		t.Fatalf("error variable = %q, want T", signatureErr.Variable)
+	}
+}
+
+func TestGenericSignatureInstantiateRejectsRecursiveActualType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: genericTestFunction(variable, variable),
+	}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	actual := genericTestFunction(recursive, recursive)
+	var signatureErr *GenericSignatureError
+	if _, _, err := signature.Instantiate(actual); !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err)
+	}
+}
