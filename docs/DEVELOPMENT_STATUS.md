@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-125 — Deep generic alias-chain substitution
+
+- Added 20,000-variable alias-chain tests for both partial known-binding substitution and full substitution.
+- Locked the distinct alias-cycle and unresolved-variable policies of the two substitution paths.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful CI runner execution.
+
+
 ### P9-124 — Iterative full generic substitution and traversal-order preservation
 
 - Replaced recursive full substitution with an explicit task stack and pointer memoization.
