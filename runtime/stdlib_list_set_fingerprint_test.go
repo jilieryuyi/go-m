@@ -127,3 +127,42 @@ func TestListValueSetInsertionReusesFingerprintTraversal(t *testing.T) {
 		t.Fatalf("composite entries = %d, want 1", len(set.composites))
 	}
 }
+
+func TestEagerLookupScansOnlyLazyCompositeFallback(t *testing.T) {
+	set := &listValueSet{}
+	for i := int64(0); i < 100; i++ {
+		set.add(ListValue(NumberFromInt64(i)))
+	}
+	lazy := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(999), nil
+	})})
+	set.add(lazy)
+
+	cursor := 0
+	found, err := set.contains(ListValue(NumberFromInt64(1000)), NewEvaluationContext(), &cursor)
+	if err != nil || found {
+		t.Fatalf("eager miss = (%t, %v), want false", found, err)
+	}
+	if got := set.stats.CompositeComparisons; got != 1 {
+		t.Fatalf("fallback comparisons = %d, want 1 (lazy entries only)", got)
+	}
+	if cursor != 1 {
+		t.Fatalf("lazy fallback cursor = %d, want 1", cursor)
+	}
+}
+
+func TestLazyLookupStillComparesAgainstEagerComposites(t *testing.T) {
+	set := &listValueSet{}
+	set.add(ListValue(NumberFromInt64(7)))
+	lazyCandidate := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(7), nil
+	})})
+	cursor := 0
+	found, err := set.contains(lazyCandidate, NewEvaluationContext(), &cursor)
+	if err != nil || !found {
+		t.Fatalf("lazy-to-eager lookup = (%t, %v), want true", found, err)
+	}
+	if set.stats.CompositeComparisons != 1 {
+		t.Fatalf("structural comparisons = %d, want 1", set.stats.CompositeComparisons)
+	}
+}
