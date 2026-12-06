@@ -5890,3 +5890,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Add detached static semantic types to invocation thunks using conservative AST inference. Lazy generic calls can infer from literal/operator/list/record syntax without evaluating arguments.
 - Next: propagate generic substitutions consistently into Closure invocation and enrich binding inference without forcing values.
+
+
+## P9-171 — Shared callable generic specialization
+
+- Unify NativeFunction and Closure runtime type substitution through one non-forcing evidence collector. Closure parameter and return validation now use the specialized signature.
+- Next: introduce explicit generic type-variable representation in the language type grammar and semantic resolver, then test end-to-end generic M closures.
