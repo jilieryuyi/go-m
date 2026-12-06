@@ -42,13 +42,10 @@ func TestMemberTypeCacheSetOptionsEnforcesEntryLimitAndExpiration(t *testing.T) 
 	if !cache.Store(graph, findUniqueCacheMember(t, graph, "A"), primitive("number")) {
 		t.Fatal("store failed")
 	}
+	time.Sleep(time.Millisecond)
 	result := cache.SetOptions(MemberTypeCacheOptions{TTL: time.Nanosecond})
-	if result.ExpiredEntries != 1 || result.ExpiredPartitions != 0 {
-		// SetOptions evaluates TTL against the original creation time. A
-		// nanosecond lifetime should already have elapsed by the update.
-		if result.ExpiredEntries != 1 || result.ExpiredPartitions != 1 {
-			t.Fatalf("expiration maintenance result = %#v", result)
-		}
+	if result.ExpiredEntries != 1 || result.ExpiredPartitions != 1 {
+		t.Fatalf("expiration maintenance result = %#v", result)
 	}
 	if stats := cache.Stats(); stats.Entries != 0 || stats.ExpiredEntries != 1 {
 		t.Fatalf("expired cache state = %#v", stats)
@@ -125,5 +122,24 @@ func TestMemberTypeCacheSetOptionsNormalizesNegativeValues(t *testing.T) {
 	})
 	if cache.options != (MemberTypeCacheOptions{}) {
 		t.Fatalf("negative options were not normalized: %#v", cache.options)
+	}
+}
+
+func TestMemberTypeCacheSetOptionsTrimsEntriesWithoutDroppingPartition(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; C = 3;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	cache := NewMemberTypeCache()
+	for _, name := range []string{"A", "B", "C"} {
+		if !cache.Store(graph, findUniqueCacheMember(t, graph, name), primitive("number")) {
+			t.Fatalf("store %s failed", name)
+		}
+	}
+	result := cache.SetOptions(MemberTypeCacheOptions{MaxEntries: 2})
+	stats := cache.Stats()
+	if result.EvictedEntries != 1 || result.EvictedPartitions != 0 {
+		t.Fatalf("entry trim result = %#v", result)
+	}
+	if stats.Entries != 2 || stats.Partitions != 1 {
+		t.Fatalf("entry trim removed the whole partition: %#v", stats)
 	}
 }
