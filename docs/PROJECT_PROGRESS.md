@@ -3701,3 +3701,8 @@ Added dependent generic-bound validation. Bounds may reference other binders; co
 ## P9-177 (2026-12-06)
 
 Extended generic-bound regression coverage across nested Record, Table, List, and Nullable structures. A positive case verifies that an inner binder is substituted before the enclosing record/table bound is checked; a negative case verifies rejection of a nested list element mismatch. This increment exercises existing graph-aware substitution and assignability rather than introducing duplicate traversal code. Cyclic fixed-point solving, source-level binder syntax, and Runtime integration remain open. Local Go validation remains unexecuted.
+
+
+## P9-178 (2026-12-06)
+
+Added cyclic subtype-relation regression coverage around the existing SCC-based generic constraint solver. Lower bounds propagate along subtype edges; upper bounds propagate in reverse. Tests cover propagation in both polarities, unresolved cycles without concrete evidence, and stable conflict selection under reordered insertion. This is validation of the current fixed-point implementation, not a new recursive-type facility. Local Go validation remains unexecuted.
