@@ -30,8 +30,11 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 	if err := context.HostContext().Err(); err != nil {
 		return nil, err
 	}
-	s.executionMu.Lock()
-	defer s.executionMu.Unlock()
+	release, err := s.acquireExecution(context.HostContext())
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	return s.evaluateIncrementalStep(plan, stepIndex, context, true)
 }
 
