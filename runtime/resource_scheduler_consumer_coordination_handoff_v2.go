@@ -112,6 +112,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 	}
 
 	assignedTasks := make(map[string]string)
+	assignedConsumers := make(map[string]struct{})
 	for consumerID, tasks := range nextGroup.Assignment.TasksByConsumer {
 		for _, taskID := range tasks {
 			if consumerID == "" || taskID == "" {
@@ -121,12 +122,16 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 				return fmt.Errorf("v2 handoff task %q assigned to both %q and %q", taskID, previous, consumerID)
 			}
 			assignedTasks[taskID] = consumerID
+			assignedConsumers[consumerID] = struct{}{}
 		}
 	}
 	if len(assignedTasks) != len(nextOwners) {
 		return fmt.Errorf("v2 handoff owner count %d does not match assigned task count %d", len(nextOwners), len(assignedTasks))
 	}
 	for consumerID, lease := range nextLeases {
+		if _, assigned := assignedConsumers[consumerID]; !assigned {
+			return fmt.Errorf("v2 handoff includes lease for unassigned consumer %q", consumerID)
+		}
 		if consumerID == "" || lease.GroupID != nextGroup.GroupID || lease.ConsumerID != consumerID || lease.Generation == 0 {
 			return fmt.Errorf("invalid v2 handoff lease identity for consumer %q", consumerID)
 		}
