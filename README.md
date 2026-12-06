@@ -1327,3 +1327,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-306 — File WAL rotation coordinator](docs/P10-306.md)
 - [P10-307 — Read-only WAL crash reconciliation](docs/P10-307.md)
 - [P10-308 — Durable WAL rotation intent journal](docs/P10-308.md)
+- [P10-309 — Interrupted WAL rotation recovery](docs/P10-309.md)
