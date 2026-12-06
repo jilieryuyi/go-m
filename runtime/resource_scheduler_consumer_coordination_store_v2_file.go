@@ -1,13 +1,13 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +92,14 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) cleanupTemporaryFi
 		}
 	}
 	return nil
+}
+
+func coordinationSnapshotsEqual(left, right ResourceRecoveryTaskConsumerCoordinationSnapshotV2) bool {
+	leftJSON, leftErr := json.Marshal(left)
+	if leftErr != nil { return false }
+	rightJSON, rightErr := json.Marshal(right)
+	if rightErr != nil { return false }
+	return bytes.Equal(leftJSON, rightJSON)
 }
 
 func syncCoordinationSnapshotDirectory(dir string) error {
@@ -206,10 +214,10 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 			return fmt.Errorf("install v2 coordination snapshot failed (%v) and installed state could not be verified: %w", replaceErr, refreshErr)
 		}
 		switch {
-		case reflect.DeepEqual(s.snapshot, next):
+		case coordinationSnapshotsEqual(s.snapshot, next):
 			// The requested snapshot is already installed; continue to the
 			// directory durability barrier.
-		case reflect.DeepEqual(s.snapshot, currentSnapshot):
+		case coordinationSnapshotsEqual(s.snapshot, currentSnapshot):
 			return fmt.Errorf("install v2 coordination snapshot: %w", replaceErr)
 		default:
 			return fmt.Errorf("install v2 coordination snapshot failed (%v); on-disk revision %d differs from previous revision %d and requested revision %d", replaceErr, s.snapshot.Revision, currentSnapshot.Revision, next.Revision)
