@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -163,6 +164,9 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	acknowledged uint64
 	mu sync.Mutex
 	checkpoints ResourceRecoveryTaskEventCheckpointStore
+	replayStore ResourceRecoveryTaskEventReplayStore
+	filter ResourceRecoveryTaskEventFilter
+	buffer int
  }
 
  // OpenResourceRecoveryTaskEventConsumer restores the durable cursor and
@@ -179,7 +183,7 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	if ok { cursor = checkpoint.Sequence }
 	replay, sub, err := replayStore.SubscribeTaskEventsFrom(ctx, filter, cursor, buffer)
 	if err != nil { return nil, err }
-	return &ResourceRecoveryTaskEventConsumer{ConsumerID:consumerID, Subscription:sub, replay:replay, lastDelivered:cursor, acknowledged:cursor, checkpoints:checkpoints}, nil
+	return &ResourceRecoveryTaskEventConsumer{ConsumerID:consumerID, Subscription:sub, replay:replay, lastDelivered:cursor, acknowledged:cursor, checkpoints:checkpoints, replayStore:replayStore, filter:filter, buffer:buffer}, nil
  }
 
  // Next returns replay events first, then waits for live events.
@@ -196,10 +200,34 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 		return event, true, nil
 	}
 	event, ok, err := c.Subscription.Next(ctx)
+	if errors.Is(err, ErrResourceRecoveryTaskEventSubscriptionOverflow) {
+		if err := c.recoverSubscriptionLocked(ctx); err != nil {
+			return ResourceRecoveryTaskEvent{}, false, err
+		}
+		return c.Next(ctx)
+	}
 	if err != nil || !ok { return ResourceRecoveryTaskEvent{}, ok, err }
 	if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
 	return event, true, nil
  }
+
+// recoverSubscriptionLocked replaces an overflowed live subscription with
+// an atomic replay-plus-live subscription starting after the last delivered
+// event. The new subscription is installed before the old one is closed, so
+// commits racing with recovery are captured by replay or the new live stream.
+func (c *ResourceRecoveryTaskEventConsumer) recoverSubscriptionLocked(ctx context.Context) error {
+	if c.replayStore == nil {
+		return fmt.Errorf("event consumer has no replay store for overflow recovery")
+	}
+	replay, subscription, err := c.replayStore.SubscribeTaskEventsFrom(ctx, c.filter, c.lastDelivered, c.buffer)
+	if err != nil { return fmt.Errorf("recover event subscription after overflow: %w", err) }
+	previous := c.Subscription
+	c.Subscription = subscription
+	c.replay = replay
+	c.replayIndex = 0
+	if previous != nil { previous.Close() }
+	return nil
+}
 
  // Acknowledge durably advances the cursor only through an event already
  // returned by Next. Applications should acknowledge after processing.
