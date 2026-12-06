@@ -67,6 +67,32 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Coordinate incremental SCC work
+
+```go
+tracker := runtime.NewIncrementalExecutionTracker(work)
+for _, index := range tracker.Ready() {
+    if err := tracker.Start(index); err != nil {
+        return err
+    }
+    // Evaluate this SCC with the runtime execution adapter.
+    // Publish success/failure through Complete or Fail.
+    if err := evaluateStep(index); err != nil {
+        _ = tracker.Fail(index, err)
+        return err
+    }
+    if err := tracker.Complete(index); err != nil {
+        return err
+    }
+}
+```
+
+The tracker gates each step on completion of all changed prerequisite SCCs.
+Independent ready steps may be claimed by separate workers. A failed step
+blocks all transitive dependents; independent branches remain runnable.
+The tracker coordinates state only and intentionally does not evaluate AST
+members or write session caches.
+
 ## Build a runtime incremental execution schedule
 
 ```go
