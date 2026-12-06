@@ -272,8 +272,11 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLeaseStore(store TableI
 		lease, err := store.Acquire(r.snapshot.RunID, id, workerID, now, duration)
 		if errors.Is(err, ErrTableIncrementalTaskLeaseHeld) { continue }
 		if err != nil { return TableIncrementalTaskLease{}, false, err }
+		// Route the transition through the scheduler's indexed state
+		// machinery. Directly assigning State leaves stateCounts and the
+		// ready-task index stale, which can corrupt run completion decisions.
+		r.setTaskStateLocked(r.taskIndex[id], TableIncrementalTaskRunning)
 		status.Attempt++
-		status.State = TableIncrementalTaskRunning
 		status.Error = ""
 		status.StartedAt = &now
 		status.FinishedAt = nil
@@ -281,6 +284,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLeaseStore(store TableI
 		status.LeaseToken = lease.Token
 		expires := lease.ExpiresAt
 		status.LeaseExpiresAt = &expires
+		r.pushLeaseExpiryLocked(status)
 		r.snapshot.UpdatedAt = now
 		r.updateRunStateLocked()
 		return lease, true, nil
