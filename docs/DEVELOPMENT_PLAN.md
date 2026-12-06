@@ -5777,3 +5777,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - For each generated graph, compare the production solver's conflict/no-conflict result and earliest conflict variable against the reference fixed point.
 - Reverse relation insertion and both evidence insertion orders to detect order-sensitive propagation or diagnostics.
 - Next: add consistent multi-seed substitution comparisons and benchmark SCC-local propagation under dense cross-component edges.
+
+
+## P9-155 — Compatible multi-seed substitutions and dense SCC benchmark
+
+- Added generated differential coverage for compatible multiple lower-bound and upper-bound seeds, comparing the complete substitution map against the independent full-scan reference.
+- Exercise forward and reverse relation/evidence insertion orders across generated cyclic components.
+- Added a benchmark with dense complete-bipartite links between adjacent SCCs while preserving a forward-only condensation DAG.
+- Benchmark sizes: 8, 32, 128, and 256 components, each containing four vertices.
+- Next: execute the full semantic test suite and benchmark on a runner; use measurements to identify whether cross-component arc scheduling or per-bound metadata dominates.
