@@ -3,12 +3,13 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 )
 
 // ClaimOutboxBatch atomically claims up to limit eligible records in one
-// coordination update. Every record receives its own monotonically increasing
-// delivery generation; the returned records are detached copies.
+// coordination update. The persisted state index excludes terminal records
+// from candidate selection; record positions restore canonical snapshot order.
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBatch(
 	ctx context.Context, workerID string, lease time.Duration, limit int,
 ) ([]ResourceRecoveryTaskConsumerOutboxRecord, error) {
@@ -25,12 +26,41 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 	err := s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		claimed = claimed[:0]
 		now := time.Now()
+		if snapshot.OutboxIndex == nil {
+			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+		}
+
+		// Only Pending, Retryable, and Delivering records can be claimed.
+		// Merge their positions into canonical record order so the externally
+		// observable selection order remains unchanged from the scan-based path.
+		candidates := make([]int, 0,
+			len(snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending])+
+				len(snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxRetryable])+
+				len(snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxDelivering]))
+		for _, state := range []ResourceRecoveryTaskConsumerOutboxState{
+			ResourceRecoveryTaskConsumerOutboxPending,
+			ResourceRecoveryTaskConsumerOutboxRetryable,
+			ResourceRecoveryTaskConsumerOutboxDelivering,
+		} {
+			for _, entry := range snapshot.OutboxIndex.ByState[state] {
+				if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+					return false, fmt.Errorf("outbox state index position %d is out of range", entry.Position)
+				}
+				record := snapshot.Outbox[entry.Position]
+				if record.ID != entry.ID || record.State != state {
+					return false, fmt.Errorf("outbox state index entry %q no longer matches canonical record", entry.ID)
+				}
+				candidates = append(candidates, entry.Position)
+			}
+		}
+		sort.Ints(candidates)
+
 		changed := false
-		for i := range snapshot.Outbox {
+		for _, position := range candidates {
 			if len(claimed) == limit {
 				break
 			}
-			record := &snapshot.Outbox[i]
+			record := &snapshot.Outbox[position]
 			eligible := (record.State == ResourceRecoveryTaskConsumerOutboxPending ||
 				record.State == ResourceRecoveryTaskConsumerOutboxRetryable) && !record.AvailableAt.After(now)
 			expired := record.State == ResourceRecoveryTaskConsumerOutboxDelivering &&
