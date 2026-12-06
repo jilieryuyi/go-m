@@ -124,3 +124,56 @@ func TestRecoverFileWALRotationV1DoesNotStealRotationLock(t *testing.T) {
 	}
 	if _, err := os.Stat(lockPath); err != nil { t.Fatalf("recovery removed pre-existing lock: %v", err) }
 }
+
+
+func commitWALRotationIntentForRetirementTest(t *testing.T, ctx context.Context, dir string, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1, intent ResourceRecoveryTaskConsumerWALRotationIntentV1) {
+	t.Helper()
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	next := manifest
+	next.Generation = intent.TargetGeneration
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments...), intent.Sealed)
+	next.ActiveSegmentID = intent.NextActiveSegmentID
+	next.ActiveFileName = intent.NextActiveFileName
+	next.ActiveFirstSequence = intent.Sealed.LastSequence+1
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, manifest.Generation, next); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+}
+
+func TestRetireCommittedWALRotationIntentV1RemovesOnlyProvenCommit(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, false)
+	commitWALRotationIntentForRetirementTest(t, ctx, dir, store, intent)
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !os.IsNotExist(err) {
+		t.Fatalf("committed intent was not retired: %v", err)
+	}
+	// Retirement is idempotent after the journal entry has been removed.
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil { t.Fatal(err) }
+}
+
+func TestRetireCommittedWALRotationIntentV1PreservesUnprovenIntent(t *testing.T) {
+	ctx, dir, store, _ := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, false)
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
+		t.Fatal("retired an intent not proven committed by the manifest")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("unproven intent was removed: %v", err)
+	}
+}
+
+func TestRetireCommittedWALRotationIntentV1DoesNotStealLock(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, false)
+	commitWALRotationIntentForRetirementTest(t, ctx, dir, store, intent)
+	lockPath := filepath.Join(dir, ".wal-rotation.lock")
+	if err := os.WriteFile(lockPath, []byte("possibly-live-owner"), 0600); err != nil { t.Fatal(err) }
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
+		t.Fatal("retirement stole an existing rotation lock")
+	}
+	if _, err := os.Stat(lockPath); err != nil { t.Fatalf("retirement removed pre-existing lock: %v", err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("retirement removed committed intent despite lock conflict: %v", err)
+	}
+}
