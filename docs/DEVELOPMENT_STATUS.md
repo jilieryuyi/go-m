@@ -12406,3 +12406,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - The propagation loop now tracks visited constraint fingerprints, requires an explicit fixed point, and reports repeated states or pass-budget exhaustion rather than silently returning a potentially incomplete result.
 - Successful finite structural cycles, callback variance nested in structural bounds, and cycle-specific diagnostic provenance remain follow-up work.
 - See [P9-186](P9-186.md). Tests are committed but not executed locally; Actions logs remain unavailable.
+
+
+## P9-187 — Nested callback variance
+
+- Nested callback arity and return-presence mismatches now fail structural constraint collection instead of silently dropping evidence.
+- Added end-to-end variance inference through Table/Record/List/Record/Function: callback input contributes an upper bound and callback result contributes a lower bound.
+- Added an atomicity regression proving failed callback shape collection does not mutate caller constraints.
+- See [P9-187](P9-187.md). Tests are committed but not executed locally; CI logs remain unavailable.
