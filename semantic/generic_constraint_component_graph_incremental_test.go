@@ -364,3 +364,58 @@ func TestCachedComponentNameIndexTracksIncrementalMutations(t *testing.T) {
 	}
 	assertIndex("full rebuild")
 }
+
+
+func TestCachedCondensationEdgeReferencesTrackParallelRelations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{
+		{"A", "B"}, {"B", "A"}, {"C", "D"}, {"D", "C"}, {"A", "C"},
+	} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = constraints.RelationComponentGraph()
+	componentOf := constraints.componentGraphComponentOf
+	edge := [2]int{componentOf["A"], componentOf["C"]}
+	if constraints.componentGraphEdgeRefCount[edge] != 1 {
+		t.Fatalf("initial edge refcount = %d, want 1", constraints.componentGraphEdgeRefCount[edge])
+	}
+
+	if err := constraints.AddSubtypeRelation("B", "D"); err != nil {
+		t.Fatal(err)
+	}
+	if constraints.componentGraphEdgeRefCount[edge] != 2 {
+		t.Fatalf("parallel insertion refcount = %d, want 2", constraints.componentGraphEdgeRefCount[edge])
+	}
+	if !constraints.RemoveSubtypeRelation("A", "C") {
+		t.Fatal("expected to remove first component relation")
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("removing one of multiple represented relations must preserve cache")
+	}
+	if constraints.componentGraphEdgeRefCount[edge] != 1 {
+		t.Fatalf("refcount after first removal = %d, want 1", constraints.componentGraphEdgeRefCount[edge])
+	}
+	if len(constraints.componentGraphCache.Edges) != 1 {
+		t.Fatalf("edge count after first removal = %d, want 1", len(constraints.componentGraphCache.Edges))
+	}
+
+	if !constraints.RemoveSubtypeRelation("B", "D") {
+		t.Fatal("expected to remove final component relation")
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("removing final DAG edge must preserve the acyclic component cache")
+	}
+	if _, exists := constraints.componentGraphEdgeSet[edge]; exists {
+		t.Fatal("removed condensation edge remains in membership index")
+	}
+	if _, exists := constraints.componentGraphEdgeRefCount[edge]; exists {
+		t.Fatal("removed condensation edge remains in refcount index")
+	}
+	graph := constraints.RelationComponentGraph()
+	if len(graph.Edges) != 0 {
+		t.Fatalf("condensation edges after final removal = %v, want none", graph.Edges)
+	}
+	assertGenericComponentGraphTopologicalOrder(t, graph)
+}
