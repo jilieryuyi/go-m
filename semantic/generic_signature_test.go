@@ -723,3 +723,27 @@ func TestGenericSignaturePropagatesCallbackVarianceThroughTableRecordList(t *tes
 		t.Fatalf("callback result substitution V = %s, want %s", got, want)
 	}
 }
+
+
+func TestCollectGenericBoundsRejectsNestedCallbackShapeMismatchAtomically(t *testing.T) {
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	patternCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: uVar}},
+		Return: typePointer(primitive("text")),
+	}
+	actualCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "first", Type: primitive("number")}, {Name: "second", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: patternCallback}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: actualCallback}}}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("Existing", primitive("logical"), "seed"); err != nil { t.Fatal(err) }
+	before := constraints.Fingerprint()
+	if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("collector accepted callback arity mismatch")
+	}
+	if got := constraints.Fingerprint(); got != before {
+		t.Fatalf("failed callback collection mutated constraints: before %s, after %s", before, got)
+	}
+}
