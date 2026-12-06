@@ -104,6 +104,18 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeRecord:
 		recordValue, recordOK := value.recordBackingValue()
 		if !recordOK { return false, nil }
+		actualNames := make(map[string]struct{})
+		if recordValue.lazyFields != nil {
+			for _, field := range recordValue.lazyFields {
+				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
+				actualNames[field.Name] = struct{}{}
+			}
+		} else {
+			for _, field := range recordValue.record {
+				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
+				actualNames[field.Name] = struct{}{}
+			}
+		}
 		seenFields := make(map[string]struct{}, len(expected.Fields))
 		for _, field := range expected.Fields {
 			if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
@@ -167,6 +179,11 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		seenFields[field.Name] = struct{}{}
 	}
 	columns := table.Columns()
+	seenColumns := make(map[string]struct{}, len(columns))
+	for _, column := range columns {
+		if _, duplicate := seenColumns[column.Name]; duplicate { return false, nil }
+		seenColumns[column.Name] = struct{}{}
+	}
 	for _, field := range expectedRow.Fields {
 		index := tableColumnIndex(columns, field.Name)
 		if index < 0 {
