@@ -3691,3 +3691,8 @@ Added parser-to-inference regression tests for generic substitution isolation: r
 ## P9-175 (2026-12-06)
 
 Introduced an explicit semantic generic-signature model: ordered binders, optional lower/upper bounds, validation of duplicate and free variables, and callable instantiation through the existing structural unifier. Instantiation enforces L <: T <: U and returns detached results. Tests cover success, bound failures, malformed binders, inconsistent bounds, and mutation isolation. This is not yet source-level generic declaration syntax; local Go validation remains unexecuted.
+
+
+## P9-176 (2026-12-06)
+
+Added dependent generic-bound validation. Bounds may reference other binders; compatibility is checked after the full substitution environment is inferred and applied. Regression tests cover both valid cross-binder bounds and violations. This removes declaration-order dependence from dependent bound checking, but does not add fixed-point solving for cyclic constraints or source-level generic quantifier syntax. Local Go validation remains unexecuted.
