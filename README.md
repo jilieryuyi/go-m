@@ -1272,3 +1272,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-232 — Durable cooperative rebalance coordinator](docs/P10-232.md)
 
 - [P10-233 — Assignment/member/lease ownership fencing](docs/P10-233.md)
+
+- [P10-234 — Atomic in-process fenced task effects](docs/P10-234.md)
