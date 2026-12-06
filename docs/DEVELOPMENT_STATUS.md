@@ -13619,3 +13619,6 @@ P10-222 CI retry note: failed jobs in run 47678584081 were rerun; all five faile
 
 
 P10-223 follow-up: corrected shutdown handling so cancellation during an in-flight renewal is not misreported as ownership loss; added a regression test for parent cancellation followed by explicit cleanup. See docs/P10-223.md. No workflow run was returned for commit 70c6022, so validation remains unverified.
+
+
+P10-223 CI note: run 47679093455 failed all five jobs with no steps reported. Build, tests, race detector, and vet remain unverified.
