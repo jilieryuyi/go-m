@@ -6,8 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"os"
-	"path/filepath"
 )
 
 type resourceRecoveryTaskConsumerWALManifestReaderV1 interface {
@@ -58,7 +56,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 		}
 	}
 	if segment == nil { return proof, fmt.Errorf("sealed WAL segment %q is absent from manifest", segmentID) }
-	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory, *segment); err != nil { return proof, err }
+	data, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, *segment)
+	if err != nil { return proof, err }
 
 	snapshotReader, ok := r.Committer.Coordination.(resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1)
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
@@ -72,8 +71,6 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 	if checkpoint.ThroughSequence < segment.LastSequence {
 		return proof, fmt.Errorf("checkpoint sequence %d does not cover segment end %d", checkpoint.ThroughSequence, segment.LastSequence)
 	}
-	data, err := os.ReadFile(filepath.Join(directory, segment.FileName))
-	if err != nil { return proof, fmt.Errorf("read sealed WAL segment: %w", err) }
 	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
 	if err != nil { return proof, fmt.Errorf("decode sealed WAL segment: %w", err) }
 	if consumed != len(data) { return proof, fmt.Errorf("sealed WAL segment consumed %d of %d bytes", consumed, len(data)) }
