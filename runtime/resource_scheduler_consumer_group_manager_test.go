@@ -66,3 +66,25 @@ func TestConsumerGroupManagerCloseDuringStart(t *testing.T) {
 	}
 	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
 }
+
+func TestConsumerGroupManagerCloseCancelsPendingStart(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	held, err := store.Acquire(context.Background(), "pending", "external-worker", time.Second)
+	if err != nil { t.Fatal(err) }
+	manager, err := NewResourceRecoveryTaskEventConsumerGroupManager(store)
+	if err != nil { t.Fatal(err) }
+	startErr := make(chan error, 1)
+	go func() {
+		_, err := manager.Start(context.Background(), "pending", "manager-worker", time.Second, 20*time.Millisecond, 5*time.Millisecond)
+		startErr <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	select {
+	case err := <-startErr:
+		if err == nil { t.Fatal("pending Start unexpectedly succeeded") }
+	case <-time.After(time.Second):
+		t.Fatal("pending Start was not canceled by manager Close")
+	}
+	if err := store.Release(context.Background(), held); err != nil { t.Fatal(err) }
+}
