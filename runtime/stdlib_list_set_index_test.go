@@ -125,15 +125,18 @@ func TestListValueSetAddWithContextReservesBeforeMutation(t *testing.T) {
 	}
 }
 
-func TestListValueSetAddWithContextChargesCompositeSlots(t *testing.T) {
+func TestListValueSetAddWithContextChargesCompositeFingerprint(t *testing.T) {
 	set := &listValueSet{}
 	value := ListValue(NumberFromInt64(1))
-	ctx := NewEvaluationContextWithLimits(nil, 10, 24)
+	fingerprint, ok := eagerCompositeFingerprint(value)
+	if !ok { t.Fatal("eager list did not receive a fingerprint") }
+	wantBytes := int64(24 + len(fingerprint))
+	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	if err := set.addWithContext(value, ctx, "test composite"); err != nil {
-		t.Fatalf("add composite with 24-byte budget failed: %v", err)
+		t.Fatalf("add composite with exact fingerprint budget failed: %v", err)
 	}
-	if ctx.BytesConsumed() != 24 {
-		t.Fatalf("charged bytes = %d, want 24", ctx.BytesConsumed())
+	if ctx.BytesConsumed() != wantBytes {
+		t.Fatalf("charged bytes = %d, want %d", ctx.BytesConsumed(), wantBytes)
 	}
 }
 
@@ -157,8 +160,11 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateScalar(t *testing.T) {
 
 func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T) {
 	set := &listValueSet{}
-	ctx := NewEvaluationContextWithLimits(nil, 10, 24)
 	first := ListValue(NumberFromInt64(1))
+	fingerprint, ok := eagerCompositeFingerprint(first)
+	if !ok { t.Fatal("eager list did not receive a fingerprint") }
+	wantBytes := int64(24 + len(fingerprint))
+	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	duplicate := ListValue(NumberFromInt64(1))
 	if err := set.addWithContext(first, ctx, "test composite duplicate"); err != nil {
 		t.Fatalf("first insertion failed: %v", err)
@@ -166,8 +172,8 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T)
 	if err := set.addWithContext(duplicate, ctx, "test composite duplicate"); err != nil {
 		t.Fatalf("duplicate insertion failed: %v", err)
 	}
-	if got := ctx.BytesConsumed(); got != 24 {
-		t.Fatalf("charged bytes after duplicate = %d, want 24", got)
+	if got := ctx.BytesConsumed(); got != wantBytes {
+		t.Fatalf("charged bytes after duplicate = %d, want %d", got, wantBytes)
 	}
 	if got := len(set.composites); got != 1 {
 		t.Fatalf("composite entries = %d, want 1", got)
