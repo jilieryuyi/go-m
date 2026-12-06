@@ -15,6 +15,7 @@ const resourceRecoveryStoreFormatVersion = 1
 type resourceRecoveryStoreFile struct {
 	Version int `json:"version"`
 	Records []ResourceRecoveryTaskRecord `json:"records"`
+	Events []ResourceRecoveryTaskEvent `json:"events,omitempty"`
 }
 
 // FileResourceRecoveryTaskStore persists task snapshots in one JSON file.
@@ -24,6 +25,7 @@ type FileResourceRecoveryTaskStore struct {
 	mu sync.RWMutex
 	path string
 	records map[string]ResourceRecoveryTaskRecord
+	events []ResourceRecoveryTaskEvent
 }
 
 // NewFileResourceRecoveryTaskStore opens or creates a file-backed task store.
@@ -65,6 +67,7 @@ func (s *FileResourceRecoveryTaskStore) load() error {
 	if snapshot.Version != resourceRecoveryStoreFormatVersion {
 		return fmt.Errorf("unsupported recovery task store version %d", snapshot.Version)
 	}
+	s.events = append([]ResourceRecoveryTaskEvent(nil), snapshot.Events...)
 	for _, record := range snapshot.Records {
 		if err := validateResourceRecoveryTaskRecord(record); err != nil {
 			return fmt.Errorf("invalid recovery task record %q: %w", record.ID, err)
@@ -112,11 +115,18 @@ func (s *FileResourceRecoveryTaskStore) Save(ctx context.Context, record Resourc
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil { return err }
+	previous, exists := s.records[record.ID]
+	from := ResourceRecoveryTaskState("")
+	if exists { from = previous.State }
+	if err := validateResourceRecoveryTaskTransition(from, record.State); err != nil { return err }
 	next := make(map[string]ResourceRecoveryTaskRecord, len(s.records)+1)
 	for id, existing := range s.records { next[id] = cloneResourceRecoveryTaskRecord(existing) }
 	next[record.ID] = cloneResourceRecoveryTaskRecord(record)
-	if err := s.writeSnapshot(ctx, next); err != nil { return err }
+	events := append([]ResourceRecoveryTaskEvent(nil), s.events...)
+	if !exists || from != record.State { events = append(events, ResourceRecoveryTaskEvent{Sequence:uint64(len(events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()}) }
+	if err := s.writeSnapshot(ctx, next, events); err != nil { return err }
 	s.records = next
+	s.events = events
 	return nil
 }
 
@@ -146,12 +156,12 @@ func replaceRecoveryTaskStoreFile(tempPath, targetPath string) error {
 	}
 }
 
-func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, records map[string]ResourceRecoveryTaskRecord) error {
+func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, records map[string]ResourceRecoveryTaskRecord, events []ResourceRecoveryTaskEvent) error {
 	items := make([]ResourceRecoveryTaskRecord, 0, len(records))
 	for _, record := range records { items = append(items, cloneResourceRecoveryTaskRecord(record)) }
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	data, err := json.MarshalIndent(resourceRecoveryStoreFile{
-		Version: resourceRecoveryStoreFormatVersion, Records: items,
+		Version: resourceRecoveryStoreFormatVersion, Records: items, Events: append([]ResourceRecoveryTaskEvent(nil), events...),
 	}, "", "  ")
 	if err != nil { return fmt.Errorf("encode recovery task store: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
@@ -192,11 +202,22 @@ func (s *FileResourceRecoveryTaskStore) Delete(ctx context.Context, id string) e
 	for key, record := range s.records {
 		if key != id { next[key] = cloneResourceRecoveryTaskRecord(record) }
 	}
-	if err := s.writeSnapshot(ctx, next); err != nil {
+	if err := s.writeSnapshot(ctx, next, s.events); err != nil {
 		return fmt.Errorf("persist recovery task deletion: %w", err)
 	}
 	s.records = next
 	return nil
+}
+
+func (s *FileResourceRecoveryTaskStore) ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error) {
+	if s == nil { return nil, fmt.Errorf("nil file recovery task store") }
+	if ctx == nil { return nil, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	s.mu.RLock()
+	events := make([]ResourceRecoveryTaskEvent, 0, len(s.events))
+	for _, event := range s.events { if taskID == "" || event.TaskID == taskID { events = append(events, event) } }
+	s.mu.RUnlock()
+	return events, nil
 }
 
 func (s *FileResourceRecoveryTaskStore) Get(ctx context.Context, id string) (ResourceRecoveryTaskRecord, bool, error) {
