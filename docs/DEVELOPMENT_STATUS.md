@@ -27,7 +27,7 @@ Last updated: 2026-12-07
 - File-backed consumer leases now serialize construction and all operations through the shared filesystem lock, refreshing from disk before decisions. Independent instances therefore no longer grant from stale local snapshots.
 - Hardened lease snapshot persistence with short-write detection and explicit directory durability errors; refreshes local state after ambiguous post-install failures.
 - Added cross-instance single-winner acquisition, lease visibility, generation-overflow, and directory-sync failure regressions. See docs/P10-265.md.
-- CI remains unverified; prior Actions runs failed before exposing runner/step/log details.
+- CI remains unverified: latest run 47691353509 failed all five jobs with null steps and no downloadable logs, consistent with the pre-run failures seen earlier.
 
 ## Overall
 
