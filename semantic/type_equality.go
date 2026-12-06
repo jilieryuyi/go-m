@@ -60,27 +60,61 @@ func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
 }
 
 
-// typeGraphHasCycle detects pointer cycles across every graph edge.
+// typeGraphHasCycle detects pointer cycles across every graph edge without
+// recursive calls. Completed shared subgraphs are visited only once.
 func typeGraphHasCycle(root Type) bool {
+	const (
+		cycleValue uint8 = iota
+		cyclePointer
+		cycleExit
+	)
+	type task struct {
+		kind uint8
+		value Type
+		pointer *Type
+	}
+
 	active := make(map[*Type]bool)
 	visited := make(map[*Type]bool)
-	var visitValue func(Type) bool
-	var visitPointer func(*Type) bool
-	visitPointer = func(node *Type) bool {
-		if node == nil { return false }
-		if active[node] { return true }
-		if visited[node] { return false }
-		active[node] = true
-		if visitValue(*node) { return true }
-		delete(active, node)
-		visited[node] = true
-		return false
+	stack := []task{{kind: cycleValue, value: root}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+
+		switch current.kind {
+		case cycleExit:
+			delete(active, current.pointer)
+			visited[current.pointer] = true
+		case cyclePointer:
+			if current.pointer == nil {
+				continue
+			}
+			if active[current.pointer] {
+				return true
+			}
+			if visited[current.pointer] {
+				continue
+			}
+			active[current.pointer] = true
+			stack = append(stack,
+				task{kind: cycleExit, pointer: current.pointer},
+				task{kind: cycleValue, value: *current.pointer},
+			)
+		case cycleValue:
+			node := current.value
+			for index := len(node.Parameters) - 1; index >= 0; index-- {
+				stack = append(stack, task{kind: cycleValue, value: node.Parameters[index].Type})
+			}
+			for index := len(node.Fields) - 1; index >= 0; index-- {
+				stack = append(stack, task{kind: cycleValue, value: node.Fields[index].Type})
+			}
+			stack = append(stack,
+				task{kind: cyclePointer, pointer: node.Return},
+				task{kind: cyclePointer, pointer: node.Row},
+				task{kind: cyclePointer, pointer: node.Item},
+			)
+		}
 	}
-	visitValue = func(node Type) bool {
-		if visitPointer(node.Item) || visitPointer(node.Row) || visitPointer(node.Return) { return true }
-		for index := range node.Fields { if visitValue(node.Fields[index].Type) { return true } }
-		for index := range node.Parameters { if visitValue(node.Parameters[index].Type) { return true } }
-		return false
-	}
-	return visitValue(root)
+	return false
 }
