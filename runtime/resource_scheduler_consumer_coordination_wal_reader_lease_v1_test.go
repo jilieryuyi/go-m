@@ -1,12 +1,15 @@
 package runtime
 
 import (
+ "bytes"
+ "context"
  "errors"
  "fmt"
  "os"
  "os/exec"
  "path/filepath"
  "testing"
+ "time"
 )
 
 func TestWALReaderLeaseV1LifecycleAndRetentionGate(t *testing.T) {
@@ -207,4 +210,54 @@ func TestWALReaderGateV1MalformedLeaseStillBlocksLifecycle(t *testing.T) {
 	if _, err := os.Stat(leasePath); err != nil {
 		t.Fatalf("malformed lease was removed during accounting: %v", err)
 	}
+}
+
+
+func TestWALReaderLeaseV1LiveSubprocessBlocksRetention(t *testing.T) {
+	if os.Getenv("GO_WAL_READER_LIVE_HELPER") == "1" {
+		dir := os.Getenv("GO_WAL_READER_LIVE_DIR")
+		ready := os.Getenv("GO_WAL_READER_LIVE_READY")
+		release := os.Getenv("GO_WAL_READER_LIVE_RELEASE")
+		if dir == "" || ready == "" || release == "" { os.Exit(21) }
+		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+		if err != nil { os.Exit(22) }
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { _ = lease.Release(); os.Exit(23) }
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if _, err := os.Stat(release); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { _ = lease.Release(); os.Exit(24) }
+			if time.Now().After(deadline) { _ = lease.Release(); os.Exit(25) }
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := lease.Release(); err != nil { os.Exit(26) }
+		os.Exit(0)
+	}
+
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	ready := filepath.Join(dir, "child.ready")
+	release := filepath.Join(dir, "child.release")
+	command := exec.Command(os.Args[0], "-test.run=^TestWALReaderLeaseV1LiveSubprocessBlocksRetention$")
+	command.Env = append(os.Environ(), "GO_WAL_READER_LIVE_HELPER=1", "GO_WAL_READER_LIVE_DIR="+dir,
+		"GO_WAL_READER_LIVE_READY="+ready, "GO_WAL_READER_LIVE_RELEASE="+release)
+	var buffer bytes.Buffer
+	command.Stdout, command.Stderr = &buffer, &buffer
+	if err := command.Start(); err != nil { t.Fatal(err) }
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- command.Wait() }()
+	cleanupChild := func() { _ = os.WriteFile(release, []byte("release"), 0600); select { case <-waitErr: case <-time.After(2*time.Second): _ = command.Process.Kill(); <-waitErr } }
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { cleanupChild(); t.Fatalf("inspect child readiness marker: %v", err) }
+		if time.Now().After(deadline) { cleanupChild(); t.Fatalf("child did not publish reader lease: %s", buffer.String()) }
+		time.Sleep(10 * time.Millisecond)
+	}
+	err = RunFileResourceRecoveryTaskConsumerWALRetentionV1(context.Background(), dir, "live-reader-stream", store, &ResourceRecoveryTaskConsumerWALRecoveryV1{})
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) { cleanupChild(); t.Fatalf("retention did not reject live cross-process reader: %v", err) }
+	if _, statErr := os.Stat(filepath.Join(dir, resourceRecoveryTaskConsumerWALRetentionFenceNameV1)); !errors.Is(statErr, os.ErrNotExist) {
+		cleanupChild(); t.Fatalf("retention fence leaked after rejection: %v", statErr)
+	}
+	if err := os.WriteFile(release, []byte("release"), 0600); err != nil { cleanupChild(); t.Fatal(err) }
+	if err := <-waitErr; err != nil { t.Fatalf("child reader process failed: %v; output=%s", err, buffer.String()) }
 }
