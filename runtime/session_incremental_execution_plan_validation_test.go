@@ -108,8 +108,11 @@ func TestValidateIncrementalExecutionPlanForSessionRejectsMetadataWithoutGraph(t
 		{name: "ambiguous diff", mutate: func(p *IncrementalExecutionPlan) {
 			p.Diff.Ambiguous = []semantic.MemberIdentity{{Section: "Main", Member: "Maybe"}}
 		}},
-		{name: "snapshot version", mutate: func(p *IncrementalExecutionPlan) {
+		{name: "current snapshot version", mutate: func(p *IncrementalExecutionPlan) {
 			p.CurrentSnapshotVersion = 1
+		}},
+		{name: "previous snapshot version", mutate: func(p *IncrementalExecutionPlan) {
+			p.PreviousSnapshotVersion = 1
 		}},
 	}
 	for _, tt := range tests {
