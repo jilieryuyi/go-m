@@ -111,17 +111,31 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 		p.mu.Unlock()
 
 		value, cleanup, err := callResourceFactory(ctx, factory)
-		if err == nil && ctx.Err() != nil {
-			err = ctx.Err()
-			if cleanup != nil {
-				_ = callResourceCleanup(context.Background(), cleanup)
-			}
-		}
-		p.mu.Lock()
-		entry.creating = false
 		if err == nil && cleanup == nil {
 			err = fmt.Errorf("resource factory returned nil cleanup callback")
 		}
+		if err == nil && ctx.Err() != nil {
+			cancelErr := ctx.Err()
+			rollbackErr := callResourceCleanup(context.Background(), cleanup)
+			p.mu.Lock()
+			entry.creating = false
+			if rollbackErr != nil {
+				entry.value = value
+				entry.cleanup = cleanup
+				entry.refs = 0
+				entry.failed = rollbackErr
+			} else {
+				delete(p.entries, key)
+			}
+			signalResourcePoolEntry(entry)
+			p.mu.Unlock()
+			if rollbackErr != nil {
+				return nil, nil, fmt.Errorf("resource %q creation canceled (%v) and rollback failed: %w", key, cancelErr, rollbackErr)
+			}
+			return nil, nil, cancelErr
+		}
+		p.mu.Lock()
+		entry.creating = false
 		if err != nil {
 			delete(p.entries, key)
 			signalResourcePoolEntry(entry)
