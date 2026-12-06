@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-07
 
+## P10-332 — Verify contiguous history across repeated WAL rotations
+
+- Added a two-rotation regression using adjacent sequence ranges 1–2 and 3–4. It verifies both sealed segment digests and frame streams, generation progression, replacement active sequence 5, manifest reopen consistency, and the final committed Intent. See [P10-332](P10-332.md).
+- This covers sequential rotations only; it does not establish multi-process safety, crash-injection coverage, or a safe segment-retention policy.
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-331 — Audit WAL manifest and rotation-intent phase consistency
 
 - Recovery now rejects impossible durable-state pairs: target-generation Manifest + `Prepared` Intent, and source-generation Manifest + `Committed` Intent.
