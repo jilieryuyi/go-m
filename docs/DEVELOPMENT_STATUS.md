@@ -27915,3 +27915,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Extended the per-instance WAL lock seam to the opened file handle: Write, Chmod, Sync, Stat, and Close are now injectable. Production still uses os.File.
 - Added injected failure regressions for Chmod, Write, file Sync, one-shot Stat, cleanup Close, and release Close. Primary and cleanup errors are checked independently; owned lock paths are checked after failed acquisition.
 - Rotation manifest/intent crash consistency remains outside this seam. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified; no CI pass is claimed. See docs/P10-319.md.
+
+
+## P10-320 — WAL manifest persistence fault boundary
+
+- Added an instance-owned persistence function to the file Manifest Store. Production defaults to the existing atomic temp-file writer; CompareAndSwap fails closed when the function is absent.
+- Added regressions for injected pre-commit persistence failure and missing persistence operation. Tests assert exact committed bytes remain unchanged and a reopened store retains the prior generation.
+- This seam does not yet inject individual OS steps or post-rename/pre-directory-Sync crash ambiguity; Rotation Intent persistence remains pending. Exact-HEAD format/build/test/race/vet are unverified. See docs/P10-320.md.
