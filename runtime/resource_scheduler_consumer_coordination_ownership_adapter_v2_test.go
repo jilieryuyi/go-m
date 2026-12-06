@@ -229,3 +229,30 @@ func TestWALCheckpointCommitWritesLegacyAndVersionedIdentityInOneRevision(t *tes
 		t.Fatalf("checkpoint identities diverged: legacy=%+v versioned=%+v", legacy, versioned)
 	}
 }
+
+
+func TestWALCheckpointCommitBackfillsVersionedIdentityForLegacySnapshot(t *testing.T) {
+	ctx := context.Background()
+	store, _ := newV2OwnershipFixture(t)
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	created := time.Now().UTC()
+	legacy := ResourceRecoveryTaskConsumerWALCheckpointV1{
+		StreamID:"legacy-stream", ThroughSequence:6, WALPrefixHash:[32]byte{8},
+		CoordinationRevision:snapshot.Revision, CreatedAt:created,
+	}
+	snapshot.WALCheckpoints = map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{"legacy-stream":legacy}
+	expected := snapshot.Revision
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, expected, snapshot); err != nil { t.Fatal(err) }
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.commitWALCheckpoint(ctx, "legacy-stream", 6, legacy.WALPrefixHash); err != nil { t.Fatal(err) }
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	versioned, ok := got.WALCheckpointChains["legacy-stream"]
+	if !ok { t.Fatal("legacy checkpoint retry did not backfill versioned identity") }
+	if versioned.CoordinationRevision != legacy.CoordinationRevision || !versioned.CreatedAt.Equal(legacy.CreatedAt) {
+		t.Fatalf("backfill changed checkpoint provenance: %+v legacy=%+v", versioned, legacy)
+	}
+}
