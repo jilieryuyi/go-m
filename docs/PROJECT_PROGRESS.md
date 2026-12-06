@@ -3753,3 +3753,12 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-189: added nested callback mismatch path diagnostics for callback arity, return presence, and optionality, including dependent structural-bound propagation. See [P9-189](P9-189.md). Regression test asserts the exact nested optionality path; tests not locally executed.
+
+
+## P9-209 (2026-12-06)
+
+Extended generic subtype-relation provenance from endpoint-only edges to stable logical relation identities with optional source spans. The source-aware API remains backward compatible; relation identity/location now survive clone, merge, constraint fingerprinting, graph snapshots, solver arcs, and structured lower/upper propagation evidence. Diagnostic snapshots detach nested relation spans. Added regressions for forward lower-bound and reverse upper-bound propagation, identity stability, fingerprint invalidation, and snapshot isolation.
+
+This is a semantic-analysis observability and diagnostic-integrity increment. It does not add M grammar productions, runtime behavior, or automatic AST location wiring. Whole-project engineering completion remains **approximately 38% (low confidence)**; this focused increment does not justify increasing the estimate.
+
+Validation is pending: no local Go toolchain commands were run. The last observed pre-batch Actions run failed before a runner was assigned; the exact final commit's workflow result must be checked independently.
