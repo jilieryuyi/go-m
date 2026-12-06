@@ -212,11 +212,6 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 WAL checkpoint representations diverge for stream %q", streamID)
 		}
 	}
-	for streamID := range snapshot.WALCheckpoints {
-		if _, exists := snapshot.WALCheckpointChains[streamID]; len(snapshot.WALCheckpointChains) > 0 && !exists {
-			return fmt.Errorf("v2 legacy WAL checkpoint %q has no versioned identity", streamID)
-		}
-	}
 	if err := validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot); err != nil {
 		return fmt.Errorf("invalid v2 outbox index: %w", err)
 	}
