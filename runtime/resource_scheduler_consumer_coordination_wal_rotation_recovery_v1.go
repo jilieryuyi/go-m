@@ -32,14 +32,12 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	// A leftover lock is intentionally not stolen: its owner may still be
 	// alive. Operators must establish that it is stale before removing it.
 	rotationLockPath := filepath.Join(directory, ".wal-rotation.lock")
-	rotationLock, err := os.OpenFile(rotationLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	rotationLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(rotationLockPath)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation lock exists; recovery will not steal it: %w", err) }
-		return zero, fmt.Errorf("acquire WAL rotation recovery lock: %w", err)
+		return zero, fmt.Errorf("acquire durable WAL rotation recovery lock: %w", err)
 	}
-	if err := rotationLock.Sync(); err != nil { _ = rotationLock.Close(); _ = os.Remove(rotationLockPath); return zero, fmt.Errorf("sync WAL rotation recovery lock: %w", err) }
-	if err := rotationLock.Close(); err != nil { _ = os.Remove(rotationLockPath); return zero, fmt.Errorf("close WAL rotation recovery lock: %w", err) }
-	defer os.Remove(rotationLockPath)
+	defer func() { _ = rotationLock.release() }()
 
 	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
 	if os.IsNotExist(err) { return zero, fmt.Errorf("no interrupted WAL rotation intent exists") }
@@ -102,14 +100,12 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	// Fence any writer still targeting the old active path before publishing
 	// the new manifest. This also prevents a new writer opening during recovery.
 	writerLockPath := filepath.Join(directory, intent.Sealed.FileName) + ".lock"
-	writerLock, err := os.OpenFile(writerLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	writerLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(writerLockPath)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("old active WAL writer lock exists; recovery refused: %w", err) }
-		return zero, fmt.Errorf("acquire old active WAL recovery fence: %w", err)
+		return zero, fmt.Errorf("acquire durable old active WAL recovery fence: %w", err)
 	}
-	if err := writerLock.Sync(); err != nil { _ = writerLock.Close(); _ = os.Remove(writerLockPath); return zero, fmt.Errorf("sync old active WAL recovery fence: %w", err) }
-	if err := writerLock.Close(); err != nil { _ = os.Remove(writerLockPath); return zero, fmt.Errorf("close old active WAL recovery fence: %w", err) }
-	defer os.Remove(writerLockPath)
+	defer func() { _ = writerLock.release() }()
 
 	// Re-read and re-verify the sealed bytes only after acquiring the old
 	// active writer fence; otherwise a writer could append between the first
