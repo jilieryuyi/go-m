@@ -57,7 +57,7 @@ func TestResourcePoolFailedCleanupCanBeRetried(t *testing.T) {
 	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
 }
 
-func TestResourcePoolCloseRejectsActiveLeasesAndCleansIdleEntries(t *testing.T) {
+func TestResourcePoolCloseRejectsActiveLeasesAndClosesPool(t *testing.T) {
 	pool := NewResourcePool()
 	var cleaned atomic.Int32
 	lease, _, err := pool.Acquire(context.Background(), "idle-on-close", func(context.Context) (any, func(context.Context) error, error) {
@@ -112,4 +112,22 @@ func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
 	if err := pool.Close(context.Background()); err != nil { t.Fatalf("Close should retry and clean failed entry: %v", err) }
 	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after close: %+v", stats) }
 	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
+
+func TestResourcePoolCloseCanBeRetriedAfterCleanupFailure(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "close-failure", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) < 3 { return errors.New("cleanup still failing") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected release cleanup failure") }
+	if err := pool.Close(context.Background()); err == nil { t.Fatal("expected first Close cleanup failure") }
+	if stats := pool.Stats(); !stats.Closed || stats.FailedCleanup != 1 { t.Fatalf("stats after failed Close: %+v", stats) }
+	if err := pool.Close(context.Background()); err != nil { t.Fatalf("second Close should retry failed cleanup: %v", err) }
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after successful retry: %+v", stats) }
+	if calls.Load() != 3 { t.Fatalf("cleanup calls = %d, want 3", calls.Load()) }
 }
