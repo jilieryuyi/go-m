@@ -59,6 +59,15 @@ Last updated: 2026-12-07
 - Clarified the guarantee boundary: fenced result persistence is protected; arbitrary external side effects outside the fence cannot be rolled back.
 - See docs/P10-269.md. Formatting, compilation, unit, race and vet checks have not been run in this environment. Workflow run 47692638318 for HEAD c0a4d21d failed all five jobs with null step summaries and no runner/step logs; actual Go test execution is not confirmed.
 
+## P10-270 — Durable fenced Outbox
+
+- Added durable Outbox records to the V2 coordination snapshot and wired initialization, migration, cloning, and validation.
+- Added atomic `CommitFencedOutbox` so the immutable task effect and delivery intent share one CAS.
+- Added pending/delivering/delivered/retryable/dead-letter transitions, expiring delivery leases, monotonic delivery generations, acknowledgement fencing, retry scheduling, dead-lettering, and detached listing.
+- Added `ExecuteWithOutbox` and regression coverage for atomic enqueue, idempotency, claims, retries, dead-lettering, expired-lease recovery, same-worker stale-claim rejection, and executor integration.
+- Delivery is at-least-once; external dispatch and downstream idempotency remain the dispatcher's responsibility. See docs/P10-270.md.
+- Formatting, compilation, unit, race, and vet checks have not been run in this environment.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
