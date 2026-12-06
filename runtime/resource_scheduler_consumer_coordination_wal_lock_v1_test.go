@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,7 +105,7 @@ func TestWALCoordinationLockV1RejectsEmptyAndDirectoryPaths(t *testing.T) {
 func TestWALCoordinationLockV1InjectedCreateFailure(t *testing.T) {
 	wantErr := errors.New("injected create failure")
 	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
-	ops.openFile = func(string, int, os.FileMode) (*os.File, error) {
+	ops.openFile = func(string, int, os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
 		return nil, wantErr
 	}
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
@@ -177,5 +178,91 @@ func TestWALCoordinationLockV1InjectedReleaseDirectorySyncFailureReportsDurabili
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lock path should have been removed before directory sync failed: %v", err)
+	}
+}
+
+
+type injectedWALLockFileV1 struct {
+	file *os.File
+	chmodErr error
+	writeErr error
+	syncErr error
+	statErr error
+	statErrOnce bool
+	closeErr error
+}
+
+func (f *injectedWALLockFileV1) Write(p []byte) (int, error) {
+	if f.writeErr != nil { return 0, f.writeErr }
+	return f.file.Write(p)
+}
+func (f *injectedWALLockFileV1) Chmod(mode os.FileMode) error {
+	if f.chmodErr != nil { return f.chmodErr }
+	return f.file.Chmod(mode)
+}
+func (f *injectedWALLockFileV1) Sync() error {
+	if f.syncErr != nil { return f.syncErr }
+	return f.file.Sync()
+}
+func (f *injectedWALLockFileV1) Stat() (os.FileInfo, error) {
+	if f.statErr != nil && (!f.statErrOnce || f.statErrOnce) {
+		err := f.statErr
+		f.statErr = nil
+		return nil, err
+	}
+	return f.file.Stat()
+}
+func (f *injectedWALLockFileV1) Close() error {
+	err := f.file.Close()
+	return errors.Join(err, f.closeErr)
+}
+
+func TestWALCoordinationLockV1InjectedFileOperationFailuresCleanOwnedPath(t *testing.T) {
+	tests := []struct {
+		name string
+		configure func(*injectedWALLockFileV1, error)
+	}{
+		{name:"chmod", configure:func(f *injectedWALLockFileV1, err error) { f.chmodErr = err }},
+		{name:"write", configure:func(f *injectedWALLockFileV1, err error) { f.writeErr = err }},
+		{name:"file sync", configure:func(f *injectedWALLockFileV1, err error) { f.syncErr = err }},
+		{name:"stat", configure:func(f *injectedWALLockFileV1, err error) { f.statErr = err; f.statErrOnce = true }},
+		{name:"close during cleanup", configure:func(f *injectedWALLockFileV1, err error) { f.chmodErr = fmt.Errorf("trigger cleanup: %w", err); f.closeErr = errors.New("injected close failure") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wantErr := errors.New("injected " + tt.name + " failure")
+			ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+			var wrapped *injectedWALLockFileV1
+			ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+				file, err := os.OpenFile(path, flag, mode)
+				if err != nil { return nil, err }
+				wrapped = &injectedWALLockFileV1{file:file}
+				tt.configure(wrapped, wantErr)
+				return wrapped, nil
+			}
+			path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+			_, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("injected file operation error not propagated: %v", err)
+			}
+			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("failed acquisition left owned lock path behind: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestWALCoordinationLockV1InjectedReleaseCloseFailureIsReported(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected release close failure")
+	lock.file = &injectedWALLockFileV1{file:lock.file.(*os.File), closeErr:wantErr}
+	if err := lock.release(); !errors.Is(err, wantErr) {
+		t.Fatalf("release close error not propagated: %v", err)
+	}
+	if lock.file != nil { t.Fatal("file handle retained after close failure") }
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock path not removed before close failure: %v", err)
 	}
 }
