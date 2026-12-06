@@ -151,12 +151,18 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		if factoryErr == nil && underlyingCleanup == nil {
 			factoryErr = fmt.Errorf("resource factory returned nil cleanup callback")
 		}
+		var cleanupMu sync.Mutex
+		primaryCleaned := underlyingCleanup == nil
 		cleanup = func(cleanupCtx context.Context) error {
-			if underlyingCleanup != nil {
+			cleanupMu.Lock()
+			if !primaryCleaned {
 				if cleanupErr := callResourceCleanup(cleanupCtx, underlyingCleanup); cleanupErr != nil {
+					cleanupMu.Unlock()
 					return cleanupErr
 				}
+				primaryCleaned = true
 			}
+			cleanupMu.Unlock()
 			return releaseDependencies(cleanupCtx)
 		}
 		return value, cleanup, factoryErr
