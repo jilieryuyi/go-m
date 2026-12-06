@@ -28,6 +28,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-128 — CAS-protected scheduler checkpoints
+
+- Added an optional versioned run-store capability with `LoadVersioned` and `SaveIfRevision`.
+- Ordinary `TableIncrementalExecutionRun.Checkpoint` now automatically uses CAS when the configured store supports it; the in-memory run's checkpoint version advances only after a successful write.
+- Added a versioned restore helper that seeds the run's expected revision from the persisted snapshot.
+- Added a typed stale-write sentinel and a regression in which two independent Run instances restore the same revision, advance independently, and prove that only the first writer can persist.
+- Legacy non-versioned stores remain source-compatible but do not gain cross-instance CAS guarantees.
+- Exact-HEAD Go tests and race-detector validation remain pending; no local test execution is claimed.
+
 ## P10-127 — Complete operation-set validation for single-task recovery
 
 - Closed a recovery bypass where the single-task coordinator could publish one operation from a multi-operation task and mark the scheduler task succeeded without publishing the remaining committed operations.
