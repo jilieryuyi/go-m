@@ -3656,3 +3656,8 @@ Structural duplicate checks during membership-index construction now retain thei
 ## P9-91 (2026-12-06)
 
 Completed cursor preservation in the output filter's seen-set insertion path, closing the second structural duplicate scan that could restart after a transient failure. Added a nested Record containing a generated List to the membership-builder retry tests and a 100-entry composite lookup benchmark baseline. Next: add public M-expression coverage for nested composite membership and profile before considering structural indexing.
+
+
+## P9-92 (2026-12-06)
+
+Added end-to-end M expression tests through parser, evaluator, and standard library for nested List and Record values in Intersect/Difference, including Record field-order variation. The next work extends Record Difference and mixed scalar/composite cases, then profiles the index before optimization.
