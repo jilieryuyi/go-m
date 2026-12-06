@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -170,4 +171,92 @@ func (*readOnlyRecoveryTaskStore) Get(context.Context, string) (ResourceRecovery
 }
 func (*readOnlyRecoveryTaskStore) List(context.Context) ([]ResourceRecoveryTaskRecord, error) {
 	return nil, nil
+}
+
+
+func TestResourceRecoverySchedulerPrioritizesReadyTasks(t *testing.T) {
+	manager := NewResourceManager()
+	started := make(chan struct{})
+	releaseBlocker := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	for _, key := range []string{"blocker", "low", "high"} {
+		key := key
+		var calls int
+		lease, _, err := manager.Acquire(context.Background(), "priority", key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				calls++
+				if calls == 1 { return errors.New("initial cleanup failure") }
+				if key == "blocker" { close(started); <-releaseBlocker; return nil }
+				mu.Lock(); order = append(order, key); mu.Unlock()
+				return nil
+			}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	}
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1, QueueCapacity: 4, MaxAttempts: 1})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("priority", "blocker"); err != nil { t.Fatal(err) }
+	select { case <-started: case <-time.After(time.Second): t.Fatal("blocker did not start") }
+	if err := scheduler.ScheduleWithOptions(context.Background(), "priority", "low", ResourceRecoveryTaskOptions{Priority: 1}); err != nil { t.Fatal(err) }
+	if err := scheduler.ScheduleWithOptions(context.Background(), "priority", "high", ResourceRecoveryTaskOptions{Priority: 10}); err != nil { t.Fatal(err) }
+	close(releaseBlocker)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second); defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	mu.Lock(); defer mu.Unlock()
+	if len(order) != 2 || order[0] != "high" || order[1] != "low" { t.Fatalf("execution order = %v, want [high low]", order) }
+}
+
+func TestResourceRecoverySchedulerWaitsForDependenciesAndPropagatesFailure(t *testing.T) {
+	manager := NewResourceManager()
+	var mu sync.Mutex
+	var order []string
+	for _, key := range []string{"root", "child"} {
+		key := key
+		var calls int
+		lease, _, err := manager.Acquire(context.Background(), "dependency", key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				calls++
+				if calls == 1 { return errors.New("initial cleanup failure") }
+				mu.Lock(); order = append(order, key); mu.Unlock()
+				return nil
+			}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	}
+	store := NewMemoryResourceRecoveryTaskStore()
+	root := ResourceRecoveryTaskRecord{ID: recoveryTaskID("dependency", "root"), Pool: "dependency", Key: "root", State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := store.Save(context.Background(), root); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1, QueueCapacity: 4, MaxAttempts: 1, Store: store})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.ScheduleWithOptions(context.Background(), "dependency", "child", ResourceRecoveryTaskOptions{Priority: 100, DependsOn: []string{root.ID}}); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("dependency", "root"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second); defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	mu.Lock(); defer mu.Unlock()
+	if len(order) != 2 || order[0] != "root" || order[1] != "child" { t.Fatalf("execution order = %v, want [root child]", order) }
+}
+
+func TestMemoryResourceRecoveryTaskStoreDetachesDependencySlices(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{ID: recoveryTaskID("pool", "child"), Pool: "pool", Key: "child", State: ResourceRecoveryTaskPending, DependsOn: []string{"pool\\x00root"}}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.DependsOn[0] = "mutated-input"
+	got, ok, err := store.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	got.DependsOn[0] = "mutated-output"
+	listed, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if listed[0].DependsOn[0] != "pool\\x00root" { t.Fatalf("dependency slice was not detached: %+v", listed[0].DependsOn) }
+}
+
+func TestResourceRecoverySchedulerRejectsUnknownDependency(t *testing.T) {
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+	if err := scheduler.ScheduleWithOptions(context.Background(), "pool", "child", ResourceRecoveryTaskOptions{DependsOn: []string{"missing"}}); err == nil {
+		t.Fatal("expected unknown dependency to be rejected")
+	}
 }
