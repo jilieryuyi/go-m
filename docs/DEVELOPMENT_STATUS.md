@@ -13616,3 +13616,6 @@ P10-222 CI retry note: failed jobs in run 47678584081 were rerun; all five faile
 - Added tests for renewal, release on close, lease-loss detection, and interval validation.
 - Boundaries: heartbeat is process-local and cooperative; parent cancellation stops renewals, and callers should use a live cleanup context to release explicitly. Side effects still need fencing checks.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-223.md.
+
+
+P10-223 follow-up: corrected shutdown handling so cancellation during an in-flight renewal is not misreported as ownership loss; added a regression test for parent cancellation followed by explicit cleanup. See docs/P10-223.md. No workflow run was returned for commit 70c6022, so validation remains unverified.
