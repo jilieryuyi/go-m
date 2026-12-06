@@ -6782,3 +6782,16 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Update deep clone, validation, JSON file store and memory store CAS.
 - [ ] Update checkpoint writer to commit chain identity with matching coordination revision.
 - [ ] Add anchor-aware proof verifier and integrate transaction recovery.
+
+
+## P10-344 — Coordination Snapshot V2 versioned checkpoint integration
+
+- [x] Add versioned checkpoint map to Snapshot V2.
+- [x] Validate versioned identity and legacy/versioned consistency.
+- [x] Deep-clone versioned checkpoint state.
+- [x] Commit legacy and versioned checkpoint identities under one CAS/revision.
+- [x] Add legacy conversion helper preserving checkpoint identity.
+- [x] Add file/memory store round-trip and atomicity tests.
+- [ ] Add on-disk legacy snapshot load-and-CAS migration coverage across multiple checkpoint streams.
+- [ ] Implement anchored-chain checkpoint write path and anchor-aware retention proof verifier.
+- [ ] Enable retention only after reader lifecycle fencing and end-to-end crash/recovery tests.
