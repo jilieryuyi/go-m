@@ -1,0 +1,78 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+)
+
+// ResourceRecoveryTaskConsumerWALAppenderV1 is the durable append boundary
+// used by the coordination committer.
+type ResourceRecoveryTaskConsumerWALAppenderV1 interface {
+	Append(payload []byte) (uint64, error)
+}
+
+// ResourceRecoveryTaskConsumerWALFencedCommitterV1 is the authoritative
+// coordination boundary that rejects stale ownership tokens.
+type ResourceRecoveryTaskConsumerWALFencedCommitterV1 interface {
+	CommitWALFenced(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, uint64, string, []byte) error
+}
+
+// ResourceRecoveryTaskConsumerWALCommitterV1 bridges durable WAL append and
+// the coordination store's fenced, revisioned commit. A failed coordination
+// commit leaves the already-synced WAL frame available for explicit replay.
+type ResourceRecoveryTaskConsumerWALCommitterV1 struct {
+	WAL ResourceRecoveryTaskConsumerWALAppenderV1
+	Coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1
+}
+
+func NewResourceRecoveryTaskConsumerWALCommitterV1(
+	wal ResourceRecoveryTaskConsumerWALAppenderV1,
+	coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1,
+) (*ResourceRecoveryTaskConsumerWALCommitterV1, error) {
+	if wal == nil { return nil, fmt.Errorf("nil WAL appender") }
+	if coordination == nil { return nil, fmt.Errorf("nil WAL coordination committer") }
+	return &ResourceRecoveryTaskConsumerWALCommitterV1{WAL: wal, Coordination: coordination}, nil
+}
+
+// AppendAndCommit syncs a WAL frame first, then commits its sequence and
+// payload under the current owner token in the coordination store. If the
+// second step fails, the returned sequence identifies the durable frame that
+// recovery may replay with the same effect ID and ownership token.
+func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	effectID string,
+	payload []byte,
+) (uint64, error) {
+	if c == nil || c.WAL == nil || c.Coordination == nil {
+		return 0, fmt.Errorf("incomplete WAL committer")
+	}
+	if ctx == nil { return 0, fmt.Errorf("nil WAL commit context") }
+	if err := ctx.Err(); err != nil { return 0, err }
+	if effectID == "" { return 0, fmt.Errorf("effect ID must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return 0, err }
+	sequence, err := c.WAL.Append(payload)
+	if err != nil { return 0, err }
+	if err := c.Coordination.CommitWALFenced(ctx, token, sequence, effectID, payload); err != nil {
+		return sequence, fmt.Errorf("WAL frame %d is durable but coordination commit failed: %w", sequence, err)
+	}
+	return sequence, nil
+}
+
+// ReplayFrame commits an already durable frame without appending it again.
+// Replaying the same frame/effect is idempotent; stale owner tokens are rejected
+// by the authoritative coordination store.
+func (c *ResourceRecoveryTaskConsumerWALCommitterV1) ReplayFrame(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	frame ResourceRecoveryTaskConsumerWALFrameV1,
+	effectID string,
+) error {
+	if c == nil || c.Coordination == nil { return fmt.Errorf("incomplete WAL committer") }
+	if ctx == nil { return fmt.Errorf("nil WAL replay context") }
+	if err := ctx.Err(); err != nil { return err }
+	if frame.Sequence == 0 { return ErrResourceRecoveryTaskConsumerWALInvalidSequence }
+	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
+	return c.Coordination.CommitWALFenced(ctx, token, frame.Sequence, effectID, frame.Payload)
+}
