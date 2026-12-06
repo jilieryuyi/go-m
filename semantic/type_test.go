@@ -756,3 +756,95 @@ func TestCloneTypeAndPublicCloneTypeShareGraphSemantics(t *testing.T) {
 		}
 	}
 }
+
+func TestIsAssignableFunctionVarianceBoundaries(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	any := AnyType()
+	fn := func(parameter, result Type) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: parameter}},
+			Return: typePointer(result),
+		}
+	}
+	cases := []struct {
+		name string
+		source, target Type
+		want bool
+	}{
+		// The source callable must accept at least every argument accepted
+		// by the target callable (parameter contravariance).
+		{"wide source parameter", fn(any, number), fn(number, any), true},
+		{"narrow source parameter", fn(number, number), fn(any, number), false},
+		{"same parameter", fn(number, number), fn(number, any), true},
+		// The source callable must not promise a wider result than the target
+		// contract allows (return covariance).
+		{"narrow source result", fn(number, number), fn(number, any), true},
+		{"wide source result", fn(number, any), fn(number, number), false},
+		{"incompatible parameter", fn(text, number), fn(number, number), false},
+		{"incompatible result", fn(number, text), fn(number, number), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsAssignable(tc.source, tc.target); got != tc.want {
+				t.Fatalf("IsAssignable(%s, %s) = %v, want %v", tc.source, tc.target, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsAssignableFunctionVarianceWithNullableDomains(t *testing.T) {
+	number := primitive("number")
+	nullableNumber := NullableType(number)
+	makeFunction := func(parameter Type, optional bool, result Type) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: parameter, Optional: optional}},
+			Return: typePointer(result),
+		}
+	}
+	// A target caller may pass null, so the source function must accept null.
+	acceptsNullable := makeFunction(nullableNumber, false, number)
+	acceptsOnlyNumber := makeFunction(number, false, number)
+	cases := []struct {
+		name string
+		source, target Type
+		want bool
+	}{
+		{"source accepts nullable target domain", acceptsNullable, acceptsOnlyNumber, true},
+		{"source rejects nullable target domain", acceptsOnlyNumber, acceptsNullable, false},
+		{"optional source accepts required target", makeFunction(number, true, number), acceptsOnlyNumber, true},
+		{"required source rejects optional target", acceptsOnlyNumber, makeFunction(number, true, number), false},
+		{"optional parameter nullable effective domain", makeFunction(number, true, number), makeFunction(nullableNumber, false, number), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsAssignable(tc.source, tc.target); got != tc.want {
+				t.Fatalf("IsAssignable(%s, %s) = %v, want %v", tc.source, tc.target, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGreatestLowerBoundComparableFunctionTypes(t *testing.T) {
+	number := primitive("number")
+	any := AnyType()
+	wide := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "x", Type: any}},
+		Return: typePointer(number),
+	}
+	narrow := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "x", Type: number}},
+		Return: typePointer(any),
+	}
+	got := GreatestLowerBound(wide, narrow)
+	if !IsAssignable(got, wide) || !IsAssignable(got, narrow) {
+		t.Fatalf("function GLB %s is not assignable to both operands", got)
+	}
+	if !TypesEqual(got, wide) {
+		t.Fatalf("function GLB = %s, want the narrower comparable operand %s", got, wide)
+	}
+}
