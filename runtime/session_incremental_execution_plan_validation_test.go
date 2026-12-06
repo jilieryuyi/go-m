@@ -43,7 +43,6 @@ func TestValidateIncrementalExecutionPlanRejectsEmptyDependencyIdentity(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			plan := IncrementalExecutionPlan{
 				CurrentRevision: 5,
-				Unaffected: []semantic.MemberIdentity{tt.dependency},
 				Steps: []IncrementalExecutionStep{{
 					Index: 0,
 					Members: []EvaluationPlanMember{{
