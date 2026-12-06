@@ -12214,3 +12214,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added tests for a specialized generic identity callable and nested open Record/List contracts, including positive and negative runtime argument validation.
 - Implementation: b1c2630d187b0f3cf40cda65bc06411b19a5b573; tests: 159cf93fd40cf277212d841609fb6e29b1cf09ef and 14aa333e892cc27150eb17bb3f3548f094f59fd4; task record: docs/P9-167.md.
 - Tests have not been executed in this environment; no passing result is claimed.
+
+
+### P9-168 — Automatic generic NativeFunction specialization (2026-12-06)
+
+- Added public atomic multi-argument `semantic.InferTypeArguments` and runtime `NativeFunction.InstantiateForArguments`.
+- Eager native evaluator dispatch now infers substitutions from supplied argument values and validates against the specialized parameter and return contracts.
+- Runtime evidence extraction recognizes primitive/function values and materialized nested List/Record/Table shapes, prefers explicit declared types, and does not force lazy containers. Lazy generic native calls remain permissive where inference would violate laziness.
+- Added semantic multi-argument conflict tests and runtime automatic specialization, return-contract, and nested-list tests. See [P9-168](P9-168.md).
+- Go tests and static checks have not been executed in this environment.
