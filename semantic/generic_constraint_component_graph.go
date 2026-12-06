@@ -132,7 +132,27 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 			return
 		}
 	}
-	// Adding from -> to creates a cycle exactly when to can already reach from.
+	// If the new edge respects the cached topological order, it cannot
+	// create a cycle and the existing order remains valid. This common case
+	// needs no adjacency reconstruction or graph traversal.
+	position := make([]int, len(graph.Components))
+	for order, component := range graph.TopologicalOrder {
+		position[component] = order
+	}
+	if position[from] < position[to] {
+		graph.Edges = append(graph.Edges, [2]int{from, to})
+		sort.Slice(graph.Edges, func(i, j int) bool {
+			if graph.Edges[i][0] != graph.Edges[j][0] {
+				return graph.Edges[i][0] < graph.Edges[j][0]
+			}
+			return graph.Edges[i][1] < graph.Edges[j][1]
+		})
+		s.componentGraphVersion = s.relationVersion
+		return
+	}
+
+	// A backward edge may still be acyclic. Search only in that case; finding
+	// from from the target proves that the new edge would merge SCCs.
 	adjacency := make([][]int, len(graph.Components))
 	for _, edge := range graph.Edges {
 		adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
