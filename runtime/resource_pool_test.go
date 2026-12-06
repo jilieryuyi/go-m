@@ -631,8 +631,8 @@ func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
 			t.Errorf("%s state = %q, want %q", status.Key, status.State, expected)
 		}
 	}
-	statuses[0].Failure = "mutated"
-	if got := pool.ResourceStatuses()[0].Failure; got == "mutated" {
+	statuses[0].State = ResourcePoolEntryInvalid
+	if got := pool.ResourceStatuses()[0].State; got == ResourcePoolEntryInvalid {
 		t.Fatal("returned status snapshot aliases pool state")
 	}
 }
