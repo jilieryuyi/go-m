@@ -12414,3 +12414,10 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added end-to-end variance inference through Table/Record/List/Record/Function: callback input contributes an upper bound and callback result contributes a lower bound.
 - Added an atomicity regression proving failed callback shape collection does not mutate caller constraints.
 - See [P9-187](P9-187.md). Tests are committed but not executed locally; CI logs remain unavailable.
+
+
+## P9-188 — Double callback variance and optionality
+
+- Added a double-contravariance regression: nested callback parameter positions reverse polarity twice and infer the innermost binder from a lower bound.
+- Added an atomic rejection regression for a required actual callback parameter where the declared nested callback parameter is optional.
+- See [P9-188](P9-188.md). Tests are committed but not executed locally; CI failure diagnostics remain unavailable.
