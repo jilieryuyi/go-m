@@ -104,3 +104,33 @@ func TestFileResourceRecoveryTaskConsumerWALV1CreatesPrivateFile(t *testing.T) {
 		t.Fatalf("sync WAL parent directory: %v", err)
 	}
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1RetriesDirectorySyncAfterFailedOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	firstFailure := errors.New("injected directory sync failure")
+	wal := &FileResourceRecoveryTaskConsumerWALV1{
+		path: path,
+		syncDirectory: func(string) error { return firstFailure },
+	}
+	if err := wal.openAndRecoverLocked(); !errors.Is(err, firstFailure) {
+		t.Fatalf("first open error=%v want injected sync failure", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected created WAL file to remain for retry: %v", err)
+	}
+
+	var syncCalls int
+	wal.syncDirectory = func(dir string) error {
+		syncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(dir)
+	}
+	if err := wal.openAndRecoverLocked(); err != nil {
+		t.Fatalf("retry open did not re-establish directory durability: %v", err)
+	}
+	if syncCalls != 1 {
+		t.Fatalf("directory sync calls=%d want 1", syncCalls)
+	}
+	if err := wal.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
