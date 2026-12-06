@@ -128,12 +128,61 @@ func genericSourceRelated(span *SourceSpan, message string) []GenericRelatedInfo
 func attachGenericConstraintDeclarationLocations(err error, parameters []GenericParameter) {
 	constraintErr, ok := err.(*GenericConstraintError)
 	if !ok || constraintErr == nil { return }
+	if constraintErr.Location == nil && len(constraintErr.Evidence) > 0 &&
+		constraintErr.Evidence[0].Location != nil {
+		constraintErr.Location = cloneSourceSpan(constraintErr.Evidence[0].Location)
+	}
+
+	// A conflict may be reported against a dependent variable (for example U)
+	// even though its evidence was introduced by another binder's structural
+	// bound (for example T's List<U>). Recover those declaration sites from
+	// canonical evidence paths instead of reporting only the conflicting binder.
+	parameterByName := make(map[string]GenericParameter, len(parameters))
+	for _, parameter := range parameters {
+		parameterByName[parameter.Name] = parameter
+	}
+	for evidenceIndex := range constraintErr.Evidence {
+		evidence := &constraintErr.Evidence[evidenceIndex]
+		for _, source := range evidence.SourceSegments {
+			for _, parameter := range parameters {
+				prefix := "declared." + parameter.Name + "."
+				if !strings.HasPrefix(source, prefix) {
+					continue
+				}
+				boundKind := strings.TrimPrefix(source, prefix)
+				var location *SourceSpan
+				var message string
+				switch boundKind {
+				case "lower":
+					location, message = parameter.LowerBoundLocation, "lower bound declared here"
+				case "upper":
+					location, message = parameter.UpperBoundLocation, "upper bound declared here"
+				default:
+					continue
+				}
+				if location != nil {
+					if evidence.Location == nil {
+						evidence.Location = cloneSourceSpan(location)
+					}
+					appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+						Message: message, Location: *location,
+					})
+				}
+			}
+		}
+		for _, edge := range evidence.PropagationEdges {
+			if edge.RelationLocation == nil {
+				continue
+			}
+			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+				Message: "generic relation " + edge.RelationSub + " <: " + edge.RelationSuper + " declared here",
+				Location: *edge.RelationLocation,
+			})
+		}
+	}
+
 	for _, parameter := range parameters {
 		if parameter.Name != constraintErr.Variable { continue }
-		if constraintErr.Location == nil && len(constraintErr.Evidence) > 0 &&
-			constraintErr.Evidence[0].Location != nil {
-			constraintErr.Location = cloneSourceSpan(constraintErr.Evidence[0].Location)
-		}
 		if parameter.Location != nil {
 			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
 				Message: "generic parameter declared here", Location: *parameter.Location,
@@ -149,7 +198,7 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 				Message: "upper bound declared here", Location: *parameter.UpperBoundLocation,
 			})
 		}
-		return
+		break
 	}
 }
 
