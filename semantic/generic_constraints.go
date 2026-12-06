@@ -1315,7 +1315,14 @@ func (c *GenericInferenceCache) storeFingerprintLocked(key string, value map[str
 // positions retain it. Structural mismatches are left to the normal unifier,
 // which owns record shape and type compatibility diagnostics.
 func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string) bool {
-	return collectGenericBoundsAtPolarityGraph(pattern, actual, polarity, constraints, path, make(map[genericConstraintNodePair]bool))
+	return collectGenericBoundsAtPolarityWithRelationLocation(pattern, actual, polarity, constraints, path, nil)
+}
+
+// collectGenericBoundsAtPolarityWithRelationLocation attributes every
+// variable-to-variable relation discovered while matching this structural
+// bound to the declaration that introduced the bound.
+func collectGenericBoundsAtPolarityWithRelationLocation(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, relationLocation *SourceSpan) bool {
+	return collectGenericBoundsAtPolarityGraph(pattern, actual, polarity, constraints, path, make(map[genericConstraintNodePair]bool), relationLocation)
 }
 
 type genericConstraintNodePair struct {
@@ -1328,25 +1335,25 @@ type genericConstraintNodePair struct {
 // the active traversal path. This is a coinductive graph walk: revisiting the
 // same pair closes a recursive edge, while shared acyclic subgraphs may still
 // contribute evidence at each distinct structural path.
-func collectGenericBoundsAtPolarityPointer(pattern, actual *Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool) bool {
+func collectGenericBoundsAtPolarityPointer(pattern, actual *Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool, relationLocation *SourceSpan) bool {
 	if pattern == nil || actual == nil { return true }
 	pair := genericConstraintNodePair{pattern: pattern, actual: actual, polarity: polarity}
 	if active[pair] { return true }
 	active[pair] = true
 	defer delete(active, pair)
-	return collectGenericBoundsAtPolarityGraph(*pattern, *actual, polarity, constraints, path, active)
+	return collectGenericBoundsAtPolarityGraph(*pattern, *actual, polarity, constraints, path, active, relationLocation)
 }
 
-func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool) bool {
+func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool, relationLocation *SourceSpan) bool {
 	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
 	if pattern.Kind == TypeVariable {
 		if pattern.Name == "" { return false }
 		if actual.Kind == TypeVariable {
 			if actual.Name == "" { return false }
 			if polarity == genericCovariant {
-				return constraints.AddSubtypeRelation(actual.Name, pattern.Name) == nil
+				return constraints.AddSubtypeRelationAt(actual.Name, pattern.Name, relationLocation) == nil
 			}
-			return constraints.AddSubtypeRelation(pattern.Name, actual.Name) == nil
+			return constraints.AddSubtypeRelationAt(pattern.Name, actual.Name, relationLocation) == nil
 		}
 		// Recursive evidence remains attached to the graph unifier; the
 		// constraint store's current bound encoding is finite-tree based.
@@ -1359,15 +1366,15 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil {
 			if actual.Kind == TypeNull { return true }
-			return collectGenericBoundsAtPolarityPointer(pattern.Item, &actual, polarity, constraints, path+".item", active)
+			return collectGenericBoundsAtPolarityPointer(pattern.Item, &actual, polarity, constraints, path+".item", active, relationLocation)
 		}
 		return true
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
-		return collectGenericBoundsAtPolarityPointer(pattern.Item, actual.Item, polarity, constraints, path+".item", active)
+		return collectGenericBoundsAtPolarityPointer(pattern.Item, actual.Item, polarity, constraints, path+".item", active, relationLocation)
 	case TypeTable:
-		return collectGenericBoundsAtPolarityPointer(pattern.Row, actual.Row, polarity, constraints, path+".row", active)
+		return collectGenericBoundsAtPolarityPointer(pattern.Row, actual.Row, polarity, constraints, path+".row", active, relationLocation)
 	case TypeRecord:
 		actualFields := make(map[string]int, len(actual.Fields))
 		for index := range actual.Fields { actualFields[actual.Fields[index].Name] = index }
@@ -1381,7 +1388,7 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 			otherIndex, exists := actualFields[field.Name]
 			if !exists { continue }
 			other := &actual.Fields[otherIndex]
-			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active) { return false }
+			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active, relationLocation) { return false }
 		}
 		return true
 	case TypeFunction:
@@ -1396,10 +1403,10 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 		for index := range pattern.Parameters {
 			left := effectiveFunctionParameterType(pattern.Parameters[index])
 			right := effectiveFunctionParameterType(actual.Parameters[index])
-			if !collectGenericBoundsAtPolarityGraph(left, right, next, constraints, path+".callback."+pattern.Parameters[index].Name, active) { return false }
+			if !collectGenericBoundsAtPolarityGraph(left, right, next, constraints, path+".callback."+pattern.Parameters[index].Name, active, relationLocation) { return false }
 		}
 		if pattern.Return != nil {
-			return collectGenericBoundsAtPolarityPointer(pattern.Return, actual.Return, polarity, constraints, path+".return", active)
+			return collectGenericBoundsAtPolarityPointer(pattern.Return, actual.Return, polarity, constraints, path+".return", active, relationLocation)
 		}
 		return true
 	default:
