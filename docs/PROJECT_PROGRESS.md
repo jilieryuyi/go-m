@@ -3835,3 +3835,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - **P10-163 — Per-generation host execution metrics (2026-12-06):** added immutable ExecutorMetrics snapshots for active, draining, and closed generations. Metrics track total/active calls, successes, failures, cancellations, cumulative duration, and average duration. Invocation outcomes are settled under the registry lock; retired-generation metrics remain queryable after replacement and shutdown. Added tests for outcome accounting, duration metrics, and retained history. Overall M-language completion remains approximately 38% (33–43%, low confidence); this host observability work is not counted as language compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+
+
+- **P10-164 — Bounded metrics history retention (2026-12-06):** added configurable closed-generation metric retention (default 128), immediate pruning when the limit is reduced, and zero-retention mode. Active/draining snapshots remain visible. Added tests for oldest-generation eviction, repeated replacement, limit changes, and invalid input. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.

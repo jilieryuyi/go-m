@@ -13248,3 +13248,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Retired-generation metrics are retained after executor cleanup; registry shutdown also preserves final snapshots for diagnostics.
 - Added regressions for success/failure counters, duration accounting, closed-generation history, and replacement retention.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-163.md.
+
+
+## P10-164 — Bounded metrics history retention
+
+- Added configurable closed-generation metrics retention with a default limit of 128 snapshots.
+- Added SetMetricsHistoryLimit and MetricsHistoryLimit. A zero limit disables closed-history retention while active/draining snapshots remain visible; negative limits are rejected.
+- Pruning removes the oldest generation IDs first and applies immediately when the limit is reduced.
+- Added tests for default policy, repeated replacement, oldest-generation pruning, zero retention, invalid limits, and immediate limit reduction.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-164.md.

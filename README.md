@@ -1178,3 +1178,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-162 — Context-aware graceful HostRegistry shutdown](docs/P10-162.md)
 
 - [P10-163 — Per-generation host execution metrics](docs/P10-163.md)
+
+- [P10-164 — Bounded metrics history retention](docs/P10-164.md)

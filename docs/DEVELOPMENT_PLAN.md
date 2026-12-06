@@ -6363,3 +6363,18 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Add bounded retention or caller-controlled pruning for long-lived registries with frequent hot replacement.
 - Add concurrent metric-read/write stress coverage and run it under the race detector.
 - Add optional histogram/quantile aggregation without imposing external dependencies.
+
+
+## P10-164 — Bounded metrics history retention
+
+### Delivered
+
+- Closed-generation metric history now has a configurable retention cap (default 128).
+- SetMetricsHistoryLimit(0) disables retained history; negative values are rejected.
+- Shrinking the cap prunes oldest generations immediately; active and draining snapshots are unaffected.
+- Added replacement/pruning and zero-retention regression tests.
+
+### Follow-up acceptance
+
+- Add deterministic concurrent stress coverage for metric reads during Execute/Replace/Close.
+- Validate with go test -race and the complete fuzz/static-analysis workflow.
