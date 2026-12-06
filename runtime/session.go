@@ -26,6 +26,9 @@ type EvaluationSession struct {
 	nextResourceID            uint64
 	cleanupReport             SessionCleanupReport
 	failedCleanups             map[uint64]sessionResource
+	resourceEvents             []SessionResourceEvent
+	resourceEventSequence      uint64
+	resourceStats              SessionResourceStats
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
@@ -87,6 +90,44 @@ type SessionCleanupReport struct {
 	FinishedAt time.Time
 	Resources []SessionResourceCleanupResult
 }
+type SessionResourceEventKind uint8
+
+const (
+	SessionResourceEventRegistered SessionResourceEventKind = iota
+	SessionResourceEventUnregistered
+	SessionResourceEventReleaseStarted
+	SessionResourceEventReleaseSucceeded
+	SessionResourceEventReleaseFailed
+	SessionResourceEventRetryStarted
+	SessionResourceEventRetrySucceeded
+	SessionResourceEventRetryFailed
+)
+
+type SessionResourceEvent struct {
+	Sequence uint64
+	ResourceID uint64
+	Name string
+	Kind SessionResourceEventKind
+	At time.Time
+	Duration time.Duration
+	Err error
+}
+
+type SessionResourceStats struct {
+	EventsTotal uint64
+	EventsDropped uint64
+	Registered uint64
+	Unregistered uint64
+	ReleaseAttempts uint64
+	ReleaseSucceeded uint64
+	ReleaseFailed uint64
+	RetryAttempts uint64
+	RetrySucceeded uint64
+	RetryFailed uint64
+}
+
+const maxSessionResourceEvents = 4096
+
 
 type sessionResource struct {
 	name         string
@@ -322,13 +363,17 @@ func (s *EvaluationSession) RegisterCleanupResource(name string, cleanup func() 
 	}
 	s.resources[id] = sessionResource{id: id, name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
 	s.resourceOrder = append(s.resourceOrder, id)
+	s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: name, Kind: SessionResourceEventRegistered})
 	s.resourceMu.Unlock()
 
 	var once sync.Once
 	unregister := func() {
 		once.Do(func() {
 			s.resourceMu.Lock()
-			delete(s.resources, id)
+			if resource, ok := s.resources[id]; ok {
+				delete(s.resources, id)
+				s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: resource.name, Kind: SessionResourceEventUnregistered})
+			}
 			s.resourceMu.Unlock()
 		})
 	}
@@ -359,16 +404,73 @@ func (s *EvaluationSession) RegisterCleanupContextResource(name string, cleanup 
 	}
 	s.resources[id] = sessionResource{id: id, name: name, cleanupWithContext: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
 	s.resourceOrder = append(s.resourceOrder, id)
+	s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: name, Kind: SessionResourceEventRegistered})
 	s.resourceMu.Unlock()
 	var once sync.Once
 	unregister := func() {
 		once.Do(func() {
 			s.resourceMu.Lock()
-			delete(s.resources, id)
+			if resource, ok := s.resources[id]; ok {
+				delete(s.resources, id)
+				s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: resource.name, Kind: SessionResourceEventUnregistered})
+			}
 			s.resourceMu.Unlock()
 		})
 	}
 	return &SessionResourceHandle{session: s, id: id}, unregister, nil
+}
+
+// recordResourceEventLocked appends a bounded event history. Caller must hold resourceMu.
+func (s *EvaluationSession) recordResourceEventLocked(event SessionResourceEvent) {
+	s.resourceEventSequence++
+	event.Sequence = s.resourceEventSequence
+	event.At = time.Now()
+	s.resourceStats.EventsTotal++
+	switch event.Kind {
+	case SessionResourceEventRegistered:
+		s.resourceStats.Registered++
+	case SessionResourceEventUnregistered:
+		s.resourceStats.Unregistered++
+	case SessionResourceEventReleaseStarted:
+		s.resourceStats.ReleaseAttempts++
+	case SessionResourceEventReleaseSucceeded:
+		s.resourceStats.ReleaseSucceeded++
+	case SessionResourceEventReleaseFailed:
+		s.resourceStats.ReleaseFailed++
+	case SessionResourceEventRetryStarted:
+		s.resourceStats.RetryAttempts++
+	case SessionResourceEventRetrySucceeded:
+		s.resourceStats.RetrySucceeded++
+	case SessionResourceEventRetryFailed:
+		s.resourceStats.RetryFailed++
+	}
+	if len(s.resourceEvents) == maxSessionResourceEvents {
+		copy(s.resourceEvents, s.resourceEvents[1:])
+		s.resourceEvents = s.resourceEvents[:len(s.resourceEvents)-1]
+		s.resourceStats.EventsDropped++
+	}
+	s.resourceEvents = append(s.resourceEvents, event)
+}
+
+// ResourceEvents returns retained lifecycle events, optionally filtered by ID.
+// A zero ID returns all resources. The returned slice is detached from the session.
+func (s *EvaluationSession) ResourceEvents(id uint64) []SessionResourceEvent {
+	if s == nil { return nil }
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	events := make([]SessionResourceEvent, 0, len(s.resourceEvents))
+	for _, event := range s.resourceEvents {
+		if id == 0 || event.ResourceID == id { events = append(events, event) }
+	}
+	return events
+}
+
+// ResourceStats returns a consistent snapshot of resource lifecycle counters.
+func (s *EvaluationSession) ResourceStats() SessionResourceStats {
+	if s == nil { return SessionResourceStats{} }
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	return s.resourceStats
 }
 
 // RetryFailedCleanup retries one failed session cleanup by its stable resource ID.
@@ -388,6 +490,7 @@ func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
 		return fmt.Errorf("no failed cleanup registered for resource %d", id)
 	}
 	delete(s.failedCleanups, id)
+	s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: resource.name, Kind: SessionResourceEventRetryStarted})
 	for i := range s.cleanupReport.Resources {
 		if s.cleanupReport.Resources[i].ID == id {
 			s.cleanupReport.Resources[i].State = SessionResourceReleasing
@@ -414,10 +517,12 @@ func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
 		if err == nil {
 			result.State = SessionResourceReleased
 			result.Err = nil
+			s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: resource.name, Kind: SessionResourceEventRetrySucceeded, Duration: time.Since(started)})
 		} else {
 			result.State = SessionResourceFailed
 			result.Err = err
 			s.failedCleanups[id] = resource
+			s.recordResourceEventLocked(SessionResourceEvent{ResourceID: id, Name: resource.name, Kind: SessionResourceEventRetryFailed, Duration: time.Since(started), Err: err})
 		}
 		break
 	}
@@ -636,6 +741,9 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 	failures := make([]error, 0)
 	for _, resource := range callbacks {
 		started := time.Now()
+		s.resourceMu.Lock()
+		s.recordResourceEventLocked(SessionResourceEvent{ResourceID: resource.id, Name: resource.name, Kind: SessionResourceEventReleaseStarted})
+		s.resourceMu.Unlock()
 		resource.state = SessionResourceReleasing
 		var cleanupErr error
 		if resource.cleanupWithContext != nil {
@@ -656,6 +764,11 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 			ID: resource.id, Name: resource.name, State: state, Duration: time.Since(started), Err: cleanupErr,
 		}
 		report.Resources = append(report.Resources, result)
+		s.resourceMu.Lock()
+		eventKind := SessionResourceEventReleaseSucceeded
+		if cleanupErr != nil { eventKind = SessionResourceEventReleaseFailed }
+		s.recordResourceEventLocked(SessionResourceEvent{ResourceID: resource.id, Name: resource.name, Kind: eventKind, Duration: result.Duration, Err: cleanupErr})
+		s.resourceMu.Unlock()
 		if cleanupErr != nil {
 			s.resourceMu.Lock()
 			if s.failedCleanups == nil {
