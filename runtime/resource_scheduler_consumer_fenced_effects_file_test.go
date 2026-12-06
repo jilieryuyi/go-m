@@ -107,3 +107,21 @@ func TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates(t *testing.T)
 	}
 }
 
+
+
+func TestFileFencedEffectStoreRevisionCASAcrossInstances(t *testing.T) {
+	ctx:=context.Background()
+	path:=filepath.Join(t.TempDir(),"cas.json")
+	first,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	second,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path); if err!=nil { t.Fatal(err) }
+	r1,err:=first.Revision(ctx); if err!=nil { t.Fatal(err) }
+	r2,err:=second.Revision(ctx); if err!=nil { t.Fatal(err) }
+	if r1!=0 || r2!=0 { t.Fatalf("initial revisions = %d, %d",r1,r2) }
+	tokenA:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"a",TaskID:"a-task",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	tokenB:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"b",TaskID:"b-task",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	if revision,err:=first.ActivateOwnershipIfRevision(ctx,0,tokenA); err!=nil || revision!=1 { t.Fatalf("first CAS revision=%d err=%v",revision,err) }
+	if revision,err:=second.ActivateOwnershipIfRevision(ctx,0,tokenB); err==nil || revision!=1 { t.Fatalf("stale CAS revision=%d err=%v",revision,err) }
+	if revision,err:=second.Revision(ctx); err!=nil || revision!=1 { t.Fatalf("durable revision=%d err=%v",revision,err) }
+	if err:=second.ActivateOwnership(ctx,tokenB); err!=nil { t.Fatalf("unconditional serialized activation failed: %v",err) }
+	if revision,err:=first.Revision(ctx); err!=nil || revision!=2 { t.Fatalf("first instance did not refresh revision: %d %v",revision,err) }
+}
