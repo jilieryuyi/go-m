@@ -24,7 +24,7 @@ const (
 
 var (
 	ErrTableIncrementalTaskResultFenced = errors.New("incremental task result fenced")
-	ErrTableIncrementalTaskResultAlreadyCommitted = errors.New("incremental task result already committed"),
+	ErrTableIncrementalTaskResultAlreadyCommitted = errors.New("incremental task result already committed")
 	ErrTableIncrementalTaskResultMixedFencingGeneration = errors.New("incremental task operations span multiple fencing generations")
 )
 
