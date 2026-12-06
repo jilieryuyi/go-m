@@ -64,8 +64,11 @@ func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testi
 			t.Fatalf("failed SCC member %v leaked into exported cache", identity)
 		}
 	}
-	statuses := session.MemberStatuses()
-	if len(statuses) != 2 || statuses[0].State != ThunkCompleted || statuses[1].State != ThunkFailed {
+	statuses := make(map[semantic.MemberIdentity]ThunkStatus)
+	for _, status := range session.MemberStatuses() { statuses[status.Identity] = status.State }
+	if len(statuses) != 2 ||
+		statuses[semantic.MemberIdentity{Section:"Main",Member:"A"}] != ThunkCompleted ||
+		statuses[semantic.MemberIdentity{Section:"Main",Member:"B"}] != ThunkFailed {
 		t.Fatalf("member statuses = %#v; want completed A and failed B", statuses)
 	}
 	if got := session.Stats().CompletedMembers; got != 0 {
