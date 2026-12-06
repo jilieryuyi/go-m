@@ -12223,3 +12223,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Runtime evidence extraction recognizes primitive/function values and materialized nested List/Record/Table shapes, prefers explicit declared types, and does not force lazy containers. Lazy generic native calls remain permissive where inference would violate laziness.
 - Added semantic multi-argument conflict tests and runtime automatic specialization, return-contract, and nested-list tests. See [P9-168](P9-168.md).
 - Go tests and static checks have not been executed in this environment.
+
+
+### P9-168 follow-up — lazy-container inference boundary
+
+- Tightened the nested generic regression test to use an already-materialized List, proving `list<T>` specializes to `list<number>` and rejects a text list without forcing lazy values.
+- Evaluator-created lazy Lists intentionally provide no item-type evidence unless they carry declared type metadata; inference must not force their elements merely to specialize a native call.
+- Updated P9-168 task record: `docs/P9-168.md`.
