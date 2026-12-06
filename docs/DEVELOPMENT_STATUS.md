@@ -27875,3 +27875,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Hardened target-generation recovery by opening the committed active segment after Lstat and verifying the opened file is the same regular file inspected; this rejects symlinks and path replacement during the check.
 - Added directory- and symlink-backed active-path regressions and asserted that failures preserve the committed manifest and intent.
 - Go formatting, focused tests, full tests, race detector, and vet have not been run in this environment. See docs/P10-313.md; no passing test result is claimed.
+
+
+## P10-314 — Exercise real WAL writer and rotation fencing
+
+- Added a real-writer lifecycle regression: rotation is rejected while the writer owns the active WAL, the writer remains usable after rejection, and rotation succeeds after close while sealing both acknowledged frames.
+- Added the inverse check that a new writer cannot open while the rotation-owned sibling lock exists and can open after that fence is released.
+- Go formatting, focused tests, full tests, race detector, and vet have not been run in this environment. See docs/P10-314.md; no passing test result is claimed.
