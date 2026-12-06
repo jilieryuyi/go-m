@@ -328,3 +328,93 @@ func TestFileCoordinationStoreV2TempCleanupTreatsSnapshotNameLiterally(t *testin
 		t.Fatalf("literal-name abandoned temp still exists: %v", err)
 	}
 }
+
+
+type failingCoordinationSnapshotTempFile struct {
+	*os.File
+	failAt string
+}
+
+func (f *failingCoordinationSnapshotTempFile) Write(data []byte) (int, error) {
+	if f.failAt == "write" {
+		return 0, errors.New("injected write failure")
+	}
+	return f.File.Write(data)
+}
+
+func (f *failingCoordinationSnapshotTempFile) Sync() error {
+	if f.failAt == "sync" {
+		return errors.New("injected temp sync failure")
+	}
+	return f.File.Sync()
+}
+
+func (f *failingCoordinationSnapshotTempFile) Close() error {
+	err := f.File.Close()
+	if f.failAt == "close" {
+		return errors.Join(err, errors.New("injected close failure"))
+	}
+	return err
+}
+
+func TestFileCoordinationStoreV2PreInstallFailuresPreservePreviousSnapshot(t *testing.T) {
+	failurePoints := []string{"create", "write", "sync", "close", "replace"}
+	for _, failurePoint := range failurePoints {
+		t.Run(failurePoint, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "coordination.json")
+			store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			initial := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+				Revision: 1,
+				Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+				Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+				Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+				Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+			}
+			if err := store.CompareAndSwap(context.Background(), 0, initial); err != nil {
+				t.Fatalf("seed initial snapshot: %v", err)
+			}
+			next := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(initial)
+			next.Revision = 2
+
+			switch failurePoint {
+			case "create":
+				store.createTemp = func(string, string) (coordinationSnapshotTempFile, error) {
+					return nil, errors.New("injected create failure")
+				}
+			case "write", "sync", "close":
+				store.createTemp = func(dir, pattern string) (coordinationSnapshotTempFile, error) {
+					file, err := os.CreateTemp(dir, pattern)
+					if err != nil {
+						return nil, err
+					}
+					return &failingCoordinationSnapshotTempFile{File: file, failAt: failurePoint}, nil
+				}
+			case "replace":
+				store.replaceFile = func(string, string) error {
+					return errors.New("injected atomic replace failure")
+				}
+			}
+
+			if err := store.CompareAndSwap(context.Background(), 1, next); err == nil {
+				t.Fatal("CompareAndSwap succeeded despite injected pre-install failure")
+			}
+			reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+			if err != nil {
+				t.Fatalf("reopen after %s failure: %v", failurePoint, err)
+			}
+			got, err := reopened.Load(context.Background())
+			if err != nil {
+				t.Fatalf("load after %s failure: %v", failurePoint, err)
+			}
+			if got.Revision != 1 {
+				t.Fatalf("persisted revision = %d after %s failure, want old revision 1", got.Revision, failurePoint)
+			}
+			if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(got); err != nil {
+				t.Fatalf("old snapshot invalid after %s failure: %v", failurePoint, err)
+			}
+		})
+	}
+}
