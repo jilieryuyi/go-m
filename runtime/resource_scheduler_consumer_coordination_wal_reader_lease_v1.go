@@ -33,6 +33,7 @@ func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)ReaderCount()(int,error)
 }
 func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)Release()error{if g==nil||g.lock==nil{return nil};l:=g.lock;g.lock=nil;return l.release()}
 type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct {
+	mu sync.Mutex
 	path string
 	file *os.File
 	info os.FileInfo
@@ -73,7 +74,10 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
 // the descriptor and ownership state so the caller can retry; a failed
 // directory sync likewise remains retryable after the name has been removed.
 func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
-	if l==nil||l.file==nil{return nil}
+	if l==nil{return nil}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file==nil{return nil}
 	if !l.removed {
 		cur,err:=os.Lstat(l.path)
 		if errors.Is(err,os.ErrNotExist) {
