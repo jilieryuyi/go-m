@@ -5908,3 +5908,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 ## P9-181 — Recursive generic signature type safety
 
 Acceptance: reject recursive pointer graphs in generic function declarations, declared bounds, and actual callable types before inference traversals; preserve shared acyclic subgraphs and existing inference/cache behavior. Regression tests cover all three input locations. See [P9-181](P9-181.md).
+
+
+### P9-183 — Declared generic-bound propagation
+
+- [x] Add non-dependent declared lower/upper bounds to the generic constraint graph before solving.
+- [x] Convert direct binder-to-binder bounds into correctly directed subtype relations.
+- [x] Cover lower- and upper-bound propagation with public GenericSignature instantiation regressions.
+- [ ] Extend propagation to dependent structural bounds (for example, `List<U>` as a bound on `T`) without admitting unresolved composite types into the finite-tree solver.
+- [ ] Run full Go tests, race detector, vet, and fuzz campaigns in a diagnostic CI environment.
