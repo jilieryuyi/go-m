@@ -521,3 +521,33 @@ func TestFileCoordinationStoreV2RejectsRevisionOverflow(t *testing.T) {
 		t.Fatalf("persisted revision = %d, want %d", got.Revision, maxRevision)
 	}
 }
+
+
+func TestFileCoordinationStoreV2SnapshotOwnershipRemainsDetached(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	next := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+		Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
+	}
+	if err := store.CompareAndSwap(context.Background(), 0, next); err != nil { t.Fatal(err) }
+
+	// The file store must retain its own copy even though encoding used the
+	// caller's value directly to avoid an unnecessary pre-marshal clone.
+	next.Groups["caller-mutation"] = ResourceRecoveryTaskConsumerGroupState{}
+	if _, exists := store.snapshot.Groups["caller-mutation"]; exists {
+		t.Fatal("caller mutation changed the store-owned snapshot")
+	}
+
+	loaded, err := store.Load(context.Background())
+	if err != nil { t.Fatal(err) }
+	loaded.Groups["load-mutation"] = ResourceRecoveryTaskConsumerGroupState{}
+	if _, exists := store.snapshot.Groups["load-mutation"]; exists {
+		t.Fatal("Load returned a map shared with the store-owned snapshot")
+	}
+}
