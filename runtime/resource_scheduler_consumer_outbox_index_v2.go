@@ -8,10 +8,15 @@ import (
 // ResourceRecoveryTaskConsumerOutboxIndexV1 is a persisted materialized index.
 // ByID is globally sorted; ByState contains sorted IDs for each lifecycle state.
 // It is an optimization only: the Outbox records remain the source of truth.
+type ResourceRecoveryTaskConsumerOutboxIndexEntryV1 struct {
+	ID string `json:"id"`
+	Position int `json:"position"`
+}
+
 type ResourceRecoveryTaskConsumerOutboxIndexV1 struct {
 	Version uint8 `json:"version"`
-	ByID []string `json:"by_id"`
-	ByState map[ResourceRecoveryTaskConsumerOutboxState][]string `json:"by_state"`
+	ByID []ResourceRecoveryTaskConsumerOutboxIndexEntryV1 `json:"by_id"`
+	ByState map[ResourceRecoveryTaskConsumerOutboxState][]ResourceRecoveryTaskConsumerOutboxIndexEntryV1 `json:"by_state"`
 }
 
 func cloneResourceRecoveryTaskConsumerOutboxIndexV1(in *ResourceRecoveryTaskConsumerOutboxIndexV1) *ResourceRecoveryTaskConsumerOutboxIndexV1 {
@@ -20,11 +25,11 @@ func cloneResourceRecoveryTaskConsumerOutboxIndexV1(in *ResourceRecoveryTaskCons
 	}
 	out := &ResourceRecoveryTaskConsumerOutboxIndexV1{
 		Version: in.Version,
-		ByID: append([]string(nil), in.ByID...),
-		ByState: make(map[ResourceRecoveryTaskConsumerOutboxState][]string, len(in.ByState)),
+		ByID: append([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1(nil), in.ByID...),
+		ByState: make(map[ResourceRecoveryTaskConsumerOutboxState][]ResourceRecoveryTaskConsumerOutboxIndexEntryV1, len(in.ByState)),
 	}
 	for state, ids := range in.ByState {
-		out.ByState[state] = append([]string(nil), ids...)
+		out.ByState[state] = append([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1(nil), ids...)
 	}
 	return out
 }
@@ -34,16 +39,19 @@ func cloneResourceRecoveryTaskConsumerOutboxIndexV1(in *ResourceRecoveryTaskCons
 func rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) {
 	index := &ResourceRecoveryTaskConsumerOutboxIndexV1{
 		Version: 1,
-		ByID: make([]string, 0, len(snapshot.Outbox)),
+		ByID: make([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1, 0, len(snapshot.Outbox)),
 		ByState: make(map[ResourceRecoveryTaskConsumerOutboxState][]string),
 	}
 	for _, record := range snapshot.Outbox {
-		index.ByID = append(index.ByID, record.ID)
-		index.ByState[record.State] = append(index.ByState[record.State], record.ID)
+		entry := ResourceRecoveryTaskConsumerOutboxIndexEntryV1{ID: record.ID, Position: len(index.ByID)}
+		index.ByID = append(index.ByID, entry)
+		index.ByState[record.State] = append(index.ByState[record.State], entry)
 	}
-	sort.Strings(index.ByID)
+	sort.Slice(index.ByID, func(i, j int) bool { return index.ByID[i].ID < index.ByID[j].ID })
 	for state := range index.ByState {
-		sort.Strings(index.ByState[state])
+		sort.Slice(index.ByState[state], func(i, j int) bool {
+			return index.ByState[state][i].ID < index.ByState[state][j].ID
+		})
 	}
 	snapshot.OutboxIndex = index
 }
