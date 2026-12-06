@@ -421,3 +421,53 @@ func TestFileCoordinationStoreV2PreInstallFailuresPreservePreviousSnapshot(t *te
 		})
 	}
 }
+
+func TestFileCoordinationStoreV2ReconcilesReplacementErrorAgainstDisk(t *testing.T) {
+	for _, mode := range []string{"installed", "not-installed", "unreadable"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "coordination.json")
+			store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+			if err != nil { t.Fatal(err) }
+			initial := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+				Revision: 1,
+				Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+				Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+				Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+				Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+			}
+			if err := store.CompareAndSwap(context.Background(), 0, initial); err != nil { t.Fatalf("seed snapshot: %v", err) }
+			next := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(initial)
+			next.Revision = 2
+			store.replaceFile = func(from, to string) error {
+				switch mode {
+				case "installed":
+					if err := os.Rename(from, to); err != nil { return err }
+				case "not-installed":
+					// Leave the previous snapshot untouched.
+				case "unreadable":
+					if err := os.WriteFile(to, []byte("not-json"), 0600); err != nil { return err }
+				}
+				return errors.New("injected replace result error")
+			}
+			commitErr := store.CompareAndSwap(context.Background(), 1, next)
+			switch mode {
+			case "installed":
+				if commitErr != nil { t.Fatalf("installed snapshot should reconcile as success, got %v", commitErr) }
+				reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+				if err != nil { t.Fatal(err) }
+				got, err := reopened.Load(context.Background())
+				if err != nil { t.Fatal(err) }
+				if got.Revision != 2 { t.Fatalf("revision = %d, want 2", got.Revision) }
+			case "not-installed":
+				if commitErr == nil || !strings.Contains(commitErr.Error(), "injected replace result error") { t.Fatalf("error = %v, want replacement error", commitErr) }
+				reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+				if err != nil { t.Fatal(err) }
+				got, err := reopened.Load(context.Background())
+				if err != nil { t.Fatal(err) }
+				if got.Revision != 1 { t.Fatalf("revision = %d, want old revision 1", got.Revision) }
+			case "unreadable":
+				if commitErr == nil || !strings.Contains(commitErr.Error(), "could not be verified") { t.Fatalf("error = %v, want explicit uncertain-state error", commitErr) }
+			}
+		})
+	}
+}
