@@ -1,6 +1,13 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-278 — Independent file-store Outbox claim contention
+
+- Added a concurrency regression using six independently opened file-backed coordination stores sharing one local snapshot path.
+- Six workers concurrently claim 48 durable Outbox records in batches; the test asserts no duplicate claims and verifies all records remain persisted as Delivering after reopening the store.
+- This tests cross-instance file-lock/CAS contention within one process, not subprocess crashes, cross-host filesystems, or distributed databases. See docs/P10-278.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. GitHub Actions still fails all jobs immediately without step summaries or downloadable logs; actual Go test execution is not confirmed.
+
 ## P10-273 — Persisted Outbox materialized indexes
 
 - Added a versioned snapshot index with globally sorted ID/record-position entries and per-state sorted entries.
