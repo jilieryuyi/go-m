@@ -13290,7 +13290,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 
 ## P10-188 — Resource manager and EvaluationSession integration
 
-- Added ResourceManager with named pools, aggregate diagnostics, and coordinated shutdown/retry.
+- Added ResourceManager with named pools, aggregate diagnostics, coordinated shutdown/retry, and manager-level named-resource cleanup recovery.
 - Added EvaluationSession.AcquireResource to bind pooled leases to deterministic session cleanup and forward Close contexts to final release.
 - Manager shutdown blocks new acquisitions, attempts every pool, aggregates errors, and can be retried after active leases are released or failed cleanup is repaired.
 - ResourcePool now rolls back partial allocations when a factory returns an error; failed rollback is retained for explicit recovery.
