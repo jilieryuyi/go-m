@@ -376,7 +376,7 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// Formal parameter names are part of invocation binding, not merely
 	// display metadata. Reject ambiguous generic signatures before collecting
 	// constraints or mapping named call-site arguments to source locations.
-	parameterIndexes := make(map[string]int, len(s.Function.Parameters))
+	parameterIndexes := make(map[string]struct{}, len(s.Function.Parameters))
 	for index, parameter := range s.Function.Parameters {
 		path := fmt.Sprintf("function.parameters[%d].name", index)
 		if parameter.Name == "" {
@@ -386,14 +386,14 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 				Path: path,
 			}
 		}
-		if first, exists := parameterIndexes[parameter.Name]; exists {
+		if _, exists := parameterIndexes[parameter.Name]; exists {
 			return Type{}, nil, &GenericSignatureError{
 				Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
 				Code: GenericDiagnosticInvalidSignature,
 				Path: path,
 			}
 		}
-		parameterIndexes[parameter.Name] = index
+		parameterIndexes[parameter.Name] = struct{}{}
 	}
 	if err := ValidateAcyclicType(actual); err != nil {
 		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"actual"}
