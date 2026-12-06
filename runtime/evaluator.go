@@ -561,10 +561,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				pair.initialized = true
 				continue
 			case KindTable:
-				leftTable, leftOK := pair.left.Table()
-				rightTable, rightOK := pair.right.Table()
-				if !leftOK || !rightOK { state.finish(false); return false, nil }
-				leftColumns, rightColumns := leftTable.Columns(), rightTable.Columns()
+				leftTable, rightTable := pair.left.table, pair.right.table
+				if leftTable == nil || rightTable == nil { state.finish(false); return false, nil }
+				leftColumns, rightColumns := leftTable.columns, rightTable.columns
 				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
 				rightNames := make(map[string]struct{}, len(rightColumns))
 				for _, column := range rightColumns { rightNames[column.Name] = struct{}{} }
