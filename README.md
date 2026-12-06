@@ -1299,3 +1299,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-282 — State-indexed Outbox batch claim selection](docs/P10-282.md)
+
+- [P10-283 — Indexed Outbox batch ID resolution](docs/P10-283.md)
