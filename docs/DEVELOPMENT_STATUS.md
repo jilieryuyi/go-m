@@ -12769,3 +12769,9 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Executes fresh sessions with 1, 2, 4, and 8 workers and compares per-member terminal states, published results, and reusable cache contents.
 - Asserts failed/blocked members never publish or enter reusable cache, while independent successful values remain available.
 - Test-only; no runtime API changes. Local execution is unavailable; exact-HEAD CI must be inspected before claiming validation.
+### P10-129 — In-flight cancellation and same-session retry (2026-12-06)
+
+- Added a deterministic executor-level test with two independent in-flight roots and one dependent per root.
+- Cancels after both root evaluators have started; verifies both roots become Canceled, both dependents become Blocked, and no results/cache values are published.
+- Releases the host gates and retries the same plan in the same session; verifies all four members complete with expected values.
+- Test-only; no runtime API changes. Test execution and Actions status remain unverified.
