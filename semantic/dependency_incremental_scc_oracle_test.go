@@ -5,7 +5,6 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/ast"
 )
 
 func independentReachable(graph *DependencyGraph, kinds MemberDependencyKind, start MemberIdentity) map[MemberIdentity]struct{} {
@@ -128,4 +127,3 @@ func TestIncrementalPlanComponentsMatchIndependentSCCOracle(t *testing.T) {
 	}
 }
 
-var _ = (*ast.SectionMember)(nil)
