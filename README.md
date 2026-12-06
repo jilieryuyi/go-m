@@ -1169,3 +1169,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-159 — Ownership-aware host function lifecycle](docs/P10-159.md)
+
+
+- [P10-160 — Generation-fenced HostExecutor replacement](docs/P10-160.md)

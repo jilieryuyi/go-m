@@ -6294,3 +6294,21 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Reconcile already-installed Environment instances after host function replacement/removal.
 - Define explicit in-flight generation semantics for executor replacement and graceful draining.
 - Add deterministic concurrent lifecycle tests and run full race/vet checks.
+
+
+## P10-160 — Generation-fenced HostExecutor replacement
+
+### Delivered
+
+- Give each registered executor a monotonically increasing generation.
+- Route every invocation through the active generation, including NativeFunction descriptors created before a replacement.
+- Publish the replacement before waiting for the retired generation, allowing new calls to proceed while old calls drain.
+- Close a retired executor only after its in-flight lease count reaches zero; use sync.Once to coordinate replacement and registry shutdown.
+- Preserve capability grants across replacement so existing descriptors cannot silently gain or lose permissions.
+- Retire and close all remaining generations during HostRegistry.Close.
+
+### Follow-up acceptance
+
+- Add context-aware draining and explicit shutdown deadlines without leaking retired executors.
+- Expose generation and lifecycle diagnostics for host adapters.
+- Add stress coverage for concurrent invocation, replacement, and Close; verify under the race detector.

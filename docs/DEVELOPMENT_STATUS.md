@@ -28,6 +28,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-160 — Generation-fenced HostExecutor replacement
+
+- Host-backed NativeFunction adapters now resolve the active executor generation at invocation time, so previously installed descriptors follow a hot replacement without reinstallation.
+- Added monotonically increasing executor generations and ReplaceExecutor. Replacement publishes the new generation immediately, then waits for calls leased to the old generation to drain before closing it.
+- Capability grants must remain identical during executor replacement, preserving the security contract of existing function descriptors.
+- HostRegistry.Close retires and closes all still-managed generations exactly once after in-flight calls complete.
+- Added tests for old-generation draining, new-call routing through an existing descriptor, capability-drift rejection, and same-instance replacement rejection.
+- Exact-HEAD gofmt, compilation, tests, race checks, and vet remain unverified. See docs/P10-160.md.
+
 ## P10-159 — Ownership-aware host function replacement and removal
 
 - Added per-target ownership tracking for host functions published into NativeRegistry.
