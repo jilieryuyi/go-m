@@ -73,3 +73,44 @@ func TestListValueSetFingerprintTraversalHonorsRowBudgetAndRetries(t *testing.T)
 		t.Fatalf("fingerprint retry=(%t,%v), want hit",found,err)
 	}
 }
+
+func TestEagerCompositeFingerprintMatchesEqualityMatrix(t *testing.T) {
+	recordA,err:=RecordValue(RecordField{Name:"n",Value:NumberFromInt64(1)},RecordField{Name:"items",Value:ListValue(TextValue("a"),NullValue())})
+	if err!=nil { t.Fatal(err) }
+	recordB,err:=RecordValue(RecordField{Name:"n",Value:mustNumberFromStringForFingerprintTest(t,"1.0")},RecordField{Name:"items",Value:ListValue(TextValue("a"),NullValue())})
+	if err!=nil { t.Fatal(err) }
+	recordReordered,err:=RecordValue(RecordField{Name:"items",Value:ListValue(TextValue("a"),NullValue())},RecordField{Name:"n",Value:NumberFromInt64(1)})
+	if err!=nil { t.Fatal(err) }
+	values:=[]Value{
+		ListValue(),ListValue(NullValue()),ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(1),TextValue("a")),
+		ListValue(NumberFromInt64(1),TextValue("b")),
+		recordA,recordB,recordReordered,
+		RecordValueForFingerprintTest(t,RecordField{Name:"empty",Value:ListValue()}),
+	}
+	for i,left:=range values {
+		leftFP,leftOK:=eagerCompositeFingerprint(left)
+		for j,right:=range values {
+			rightFP,rightOK:=eagerCompositeFingerprint(right)
+			equal,eqErr:=valuesEqualWithContext(left,right,NewEvaluationContext())
+			if eqErr!=nil { t.Fatalf("equality (%d,%d): %v",i,j,eqErr) }
+			if leftOK && rightOK && (leftFP==rightFP)!=equal {
+				t.Fatalf("fingerprint/equality mismatch for pair (%d,%d): fingerprintEqual=%t equality=%t",i,j,leftFP==rightFP,equal)
+			}
+		}
+	}
+}
+
+func mustNumberFromStringForFingerprintTest(t *testing.T,value string) Value {
+	t.Helper()
+	result,err:=NumberFromString(value)
+	if err!=nil { t.Fatal(err) }
+	return result
+}
+
+func RecordValueForFingerprintTest(t *testing.T,fields ...RecordField) Value {
+	t.Helper()
+	value,err:=RecordValue(fields...)
+	if err!=nil { t.Fatal(err) }
+	return value
+}
