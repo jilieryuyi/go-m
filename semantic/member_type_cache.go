@@ -54,13 +54,11 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 	c.mu.RLock()
 	value, exists := c.entries[key]
 	c.mu.RUnlock()
-	c.mu.Lock()
 	if exists {
 		c.hits.Add(1)
 	} else {
 		c.misses.Add(1)
 	}
-	c.mu.Unlock()
 	if !exists {
 		return Type{}, false
 	}
