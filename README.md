@@ -31,6 +31,7 @@ See:
 - [P10-125 — Require unambiguous transactional sink receipts](docs/P10-125.md)
 - [P10-126 — Serialize concurrent recovery reconciliation](docs/P10-126.md)
 - [P10-127 — Verify complete operation set before single-task recovery](docs/P10-127.md)
+- [P10-128 — CAS-protected scheduler checkpoints](docs/P10-128.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
