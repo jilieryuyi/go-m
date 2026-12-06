@@ -6086,3 +6086,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add lower/upper propagation, identity stability, fingerprint invalidation, and snapshot-detachment regressions.
 - [ ] Populate relation spans automatically from AST-driven generic inference.
 - [ ] Run gofmt, semantic/full Go tests, race detection, vet, and fuzz campaigns on the exact commit.
+
+
+## P9-210 — Declared generic-bound provenance integration
+
+- [x] Feed lower-bound declaration spans into variable-to-variable subtype relations during generic signature instantiation.
+- [x] Feed upper-bound declaration spans into variable-to-variable subtype relations during generic signature instantiation.
+- [x] Preserve relation IDs and declaration spans through the existing solver evidence pipeline.
+- [x] Add a signature-level regression proving a declared relation's source span reaches propagated conflict evidence.
+- [ ] Populate source spans for structural (non-variable) dependent-bound constraints and retain their originating AST path.
+- [ ] Run gofmt, `go test ./...`, `go test -race ./...`, `go vet ./...`, and fuzz campaigns on an exact commit.
