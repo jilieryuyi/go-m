@@ -315,3 +315,70 @@ func TestIncrementalPlanExecutionMatchesFullEvaluationAcrossRevisions(t *testing
 		previous = incremental
 	}
 }
+
+
+func TestIncrementalPlanGeneratedDAGsMatchFullEvaluationAcrossHistoryAndWorkers(t *testing.T) {
+	const seed int64 = 20261206
+	const revisions = 7
+	environment := NewEnvironment(nil)
+	for _, historyLimit := range []int{0, 1, 4} {
+		t.Run(fmt.Sprintf("history-%d", historyLimit), func(t *testing.T) {
+			var previous *EvaluationSession
+			var names []string
+			for revision := 0; revision < revisions; revision++ {
+				source, currentNames := generatedDifferentialProgram(seed, revision*5+3)
+				if revision == 0 {
+					names = currentNames
+				}
+				program := parseSessionProgram(t, source)
+				var incremental *EvaluationSession
+				var err error
+				if previous == nil {
+					incremental, err = NewEvaluationSession(nil, program, environment, uint64(revision+1))
+				} else {
+					incremental, _, _, err = NewIncrementalEvaluationSessionWithOptions(
+						previous, program, environment, uint64(revision+1),
+						EvaluationSessionOptions{MaxCacheHistoryVersions: historyLimit},
+					)
+				}
+				if err != nil {
+					t.Fatalf("revision %d create session: %v", revision, err)
+				}
+
+				if previous != nil {
+					plan := incremental.IncrementalExecutionPlanFrom(previous)
+					if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
+						t.Fatalf("revision %d validate plan: %v", revision, err)
+					}
+					workers := []int{1, 2, 4, 8}[(revision-1)%4]
+					report, runErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
+					if runErr != nil {
+						t.Fatalf("revision %d execute with %d workers: %v; report=%+v", revision, workers, runErr, report)
+					}
+					if report.Completed != len(plan.Steps) {
+						t.Fatalf("revision %d completed=%d planned=%d; report=%+v", revision, report.Completed, len(plan.Steps), report)
+					}
+				}
+
+				full, err := NewEvaluationSession(nil, program, environment, uint64(revision+100))
+				if err != nil {
+					t.Fatalf("revision %d create full session: %v", revision, err)
+				}
+				want := readDifferentialMembers(t, full, names...)
+				got := readDifferentialMembers(t, incremental, names...)
+				for identity, expected := range want {
+					if actual := got[identity]; actual != expected {
+						t.Errorf("revision %d %s incremental=%s full=%s", revision, identity, actual, expected)
+					}
+				}
+				if historyLimit == 0 && len(incremental.cacheHistory) != 0 {
+					t.Fatalf("revision %d retained %d history snapshots with history disabled", revision, len(incremental.cacheHistory))
+				}
+				if historyLimit > 0 && len(incremental.cacheHistory) > historyLimit {
+					t.Fatalf("revision %d history length=%d exceeds limit %d", revision, len(incremental.cacheHistory), historyLimit)
+				}
+				previous = incremental
+			}
+		})
+	}
+}
