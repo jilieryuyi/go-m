@@ -243,6 +243,9 @@ func TestResourcePoolLeaksExcludeInFlightFactory(t *testing.T) {
 	}()
 	<-entered
 	if leaks := pool.Leaks(0); len(leaks) != 0 { t.Fatalf("in-flight factory reported as leak: %+v", leaks) }
+	if stats := pool.Stats(); stats.Creating != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("in-flight factory stats = %+v", stats)
+	}
 	close(unblock)
 	if err := <-done; err != nil { t.Fatal(err) }
 }
