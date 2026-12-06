@@ -172,6 +172,7 @@ type typeInferencer struct {
 	declarations map[ast.Node]Type
 	genericInferenceCache *GenericInferenceCache
 	genericInstantiationCache *GenericInstantiationCache
+	staticTypeValueCache map[ast.Expr]StaticTypeValueResult
 	eachParameterTypes map[ast.Node]Type
 	parameterTypes map[ast.Node]Type
 	narrowedTypes map[ast.Node]Type
