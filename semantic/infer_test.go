@@ -1815,10 +1815,17 @@ func TestInferTypesContextualParameterFlowsIntoNestedClosureCapture(t *testing.T
 		t.Fatalf("transform result = %s; diagnostics=%#v", got, inferred.Diagnostics)
 	}
 	invocation := program.Expression.(*ast.InvokeExpr)
-	outer, ok := invocation.Arguments[1].Value.(*ast.FunctionExpr)
-	if !ok { t.Fatalf("mapper callback = %T", invocation.Arguments[1].Value) }
-	inner, ok := outer.Body.(*ast.FunctionExpr)
-	if !ok { t.Fatalf("nested callback = %T", outer.Body) }
+	unwrap := func(expression ast.Expr) ast.Expr {
+		for {
+			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+			if !ok || parenthesized == nil { return expression }
+			expression = parenthesized.Expression
+		}
+	}
+	outer, ok := unwrap(invocation.Arguments[1].Value).(*ast.FunctionExpr)
+	if !ok { t.Fatalf("mapper callback = %T", unwrap(invocation.Arguments[1].Value)) }
+	inner, ok := unwrap(outer.Body).(*ast.FunctionExpr)
+	if !ok { t.Fatalf("nested callback = %T", unwrap(outer.Body)) }
 	captures := inferred.CapturedVariables(inner)
 	if len(captures) != 1 || captures[0].Symbol.Name != "x" || captures[0].Type.String() != "number" {
 		t.Fatalf("nested closure captures = %#v; want x:number", captures)
