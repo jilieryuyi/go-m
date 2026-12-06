@@ -6730,3 +6730,17 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Implement a single end-to-end planner that rebuilds checkpoint proof under fence and coordinates Prepared -> Retention CAS -> ManifestPublished -> finalization.
 - [ ] Make every sealed-segment reader and lifecycle mutation participate in a compatible reader/writer fence before production GC.
 - [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
+
+
+## P10-340 — WAL retention planner and transaction executor
+
+- [x] Integrate proof construction, immutable Prepared intent, proof-bound Manifest CAS, ManifestPublished and physical finalization.
+- [x] Fence active writer while assembling proof input from verified sealed segments and active WAL bytes.
+- [x] Select only complete sealed prefix segments fully covered by the committed checkpoint.
+- [x] Recover the CAS-success/intent-phase-update crash window fail-closed.
+- [x] Retire a prior Committed intent durably before starting a new transaction.
+- [x] Correct retention CAS to recognize the actual regular-file lock marker.
+- [ ] Replace writer-only exclusion with a compatible reader/writer lifecycle fence adopted by every WAL reader and mutator.
+- [ ] Add full integration fixtures with coordination snapshots and resolver-backed proof verification.
+- [ ] Define automated reconciliation for Prepared-at-source crashes and prove retry behavior across process restarts.
+- [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
