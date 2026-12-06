@@ -7,8 +7,8 @@ import (
 )
 
 // eagerCompositeFingerprint encodes only eager containers and scalar values.
-// It is exact (not a probabilistic hash), preserves M equality's field order,
-// and never forces lazy members. Unsupported values use structural equality.
+// It is exact (not a probabilistic hash), canonicalizes Records according to
+// M equality, and never forces lazy members. Unsupported values use structural equality.
 func eagerCompositeFingerprint(value Value) (string, bool) {
 	fingerprint, ok, _ := eagerCompositeFingerprintWithContext(value, nil)
 	return fingerprint, ok
