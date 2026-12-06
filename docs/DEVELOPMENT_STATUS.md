@@ -12549,3 +12549,14 @@ GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` 
 
 
 P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
+
+
+## P9-211 — Structural dependent-bound relation provenance (2026-12-06)
+
+- Added an internal location-aware structural bound collector; the existing helper delegates with a nil location and retains its behavior.
+- Optional relation source metadata is threaded through nested nullable, list, table, record, and callback traversal.
+- Nested variable-to-variable matches now create source-aware subtype relations via `AddSubtypeRelationAt`.
+- Generic signature structural dependent-bound propagation passes the active lower/upper bound declaration span into the collector.
+- Added a Record → Table → Record → List regression that checks the nested relation's endpoints, ID, and exact declaration span.
+- Ordinary argument evidence remains on the location-free path; invocation argument spans continue to be added by the AST invocation adapter.
+- End-to-end nested conflict diagnostics and all local/CI validation remain outstanding. GitHub Actions has continued to fail before runner allocation; no Go commands were run locally.
