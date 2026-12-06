@@ -27938,3 +27938,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - The writer now rejects short writes even when the file operation returns a nil error.
 - Each injected pre-rename failure verifies the committed Manifest bytes remain unchanged. P10-321 continues to cover post-rename directory-Sync uncertainty.
 - Cleanup Remove and directory Open/Sync/Close sub-operations remain follow-up fault points. Exact-HEAD formatting, build, tests, race and vet are unverified. See docs/P10-322.md.
+
+## P10-323 — WAL Manifest cleanup failure semantics
+
+- Changed atomic-writer cleanup to preserve cleanup Remove failures via errors.Join, without hiding the primary persistence error.
+- Track successful Rename so cleanup does not attempt to remove the installed destination.
+- Added regression coverage proving both injected Sync and Remove failures remain discoverable with errors.Is and committed Manifest bytes remain unchanged.
+- Directory Open/Sync/Close sub-operations and Rotation Intent persistence remain pending. P10-322 GitHub Actions run failed across jobs; logs could not be retrieved through the integration, so root cause is unknown. No local test pass is claimed.
+- See docs/P10-323.md.
