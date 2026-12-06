@@ -1,0 +1,55 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestConsumerLeaseSessionRenewsAndReleases(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	session, err := StartResourceRecoveryTaskEventConsumerLeaseSession(ctx, store, "heartbeat", "worker-a", 120*time.Millisecond, 15*time.Millisecond)
+	if err != nil { t.Fatal(err) }
+	initial := session.Lease()
+	select {
+	case <-time.After(55 * time.Millisecond):
+	case <-session.Done():
+		t.Fatal("heartbeat session stopped unexpectedly")
+	}
+	renewed := session.Lease()
+	if !renewed.ExpiresAt.After(initial.ExpiresAt) { t.Fatalf("lease was not renewed: before=%s after=%s", initial.ExpiresAt, renewed.ExpiresAt) }
+	if err := session.Close(ctx); err != nil { t.Fatalf("Close: %v", err) }
+	if _, err := store.Acquire(ctx, "heartbeat", "worker-b", time.Minute); err != nil { t.Fatalf("acquire after close: %v", err) }
+}
+
+func TestConsumerLeaseSessionSignalsLeaseLoss(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	session, err := StartResourceRecoveryTaskEventConsumerLeaseSession(ctx, store, "heartbeat-loss", "worker-a", time.Second, 15*time.Millisecond)
+	if err != nil { t.Fatal(err) }
+	if err := store.Release(ctx, session.Lease()); err != nil { t.Fatal(err) }
+	select {
+	case err := <-session.Lost():
+		if !errors.Is(err, ErrResourceRecoveryConsumerLeaseLost) { t.Fatalf("Lost error = %v", err) }
+	case <-time.After(time.Second):
+		t.Fatal("lease loss was not reported")
+	}
+	select {
+	case <-session.Done():
+	case <-time.After(time.Second):
+		t.Fatal("heartbeat did not stop after lease loss")
+	}
+	if err := session.Close(ctx); !errors.Is(err, ErrResourceRecoveryConsumerLeaseLost) { t.Fatalf("Close after loss = %v", err) }
+}
+
+func TestConsumerLeaseSessionValidatesHeartbeatInterval(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	if _, err := StartResourceRecoveryTaskEventConsumerLeaseSession(context.Background(), store, "g", "c", time.Second, time.Second); err == nil {
+		t.Fatal("expected heartbeat interval >= TTL to fail")
+	}
+	if _, err := StartResourceRecoveryTaskEventConsumerLeaseSession(context.Background(), store, "g", "c", time.Second, -time.Millisecond); err == nil {
+		t.Fatal("expected negative heartbeat interval to fail")
+	}
+}
