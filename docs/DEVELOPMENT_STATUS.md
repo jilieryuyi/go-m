@@ -12896,3 +12896,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added fan-in regression coverage, a legacy attempt-counter overflow guard/test, and comparative full-scan versus direct-successor benchmarks at 128/1024/8192 tasks. Benchmark code was corrected so both paths execute meaningful readiness transitions on equivalent graph shapes.
 - Production changes: 07cc1f69f8167b9df96d2893f9b898aed72f3032 and d0f72336f512e93a605d52a442d211341de3d33e. Tests/benchmarks: cd8071692db6d425c9730c026f306b78db92d233, e906501b1e7a3673d2d905590a93410e022c8fed, 891a01a439f471860d2942b7fc8ac13fc58007f6.
 - Tests, race checks, and benchmark measurements have not been run in this environment. No empirical performance claim is made. Recent Actions jobs continue to fail before the first step starts (zero steps).
+
+
+## P10-133 — Atomic batch task lease claims (2026-12-06)
+
+- Added `ClaimReadyTasksWithLease(workerID, duration, limit)`: one scheduler lock and one candidate scan allocate up to a bounded number of task leases to a worker.
+- Preserved the single-claim ordering contract across batches: expired running leases are considered before ready tasks; each class is lexically ordered by PlanNodeID.
+- Batch allocation validates all selected attempt counters before mutating any task, so counter exhaustion rejects the entire batch without partially assigning leases.
+- Added tests for expired-lease priority, deterministic ordering, untouched unselected tasks, argument validation, atomic overflow rejection, and concurrent multi-worker uniqueness across 256 tasks.
+- Implementation: 93af80918a4134955e5d2c54faa2dd5adf81f083. Tests: f4ad436fd6a2c713f28a009f4e9d0549aafab76f, deff4d109b91f3ebd02aa53ed60cf636313a5352, 92368390b5dbd578c414b037d36460ddbc809ade.
+- Go tests and race checks have not been executed in this environment. The latest workflow result must be checked independently; do not infer source correctness from runner startup failures.
