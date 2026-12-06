@@ -5917,3 +5917,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Cover lower- and upper-bound propagation with public GenericSignature instantiation regressions.
 - [ ] Extend propagation to dependent structural bounds (for example, `List<U>` as a bound on `T`) without admitting unresolved composite types into the finite-tree solver.
 - [ ] Run full Go tests, race detector, vet, and fuzz campaigns in a diagnostic CI environment.
+
+
+### P9-184 — Structural dependent generic-bound propagation
+
+- [x] Match dependent structural bounds against concrete inferred candidates.
+- [x] Preserve lower/upper-bound polarity when extracting nested variable evidence.
+- [x] Merge extracted evidence into the shared constraint graph and re-solve until stable.
+- [x] Add lower-bound conflict and upper-bound nested-evidence regression tests.
+- [ ] Add structural dependent-bound conflict provenance assertions and multi-hop cyclic dependency tests.
+- [ ] Run full Go tests, race detector, vet, and fuzz campaigns in a diagnostic CI environment.
