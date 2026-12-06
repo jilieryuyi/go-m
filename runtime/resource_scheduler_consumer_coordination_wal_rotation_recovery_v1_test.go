@@ -200,15 +200,21 @@ func TestRecoverFileWALRotationV1RejectsUnexpectedManifestGeneration(t *testing.
 	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
 	manifest, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
-	manifest.Generation = intent.TargetGeneration + 1
+	// Simulate a different valid writer winning the source-generation CAS:
+	// it seals the same source Active but publishes a different replacement.
+	manifest.Generation = intent.TargetGeneration
+	manifest.Segments = append(manifest.Segments, intent.Sealed)
+	manifest.ActiveSegmentID = "alien-active"
+	manifest.ActiveFileName = "alien-active.wal"
+	manifest.ActiveFirstSequence = intent.Sealed.LastSequence + 1
 	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, manifest); err != nil { t.Fatal(err) }
 	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
-		t.Fatal("recovery accepted an unrelated manifest generation")
+		t.Fatal("recovery accepted a target-generation manifest that did not match its intent")
 	}
 	persisted, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
-	if persisted.Generation != intent.TargetGeneration+1 {
-		t.Fatalf("recovery modified unrelated manifest generation: %+v", persisted)
+	if persisted.Generation != intent.TargetGeneration || persisted.ActiveSegmentID != "alien-active" {
+		t.Fatalf("recovery modified unrelated committed manifest: %+v", persisted)
 	}
 }
 
