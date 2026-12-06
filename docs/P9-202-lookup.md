@@ -12,7 +12,7 @@ For P parameters and A arguments, named lookup changes from O(A × P) worst-case
 
 ## Tests
 
-Added a regression test proving that duplicate parameter names resolve deterministically to the first declaration. Existing invocation-binding regression cases cover duplicate supplied arguments, unknown names, excess positionals, nil recovery entries, and mixed named/positional binding.
+Added a regression test proving that duplicate parameter names resolve deterministically to the first declaration. Existing invocation-binding regression cases cover duplicate supplied arguments, unknown names, excess positionals, nil recovery entries, missing value expressions, and mixed named/positional binding.
 
 ## Validation
 
