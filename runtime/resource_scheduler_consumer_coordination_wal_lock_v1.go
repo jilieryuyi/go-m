@@ -49,15 +49,17 @@ func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
 	if l == nil || l.file == nil { return nil }
 	current, statErr := os.Lstat(l.path)
 	if statErr != nil {
-		_ = l.file.Close()
+		closeErr := l.file.Close()
 		l.file = nil
-		if errors.Is(statErr, os.ErrNotExist) { return ErrResourceRecoveryTaskConsumerWALLockLost }
-		return fmt.Errorf("stat WAL coordination lock before release: %w", statErr)
+		if errors.Is(statErr, os.ErrNotExist) {
+			return errors.Join(ErrResourceRecoveryTaskConsumerWALLockLost, closeErr)
+		}
+		return errors.Join(fmt.Errorf("stat WAL coordination lock before release: %w", statErr), closeErr)
 	}
 	if !os.SameFile(l.info, current) {
-		_ = l.file.Close()
+		closeErr := l.file.Close()
 		l.file = nil
-		return ErrResourceRecoveryTaskConsumerWALLockLost
+		return errors.Join(ErrResourceRecoveryTaskConsumerWALLockLost, closeErr)
 	}
 	removeErr := os.Remove(l.path)
 	if removeErr == nil { removeErr = syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(l.path)) }
