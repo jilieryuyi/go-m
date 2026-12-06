@@ -3295,147 +3295,147 @@ Added 60 generated condensation-DAG differential cases with stable SCC boundarie
 
 P48 follow-up optimization: local adjacency now excludes cross-component arcs, and singleton SCCs without internal edges bypass local queue allocation. This is an allocation/dispatch optimization only; benchmark evidence is pending.
 
-## P8-205 follow-up (2026-12-06)
+## P8-205 follow-up (2026-12-07)
 
 Added a composed table-pipeline regression for explicit early-close failure propagation through Group → Filter → Project → Distinct. This strengthens resource-lifecycle correctness but does not add a new M-language feature or broaden language conformance. The overall completion estimate therefore remains approximately 38% (33–43%, low confidence); runtime execution and exact-HEAD CI evidence are still required.
 
-## P8-206 follow-up (2026-12-06)
+## P8-206 follow-up (2026-12-07)
 
 Added a regression for preserving both an upstream row-read failure and a distinct cleanup failure through a composed Filter → Project → Distinct pipeline. This strengthens error observability and exactly-once cleanup guarantees; it does not add a new M-language feature. The overall completion estimate remains approximately 38% (33–43%, low confidence) until executable validation and broader language/runtime conformance progress.
 
-## P8-207 follow-up (2026-12-06)
+## P8-207 follow-up (2026-12-07)
 
 Added direct dual-failure regression coverage for GroupLocalStreaming, extending P8-206 beyond generic Filter → Project → Distinct wrappers. This improves operator-specific lifecycle coverage but adds no new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is still required.
 
-## P8-208 follow-up (2026-12-06)
+## P8-208 follow-up (2026-12-07)
 
 Fixed a cleanup-error retention gap in ExpandTableColumn: EOF-triggered nested iterator Close failures are now retained and combined with outer iterator cleanup failures, including on later explicit Close calls. Added regression assertions for error identity and exactly-once cleanup. This is a runtime reliability fix, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation remains pending.
 
-## P8-209 follow-up (2026-12-06)
+## P8-209 follow-up (2026-12-07)
 
 Added a cross-component regression test for streaming Join when the build-side read fails, build-side materialization cleanup fails, and probe-side cleanup also fails. All three error causes must remain discoverable and each source must close exactly once. This is contract hardening, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is pending.
 
-## P8-210 follow-up (2026-12-06)
+## P8-210 follow-up (2026-12-07)
 
 Added an end-to-end Join regression for cancellation during build-side materialization when iterator cleanup also fails. The test checks combined error identity, retryability, source reopening, and reservation release. This hardens resource-lifecycle behavior without adding a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is pending.
 
-## P8-211 follow-up (2026-12-06)
+## P8-211 follow-up (2026-12-07)
 
 Added a probe-side cancellation regression alongside P8-210's build-side cancellation case. It validates retention of a fetched row, no duplicate upstream fetch, retry with a fresh context, and exactly-once source cleanup. Overall completion remains approximately 38% (low confidence); executable validation is pending.
 
-## P8-212 follow-up (2026-12-06)
+## P8-212 follow-up (2026-12-07)
 
 Added a multi-phase Join retry regression that crosses lazy probe-key evaluation and pending output construction using separate canceled contexts. It asserts that the same row and unpublished output survive both cancellations without repeated source reads or thunk evaluation. Overall completion remains approximately 38% (low confidence); executable validation is pending.
 
-## P8-213 follow-up (2026-12-06)
+## P8-213 follow-up (2026-12-07)
 
 Added two outer-join cancellation regressions: left-only output construction and right-only tail output construction. Both test pending-row retention and exactly-once publication/evaluation. Estimated project completion remains approximately 38% (low confidence); test execution is not yet independently verified.
 
-## P8-214 follow-up (2026-12-06)
+## P8-214 follow-up (2026-12-07)
 
 Added a Full Outer Join regression for successive cancellation during lazy key preparation and output construction. It checks deferred right-match bitmap commit and prevents duplicate unmatched-tail output. Completion estimate remains approximately 38% (low confidence); execution validation is pending.
 
-## P8-215 follow-up (2026-12-06)
+## P8-215 follow-up (2026-12-07)
 
 Fixed resource cleanup at EOF for streaming join kinds that do not track unmatched right rows. The probe iterator is now closed before EOF is returned, and cleanup failures remain observable/replayable. This is a lifecycle correctness fix, not a new M-language capability; overall completion remains approximately 38% (low confidence). Formatting, tests, race, vet, and exact-HEAD CI are unverified.
 
 
-## P8-216 follow-up (2026-12-06)
+## P8-216 follow-up (2026-12-07)
 
 Expanded streaming Join EOF lifecycle coverage to all six join kinds, including both right-tail tracking and non-tracking branches. This improves regression confidence but does not materially expand language semantics; whole-project completion remains approximately 38% (low confidence). Test execution and exact-HEAD CI remain unverified.
 
 
-## P8-217 follow-up (2026-12-06)
+## P8-217 follow-up (2026-12-07)
 
 Added targeted retry coverage for semantic fallback comparison of composite List-valued join keys. The regression checks that cancellation does not commit the candidate cursor and that a healthy retry can publish the same match. This strengthens runtime reliability but does not add a new language feature; overall project estimate remains approximately 38% (low confidence).
 
 
-## P8-218 / P8-219 follow-up (2026-12-06)
+## P8-218 / P8-219 follow-up (2026-12-07)
 
 Expanded streaming Join retry coverage across (1) cancellation on a later candidate in semantic fallback and (2) cancellation during Full Outer unmatched-right tail output. These are reliability regressions, not new language surface features. Overall completion estimate remains approximately 38% (low confidence) pending broad parser/runtime compatibility measurement.
 
 
-## P8-220 follow-up (2026-12-06)
+## P8-220 follow-up (2026-12-07)
 
 Added a three-stage M-source NestedJoin integration regression with expansion, filtering, grouping, and final materialization. This improves confidence in feature composition but does not materially increase language-surface completion. Overall project estimate remains approximately 38% (low confidence).
 
 
-## P8-221 follow-up (2026-12-06)
+## P8-221 follow-up (2026-12-07)
 
 Added a mixed-join M-source composition test combining LeftOuter and Inner NestedJoin with expansion, filtering, and aggregation. This strengthens cross-feature integration coverage but is not a new language feature; overall completion estimate remains approximately 38% (low confidence).
 
 
-## P8-222 follow-up (2026-12-06)
+## P8-222 follow-up (2026-12-07)
 
 Added runtime-level Join → SortBy → Distinct composition coverage, including duplicate multiplicity and stable tie ordering. This is integration coverage, not a new language feature. M-level `Table.Sort` exposure remains unconfirmed and should be tracked separately. Overall completion estimate remains approximately 38% (low confidence).
 
 
-## P8-223 follow-up (2026-12-06)
+## P8-223 follow-up (2026-12-07)
 
 Added the M-facing `Table.Sort` standard-library function with multi-column ascending/descending criteria, backed by the existing stable, budget-aware runtime sorter. This is a concrete M surface capability, but it does not yet include custom M comparer support. Overall completion estimate remains approximately 38%-39% (low confidence); the estimate should be recalibrated against the full feature inventory rather than commit count.
 
 
-## P8-224 follow-up (2026-12-06)
+## P8-224 follow-up (2026-12-07)
 
 Added an M-source end-to-end regression for NestedJoin, expansion, multi-key Table.Sort, Distinct, and Group aggregation. This validates the newly added M-facing sort function in a realistic composition. Custom comparer remains available at the Go runtime API level but is not yet exposed by the M Table.Sort wrapper. Overall estimate remains approximately 38%-39% (low confidence).
 
 
-## P8-225 follow-up (2026-12-06)
+## P8-225 follow-up (2026-12-07)
 
 Expanded M-facing Table.Sort coverage to include text ordering and explicit rejection of mixed incomparable value kinds. This strengthens semantic coverage without changing the public standard-library inventory. Overall completion estimate remains approximately 38%-39% (low confidence).
 
 
-## P8-226 follow-up (2026-12-06)
+## P8-226 follow-up (2026-12-07)
 
 Adjusted M-facing `Table.Sort` so an empty comparison-criteria list is a no-op that preserves the input table and its lazy plan. Added a source-level regression. This is a small compatibility correction rather than a new major language feature; the previous rough 38%-39% estimate is unchanged and remains low-confidence. Validation is pending.
 
-## P8-227 follow-up (2026-12-06)
+## P8-227 follow-up (2026-12-07)
 
 Hardened the M-facing Table.Sort wrapper to require exactly two arguments and added a regression test for rejected extra arguments. This is an API-boundary correctness fix, not a new language feature; the rough 38%-39% overall estimate remains low-confidence. Executable validation remains pending.
 
-## P8-228 follow-up (2026-12-06)
+## P8-228 follow-up (2026-12-07)
 
 A repository audit identified and corrected a stale test expecting empty Table.Sort criteria to fail, contradicting the intentional P8-226 no-op behavior. Argument-arity coverage now checks both missing and extra arguments. Overall project completion estimate remains low-confidence; exact-HEAD validation is pending.
 
-## P8-229 (2026-12-06)
+## P8-229 (2026-12-07)
 
 Added M-level regression coverage for List.Sort default ordering, explicit ascending/descending order, unary key selectors, binary comparers, stable ties, and invalid comparer results. Tests are committed but remain unverified until GitHub Actions completes.
 
-## P8-230 (2026-12-06)
+## P8-230 (2026-12-07)
 
 Hardened List.Sort against callbacks that cancel the host context while returning normal values. Cancellation is checked after key selection, after binary comparison, and before output publication. Added regression tests for both callback forms. Validation remains pending CI.
 
-## P8-231 (2026-12-06)
+## P8-231 (2026-12-07)
 
 Introduced shared default scalar ordering for List.Sort and Table.Sort: null-first, logical, exact-number, and ordinal-text comparison, with mixed-kind rejection. Added M-level regression tests for list and table sorting. Additional M scalar domains remain out of scope until their runtime representations exist.
 
-## P8-232 (2026-12-06)
+## P8-232 (2026-12-07)
 
 Added the public `Value.Compare` API, reusing the same scalar ordering as List.Sort and Table.Sort. Added direct API tests for supported scalar kinds and type-mismatch cases. Validation remains pending CI.
 
-## P8-233 (2026-12-06)
+## P8-233 (2026-12-07)
 
 Added deterministic ordering-law tests for Value.Compare, covering antisymmetry, equality consistency, and transitivity on defined comparison domains. This improves confidence in the shared ordering primitive without expanding language coverage. Validation remains pending CI; prior workflow log retrieval failed with BlobNotFound.
 
-## P8-234 (2026-12-06)
+## P8-234 (2026-12-07)
 
 Added M-level cross-operation conformance tests for List.Sort and Table.Sort over Number+Null, Logical, and Text datasets. This validates shared ordering through both public standard-library entry points. CI validation is still pending.
 
-## P8-235 (2026-12-06)
+## P8-235 (2026-12-07)
 
 Unified custom three-way comparer result validation across List.Sort and Table.SortBy. Fixed the Table.SortBy behavior that previously accepted arbitrary numeric magnitudes/fractions and silently reduced them to a sign. Added boundary tests for invalid values. Validation remains pending usable CI logs.
 
-## P8-236 (2026-12-06)
+## P8-236 (2026-12-07)
 
 Extended Table.SortBy boundary coverage for comparer-triggered cancellation and stable tie behavior. Confirmed Date/Time/DateTime/Duration are not yet represented in the current runtime Kind enum, so their comparison support remains dependent on future value-model work. CI validation remains unresolved.
 
 
-## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-06)
+## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-07)
 
 Added semantic conformance tests for generic evidence flowing through nullable table-row fields, nested callback parameter/return positions, and list-valued function returns. The suite also checks structural provenance, atomic rollback after nested record-shape failure, Merge associativity/commutativity/idempotence, failed-Merge atomicity, and deep Clone isolation. This batch strengthens verification of existing inference mechanisms; it does not claim complete expression-level type inference or justify increasing the whole-project estimate (approximately 38%, low confidence). Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
 # P9-33 — Public generic function signature inference API
 
-Date: 2026-12-06
+Date: 2026-12-07
 
 ## Implementation
 
@@ -3455,79 +3455,79 @@ Added `semantic.InferFunctionTypeArguments`, which performs collection followed 
 
 This exposes the existing generic constraint solver as a usable semantic API; it does not yet wire generic constraint collection into every AST invocation path. Exact-HEAD formatting, package tests, full tests, race, vet, and GitHub Actions have not been confirmed. No overall completion percentage increase is claimed.
 
-## P9-34 (2026-12-06)
+## P9-34 (2026-12-07)
 
 Added source-level generic higher-order invocation conformance tests for reverse-order named arguments, callbacks stored in `let` bindings, and registry signature immutability across repeated inference. This extends coverage of the existing parser/resolver/type-inference pipeline, without claiming new runtime features. Validation remains pending.
 
-## P9-35 (2026-12-06)
+## P9-35 (2026-12-07)
 
 Added a versioned generic standard-library registry for selected higher-order List and row-oriented Table functions. Source-level tests cover List.Transform, List.Select, List.Accumulate and signature shape/defensive-copy behavior for Table operations. Column-level table schema evolution and complete M builtin coverage remain unimplemented. Validation is pending.
 
-## P9-36 (2026-12-06)
+## P9-36 (2026-12-07)
 
 Implemented immutable semantic schema primitives for Table column selection, removal, rename, and addition. Added tests for order, optionality, open-row behavior, collisions, missing fields, defensive copies, and atomic errors. Dynamic AST invocation specialization and runtime integration remain future work. Validation is pending.
 
-## P9-37 (2026-12-06)
+## P9-37 (2026-12-07)
 
 Integrated Table column schema transforms into M expression inference for statically known column lists. Covered SelectColumns, RemoveColumns, RenameColumns, and AddColumn including callback return type and declared column type. Dynamic column expressions remain conservative; MissingField policy semantics are not yet specialized. Tests added; validation pending.
 
-## P9-38 (2026-12-06)
+## P9-38 (2026-12-07)
 
 Expanded Table schema inference with column type transformations, reordering, index column addition, and static MissingField policy behavior. Standard library registry advanced to v3. Dynamic expressions and runtime execution remain outside this batch. Added regression coverage; CI result pending.
 
-## P9-39 (2026-12-06)
+## P9-39 (2026-12-07)
 
 Added nested record/list table-column expansion inference and explicit index-column type support. Registry version v4. Added regression tests for ordering, optionality, collisions, and dynamic/static schema boundaries. CI result pending.
 
 P9-39 follow-up: common M type constants are mapped into the semantic type lattice for static table column transformations and index-column declarations.
 
-## P9-40 (2026-12-06)
+## P9-40 (2026-12-07)
 
 Added Table.NestedJoin and Table.Join static row-schema inference, key validation, collision diagnostics, registry v5 signatures, and regression tests. CI is not yet confirmed; an earlier associated workflow run failed and logs could not be retrieved.
 
-## P9-41 (2026-12-06)
+## P9-41 (2026-12-07)
 
 Added static schema inference for Table.Combine and Table.Group, registry v7 signatures, and regression coverage. Current-HEAD Actions failed across four jobs; logs could not be retrieved. Local tests were not run, so validation remains unresolved.
 
-## P9-50 (2026-12-06)
+## P9-50 (2026-12-07)
 
 Added contextual callback inference for `Table.AddColumn` and `Table.SelectRows`. AddColumn generator `_` now receives the source row record type, allowing field access and declared result-type checks to use concrete column types. SelectRows condition callbacks receive the same row context with a logical return contract; the table result retains its source schema. Added source-level regressions for successful field arithmetic, invalid logical-condition use of a numeric field, and missing row-field diagnostics.
 
 Progress accounting: whole-project engineering completion remains approximately 38% (range 33–43%, low confidence); this semantic-inference increment does not justify changing the broad estimate because runtime/specification breadth and exact-HEAD validation remain substantial. Current P9 table-callback contextualization milestone is approximately 65% (provisional): TransformRows, TransformColumns, Group, AddColumn, and SelectRows have contextual paths; broader table callbacks, List higher-order functions, lexical scope interactions, and unified callback-context architecture remain open. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI are unverified.
 
-## P9-51 (2026-12-06)
+## P9-51 (2026-12-07)
 
 Added contextual inference for `List.Transform`, `List.Select`, and `List.Accumulate`. Mapper/predicate callbacks receive the list element type; Select requires a logical predicate; Accumulate receives state and current-element parameter types and validates that its result remains assignable to the seed type. Added source-level regressions for record-field access, unknown fields, predicate return mismatch, successful numeric accumulation, and incompatible accumulator results.
 
 Progress accounting remains conservative: whole-project engineering completion approximately 38% (low confidence). The callback-context milestone is provisionally approximately 75%: core row/column Table callbacks and three common List higher-order functions now have dedicated contextual paths. TransformMany, other List/Record/Table callbacks, runtime coverage, and validation remain open. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI are not yet confirmed.
 
-## P9-52 (2026-12-06)
+## P9-52 (2026-12-07)
 
 Added `List.TransformMany` to the standard-library semantic registry and implemented contextual inference for both callbacks. The collection projection is checked as a list-producing callback over the outer element type; the result projection receives outer and inner element types and determines the final list item type. Regression tests cover successful numeric result inference and diagnostics for an unknown field on the outer record.
 
 Whole-project engineering completion remains approximately 38% (low confidence). The callback-context milestone is provisionally approximately 80%: common Table callbacks, Transform/Select/Accumulate, and TransformMany now have contextual inference. Remaining work includes broader List APIs, nested callback edge cases, consistent diagnostics and shared abstraction, runtime implementations, and full validation. Exact-HEAD formatting, tests, race, vet, fuzz, and CI are unverified.
 
-## P9-53 (2026-12-06)
+## P9-53 (2026-12-07)
 
 Expanded List builtin semantic coverage with `List.Combine`, `List.Zip`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.RemoveItems`. Static Combine inputs infer a flattened common item type; Zip retains nested list shape; slicing/removal operations preserve the source list type. Added regression tests. Runtime behavior and exact-HEAD CI validation remain separate outstanding work.
 
 
-## P9-54 (2026-12-06)
+## P9-54 (2026-12-07)
 
 Added generic semantic signatures and source-level inference coverage for `List.Reverse`, `List.Buffer`, and `List.Distinct`. These operations preserve the input list's inferred element type. This is a semantic-analysis change only; runtime behavior and comparer/buffering semantics are unchanged. Exact-HEAD formatting, tests, race, vet, fuzz, and CI remain unverified. See [P9-54](P9-54.md).
 
 
-## P9-55 (2026-12-06)
+## P9-55 (2026-12-07)
 
 Registered semantic signatures for `List.Count`, `List.IsEmpty`, and `List.NonNullCount`, with numeric/logical result types and source-level inference regression cases. Registry version advanced to v12. This is declaration and static inference coverage only; runtime execution and exact-HEAD validation remain unverified.
 
 
-## P9-56 (2026-12-06)
+## P9-56 (2026-12-07)
 
 Added runtime M-source regression coverage for List.Count and List.IsEmpty on empty/populated inputs and generated lists. The tests distinguish null elements from empty lists, exercise full lazy cardinality demand, and check first-item short-circuiting on an unbounded generated list. Test-only change; no runtime behavior changed. Exact-HEAD validation remains pending.
 
 
-## P9-57 (2026-12-06)
+## P9-57 (2026-12-07)
 
 Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, matching the existing semantic signatures. NonNullCount traverses through the context-aware list iterator and excludes null values; Buffer materializes the input under the active evaluation context and returns a finite list value. Runtime standard-library version advanced from 79 to 80. Added execution tests for null handling, generated-list counting, and buffering. Go tests and exact-HEAD CI remain unverified.
 
@@ -3538,7 +3538,7 @@ Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, mat
 - Fix failures before expanding the List API surface. Workflow log retrieval currently returns `BlobNotFound` through the available GitHub integration.
 
 
-## P9-58 correction (2026-12-06)
+## P9-58 correction (2026-12-07)
 
 A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List.NonNullCount` already had implementations in `runtime/stdlib_list_extra.go`. The P9-57 edit mistakenly added duplicate registrations in `runtime/stdlib.go` and unnecessarily advanced the public inventory version. Removed those duplicate registrations and restored `StandardLibraryVersion` to 79; the existing resource-aware implementations remain authoritative. Added byte-budget and cancellation tests for `List.Buffer` and cancellation tests for `List.NonNullCount`.
 
@@ -3623,92 +3623,92 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Commits: dbda270e779b317ac3aeecc0f5046c70c9dd744e and ad9b4b2c3ec6d440792d6a90ae1897e1308f4187. Actions run 47583995140 failed before runner allocation; no test pass claimed.
 
 
-## P9-85 (2026-12-06)
+## P9-85 (2026-12-07)
 
 Added an end-to-end source-level regression for `List.Distinct`. The test parses and evaluates the M expression through the standard-library dispatcher, proves construction is demand-free, checks first-occurrence order and duplicate skipping, and verifies clean EOF without re-evaluating memoized source bindings. Exact-HEAD validation remains pending; no test pass is claimed. Next: audit `List.Union` and `List.Intersect` for ordinary-list laziness and resource-retry behavior.
 
 
-## P9-86 (2026-12-06)
+## P9-86 (2026-12-07)
 
 List.Union now always uses its iterator-backed implementation. This closes a gap where ordinary lazy-list thunks were forced by an eager outer-list probe before any output was requested. Added a parser/evaluator/stdlib end-to-end regression covering demand order, duplicate suppression, and EOF. Exact-HEAD CI and local validation remain pending. Next: audit List.Intersect and List.Difference on ordinary lazy first inputs.
 
 
-## P9-87 (2026-12-06)
+## P9-87 (2026-12-07)
 
 List.Intersect and List.Difference now defer outer-list evaluation until the consumer requests output, then prepare later inputs as membership indexes and stream the first input. Added source-level tests for both expressions with thunk-backed ordinary lists. Exact-HEAD CI and local validation remain pending. Next: strengthen retry behavior and edge-case coverage for empty and one-input set operations.
 
 
-## P9-88 (2026-12-06)
+## P9-88 (2026-12-07)
 
 Implemented resumable membership-index preparation for List.Intersect and List.Difference. Successful index entries and the pending item survive transient budget failures; retry continues without rebuilding the prefix. Added builder-level and end-to-end retry tests. Exact-HEAD validation is still pending due to GitHub Actions jobs failing before visible execution steps. Next: cover empty/singleton inputs, duplicate/composite values, and structural comparison retries.
 
 
-## P9-89 (2026-12-06)
+## P9-89 (2026-12-07)
 
 Added end-to-end M source coverage for empty and singleton outer lists, duplicate values, empty first lists, and empty membership lists across List.Intersect and List.Difference. Next: structural List/Record comparison retry tests and equality-path audit. CI validation remains unavailable because GitHub Actions jobs fail without exposing execution steps.
 
 
-## P9-90 (2026-12-06)
+## P9-90 (2026-12-07)
 
 Structural duplicate checks during membership-index construction now retain their comparison cursor across transient failures. The builder preserves both the pending value and the completed comparison prefix. Added nested generated-list retry tests at index and builder levels, verifying duplicate suppression without double storage charge. Next: exercise nested List/Record comparisons through public M expressions and output-filter retries.
 
 
-## P9-91 (2026-12-06)
+## P9-91 (2026-12-07)
 
 Completed cursor preservation in the output filter's seen-set insertion path, closing the second structural duplicate scan that could restart after a transient failure. Added a nested Record containing a generated List to the membership-builder retry tests and a 100-entry composite lookup benchmark baseline. Next: add public M-expression coverage for nested composite membership and profile before considering structural indexing.
 
 
-## P9-92 (2026-12-06)
+## P9-92 (2026-12-07)
 
 Added end-to-end M expression tests through parser, evaluator, and standard library for nested List and Record values in Intersect/Difference, including Record field-order variation. The next work extends Record Difference and mixed scalar/composite cases, then profiles the index before optimization.
 
 
-## P9-93 (2026-12-06)
+## P9-93 (2026-12-07)
 
 Expanded public M expression coverage to Record Difference, mixed scalar/composite Intersect, three-input Intersect, and Difference across multiple later lists. Next: instrument structural comparison work and allocation costs before selecting an optimization; also investigate CI runs that fail without exposing step logs.
 
 
-## P9-94 (2026-12-06)
+## P9-94 (2026-12-07)
 
 Added local membership-index counters for scalar probes/hits and composite structural comparisons/hits, plus a deterministic test of the counter contract. Next: use the counters and benchmarks to quantify composite lookup scaling before changing the lazy structural equality path. CI diagnosis remains open because the prior run failed the runner-only smoke job as well as Go jobs, with no step logs exposed.
 
 
-## P9-95 (2026-12-06)
+## P9-95 (2026-12-07)
 
 Added composite lookup scaling benchmark at 100, 1,000, and 10,000 Record entries, with nested List payloads and `cmp/op` plus allocation reporting. Next: benchmark execution and candidate index design; lazy evaluation and retry semantics remain non-negotiable constraints.
 
 
-## P9-173 (2026-12-06)
+## P9-173 (2026-12-07)
 
 Added source-level regression coverage for explicit generic type variables through nested structural evidence. A variable introduced by `typevar T` is inferred from a list element type, reused across a second scalar parameter, and rejected when the two evidence sources conflict. This is a semantic inference test increment, not a new runtime feature. Whole-project engineering completion remains approximately 38% (low confidence); this test-only milestone does not justify increasing the estimate. Exact-HEAD validation remains pending because no workflow run or status check is currently reported for the resulting commit.
 
 
-## P9-174 (2026-12-06)
+## P9-174 (2026-12-07)
 
 Added parser-to-inference regression tests for generic substitution isolation: repeated calls to one generic identity function with number and text, and separate generic declarations reusing the name T. Each invocation is expected to infer its own concrete result without leaking substitutions. This remains a test-contract increment; no runtime feature or overall completion increase is claimed. Local Go validation has not been run.
 
 
-## P9-175 (2026-12-06)
+## P9-175 (2026-12-07)
 
 Introduced an explicit semantic generic-signature model: ordered binders, optional lower/upper bounds, validation of duplicate and free variables, and callable instantiation through the existing structural unifier. Instantiation enforces L <: T <: U and returns detached results. Tests cover success, bound failures, malformed binders, inconsistent bounds, and mutation isolation. This is not yet source-level generic declaration syntax; local Go validation remains unexecuted.
 
 
-## P9-176 (2026-12-06)
+## P9-176 (2026-12-07)
 
 Added dependent generic-bound validation. Bounds may reference other binders; compatibility is checked after the full substitution environment is inferred and applied. Regression tests cover valid cross-binder bounds, violations, and stable diagnostics under reversed binder declaration order. This removes declaration-order dependence from dependent bound checking, but does not add fixed-point solving for cyclic constraints or source-level generic quantifier syntax. Local Go validation remains unexecuted.
 
  
-## P9-177 (2026-12-06)
+## P9-177 (2026-12-07)
 
 Extended generic-bound regression coverage across nested Record, Table, List, and Nullable structures. A positive case verifies that an inner binder is substituted before the enclosing record/table bound is checked; a negative case verifies rejection of a nested list element mismatch. This increment exercises existing graph-aware substitution and assignability rather than introducing duplicate traversal code. Cyclic fixed-point solving, source-level binder syntax, and Runtime integration remain open. Local Go validation remains unexecuted.
 
 
-## P9-178 (2026-12-06)
+## P9-178 (2026-12-07)
 
 Added cyclic subtype-relation regression coverage around the existing SCC-based generic constraint solver. Lower bounds propagate along subtype edges; upper bounds propagate in reverse. Tests cover propagation in both polarities, unresolved cycles without concrete evidence, and stable conflict selection under reordered insertion. This is validation of the current fixed-point implementation, not a new recursive-type facility. Local Go validation remains unexecuted.
 
 
-## P9-179 (2026-12-06)
+## P9-179 (2026-12-07)
 
 Exposed a detached, deterministic view of the generic constraint graph. The snapshot includes variable evidence, directed subtype relations, SCCs, cyclic SCCs, and a stable topological order of the condensation graph. Relation-only and isolated variables are preserved; returned type graphs and slices do not alias solver state. Added graph-order, cycle, isolation, and mutation-isolation tests. Local Go validation remains unexecuted.
 
@@ -3718,7 +3718,7 @@ Exposed a detached, deterministic view of the generic constraint graph. The snap
 Extended graph snapshots with sorted, detached lower/upper bound evidence and aligned provenance paths. Added insertion-order invariance checks and a 1,200-node chain regression; cyclic SCC extraction now reuses the computed SCC list.
 
 
-## P9-180 (2026-12-06)
+## P9-180 (2026-12-07)
 
 Unified generic function instantiation with the constraint collector/solver. Added a cache-aware entry point, retained structural unification as completion for upper-only variables, and preserved post-inference dependent-bound validation. Added nested callback variance-conflict and cache-reuse regressions. Local tests were not run; CI status is not yet confirmed.
 
@@ -3755,7 +3755,7 @@ Unified generic function instantiation with the constraint collector/solver. Add
 - P9-189: added nested callback mismatch path diagnostics for callback arity, return presence, and optionality, including dependent structural-bound propagation. See [P9-189](P9-189.md). Regression test asserts the exact nested optionality path; tests not locally executed.
 
 
-## P9-209 (2026-12-06)
+## P9-209 (2026-12-07)
 
 Extended generic subtype-relation provenance from endpoint-only edges to stable logical relation identities with optional source spans. The source-aware API remains backward compatible; relation identity/location now survive clone, merge, constraint fingerprinting, graph snapshots, solver arcs, and structured lower/upper propagation evidence. Diagnostic snapshots detach nested relation spans. Added regressions for forward lower-bound and reverse upper-bound propagation, identity stability, fingerprint invalidation, and snapshot isolation.
 
@@ -3767,7 +3767,7 @@ Validation is pending: no local Go toolchain commands were run. The last observe
 P9-209 validation update: GitHub Actions run #11401 on source/test commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation. All five jobs had `runner_id: 0`, no runner name, and zero steps, so no formatting or Go command ran. This remains unvalidated; it is not a source-level failure diagnosis.
 
 
-## P9-210 (2026-12-06)
+## P9-210 (2026-12-07)
 
 Integrated declared generic-bound source locations into the real generic signature instantiation path. Variable-to-variable lower and upper bounds now create source-aware subtype relations using the corresponding bound declaration spans. Added a regression that follows a declared `A <: B` edge through propagation into a conflict diagnostic and verifies stable relation identity, original relation endpoints, direction, exact declaration span, and related diagnostic information.
 
@@ -3779,77 +3779,77 @@ Validation is still pending. No local Go toolchain commands were run, and GitHub
 P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
 
 
-## P9-211 (2026-12-06)
+## P9-211 (2026-12-07)
 
 Structural dependent-bound propagation now threads the originating lower/upper declaration span through nested type matching. Relations discovered inside Record → Table → Record → List and callback structures use the source-aware relation API; the existing location-free collector remains compatible. A regression checks nested relation endpoints, identity, and exact declaration span.
 
 This improves semantic evidence traceability, not language surface coverage. Whole-project completion remains approximately 38% (low confidence); no overall percentage increase is justified. End-to-end nested conflict diagnostics and local/CI validation remain pending.
 
 
-## P9-212 (2026-12-06)
+## P9-212 (2026-12-07)
 
 Generic constraint diagnostics now connect a conflict back to the structural dependent-bound declaration that introduced its evidence, even when the conflicting variable is a different binder. Relation-edge source spans are also surfaced as related diagnostic locations. An AST-level regression checks the call-site argument and structural declaration in one conflict. This improves diagnostics and traceability; it does not materially change language feature coverage. Overall completion remains approximately 38% (low confidence). Validation awaits an executable CI runner.
 
 
-## P9-213 (2026-12-06)
+## P9-213 (2026-12-07)
 
 Generic constraint diagnostics now emit related source locations in a canonical order independent of evidence collection and binder traversal order. Identical message/span pairs are deduplicated while distinct explanations at the same span remain available. A permutation regression protects this behavior. This improves diagnostic reproducibility rather than expanding language feature coverage; overall completion remains approximately 38% (low confidence).
 
 
-## P9-214 (2026-12-06)
+## P9-214 (2026-12-07)
 
 Added regression coverage for multi-origin bound merging, clone provenance isolation, and detached nested types from inference-cache reads. No new language syntax or runtime feature is claimed; estimated overall completion remains approximately 38% (low confidence).
 
 
-## P9-215 (2026-12-06)
+## P9-215 (2026-12-07)
 
 Generic subtype edges now preserve multiple declaration locations across merging, cloning, fingerprints, propagation evidence, diagnostics, and graph snapshots. This strengthens source provenance and tooling fidelity without claiming additional M language syntax or runtime coverage. Overall completion remains approximately 38% (low confidence).
 
 
-## P9-216 (2026-12-06)
+## P9-216 (2026-12-07)
 
 Generic subtype declaration sources now have deterministic individual identities and can be removed independently without deleting the logical relation. The identity is preserved through fingerprints, propagation evidence, and graph snapshots. This improves semantic provenance lifecycle management rather than expanding syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
 
 
-## P9-217 (2026-12-06)
+## P9-217 (2026-12-07)
 
 Generic subtype relations now support explicit logical-edge deletion, canonical source replacement, and atomic batch remove/add updates. This completes a clearer distinction between semantic graph mutations and provenance-only changes. It improves semantic infrastructure and incremental-analysis foundations, not M syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
 
 
-- **P10-157 — Versioned native binding reconciliation (2026-12-06):** added atomic owner-scoped reconciliation from one NativeRegistry snapshot into an Environment, including stale-name removal, collision protection, and per-owner revision fencing against out-of-order snapshots. Environment snapshots retain the ownership/revision metadata, so a copied scope can be reconciled independently while its source scope remains unchanged. This strengthens the host-integration foundation; it does not change the overall estimate (approximately 38%, plausible range 33–43%, low confidence) or the host-integration area estimate (45%). Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
+- **P10-157 — Versioned native binding reconciliation (2026-12-07):** added atomic owner-scoped reconciliation from one NativeRegistry snapshot into an Environment, including stale-name removal, collision protection, and per-owner revision fencing against out-of-order snapshots. Environment snapshots retain the ownership/revision metadata, so a copied scope can be reconciled independently while its source scope remains unchanged. This strengthens the host-integration foundation; it does not change the overall estimate (approximately 38%, plausible range 33–43%, low confidence) or the host-integration area estimate (45%). Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
 
 
-- **P10-158 — Atomic Host Executor registration into NativeRegistry (2026-12-06):** added HostFunctionSpec and a batch bridge from HostRegistry into NativeRegistry. All executor/capability validation occurs before one atomic registry commit; capability errors and target-name collisions preserve the target registry revision and names. The HostRegistry read lock excludes Close during the registration transaction. Added end-to-end M-expression invocation and failure-atomicity tests. This improves host integration, not M language compatibility coverage; overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-158 — Atomic Host Executor registration into NativeRegistry (2026-12-07):** added HostFunctionSpec and a batch bridge from HostRegistry into NativeRegistry. All executor/capability validation occurs before one atomic registry commit; capability errors and target-name collisions preserve the target registry revision and names. The HostRegistry read lock excludes Close during the registration transaction. Added end-to-end M-expression invocation and failure-atomicity tests. This improves host integration, not M language compatibility coverage; overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-159 — Ownership-aware host function lifecycle (2026-12-06):** added per-target HostRegistry ownership bookkeeping, atomic removal of only owned native function names, and atomic replacement of previously owned adapters. Foreign native names cannot be removed or overwritten through this bridge; identical names in different NativeRegistry targets are isolated. Added regression tests for ownership, atomic failure, replacement, and target isolation. Overall M language completion estimate remains approximately 38% (33–43%, low confidence); host integration progress should be assessed separately. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-159 — Ownership-aware host function lifecycle (2026-12-07):** added per-target HostRegistry ownership bookkeeping, atomic removal of only owned native function names, and atomic replacement of previously owned adapters. Foreign native names cannot be removed or overwritten through this bridge; identical names in different NativeRegistry targets are isolated. Added regression tests for ownership, atomic failure, replacement, and target isolation. Overall M language completion estimate remains approximately 38% (33–43%, low confidence); host integration progress should be assessed separately. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-160 — Generation-fenced HostExecutor replacement (2026-12-06):** added active executor generations and dynamic dispatch from existing NativeFunction adapters. Replacing an executor publishes the new generation immediately, drains old-generation calls, then closes the retired executor exactly once. Capability grants are invariant across replacement; HostRegistry.Close retires and closes all managed generations after in-flight work completes. Added regression tests for draining, routing, capability drift, and same-instance rejection. Overall M language completion estimate remains approximately 38% (33–43%, low confidence); host integration progress is tracked separately. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-160 — Generation-fenced HostExecutor replacement (2026-12-07):** added active executor generations and dynamic dispatch from existing NativeFunction adapters. Replacing an executor publishes the new generation immediately, drains old-generation calls, then closes the retired executor exactly once. Capability grants are invariant across replacement; HostRegistry.Close retires and closes all managed generations after in-flight work completes. Added regression tests for draining, routing, capability drift, and same-instance rejection. Overall M language completion estimate remains approximately 38% (33–43%, low confidence); host integration progress is tracked separately. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-161 — Cancellable executor replacement and lifecycle snapshots (2026-12-06):** added ReplaceExecutorContext with pre-publication cancellation checks and prompt cancellation while the old generation drains. Cancellation after publication does not abandon cleanup: the retired generation remains tracked and is closed asynchronously after its in-flight calls finish. Added deterministic ExecutorStatuses snapshots with generation IDs, active/draining state, and in-flight counts; HostRegistry.Close clears generation tracking after resource closure. Added regressions for pre-canceled contexts, canceled drain waits, continued cleanup, and status transitions. Overall M-language completion remains approximately 38% (33–43%, low confidence); this is host lifecycle progress, not M compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-161 — Cancellable executor replacement and lifecycle snapshots (2026-12-07):** added ReplaceExecutorContext with pre-publication cancellation checks and prompt cancellation while the old generation drains. Cancellation after publication does not abandon cleanup: the retired generation remains tracked and is closed asynchronously after its in-flight calls finish. Added deterministic ExecutorStatuses snapshots with generation IDs, active/draining state, and in-flight counts; HostRegistry.Close clears generation tracking after resource closure. Added regressions for pre-canceled contexts, canceled drain waits, continued cleanup, and status transitions. Overall M-language completion remains approximately 38% (33–43%, low confidence); this is host lifecycle progress, not M compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-162 — Context-aware graceful HostRegistry shutdown (2026-12-06):** added CloseContext(ctx) and retained Close() as a background-context wrapper. Shutdown stops accepting new calls, tracks per-invocation cancellation functions, and cancels active host call contexts when the shutdown deadline expires. The shutdown process continues asynchronously and closes executors only after Execute calls actually return; a non-cooperative executor is never force-closed underneath an active call. Added deadline, cancellation, close-ordering, idempotence, and graceful-drain tests. Overall M-language completion remains approximately 38% (33–43%, low confidence); this is host lifecycle work, not language compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-162 — Context-aware graceful HostRegistry shutdown (2026-12-07):** added CloseContext(ctx) and retained Close() as a background-context wrapper. Shutdown stops accepting new calls, tracks per-invocation cancellation functions, and cancels active host call contexts when the shutdown deadline expires. The shutdown process continues asynchronously and closes executors only after Execute calls actually return; a non-cooperative executor is never force-closed underneath an active call. Added deadline, cancellation, close-ordering, idempotence, and graceful-drain tests. Overall M-language completion remains approximately 38% (33–43%, low confidence); this is host lifecycle work, not language compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-163 — Per-generation host execution metrics (2026-12-06):** added immutable ExecutorMetrics snapshots for active, draining, and closed generations. Metrics track total/active calls, successes, failures, cancellations, cumulative duration, and average duration. Invocation outcomes are settled under the registry lock; retired-generation metrics remain queryable after replacement and shutdown. Added tests for outcome accounting, duration metrics, and retained history. Overall M-language completion remains approximately 38% (33–43%, low confidence); this host observability work is not counted as language compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-163 — Per-generation host execution metrics (2026-12-07):** added immutable ExecutorMetrics snapshots for active, draining, and closed generations. Metrics track total/active calls, successes, failures, cancellations, cumulative duration, and average duration. Invocation outcomes are settled under the registry lock; retired-generation metrics remain queryable after replacement and shutdown. Added tests for outcome accounting, duration metrics, and retained history. Overall M-language completion remains approximately 38% (33–43%, low confidence); this host observability work is not counted as language compatibility coverage. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-164 — Bounded metrics history retention (2026-12-06):** added configurable closed-generation metric retention (default 128), immediate pruning when the limit is reduced, and zero-retention mode. Active/draining snapshots remain visible. Added tests for oldest-generation eviction, repeated replacement, limit changes, and invalid input. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
+- **P10-164 — Bounded metrics history retention (2026-12-07):** added configurable closed-generation metric retention (default 128), immediate pruning when the limit is reduced, and zero-retention mode. Active/draining snapshots remain visible. Added tests for oldest-generation eviction, repeated replacement, limit changes, and invalid input. Exact-HEAD formatting, compilation, tests, race checks, and vet remain unverified.
 
 
-- **P10-204 — Strict terminal resource lifecycle validation (2026-12-06):** expanded the read-only pool invariant checker to detect invalid creation/failure overlap while preserving valid cleanup-retry transitions, active lease accounting during release, missing release cleanup callbacks, and orphaned zero-reference entries. Added focused regression cases. This improves resource-lifecycle diagnostics and does not increase the estimated M language compatibility percentage. Tests, race detection, and vet remain unverified.
+- **P10-204 — Strict terminal resource lifecycle validation (2026-12-07):** expanded the read-only pool invariant checker to detect invalid creation/failure overlap while preserving valid cleanup-retry transitions, active lease accounting during release, missing release cleanup callbacks, and orphaned zero-reference entries. Added focused regression cases. This improves resource-lifecycle diagnostics and does not increase the estimated M language compatibility percentage. Tests, race detection, and vet remain unverified.
 
 
-- **P10-205 — Explicit resource lifecycle snapshots (2026-12-06):** introduced an exported resource-entry state vocabulary and deterministic, detached lifecycle snapshots. Diagnostics now distinguish normal release from an in-progress retry that retains an earlier cleanup error. Added coverage for all states, ordering, snapshot isolation, and the end-to-end cleanup retry transition. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
+- **P10-205 — Explicit resource lifecycle snapshots (2026-12-07):** introduced an exported resource-entry state vocabulary and deterministic, detached lifecycle snapshots. Diagnostics now distinguish normal release from an in-progress retry that retains an earlier cleanup error. Added coverage for all states, ordering, snapshot isolation, and the end-to-end cleanup retry transition. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
 
 
-- **P10-206 — Bounded resource lifecycle event history (2026-12-06):** added a per-pool chronological event stream with monotonically increasing sequence numbers and a 256-event retention cap. The detached LifecycleEvents API records acquisition, final release, rollback, cleanup failure/retry, and shutdown transitions without retaining resource values or callbacks. Added ordering, failure detail, snapshot isolation, and bounded-retention regressions. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
+- **P10-206 — Bounded resource lifecycle event history (2026-12-07):** added a per-pool chronological event stream with monotonically increasing sequence numbers and a 256-event retention cap. The detached LifecycleEvents API records acquisition, final release, rollback, cleanup failure/retry, and shutdown transitions without retaining resource values or callbacks. Added ordering, failure detail, snapshot isolation, and bounded-retention regressions. This is runtime observability work and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
 
 
-- **P10-207 — Manager-wide failed cleanup recovery (2026-12-06):** added ResourceManager.RetryFailedCleanups(ctx), which snapshots named pools and retries entries currently in cleanup_failed state in deterministic pool/key order. The method returns detached per-resource results, continues after independent failures, aggregates errors, records audit events, and checks context cancellation between attempts. Added coverage for ordering, partial recovery, aggregate failure reporting, and canceled contexts. This is runtime recovery infrastructure and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
+- **P10-207 — Manager-wide failed cleanup recovery (2026-12-07):** added ResourceManager.RetryFailedCleanups(ctx), which snapshots named pools and retries entries currently in cleanup_failed state in deterministic pool/key order. The method returns detached per-resource results, continues after independent failures, aggregates errors, records audit events, and checks context cancellation between attempts. Added coverage for ordering, partial recovery, aggregate failure reporting, and canceled contexts. This is runtime recovery infrastructure and does not increase the estimated M language compatibility percentage. Compilation, tests, race detection, and vet remain unverified.
 
  
-- **P10-208 — Bounded resource recovery scheduler (2026-12-06):** added a fixed-worker, bounded-queue scheduler over ResourceManager.RetryCleanup. It deduplicates tasks by pool/key, applies configurable retry limits and capped exponential backoff, supports per-task context cancellation, exposes execution statistics, and drains accepted work during shutdown. Added regression tests for retry success/exhaustion, deduplication, cancellation, and close behavior. This runtime infrastructure milestone does not change the estimated M language compatibility percentage. Build, tests, race detection, and vet remain unverified.
+- **P10-208 — Bounded resource recovery scheduler (2026-12-07):** added a fixed-worker, bounded-queue scheduler over ResourceManager.RetryCleanup. It deduplicates tasks by pool/key, applies configurable retry limits and capped exponential backoff, supports per-task context cancellation, exposes execution statistics, and drains accepted work during shutdown. Added regression tests for retry success/exhaustion, deduplication, cancellation, and close behavior. This runtime infrastructure milestone does not change the estimated M language compatibility percentage. Build, tests, race detection, and vet remain unverified.
