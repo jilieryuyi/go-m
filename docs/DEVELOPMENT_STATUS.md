@@ -13576,3 +13576,6 @@ P10-218 validation note: GitHub Actions run 47676981202 and its retry both faile
 - Replay snapshot and live-subscription registration are serialized with task-event commits under the store mutex, closing the replay/subscribe race: every committed event is either in replay or delivered live.
 - Added memory/file tests for cursor filtering, live continuation, cancellation, and persisted sequence continuity.
 - Commits: 8c5eb21, 837c020, 0413178. Exact-HEAD gofmt, compilation, focused/full tests, race detection, and vet remain unverified. See docs/P10-220.md.
+
+
+GitHub Actions run 47677766117 was created for the implementation commit, but all five jobs ended in failure with empty step lists (zero steps). This does not establish a source-level failure or a passing result; exact-HEAD build, tests, race detection, and vet remain unverified.
