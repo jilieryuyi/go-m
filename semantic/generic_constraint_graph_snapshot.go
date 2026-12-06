@@ -60,17 +60,11 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 	snapshot.Nodes = make([]GenericConstraintGraphNode, 0, len(names))
 	for _, name := range names {
 		bounds := s.variables[name]
-		lowerSources := make([]string, len(bounds.lower))
-		for index, bound := range bounds.lower {
-			lowerSources[index] = s.lowerSources[name][bound.String()]
-		}
-		upperSources := make([]string, len(bounds.upper))
-		for index, bound := range bounds.upper {
-			upperSources[index] = s.upperSources[name][bound.String()]
-		}
+		lowerBounds, lowerSources := snapshotGenericBoundEvidence(bounds.lower, s.lowerSources[name])
+		upperBounds, upperSources := snapshotGenericBoundEvidence(bounds.upper, s.upperSources[name])
 		snapshot.Nodes = append(snapshot.Nodes, GenericConstraintGraphNode{
-			Name: name, LowerBounds: cloneTypeSlice(bounds.lower),
-			UpperBounds: cloneTypeSlice(bounds.upper),
+			Name: name, LowerBounds: lowerBounds,
+			UpperBounds: upperBounds,
 			LowerBoundSources: lowerSources, UpperBoundSources: upperSources,
 			Component: componentOf[name],
 		})
@@ -120,4 +114,28 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 		}
 	}
 	return snapshot
+}
+
+
+// snapshotGenericBoundEvidence returns structurally sorted, detached evidence
+// and provenance slices. Sorting the pair together keeps their indexes aligned
+// and makes snapshots independent of evidence insertion order.
+func snapshotGenericBoundEvidence(bounds []Type, sources map[string]string) ([]Type, []string) {
+	type evidence struct {
+		typ Type
+		source string
+	}
+	entries := make([]evidence, len(bounds))
+	for index, bound := range bounds {
+		entries[index] = evidence{typ: cloneType(bound), source: sources[bound.String()]}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return genericConstraintTypeLess(entries[i].typ, entries[j].typ)
+	})
+	types := make([]Type, len(entries))
+	paths := make([]string, len(entries))
+	for index, entry := range entries {
+		types[index], paths[index] = entry.typ, entry.source
+	}
+	return types, paths
 }
