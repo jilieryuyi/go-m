@@ -75,11 +75,21 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if current.Generation == ^uint64(0) { return zero, fmt.Errorf("WAL manifest generation exhausted") }
 
 	activePath := filepath.Join(directory, current.ActiveFileName)
-	if _, err := os.Lstat(activePath + ".lock"); err == nil {
-		return zero, fmt.Errorf("active WAL writer lock is still present; close and join the writer before rotation")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return zero, fmt.Errorf("inspect active WAL writer lock: %w", err)
+	// Claim the exact sibling lock used by FileResourceRecoveryTaskConsumerWALV1.
+	// This both rejects an existing writer and prevents a new writer opening
+	// between the quiescence check and manifest publication.
+	writerLockPath := activePath + ".lock"
+	writerLock, err := os.OpenFile(writerLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("active WAL writer is still present: %w", err) }
+		return zero, fmt.Errorf("acquire active WAL rotation fence: %w", err)
 	}
+	if err := writerLock.Sync(); err != nil {
+		_ = writerLock.Close(); _ = os.Remove(writerLockPath)
+		return zero, fmt.Errorf("sync active WAL rotation fence: %w", err)
+	}
+	if err := writerLock.Close(); err != nil { _ = os.Remove(writerLockPath); return zero, fmt.Errorf("close active WAL rotation fence: %w", err) }
+	defer os.Remove(writerLockPath)
 	info, err := os.Lstat(activePath)
 	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
