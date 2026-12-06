@@ -110,6 +110,31 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
 		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature"}
 	}
+	// Feed non-dependent declared bounds into the same constraint graph as
+	// argument evidence. Direct variable bounds become subtype relations, so
+	// evidence can flow across binders before any substitution is selected.
+	// Dependent structural bounds remain checked after substitution below.
+	for _, parameter := range s.Parameters {
+		variable := Type{Kind: TypeVariable, Name: parameter.Name}
+		if parameter.LowerBound != nil && len(freeTypeVariables(*parameter.LowerBound)) == 0 {
+			if err := constraints.AddLowerBoundAt(parameter.Name, *parameter.LowerBound, "declared."+parameter.Name+".lower"); err != nil {
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error()}
+			}
+		} else if parameter.LowerBound != nil && parameter.LowerBound.Kind == TypeVariable {
+			if err := constraints.AddSubtypeRelation(parameter.LowerBound.Name, variable.Name); err != nil {
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error()}
+			}
+		}
+		if parameter.UpperBound != nil && len(freeTypeVariables(*parameter.UpperBound)) == 0 {
+			if err := constraints.AddUpperBoundAt(parameter.Name, *parameter.UpperBound, "declared."+parameter.Name+".upper"); err != nil {
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error()}
+			}
+		} else if parameter.UpperBound != nil && parameter.UpperBound.Kind == TypeVariable {
+			if err := constraints.AddSubtypeRelation(variable.Name, parameter.UpperBound.Name); err != nil {
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error()}
+			}
+		}
+	}
 	inferred, err := constraints.SolveCached(cache)
 	if err != nil { return Type{}, nil, err }
 
