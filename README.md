@@ -28,6 +28,7 @@ See:
 - [P10-122 — Enforce one fencing generation per task completion](docs/P10-122.md)
 - [P10-123 — Serialize committed-output publication with lease ownership](docs/P10-123.md)
 - [P10-124 — Recover ambiguous transactional sink outcomes](docs/P10-124.md)
+- [P10-125 — Require unambiguous transactional sink receipts](docs/P10-125.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
