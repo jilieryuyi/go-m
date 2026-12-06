@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-149 — Deterministic dependent-bound propagation
+
+- Structural dependent-bound propagation now visits generic binders in canonical name order on every pass, rather than inheriting declaration order. This stabilizes the order in which nested bound evidence enters the shared constraint set and makes cache/fingerprint behavior more reproducible.
+- The propagation pass limit is derived from the copied binder list, preserving the existing bounded-convergence guard.
+- Added a regression test that instantiates equivalent signatures with reversed binder declaration order where a nested record/list bound on T contributes evidence to U; both orders must infer identical concrete substitutions and instantiated function types.
+- Exact-HEAD CI is still not confirmed. Earlier Actions runs failed before emitting step metadata; source-level test results must be established by a functioning runner.
+
 ## P9-148 — Generic callable validation boundary
 
 - Moved empty/duplicate formal-parameter-name checks from `InstantiateWithCaches` into `GenericSignature.Validate`. Signature consumers now receive the same structural validation without having to perform type inference or instantiate a callable.
