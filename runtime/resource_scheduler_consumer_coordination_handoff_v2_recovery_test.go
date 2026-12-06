@@ -13,6 +13,7 @@ func TestCoordinationHandoffV2RecoveryAtomicallyReplacesExpiredLeaseAndOwner(t *
 	snapshot, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	expired := snapshot.Leases["g"]["a"]
+	untouchedLease := snapshot.Leases["g"]["b"]
 	expired.ExpiresAt = now.Add(-time.Minute)
 	expired.UpdatedAt = now.Add(-2*time.Minute)
 	snapshot.Leases["g"]["a"] = expired
@@ -32,6 +33,9 @@ func TestCoordinationHandoffV2RecoveryAtomicallyReplacesExpiredLeaseAndOwner(t *
 	if err != nil { t.Fatal(err) }
 	if got.Revision != 3 || got.Leases["g"]["a"].Generation != 2 || len(got.Owners) != 2 {
 		t.Fatalf("recovery handoff result = revision %d, lease %+v, owners %d", got.Revision, got.Leases["g"]["a"], len(got.Owners))
+	}
+	if got.Leases["g"]["b"] != untouchedLease {
+		t.Fatalf("recovery handoff changed an unrelated lease: got %+v, want %+v", got.Leases["g"]["b"], untouchedLease)
 	}
 	ownership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
 	if err != nil { t.Fatal(err) }
