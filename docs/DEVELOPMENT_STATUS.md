@@ -28102,3 +28102,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added tests for initial persistence, chain advancement, idempotency, tampering and missing predecessor.
 - Important: this is a persistence primitive only. Existing BuildRetentionProof still requires original WAL bytes and validates the original whole-prefix SHA-256; multi-round anchor-aware proof verification and automatic executor publication are not yet implemented. Production multi-round GC is not yet supported.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-341.md.
+
+
+## P10-342 — Composable WAL chain digest primitive
+
+- Added stream-specific domain-separated chain digest state. Each frame step binds the prior digest, global sequence, encoded length and canonical frame bytes.
+- Added suffix extension with strict sequence continuity and full-frame decoding/checksum validation.
+- Added tests proving batch composability (A then B equals A||B), gap rejection and tamper rejection.
+- Security boundary: this is a digest primitive only, not a retention proof. The authoritative coordination checkpoint still stores legacy full-prefix SHA-256 and lacks chain algorithm/base-anchor identity. Existing proof verifier remains unchanged and requires the complete legacy prefix. No additional GC deletion is authorized by this change.
+- See docs/P10-342.md. Exact-HEAD build/tests/race/vet remain unverified.
