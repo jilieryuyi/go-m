@@ -36,8 +36,12 @@ func TestIncrementalPlanTracksSCCMergeAndSplitAcrossRevisions(t *testing.T) {
 		}
 
 		plan := current.IncrementalExecutionPlanFrom(previous)
-		if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
-			t.Fatalf("%s: validate plan: %v", tc.name, err)
+		if previous != nil {
+			if err := ValidateIncrementalExecutionPlanBetweenSessions(plan, previous, current); err != nil {
+				t.Fatalf("%s: validate plan against both snapshots: %v", tc.name, err)
+			}
+		} else if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
+			t.Fatalf("%s: validate initial plan: %v", tc.name, err)
 		}
 		cyclicMembers, cyclicSteps := 0, 0
 		for _, step := range plan.Steps {
