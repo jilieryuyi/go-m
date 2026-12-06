@@ -26,6 +26,7 @@ type FileResourceRecoveryTaskStore struct {
 	path string
 	records map[string]ResourceRecoveryTaskRecord
 	events []ResourceRecoveryTaskEvent
+	dispatcher *ResourceRecoveryTaskEventDispatcher
 }
 
 // NewFileResourceRecoveryTaskStore opens or creates a file-backed task store.
@@ -38,7 +39,7 @@ func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskSto
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create recovery task store directory: %w", err)
 	}
-	s := &FileResourceRecoveryTaskStore{path: absolute, records: make(map[string]ResourceRecoveryTaskRecord)}
+	s := &FileResourceRecoveryTaskStore{path: absolute, records: make(map[string]ResourceRecoveryTaskRecord), dispatcher: NewResourceRecoveryTaskEventDispatcher()}
 	if err := s.load(); err != nil { return nil, err }
 	if err := os.Chmod(absolute, 0600); err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("secure recovery task store file: %w", err)
@@ -123,10 +124,16 @@ func (s *FileResourceRecoveryTaskStore) Save(ctx context.Context, record Resourc
 	for id, existing := range s.records { next[id] = cloneResourceRecoveryTaskRecord(existing) }
 	next[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	events := append([]ResourceRecoveryTaskEvent(nil), s.events...)
-	if !exists || from != record.State { events = append(events, ResourceRecoveryTaskEvent{Sequence:uint64(len(events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()}) }
+	var emitted *ResourceRecoveryTaskEvent
+	if !exists || from != record.State {
+		event := ResourceRecoveryTaskEvent{Sequence:uint64(len(events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()}
+		events = append(events, event)
+		emitted = &event
+	}
 	if err := s.writeSnapshot(ctx, next, events); err != nil { return err }
 	s.records = next
 	s.events = events
+	if emitted != nil && s.dispatcher != nil { s.dispatcher.Publish(*emitted) }
 	return nil
 }
 
@@ -207,6 +214,11 @@ func (s *FileResourceRecoveryTaskStore) Delete(ctx context.Context, id string) e
 	}
 	s.records = next
 	return nil
+}
+
+func (s *FileResourceRecoveryTaskStore) SubscribeTaskEvents(filter ResourceRecoveryTaskEventFilter, buffer int) (*ResourceRecoveryTaskEventSubscription, error) {
+	if s == nil { return nil, fmt.Errorf("nil file recovery task store") }
+	return s.dispatcher.Subscribe(filter, buffer)
 }
 
 func (s *FileResourceRecoveryTaskStore) ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error) {
