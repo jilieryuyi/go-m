@@ -76,6 +76,11 @@ func TestWALRetentionIntentV1RejectsUnsafeTransitions(t *testing.T) {
 	published.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
 	published.UpdatedAt = initial.CreatedAt.Add(time.Second)
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, published); err != nil { t.Fatal(err) }
+	staleTimestamp := published
+	staleTimestamp.UpdatedAt = published.CreatedAt.Add(time.Millisecond)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, staleTimestamp); err == nil {
+		t.Fatal("retention intent update timestamp moved backwards")
+	}
 	regressed.UpdatedAt = published.UpdatedAt.Add(time.Second)
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, regressed); err == nil {
 		t.Fatal("retention intent phase regressed")
