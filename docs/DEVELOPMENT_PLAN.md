@@ -6680,3 +6680,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify repeated recovery is idempotent.
 - [ ] Add deterministic seams for recovery Intent-write failures and lock-release failures.
 - [ ] Add subprocess interruption tests and diagnose the CI failure baseline.
+
+## P10-328 — Retry WAL rotation after committed Intent finalization failure
+
+- [x] Add per-recovery Intent persistence injection without package-global hooks.
+- [x] Inject failure after target Manifest publication but before durable Intent `committed` transition.
+- [x] Verify retry recognizes the already-committed Manifest and safely finalizes the Intent.
+- [ ] Add deterministic lock-release failure injection and verify returned-result semantics.
+- [ ] Add subprocess interruption tests and resolve CI failure baseline.
