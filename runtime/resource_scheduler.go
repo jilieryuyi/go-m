@@ -14,6 +14,7 @@ import (
 var (
 	ErrResourceRecoverySchedulerClosed = errors.New("resource recovery scheduler is closed")
 	ErrResourceRecoveryQueueFull = errors.New("resource recovery queue is full")
+	ErrResourceRecoveryTaskTimeout = errors.New("resource recovery task timed out")
 )
 
 // ResourceRecoveryTaskState describes the durable lifecycle of a recovery task.
@@ -25,6 +26,7 @@ const (
 	ResourceRecoveryTaskSucceeded ResourceRecoveryTaskState = "succeeded"
 	ResourceRecoveryTaskFailed ResourceRecoveryTaskState = "failed"
 	ResourceRecoveryTaskCanceled ResourceRecoveryTaskState = "canceled"
+	ResourceRecoveryTaskTimedOut ResourceRecoveryTaskState = "timed_out"
 )
 
 // ResourceRecoveryTaskRecord is a detached, serializable task snapshot.
@@ -115,6 +117,7 @@ type ResourceRecoverySchedulerStats struct {
 	Succeeded uint64
 	Failed uint64
 	Canceled uint64
+	TimedOut uint64
 	Attempts uint64
 }
 
@@ -145,6 +148,7 @@ type ResourceRecoveryScheduler struct {
 	succeeded uint64
 	failed uint64
 	canceled uint64
+	timedOut uint64
 	attempts uint64
 	workers sync.WaitGroup
 	done chan struct{}
@@ -266,6 +270,8 @@ func (s *ResourceRecoveryScheduler) worker() {
 		delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
 		if err == nil {
 			s.succeeded++
+		} else if errors.Is(err, ErrResourceRecoveryTaskTimeout) {
+			s.timedOut++
 		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			s.canceled++
 		} else {
@@ -324,11 +330,13 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 	<-heartbeatDone
 	select {
 	case leaseErr := <-heartbeatErr:
-		if err == nil { return leaseErr }
-		return errors.Join(err, leaseErr)
+		if err == nil { err = leaseErr } else { err = errors.Join(err, leaseErr) }
 	default:
-		return err
 	}
+	if s.config.TaskTimeout > 0 && ctx.Err() == nil && errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskTimeout, err)
+	}
+	return err
 }
 
 func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
@@ -362,6 +370,13 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		}
 		record.LastError = err.Error()
 		record.UpdatedAt = time.Now()
+		if errors.Is(err, ErrResourceRecoveryTaskTimeout) {
+			record.State = ResourceRecoveryTaskTimedOut
+			record.LeaseOwner = ""
+			record.LeaseExpiresAt = time.Time{}
+			_ = s.store.Save(context.Background(), record)
+			return err
+		}
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			record.State = ResourceRecoveryTaskCanceled
 			record.LeaseOwner = ""
@@ -423,7 +438,7 @@ func (s *ResourceRecoveryScheduler) Stats() ResourceRecoverySchedulerStats {
 	defer s.mu.Unlock()
 	return ResourceRecoverySchedulerStats{
 		Queued: len(s.queue), Running: s.running, Succeeded: s.succeeded,
-		Failed: s.failed, Canceled: s.canceled, Attempts: s.attempts,
+		Failed: s.failed, Canceled: s.canceled, TimedOut: s.timedOut, Attempts: s.attempts,
 	}
 }
 
