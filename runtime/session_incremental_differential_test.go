@@ -199,24 +199,24 @@ func generatedDifferentialProgram(seed int64, base int) (string, []string) {
 	rng := rand.New(rand.NewSource(seed))
 	const count = 18
 	var source strings.Builder
-	source.WriteString("section Main;\\n")
+	source.WriteString("section Main;\n")
 	names := make([]string, 0, count)
 	for i := 0; i < count; i++ {
 		name := fmt.Sprintf("M%02d", i)
 		names = append(names, name)
 		switch {
 		case i == 0:
-			fmt.Fprintf(&source, "shared %s = %d;\\n", name, base)
+			fmt.Fprintf(&source, "shared %s = %d;\n", name, base)
 		case i%5 == 0:
-			fmt.Fprintf(&source, "shared %s = %d;\\n", name, rng.Intn(20)+1)
+			fmt.Fprintf(&source, "shared %s = %d;\n", name, rng.Intn(20)+1)
 		default:
 			left := rng.Intn(i)
 			if i%3 == 0 && i > 1 {
 				right := rng.Intn(i - 1)
 				if right >= left { right++ }
-				fmt.Fprintf(&source, "shared %s = M%02d + M%02d + %d;\\n", name, left, right, rng.Intn(7)+1)
+				fmt.Fprintf(&source, "shared %s = M%02d + M%02d + %d;\n", name, left, right, rng.Intn(7)+1)
 			} else {
-				fmt.Fprintf(&source, "shared %s = M%02d * 2 + %d;\\n", name, left, rng.Intn(7)+1)
+				fmt.Fprintf(&source, "shared %s = M%02d * 2 + %d;\n", name, left, rng.Intn(7)+1)
 			}
 		}
 	}
