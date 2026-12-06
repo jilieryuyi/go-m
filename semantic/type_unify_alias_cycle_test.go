@@ -92,3 +92,33 @@ func TestSolveGenericSubstitutionConstraintsKeepsAliasSCCAtomicOnConflict(t *tes
     }
     if !reflect.DeepEqual(candidate, before) { t.Fatalf("failed solve partially published aliases: %#v", candidate) }
 }
+
+
+func TestSubstituteTypeVariablesHandlesDeepTypes(t *testing.T) {
+	const depth = 20000
+	source := Type{Kind: TypeVariable, Name: "T"}
+	for i := 0; i < depth; i++ {
+		child := source
+		source = Type{Kind: TypeList, Item: &child}
+	}
+	got := substituteTypeVariables(source, map[string]Type{"T": primitive("number")})
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeList || got.Item == nil { t.Fatalf("substitution stopped at depth %d", i) }
+		got = *got.Item
+	}
+	if got.Kind != TypePrimitive || got.Name != "number" { t.Fatalf("substitution leaf = %#v, want number", got) }
+}
+
+func TestSubstituteTypeVariablesKeepsAliasCyclesUnknown(t *testing.T) {
+	variables := map[string]Type{
+		"A": {Kind: TypeVariable, Name: "B"},
+		"B": {Kind: TypeRecord, Fields: []TypeField{
+			{Name: "cycle", Type: Type{Kind: TypeVariable, Name: "A"}},
+			{Name: "known", Type: primitive("number")},
+		}},
+	}
+	got := substituteTypeVariables(Type{Kind: TypeVariable, Name: "A"}, variables)
+	if got.Kind != TypeRecord || len(got.Fields) != 2 { t.Fatalf("substitution = %#v, want record", got) }
+	if got.Fields[0].Type.Kind != TypeUnknown { t.Fatalf("cyclic alias = %#v, want unknown", got.Fields[0].Type) }
+	if got.Fields[1].Type.Name != "number" { t.Fatalf("known sibling = %#v, want number", got.Fields[1].Type) }
+}
