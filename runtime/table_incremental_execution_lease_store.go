@@ -246,7 +246,8 @@ func (s *FileTableIncrementalTaskLeaseStore) readRecord(runID, planNodeID string
 	var record TableIncrementalTaskLeaseRecord
 	if err := json.Unmarshal(envelope.Payload, &record); err != nil { return record, false, fmt.Errorf("decode task lease payload: %w", err) }
 	if record.RunID != runID || record.PlanNodeID != planNodeID || record.Token == 0 || record.UpdatedAt.IsZero() ||
-		(record.Completed && (record.WorkerID != "" || !record.ExpiresAt.IsZero() || record.CompletedWorkerID == "" || record.CompletedLeaseExpiresAt.IsZero())) ||
+		(record.Completed && (record.WorkerID != "" || !record.ExpiresAt.IsZero() ||
+			((record.CompletedWorkerID == "") != record.CompletedLeaseExpiresAt.IsZero()))) ||
 		(!record.Completed && (record.WorkerID == "" || record.ExpiresAt.IsZero() || record.CompletedWorkerID != "" || !record.CompletedLeaseExpiresAt.IsZero())) {
 		return record, false, fmt.Errorf("task lease record identity or ownership metadata is invalid")
 	}
