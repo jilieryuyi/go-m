@@ -726,3 +726,33 @@ func TestCloneTypeCopiesIndependentAcyclicSubgraphs(t *testing.T) {
 		t.Fatal("independent original subgraphs were unexpectedly merged")
 	}
 }
+
+
+func TestCloneTypeAndPublicCloneTypeShareGraphSemantics(t *testing.T) {
+	shared := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}}}
+	source := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "left", Type: Type{Kind: TypeList, Item: &shared}},
+			{Name: "right", Type: Type{Kind: TypeTable, Row: &shared}},
+		},
+		Return: &shared,
+	}
+
+	internal := cloneType(source)
+	public := CloneType(source)
+	for label, cloned := range map[string]Type{"internal": internal, "public": public} {
+		left := cloned.Parameters[0].Type.Item
+		right := cloned.Parameters[1].Type.Row
+		if left == nil || left != right || left != cloned.Return {
+			t.Fatalf("%s clone did not preserve shared node identity", label)
+		}
+		if left == &shared {
+			t.Fatalf("%s clone retained source pointer", label)
+		}
+		left.Fields[0].Name = label
+		if shared.Fields[0].Name != "value" {
+			t.Fatalf("%s clone shares mutable field storage with source", label)
+		}
+	}
+}
