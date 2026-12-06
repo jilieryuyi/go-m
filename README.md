@@ -1266,3 +1266,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-229 — Stop replay delivery after consumer close](docs/P10-229.md)
 
 - [P10-230 — Cooperative revoke-before-grant handoff](docs/P10-230.md)
+
+- [P10-231 — Versioned durable consumer group state](docs/P10-231.md)
