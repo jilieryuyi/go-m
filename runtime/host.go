@@ -42,10 +42,12 @@ type hostGeneration struct {
 	id        uint64
 	name      string
 	executor  HostExecutor
-	inflight  int
-	retired   bool
-	drained   chan struct{}
-	closeOnce sync.Once
+	inflight    int
+	retired     bool
+	drained     chan struct{}
+	nextCallID  uint64
+	activeCalls map[uint64]context.CancelFunc
+	closeOnce   sync.Once
 	closeErr  error
 }
 
@@ -80,6 +82,7 @@ type HostRegistry struct {
 	generations    map[uint64]*hostGeneration
 	nextGeneration uint64
 	closed         bool
+	shutdownOnce   sync.Once
 	inflight       sync.WaitGroup
 	closeDone      chan struct{}
 	closeErr       error
@@ -358,22 +361,33 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 			if err := hostContext.Err(); err != nil {
 				return Value{}, err
 			}
+			callContext, cancelCall := context.WithCancel(hostContext)
 			r.mu.Lock()
 			if r.closed {
 				r.mu.Unlock()
+				cancelCall()
 				return Value{}, ErrHostRegistryClosed
 			}
 			current, exists := r.entries[executorName]
 			if !exists {
 				r.mu.Unlock()
+				cancelCall()
 				return Value{}, fmt.Errorf("%w: %s", ErrUnknownHost, executorName)
 			}
 			generation := current.generation
 			generation.inflight++
+			generation.nextCallID++
+			callID := generation.nextCallID
+			if generation.activeCalls == nil {
+				generation.activeCalls = make(map[uint64]context.CancelFunc)
+			}
+			generation.activeCalls[callID] = cancelCall
 			r.inflight.Add(1)
 			r.mu.Unlock()
 			defer func() {
+				cancelCall()
 				r.mu.Lock()
+				delete(generation.activeCalls, callID)
 				generation.inflight--
 				if generation.retired && generation.inflight == 0 {
 					close(generation.drained)
@@ -387,7 +401,7 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 				Capabilities: append([]string(nil), requested...),
 				Evaluation:   evaluation,
 			}
-			value, err := executeHostSafely(generation.executor, hostContext, call)
+			value, err := executeHostSafely(generation.executor, callContext, call)
 			if err != nil {
 				return Value{}, fmt.Errorf("host %s function %s: %w", executorName, functionName, err)
 			}
@@ -535,58 +549,98 @@ func executeHostSafely(executor HostExecutor, context context.Context, call Host
 	return executor.Execute(context, call)
 }
 
-// Close prevents new registrations/functions and closes all registered
-// executors that implement io.Closer. It is safe to call more than once.
+// Close waits without a deadline for all in-flight calls and executor cleanup.
 func (r *HostRegistry) Close() error {
+	return r.CloseContext(context.Background())
+}
+
+// CloseContext stops new calls immediately and waits for active calls to drain.
+// If ctx expires, active HostExecutor call contexts are canceled and the method
+// returns; shutdown continues asynchronously and closes resources only after
+// all calls have actually returned.
+func (r *HostRegistry) CloseContext(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
-	r.mu.Lock()
-	if r.closed {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	r.shutdownOnce.Do(func() {
+		r.mu.Lock()
+		r.closed = true
+		if r.closeDone == nil {
+			r.closeDone = make(chan struct{})
+		}
+		generations := make([]*hostGeneration, 0, len(r.generations))
+		for _, generation := range r.generations {
+			generation.retired = true
+			if generation.inflight == 0 {
+				select {
+				case <-generation.drained:
+				default:
+					close(generation.drained)
+				}
+			}
+			generations = append(generations, generation)
+		}
 		done := r.closeDone
 		r.mu.Unlock()
-		if done != nil {
-			<-done
-		}
+
+		go func() {
+			// closed is published under r.mu, so no later call can increment inflight.
+			r.inflight.Wait()
+			var closeErrors []error
+			for _, generation := range generations {
+				<-generation.drained
+				if err := closeHostGeneration(generation); err != nil {
+					closeErrors = append(closeErrors, err)
+				}
+			}
+			closeErr := errors.Join(closeErrors...)
+			r.mu.Lock()
+			clear(r.generations)
+			r.closeErr = closeErr
+			close(done)
+			r.mu.Unlock()
+		}()
+	})
+
+	r.mu.RLock()
+	done := r.closeDone
+	r.mu.RUnlock()
+	select {
+	case <-done:
 		r.mu.RLock()
 		err := r.closeErr
 		r.mu.RUnlock()
 		return err
+	default:
 	}
-	r.closed = true
-	if r.closeDone == nil {
-		r.closeDone = make(chan struct{})
+	select {
+	case <-done:
+		r.mu.RLock()
+		err := r.closeErr
+		r.mu.RUnlock()
+		return err
+	case <-ctx.Done():
+		r.cancelInFlightCalls()
+		return ctx.Err()
 	}
-	done := r.closeDone
-	generations := make([]*hostGeneration, 0, len(r.generations))
+}
+
+// cancelInFlightCalls snapshots cancellation functions while holding r.mu and
+// invokes them after unlocking so executor cancellation callbacks cannot
+// re-enter the registry while its lock is held.
+func (r *HostRegistry) cancelInFlightCalls() {
+	r.mu.RLock()
+	cancels := make([]context.CancelFunc, 0)
 	for _, generation := range r.generations {
-		generation.retired = true
-		if generation.inflight == 0 {
-			select {
-			case <-generation.drained:
-			default:
-				close(generation.drained)
-			}
-		}
-		generations = append(generations, generation)
-	}
-	r.mu.Unlock()
-
-	// closed is published under r.mu, so no later call can increment inflight.
-	r.inflight.Wait()
-
-	var closeErrors []error
-	for _, generation := range generations {
-		<-generation.drained
-		if err := closeHostGeneration(generation); err != nil {
-			closeErrors = append(closeErrors, err)
+		for _, cancel := range generation.activeCalls {
+			cancels = append(cancels, cancel)
 		}
 	}
-	closeErr := errors.Join(closeErrors...)
-	r.mu.Lock()
-	clear(r.generations)
-	r.closeErr = closeErr
-	close(done)
-	r.mu.Unlock()
-	return closeErr
+	r.mu.RUnlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
 }
