@@ -1095,3 +1095,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-163 — Multi-argument generic evidence merging](docs/P9-163.md)
 
 - [P9-164 — Open and closed Record generic contracts](docs/P9-164.md)
+
+- [P9-165 — Optional Record generic evidence](docs/P9-165.md)
+- [P9-166 — Nested Record/List constraint propagation](docs/P9-166.md)
