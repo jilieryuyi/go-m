@@ -35,6 +35,10 @@ type KindAwareIncrementalAnalysisPlan struct {
 	Kinds                   MemberDependencyKind
 	Diff                    DependencyGraphDiff
 	AffectedMembers         []*ast.SectionMember
+	// InvalidatedIdentities includes changed seeds and old-snapshot consumers.
+	// Unlike Components, it retains identities that no longer have a current
+	// declaration or cannot participate in the current dependency schedule.
+	InvalidatedIdentities   []MemberIdentity
 	Components              [][]MemberIdentity
 	CyclicComponents        [][]MemberIdentity
 }
@@ -94,6 +98,7 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current 
 		changed = append(changed, identity)
 	}
 	sortIdentities(changed)
+	plan.InvalidatedIdentities = cloneSlice(changed)
 	plan.AffectedMembers = current.AffectedByIdentitiesByKind(kinds, changed...)
 
 	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
@@ -138,6 +143,7 @@ func (plan KindAwareIncrementalAnalysisPlan) Clone() KindAwareIncrementalAnalysi
 	clone := plan
 	clone.Diff = cloneDependencyGraphDiff(plan.Diff)
 	clone.AffectedMembers = cloneSlice(plan.AffectedMembers)
+	clone.InvalidatedIdentities = cloneSlice(plan.InvalidatedIdentities)
 	clone.Components = cloneIdentityComponents(plan.Components)
 	clone.CyclicComponents = cloneIdentityComponents(plan.CyclicComponents)
 	return clone
