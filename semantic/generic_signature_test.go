@@ -1859,3 +1859,56 @@ func TestGenericRelationOriginIDsParticipateInFingerprintAndSnapshots(t *testing
 	again := set.GraphSnapshot()
 	if again.Edges[0].Origins[0].Location.File == "mutated.m" { t.Fatal("snapshot origin locations alias constraint set") }
 }
+
+
+func TestRemoveSubtypeRelationDeletesLogicalEdgeAndAllOrigins(t *testing.T) {
+	first := SourceSpan{File: "first.m", Start: 1, End: 2}
+	second := SourceSpan{File: "second.m", Start: 3, End: 4}
+	set := NewGenericConstraintSet()
+	if err := set.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if err := set.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	_ = set.RelationComponents()
+	if !set.RemoveSubtypeRelation("T", "U") { t.Fatal("RemoveSubtypeRelation() did not remove existing edge") }
+	if len(set.relations) != 0 { t.Fatalf("logical edge remains after removal: %+v", set.relations) }
+	if len(set.RelationComponents()) != 0 { t.Fatalf("removed edge remains in component graph: %+v", set.RelationComponents()) }
+	if set.RemoveSubtypeRelation("T", "U") { t.Fatal("removing absent edge should return false") }
+}
+
+func TestReplaceSubtypeRelationOriginsIsAtomicAndCanonical(t *testing.T) {
+	first := SourceSpan{File: "a.m", Start: 1, End: 2}
+	second := SourceSpan{File: "b.m", Start: 3, End: 4}
+	third := SourceSpan{File: "c.m", Start: 5, End: 6}
+	set := NewGenericConstraintSet()
+	if err := set.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
+	if err := set.ReplaceSubtypeRelationOrigins("T", "U", []SourceSpan{second, first, second}); err != nil { t.Fatal(err) }
+	relation := set.relations[0]
+	if relation.Location == nil || *relation.Location != first { t.Fatalf("primary location = %+v, want canonical first span", relation.Location) }
+	if len(relation.Locations) != 2 || relation.Locations[0] != first || relation.Locations[1] != second { t.Fatalf("locations = %+v, want deduplicated canonical order", relation.Locations) }
+	before := set.Fingerprint()
+	if err := set.ReplaceSubtypeRelationOrigins("missing", "edge", []SourceSpan{third}); err == nil { t.Fatal("replacing origins for absent relation should fail") }
+	if set.Fingerprint() != before { t.Fatal("failed replacement mutated constraint set") }
+	if err := set.ReplaceSubtypeRelationOrigins("T", "U", nil); err != nil { t.Fatal(err) }
+	if len(set.relations) != 1 || set.relations[0].Location != nil || len(set.relations[0].Locations) != 0 { t.Fatalf("clearing origins removed edge or retained metadata: %+v", set.relations) }
+}
+
+func TestUpdateSubtypeRelationsCommitsAtomically(t *testing.T) {
+	first := SourceSpan{File: "old.m", Start: 1, End: 2}
+	second := SourceSpan{File: "new.m", Start: 3, End: 4}
+	set := NewGenericConstraintSet()
+	if err := set.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	before := set.Fingerprint()
+	err := set.UpdateSubtypeRelations(
+		[]GenericSubtypeRelationKey{{Sub: "T", Super: "U"}},
+		[]GenericTypeRelation{{Sub: "U", Super: "V"}, {Sub: "", Super: "invalid"}},
+	)
+	if err == nil { t.Fatal("invalid batch update should fail") }
+	if set.Fingerprint() != before { t.Fatal("failed batch update partially mutated receiver") }
+	if len(set.relations) != 1 || set.relations[0].Sub != "T" || set.relations[0].Super != "U" { t.Fatalf("failed update changed logical edges: %+v", set.relations) }
+
+	if err := set.UpdateSubtypeRelations(
+		[]GenericSubtypeRelationKey{{Sub: "T", Super: "U"}},
+		[]GenericTypeRelation{{Sub: "U", Super: "V", Locations: []SourceSpan{second}}},
+	); err != nil { t.Fatal(err) }
+	if len(set.relations) != 1 || set.relations[0].Sub != "U" || set.relations[0].Super != "V" { t.Fatalf("committed edges = %+v", set.relations) }
+	if len(set.relations[0].Locations) != 1 || set.relations[0].Locations[0] != second { t.Fatalf("committed provenance = %+v", set.relations[0].Locations) }
+}
