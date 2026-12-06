@@ -11650,3 +11650,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added source-level tests for empty outer lists, singleton inputs with duplicates, empty first inputs, and empty later membership inputs for both Intersect and Difference.
 - Expected stable ordering and duplicate suppression are asserted at the public M-expression boundary.
 - CI reruns remain pending/unverified; no test pass is claimed.
+
+
+### P9-90 — Resumable structural duplicate comparisons (2026-12-06)
+
+- Added a cursor-aware set-index insertion method; the membership builder now retains its composite duplicate-comparison cursor across transient failures.
+- Added direct index and builder-level tests for nested generated-list equality that fails once and succeeds on retry, including duplicate suppression and no repeated storage charge.
+- Composite List/Record values remain on structural equality; no unproven structural hash shortcut was introduced.
+- Exact-HEAD CI validation remains unavailable; Actions jobs fail without exposing execution steps or logs.
