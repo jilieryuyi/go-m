@@ -49,12 +49,18 @@ func (s GenericSignature) Validate() error {
 	}
 	allowed := make(map[string]struct{}, len(declared))
 	for name := range declared { allowed[name] = struct{}{} }
+	if err := ValidateAcyclicType(s.Function); err != nil {
+		return &GenericSignatureError{Reason: "function type is recursive: " + err.Error()}
+	}
 	for _, parameter := range s.Parameters {
 		for _, entry := range []struct{ label string; bound *Type }{
 			{label:"lower bound",bound:parameter.LowerBound},
 			{label:"upper bound",bound:parameter.UpperBound},
 		} {
 			if entry.bound == nil { continue }
+			if err := ValidateAcyclicType(*entry.bound); err != nil {
+				return &GenericSignatureError{Variable: parameter.Name, Reason: entry.label + " is recursive: " + err.Error()}
+			}
 			for _, name := range freeTypeVariables(*entry.bound) {
 				if _, exists := allowed[name]; !exists {
 					return &GenericSignatureError{Variable:parameter.Name, Reason:entry.label+" references unbound type variable "+name}
@@ -95,6 +101,9 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	if err := s.Validate(); err != nil { return Type{}, nil, err }
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
 		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types"}
+	}
+	if err := ValidateAcyclicType(actual); err != nil {
+		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error()}
 	}
 
 	constraints := NewGenericConstraintSet()
