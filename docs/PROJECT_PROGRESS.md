@@ -3789,3 +3789,8 @@ This improves semantic evidence traceability, not language surface coverage. Who
 ## P9-212 (2026-12-06)
 
 Generic constraint diagnostics now connect a conflict back to the structural dependent-bound declaration that introduced its evidence, even when the conflicting variable is a different binder. Relation-edge source spans are also surfaced as related diagnostic locations. An AST-level regression checks the call-site argument and structural declaration in one conflict. This improves diagnostics and traceability; it does not materially change language feature coverage. Overall completion remains approximately 38% (low confidence). Validation awaits an executable CI runner.
+
+
+## P9-213 (2026-12-06)
+
+Generic constraint diagnostics now emit related source locations in a canonical order independent of evidence collection and binder traversal order. Identical message/span pairs are deduplicated while distinct explanations at the same span remain available. A permutation regression protects this behavior. This improves diagnostic reproducibility rather than expanding language feature coverage; overall completion remains approximately 38% (low confidence).
