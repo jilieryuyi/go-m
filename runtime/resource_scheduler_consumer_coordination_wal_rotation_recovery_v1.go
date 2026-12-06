@@ -50,6 +50,16 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	}
 	directory = absolute
 
+	// Serialize recovery with retention before taking the rotation lock. This
+	// establishes one lock order for both operations and prevents recovery
+	// from opening or reconciling files while a future GC publishes deletion.
+	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL retention is in progress; rotation recovery refused: %w", err) }
+		return zero, fmt.Errorf("acquire WAL retention fence for rotation recovery: %w", err)
+	}
+	defer func() { if releaseErr := retentionFence.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after rotation recovery: %w", releaseErr)); result = zero } }()
+
 	// A leftover lock is intentionally not stolen: its owner may still be
 	// alive. Operators must establish that it is stale before removing it.
 	rotationLockPath := filepath.Join(directory, ".wal-rotation.lock")
