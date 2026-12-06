@@ -6155,3 +6155,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Remove one declaration origin without deleting the logical subtype edge.
 - [x] Invalidate graph snapshots after origin removal and test insertion-order independence.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
+
+
+## P9-217 — Transactional generic subtype relation lifecycle
+
+- [x] Add explicit complete logical-edge removal, distinct from per-origin removal.
+- [x] Add canonical replacement of declaration origins while preserving the logical edge.
+- [x] Add atomic batch remove/add updates using a detached staging clone.
+- [x] Test graph refresh, canonicalization, successful replacement, and rollback on invalid additions.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
