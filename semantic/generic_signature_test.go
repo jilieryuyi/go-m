@@ -615,3 +615,63 @@ func TestGenericSignaturePropagatesMultiHopStructuralBounds(t *testing.T) {
 		t.Fatalf("V = %s, want number", got)
 	}
 }
+
+
+// Each staged propagation round has a distinct constraint fingerprint. Reusing
+// the inference cache must hit the initial and propagated states independently,
+// rather than returning the first-round solution for the later round.
+func TestGenericSignatureStructuralPropagationUsesVersionedCacheEntries(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "T", UpperBound: typePointer(list(uVar))},
+			{Name: "U"},
+		},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+		}, Return: typePointer(primitive("boolean"))},
+	}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "t", Type: list(primitive("number"))},
+		{Name: "u", Type: Type{Kind: TypeUnknown}},
+	}, Return: typePointer(primitive("boolean"))}
+	cache := NewGenericInferenceCache(8)
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, substitution, err := signature.InstantiateCached(actual, cache)
+		if err != nil { t.Fatalf("attempt %d: InstantiateCached() error = %v", attempt, err) }
+		if got := substitution["U"].String(); got != "number" {
+			t.Fatalf("attempt %d: U = %s, want number", attempt, got)
+		}
+	}
+	stats := cache.Stats()
+	if stats.Misses != 2 || stats.Hits != 2 || stats.Entries != 2 {
+		t.Fatalf("cache stats = %+v, want two distinct solver states reused on second instantiation", stats)
+	}
+}
+
+// Mutually dependent structural bounds with incompatible finite candidates
+// must fail rather than recursively expanding types or exhausting propagation.
+func TestGenericSignatureRejectsIncompatibleStructuralBoundCycle(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "T", UpperBound: typePointer(list(uVar))},
+			{Name: "U", UpperBound: typePointer(list(tVar))},
+		},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+		}, Return: typePointer(primitive("boolean"))},
+	}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "t", Type: list(primitive("number"))},
+		{Name: "u", Type: Type{Kind: TypeUnknown}},
+	}, Return: typePointer(primitive("boolean"))}
+	if _, _, err := signature.Instantiate(actual); err == nil {
+		t.Fatal("Instantiate() accepted mutually dependent structural bounds with incompatible finite candidates")
+	}
+}
