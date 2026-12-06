@@ -55,6 +55,12 @@ func ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent ResourceReco
 	return nil
 }
 
+func equalResourceRecoveryTaskConsumerWALSegmentV1(a, b ResourceRecoveryTaskConsumerWALSegmentV1) bool {
+	return a.ID == b.ID && a.FileName == b.FileName && a.FirstSequence == b.FirstSequence &&
+		a.LastSequence == b.LastSequence && a.FrameCount == b.FrameCount && a.ByteSize == b.ByteSize &&
+		a.SHA256 == b.SHA256 && a.SealedAt.Equal(b.SealedAt)
+}
+
 func walRotationIntentPhaseRankV1(phase ResourceRecoveryTaskConsumerWALRotationPhaseV1) int {
 	switch phase {
 	case ResourceRecoveryTaskConsumerWALRotationPreparedV1: return 1
@@ -96,7 +102,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
 	if err == nil {
 		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
-			current.Sealed != next.Sealed || current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
+			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) || current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
 			return fmt.Errorf("WAL rotation intent identity is immutable")
 		}
 		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
@@ -140,7 +146,7 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 	if err != nil { return err }
 	if manifest.Generation != intent.TargetGeneration || manifest.ActiveSegmentID != intent.NextActiveSegmentID ||
 		manifest.ActiveFileName != intent.NextActiveFileName || len(manifest.Segments) == 0 ||
-		manifest.Segments[len(manifest.Segments)-1] != intent.Sealed {
+		!equalResourceRecoveryTaskConsumerWALSegmentV1(manifest.Segments[len(manifest.Segments)-1], intent.Sealed) {
 		return fmt.Errorf("authoritative WAL manifest does not prove the recorded rotation committed")
 	}
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
