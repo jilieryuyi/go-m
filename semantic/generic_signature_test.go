@@ -1017,3 +1017,42 @@ func TestGenericSignatureDependentBoundShapeMismatchExposesStructuredDiagnostic(
 		t.Fatalf("diagnostic path = %q, want %q", signatureErr.Path, want)
 	}
 }
+
+
+// P9-193: a conflict retains both original evidence locations and the
+// variable-to-variable propagation routes used to bring them together.
+func TestGenericConstraintConflictExposesEvidenceChain(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.value"); err != nil {
+		t.Fatalf("AddLowerBoundAt() error = %v", err)
+	}
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatalf("AddSubtypeRelation() error = %v", err)
+	}
+	if err := constraints.AddUpperBoundAt("B", primitive("text"), "declared.B.upper"); err != nil {
+		t.Fatalf("AddUpperBoundAt() error = %v", err)
+	}
+	_, err := constraints.Solve()
+	var conflict *GenericConstraintError
+	if !errors.As(err, &conflict) { t.Fatalf("Solve() error = %v, want GenericConstraintError", err) }
+	if conflict.Code != GenericDiagnosticBoundViolation {
+		t.Fatalf("diagnostic code = %q, want %q", conflict.Code, GenericDiagnosticBoundViolation)
+	}
+	if len(conflict.Evidence) != 2 {
+		t.Fatalf("evidence count = %d, want 2 (%+v)", len(conflict.Evidence), conflict.Evidence)
+	}
+	var lower, upper *GenericConstraintEvidence
+	for index := range conflict.Evidence {
+		evidence := &conflict.Evidence[index]
+		switch evidence.BoundKind {
+		case "lower": lower = evidence
+		case "upper": upper = evidence
+		}
+	}
+	if lower == nil || upper == nil { t.Fatalf("evidence must contain lower and upper bounds: %+v", conflict.Evidence) }
+	if lower.SourcePath != "argument.value" { t.Fatalf("lower source = %q", lower.SourcePath) }
+	if upper.SourcePath != "declared.B.upper" { t.Fatalf("upper source = %q", upper.SourcePath) }
+	if lower.PropagationPath != "A" { t.Fatalf("lower route = %q, want A", lower.PropagationPath) }
+	if upper.PropagationPath != "B -> A" { t.Fatalf("upper route = %q, want B -> A", upper.PropagationPath) }
+	if conflict.MismatchPath == "" { t.Fatal("expected a concrete mismatch path") }
+}
