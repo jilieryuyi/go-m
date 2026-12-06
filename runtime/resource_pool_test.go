@@ -148,3 +148,29 @@ func TestResourcePoolCanceledFactoryRetainsFailedRollback(t *testing.T) {
 	if err := pool.RetryCleanup(context.Background(), "cancel-create"); err != nil { t.Fatal(err) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after rollback retry = %d, want 0", stats.Entries) }
 }
+
+func TestResourcePoolFactoryErrorRollsBackPartialResource(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanups atomic.Int32
+	_, _, err := pool.Acquire(context.Background(), "partial", func(context.Context) (any, func(context.Context) error, error) {
+		return "partially-created", func(context.Context) error { cleanups.Add(1); return nil }, errors.New("factory failed")
+	})
+	if err == nil { t.Fatal("expected factory error") }
+	if cleanups.Load() != 1 { t.Fatalf("rollback cleanup calls = %d, want 1", cleanups.Load()) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after successful rollback = %d, want 0", stats.Entries) }
+}
+
+func TestResourcePoolFactoryRollbackFailureCanBeRetried(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanups atomic.Int32
+	_, _, err := pool.Acquire(context.Background(), "partial-failure", func(context.Context) (any, func(context.Context) error, error) {
+		return "partial", func(context.Context) error {
+			if cleanups.Add(1) == 1 { return errors.New("rollback failed") }
+			return nil
+		}, errors.New("factory failed")
+	})
+	if err == nil { t.Fatal("expected joined factory and rollback error") }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("stats = %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "partial-failure"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after retry = %d, want 0", stats.Entries) }
+}
