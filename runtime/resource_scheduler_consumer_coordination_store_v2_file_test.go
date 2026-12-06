@@ -471,3 +471,51 @@ func TestFileCoordinationStoreV2ReconcilesReplacementErrorAgainstDisk(t *testing
 		})
 	}
 }
+
+
+func TestFileCoordinationStoreV2RejectsRevisionOverflow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	maxRevision := ^uint64(0)
+	current := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: maxRevision,
+		Groups:   map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases:   map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners:   []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects:  []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	data, err := json.Marshal(resourceRecoveryTaskConsumerCoordinationFileV2{
+		Version: 2,
+		Snapshot: current,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(current)
+	// uint64 addition would wrap maxRevision+1 to zero. The store must reject
+	// the transition instead of accepting revision zero as a new generation.
+	wrapped.Revision = 0
+	err = store.CompareAndSwap(context.Background(), maxRevision, wrapped)
+	if err == nil || !strings.Contains(err.Error(), "revision overflow") {
+		t.Fatalf("CompareAndSwap error = %v, want revision overflow", err)
+	}
+
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := reopened.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Revision != maxRevision {
+		t.Fatalf("persisted revision = %d, want %d", got.Revision, maxRevision)
+	}
+}
