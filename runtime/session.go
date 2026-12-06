@@ -116,6 +116,13 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 		return ctx.Err()
 	case <-s.executionGate:
 	}
+	// Cancellation may race with token delivery. In that case abort the close
+	// and return ownership rather than publishing Closed.
+	if err := ctx.Err(); err != nil {
+		s.lifecycle.CompareAndSwap(uint32(EvaluationSessionClosing), uint32(EvaluationSessionOpen))
+		s.executionGate <- struct{}{}
+		return err
+	}
 	// We own the execution gate, so no execution can still be mutating the
 	// session. Publish Closed before returning the token to queued callers.
 	s.lifecycle.Store(uint32(EvaluationSessionClosed))
