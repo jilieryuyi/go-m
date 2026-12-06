@@ -12351,3 +12351,4 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Declared dependent bounds are still substituted and checked after inference.
 - Added regressions for opposing nested callback variance and cache reuse.
 - Local Go execution has not been run; exact-HEAD CI status remains to be checked.
+\n- Follow-up regression: verify structural completion of variables with upper-only evidence, while keeping lower-bound solver results authoritative.\n
