@@ -577,7 +577,7 @@ func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
 	}{
 		{name: "releasing with lease", entry: &resourcePoolEntry{key: "bad-release-lease", refs: 1, releasing: true, cleanup: cleanup, leases: map[uint64]resourceLeaseInfo{1: {}}}},
 		{name: "releasing without cleanup", entry: &resourcePoolEntry{key: "bad-release-cleanup", releasing: true}},
-		{name: "failed while releasing", entry: &resourcePoolEntry{key: "bad-failed-release", releasing: true, failed: errors.New("cleanup failed"), cleanup: cleanup}},
+		{name: "failed while creating", entry: &resourcePoolEntry{key: "bad-failed-create", creating: true, refs: 1, failed: errors.New("cleanup failed"), cleanup: cleanup}},
 		{name: "orphaned zero-reference entry", entry: &resourcePoolEntry{key: "bad-orphan", cleanup: cleanup}},
 	}
 	for _, tc := range cases {
@@ -590,8 +590,9 @@ func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
 	}
 	pool.entries = map[string]*resourcePoolEntry{
 		"valid-release": {key: "valid-release", releasing: true, cleanup: cleanup},
+		"valid-retry": {key: "valid-retry", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
 	}
 	if err := pool.Validate(); err != nil {
-		t.Fatalf("valid releasing state rejected: %v", err)
+		t.Fatalf("valid release/retry states rejected: %v", err)
 	}
 }
