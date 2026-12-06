@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-133 — Strict lock metadata validation
+
+- Lock inspection now strictly decodes the versioned metadata, rejects unknown fields and trailing JSON, and validates the version, 128-bit hexadecimal ownership token, positive PID, normalized hostname, and creation timestamp.
+- Added table-driven malformed-field tests and tests for unknown fields / trailing JSON.
+- Invalid lock files are inspected only; tests assert they are not silently removed or modified.
+- This strengthens diagnostics and corruption detection but does not make stale-lock removal automatic. Process liveness and operator recovery remain separate concerns.
+- Go tests and race checks have not been executed in this session.
+
 ## P10-132 — Cross-process checkpoint locking
 
 - Added an eight-process CAS race against a shared local checkpoint directory; exactly one process may advance revision 1 to revision 2.
