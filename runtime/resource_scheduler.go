@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 )
@@ -13,6 +14,84 @@ var (
 	ErrResourceRecoveryQueueFull = errors.New("resource recovery queue is full")
 )
 
+// ResourceRecoveryTaskState describes the durable lifecycle of a recovery task.
+type ResourceRecoveryTaskState string
+
+const (
+	ResourceRecoveryTaskPending ResourceRecoveryTaskState = "pending"
+	ResourceRecoveryTaskRunning ResourceRecoveryTaskState = "running"
+	ResourceRecoveryTaskSucceeded ResourceRecoveryTaskState = "succeeded"
+	ResourceRecoveryTaskFailed ResourceRecoveryTaskState = "failed"
+	ResourceRecoveryTaskCanceled ResourceRecoveryTaskState = "canceled"
+)
+
+// ResourceRecoveryTaskRecord is a detached, serializable task snapshot.
+type ResourceRecoveryTaskRecord struct {
+	ID string
+	Pool string
+	Key string
+	State ResourceRecoveryTaskState
+	Attempts int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	LastError string
+}
+
+// ResourceRecoveryTaskStore persists recovery task state. Implementations must
+// make Save an atomic upsert and return detached records from Get and List.
+type ResourceRecoveryTaskStore interface {
+	Save(ctx context.Context, record ResourceRecoveryTaskRecord) error
+	Get(ctx context.Context, id string) (ResourceRecoveryTaskRecord, bool, error)
+	List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error)
+}
+
+// MemoryResourceRecoveryTaskStore is a concurrency-safe, process-local store.
+// It is useful for tests and embedding; durable adapters can implement the same
+// interface without adding dependencies to this package.
+type MemoryResourceRecoveryTaskStore struct {
+	mu sync.RWMutex
+	records map[string]ResourceRecoveryTaskRecord
+}
+
+func NewMemoryResourceRecoveryTaskStore() *MemoryResourceRecoveryTaskStore {
+	return &MemoryResourceRecoveryTaskStore{records: make(map[string]ResourceRecoveryTaskRecord)}
+}
+
+func (s *MemoryResourceRecoveryTaskStore) Save(ctx context.Context, record ResourceRecoveryTaskRecord) error {
+	if s == nil { return fmt.Errorf("nil recovery task store") }
+	if ctx == nil { return fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return err }
+	if record.ID == "" || record.Pool == "" || record.Key == "" { return fmt.Errorf("recovery task ID, pool, and key must not be empty") }
+	if record.State == "" { return fmt.Errorf("recovery task state must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.records == nil { s.records = make(map[string]ResourceRecoveryTaskRecord) }
+	s.records[record.ID] = record
+	return nil
+}
+
+func (s *MemoryResourceRecoveryTaskStore) Get(ctx context.Context, id string) (ResourceRecoveryTaskRecord, bool, error) {
+	if s == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil recovery task store") }
+	if ctx == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskRecord{}, false, err }
+	s.mu.RLock()
+	record, ok := s.records[id]
+	s.mu.RUnlock()
+	return record, ok, nil
+}
+
+func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
+	if s == nil { return nil, fmt.Errorf("nil recovery task store") }
+	if ctx == nil { return nil, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	s.mu.RLock()
+	records := make([]ResourceRecoveryTaskRecord, 0, len(s.records))
+	for _, record := range s.records { records = append(records, record) }
+	s.mu.RUnlock()
+	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
+	return records, nil
+}
+
 // ResourceRecoverySchedulerConfig controls bounded retry execution.
 type ResourceRecoverySchedulerConfig struct {
 	Workers int
@@ -20,6 +99,7 @@ type ResourceRecoverySchedulerConfig struct {
 	MaxAttempts int
 	BaseBackoff time.Duration
 	MaxBackoff time.Duration
+	Store ResourceRecoveryTaskStore
 }
 
 // ResourceRecoverySchedulerStats is a detached scheduler metrics snapshot.
@@ -28,6 +108,7 @@ type ResourceRecoverySchedulerStats struct {
 	Running int
 	Succeeded uint64
 	Failed uint64
+	Canceled uint64
 	Attempts uint64
 }
 
@@ -36,6 +117,7 @@ type resourceRecoveryTask struct {
 	pool string
 	key string
 	ctx context.Context
+	record ResourceRecoveryTaskRecord
 }
 
 type resourceRecoveryTaskKey struct {
@@ -44,11 +126,11 @@ type resourceRecoveryTaskKey struct {
 }
 
 // ResourceRecoveryScheduler retries failed resource cleanups with bounded
-// concurrency, bounded queue capacity, per-resource deduplication, and
-// exponential backoff. Workers start when the scheduler is constructed.
+// concurrency, a bounded queue, durable task-state abstraction, and deduplication.
 type ResourceRecoveryScheduler struct {
 	manager *ResourceManager
 	config ResourceRecoverySchedulerConfig
+	store ResourceRecoveryTaskStore
 	queue chan resourceRecoveryTask
 	mu sync.Mutex
 	closing bool
@@ -56,6 +138,7 @@ type ResourceRecoveryScheduler struct {
 	running int
 	succeeded uint64
 	failed uint64
+	canceled uint64
 	attempts uint64
 	workers sync.WaitGroup
 	done chan struct{}
@@ -70,15 +153,35 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if config.BaseBackoff <= 0 { config.BaseBackoff = 100 * time.Millisecond }
 	if config.MaxBackoff <= 0 { config.MaxBackoff = 5 * time.Second }
 	if config.MaxBackoff < config.BaseBackoff { return nil, fmt.Errorf("maximum backoff must be greater than or equal to base backoff") }
+	store := config.Store
+	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
-		manager: manager, config: config, queue: make(chan resourceRecoveryTask, config.QueueCapacity),
+		manager: manager, config: config, store: store,
+		queue: make(chan resourceRecoveryTask, config.QueueCapacity),
 		pending: make(map[resourceRecoveryTaskKey]struct{}), done: make(chan struct{}),
+	}
+	// Restore unfinished work before starting workers, so queue-capacity errors
+	// are reported synchronously and no partially initialized goroutines escape.
+	records, err := store.List(context.Background())
+	if err != nil { return nil, fmt.Errorf("list persisted recovery tasks: %w", err) }
+	for _, record := range records {
+		if record.State != ResourceRecoveryTaskPending && record.State != ResourceRecoveryTaskRunning { continue }
+		if record.Pool == "" || record.Key == "" { return nil, fmt.Errorf("persisted recovery task %q has an empty pool or key", record.ID) }
+		if len(s.queue) >= cap(s.queue) { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
+		record.State = ResourceRecoveryTaskPending
+		record.UpdatedAt = time.Now()
+		if err := store.Save(context.Background(), record); err != nil { return nil, fmt.Errorf("reset persisted recovery task %q: %w", record.ID, err) }
+		task := resourceRecoveryTask{pool: record.Pool, key: record.Key, ctx: context.Background(), record: record}
+		s.queue <- task
+		s.pending[resourceRecoveryTaskKey{pool: record.Pool, key: record.Key}] = struct{}{}
 	}
 	s.workers.Add(config.Workers)
 	for i := 0; i < config.Workers; i++ { go s.worker() }
 	go func() { s.workers.Wait(); close(s.done) }()
 	return s, nil
 }
+
+func recoveryTaskID(pool, key string) string { return pool + "\x00" + key }
 
 // Schedule enqueues one failed cleanup. Duplicate pending or running tasks are
 // coalesced. It never blocks; a full queue is reported to the caller.
@@ -93,17 +196,36 @@ func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, k
 	if ctx == nil { return fmt.Errorf("nil recovery task context") }
 	if err := ctx.Err(); err != nil { return err }
 	if pool == "" || key == "" { return fmt.Errorf("resource pool and key must not be empty") }
-	task := resourceRecoveryTask{pool: pool, key: key, ctx: ctx}
 	taskKey := resourceRecoveryTaskKey{pool: pool, key: key}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing { return ErrResourceRecoverySchedulerClosed }
 	if _, exists := s.pending[taskKey]; exists { return nil }
+	if len(s.queue) >= cap(s.queue) { return ErrResourceRecoveryQueueFull }
+	now := time.Now()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID(pool, key), Pool: pool, Key: key,
+		State: ResourceRecoveryTaskPending, CreatedAt: now, UpdatedAt: now,
+	}
+	if existing, ok, err := s.store.Get(ctx, record.ID); err != nil {
+		return fmt.Errorf("read recovery task before scheduling: %w", err)
+	} else if ok {
+		record.CreatedAt = existing.CreatedAt
+		record.Attempts = existing.Attempts
+	}
+	if err := s.store.Save(ctx, record); err != nil {
+		return fmt.Errorf("persist recovery task before scheduling: %w", err)
+	}
+	task := resourceRecoveryTask{pool: pool, key: key, ctx: ctx, record: record}
 	select {
 	case s.queue <- task:
 		s.pending[taskKey] = struct{}{}
 		return nil
 	default:
+		record.State = ResourceRecoveryTaskFailed
+		record.LastError = ErrResourceRecoveryQueueFull.Error()
+		record.UpdatedAt = time.Now()
+		_ = s.store.Save(context.Background(), record)
 		return ErrResourceRecoveryQueueFull
 	}
 }
@@ -118,21 +240,56 @@ func (s *ResourceRecoveryScheduler) worker() {
 		s.mu.Lock()
 		s.running--
 		delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
-		if err != nil { s.failed++ } else { s.succeeded++ }
+		if err == nil {
+			s.succeeded++
+		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.canceled++
+		} else {
+			s.failed++
+		}
 		s.mu.Unlock()
 	}
 }
 
 func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
-	var lastErr error
-	for attempt := 1; attempt <= s.config.MaxAttempts; attempt++ {
+	record := task.record
+	for attempt := record.Attempts + 1; attempt <= s.config.MaxAttempts; attempt++ {
+		if err := task.ctx.Err(); err != nil {
+			record.State = ResourceRecoveryTaskCanceled
+			record.LastError = err.Error()
+			record.UpdatedAt = time.Now()
+			_ = s.store.Save(context.Background(), record)
+			return err
+		}
+		record.State = ResourceRecoveryTaskRunning
+		record.Attempts = attempt
+		record.UpdatedAt = time.Now()
+		if err := s.store.Save(task.ctx, record); err != nil { return fmt.Errorf("persist running recovery task: %w", err) }
 		s.mu.Lock()
 		s.attempts++
 		s.mu.Unlock()
-		if err := task.ctx.Err(); err != nil { return err }
-		lastErr = s.manager.RetryCleanup(task.ctx, task.pool, task.key)
-		if lastErr == nil { return nil }
-		if attempt == s.config.MaxAttempts { break }
+		err := s.manager.RetryCleanup(task.ctx, task.pool, task.key)
+		if err == nil {
+			record.State = ResourceRecoveryTaskSucceeded
+			record.LastError = ""
+			record.UpdatedAt = time.Now()
+			if saveErr := s.store.Save(context.Background(), record); saveErr != nil { return fmt.Errorf("persist successful recovery task: %w", saveErr) }
+			return nil
+		}
+		record.LastError = err.Error()
+		record.UpdatedAt = time.Now()
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			record.State = ResourceRecoveryTaskCanceled
+			_ = s.store.Save(context.Background(), record)
+			return err
+		}
+		if attempt == s.config.MaxAttempts {
+			record.State = ResourceRecoveryTaskFailed
+			_ = s.store.Save(context.Background(), record)
+			return err
+		}
+		record.State = ResourceRecoveryTaskPending
+		if saveErr := s.store.Save(context.Background(), record); saveErr != nil { return fmt.Errorf("persist retrying recovery task: %w", saveErr) }
 		delay := s.config.BaseBackoff
 		for n := 1; n < attempt && delay < s.config.MaxBackoff; n++ {
 			if delay > s.config.MaxBackoff/2 { delay = s.config.MaxBackoff; break }
@@ -144,10 +301,29 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		case <-timer.C:
 		case <-task.ctx.Done():
 			timer.Stop()
+			record.State = ResourceRecoveryTaskCanceled
+			record.LastError = task.ctx.Err().Error()
+			record.UpdatedAt = time.Now()
+			_ = s.store.Save(context.Background(), record)
 			return task.ctx.Err()
 		}
 	}
-	return lastErr
+	record.State = ResourceRecoveryTaskFailed
+	record.UpdatedAt = time.Now()
+	_ = s.store.Save(context.Background(), record)
+	return fmt.Errorf("recovery task %q exhausted attempts", record.ID)
+}
+
+// Task returns one persisted task snapshot.
+func (s *ResourceRecoveryScheduler) Task(ctx context.Context, pool, key string) (ResourceRecoveryTaskRecord, bool, error) {
+	if s == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil resource recovery scheduler") }
+	return s.store.Get(ctx, recoveryTaskID(pool, key))
+}
+
+// Tasks returns all persisted task snapshots in deterministic ID order.
+func (s *ResourceRecoveryScheduler) Tasks(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
+	if s == nil { return nil, fmt.Errorf("nil resource recovery scheduler") }
+	return s.store.List(ctx)
 }
 
 // Stats returns current queue, worker, and outcome counters.
@@ -157,7 +333,7 @@ func (s *ResourceRecoveryScheduler) Stats() ResourceRecoverySchedulerStats {
 	defer s.mu.Unlock()
 	return ResourceRecoverySchedulerStats{
 		Queued: len(s.queue), Running: s.running, Succeeded: s.succeeded,
-		Failed: s.failed, Attempts: s.attempts,
+		Failed: s.failed, Canceled: s.canceled, Attempts: s.attempts,
 	}
 }
 
