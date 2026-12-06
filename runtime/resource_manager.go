@@ -521,7 +521,7 @@ func (s *EvaluationSession) AcquireResourceWithDependencies(ctx context.Context,
 		return lease.Release(cleanupCtx)
 	})
 	if err != nil {
-		rollbackErr := lease.Release(context.Background())
+		rollbackErr := lease.Release(resourceRollbackContext(ctx))
 		return nil, nil, errors.Join(err, rollbackErr)
 	}
 	return lease, value, nil
@@ -546,7 +546,7 @@ func (s *EvaluationSession) AcquireResource(ctx context.Context, manager *Resour
 		return lease.Release(cleanupCtx)
 	})
 	if err != nil {
-		rollbackErr := lease.Release(context.Background())
+		rollbackErr := lease.Release(resourceRollbackContext(ctx))
 		if rollbackErr != nil {
 			return nil, nil, errors.Join(err, fmt.Errorf("release resource after session registration failure: %w", rollbackErr))
 		}
