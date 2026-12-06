@@ -101,3 +101,49 @@ func TestJoinFunctionBranchTypesHandlesDeepNestedCallableTypes(t *testing.T) {
 	}
 	if got.Kind!=TypePrimitive||got.Name!="text" { t.Fatalf("join leaf = %#v, want text",got) }
 }
+
+
+func TestNestedTypeCompositionRejectsCyclicInputs(t *testing.T) {
+	var leftCycle,rightCycle Type
+	leftCycle=Type{Kind:TypeList,Item:&leftCycle}
+	rightCycle=Type{Kind:TypeList,Item:&rightCycle}
+
+	if _,ok:=narrowerFunctionParameterType(leftCycle,primitive("number"));ok {
+		t.Fatal("meet must reject a recursive input graph")
+	}
+	if _,ok:=joinNestedBranchTypes(leftCycle,rightCycle);ok {
+		t.Fatal("join must reject recursive input graphs")
+	}
+
+	functionCycle:=Type{Kind:TypeFunction}
+	functionCycle.Return=&functionCycle
+	if _,ok:=joinFunctionBranchTypes(functionCycle,functionCycle);ok {
+		t.Fatal("function join must reject a recursive return graph")
+	}
+}
+
+func TestNestedTypeCompositionPreservesSharedAcyclicSubgraphs(t *testing.T) {
+	shared:=Type{Kind:TypeList,Item:typePointer(primitive("number"))}
+	left:=Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"first",Type:Type{Kind:TypeList,Item:&shared}},
+		{Name:"second",Type:Type{Kind:TypeList,Item:&shared}},
+	}}
+	right:=CloneType(left)
+
+	for name,combine:=range map[string]func(Type,Type)(Type,bool){
+		"meet":narrowerFunctionParameterType,
+		"join":joinNestedBranchTypes,
+	} {
+		got,ok:=combine(left,right)
+		if !ok { t.Fatalf("%s rejected shared acyclic subgraph",name) }
+		if got.Kind!=TypeRecord||len(got.Fields)!=2 { t.Fatalf("%s result = %s",name,got.String()) }
+		for _,field:=range got.Fields {
+			if field.Type.Kind!=TypeList||field.Type.Item==nil||field.Type.Item.Kind!=TypeList {
+				t.Fatalf("%s field %s = %s",name,field.Name,field.Type.String())
+			}
+			if field.Type.Item.Item==nil||field.Type.Item.Item.Kind!=TypePrimitive||field.Type.Item.Item.Name!="number" {
+				t.Fatalf("%s field %s lost shared subtree: %s",name,field.Name,field.Type.String())
+			}
+		}
+	}
+}
