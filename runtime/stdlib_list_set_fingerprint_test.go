@@ -166,3 +166,18 @@ func TestLazyLookupStillComparesAgainstEagerComposites(t *testing.T) {
 		t.Fatalf("structural comparisons = %d, want 1", set.stats.CompositeComparisons)
 	}
 }
+
+func BenchmarkEagerCompositeFingerprint(b *testing.B) {
+	value := ListValue(
+		TextValue("stable-prefix"),
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+		ListValue(TextValue("payload-a"), TextValue("payload-b"), TextValue("payload-c")),
+	)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, ok := eagerCompositeFingerprint(value); !ok {
+			b.Fatal("eager value unexpectedly rejected")
+		}
+	}
+}
