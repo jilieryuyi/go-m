@@ -203,3 +203,51 @@ func TestSharedLeaseClaimMaintainsSchedulerIndexesAndExpiryHeap(t *testing.T) {
 		t.Errorf("completed task remained in expired lease candidates: %v", got)
 	}
 }
+
+
+func TestTaskLeaseStoreCompletionIsTerminalAcrossImplementations(t *testing.T) {
+	fileStore, err := NewFileTableIncrementalTaskLeaseStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	stores := []struct {
+		name string
+		store TableIncrementalTaskLeaseStore
+	}{
+		{name: "memory", store: NewMemoryTableIncrementalTaskLeaseStore()},
+		{name: "file", store: fileStore},
+	}
+	for _, tc := range stores {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now().UTC()
+			lease, err := tc.store.Acquire("terminal-run", "terminal-task", "worker-a", now, time.Minute)
+			if err != nil { t.Fatal(err) }
+			if err := tc.store.Complete(lease, now.Add(time.Second)); err != nil { t.Fatal(err) }
+			if current, err := tc.store.IsCurrent(lease, now.Add(2*time.Second)); err != nil || current {
+				t.Fatalf("completed lease current=%v err=%v; want false,nil", current, err)
+			}
+			if _, err := tc.store.Acquire("terminal-run", "terminal-task", "worker-b", now.Add(2*time.Minute), time.Minute); !errors.Is(err, ErrTableIncrementalTaskLeaseCompleted) {
+				t.Fatalf("reacquire error=%v; want completed", err)
+			}
+			if _, err := tc.store.Renew(lease, now.Add(2*time.Second), time.Minute); !errors.Is(err, ErrTableIncrementalTaskLeaseFenced) {
+				t.Fatalf("renew completed lease error=%v; want fenced", err)
+			}
+		})
+	}
+}
+
+func TestCompletedSharedTaskCannotBeClaimedByAnotherExecutor(t *testing.T) {
+	schedule := incrementalTestSchedule()
+	firstRun, err := NewTableIncrementalExecutionRun("terminal-shared-run", schedule)
+	if err != nil { t.Fatal(err) }
+	secondRun, err := NewTableIncrementalExecutionRun("terminal-shared-run", schedule)
+	if err != nil { t.Fatal(err) }
+	store := NewMemoryTableIncrementalTaskLeaseStore()
+	lease, ok, err := firstRun.ClaimReadyTaskWithLeaseStore(store, "worker-a", time.Minute)
+	if err != nil || !ok { t.Fatalf("claim=%#v ok=%v err=%v", lease, ok, err) }
+	if err := firstRun.CompleteTaskWithLeaseStore(store, lease, nil); err != nil { t.Fatal(err) }
+	if _, ok, err := secondRun.ClaimReadyTaskWithLeaseStore(store, "worker-b", time.Minute); ok || !errors.Is(err, ErrTableIncrementalTaskLeaseCompleted) {
+		t.Fatalf("second executor claim ok=%v err=%v; want terminal completion error", ok, err)
+	}
+	if err := validateIncrementalRunSnapshot(firstRun.Snapshot()); err != nil {
+		t.Fatalf("completed run snapshot invalid: %v", err)
+	}
+}
