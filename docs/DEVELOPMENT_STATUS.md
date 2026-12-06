@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-07
 
+## P10-334 — Validate WAL frame-count and sequence continuity
+
+- Manifest validation now requires the declared frame count to match the inclusive sequence range; the maximum representable range remains supported.
+- Segment retention proof now rejects gaps between decoded frames instead of checking only strict ordering.
+- Added regression coverage for frame-count mismatch and the maximum sequence range. See [P10-334](P10-334.md).
+- No GC deletion path was added: proof remains read-only until a reader/recovery fencing protocol exists.
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-333 — Enforce contiguous WAL manifest history
 
 - Manifest validation now requires every sealed segment after the first to start at the previous segment's last sequence plus one, and requires the active segment to continue the final sealed range without a gap.
