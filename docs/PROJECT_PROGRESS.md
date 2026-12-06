@@ -3794,3 +3794,8 @@ Generic constraint diagnostics now connect a conflict back to the structural dep
 ## P9-213 (2026-12-06)
 
 Generic constraint diagnostics now emit related source locations in a canonical order independent of evidence collection and binder traversal order. Identical message/span pairs are deduplicated while distinct explanations at the same span remain available. A permutation regression protects this behavior. This improves diagnostic reproducibility rather than expanding language feature coverage; overall completion remains approximately 38% (low confidence).
+
+
+## P9-214 (2026-12-06)
+
+Added regression coverage for multi-origin bound merging, clone provenance isolation, and detached nested types from inference-cache reads. No new language syntax or runtime feature is claimed; estimated overall completion remains approximately 38% (low confidence).
