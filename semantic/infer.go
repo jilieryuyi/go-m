@@ -846,6 +846,9 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 		}
 		if left.Kind==right.Kind {
 			switch left.Kind {
+			case TypePrimitive:
+				if left.Name==right.Name { *d=cloneTypeGraph(left) } else if !intersect { *d=AnyType() } else { *d=NeverType() }
+				continue
 			case TypeList,TypeTable:
 				child:=new(Type)
 				if left.Kind==TypeList { *d=Type{Kind:TypeList,Item:child};stack=append(stack,task{left:typeOrUnknown(left.Item),right:typeOrUnknown(right.Item),destination:child,meet:intersect})
