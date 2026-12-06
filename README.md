@@ -1135,3 +1135,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-194 — Unified generic diagnostic envelope](docs/P9-194.md)
 
 - [P9-195 — Source locations and related information](docs/P9-195.md)
+
+- [P9-196 — AST source-span bridge](docs/P9-196.md)
