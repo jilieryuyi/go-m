@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -105,6 +106,7 @@ func (s *MemoryResourceRecoveryTaskConsumerCoordinationStore) CompareAndSwap(ctx
 	s.mu.Lock(); defer s.mu.Unlock()
 	if err:=ctx.Err(); err!=nil { return err }
 	if s.snapshot.Revision!=expected { return fmt.Errorf("coordination revision conflict: expected %d, actual %d",expected,s.snapshot.Revision) }
+	if expected == ^uint64(0) { return fmt.Errorf("coordination revision overflow: cannot advance beyond %d", expected) }
 	if next.Revision!=expected+1 { return fmt.Errorf("next coordination revision must equal expected revision plus one") }
 	s.snapshot=cloneResourceRecoveryTaskConsumerCoordinationSnapshot(next)
 	return nil
@@ -158,6 +160,18 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStore) Load(ctx context.Con
 	return cloneResourceRecoveryTaskConsumerCoordinationSnapshot(s.snapshot),nil
 }
 
+
+func syncResourceRecoveryTaskConsumerCoordinationDirectory(dir string) error {
+	directory, err := os.Open(dir)
+	if err != nil { return fmt.Errorf("open coordination snapshot directory: %w", err) }
+	if err := directory.Sync(); err != nil {
+		_ = directory.Close()
+		return fmt.Errorf("sync coordination snapshot directory: %w", err)
+	}
+	if err := directory.Close(); err != nil { return fmt.Errorf("close coordination snapshot directory: %w", err) }
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerCoordinationStore) CompareAndSwap(ctx context.Context, expected uint64, next ResourceRecoveryTaskConsumerCoordinationSnapshot) error {
 	if s==nil { return fmt.Errorf("nil coordination store") }
 	if ctx==nil { return fmt.Errorf("nil coordination context") }
@@ -167,6 +181,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStore) CompareAndSwap(ctx c
 	lock,err:=acquireResourceRecoveryTaskConsumerFenceFileLock(ctx,s.path+".lock"); if err!=nil { return err }; defer lock.release()
 	if err:=s.refreshLocked(); err!=nil { return err }
 	if s.snapshot.Revision!=expected { return fmt.Errorf("coordination revision conflict: expected %d, actual %d",expected,s.snapshot.Revision) }
+	if expected == ^uint64(0) { return fmt.Errorf("coordination revision overflow: cannot advance beyond %d", expected) }
 	if next.Revision!=expected+1 { return fmt.Errorf("next coordination revision must equal expected revision plus one") }
 	if err:=ctx.Err(); err!=nil { return err }
 	file:=resourceRecoveryTaskConsumerCoordinationFile{Version:1,Snapshot:cloneResourceRecoveryTaskConsumerCoordinationSnapshot(next)}
@@ -175,13 +190,13 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStore) CompareAndSwap(ctx c
 	tmp,err:=os.CreateTemp(dir,".consumer-coordination-*.tmp"); if err!=nil { return fmt.Errorf("create coordination temporary file: %w",err) }
 	tmpName:=tmp.Name(); defer os.Remove(tmpName)
 	if err:=tmp.Chmod(0600); err!=nil { _=tmp.Close(); return fmt.Errorf("secure coordination temporary file: %w",err) }
-	if _,err:=tmp.Write(data); err!=nil { _=tmp.Close(); return fmt.Errorf("write coordination snapshot: %w",err) }
+	written,err:=tmp.Write(data); if err!=nil { _=tmp.Close(); return fmt.Errorf("write coordination snapshot: %w",err) }; if written!=len(data) { _=tmp.Close(); return fmt.Errorf("write coordination snapshot: %w",io.ErrShortWrite) }
 	if err:=tmp.Sync(); err!=nil { _=tmp.Close(); return fmt.Errorf("sync coordination snapshot: %w",err) }
 	if err:=tmp.Close(); err!=nil { return fmt.Errorf("close coordination snapshot: %w",err) }
 	if err:=ctx.Err(); err!=nil { return err }
 	if err:=replaceRecoveryTaskStoreFile(tmpName,s.path); err!=nil { return fmt.Errorf("install coordination snapshot: %w",err) }
-	if directory,err:=os.Open(dir); err==nil { _=directory.Sync(); _=directory.Close() }
 	s.snapshot=cloneResourceRecoveryTaskConsumerCoordinationSnapshot(next)
+	if err:=syncResourceRecoveryTaskConsumerCoordinationDirectory(dir); err!=nil { return fmt.Errorf("coordination snapshot was installed at revision %d but directory durability is uncertain: %w",next.Revision,err) }
 	return nil
 }
 
