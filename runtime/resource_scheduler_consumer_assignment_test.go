@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -78,5 +79,33 @@ func TestCooperativeAssignmentRejectsCorruptPreviousSnapshot(t *testing.T) {
 	}
 	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",2,[]string{"a","b"},[]string{"same"},previous); err==nil {
 		t.Fatal("duplicate prior ownership was accepted")
+	}
+}
+
+func TestCooperativeAssignmentPropertiesAcrossMembershipSizes(t *testing.T) {
+	for memberCount:=1; memberCount<=8; memberCount++ {
+		for taskCount:=0; taskCount<=31; taskCount++ {
+			members:=make([]string,memberCount)
+			for i:=range members { members[i]=fmt.Sprintf("consumer-%02d",i) }
+			tasks:=make([]string,taskCount)
+			for i:=range tasks { tasks[i]=fmt.Sprintf("task-%03d",i) }
+			plan,err:=PlanResourceRecoveryTaskConsumerAssignment("property",1,members,tasks,nil)
+			if err!=nil { t.Fatalf("members=%d tasks=%d: %v",memberCount,taskCount,err) }
+			seen:=make(map[string]bool,taskCount)
+			minLoad,maxLoad:=taskCount,0
+			total:=0
+			for _,member:=range members {
+				assigned:=plan.Assignment.TasksByConsumer[member]
+				total+=len(assigned)
+				if len(assigned)<minLoad { minLoad=len(assigned) }
+				if len(assigned)>maxLoad { maxLoad=len(assigned) }
+				for _,task:=range assigned {
+					if seen[task] { t.Fatalf("task %q assigned more than once",task) }
+					seen[task]=true
+				}
+			}
+			if total!=taskCount || len(seen)!=taskCount { t.Fatalf("members=%d tasks=%d assigned=%d unique=%d",memberCount,taskCount,total,len(seen)) }
+			if maxLoad-minLoad>1 { t.Fatalf("unbalanced: members=%d tasks=%d loads=%d..%d",memberCount,taskCount,minLoad,maxLoad) }
+		}
 	}
 }
