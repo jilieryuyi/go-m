@@ -13549,3 +13549,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added append-only state-transition events in memory and file stores. File task state and event history are committed in the same atomic JSON snapshot; old version-1 snapshots without events remain readable.
 - Added TaskEvents API and event retention independent of terminal task pruning. Heartbeat lease refreshes do not create duplicate state events.
 - Added tests for transition rejection, explicit reschedule, ordered memory events, scheduler event API, and file event persistence. Exact-HEAD compilation/tests remain unverified because recent Actions jobs fail before executing steps. See docs/P10-217.md.
+
+
+## P10-218 — Bounded live task-event subscriptions (2026-12-07)
+
+- Added a bounded event dispatcher with TaskID/Pool/Key filters, non-blocking fan-out, per-subscriber drop counters, and idempotent close.
+- Integrated dispatcher publication with memory and file stores; durable file events are published only after the atomic snapshot write succeeds.
+- Added scheduler SubscribeTaskEvents API; TaskEvents remains the durable history/replay API.
+- Added tests for filtering, backpressure/drop accounting, close safety, scheduler live delivery, and file-store post-commit publication. See docs/P10-218.md. Exact-HEAD CI validation remains pending.
