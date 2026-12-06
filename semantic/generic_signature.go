@@ -146,8 +146,15 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	// Re-solving after each pass allows evidence to travel through chains of
 	// structural dependencies without teaching the finite-bound solver to
 	// store unresolved composite types as ordinary concrete bounds.
-	for pass := 0; pass < len(s.Parameters)+1; pass++ {
+	maxPropagationPasses := len(s.Parameters) + 1
+	converged := false
+	seenPropagationStates := make(map[string]struct{}, maxPropagationPasses)
+	for pass := 0; pass < maxPropagationPasses; pass++ {
 		before := constraints.Fingerprint()
+		if _, repeated := seenPropagationStates[before]; repeated {
+			return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state"}
+		}
+		seenPropagationStates[before] = struct{}{}
 		for _, parameter := range s.Parameters {
 			candidate, exists := inferred[parameter.Name]
 			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
@@ -175,10 +182,14 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 			}
 		}
 		if constraints.Fingerprint() == before {
+			converged = true
 			break
 		}
 		inferred, err = constraints.SolveCached(cache)
 		if err != nil { return Type{}, nil, err }
+	}
+	if !converged {
+		return Type{}, nil, &GenericSignatureError{Reason: fmt.Sprintf("structural dependent-bound propagation did not converge within %d passes", maxPropagationPasses)}
 	}
 
 	// Preserve the structural unifier as a completion step for upper-only
