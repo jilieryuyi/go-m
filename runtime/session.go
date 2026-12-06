@@ -124,6 +124,15 @@ func (s *EvaluationSession) RegisterCleanup(name string, cleanup func() error) (
 	return unregister, nil
 }
 
+func runSessionCleanup(cleanup func() error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("cleanup callback panicked: %v", recovered)
+		}
+	}()
+	return cleanup()
+}
+
 func (s *EvaluationSession) takeCleanupCallbacks() []sessionResource {
 	s.resourceMu.Lock()
 	defer s.resourceMu.Unlock()
@@ -209,7 +218,8 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 	callbacks := s.takeCleanupCallbacks()
 	failures := make([]error, 0)
 	for _, resource := range callbacks {
-		if err := resource.cleanup(); err != nil {
+		err := runSessionCleanup(resource.cleanup)
+		if err != nil {
 			if resource.name != "" {
 				failures = append(failures, fmt.Errorf("%s: %w", resource.name, err))
 			} else {
