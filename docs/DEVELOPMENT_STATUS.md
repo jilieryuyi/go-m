@@ -57,7 +57,7 @@ Last updated: 2026-12-07
 - Added a deterministic regression test that expires a V2 consumer lease after the executor's final point-in-time validation but immediately before `CommitFenced`.
 - The test verifies that the V2 ownership adapter rejects the stale commit and persists no effect record. It exercises the actual CAS-backed lease/member/assignment authority rather than relying on timing sleeps.
 - Clarified the guarantee boundary: fenced result persistence is protected; arbitrary external side effects outside the fence cannot be rolled back.
-- See docs/P10-269.md. Formatting, compilation, unit, race and vet checks have not been run in this environment.
+- See docs/P10-269.md. Formatting, compilation, unit, race and vet checks have not been run in this environment. Workflow run 47692638318 for HEAD c0a4d21d failed all five jobs with null step summaries and no runner/step logs; actual Go test execution is not confirmed.
 
 ## Overall
 
