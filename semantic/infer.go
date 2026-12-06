@@ -775,12 +775,16 @@ func joinFunctionBranchTypes(a,b Type) (Type,bool) {
 	return combineNestedTypes(a,b,false)
 }
 func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
-	type task struct { left,right Type; destination *Type; meet bool }
+	type task struct { left,right Type; destination *Type; meet bool; validateRecord bool }
 	var result Type
 	stack:=[]task{{left:a,right:b,destination:&result,meet:meet}}
 	for len(stack)>0 {
 		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
 		left,right,d,intersect:=current.left,current.right,current.destination,current.meet
+		if current.validateRecord {
+			for _,field:=range d.Fields { if !field.Optional&&field.Type.Kind==TypeNever { *d=NeverType();break } }
+			continue
+		}
 		if intersect {
 			if left.Kind==TypeUnknown { *d=cloneTypeGraph(right);continue }
 			if right.Kind==TypeUnknown { *d=cloneTypeGraph(left);continue }
@@ -876,6 +880,7 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 				}
 				if intersect { sort.Slice(merged.Fields,func(i,j int)bool{return merged.Fields[i].Name<merged.Fields[j].Name}) }
 				*d=merged
+				if intersect { stack=append(stack,task{destination:d,meet:true,validateRecord:true}) }
 				for i:=range d.Fields {
 					leftField,leftOK:=leftFields[d.Fields[i].Name]
 					rightField,rightOK:=rightFields[d.Fields[i].Name]
