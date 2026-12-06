@@ -12137,3 +12137,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a multi-SCC regression test verifying lower evidence travels forward, upper evidence travels backward, and conflict provenance plus propagation routes survive.
 - Code commit: 051745709b73d529c4f0c43a1549446b9d5b1c23; regression test commit: 306d81aa729b3a8a6f98e25648fc63baf567533c; task record docs/P9-157.md.
 - Tests and benchmarks have not been executed; CI runner allocation remains unavailable. No correctness pass or performance gain is claimed.
+
+
+### P9-158 — Compact per-node SCC adjacency storage (2026-12-06)
+
+- Replaced `map[string][]int` internal outgoing adjacency with a compact CSR-style index: a name-to-node index, prefix offsets, and a flat arc-index array. This removes separately growing per-node adjacency slices.
+- Added dense cyclic SCC coverage with forward lower-bound and reverse upper-bound seeds, plus a dense single-SCC benchmark at 64, 256, and 1,024 nodes.
+- Production commit: 6cbd626d9bf128c95c8e21b5b9486c94ccfbd98f; regression test: e106e3309c9987cf3ff42e09e33916679121a980; benchmark: 70a6731697158d90e68cfe82f1f4523855eab6cb; task record docs/P9-158.md.
+- Tests and benchmarks have not been executed in this environment; CI runner availability is still unreliable. No allocation reduction or performance improvement is claimed.
