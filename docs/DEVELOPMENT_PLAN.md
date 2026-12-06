@@ -5896,3 +5896,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Unify NativeFunction and Closure runtime type substitution through one non-forcing evidence collector. Closure parameter and return validation now use the specialized signature.
 - Next: introduce explicit generic type-variable representation in the language type grammar and semantic resolver, then test end-to-end generic M closures.
+
+
+## P9-172 — Explicit generic type-variable syntax
+
+- Add `typevar T` in function parameter and return type annotations; parser, AST clone, and semantic conversion preserve the variable.
+- Source-level tests exercise identity inference and conflicting argument evidence.
+- Next: formalize generic variable declaration scope, constraints/bounds, and runtime end-to-end invocation tests.
