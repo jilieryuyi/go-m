@@ -108,3 +108,23 @@ func TestRecordEqualityMatchesLazyFieldsByName(t *testing.T) {
 		}
 	}
 }
+
+func TestValueEqualityIgnoresMetadataAnnotations(t *testing.T) {
+	metadataA, err := RecordValue(RecordField{Name: "source", Value: TextValue("left")})
+	if err != nil { t.Fatal(err) }
+	metadataB, err := RecordValue(RecordField{Name: "source", Value: TextValue("right")})
+	if err != nil { t.Fatal(err) }
+	left, err := NumberFromString("1/2")
+	if err != nil { t.Fatal(err) }
+	right, err := NumberFromString("2/4")
+	if err != nil { t.Fatal(err) }
+	left, err = left.WithMetadata(metadataA)
+	if err != nil { t.Fatal(err) }
+	right, err = right.WithMetadata(metadataB)
+	if err != nil { t.Fatal(err) }
+
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("equality with distinct metadata = (%t, %v), want (true, nil)", equal, err)
+	}
+}
