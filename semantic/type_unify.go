@@ -274,6 +274,397 @@ func unifyCovariantTypeVariablesGraph(pattern, actual *Type, variables map[strin
 	return unifyTypeVariablesIterative(pattern, actual, variables, active, true)
 }
 
+// genericTypeVariableNames collects distinct generic variables in a type tree.
+func genericTypeVariableNames(typ Type) []string {
+	seenNames := make(map[string]bool)
+	seenPointers := make(map[*Type]bool)
+	var names []string
+	var visitValue func(Type)
+	var visitPointer func(*Type)
+	visitPointer = func(current *Type) {
+		if current == nil || seenPointers[current] { return }
+		seenPointers[current] = true
+		visitValue(*current)
+	}
+	visitValue = func(current Type) {
+		if current.Kind == TypeVariable {
+			if current.Name != "" && !seenNames[current.Name] {
+				seenNames[current.Name] = true
+				names = append(names, current.Name)
+			}
+			return
+		}
+		visitPointer(current.Item)
+		visitPointer(current.Row)
+		visitPointer(current.Return)
+		for index := range current.Fields { visitValue(current.Fields[index].Type) }
+		for index := range current.Parameters { visitValue(current.Parameters[index].Type) }
+	}
+	visitValue(typ)
+	return names
+}
+// genericCallbackEvidenceVariableNames returns variables that can be
+// constrained by a callback's covariant result positions. Callback parameter
+// domains are contravariant and must not be treated as evidence.
+func genericCallbackEvidenceVariableNames(callback Type) []string {
+	if callback.Kind != TypeFunction || callback.Return == nil { return nil }
+	seenNames := make(map[string]bool)
+	seenPointers := make(map[*Type]bool)
+	var names []string
+	var visitValue func(Type)
+	var visitPointer func(*Type)
+	visitPointer = func(current *Type) {
+		if current == nil || seenPointers[current] { return }
+		seenPointers[current] = true
+		visitValue(*current)
+	}
+	visitValue = func(current Type) {
+		if current.Kind == TypeVariable {
+			if current.Name != "" && !seenNames[current.Name] {
+				seenNames[current.Name] = true
+				names = append(names, current.Name)
+			}
+			return
+		}
+		visitPointer(current.Item)
+		visitPointer(current.Row)
+		visitPointer(current.Return)
+		for index := range current.Fields { visitValue(current.Fields[index].Type) }
+		// Nested function parameter positions reverse variance and do not
+		// contribute callback result evidence.
+	}
+	visitValue(*callback.Return)
+	return names
+}
+
+// genericConstraintMismatchPath reports the first structural location at which
+// two concrete pieces of generic evidence disagree. An empty result means
+// the conflict is not attributable to a record field.
+func genericConstraintMismatchPath(left, right Type) string {
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) { return "recursive" }
+	return genericConstraintMismatchPathAt(left, right, "")
+}
+
+func genericConstraintMismatchPathAt(left, right Type, path string) string {
+ if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny { return "" }
+ if left.Kind == TypeNullable && left.Item != nil { left = *left.Item }
+ if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
+ if left.Kind != right.Kind { return path }
+ switch left.Kind {
+ case TypeList:
+  if left.Item != nil && right.Item != nil {
+   next := "item"
+   if path != "" { next = path + ".item" }
+   return genericConstraintMismatchPathAt(*left.Item, *right.Item, next)
+  }
+ case TypeTable:
+  if left.Row != nil && right.Row != nil {
+   next := "row"
+   if path != "" { next = path + ".row" }
+   return genericConstraintMismatchPathAt(*left.Row, *right.Row, next)
+  }
+ case TypeRecord:
+  rightFields := make(map[string]TypeField, len(right.Fields))
+  for _, field := range right.Fields { rightFields[field.Name] = field }
+  for _, field := range left.Fields {
+   other, ok := rightFields[field.Name]
+   if !ok { continue }
+   next := field.Name
+   if path != "" { next = path + "." + field.Name }
+   if mismatch := genericConstraintMismatchPathAt(field.Type, other.Type, next); mismatch != "" { return mismatch }
+  }
+ case TypeFunction:
+  // Function parameter domains are contravariant and are not part of the
+  // callback-result evidence path. Only the return position is covariant.
+  if (left.Return == nil) != (right.Return == nil) {
+   if path == "" { return "return" }
+   return path + ".return"
+  }
+  if left.Return != nil {
+   next := "return"
+   if path != "" { next = path + ".return" }
+   return genericConstraintMismatchPathAt(*left.Return, *right.Return, next)
+  }
+ case TypePrimitive, TypeVariable:
+  if left.Name != right.Name { return path }
+ }
+ return ""
+}
+// mergeGenericConstraintTypes combines independent pieces of evidence for
+// one generic variable. Nullable evidence widens a non-nullable type, and
+// compatible structural evidence is merged recursively. A fallback to any
+// caused by an actual conflict is rejected; explicit any remains valid.
+func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
+		if TypesEqual(left, right) { return cloneTypeGraph(left), true }
+		return UnknownType(), false
+	}
+	if left.Kind == TypeUnknown { return cloneType(right), true }
+	if right.Kind == TypeUnknown { return cloneType(left), true }
+	if !genericConstraintEvidenceCompatible(left, right) {
+		return UnknownType(), false
+	}
+	return mergeCompatibleGenericConstraintEvidence(left, right), true
+}
+
+// normalizeGenericConstraintEvidence removes nullable wrappers that carry no
+// payload information. A nil nullable payload is treated like an unknown
+// annotation, not as a conflicting concrete type.
+func normalizeGenericConstraintEvidence(typ Type) Type {
+	if typ.Kind != TypeNullable { return typ }
+	if typ.Item == nil { return UnknownType() }
+	// Reuse NullableType's canonicalization instead of rebuilding the wrapper
+	// directly. Raw Type values can bypass the constructor and otherwise retain
+	// semantically redundant forms such as nullable<unknown> or nullable<never>.
+	return NullableType(normalizeGenericConstraintEvidence(*typ.Item))
+}
+
+// mergeCompatibleGenericConstraintEvidence preserves the generic solver's
+// neutral-evidence rules recursively. MergeTypes is a general common-supertype
+// operation where unknown widens to any; generic evidence instead treats
+// unknown and never as neutral, including inside containers.
+func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
+	if left.Kind == TypeUnknown { return cloneType(right) }
+	if right.Kind == TypeUnknown { return cloneType(left) }
+	if left.Kind == TypeNever { return cloneType(right) }
+	if right.Kind == TypeNever { return cloneType(left) }
+	if left.Kind == TypeAny || right.Kind == TypeAny { return AnyType() }
+
+	if left.Kind == TypeNullable || right.Kind == TypeNullable || left.Kind == TypeNull || right.Kind == TypeNull {
+		leftNullable, rightNullable := left.Kind == TypeNullable, right.Kind == TypeNullable
+		if leftNullable { left = typeOrUnknown(left.Item) }
+		if rightNullable { right = typeOrUnknown(right.Item) }
+		if left.Kind == TypeNull && right.Kind == TypeNull { return Type{Kind: TypeNull} }
+		if left.Kind == TypeNull { return NullableType(right) }
+		if right.Kind == TypeNull { return NullableType(left) }
+		merged := mergeCompatibleGenericConstraintEvidence(left, right)
+		if leftNullable || rightNullable { return NullableType(merged) }
+		return merged
+	}
+
+	switch left.Kind {
+	case TypeList:
+		item := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
+		return Type{Kind: TypeList, Item: typePointer(item)}
+	case TypeTable:
+		row := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
+		return Type{Kind: TypeTable, Row: typePointer(row)}
+	case TypeRecord:
+		fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
+		rightFields := make(map[string]TypeField, len(right.Fields))
+		leftNames := make(map[string]struct{}, len(left.Fields))
+		for _, field := range right.Fields { rightFields[field.Name] = field }
+		for _, field := range left.Fields {
+			leftNames[field.Name] = struct{}{}
+			if other, ok := rightFields[field.Name]; ok {
+				fields = append(fields, TypeField{Name:field.Name, Type:mergeCompatibleGenericConstraintEvidence(field.Type, other.Type), Optional:field.Optional || other.Optional})
+			} else {
+				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+			}
+		}
+		for _, field := range right.Fields {
+			if _, exists := leftNames[field.Name]; !exists {
+				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+			}
+		}
+		// Record field order is not semantically significant. Canonicalize it
+		// so evidence merging is commutative and produces stable cache keys,
+		// diagnostics, and inferred signatures regardless of input order.
+		sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
+		return Type{Kind:TypeRecord, Fields:fields, Open:left.Open || right.Open}
+	case TypeFunction:
+		merged := Type{Kind:TypeFunction}
+		for index := range left.Parameters {
+			lp, rp := left.Parameters[index], right.Parameters[index]
+			parameter, _ := intersectParameterDomains(effectiveFunctionParameterType(lp), effectiveFunctionParameterType(rp))
+			name := lp.Name
+			if name != rp.Name { name = "" }
+			merged.Parameters = append(merged.Parameters, FunctionTypeParameter{Name:name, Type:parameter, Optional:lp.Optional && rp.Optional})
+		}
+		result := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
+		merged.Return = typePointer(result)
+		return merged
+	default:
+		return MergeTypes(left, right)
+	}
+}
+
+// genericConstraintEvidenceCompatible checks compatibility recursively before
+// widening incompatible nested positions. Explicit any and unknown evidence
+// remain permissive; concrete conflicts do not.
+func genericConstraintEvidenceCompatible(left, right Type) bool {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
+	if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny {
+		return true
+	}
+	if left.Kind == TypeNever || right.Kind == TypeNever { return true }
+	if left.Kind == TypeNullable && left.Item != nil {
+		if right.Kind == TypeNull { return true }
+		if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
+		left = *left.Item
+	}
+	if right.Kind == TypeNullable && right.Item != nil {
+		if left.Kind == TypeNull { return true }
+		right = *right.Item
+	}
+	if left.Kind == TypeNull || right.Kind == TypeNull { return true }
+	if left.Kind != right.Kind { return false }
+	switch left.Kind {
+	case TypePrimitive, TypeVariable:
+		return left.Name == right.Name
+	case TypeList:
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
+	case TypeTable:
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
+	case TypeRecord:
+		rightFields := make(map[string]TypeField, len(right.Fields))
+		for _, field := range right.Fields { rightFields[field.Name] = field }
+		for _, field := range left.Fields {
+			if other, ok := rightFields[field.Name]; ok && !genericConstraintEvidenceCompatible(field.Type, other.Type) { return false }
+		}
+		return true
+	case TypeFunction:
+		if len(left.Parameters) != len(right.Parameters) { return false }
+		for index := range left.Parameters {
+			if _, ok := intersectParameterDomains(effectiveFunctionParameterType(left.Parameters[index]), effectiveFunctionParameterType(right.Parameters[index])); !ok { return false }
+		}
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
+	default:
+		return left.Kind == right.Kind
+	}
+}
+
+// recordUnificationShapeCompatible applies record width, openness, and
+// optional-field rules before recursively unifying field types.
+func recordUnificationShapeCompatible(pattern, actual Type, actualFields map[string]TypeField) bool {
+	if actual.Open && !pattern.Open { return false }
+	patternNames := make(map[string]struct{}, len(pattern.Fields))
+	for _, field := range pattern.Fields {
+		patternNames[field.Name] = struct{}{}
+		other, exists := actualFields[field.Name]
+		if !exists {
+			if field.Optional { continue }
+			return false
+		}
+		if !field.Optional && other.Optional { return false }
+	}
+	if !pattern.Open {
+		for _, field := range actual.Fields {
+			if _, exists := patternNames[field.Name]; !exists { return false }
+		}
+	}
+	return true
+}
+
+// typeContainsVariable reports whether a type tree refers to the named
+// generic variable. Binding T to a structure containing T would create an
+// infinite recursive type and make substitution/formatting non-terminating.
+func typeContainsVariable(typ Type, name string) bool {
+	if typ.Kind == TypeVariable {
+		return typ.Name == name
+	}
+	if typ.Item != nil && typeContainsVariable(*typ.Item, name) { return true }
+	if typ.Row != nil && typeContainsVariable(*typ.Row, name) { return true }
+	if typ.Return != nil && typeContainsVariable(*typ.Return, name) { return true }
+	for _, field := range typ.Fields {
+		if typeContainsVariable(field.Type, name) { return true }
+	}
+	for _, parameter := range typ.Parameters {
+		if typeContainsVariable(parameter.Type, name) { return true }
+	}
+	return false
+}
+
+// typeContainsVariableThroughBindings follows existing aliases while
+// checking for an occurs condition. Unlike substitution, it must preserve
+// unresolved variable identity: replacing an unbound T with unknown here
+// would hide an indirect recursive binding.
+func typeContainsVariableThroughBindings(typ Type, name string, variables map[string]Type, active map[string]bool) bool {
+	return typeContainsVariableThroughBindingsGraph(typ, name, variables, active, make(map[*Type]bool))
+}
+
+func typeContainsVariableThroughBindingsPointer(typ *Type, name string, variables map[string]Type, active, seen map[*Type]bool) bool {
+	if typ == nil || seen[typ] { return false }
+	seen[typ] = true
+	return typeContainsVariableThroughBindingsGraph(*typ, name, variables, active, seen)
+}
+
+func typeContainsVariableThroughBindingsGraph(typ Type, name string, variables map[string]Type, active map[string]bool, seen map[*Type]bool) bool {
+	if typ.Kind == TypeVariable {
+		if typ.Name == name { return true }
+		if active[typ.Name] { return false }
+		bound, ok := variables[typ.Name]
+		if !ok { return false }
+		active[typ.Name] = true
+		found := typeContainsVariableThroughBindingsGraph(bound, name, variables, active, seen)
+		delete(active, typ.Name)
+		return found
+	}
+	if typeContainsVariableThroughBindingsPointer(typ.Item, name, variables, active, seen) { return true }
+	if typeContainsVariableThroughBindingsPointer(typ.Row, name, variables, active, seen) { return true }
+	if typeContainsVariableThroughBindingsPointer(typ.Return, name, variables, active, seen) { return true }
+	for index := range typ.Fields {
+		if typeContainsVariableThroughBindingsGraph(typ.Fields[index].Type, name, variables, active, seen) { return true }
+	}
+	for index := range typ.Parameters {
+		if typeContainsVariableThroughBindingsGraph(typ.Parameters[index].Type, name, variables, active, seen) { return true }
+	}
+	return false
+}
+
+// unifyCallbackTypeVariables learns generic variables from a callback's return
+// type only. Callback parameter domains are checked separately by
+// callbackAssignable after ordinary arguments have established the generic
+// substitutions. Treating callback parameters as invariant unification inputs
+// incorrectly rejects safe contravariant callbacks and can infer T from a
+// lambda-local annotation instead of the data argument.
+func unifyCallbackTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	return unifyCallbackTypeVariablesDetailed(pattern, actual, variables) == nil
+}
+
+// unifyCallbackTypeVariablesDetailed preserves callback-specific variance:
+// only covariant result positions contribute evidence; parameter domains are
+// deferred to callbackAssignable after ordinary argument inference.
+func unifyCallbackTypeVariablesDetailed(pattern, actual Type, variables map[string]Type) error {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return nil }
+	if pattern.Kind != TypeFunction || actual.Kind != TypeFunction {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback", Cause: fmt.Errorf("expected function types, got %s and %s", pattern.String(), actual.String())}
+	}
+	if len(pattern.Parameters) != len(actual.Parameters) {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameters", Cause: fmt.Errorf("parameter count mismatch: %d and %d", len(pattern.Parameters), len(actual.Parameters))}
+	}
+	for index := range pattern.Parameters {
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
+			return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameter."+pattern.Parameters[index].Name+".optional", Cause: fmt.Errorf("optional parameter shape mismatch")}
+		}
+	}
+	if (pattern.Return == nil) != (actual.Return == nil) {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback.return", Cause: fmt.Errorf("return presence mismatch")}
+	}
+	candidate := make(map[string]Type, len(variables))
+	for name, typ := range variables { candidate[name] = cloneType(typ) }
+	if pattern.Return != nil && !unifyCovariantTypeVariables(*pattern.Return, *actual.Return, candidate) {
+		return &GenericUnificationError{Stage: "callback result unification", Path: genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, "callback.return"), Cause: fmt.Errorf("callback result types are incompatible")}
+	}
+	for name := range variables { delete(variables, name) }
+	for name, typ := range candidate { variables[name] = typ }
+	return nil
+}
+// unifyCovariantTypeVariables collects generic evidence only through
+// covariant result positions. Nested callbacks reverse variance again: their
+// parameter domains are checked later by callbackAssignable and must not bind
+// variables, while their return positions can contribute evidence.
+func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	return unifyCovariantTypeVariablesGraph(&pattern, &actual, variables, make(map[genericUnificationNodePair]bool))
+}
+
+// unifyCovariantTypeVariablesGraph follows only covariant result evidence.
+// Callback parameter domains are shape-checked but never used to infer types.
 // substituteKnownTypeVariables resolves aliases that have bindings while
 // preserving unbound generic variables. Constraint solving must not turn a
 // partially known structure such as list<U> into list<unknown>, because U may
