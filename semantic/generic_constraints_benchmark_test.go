@@ -384,3 +384,33 @@ func BenchmarkGenericConstraintSolveManySingletonSCCs(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkGenericConstraintDenseSingleSCC(size int) *GenericConstraintSet {
+	constraints := NewGenericConstraintSet()
+	for index := 0; index < size; index++ {
+		from := fmt.Sprintf("D%06d", index)
+		for _, offset := range []int{1, 2, 7, 19} {
+			to := fmt.Sprintf("D%06d", (index+offset)%size)
+			_ = constraints.AddSubtypeRelation(from, to)
+		}
+	}
+	_ = constraints.AddLowerBoundAt("D000000", primitive("number"), "benchmark.lower")
+	_ = constraints.AddUpperBoundAt(fmt.Sprintf("D%06d", size/2), AnyType(), "benchmark.upper")
+	return constraints
+}
+
+func BenchmarkGenericConstraintSolveDenseSingleSCC(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		b.Run(fmt.Sprintf("nodes-%d", size), func(b *testing.B) {
+			constraints := benchmarkGenericConstraintDenseSingleSCC(size)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				if _, err := constraints.Solve(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
