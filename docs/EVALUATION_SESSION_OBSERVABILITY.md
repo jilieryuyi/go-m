@@ -67,6 +67,28 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Execute an incremental plan with bounded parallelism
+
+```go
+report, err := current.ExecuteIncrementalPlan(
+    ctx, work, 4, // at most four independent SCCs at once
+)
+if err != nil {
+    // report retains completed results and final failed/blocked states.
+    return fmt.Errorf("incremental execution: %w", err)
+}
+_ = report
+```
+
+The executor gives each worker its own `EvaluationContext`; contexts track a
+single active thunk chain and must not be shared between independent workers.
+A failed SCC blocks its transitive dependents, but unrelated ready SCCs keep
+running. The returned report contains partial member results, final step
+states, and completed/failed/blocked counts. Cancellation prevents new work
+from being claimed and is propagated to active thunk evaluation. A fresh
+tracker is created on a retry; transient cancellation/resource failures leave
+the underlying thunks retryable.
+
 ## Evaluate a planned SCC through existing member thunks
 
 ```go
