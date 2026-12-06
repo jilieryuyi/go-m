@@ -21,6 +21,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-158 — Indexed generic subtype relation storage
+
+- Added an endpoint-pair index for logical subtype relations, replacing the linear scan in AddSubtypeRelationAt with average constant-time lookup.
+- Kept provenance enrichment semantics unchanged: duplicate endpoint pairs remain one logical relation and only new source spans advance the relation version.
+- Relation removal deletes the removed key and repairs shifted slice indexes. Clone builds an independent index, preventing mutations from leaking between constraint sets.
+- Added zero-value initialization, duplicate/provenance, removal-shift, clone-isolation tests, and insertion benchmarks at 64/256/1024/4096 existing relations.
+- GitHub Actions still fails before any job step starts (zero steps across all jobs), including the latest repair commit. This is not a Go compiler or unit-test result; local test execution has not been available in this session.
+
 ## P9-157 — Iterative structural-bound SCC scheduling
 
 - Replaced recursive Tarjan traversal in structural dependent-bound scheduling with iterative Kosaraju passes. User-authored generic-bound dependency depth no longer consumes the Go call stack.
