@@ -62,12 +62,17 @@ func TestInferTypesRecursiveLetFunctionUsesDeclaredSignature(t *testing.T) {
 }
 
 func TestInferTypesMutuallyRecursiveLetFunctions(t *testing.T) {
-	program, inferred := inferSource(t, "let isEven = (n as number) => if n = 0 then true else @isOdd(n - 1), isOdd = (n as number) => if n = 0 then false else @isEven(n - 1) in isEven(4)")
-	if got := inferred.Types[program.Expression]; got.String() != "logical" {
-		t.Fatalf("mutually recursive invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
-	}
-	if len(inferred.Diagnostics) != 0 {
-		t.Fatalf("mutually recursive functions produced diagnostics: %#v", inferred.Diagnostics)
+	for _, source := range []string{
+		"let isEven = (n as number) => if n = 0 then true else @isOdd(n - 1), isOdd = (n as number) => if n = 0 then false else @isEven(n - 1) in isEven(4)",
+		"let isOdd = (n as number) => if n = 0 then false else @isEven(n - 1), isEven = (n as number) => if n = 0 then true else @isOdd(n - 1) in isEven(4)",
+	} {
+		program, inferred := inferSource(t, source)
+		if got := inferred.Types[program.Expression]; got.String() != "logical" {
+			t.Fatalf("mutually recursive invocation type = %s; source=%s; diagnostics=%#v", got.String(), source, inferred.Diagnostics)
+		}
+		if len(inferred.Diagnostics) != 0 {
+			t.Fatalf("mutually recursive functions produced diagnostics: %#v; source=%s", inferred.Diagnostics, source)
+		}
 	}
 }
 
