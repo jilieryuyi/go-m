@@ -201,3 +201,60 @@ func TestExecuteIncrementalPlanCancelsUnstartedStepsAfterInFlightCancellation(t 
 	}
 	if len(report.Results) != 0 { t.Fatalf("canceled plan published results: %+v", report.Results) }
 }
+
+
+func TestExecuteIncrementalPlanBetweenSessionsValidatesBeforeStartingWorkers(t *testing.T) {
+	environment := NewEnvironment(nil)
+	previousProgram := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
+	currentProgram := parseSessionProgram(t, `section Main; A = 2; B = A + 1;`)
+	previous, err := NewEvaluationSession(nil, previousProgram, environment, 501)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 502)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := current.IncrementalExecutionPlanFrom(previous)
+
+	t.Run("valid plan executes", func(t *testing.T) {
+		report, runErr := current.ExecuteIncrementalPlanBetweenSessions(
+			context.Background(), plan, previous, 2,
+		)
+		if runErr != nil {
+			t.Fatalf("execute validated plan: %v; report=%+v", runErr, report)
+		}
+		if report.Completed != len(plan.Steps) {
+			t.Fatalf("completed=%d planned=%d", report.Completed, len(plan.Steps))
+		}
+		if got := current.memberValues[semantic.MemberIdentity{Section: "Main", Member: "B"}].String(); got != "3" {
+			t.Fatalf("B = %s, want 3", got)
+		}
+	})
+
+	t.Run("forged previous diff is rejected before execution", func(t *testing.T) {
+		fresh, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 503)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forged := fresh.IncrementalExecutionPlanFrom(previous)
+		if len(forged.Diff.Modified) == 0 {
+			t.Fatal("fixture must contain a modified member")
+		}
+		forged.Diff = forged.Diff.Clone()
+		forged.Diff.Modified = nil
+
+		report, runErr := fresh.ExecuteIncrementalPlanBetweenSessions(
+			context.Background(), forged, previous, 2,
+		)
+		if runErr == nil || !strings.Contains(runErr.Error(), "diff does not match") {
+			t.Fatalf("error = %v, want previous/current diff mismatch", runErr)
+		}
+		if report.Completed != 0 || report.Failed != 0 || len(report.Results) != 0 || len(report.Steps) != 0 {
+			t.Fatalf("invalid plan started execution: %+v", report)
+		}
+		if len(fresh.memberValues) != 0 {
+			t.Fatalf("invalid plan mutated reusable member cache: %#v", fresh.memberValues)
+		}
+	})
+}
