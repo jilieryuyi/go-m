@@ -1,0 +1,319 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"sync"
+)
+
+// ResourceFactory creates one pooled value and its final cleanup callback.
+// The callback is invoked exactly once after the last lease is released.
+type ResourceFactory func(context.Context) (value any, cleanup func(context.Context) error, err error)
+
+// ResourcePoolStats is a point-in-time snapshot of a ResourcePool.
+type ResourcePoolStats struct {
+	Entries       int
+	ActiveLeases  int
+	Creating      int
+	Releasing     int
+	FailedCleanup int
+	Closed        bool
+}
+
+type resourcePoolEntry struct {
+	key      string
+	value    any
+	cleanup  func(context.Context) error
+	refs     int
+	creating bool
+	releasing bool
+	failed   error
+	changed  chan struct{}
+}
+
+// ResourcePool shares lazily created resources by key. It is safe for
+// concurrent use. A failed final cleanup remains addressable for explicit
+// retry instead of silently discarding the resource.
+type ResourcePool struct {
+	mu      sync.Mutex
+	entries map[string]*resourcePoolEntry
+	closed  bool
+}
+
+// ResourceLease is one independently releasable reference to a pooled value.
+type ResourceLease struct {
+	pool    *ResourcePool
+	entry   *resourcePoolEntry
+	once    sync.Once
+}
+
+var (
+	ErrResourcePoolClosed = fmt.Errorf("M resource pool is closed")
+	ErrResourcePoolBusy   = fmt.Errorf("M resource pool has active leases or operations")
+	ErrResourcePoolKey    = fmt.Errorf("M resource pool key must not be empty")
+)
+
+// NewResourcePool creates an empty resource pool.
+func NewResourcePool() *ResourcePool {
+	return &ResourcePool{entries: make(map[string]*resourcePoolEntry)}
+}
+
+// Acquire returns a lease for key, creating the resource once when necessary.
+// Concurrent callers for the same key wait for the in-flight factory rather
+// than creating duplicate values. Different keys can be created concurrently.
+func (p *ResourcePool) Acquire(ctx context.Context, key string, factory ResourceFactory) (*ResourceLease, any, error) {
+	if p == nil {
+		return nil, nil, fmt.Errorf("nil M resource pool")
+	}
+	if ctx == nil {
+		return nil, nil, fmt.Errorf("nil resource acquisition context")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	if key == "" {
+		return nil, nil, ErrResourcePoolKey
+	}
+	if factory == nil {
+		return nil, nil, fmt.Errorf("nil resource factory")
+	}
+	for {
+		p.mu.Lock()
+		if p.closed {
+			p.mu.Unlock()
+			return nil, nil, ErrResourcePoolClosed
+		}
+		entry := p.entries[key]
+		if entry != nil {
+			if entry.creating || entry.releasing {
+				changed := entry.changed
+				p.mu.Unlock()
+				select {
+				case <-ctx.Done():
+					return nil, nil, ctx.Err()
+				case <-changed:
+					continue
+				}
+			}
+			if entry.failed != nil {
+				err := entry.failed
+				p.mu.Unlock()
+				return nil, nil, fmt.Errorf("resource %q cleanup requires retry: %w", key, err)
+			}
+			entry.refs++
+			lease := &ResourceLease{pool: p, entry: entry}
+			value := entry.value
+			p.mu.Unlock()
+			return lease, value, nil
+		}
+		entry = &resourcePoolEntry{key: key, refs: 1, creating: true, changed: make(chan struct{})}
+		p.entries[key] = entry
+		p.mu.Unlock()
+
+		value, cleanup, err := callResourceFactory(ctx, factory)
+		p.mu.Lock()
+		entry.creating = false
+		if err == nil && cleanup == nil {
+			err = fmt.Errorf("resource factory returned nil cleanup callback")
+		}
+		if err != nil {
+			delete(p.entries, key)
+			signalResourcePoolEntry(entry)
+			p.mu.Unlock()
+			return nil, nil, err
+		}
+		entry.value = value
+		entry.cleanup = cleanup
+		signalResourcePoolEntry(entry)
+		lease := &ResourceLease{pool: p, entry: entry}
+		p.mu.Unlock()
+		return lease, value, nil
+	}
+}
+
+func callResourceFactory(ctx context.Context, factory ResourceFactory) (value any, cleanup func(context.Context) error, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("resource factory panic: %v", recovered)
+		}
+	}()
+	return factory(ctx)
+}
+
+func signalResourcePoolEntry(entry *resourcePoolEntry) {
+	close(entry.changed)
+	entry.changed = make(chan struct{})
+}
+
+// Value returns the resource value associated with the lease.
+func (l *ResourceLease) Value() any {
+	if l == nil || l.entry == nil {
+		return nil
+	}
+	return l.entry.value
+}
+
+// Release relinquishes this lease. The final lease triggers cleanup. A failed
+// cleanup is retained in the pool and can be retried with RetryCleanup.
+func (l *ResourceLease) Release(ctx context.Context) error {
+	if l == nil || l.pool == nil || l.entry == nil {
+		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil resource release context")
+	}
+	var releaseErr error
+	l.once.Do(func() {
+		releaseErr = l.pool.releaseEntry(ctx, l.entry)
+	})
+	return releaseErr
+}
+
+func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntry) error {
+	p.mu.Lock()
+	if p.entries[entry.key] != entry || entry.refs <= 0 {
+		p.mu.Unlock()
+		return nil
+	}
+	entry.refs--
+	if entry.refs > 0 {
+		p.mu.Unlock()
+		return nil
+	}
+	entry.releasing = true
+	signalResourcePoolEntry(entry)
+	cleanup := entry.cleanup
+	p.mu.Unlock()
+
+	err := callResourceCleanup(ctx, cleanup)
+	p.mu.Lock()
+	entry.releasing = false
+	if err != nil {
+		entry.failed = err
+	} else if p.entries[entry.key] == entry {
+		delete(p.entries, entry.key)
+	}
+	signalResourcePoolEntry(entry)
+	p.mu.Unlock()
+	return err
+}
+
+func callResourceCleanup(ctx context.Context, cleanup func(context.Context) error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("resource cleanup panic: %v", recovered)
+		}
+	}()
+	return cleanup(ctx)
+}
+
+// RetryCleanup retries a failed final cleanup for key. It never retries an
+// entry that still has active leases or is already being released.
+func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
+	if p == nil {
+		return fmt.Errorf("nil M resource pool")
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil resource cleanup context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	entry := p.entries[key]
+	if entry == nil || entry.refs != 0 || entry.failed == nil || entry.releasing || entry.creating {
+		p.mu.Unlock()
+		return fmt.Errorf("resource %q is not in a retryable failed state", key)
+	}
+	entry.releasing = true
+	signalResourcePoolEntry(entry)
+	cleanup := entry.cleanup
+	p.mu.Unlock()
+
+	err := callResourceCleanup(ctx, cleanup)
+	p.mu.Lock()
+	entry.releasing = false
+	if err != nil {
+		entry.failed = err
+	} else {
+		entry.failed = nil
+		if p.entries[key] == entry {
+			delete(p.entries, key)
+		}
+	}
+	signalResourcePoolEntry(entry)
+	p.mu.Unlock()
+	return err
+}
+
+// Stats returns aggregate pool state without exposing internal entries.
+func (p *ResourcePool) Stats() ResourcePoolStats {
+	if p == nil {
+		return ResourcePoolStats{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	stats := ResourcePoolStats{Entries: len(p.entries), Closed: p.closed}
+	for _, entry := range p.entries {
+		stats.ActiveLeases += entry.refs
+		if entry.creating { stats.Creating++ }
+		if entry.releasing { stats.Releasing++ }
+		if entry.failed != nil { stats.FailedCleanup++ }
+	}
+	return stats
+}
+
+// Close prevents future acquisitions and releases all idle resources. It
+// returns ErrResourcePoolBusy without changing the pool when leases or
+// in-flight operations exist. Failed cleanup entries remain retryable.
+func (p *ResourcePool) Close(ctx context.Context) error {
+	if p == nil {
+		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil resource pool close context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return nil
+	}
+	for _, entry := range p.entries {
+		if entry.refs != 0 || entry.creating || entry.releasing {
+			p.mu.Unlock()
+			return ErrResourcePoolBusy
+		}
+	}
+	p.closed = true
+	entries := make([]*resourcePoolEntry, 0, len(p.entries))
+	for _, entry := range p.entries {
+		if entry.failed == nil {
+			entry.releasing = true
+			signalResourcePoolEntry(entry)
+			entries = append(entries, entry)
+		}
+	}
+	p.mu.Unlock()
+
+	var failures []error
+	for _, entry := range entries {
+		err := callResourceCleanup(ctx, entry.cleanup)
+		p.mu.Lock()
+		entry.releasing = false
+		if err != nil {
+			entry.failed = err
+			failures = append(failures, fmt.Errorf("%s: %w", entry.key, err))
+		} else if p.entries[entry.key] == entry {
+			delete(p.entries, entry.key)
+		}
+		signalResourcePoolEntry(entry)
+		p.mu.Unlock()
+	}
+	if len(failures) != 0 {
+		return fmt.Errorf("resource pool close failed: %v", failures)
+	}
+	return nil
+}
