@@ -14,51 +14,67 @@ func TypesEqual(left, right Type) bool {
 	return bytes.Equal(encodeTypeFingerprint(left), encodeTypeFingerprint(right))
 }
 
-func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
-	if left == nil || right == nil { return left == right }
-	pair := typePair{source:left, target:right}
-	if active[pair] { return true }
-	active[pair] = true
-	defer delete(active, pair)
+func typesEqualGraph(left, right *Type, _ map[typePair]bool) bool {
+	type comparison struct { left, right *Type }
+	seen := make(map[typePair]bool)
+	stack := []comparison{{left: left, right: right}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		l, r := current.left, current.right
+		if l == nil || r == nil {
+			if l != r { return false }
+			continue
+		}
+		pair := typePair{source: l, target: r}
+		if seen[pair] { continue }
+		seen[pair] = true
 
-	l, r := *left, *right
-	// TypeKind is an exported enum and callers can construct values outside
-	// the declared range. Such descriptors are malformed, not equal types.
-	if l.Kind > TypeNever || r.Kind > TypeNever { return false }
-	if l.Kind != r.Kind || l.Name != r.Name || l.Open != r.Open { return false }
-	if !typesEqualGraph(l.Item, r.Item, active) ||
-		!typesEqualGraph(l.Row, r.Row, active) ||
-		!typesEqualGraph(l.Return, r.Return, active) { return false }
+		leftType, rightType := *l, *r
+		// TypeKind is exported and can be constructed outside the declared
+		// range. Malformed descriptors are not structurally equal.
+		if leftType.Kind > TypeNever || rightType.Kind > TypeNever { return false }
+		if leftType.Kind != rightType.Kind ||
+			leftType.Name != rightType.Name ||
+			leftType.Open != rightType.Open { return false }
 
-	if len(l.Fields) != len(r.Fields) { return false }
-	rightFields := make(map[string]*TypeField, len(r.Fields))
-	for index := range r.Fields {
-		field := &r.Fields[index]
-		if _, exists := rightFields[field.Name]; exists { return false }
-		rightFields[field.Name] = field
-	}
-	leftNames := make(map[string]struct{}, len(l.Fields))
-	for index := range l.Fields {
-		field := &l.Fields[index]
-		if _, exists := leftNames[field.Name]; exists { return false }
-		leftNames[field.Name] = struct{}{}
-		other, exists := rightFields[field.Name]
-		if !exists || field.Optional != other.Optional || !typesEqualGraph(&field.Type, &other.Type, active) { return false }
-	}
+		stack = append(stack,
+			comparison{left: leftType.Item, right: rightType.Item},
+			comparison{left: leftType.Row, right: rightType.Row},
+			comparison{left: leftType.Return, right: rightType.Return},
+		)
 
-	if len(l.Parameters) != len(r.Parameters) { return false }
-	for index := range l.Parameters {
-		lp, rp := l.Parameters[index], r.Parameters[index]
-		if lp.Optional != rp.Optional { return false }
-		// Optional parameters implicitly admit null. Compare their effective
-		// argument domains, matching the canonical fingerprint encoder.
-		leftParameterType := effectiveFunctionParameterType(lp)
-		rightParameterType := effectiveFunctionParameterType(rp)
-		if !typesEqualGraph(&leftParameterType, &rightParameterType, active) { return false }
+		if len(leftType.Fields) != len(rightType.Fields) { return false }
+		rightFields := make(map[string]*TypeField, len(rightType.Fields))
+		for index := range rightType.Fields {
+			field := &rightType.Fields[index]
+			if _, exists := rightFields[field.Name]; exists { return false }
+			rightFields[field.Name] = field
+		}
+		leftNames := make(map[string]struct{}, len(leftType.Fields))
+		for index := range leftType.Fields {
+			field := &leftType.Fields[index]
+			if _, exists := leftNames[field.Name]; exists { return false }
+			leftNames[field.Name] = struct{}{}
+			other, exists := rightFields[field.Name]
+			if !exists || field.Optional != other.Optional { return false }
+			stack = append(stack, comparison{left: &field.Type, right: &other.Type})
+		}
+
+		if len(leftType.Parameters) != len(rightType.Parameters) { return false }
+		for index := range leftType.Parameters {
+			leftParameter, rightParameter := leftType.Parameters[index], rightType.Parameters[index]
+			if leftParameter.Optional != rightParameter.Optional { return false }
+			// Formal parameter names are non-semantic. Optional parameters
+			// compare their effective argument domains, as in the fingerprint.
+			leftParameterType := effectiveFunctionParameterType(leftParameter)
+			rightParameterType := effectiveFunctionParameterType(rightParameter)
+			stack = append(stack, comparison{left: &leftParameterType, right: &rightParameterType})
+		}
 	}
 	return true
 }
-
 
 // typeGraphHasCycle detects pointer cycles across every graph edge without
 // recursive calls. Completed shared subgraphs are visited only once.
