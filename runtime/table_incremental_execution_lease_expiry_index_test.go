@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -108,4 +109,38 @@ func TestLeaseExpiryIndexRebuildsOnCheckpointRestore(t *testing.T) {
 	restored.mu.Lock()
 	if restored.leaseExpiry.Len()!=1 { t.Fatalf("expiry heap after post-restore claim=%d, want 1",restored.leaseExpiry.Len()) }
 	restored.mu.Unlock()
+}
+
+func BenchmarkExpiredLeaseIndexLookup(b *testing.B) {
+	for _, count := range []int{256,4096,16384} {
+		b.Run(fmt.Sprintf("running-%d/one-expired",count),func(b *testing.B) {
+			tasks:=make([]TableIncrementalExecutionTask,count)
+			for i:=range tasks { tasks[i]=TableIncrementalExecutionTask{PlanNodeID:fmt.Sprintf("task-%06d",i)} }
+			run,err:=NewTableIncrementalExecutionRun(fmt.Sprintf("expiry-index-bench-%d",count),TableIncrementalExecutionSchedule{
+				UniqueTaskCount:count,Stages:[]TableIncrementalExecutionStage{{Index:0,Tasks:tasks}},
+			})
+			if err!=nil { b.Fatal(err) }
+			now:=time.Now().UTC()
+			run.mu.Lock()
+			for i:=range run.snapshot.Tasks {
+				status:=&run.snapshot.Tasks[i]
+				run.setTaskStateLocked(i,TableIncrementalTaskRunning)
+				status.Attempt=1
+				status.LeaseOwner="worker"
+				status.LeaseToken=1
+				expires:=now.Add(time.Hour)
+				if i==count/2 { expires=now.Add(-time.Second) }
+				status.LeaseExpiresAt=&expires
+				run.pushLeaseExpiryLocked(status)
+			}
+			run.mu.Unlock()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i:=0;i<b.N;i++ {
+				run.mu.Lock()
+				_ = run.firstExpiredLeaseTaskIDLocked(now)
+				run.mu.Unlock()
+			}
+		})
+	}
 }
