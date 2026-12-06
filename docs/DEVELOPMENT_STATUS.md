@@ -13156,3 +13156,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added independent expired-partition / expired-entry counters and regressions for TTL, idle expiration, Store refresh, janitor shutdown, and migration across expired destination partitions.
 - Expired source partitions are not migrated; expired destination partitions are discarded before receiving migrated entries. Zero-value cache Store initializes its map safely.
 - See `docs/P10-152.md`. Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
+
+## P10-153 — Runtime cache reconfiguration (2026-12-06)
+
+- Added atomic `SetOptions` to adjust snapshot/entry capacities, TTL, and idle timeout on a live cache. Negative values normalize to zero.
+- Reconfiguration immediately prunes newly expired partitions and enforces reduced capacity. Capacity eviction follows partition recency; when only part of a partition must be removed to satisfy MaxEntries, surviving identities remain cached.
+- Added `CacheMaintenanceResult` and cumulative `HitRate` reporting.
+- Added tests for snapshot-cap eviction, partial entry trimming, newly enabled expiration, hit-rate calculation, normalization, and concurrent read/store/reconfiguration.
+- See `docs/P10-153.md`. Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified.
