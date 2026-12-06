@@ -68,6 +68,9 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, absolute+".lock")
 	if err != nil { return nil, err }
 	defer lock.release()
+	// Abandoned temporary files can only be left by a previous process.
+	// Sweep them once when opening the store, not on every Load/CAS operation.
+	if err := s.cleanupTemporaryFilesLocked(); err != nil { return nil, err }
 	if err := s.refreshLocked(); err != nil { return nil, err }
 	return s, nil
 }
@@ -120,10 +123,8 @@ func syncCoordinationSnapshotDirectory(dir string) error {
 
 func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() error {
 	// refreshLocked is called only while the store's cross-instance file lock is held.
-	// Any matching temporary file is therefore abandoned by a prior interrupted writer.
-	if err := s.cleanupTemporaryFilesLocked(); err != nil {
-		return err
-	}
+	// Temporary-file cleanup is a constructor-time recovery step; repeating a
+	// directory scan for every read and compare-and-swap adds avoidable I/O.
 	data, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
 		s.snapshot = ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
