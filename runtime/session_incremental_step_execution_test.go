@@ -64,6 +64,18 @@ func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testi
 			t.Fatalf("failed SCC member %v leaked into exported cache", identity)
 		}
 	}
+	statuses := session.MemberStatuses()
+	if len(statuses) != 2 || statuses[0].State != ThunkCompleted || statuses[1].State != ThunkFailed {
+		t.Fatalf("member statuses = %#v; want completed A and failed B", statuses)
+	}
+	if got := session.Stats().CompletedMembers; got != 0 {
+		t.Fatalf("completed member count = %d; uncommitted SCC must contribute zero", got)
+	}
+	child, err := NewIncrementalEvaluationSession(session, program, NewEnvironment(nil), 32)
+	if err != nil { t.Fatal(err) }
+	if got := child.Stats().ReusedMembers; got != 0 {
+		t.Fatalf("child reused %d values from failed SCC; want zero", got)
+	}
 }
 
 func TestEvaluateIncrementalStepStagesCacheUntilExplicitCommit(t *testing.T) {
