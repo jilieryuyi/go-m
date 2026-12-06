@@ -21,6 +21,8 @@ type GenericConstraintGraphEdge struct {
 	Super string
 	ID string
 	Location *SourceSpan
+	// Locations contains every distinct declaration span for this logical edge.
+	Locations []SourceSpan
 }
 
 // GenericConstraintGraphSnapshot is a deterministic, detached view of the
@@ -76,6 +78,7 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 		snapshot.Edges = append(snapshot.Edges, GenericConstraintGraphEdge{
 			Sub: relation.Sub, Super: relation.Super, ID: relation.ID,
 			Location: cloneSourceSpan(relation.Location),
+			Locations: canonicalGenericRelationLocations(relation),
 		})
 	}
 	sort.Slice(snapshot.Edges, func(i,j int) bool {
