@@ -52,6 +52,7 @@ type IncrementalExecutionTracker struct {
 	remainingPrerequisites []int
 	readyQueue []int
 	readyQueueHead int
+	blockedQueue []int
 }
 
 // NewIncrementalExecutionTracker creates a dependency-aware state tracker.
@@ -249,7 +250,9 @@ func (t *IncrementalExecutionTracker) Cancel(index int, cause error) error {
 // other converging DAG frontier cannot enqueue the same node more than once.
 // The head-index queue also avoids repeated slice reslicing during traversal.
 func (t *IncrementalExecutionTracker) blockDependentsLocked(index int, reason string) {
-	queue := make([]int, 0, len(t.steps)-1)
+	// Fail and Cancel are serialized by mu, so one scratch queue can safely be
+	// reused across propagation calls on this tracker.
+	queue := t.blockedQueue[:0]
 	for _, dependentIndex := range t.steps[index].Dependents {
 		dependent := &t.steps[dependentIndex]
 		if isTerminalIncrementalStep(dependent.State) {
@@ -271,6 +274,9 @@ func (t *IncrementalExecutionTracker) blockDependentsLocked(index int, reason st
 			queue = append(queue, dependentIndex)
 		}
 	}
+	// Retain capacity for the next failure/cancellation, but release logical
+	// contents so snapshots and subsequent traversals never observe stale work.
+	t.blockedQueue = queue[:0]
 }
 
 func isTerminalIncrementalStep(state IncrementalStepState) bool {
