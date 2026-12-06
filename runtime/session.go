@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -16,7 +17,7 @@ import (
 // evaluations already in flight.
 type EvaluationSession struct {
 	mu                        sync.RWMutex
-	executionMu               sync.Mutex
+	executionGate             chan struct{}
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
@@ -62,6 +63,30 @@ const maxMemberValueCacheHistory = 8
 // negative values are rejected. The default for existing constructors is 8.
 type EvaluationSessionOptions struct {
 	MaxCacheHistoryVersions int
+}
+
+
+// acquireExecution serializes mutations of one session while allowing callers
+// to abandon the wait when their request context is canceled.
+func (s *EvaluationSession) acquireExecution(ctx context.Context) (func(), error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil M evaluation session")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.executionGate:
+	}
+	// Prefer cancellation if it raced with ownership acquisition. Returning
+	// the token keeps the session available to the next caller.
+	if err := ctx.Err(); err != nil {
+		s.executionGate <- struct{}{}
+		return nil, err
+	}
+	return func() { s.executionGate <- struct{}{} }, nil
 }
 
 // EvaluationStatus reports the lifecycle state of the session's top-level
@@ -432,6 +457,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 		hostEnvironmentFingerprint = environmentSnapshot.Fingerprint()
 	}
 	session := &EvaluationSession{
+		executionGate: make(chan struct{}, 1),
 		revision:    revision,
 		evaluator:   evaluator,
 		program:     programSnapshot,
@@ -443,6 +469,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 		dependencyGraph: dependencyGraph,
 		cacheHistoryLimit: maxMemberValueCacheHistory,
 	}
+	session.executionGate <- struct{}{}
 	if len(programSnapshot.Sections) != 0 && session.dependencyGraph == nil {
 		session.dependencyGraph = semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
 	}
