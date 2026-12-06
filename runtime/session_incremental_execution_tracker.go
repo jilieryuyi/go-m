@@ -221,18 +221,7 @@ func (t *IncrementalExecutionTracker) Fail(index int, cause error) error {
 	}
 	step.State = IncrementalStepFailed
 	if cause != nil { step.Error = cause.Error() }
-	queue := append([]int(nil), step.Dependents...)
-	for len(queue) > 0 {
-		next := queue[0]
-		queue = queue[1:]
-		dependent := &t.steps[next]
-		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepCanceled || dependent.State == IncrementalStepBlocked {
-			continue
-		}
-		dependent.State = IncrementalStepBlocked
-		dependent.Error = fmt.Sprintf("blocked by failed prerequisite step %d", index)
-		queue = append(queue, dependent.Dependents...)
-	}
+	t.blockDependentsLocked(index, fmt.Sprintf("blocked by failed prerequisite step %d", index))
 	return nil
 }
 
@@ -250,19 +239,45 @@ func (t *IncrementalExecutionTracker) Cancel(index int, cause error) error {
 	}
 	step.State = IncrementalStepCanceled
 	if cause != nil { step.Error = cause.Error() }
-	queue := append([]int(nil), step.Dependents...)
-	for len(queue) > 0 {
-		next := queue[0]
-		queue = queue[1:]
-		dependent := &t.steps[next]
-		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepCanceled || dependent.State == IncrementalStepBlocked {
+	t.blockDependentsLocked(index, fmt.Sprintf("blocked by canceled prerequisite step %d", index))
+	return nil
+}
+
+
+// blockDependentsLocked marks the transitive dependent closure as blocked.
+// Nodes are marked when enqueued, rather than when dequeued, so a diamond or
+// other converging DAG frontier cannot enqueue the same node more than once.
+// The head-index queue also avoids repeated slice reslicing during traversal.
+func (t *IncrementalExecutionTracker) blockDependentsLocked(index int, reason string) {
+	queue := make([]int, 0, len(t.steps)-1)
+	for _, dependentIndex := range t.steps[index].Dependents {
+		dependent := &t.steps[dependentIndex]
+		if isTerminalIncrementalStep(dependent.State) {
 			continue
 		}
 		dependent.State = IncrementalStepBlocked
-		dependent.Error = fmt.Sprintf("blocked by canceled prerequisite step %d", index)
-		queue = append(queue, dependent.Dependents...)
+		dependent.Error = reason
+		queue = append(queue, dependentIndex)
 	}
-	return nil
+	for head := 0; head < len(queue); head++ {
+		current := queue[head]
+		for _, dependentIndex := range t.steps[current].Dependents {
+			dependent := &t.steps[dependentIndex]
+			if isTerminalIncrementalStep(dependent.State) {
+				continue
+			}
+			dependent.State = IncrementalStepBlocked
+			dependent.Error = reason
+			queue = append(queue, dependentIndex)
+		}
+	}
+}
+
+func isTerminalIncrementalStep(state IncrementalStepState) bool {
+	return state == IncrementalStepCompleted ||
+		state == IncrementalStepFailed ||
+		state == IncrementalStepCanceled ||
+		state == IncrementalStepBlocked
 }
 
 func (t *IncrementalExecutionTracker) stepLocked(index int) (*IncrementalStepStatus, error) {
