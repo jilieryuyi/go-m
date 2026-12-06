@@ -572,9 +572,15 @@ func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *
 		}
 		argumentLocations[parameterName] = SourceSpanFromAST(binding.argument.Value, file)
 	}
+	parameterNames := make([]string, 0, len(s.Function.Parameters))
+	for _, parameter := range s.Function.Parameters {
+		if parameter.Name != "" {
+			parameterNames = append(parameterNames, parameter.Name)
+		}
+	}
 	for index := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[index]
-		parameterName, ok := genericEvidenceParameterName(evidence.SourcePath)
+		parameterName, ok := genericEvidenceParameterName(evidence.SourcePath, parameterNames...)
 		if !ok {
 			continue
 		}
@@ -616,13 +622,41 @@ func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *
 // genericEvidenceParameterName extracts the invocation parameter that owns a
 // generic constraint evidence path. Structural suffixes are deliberately
 // ignored: parameter.payload.field.Items still belongs to payload.
-func genericEvidenceParameterName(sourcePath string) (string, bool) {
+func genericEvidenceParameterName(sourcePath string, candidates ...string) (string, bool) {
 	const prefix = "parameter."
 	if !strings.HasPrefix(sourcePath, prefix) {
 		return "", false
 	}
 	remainder := sourcePath[len(prefix):]
 	if remainder == "" {
+		return "", false
+	}
+
+	// M generalized identifiers may contain dots (for example, #"a.b").
+	// Evidence paths concatenate the parameter name with structural suffixes,
+	// so splitting at the first dot loses part of a valid identifier. Prefer
+	// the longest known formal parameter name that matches a complete path
+	// segment; this also handles names where one parameter prefixes another.
+	matched := ""
+	for _, candidate := range candidates {
+		if candidate == "" || len(candidate) < len(matched) || !strings.HasPrefix(remainder, candidate) {
+			continue
+		}
+		suffix := remainder[len(candidate):]
+		if suffix == "" || strings.HasPrefix(suffix, ".") {
+			if len(candidate) > len(matched) {
+				matched = candidate
+			}
+		}
+	}
+	if matched != "" {
+		return matched, true
+	}
+
+	// Preserve the helper's historical standalone behavior for callers that
+	// do not have a signature available. Signature-aware call sites always
+	// pass the formal parameter names above.
+	if len(candidates) != 0 {
 		return "", false
 	}
 	if separator := strings.IndexByte(remainder, '.'); separator >= 0 {
