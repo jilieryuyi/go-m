@@ -22,6 +22,9 @@ func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
 	defer delete(active, pair)
 
 	l, r := *left, *right
+	// TypeKind is an exported enum and callers can construct values outside
+	// the declared range. Such descriptors are malformed, not equal types.
+	if l.Kind > TypeNever || r.Kind > TypeNever { return false }
 	if l.Kind != r.Kind || l.Name != r.Name || l.Open != r.Open { return false }
 	if !typesEqualGraph(l.Item, r.Item, active) ||
 		!typesEqualGraph(l.Row, r.Row, active) ||
