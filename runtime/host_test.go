@@ -643,3 +643,27 @@ func TestHostRegistryReplacementRejectsSameExecutorInstance(t *testing.T) {
 		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
 }
+
+
+func TestHostRegistryRejectsExecutorInstanceSharedAcrossNames(t *testing.T) {
+	executor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.Register("python-alias", executor); !errors.Is(err, ErrInvalidHostExecutor) {
+		t.Fatalf("register shared executor instance = %v, want ErrInvalidHostExecutor", err)
+	}
+	if err := hosts.ReplaceExecutor("python", executor); !errors.Is(err, ErrInvalidHostExecutor) {
+		t.Fatalf("replace with owned executor instance = %v, want ErrInvalidHostExecutor", err)
+	}
+	if executor.closed.Load() != 0 {
+		t.Fatal("rejected shared instance was closed")
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+}
