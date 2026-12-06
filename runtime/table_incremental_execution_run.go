@@ -337,6 +337,11 @@ func (r *TableIncrementalExecutionRun) popFirstReadyTaskIDLocked() string {
 func (r *TableIncrementalExecutionRun) pushLeaseExpiryLocked(status *TableIncrementalTaskStatus) {
 	if status == nil || status.State != TableIncrementalTaskRunning || status.LeaseExpiresAt == nil || status.LeaseToken == 0 { return }
 	heap.Push(&r.leaseExpiry, leaseExpiryEntry{planNodeID:status.PlanNodeID, token:status.LeaseToken, expiresAt:*status.LeaseExpiresAt})
+	// Renewals leave obsolete heap entries until their former deadline. Bound
+	// that lazy-deletion backlog so repeated long leases cannot grow forever.
+	if len(r.leaseExpiry) > 4*len(r.snapshot.Tasks)+64 {
+		r.rebuildLeaseExpiryIndexLocked()
+	}
 }
 
 func (r *TableIncrementalExecutionRun) rebuildLeaseExpiryIndexLocked() {
