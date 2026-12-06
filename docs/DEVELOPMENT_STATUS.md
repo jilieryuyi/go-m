@@ -13503,3 +13503,14 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Pruning removes only Succeeded, Failed, Canceled, and TimedOut records; Pending and Running work is preserved.
 - Added tests for count/age pruning, protected active states, invalid limits, canceled contexts, custom stores without deletion, and file deletion persistence.
 - GitHub Actions run 47673396963 for this implementation ended with all five jobs failing at runner_id 0 and no steps, including unit tests, race/static analysis, fuzz, and runner smoke. Jobs did not reach their execution steps, so this is not evidence of a source-level test failure. No passing compile, test, race, or vet result is claimed. See docs/P10-212.md.
+
+
+## P10-213 — Priority and dependency-aware resource recovery scheduling (2026-12-07)
+
+- Added persisted task priority and dependency metadata plus ScheduleWithOptions; existing Schedule and ScheduleContext APIs remain compatible.
+- Replaced FIFO channel dispatch with a bounded ordered queue. Higher-priority eligible tasks run first; equal priorities preserve enqueue order.
+- Tasks wait for all prerequisites to succeed. Failed, canceled, timed-out, missing, invalid, duplicate, self-referential, and cyclic dependencies are handled explicitly.
+- Shutdown drains runnable work and waits for active prerequisites before failing unresolved dependents.
+- Memory and file stores deep-copy dependency slices. JSON format version remains compatible because new metadata fields are optional.
+- Terminal-history pruning now retains prerequisites referenced by unfinished tasks.
+- Added tests for priority order, dependency order, unknown/cyclic dependencies, snapshot isolation, file persistence, and pruning safety. CI validation remains required; no compile, unit, race, or vet pass is claimed. See docs/P10-213.md.
