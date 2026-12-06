@@ -105,7 +105,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("old active WAL writer lock exists; recovery refused: %w", err) }
 		return zero, fmt.Errorf("acquire durable old active WAL recovery fence: %w", err)
 	}
-	defer func() { _ = writerLock.release() }()
+	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release old active WAL recovery fence: %w", releaseErr)); result = zero } }()
 
 	// Re-read and re-verify the sealed bytes only after acquiring the old
 	// active writer fence; otherwise a writer could append between the first
