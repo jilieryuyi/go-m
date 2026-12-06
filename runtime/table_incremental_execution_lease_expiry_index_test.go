@@ -34,6 +34,7 @@ func TestLeaseExpiryIndexSelectsLexicalMinimumAcrossExpiredPrefix(t *testing.T) 
 	run.rebuildTaskStateCountsLocked()
 	run.rebuildReadyIndexLocked()
 	got:=run.expiredLeaseTaskIndicesLocked(now,2)
+	if len(got)!=2 { run.mu.Unlock(); t.Fatalf("got %d expired candidates, want 2",len(got)) }
 	ids:=[]string{run.snapshot.Tasks[got[0]].PlanNodeID,run.snapshot.Tasks[got[1]].PlanNodeID}
 	run.mu.Unlock()
 	if want:=[]string{"alpha","beta"};!reflect.DeepEqual(ids,want) { t.Fatalf("expired lexical minima=%v, want %v",ids,want) }
