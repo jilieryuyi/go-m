@@ -148,6 +148,14 @@ func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
 		proof.LastSequence != 2 || proof.FrameCount != 2 || proof.ProofHash == ([32]byte{}) {
 		t.Fatalf("invalid segment retention proof: %+v", proof)
 	}
+	wrongOwner := token
+	wrongOwner.ConsumerID = "different-consumer"
+	recovery.Resolver = func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+		return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:wrongOwner, EffectID:"segment-proof-" + string(rune('0'+frame.Sequence))}, nil
+	}
+	if _, err := recovery.BuildSegmentRetentionProof(ctx, "segment-stream", manifestStore, dir, "segment-0001"); err == nil {
+		t.Fatal("segment retention proof accepted a mismatched owner token")
+	}
 }
 
 func TestWriteSealedWALSegmentV1ValidatesAndPersists(t *testing.T) {
