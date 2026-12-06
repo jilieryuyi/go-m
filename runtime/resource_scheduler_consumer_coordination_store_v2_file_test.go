@@ -201,8 +201,14 @@ func TestFileCoordinationStoreV2LoadHonorsCanceledContextWhileWaitingForLock(t *
 	defer os.Remove(lockPath)
 
 	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := store.Load(ctx)
+		result <- err
+	}()
+	time.Sleep(25 * time.Millisecond)
 	cancel()
-	if _, err := store.Load(ctx); err != context.Canceled {
+	if err := <-result; err != context.Canceled {
 		t.Fatalf("Load error = %v, want context.Canceled", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
