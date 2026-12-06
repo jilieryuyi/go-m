@@ -339,6 +339,9 @@ func (f *failingCoordinationSnapshotTempFile) Write(data []byte) (int, error) {
 	if f.failAt == "write" {
 		return 0, errors.New("injected write failure")
 	}
+	if f.failAt == "short-write" {
+		return len(data) / 2, nil
+	}
 	return f.File.Write(data)
 }
 
@@ -358,7 +361,7 @@ func (f *failingCoordinationSnapshotTempFile) Close() error {
 }
 
 func TestFileCoordinationStoreV2PreInstallFailuresPreservePreviousSnapshot(t *testing.T) {
-	failurePoints := []string{"create", "write", "sync", "close", "replace"}
+	failurePoints := []string{"create", "write", "short-write", "sync", "close", "replace"}
 	for _, failurePoint := range failurePoints {
 		t.Run(failurePoint, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "coordination.json")
@@ -384,7 +387,7 @@ func TestFileCoordinationStoreV2PreInstallFailuresPreservePreviousSnapshot(t *te
 				store.createTemp = func(string, string) (coordinationSnapshotTempFile, error) {
 					return nil, errors.New("injected create failure")
 				}
-			case "write", "sync", "close":
+			case "write", "short-write", "sync", "close":
 				store.createTemp = func(dir, pattern string) (coordinationSnapshotTempFile, error) {
 					file, err := os.CreateTemp(dir, pattern)
 					if err != nil {
