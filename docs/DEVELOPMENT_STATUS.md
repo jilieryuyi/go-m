@@ -105,7 +105,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The normalization applies recursively inside structural containers, not only at the root.
 - Corrected the earlier Optional/Any regression: `effectiveFunctionParameterType` delegates to `NullableType`, and `NullableType(any)` is canonical `any`, not a retained `nullable<any>` node.
 - Added regressions for nullable primitive Join, operand-order stability, nested list normalization, and idempotent canonical shape.
-- Exact-HEAD CI and local Go execution remain pending; no passing test result is claimed.
+- Exact-HEAD Actions run #11002 failed all five jobs, but GitHub exposed no step metadata or job logs, so no source-level diagnostic is available. Failed jobs were re-queued for retry; results remain pending. Local Go execution is unavailable, and no passing test result is claimed.
 
 ## Active work
 
