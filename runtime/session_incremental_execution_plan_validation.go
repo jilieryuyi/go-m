@@ -252,8 +252,16 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 	}
 	graph := session.dependencyGraph
 	if graph == nil {
-		if len(plan.Steps) != 0 || len(plan.Unaffected) != 0 {
-			return fmt.Errorf("incremental plan contains section members but session has no dependency graph")
+		if len(plan.Steps) != 0 || len(plan.Unaffected) != 0 ||
+			len(plan.Removed) != 0 ||
+			len(plan.Diff.Added) != 0 || len(plan.Diff.Modified) != 0 ||
+			len(plan.Diff.Removed) != 0 || len(plan.Diff.DependenciesChanged) != 0 ||
+			len(plan.Diff.AddedEdges) != 0 || len(plan.Diff.RemovedEdges) != 0 ||
+			len(plan.Diff.Ambiguous) != 0 {
+			return fmt.Errorf("incremental plan contains members or diff metadata but session has no dependency graph")
+		}
+		if plan.CurrentSnapshotVersion != 0 {
+			return fmt.Errorf("incremental plan graph snapshot %d is set but session has no dependency graph", plan.CurrentSnapshotVersion)
 		}
 		return nil
 	}
