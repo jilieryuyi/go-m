@@ -50,6 +50,7 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 	var hasPendingSnapshot bool
 	var snapshotState *distinctSnapshotState
 	var seenIndex int
+	var seenAddCursor int
 	var listIndex int
 	var itemIndex int
 	var foundInList bool
@@ -71,6 +72,7 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				snapshotState = nil
 				pendingSnapshot = Value{}
 				seenIndex = 0
+				seenAddCursor = 0
 				listIndex = 0
 				itemIndex = 0
 				foundInList = false
@@ -125,7 +127,7 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
-			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1)); err != nil {
+			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
 				return Value{}, false, err
 			}
 			result := pendingSnapshot
@@ -134,6 +136,7 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
+			seenAddCursor = 0
 			return result, true, nil
 		}
 	}
