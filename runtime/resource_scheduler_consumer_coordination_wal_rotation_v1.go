@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,11 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	}
 
 	if err := os.MkdirAll(directory, 0700); err != nil { return zero, fmt.Errorf("create WAL rotation directory: %w", err) }
+	absoluteDirectory, err := filepath.Abs(directory)
+	if err != nil { return zero, fmt.Errorf("resolve WAL rotation directory: %w", err) }
+	if filepath.Clean(absoluteDirectory) != filepath.Clean(filepath.Dir(store.path)) {
+		return zero, fmt.Errorf("WAL rotation directory must match manifest directory")
+	}
 	lockPath := filepath.Join(directory, ".wal-rotation.lock")
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -72,18 +78,6 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	info, err := os.Lstat(activePath)
 	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
-	data, err := os.ReadFile(activePath)
-	if err != nil { return zero, fmt.Errorf("read active WAL segment: %w", err) }
-	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
-	if err != nil { return zero, fmt.Errorf("validate active WAL frames: %w", err) }
-	if consumed != len(data) || len(frames) == 0 { return zero, fmt.Errorf("active WAL segment must contain a complete non-empty frame stream") }
-	if frames[0].Sequence != current.ActiveFirstSequence {
-		return zero, fmt.Errorf("active WAL first sequence %d does not match manifest %d", frames[0].Sequence, current.ActiveFirstSequence)
-	}
-	last := frames[len(frames)-1].Sequence
-	if last == ^uint64(0) { return zero, fmt.Errorf("WAL sequence exhausted; cannot create replacement active segment") }
-	if err := ctx.Err(); err != nil { return zero, err }
-
 	activeFile, err := os.OpenFile(activePath, os.O_RDWR, 0600)
 	if err != nil { return zero, fmt.Errorf("open active WAL segment for sealing: %w", err) }
 	openedInfo, statErr := activeFile.Stat()
@@ -92,6 +86,18 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		if statErr != nil { return zero, fmt.Errorf("stat active WAL segment before sealing: %w", statErr) }
 		return zero, fmt.Errorf("active WAL segment identity changed before sealing")
 	}
+	data, err := io.ReadAll(activeFile)
+	if err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("read active WAL segment: %w", err) }
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+	if err != nil { return zero, fmt.Errorf("validate active WAL frames: %w", err) }
+	if consumed != len(data) || len(frames) == 0 { return zero, fmt.Errorf("active WAL segment must contain a complete non-empty frame stream") }
+	if frames[0].Sequence != current.ActiveFirstSequence {
+		return zero, fmt.Errorf("active WAL first sequence %d does not match manifest %d", frames[0].Sequence, current.ActiveFirstSequence)
+	}
+	last := frames[len(frames)-1].Sequence
+	if last == ^uint64(0) { return zero, fmt.Errorf("WAL sequence exhausted; cannot create replacement active segment") }
+	if err := ctx.Err(); err != nil { _ = activeFile.Close(); return zero, err }
+
 	if err := activeFile.Sync(); err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("sync active WAL segment before sealing: %w", err) }
 	if err := activeFile.Close(); err != nil { return zero, fmt.Errorf("close active WAL segment after sealing: %w", err) }
 	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
