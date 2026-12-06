@@ -283,10 +283,6 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		return err
 	}
 	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return nil
-	}
 	for _, entry := range p.entries {
 		if entry.refs != 0 || entry.creating || entry.releasing {
 			p.mu.Unlock()
