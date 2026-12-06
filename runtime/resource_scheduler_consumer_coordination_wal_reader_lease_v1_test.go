@@ -8,6 +8,7 @@ import (
  "os"
  "os/exec"
  "sync"
+ "sync/atomic"
  "path/filepath"
  "testing"
  "time"
@@ -463,5 +464,64 @@ func TestWALReaderLeaseV1ConcurrentReleaseIsIdempotent(t *testing.T) {
 	}
 	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lease path after concurrent release = %v, want not-exist", err)
+	}
+}
+
+
+// TestWALReaderLeaseV1ConcurrentReleaseRecoversSyncFailure verifies that a
+// failed durability step remains retryable when several goroutines release
+// the same handle concurrently. The lease mutex must prevent a second caller
+// from closing the descriptor before the first caller records the sync error.
+func TestWALReaderLeaseV1ConcurrentReleaseRecoversSyncFailure(t *testing.T) {
+	dir := t.TempDir()
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalSync := lease.syncDirectory
+	injected := errors.New("injected first directory sync failure")
+	var calls atomic.Int32
+	lease.syncDirectory = func(path string) error {
+		if calls.Add(1) == 1 {
+			return injected
+		}
+		return originalSync(path)
+	}
+
+	const workers = 16
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- lease.Release()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+
+	injectedCount := 0
+	for err := range errs {
+		if errors.Is(err, injected) {
+			injectedCount++
+		} else if err != nil {
+			t.Errorf("concurrent retry returned unexpected error: %v", err)
+		}
+	}
+	if injectedCount != 1 {
+		t.Fatalf("injected sync failure observed %d times, want exactly once", injectedCount)
+	}
+	if calls.Load() < 2 {
+		t.Fatalf("directory sync calls = %d, want failed attempt plus retry", calls.Load())
+	}
+	if lease.file != nil || !lease.removed || !lease.directorySynced {
+		t.Fatalf("lease did not reach terminal state after concurrent retry: %+v", lease)
+	}
+	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease path after concurrent retry = %v, want not-exist", err)
 	}
 }
