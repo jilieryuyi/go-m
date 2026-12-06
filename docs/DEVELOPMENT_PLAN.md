@@ -6209,7 +6209,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ## P9-946 — Resolve generic evidence paths with complete M identifiers
 
 - [x] Resolve evidence paths against known formal parameter names instead of splitting blindly at the first dot.
-- [x] Prefer the longest complete identifier match for overlapping parameter names.
+- [x] Resolve dotted formal parameter names using complete path segments; reject ambiguous parameter-versus-field matches rather than misattribute locations.
 - [x] Preserve the existing standalone helper behavior when no signature context is available.
 - [x] Add source-location regression coverage for dotted generalized identifiers.
 - [ ] Execute focused semantic tests and the full validation suite on a functioning runner.
