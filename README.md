@@ -1245,3 +1245,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-220 — Atomic replay-to-live task event handoff](docs/P10-220.md)
+
+
+- [P10-221 — Durable event consumer checkpoints and resume sessions](docs/P10-221.md)
