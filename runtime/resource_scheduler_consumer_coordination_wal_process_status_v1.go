@@ -10,18 +10,16 @@ const (
 )
 
 func classifyResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int, startTicks uint64) string {
- if pid <= 0 || startTicks == 0 {
-  return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1
- }
+ if pid <= 0 || startTicks == 0 { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
  observed, err := readResourceRecoveryTaskConsumerWALProcessIdentityV1(pid)
- if err != nil || observed.PID != pid || observed.StartTicks == 0 {
+ return classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(pid, startTicks, observed, err)
+}
+
+func classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int, startTicks uint64, observed resourceRecoveryTaskConsumerWALProcessIdentityV1, err error) string {
+ if pid <= 0 || startTicks == 0 || err != nil || observed.PID != pid || observed.StartTicks == 0 {
   return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1
  }
- if observed.StartTicks != startTicks {
-  return resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1
- }
- if observed.State == 'Z' || observed.State == 'X' {
-  return resourceRecoveryTaskConsumerWALProcessStatusExitedV1
- }
+ if observed.StartTicks != startTicks { return resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1 }
+ if observed.State == 'Z' || observed.State == 'X' { return resourceRecoveryTaskConsumerWALProcessStatusExitedV1 }
  return resourceRecoveryTaskConsumerWALProcessStatusRunningV1
 }
