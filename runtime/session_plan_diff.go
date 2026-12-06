@@ -76,7 +76,7 @@ func CompareEvaluationPlanSnapshots(previous, current EvaluationPlanSnapshot) Ev
 				componentDiff.Members = append(componentDiff.Members, member.Identity)
 				continue
 			}
-			if !reflect.DeepEqual(old.Dependencies, member.Dependencies) {
+			if !slices.Equal(old.Dependencies, member.Dependencies) {
 				diff.Changed = append(diff.Changed, EvaluationPlanMemberChange{
 					Identity: member.Identity,
 					PreviousDependencies: cloneMemberIdentities(old.Dependencies),
