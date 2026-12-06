@@ -182,3 +182,43 @@ func TestValidateIncrementalExecutionPlanForSessionRecognizesSelfCycle(t *testin
 		t.Fatalf("error = %v, want missing self-cycle flag rejection", err)
 	}
 }
+
+
+func TestValidateIncrementalExecutionPlanForSessionChecksMixedSCCCycleFlags(t *testing.T) {
+	program := parseSessionProgram(t, `section Main;
+		A = B;
+		B = A;
+		C = C;
+		D = 10;
+		E = D + 1;
+	`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 29)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := session.IncrementalExecutionPlanFrom(session)
+	if len(plan.Steps) != 4 {
+		t.Fatalf("steps = %d, want two cyclic SCCs and two acyclic SCCs: %+v", len(plan.Steps), plan.Steps)
+	}
+	cyclicCount := 0
+	for _, step := range plan.Steps {
+		if step.Cyclic {
+			cyclicCount++
+		}
+	}
+	if cyclicCount != 2 {
+		t.Fatalf("cyclic SCC count = %d, want 2: %+v", cyclicCount, plan.Steps)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err != nil {
+		t.Fatalf("valid mixed-SCC plan rejected: %v", err)
+	}
+
+	for index := range plan.Steps {
+		mutated := plan
+		mutated.Steps = append([]IncrementalExecutionStep(nil), plan.Steps...)
+		mutated.Steps[index].Cyclic = !mutated.Steps[index].Cyclic
+		if err := ValidateIncrementalExecutionPlanForSession(mutated, session); err == nil || !strings.Contains(err.Error(), "cyclic flag") {
+			t.Errorf("step %d forged cyclic flag error = %v, want cyclic flag rejection", index, err)
+		}
+	}
+}
