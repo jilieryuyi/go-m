@@ -51,8 +51,22 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 	return s, nil
 }
 
+func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) cleanupTemporaryFilesLocked() error {
+	pattern := filepath.Join(filepath.Dir(s.path), "."+filepath.Base(s.path)+".consumer-coordination-v2-*.tmp")
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return fmt.Errorf("find abandoned coordination temporary files: %w", err)
+	}
+	for _, name := range matches {
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove abandoned coordination temporary file %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() error {
-	data, err := os.ReadFile(s.path)
+\t// refreshLocked is called only while the store's cross-instance file lock is held.\n\t// Any matching temporary file is therefore abandoned by a prior interrupted writer.\n\tif err := s.cleanupTemporaryFilesLocked(); err != nil {\n\t\treturn err\n\t}\n	data, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
 		s.snapshot = ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
@@ -116,7 +130,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil { return fmt.Errorf("encode v2 coordination snapshot: %w", err) }
 	dir := filepath.Dir(s.path)
-	tmp, err := os.CreateTemp(dir, ".consumer-coordination-v2-*.tmp")
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+".consumer-coordination-v2-*.tmp")
 	if err != nil { return fmt.Errorf("create v2 coordination temporary file: %w", err) }
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
