@@ -333,8 +333,9 @@ func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
 	return &copyOfFunction, nil
 }
 
-// Install defines all registered functions in an environment. Existing local
-// bindings are not overwritten; installation stops at the first conflict.
+// Install atomically defines all registered functions in an environment.
+// Existing local bindings are not overwritten; on any conflict, no function
+// from this registry is installed. Parent bindings may be shadowed.
 func (r *NativeRegistry) Install(environment *Environment) error {
 	if r == nil || environment == nil {
 		return ErrInvalidNativeFunction
@@ -346,12 +347,19 @@ func (r *NativeRegistry) Install(environment *Environment) error {
 	}
 	r.mu.RUnlock()
 	sortNativeFunctions(functions)
-	for _, function := range functions {
-		if err := environment.Define(function.Name, FunctionValue(function)); err != nil {
-			return err
+	names := make([]string, len(functions))
+	values := make([]Value, len(functions))
+	for index, function := range functions {
+		names[index] = function.Name
+		copyOfFunction := *function
+		copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
+		if function.ReturnType != nil {
+			returnType := cloneType(*function.ReturnType)
+			copyOfFunction.ReturnType = &returnType
 		}
+		values[index] = FunctionValue(&copyOfFunction)
 	}
-	return nil
+	return environment.DefineValues(names, values)
 }
 
 func sortNativeFunctions(functions []*NativeFunction) {
