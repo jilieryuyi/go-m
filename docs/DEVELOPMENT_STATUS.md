@@ -8,6 +8,13 @@ Last updated: 2026-12-07
 - Added persistence and in-memory regressions that attempt the wrapped transition and verify the maximum revision remains authoritative.
 - Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified; no local test execution is claimed. See docs/P10-262.md.
 
+## P10-263 — Consumer-group snapshot hardening
+
+- Both memory and file consumer-group state stores reject revision overflow before increment arithmetic.
+- File snapshots now reject short writes and report directory open/sync/close failures after atomic installation as durability-uncertain outcomes; the in-memory cache tracks the installed revision.
+- Added regression coverage for max-revision CAS in both stores and directory-sync open failure. See docs/P10-263.md.
+- Formatting, compilation, unit, race, and vet checks remain unverified in this environment.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
