@@ -91,6 +91,21 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if !exists {
 			return fmt.Errorf("v2 owner references missing group %q", token.GroupID)
 		}
+		if token.AssignmentEpoch > group.Epoch {
+			return fmt.Errorf("v2 owner assignment epoch exceeds current group epoch")
+		}
+		if token.AssignmentEpoch == group.Epoch {
+			if group.Assignment.Epoch != token.AssignmentEpoch {
+				return fmt.Errorf("v2 current-epoch owner has no matching committed assignment")
+			}
+			assigned := false
+			for _, taskID := range group.Assignment.TasksByConsumer[token.ConsumerID] {
+				if taskID == token.TaskID { assigned = true; break }
+			}
+			if !assigned {
+				return fmt.Errorf("v2 current-epoch owner task is absent from committed assignment")
+			}
+		}
 		member, exists := group.Members[token.ConsumerID]
 		if !exists || member.Generation != token.MemberGeneration {
 			return fmt.Errorf("v2 owner references missing or stale member %q", token.ConsumerID)
