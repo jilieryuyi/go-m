@@ -12256,3 +12256,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 ### P9-170 CI note
 
 - GitHub Actions run `47603688363` completed as failure, but all five jobs terminated immediately with empty step lists. No source compilation or test diagnostics were recorded; this run is neither a test pass nor evidence of a source-level failure. Local Go validation remains unexecuted. Details: `docs/P9-170.md`.
+
+
+### P9-171 — Shared generic specialization for NativeFunction and Closure (2026-12-06)
+
+- Added a shared non-forcing generic specialization boundary for callable parameter types.
+- NativeFunction and Closure invocation now use the same evidence ordering and substitution mechanism; Closure parameter and return contracts consume substituted types.
+- Added tests for nested generic evidence, no-force behavior, and atomic conflict rejection. See [P9-171](P9-171.md).
+- Limitation: the current user-facing AST type grammar does not yet declare generic type variables, so Closure integration prepares the runtime contract but does not add generic syntax.
