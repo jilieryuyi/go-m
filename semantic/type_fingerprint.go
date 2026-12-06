@@ -7,82 +7,103 @@ import (
 	"sort"
 )
 
+type fingerprintTaskKind uint8
+
+const (
+	fingerprintValue fingerprintTaskKind = iota
+	fingerprintPointer
+	fingerprintField
+	fingerprintParameter
+	fingerprintExitPointer
+)
+
+type fingerprintTask struct {
+	kind fingerprintTaskKind
+	typ Type
+	pointer *Type
+	field *TypeField
+	parameter *FunctionTypeParameter
+}
+
 // writeTypeFingerprint streams an unambiguous structural encoding to a writer.
-// It avoids Type.String(), whose diagnostic formatting recursively builds
-// complete subtrees and intermediate strings.
+// Its explicit work stack avoids consuming the Go call stack for deeply nested
+// or adversarial type graphs.
 func writeTypeFingerprint(dst io.Writer, typ Type) {
 	active := make(map[*Type]uint64)
 	var nextID uint64
-	writeTypeFingerprintValue(dst, typ, active, &nextID)
+	stack := []fingerprintTask{{kind: fingerprintValue, typ: typ}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		task := stack[last]
+		stack = stack[:last]
+		switch task.kind {
+		case fingerprintExitPointer:
+			delete(active, task.pointer)
+		case fingerprintPointer:
+			if task.pointer == nil {
+				writeFingerprintBool(dst, false)
+				continue
+			}
+			writeFingerprintBool(dst, true)
+			if id, exists := active[task.pointer]; exists {
+				writeFingerprintTag(dst, 2)
+				writeFingerprintUint(dst, id)
+				continue
+			}
+			id := nextID
+			nextID++
+			active[task.pointer] = id
+			writeFingerprintTag(dst, 1)
+			writeFingerprintUint(dst, id)
+			stack = append(stack,
+				fingerprintTask{kind: fingerprintExitPointer, pointer: task.pointer},
+				fingerprintTask{kind: fingerprintValue, typ: *task.pointer},
+			)
+		case fingerprintField:
+			writeFingerprintString(dst, task.field.Name)
+			writeFingerprintBool(dst, task.field.Optional)
+			stack = append(stack, fingerprintTask{kind: fingerprintValue, typ: task.field.Type})
+		case fingerprintParameter:
+			writeFingerprintBool(dst, task.parameter.Optional)
+			effectiveType := effectiveFunctionParameterType(*task.parameter)
+			stack = append(stack, fingerprintTask{kind: fingerprintValue, typ: effectiveType})
+		case fingerprintValue:
+			node := task.typ
+			writeFingerprintUint(dst, uint64(node.Kind))
+			writeFingerprintString(dst, node.Name)
+			writeFingerprintBool(dst, node.Open)
+			writeFingerprintUint(dst, uint64(len(node.Fields)))
+			fieldOrder := make([]int, len(node.Fields))
+			for index := range fieldOrder {
+				fieldOrder[index] = index
+			}
+			sort.SliceStable(fieldOrder, func(i, j int) bool {
+					return node.Fields[fieldOrder[i]].Name < node.Fields[fieldOrder[j]].Name
+			})
+			writeFingerprintUint(dst, uint64(len(node.Parameters)))
+			// Reverse-push tasks so the stack emits Item, Row, Return, fields,
+			// then parameters in the original canonical byte order.
+			for index := len(node.Parameters) - 1; index >= 0; index-- {
+				stack = append(stack, fingerprintTask{kind: fingerprintParameter, parameter: &node.Parameters[index]})
+			}
+			for index := len(fieldOrder) - 1; index >= 0; index-- {
+				stack = append(stack, fingerprintTask{kind: fingerprintField, field: &node.Fields[fieldOrder[index]]})
+			}
+			stack = append(stack,
+				fingerprintTask{kind: fingerprintPointer, pointer: node.Return},
+				fingerprintTask{kind: fingerprintPointer, pointer: node.Row},
+				fingerprintTask{kind: fingerprintPointer, pointer: node.Item},
+			)
+		}
+	}
 }
 
 // encodeTypeFingerprint returns the canonical structural encoding used to order
-// bounds. The caller can hash these bytes directly after sorting, avoiding a
-// second traversal of every type graph.
+// bounds and construct generic-instantiation cache keys.
 func encodeTypeFingerprint(typ Type) []byte {
 	var encoded bytes.Buffer
 	writeTypeFingerprint(&encoded, typ)
 	return encoded.Bytes()
-}
-
-// writeTypeFingerprintValue encodes value nodes inline. Pointer edges carry
-// deterministic traversal IDs so a back-reference identifies its exact active
-// ancestor instead of collapsing every cycle to the same marker.
-func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]uint64, nextID *uint64) {
-	writeFingerprintUint(dst, uint64(typ.Kind))
-	writeFingerprintString(dst, typ.Name)
-	writeFingerprintBool(dst, typ.Open)
-
-	writeFingerprintOptionalType(dst, typ.Item, active, nextID)
-	writeFingerprintOptionalType(dst, typ.Row, active, nextID)
-	writeFingerprintOptionalType(dst, typ.Return, active, nextID)
-
-	writeFingerprintUint(dst, uint64(len(typ.Fields)))
-	// Record field declaration order does not affect structural compatibility.
-	// Encode fields in name order so equivalent record shapes share cache keys.
-	fieldOrder := make([]int, len(typ.Fields))
-	for index := range fieldOrder {
-		fieldOrder[index] = index
-	}
-	sort.SliceStable(fieldOrder, func(i, j int) bool {
-		return typ.Fields[fieldOrder[i]].Name < typ.Fields[fieldOrder[j]].Name
-	})
-	for _, index := range fieldOrder {
-		field := &typ.Fields[index]
-		writeFingerprintString(dst, field.Name)
-		writeFingerprintBool(dst, field.Optional)
-		writeTypeFingerprintValue(dst, field.Type, active, nextID)
-	}
-
-	writeFingerprintUint(dst, uint64(len(typ.Parameters)))
-	for index := range typ.Parameters {
-		parameter := &typ.Parameters[index]
-		// M function-type conformance ignores formal parameter names.
-		// Keep names out of canonical type identity and generic cache keys.
-		writeFingerprintBool(dst, parameter.Optional)
-		effectiveType := effectiveFunctionParameterType(*parameter)
-		writeTypeFingerprintValue(dst, effectiveType, active, nextID)
-	}
-}
-
-func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]uint64, nextID *uint64) {
-	if typ == nil {
-		writeFingerprintBool(dst, false)
-		return
-	}
-	writeFingerprintBool(dst, true)
-	if id, exists := active[typ]; exists {
-		writeFingerprintTag(dst, 2)
-		writeFingerprintUint(dst, id)
-		return
-	}
-	id := *nextID
-	*nextID = *nextID + 1
-	active[typ] = id
-	writeFingerprintTag(dst, 1)
-	writeFingerprintUint(dst, id)
-	writeTypeFingerprintValue(dst, *typ, active, nextID)
-	delete(active, typ)
 }
 
 func writeFingerprintString(dst io.Writer, value string) {
