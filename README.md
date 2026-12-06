@@ -1089,3 +1089,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-106 — Structural equality for Table values](docs/P9-106.md)
 
 - [P9-161 — End-to-end generic callback inference](docs/P9-161.md)
+
+- [P9-162 — Nested structural generic callback results](docs/P9-162.md)
