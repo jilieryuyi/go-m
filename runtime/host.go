@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"sync"
 )
 
@@ -180,9 +181,9 @@ func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capab
 		return fmt.Errorf("%w: replacement must preserve capability grants", ErrInvalidHostExecutor)
 	}
 	old := entry.generation
-	if old.executor == executor {
+	if sameHostExecutor(old.executor, executor) {
 		r.mu.Unlock()
-		return fmt.Errorf("%w: replacement executor must be a new instance", ErrInvalidHostExecutor)
+		return fmt.Errorf("%w: replacement executor must be a different instance", ErrInvalidHostExecutor)
 	}
 	old.retired = true
 	if old.inflight == 0 {
@@ -198,6 +199,17 @@ func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capab
 	delete(r.generations, old.id)
 	r.mu.Unlock()
 	return err
+}
+
+func sameHostExecutor(left, right HostExecutor) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	leftType, rightType := reflect.TypeOf(left), reflect.TypeOf(right)
+	if leftType != rightType || !leftType.Comparable() {
+		return false
+	}
+	return left == right
 }
 
 func sameCapabilities(left, right map[string]struct{}) bool {
