@@ -381,15 +381,9 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 		}
 	}
 	for _, relation := range other.relations {
-		if len(relation.Locations) == 0 {
-			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
-		} else {
-			for _, location := range relation.Locations {
-				if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
-			}
-			if relation.Location != nil {
-				if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
-			}
+		if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
+		for _, location := range relation.Locations {
+			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
 		}
 	}
 	*s = *staged
