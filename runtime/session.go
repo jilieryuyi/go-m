@@ -99,6 +99,9 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !s.lifecycle.CompareAndSwap(uint32(EvaluationSessionOpen), uint32(EvaluationSessionClosing)) {
 		switch s.State() {
 		case EvaluationSessionClosed:
