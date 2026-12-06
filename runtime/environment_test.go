@@ -436,3 +436,72 @@ func TestSnapshotEnvironmentConcurrentAcrossMultipleScopesIsGenerationConsistent
 		}
 	}
 }
+
+func TestEnvironmentDefineValuesIsAtomic(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := env.Define("occupied", NumberFromInt64(9)); err != nil {
+		t.Fatal(err)
+	}
+	err := env.DefineValues(
+		[]string{"new", "occupied"},
+		[]Value{NumberFromInt64(1), NumberFromInt64(2)},
+	)
+	if !errors.Is(err, ErrDuplicateBinding) {
+		t.Fatalf("batch conflict error = %v, want ErrDuplicateBinding", err)
+	}
+	if env.HasLocal("new") {
+		t.Fatal("failed batch partially installed a value")
+	}
+	if got, err := env.Get("occupied"); err != nil || got.String() != "9" {
+		t.Fatalf("existing value changed: %v, %v", got, err)
+	}
+	if err := env.DefineValues(
+		[]string{"first", "second"},
+		[]Value{NumberFromInt64(1), NumberFromInt64(2)},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := env.Get("second"); err != nil || got.String() != "2" {
+		t.Fatalf("second batch value = %v, %v", got, err)
+	}
+}
+
+func TestEnvironmentDefineValuesRejectsMalformedBatch(t *testing.T) {
+	env := NewEnvironment(nil)
+	for _, test := range []struct {
+		name string
+		names []string
+		values []Value
+		want error
+	}{
+		{name: "count mismatch", names: []string{"x"}, values: nil},
+		{name: "empty name", names: []string{""}, values: []Value{NullValue()}},
+		{name: "duplicate names", names: []string{"x", "x"}, values: []Value{NullValue(), NullValue()}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := env.DefineValues(test.names, test.values); err == nil {
+				t.Fatal("malformed batch unexpectedly succeeded")
+			}
+			if len(env.LocalNames()) != 0 {
+				t.Fatalf("malformed batch modified environment: %v", env.LocalNames())
+			}
+		})
+	}
+}
+
+func TestEnvironmentDefineValuesAllowsParentShadowing(t *testing.T) {
+	parent := NewEnvironment(nil)
+	if err := parent.Define("shared", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Child()
+	if err := child.DefineValues([]string{"shared"}, []Value{NumberFromInt64(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := child.Get("shared"); err != nil || got.String() != "2" {
+		t.Fatalf("child shadow = %v, %v", got, err)
+	}
+	if got, err := parent.Get("shared"); err != nil || got.String() != "1" {
+		t.Fatalf("parent binding changed = %v, %v", got, err)
+	}
+}
