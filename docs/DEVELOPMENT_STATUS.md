@@ -13695,3 +13695,14 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Returned snapshots, assignments, and grant slices are detached copies.
 - This is not yet a durable distributed group coordinator. Durable epoch fencing at the task side-effect boundary and crash-recoverable rebalance persistence remain required.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-230.md.
+
+
+## P10-231 — Versioned durable consumer group state (2026-12-07)
+
+- Added a Consumer Group state model containing group revision, assignment epoch, member generations/heartbeats/expiry, and the current assignment snapshot.
+- Added Memory and JSON-file implementations of a Compare-And-Swap state store.
+- CAS validates the expected revision, requires the next revision to advance exactly once, and prevents assignment epoch rollback.
+- File persistence uses a versioned envelope, restrictive file permissions, temporary-file replacement, file sync, and directory sync.
+- Load returns detached snapshots; concurrent memory CAS has a single winner.
+- Limitation: file-store synchronization is per instance only. Multiple processes must not write the same file concurrently; use a transactional database or external lock for distributed deployment.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-231.md.
