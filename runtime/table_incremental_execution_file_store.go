@@ -77,7 +77,7 @@ func (s *TableIncrementalExecutionFileStore) SaveIfRevision(snapshot TableIncrem
 	actual := uint64(0)
 	if err == nil { actual = current.Revision }
 	if actual != expectedRevision {
-		return actual, fmt.Errorf("execution snapshot revision conflict: expected %d, found %d", expectedRevision, actual)
+		return actual, fmt.Errorf("%w: expected %d, found %d", ErrTableIncrementalExecutionSnapshotConflict, expectedRevision, actual)
 	}
 	if actual == ^uint64(0) { return actual, fmt.Errorf("execution snapshot revision exhausted") }
 	next := actual + 1
