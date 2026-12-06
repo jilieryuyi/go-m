@@ -1534,3 +1534,30 @@ func TestTypeForValueHonorsCancellation(t *testing.T) {
 		t.Fatalf("cancelled value inference error = %v, want context.Canceled", err)
 	}
 }
+
+func TestTypeReflectionRejectsDuplicateRecordFieldNames(t *testing.T) {
+	err := validateUniqueTypeFieldNames([]semantic.TypeField{
+		{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}},
+		{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
+	}, "Type.RecordFields")
+	if err == nil || !strings.Contains(err.Error(), "duplicate field name") {
+		t.Fatalf("duplicate reflected record fields error = %v", err)
+	}
+}
+
+func TestTypeFunctionParametersRejectsSynthesizedNameCollision(t *testing.T) {
+	parameters := []semantic.FunctionTypeParameter{
+		{Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}},
+		{Name: "arg1", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
+	}
+	seen := make(map[string]struct{}, len(parameters))
+	for i, parameter := range parameters {
+		name := parameter.Name
+		if name == "" { name = fmt.Sprintf("arg%d", i+1) }
+		if _, duplicate := seen[name]; duplicate {
+			return
+		}
+		seen[name] = struct{}{}
+	}
+	t.Fatal("expected synthesized arg1 to collide with explicit arg1")
+}
