@@ -426,10 +426,16 @@ func (f *NativeFunction) InstantiateForThunks(arguments []*Thunk, supplied []boo
 			continue
 		}
 		patterns = append(patterns, *parameter.Type)
-		if index < len(supplied) && supplied[index] && arguments[index] != nil {
-			if value, ok := arguments[index].CompletedValue(); ok {
-				actuals = append(actuals, semanticTypeFromRuntimeValue(value, nil, 0))
+		if index < len(arguments) && arguments[index] != nil {
+			if staticType, ok := arguments[index].StaticType(); ok && staticType.Kind != semantic.TypeUnknown {
+				actuals = append(actuals, staticType)
 				continue
+			}
+			if index < len(supplied) && supplied[index] {
+				if value, ok := arguments[index].CompletedValue(); ok {
+					actuals = append(actuals, semanticTypeFromRuntimeValue(value, nil, 0))
+					continue
+				}
 			}
 		}
 		actuals = append(actuals, semantic.UnknownType())
