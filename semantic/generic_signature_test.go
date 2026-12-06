@@ -1528,10 +1528,21 @@ func TestGenericSignatureStructuralConflictReportsOriginatingBoundLocation(t *te
 		{Name: "value", Type: primitive("text")},
 	}, Return: typePointer(primitive("boolean"))}
 
-	_, _, err := signature.Instantiate(actual)
+	firstArgument := &ast.Literal{Base: ast.Base{Range: ast.Span{
+		Start: token.Position{Offset: 12, Line: 2, Column: 3},
+		End: token.Position{Offset: 20, Line: 2, Column: 11},
+	}}, Kind: token.Identifier, Value: "items"}
+	secondArgument := &ast.Literal{Base: ast.Base{Range: ast.Span{
+		Start: token.Position{Offset: 24, Line: 2, Column: 15},
+		End: token.Position{Offset: 29, Line: 2, Column: 20},
+	}}, Kind: token.Identifier, Value: "value"}
+	invocation := &ast.InvokeExpr{Arguments: []*ast.Argument{
+		{Value: firstArgument}, {Value: secondArgument},
+	}}
+	_, _, err := signature.InstantiateFromAST(actual, invocation, "call.m")
 	var conflict *GenericConstraintError
 	if !errors.As(err, &conflict) {
-		t.Fatalf("Instantiate() error = %v, want structural dependent-bound conflict", err)
+		t.Fatalf("InstantiateFromAST() error = %v, want structural dependent-bound conflict", err)
 	}
 	if conflict.Variable != "U" {
 		t.Fatalf("conflict variable = %q, want U", conflict.Variable)
@@ -1547,6 +1558,19 @@ func TestGenericSignatureStructuralConflictReportsOriginatingBoundLocation(t *te
 	}
 	if !foundOriginEvidence {
 		t.Fatalf("conflict evidence omitted originating structural bound: %+v", conflict.Evidence)
+	}
+	foundCallSiteEvidence := false
+	for _, evidence := range conflict.Evidence {
+		if evidence.SourcePath == "parameter.value" {
+			foundCallSiteEvidence = true
+			if evidence.Location == nil || evidence.Location.File != "call.m" ||
+				evidence.Location.Start != 24 || evidence.Location.StartColumn != 15 {
+				t.Fatalf("call-site evidence location = %+v, want second argument span", evidence.Location)
+			}
+		}
+	}
+	if !foundCallSiteEvidence {
+		t.Fatalf("conflict evidence omitted call-site argument: %+v", conflict.Evidence)
 	}
 	foundBoundRelated := false
 	for _, related := range conflict.Related {
