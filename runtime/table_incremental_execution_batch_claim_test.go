@@ -84,7 +84,7 @@ func TestClaimReadyTasksWithLeaseConcurrentBatchesDoNotDuplicate(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	claimed := make(map[string]struct{}, taskCount)
-	errCh := make(chan error, workerCount)
+	errCh := make(chan error, taskCount+workerCount)
 	for worker := 0; worker < workerCount; worker++ {
 		wg.Add(1)
 		go func(worker int) {
@@ -99,7 +99,8 @@ func TestClaimReadyTasksWithLeaseConcurrentBatchesDoNotDuplicate(t *testing.T) {
 					if _, exists := claimed[lease.PlanNodeID]; exists { errCh <- fmt.Errorf("duplicate claim for %q", lease.PlanNodeID) } else { claimed[lease.PlanNodeID] = struct{}{} }
 				}
 				mu.Unlock()
-			}(worker)
+			}
+		}(worker)
 	}
 	wg.Wait()
 	close(errCh)
