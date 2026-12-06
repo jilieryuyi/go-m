@@ -108,3 +108,51 @@ func TestAddedBackwardAcyclicRelationReordersCondensationGraph(t *testing.T) {
 		t.Fatalf("new edge D -> A was not reflected in topological order: %v", got.TopologicalOrder)
 	}
 }
+
+
+func TestCachedTopologicalPositionsRefreshAfterRelationRemoval(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{{"A", "B"}, {"C", "D"}, {"D", "A"}} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := constraints.RelationComponentGraph()
+	oldPosition := append([]int(nil), constraints.componentGraphPosition...)
+	if len(oldPosition) != len(before.Components) {
+		t.Fatalf("cached position length = %d, want %d", len(oldPosition), len(before.Components))
+	}
+	if !constraints.RemoveSubtypeRelation("D", "A") {
+		t.Fatal("expected to remove D <: A")
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("removing an inter-component edge should preserve the condensation cache")
+	}
+	afterRemoval := constraints.RelationComponentGraph()
+	for position, component := range afterRemoval.TopologicalOrder {
+		if constraints.componentGraphPosition[component] != position {
+			t.Fatalf("cached position for component %d = %d, want %d",
+				component, constraints.componentGraphPosition[component], position)
+		}
+	}
+	if reflect.DeepEqual(oldPosition, constraints.componentGraphPosition) {
+		t.Fatalf("test setup expected removal to change topological positions: %v", oldPosition)
+	}
+
+	if err := constraints.AddSubtypeRelation("D", "B"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("backward acyclic insertion should incrementally update the refreshed cache")
+	}
+	got := constraints.RelationComponentGraph()
+	position := make(map[int]int, len(got.TopologicalOrder))
+	for order, component := range got.TopologicalOrder {
+		position[component] = order
+	}
+	for _, edge := range got.Edges {
+		if position[edge[0]] >= position[edge[1]] {
+			t.Fatalf("topological order %v violates edge %v", got.TopologicalOrder, edge)
+		}
+	}
+}
