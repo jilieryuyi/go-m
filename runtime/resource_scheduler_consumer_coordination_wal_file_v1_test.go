@@ -134,3 +134,50 @@ func TestFileResourceRecoveryTaskConsumerWALV1RetriesDirectorySyncAfterFailedOpe
 		t.Fatal(err)
 	}
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1EnforcesSingleWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	first, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
+		t.Fatalf("second writer error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
+	}
+	if _, err := first.Append([]byte("first")); err != nil { t.Fatal(err) }
+	if err := first.Close(); err != nil { t.Fatal(err) }
+
+	second, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatalf("open after lock release: %v", err) }
+	defer second.Close()
+	if got := second.LastSequence(); got != 1 {
+		t.Fatalf("sequence after reacquire=%d want 1", got)
+	}
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1LeavesCrashLockFailClosed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	lockPath := path + ".lock"
+	if err := os.WriteFile(lockPath, []byte("pid=999999\\n"), 0600); err != nil { t.Fatal(err) }
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
+		t.Fatalf("open with pre-existing lock error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
+	}
+	if _, err := os.Stat(lockPath); err != nil {
+		t.Fatalf("open must not remove an unowned lock: %v", err)
+	}
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1WriterLockSyncFailureCleansUp(t *testing.T) {
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "events.wal.lock")
+	injected := errors.New("injected lock directory sync failure")
+	wal := &FileResourceRecoveryTaskConsumerWALV1{
+		lockPath: lockPath,
+		syncDirectory: func(string) error { return injected },
+	}
+	if err := wal.acquireWriterLock(); !errors.Is(err, injected) {
+		t.Fatalf("acquire error=%v want injected failure", err)
+	}
+	if wal.lockFile != nil { t.Fatal("lock handle must be closed after failed acquisition") }
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed acquisition left lock file: stat error=%v", err)
+	}
+}
