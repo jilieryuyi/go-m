@@ -114,3 +114,16 @@ func recordValueForFingerprintTest(t *testing.T,fields ...RecordField) Value {
 	if err!=nil { t.Fatal(err) }
 	return value
 }
+
+func TestListValueSetInsertionReusesFingerprintTraversal(t *testing.T) {
+	set := &listValueSet{}
+	value := ListValue(NumberFromInt64(42))
+	// The List and its scalar member require exactly two fingerprint visits.
+	context := NewEvaluationContextWithRowLimit(nil, 2)
+	if err := set.addWithContext(value, context, "fingerprint reuse"); err != nil {
+		t.Fatalf("insert with exact fingerprint row budget: %v", err)
+	}
+	if len(set.composites) != 1 {
+		t.Fatalf("composite entries = %d, want 1", len(set.composites))
+	}
+}
