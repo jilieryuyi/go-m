@@ -1,0 +1,61 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestCooperativeAssignmentRetainsOwnershipAndBalances(t *testing.T) {
+	previous:=&ResourceRecoveryTaskConsumerAssignment{
+		GroupID:"g", Epoch:4,
+		TasksByConsumer:map[string][]string{
+			"c1":{"t1","t2","t3"},
+			"c2":{"t4"},
+		},
+	}
+	plan,err:=PlanResourceRecoveryTaskConsumerAssignment("g",5,[]string{"c1","c2"},[]string{"t1","t2","t3","t4","t5","t6"},previous)
+	if err!=nil { t.Fatal(err) }
+	if !reflect.DeepEqual(plan.Assignment.TasksByConsumer["c1"],[]string{"t1","t2","t3"}) { t.Fatalf("c1 assignment=%v",plan.Assignment.TasksByConsumer["c1"]) }
+	if !reflect.DeepEqual(plan.Assignment.TasksByConsumer["c2"],[]string{"t4","t5","t6"}) { t.Fatalf("c2 assignment=%v",plan.Assignment.TasksByConsumer["c2"]) }
+	if len(plan.MovedTasks)!=0 { t.Fatalf("unexpected moves: %v",plan.MovedTasks) }
+	if !reflect.DeepEqual(plan.Deltas["c2"].Grant,[]string{"t5","t6"}) { t.Fatalf("c2 grants=%v",plan.Deltas["c2"].Grant) }
+}
+
+func TestCooperativeAssignmentMembershipChangeMinimizesMoves(t *testing.T) {
+	previous:=&ResourceRecoveryTaskConsumerAssignment{
+		GroupID:"g", Epoch:1,
+		TasksByConsumer:map[string][]string{
+			"a":{"1","2","3","4"},
+			"b":{"5","6","7","8"},
+		},
+	}
+	plan,err:=PlanResourceRecoveryTaskConsumerAssignment("g",2,[]string{"a","b","c"},[]string{"1","2","3","4","5","6","7","8"},previous)
+	if err!=nil { t.Fatal(err) }
+	if len(plan.MovedTasks)!=2 { t.Fatalf("moved=%v, want 2 tasks",plan.MovedTasks) }
+	for _,member:=range []string{"a","b","c"} {
+		if got:=len(plan.Assignment.TasksByConsumer[member]); got!=2 && got!=3 { t.Fatalf("%s load=%d, want 2 or 3",member,got) }
+	}
+	if len(plan.Deltas["c"].Grant)!=2 { t.Fatalf("new member grants=%v",plan.Deltas["c"].Grant) }
+}
+
+func TestCooperativeAssignmentRevokesDepartedConsumer(t *testing.T) {
+	previous:=&ResourceRecoveryTaskConsumerAssignment{
+		GroupID:"g", Epoch:1,
+		TasksByConsumer:map[string][]string{"departed":{"a","b","c","d"}},
+	}
+	plan,err:=PlanResourceRecoveryTaskConsumerAssignment("g",2,[]string{"active"},[]string{"a","b","c","d"},previous)
+	if err!=nil { t.Fatal(err) }
+	if len(plan.Deltas["departed"].Revoke)!=4 { t.Fatalf("departed revokes=%v",plan.Deltas["departed"].Revoke) }
+	if len(plan.Deltas["active"].Grant)!=4 { t.Fatalf("active grants=%v",plan.Deltas["active"].Grant) }
+}
+
+func TestCooperativeAssignmentDeterministicAndValidatesInputs(t *testing.T) {
+	first,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,[]string{"b","a"},[]string{"z","x","y"},nil)
+	if err!=nil { t.Fatal(err) }
+	second,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,[]string{"a","b"},[]string{"y","z","x"},nil)
+	if err!=nil { t.Fatal(err) }
+	if !reflect.DeepEqual(first.Assignment.TasksByConsumer,second.Assignment.TasksByConsumer) { t.Fatalf("plans differ: %v vs %v",first.Assignment.TasksByConsumer,second.Assignment.TasksByConsumer) }
+	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,[]string{"a","a"},[]string{"t"},nil); err==nil { t.Fatal("duplicate consumer accepted") }
+	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,[]string{"a"},[]string{"t","t"},nil); err==nil { t.Fatal("duplicate task accepted") }
+	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,nil,[]string{"t"},nil); err==nil { t.Fatal("tasks assigned without members") }
+}
