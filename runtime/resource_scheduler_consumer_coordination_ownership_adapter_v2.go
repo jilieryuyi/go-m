@@ -50,6 +50,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) update(
 			return fmt.Errorf("consumer coordination revision overflow")
 		}
 		next.Revision = snapshot.Revision + 1
+		// Keep the persisted Outbox materialized indexes in the same CAS as
+		// the canonical records so readers never observe a mixed revision.
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&next)
 		err = s.store.CompareAndSwap(ctx, snapshot.Revision, next)
 		if err == nil {
 			return nil
