@@ -679,3 +679,65 @@ func TestResourceRecoverySchedulerExposesTaskEvents(t *testing.T) {
 	if len(events) < 3 { t.Fatalf("events = %+v, want pending/running/succeeded transitions", events) }
 	if events[0].To != ResourceRecoveryTaskPending || events[len(events)-1].To != ResourceRecoveryTaskSucceeded { t.Fatalf("unexpected task event lifecycle: %+v", events) }
 }
+
+
+func TestResourceRecoveryTaskEventDispatcherFiltersAndCountsDrops(t *testing.T) {
+	dispatcher := NewResourceRecoveryTaskEventDispatcher()
+	sub, err := dispatcher.Subscribe(ResourceRecoveryTaskEventFilter{Pool:"wanted"}, 1)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	dispatcher.Publish(ResourceRecoveryTaskEvent{TaskID:"ignored", Pool:"other"})
+	dispatcher.Publish(ResourceRecoveryTaskEvent{TaskID:"one", Pool:"wanted", To:ResourceRecoveryTaskPending})
+	dispatcher.Publish(ResourceRecoveryTaskEvent{TaskID:"two", Pool:"wanted", To:ResourceRecoveryTaskRunning})
+	if got := sub.Dropped(); got != 1 { t.Fatalf("dropped = %d, want 1", got) }
+	select {
+	case event := <-sub.Events:
+		if event.TaskID != "one" { t.Fatalf("received unexpected event: %+v", event) }
+	default:
+		t.Fatal("expected first matching event")
+	}
+}
+
+func TestResourceRecoveryTaskEventSubscriptionCloseIsIdempotent(t *testing.T) {
+	dispatcher := NewResourceRecoveryTaskEventDispatcher()
+	sub, err := dispatcher.Subscribe(ResourceRecoveryTaskEventFilter{}, 1)
+	if err != nil { t.Fatal(err) }
+	sub.Close()
+	sub.Close()
+	dispatcher.Publish(ResourceRecoveryTaskEvent{TaskID:"after-close"})
+	select {
+	case _, ok := <-sub.Events:
+		if ok { t.Fatal("received event after subscription close") }
+	default:
+		t.Fatal("subscription channel should be closed")
+	}
+}
+
+func TestResourceRecoverySchedulerLiveTaskEventSubscription(t *testing.T) {
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{
+		Workers:1,
+		Executors:map[string]ResourceRecoveryExecutor{
+			"echo":func(ctx context.Context, task ResourceRecoveryTaskRecord) ([]byte,error) { return append([]byte(nil), task.Payload...), nil },
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	sub, err := scheduler.SubscribeTaskEvents(ResourceRecoveryTaskEventFilter{Pool:"live"}, 8)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	if err := scheduler.ScheduleWithOptions(context.Background(), "live", "task", ResourceRecoveryTaskOptions{Executor:"echo", Payload:[]byte("x")}); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	var states []ResourceRecoveryTaskState
+	for {
+		select {
+		case event := <-sub.Events:
+			if event.TaskID != recoveryTaskID("live","task") { t.Fatalf("unexpected event: %+v", event) }
+			states = append(states, event.To)
+		default:
+			if len(states) < 3 { t.Fatalf("received states %v, want pending/running/succeeded", states) }
+			if states[0] != ResourceRecoveryTaskPending || states[len(states)-1] != ResourceRecoveryTaskSucceeded { t.Fatalf("unexpected event lifecycle: %v", states) }
+			return
+		}
+	}
+}
