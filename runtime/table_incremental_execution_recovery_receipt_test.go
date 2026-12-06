@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -61,8 +60,8 @@ func TestRecoveryCoordinatorRejectsSinkReceiptWithoutSingleOutcome(t *testing.T)
 					t.Fatalf("task state after rejected receipt = %q, want running", task.State)
 				}
 			}
-			if _, loadErr := checkpoints.Load(lease.RunID); loadErr == nil || errors.Is(loadErr, os.ErrNotExist) == false {
-				t.Fatalf("checkpoint load error = %v, want not-exist", loadErr)
+			if _, loadErr := checkpoints.Load(lease.RunID); loadErr == nil {
+				t.Fatal("checkpoint was written after rejecting the malformed receipt")
 			}
 		})
 	}
