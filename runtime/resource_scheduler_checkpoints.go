@@ -163,6 +163,8 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	lastDelivered uint64
 	acknowledged uint64
 	mu sync.Mutex
+	subscriptionMu sync.Mutex
+	closed bool
 	checkpoints ResourceRecoveryTaskEventCheckpointStore
 	replayStore ResourceRecoveryTaskEventReplayStore
 	filter ResourceRecoveryTaskEventFilter
@@ -200,7 +202,14 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 			if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
 			return event, true, nil
 		}
-		event, ok, err := c.Subscription.Next(ctx)
+		c.subscriptionMu.Lock()
+		if c.closed {
+			c.subscriptionMu.Unlock()
+			return ResourceRecoveryTaskEvent{}, false, nil
+		}
+		subscription := c.Subscription
+		c.subscriptionMu.Unlock()
+		event, ok, err := subscription.Next(ctx)
 		if errors.Is(err, ErrResourceRecoveryTaskEventSubscriptionOverflow) {
 			if recoverErr := c.recoverSubscriptionLocked(ctx); recoverErr != nil {
 				return ResourceRecoveryTaskEvent{}, false, recoverErr
@@ -223,8 +232,15 @@ func (c *ResourceRecoveryTaskEventConsumer) recoverSubscriptionLocked(ctx contex
 	}
 	replay, subscription, err := c.replayStore.SubscribeTaskEventsFrom(ctx, c.filter, c.lastDelivered, c.buffer)
 	if err != nil { return fmt.Errorf("recover event subscription after overflow: %w", err) }
+	c.subscriptionMu.Lock()
+	if c.closed {
+		c.subscriptionMu.Unlock()
+		subscription.Close()
+		return fmt.Errorf("event consumer is closed")
+	}
 	previous := c.Subscription
 	c.Subscription = subscription
+	c.subscriptionMu.Unlock()
 	c.replay = replay
 	c.replayIndex = 0
 	if previous != nil { previous.Close() }
@@ -269,8 +285,16 @@ func (c *ResourceRecoveryTaskEventConsumer) recoverSubscriptionLocked(ctx contex
 
  // Close releases the live subscription but retains the durable checkpoint.
  func (c *ResourceRecoveryTaskEventConsumer) Close() {
-	if c == nil || c.Subscription == nil { return }
-	c.Subscription.Close()
+	if c == nil { return }
+	c.subscriptionMu.Lock()
+	if c.closed {
+		c.subscriptionMu.Unlock()
+		return
+	}
+	c.closed = true
+	subscription := c.Subscription
+	c.subscriptionMu.Unlock()
+	if subscription != nil { subscription.Close() }
  }
 
 var (
