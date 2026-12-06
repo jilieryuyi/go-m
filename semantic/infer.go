@@ -265,9 +265,17 @@ func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[a
 	case *ast.TypeValueExpr:
 		if node == nil { return UnknownType() }
 		return in.inferTypeExpression(node.Type)
-	case *ast.Identifier:
+	case *ast.Identifier, *ast.SectionAccessExpr:
 		if in.resolution == nil { return UnknownType() }
-		symbol := in.resolution.Bindings[node]
+		var symbol *Symbol
+		if binding := in.resolution.NodeBindings[expression]; binding != nil {
+			symbol = binding.Symbol
+		}
+		if symbol == nil {
+			if identifier, ok := expression.(*ast.Identifier); ok {
+				symbol = in.resolution.Bindings[identifier]
+			}
+		}
 		if symbol == nil || symbol.Declaration == nil { return UnknownType() }
 		switch declaration := symbol.Declaration.(type) {
 		case *ast.LetBinding:
