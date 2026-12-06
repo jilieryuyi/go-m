@@ -57,8 +57,7 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	running := 0
 	var firstErr error
 
-	launch := func(index int) error {
-		if err := tracker.Start(index); err != nil { return err }
+	launch := func(index int) {
 		running++
 		go func() {
 			// EvaluationContext is intentionally per-step, not shared by workers.
@@ -66,22 +65,17 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			results, err := s.evaluateIncrementalStep(plan, index, evalContext, false)
 			outcomes <- outcome{index:index, results:results, err:err}
 		}()
-		return nil
 	}
 
 	for {
 		if ctx.Err() == nil {
 			for running < maxWorkers {
 				// Cancellation may arrive after entering this scheduling pass.
-				// Re-check before every launch so a large ready set is not
-				// needlessly started after the caller has canceled the run.
+				// Re-check before every claim so no new work starts after cancel.
 				if ctx.Err() != nil { break }
-				ready := tracker.Ready()
-				if len(ready) == 0 { break }
-				if err := launch(ready[0]); err != nil {
-					report.Steps = tracker.Snapshot()
-					return report, err
-				}
+				index, ok := tracker.StartNext()
+				if !ok { break }
+				launch(index)
 			}
 		}
 		if running == 0 { break }
