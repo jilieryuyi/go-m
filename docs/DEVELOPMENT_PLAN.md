@@ -5836,3 +5836,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add a negative public-expression case for callback parameter variance: a callback accepting a narrower/incompatible parameter domain must be rejected after generic variables are substituted.
 - Run the semantic suite on an available runner before extending inference to nested structural callback results.
 - Next: cover nested List/Record callback results, multiple data-argument evidence conflicts, and evaluator/native invocation agreement. Do not resume SCC storage micro-optimizations without measurements.
+
+
+## P9-162 — Nested structural generic callback results
+
+- Exercise generic variables nested inside callback Record return types through the full parser/resolver/inference invocation path.
+- Extend coverage to nested List results, optional/open Record fields, and evidence conflicts from multiple callback/result paths.
+- Validate the semantic suite before connecting substitutions to evaluator/native invocation contracts.
