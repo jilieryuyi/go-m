@@ -74,6 +74,9 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 	result := make([]semantic.TypeField, 0, len(fields))
 	seen := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
+		if field.Name == "" {
+			return nil, fmt.Errorf("%s: field name must not be empty", function)
+		}
 		if _, duplicate := seen[field.Name]; duplicate { return nil, fmt.Errorf("%s: duplicate field %q", function, field.Name) }
 		seen[field.Name] = struct{}{}
 		typeValue := field.Value
