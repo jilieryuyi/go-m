@@ -433,7 +433,7 @@ func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth
 	case KindList:
 		items, ok := value.List()
 		if !ok {
-			return semantic.Type{Kind: semantic.TypeList, Item: typePointer(semantic.UnknownType())}
+			return semantic.Type{Kind: semantic.TypeList, Item: runtimeSemanticTypePointer(semantic.UnknownType())}
 		}
 		itemType := semantic.UnknownType()
 		for index, item := range items {
@@ -445,7 +445,7 @@ func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth
 				break
 			}
 		}
-		return semantic.Type{Kind: semantic.TypeList, Item: typePointer(itemType)}
+		return semantic.Type{Kind: semantic.TypeList, Item: runtimeSemanticTypePointer(itemType)}
 	case KindRecord:
 		fields, ok := value.Fields()
 		if !ok {
@@ -470,7 +470,7 @@ func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth
 				}
 				fields = append(fields, semantic.TypeField{Name: column.Name, Type: columnType})
 			}
-			return semantic.Type{Kind: semantic.TypeTable, Row: typePointer(semantic.Type{Kind: semantic.TypeRecord, Fields: fields, Open: true})}
+			return semantic.Type{Kind: semantic.TypeTable, Row: runtimeSemanticTypePointer(semantic.Type{Kind: semantic.TypeRecord, Fields: fields, Open: true})}
 		}
 	}
 	return semantic.UnknownType()
@@ -479,4 +479,8 @@ func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth
 func nativeParameterType(parameter NativeParameter) semantic.Type {
 	if parameter.Type == nil { return semantic.UnknownType() }
 	return cloneType(*parameter.Type)
+}
+
+func runtimeSemanticTypePointer(value semantic.Type) *semantic.Type {
+	return &value
 }
