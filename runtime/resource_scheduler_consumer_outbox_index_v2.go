@@ -205,6 +205,17 @@ func applyResourceRecoveryTaskConsumerOutboxStateChangesV1(
 		removals[change.From][id] = struct{}{}
 		additions[change.To] = append(additions[change.To], entry)
 	}
+	// Validate destination buckets as well: a duplicate can only be
+	// discovered during merge, so detect it before removing any source entries.
+	for state, added := range additions {
+		entries := index.ByState[state]
+		for _, candidate := range added {
+			i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= candidate.ID })
+			if i < len(entries) && entries[i].ID == candidate.ID {
+				return fmt.Errorf("duplicate outbox state index entry %q in destination state %q", candidate.ID, state)
+			}
+		}
+	}
 	// Validate every source entry before mutating any bucket.
 	for _, change := range resolved {
 		entries := index.ByState[change.from]
