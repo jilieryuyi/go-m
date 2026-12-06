@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -27,10 +28,10 @@ type memberTypeCacheKey struct {
 type MemberTypeCache struct {
 	mu          sync.RWMutex
 	entries     map[memberTypeCacheKey]Type
-	hits        uint64
-	misses      uint64
-	stores      uint64
-	invalidated uint64
+	hits        atomic.Uint64
+	misses      atomic.Uint64
+	stores      atomic.Uint64
+	invalidated atomic.Uint64
 }
 
 // NewMemberTypeCache creates an empty, concurrency-safe member type cache.
@@ -55,9 +56,9 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 	c.mu.RUnlock()
 	c.mu.Lock()
 	if exists {
-		c.hits++
+		c.hits.Add(1)
 	} else {
-		c.misses++
+		c.misses.Add(1)
 	}
 	c.mu.Unlock()
 	if !exists {
@@ -82,7 +83,7 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 		c.entries = make(map[memberTypeCacheKey]Type)
 	}
 	c.entries[key] = value
-	c.stores++
+	c.stores.Add(1)
 	c.mu.Unlock()
 	return true
 }
@@ -91,9 +92,7 @@ func (c *MemberTypeCache) recordMiss() {
 	if c == nil {
 		return
 	}
-	c.mu.Lock()
-	c.misses++
-	c.mu.Unlock()
+	c.misses.Add(1)
 }
 
 // ApplyPlan advances entries from the plan's previous graph snapshot to its
@@ -163,7 +162,7 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 			removed++
 		}
 	}
-	c.invalidated += uint64(removed)
+	c.invalidated.Add(uint64(removed))
 	return removed
 }
 
@@ -189,7 +188,7 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 		delete(c.entries, key)
 		removed++
 	}
-	c.invalidated += uint64(removed)
+	c.invalidated.Add(uint64(removed))
 	return removed
 }
 
@@ -210,8 +209,8 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 	}
 	c.mu.RLock()
 	stats := MemberTypeCacheStats{
-		Hits: c.hits, Misses: c.misses, Stores: c.stores,
-		Invalidated: c.invalidated, Entries: len(c.entries),
+		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
+		Invalidated: c.invalidated.Load(), Entries: len(c.entries),
 	}
 	c.mu.RUnlock()
 	return stats
