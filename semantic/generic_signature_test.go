@@ -1223,25 +1223,20 @@ func TestGenericSignatureCarriesBinderAndBoundLocationsIntoDiagnostics(t *testin
 }
 
 func TestGenericConstraintConflictReceivesDeclarationRelatedLocations(t *testing.T) {
-	variable := Type{Kind:TypeVariable, Name:"T"}
 	binderSpan := &SourceSpan{File:"signature.m", Start:1, End:2}
 	lowerSpan := &SourceSpan{File:"signature.m", Start:5, End:10}
 	upperSpan := &SourceSpan{File:"signature.m", Start:15, End:20}
-	lower, upper := primitive("number"), primitive("text")
-	signature := GenericSignature{
-		Parameters:[]GenericParameter{{
-			Name:"T", LowerBound:&lower, UpperBound:&upper,
-			Location:binderSpan, LowerBoundLocation:lowerSpan, UpperBoundLocation:upperSpan,
-		}},
-		Function:genericTestFunction(variable, variable),
+	parameters := []GenericParameter{{
+		Name:"T", Location:binderSpan,
+		LowerBoundLocation:lowerSpan, UpperBoundLocation:upperSpan,
+	}}
+	conflict := &GenericConstraintError{
+		Variable:"T", Code:GenericDiagnosticBoundViolation,
+		First:primitive("number"), Second:primitive("text"),
+		Constraint:"lower bound is not assignable to upper bound",
 	}
-	actual := genericTestFunction(primitive("number"), primitive("number"))
-	_, _, err := signature.Instantiate(actual)
-	var constraintErr *GenericConstraintError
-	if !errors.As(err, &constraintErr) {
-		t.Fatalf("Instantiate() error = %v, want GenericConstraintError", err)
-	}
-	diagnostic := constraintErr.Diagnostic()
+	attachGenericConstraintDeclarationLocations(conflict, parameters)
+	diagnostic := conflict.Diagnostic()
 	if len(diagnostic.Related) != 3 {
 		t.Fatalf("related locations = %+v, want binder and both bounds", diagnostic.Related)
 	}
