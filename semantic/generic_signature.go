@@ -370,10 +370,10 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *GenericInferenceCache, instantiationCache *GenericInstantiationCache) (Type, map[string]Type, error) {
 	if err := s.Validate(); err != nil { return Type{}, nil, err }
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
-		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types"}
+		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types", Code:GenericDiagnosticInvalidSignature, Path:"function"}
 	}
 	if err := ValidateAcyclicType(actual); err != nil {
-		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error()}
+		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"actual"}
 	}
 
 	constraints := NewGenericConstraintSet()
