@@ -135,22 +135,37 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 			constraintErr.Location = cloneSourceSpan(constraintErr.Evidence[0].Location)
 		}
 		if parameter.Location != nil {
-			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
-				Message:"generic parameter declared here", Location:*parameter.Location,
+			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+				Message: "generic parameter declared here", Location: *parameter.Location,
 			})
 		}
 		if parameter.LowerBoundLocation != nil {
-			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
-				Message:"lower bound declared here", Location:*parameter.LowerBoundLocation,
+			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+				Message: "lower bound declared here", Location: *parameter.LowerBoundLocation,
 			})
 		}
 		if parameter.UpperBoundLocation != nil {
-			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
-				Message:"upper bound declared here", Location:*parameter.UpperBoundLocation,
+			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+				Message: "upper bound declared here", Location: *parameter.UpperBoundLocation,
 			})
 		}
 		return
 	}
+}
+
+// appendGenericRelatedUnique retains related diagnostic information without
+// repeating the same message at the same source span. Distinct messages at one
+// span remain useful (for example, a binder and its bound declaration).
+func appendGenericRelatedUnique(target *GenericConstraintError, related GenericRelatedInformation) {
+	if target == nil {
+		return
+	}
+	for _, existing := range target.Related {
+		if existing.Message == related.Message && existing.Location == related.Location {
+			return
+		}
+	}
+	target.Related = append(target.Related, related)
 }
 
 // Validate checks binder uniqueness, free-variable references, and
@@ -454,7 +469,7 @@ func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.Invoke
 				continue
 			}
 			seen[location] = struct{}{}
-			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
+			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
 				Message: "conflicting generic constraint evidence from " + evidence.SourcePath,
 				Location: location,
 			})
