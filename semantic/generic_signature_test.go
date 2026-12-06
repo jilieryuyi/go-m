@@ -675,3 +675,51 @@ func TestGenericSignatureRejectsIncompatibleStructuralBoundCycle(t *testing.T) {
 		t.Fatal("Instantiate() accepted mutually dependent structural bounds with incompatible finite candidates")
 	}
 }
+
+
+// Callback variance must compose through table, record, and list structure.
+// The callback input contributes an upper bound while its result contributes
+// a lower bound, even though both occur inside the same dependent T bound.
+func TestGenericSignaturePropagatesCallbackVarianceThroughTableRecordList(t *testing.T) {
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	callback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: uVar}},
+		Return: typePointer(vVar),
+	}
+	boundRow := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items",
+		Type: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: callback}}})},
+	}}}
+	bound := Type{Kind: TypeTable, Row: typePointer(boundRow)}
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &bound}, {Name: "U"}, {Name: "V"}},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "table", Type: tVar}, {Name: "inputEvidence", Type: uVar}, {Name: "resultEvidence", Type: vVar},
+		}, Return: typePointer(tVar)},
+	}
+
+	actualCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	actualRow := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items",
+		Type: Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Transform", Type: actualCallback}}})},
+	}}}
+	actualTable := Type{Kind: TypeTable, Row: typePointer(actualRow)}
+	unknown := Type{Kind: TypeUnknown}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "table", Type: actualTable}, {Name: "inputEvidence", Type: unknown}, {Name: "resultEvidence", Type: unknown},
+	}, Return: typePointer(actualTable)}
+
+	_, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+	if got, want := substitution["U"].String(), "number"; got != want {
+		t.Fatalf("callback input substitution U = %s, want %s", got, want)
+	}
+	if got, want := substitution["V"].String(), "text"; got != want {
+		t.Fatalf("callback result substitution V = %s, want %s", got, want)
+	}
+}
