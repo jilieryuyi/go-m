@@ -40,8 +40,8 @@ func TestOutboxClaimAckAndIdempotentTerminalState(t *testing.T) {
 	record, ok, err := adapter.ClaimOutbox(ctx, "dispatcher-a", time.Minute)
 	if err != nil || !ok { t.Fatalf("claim = %+v, %v, %v", record, ok, err) }
 	if record.Attempts != 1 || record.State != ResourceRecoveryTaskConsumerOutboxDelivering { t.Fatalf("claim state = %+v", record) }
-	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-b"); err == nil { t.Fatal("non-owner acknowledged delivery") }
-	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a"); err != nil { t.Fatal(err) }
+	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-b", record.DeliveryGeneration); err == nil { t.Fatal("non-owner acknowledged delivery") }
+	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a", record.DeliveryGeneration); err != nil { t.Fatal(err) }
 	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a"); err == nil { t.Fatal("duplicate ack unexpectedly changed terminal state") }
 	list, err := adapter.ListOutbox(ctx)
 	if err != nil || len(list) != 1 || list[0].State != ResourceRecoveryTaskConsumerOutboxDelivered { t.Fatalf("list = %+v, %v", list, err) }
@@ -53,11 +53,11 @@ func TestOutboxRetryAndDeadLetterTransitions(t *testing.T) {
 	if err := adapter.CommitFencedOutbox(ctx, token, "effect", "outbox", []byte("payload")); err != nil { t.Fatal(err) }
 	record, ok, err := adapter.ClaimOutbox(ctx, "dispatcher", time.Minute)
 	if err != nil || !ok { t.Fatalf("claim: %v %v", ok, err) }
-	state, err := adapter.RetryOutbox(ctx, record.ID, "dispatcher", "temporary", time.Now().Add(-time.Second), 3)
+	state, err := adapter.RetryOutbox(ctx, record.ID, "dispatcher", record.DeliveryGeneration, "temporary", time.Now().Add(-time.Second), 3)
 	if err != nil || state != ResourceRecoveryTaskConsumerOutboxRetryable { t.Fatalf("retry = %q, %v", state, err) }
 	record, ok, err = adapter.ClaimOutbox(ctx, "dispatcher", time.Minute)
 	if err != nil || !ok { t.Fatalf("reclaim retryable: %v %v", ok, err) }
-	state, err = adapter.RetryOutbox(ctx, record.ID, "dispatcher", "permanent", time.Now(), 2)
+	state, err = adapter.RetryOutbox(ctx, record.ID, "dispatcher", record.DeliveryGeneration, "permanent", time.Now(), 2)
 	if err != nil || state != ResourceRecoveryTaskConsumerOutboxDeadLetter { t.Fatalf("dead letter = %q, %v", state, err) }
 	if _, ok, err := adapter.ClaimOutbox(ctx, "dispatcher", time.Minute); err != nil || ok { t.Fatalf("dead letter was claimable: %v %v", ok, err) }
 }
@@ -80,12 +80,12 @@ func TestOutboxExpiredDeliveryLeaseCanBeReclaimedAndFencesOldWorker(t *testing.T
 	if second.ID != first.ID || second.DeliveryOwner != "dispatcher-new" || second.Attempts != 2 {
 		t.Fatalf("reclaimed record = %+v", second)
 	}
-	if err := adapter.AckOutbox(ctx, first.ID, "dispatcher-old"); err == nil {
+	if err := adapter.AckOutbox(ctx, first.ID, "dispatcher-old", first.DeliveryGeneration); err == nil {
 		t.Fatal("expired dispatcher acknowledged after lease takeover")
 	} else if errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected cancellation: %v", err)
 	}
-	if err := adapter.AckOutbox(ctx, second.ID, "dispatcher-new"); err != nil { t.Fatal(err) }
+	if err := adapter.AckOutbox(ctx, second.ID, "dispatcher-new", second.DeliveryGeneration); err != nil { t.Fatal(err) }
 }
 
 func TestOutboxListReturnsDetachedPayload(t *testing.T) {
