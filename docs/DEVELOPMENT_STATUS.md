@@ -13138,3 +13138,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a mutex-protected total entry count, keeping Stats O(1) without scanning all partitions.
 - Added partition-isolation and entry-accounting regressions, plus a benchmark invalidating one partition among 128 retained snapshots.
 - Complexity is documented in `docs/P10-150.md`. Exact-HEAD Go tests, race checks, benchmarks, and vet remain unverified; no measured performance gain is claimed.
+
+## P10-151 — Bounded LRU snapshot cache (2026-12-06)
+
+- Added `MemberTypeCacheOptions` and `NewMemberTypeCacheWithOptions` with configurable global `MaxSnapshots` and `MaxEntries`; the existing no-argument constructor remains unbounded.
+- Added atomic snapshot-level recency timestamps. Get updates LRU recency without acquiring the map write lock.
+- Store evicts least-recently-used snapshot partitions to stay within configured limits; when the target partition alone fills the hard entry cap, further growth is rejected.
+- Incremental migration enforces configured limits after migration. If the protected destination partition itself exceeds MaxEntries, excess entries are discarded.
+- Added separate evicted-partition / evicted-entry metrics and current partition count. Explicit invalidation and retention do not increment eviction metrics.
+- Added LRU-order, hard-capacity, and counter-semantics regressions plus a repeated-cycle LRU eviction benchmark. See `docs/P10-151.md`.
+- Exact-HEAD formatting, compilation, tests, race checks, benchmarks, and vet remain unverified. The LRU is partition-level and approximate under concurrent access.
