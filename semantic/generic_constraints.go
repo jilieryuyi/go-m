@@ -223,6 +223,12 @@ type GenericConstraintSet struct {
 	// It is reused by incremental edge insertion/removal to avoid rescanning
 	// all component members on each mutation.
 	componentGraphComponentOf map[string]int
+	// componentGraphEdgeSet provides constant-time condensation-edge membership.
+	componentGraphEdgeSet map[[2]int]struct{}
+	// componentGraphEdgeRefCount counts variable-level relations represented by
+	// each condensation edge, allowing parallel-edge removal without rescanning
+	// the complete relation list.
+	componentGraphEdgeRefCount map[[2]int]int
 }
 
 type genericVariableBounds struct {
@@ -444,32 +450,38 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 		return
 	}
 	if from == to {
+		// Removing an edge inside an SCC may split that component.
 		s.invalidateComponentGraphCache()
 		return
 	}
-	for _, relation := range s.relations {
-		otherFrom, otherFromOK := componentOf[relation.Sub]
-		otherTo, otherToOK := componentOf[relation.Super]
-		if otherFromOK && otherToOK && otherFrom == from && otherTo == to {
-			s.componentGraphVersion = s.relationVersion
-			return
-		}
+	edge := [2]int{from, to}
+	if s.componentGraphEdgeRefCount[edge] > 1 {
+		s.componentGraphEdgeRefCount[edge]--
+		s.componentGraphVersion = s.relationVersion
+		return
 	}
+	delete(s.componentGraphEdgeRefCount, edge)
+	delete(s.componentGraphEdgeSet, edge)
+
 	graph := &s.componentGraphCache
 	filtered := graph.Edges[:0]
-	for _, edge := range graph.Edges {
-		if edge != [2]int{from, to} {
-			filtered = append(filtered, edge)
+	for _, existing := range graph.Edges {
+		if existing != edge {
+			filtered = append(filtered, existing)
 		}
 	}
 	graph.Edges = filtered
-	s.componentGraphAdjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
-	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
-	if len(graph.TopologicalOrder) != len(graph.Components) {
-		s.invalidateComponentGraphCache()
-		return
+
+	// Removing a DAG edge cannot invalidate an existing topological order.
+	// Update only the source adjacency list; positions remain valid.
+	neighbors := s.componentGraphAdjacency[from]
+	for index, neighbor := range neighbors {
+		if neighbor == to {
+			neighbors = append(neighbors[:index], neighbors[index+1:]...)
+			break
+		}
 	}
-	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
+	s.componentGraphAdjacency[from] = neighbors
 	s.componentGraphVersion = s.relationVersion
 }
 
