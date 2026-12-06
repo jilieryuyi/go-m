@@ -118,9 +118,9 @@ func TestGenericConstraintRelationIdentityAndLocationReachDiagnostics(t *testing
 	}
 
 	_, err := constraints.Solve()
-	var constraintErr *GenericConstraintError
-	if !errors.As(err, &constraintErr) {
-		t.Fatalf("Solve error = %v, want *GenericConstraintError", err)
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok {
+		t.Fatalf("Solve error = %T %v, want *GenericConstraintError", err, err)
 	}
 	var lower, upper *GenericConstraintPropagationStep
 	for evidenceIndex := range constraintErr.Evidence {
