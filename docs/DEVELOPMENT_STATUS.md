@@ -13443,3 +13443,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Retain only the newest 256 events per pool while keeping a monotonically increasing sequence number across eviction.
 - Events contain keys, state endpoints, timestamps, and error text; resource values and callbacks are never retained.
 - Added retry-path, event ordering, snapshot detachment, and bounded-retention tests. Compilation, tests, race detection, and vet remain unverified.
+
+
+## P10-207 — Manager-wide failed cleanup recovery (2026-12-06)
+
+- Added ResourceManager.RetryFailedCleanups(ctx) to snapshot all managed pools and retry resources currently classified as cleanup_failed.
+- Process pools and keys in deterministic sorted order; return one detached result per attempted resource.
+- Continue processing independent resources after an individual cleanup failure and return an aggregate error containing all failures.
+- Record each retry outcome in the manager audit stream and honor cancellation between attempts.
+- Added coverage for deterministic ordering, partial recovery, aggregate errors, and pre-canceled contexts. Compilation, tests, race detection, and vet remain unverified.
