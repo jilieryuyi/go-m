@@ -90,3 +90,31 @@ func TestEqualTypesRejectsDuplicateRecordFields(t *testing.T) {
 		t.Fatal("record types with duplicate right-side fields must not compare equal")
 	}
 }
+
+
+func TestTypesEqualMatchesFingerprintForOptionalParameterDomains(t *testing.T) {
+	number := primitive("number")
+	nullableNumber := NullableType(number)
+	left := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(primitive("logical")),
+	}
+	right := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: nullableNumber, Optional: true}},
+		Return: typePointer(primitive("logical")),
+	}
+
+	if !TypesEqual(left, right) {
+		t.Fatal("optional number and optional nullable number have the same effective argument domain")
+	}
+	if string(encodeTypeFingerprint(left)) != string(encodeTypeFingerprint(right)) {
+		t.Fatal("structurally equal optional parameter domains must have identical fingerprints")
+	}
+	cache := NewGenericInstantiationCache()
+	cache.Store(left, nil, primitive("text"))
+	if got, ok := cache.Get(right, nil); !ok || got.Name != "text" {
+		t.Fatalf("equivalent optional parameter signature missed cache: got %#v, hit=%v", got, ok)
+	}
+}
