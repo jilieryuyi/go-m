@@ -292,9 +292,6 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 	readyPaths := make([]string, 0, workers)
 	cleanup := func() {
 		_ = os.WriteFile(release, []byte("release"), 0600)
-		for _, ch := range waitErrors {
-			select { case <-ch: case <-time.After(3 * time.Second): }
-		}
 		for _, cmd := range commands {
 			if cmd.Process != nil {
 				_ = cmd.Process.Kill()
