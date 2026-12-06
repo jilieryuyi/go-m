@@ -1370,3 +1370,69 @@ func TestGenericSignatureInstantiateFromASTMapsMixedArgumentsWithoutReusingNamed
 		t.Fatalf("positional second argument location = %+v", got)
 	}
 }
+
+
+func TestGenericSignaturePropagatesDeclaredRelationSourceLocations(t *testing.T) {
+	a := Type{Kind: TypeVariable, Name: "A"}
+	b := Type{Kind: TypeVariable, Name: "B"}
+	lowerLocation := &SourceSpan{
+		File: "signature.m", Start: 20, End: 25,
+		StartLine: 2, StartColumn: 5, EndLine: 2, EndColumn: 10,
+	}
+	upperLocation := &SourceSpan{
+		File: "signature.m", Start: 40, End: 44,
+		StartLine: 4, StartColumn: 5, EndLine: 4, EndColumn: 9,
+	}
+	upper := primitive("text")
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "A"},
+			{Name: "B", LowerBound: &a, LowerBoundLocation: lowerLocation,
+				UpperBound: &upper, UpperBoundLocation: upperLocation},
+		},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "first", Type: a},
+				{Name: "second", Type: b},
+			},
+			Return: typePointer(a),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "first", Type: primitive("number")},
+			{Name: "second", Type: primitive("text")},
+		},
+		Return: typePointer(primitive("number")),
+	}
+	_, _, err := signature.Instantiate(actual)
+	conflict, ok := err.(*GenericConstraintError)
+	if !ok {
+		t.Fatalf("Instantiate() error = %T %v, want propagated GenericConstraintError", err, err)
+	}
+	if conflict.Variable != "B" {
+		t.Fatalf("conflict variable = %q, want B", conflict.Variable)
+	}
+	foundRelation := false
+	for _, evidence := range conflict.Evidence {
+		for _, edge := range evidence.PropagationEdges {
+			if edge.RelationID == "" {
+				continue
+			}
+			foundRelation = true
+			if edge.RelationSub != "A" || edge.RelationSuper != "B" ||
+				edge.From != "A" || edge.To != "B" ||
+				edge.RelationLocation == nil || *edge.RelationLocation != *lowerLocation {
+				t.Fatalf("declared lower-bound relation provenance = %+v", edge)
+			}
+		}
+	}
+	if !foundRelation {
+		t.Fatalf("propagated evidence omitted declared relation provenance: %+v", conflict.Evidence)
+	}
+	if conflict.Location == nil || conflict.Location.File != "signature.m" {
+		t.Fatalf("conflict primary location = %+v, want declaration source", conflict.Location)
+	}
+}
