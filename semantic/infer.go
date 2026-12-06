@@ -1127,13 +1127,20 @@ func genericBuiltinErrorSpan(err error, bindings []invocationArgumentBinding, pa
 	}
 	for _, path := range paths {
 		if path == "" { continue }
+		matchedParameter := -1
+		matches := 0
 		for parameterIndex, parameter := range parameters {
 			prefix := "parameter." + parameter.Name
 			if path != prefix && !strings.HasPrefix(path, prefix+".") { continue }
-			for _, binding := range bindings {
-				if binding.argument != nil && binding.parameter == parameterIndex {
-					return binding.argument.GetSpan(), true
-				}
+			matchedParameter = parameterIndex
+			matches++
+		}
+		// Dotted parameter names overlap with nested evidence paths. Only
+		// map a path when exactly one formal parameter can own it.
+		if matches != 1 { continue }
+		for _, binding := range bindings {
+			if binding.argument != nil && binding.parameter == matchedParameter {
+				return binding.argument.GetSpan(), true
 			}
 		}
 	}
