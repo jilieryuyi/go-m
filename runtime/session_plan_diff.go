@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"reflect"
+	"slices"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
