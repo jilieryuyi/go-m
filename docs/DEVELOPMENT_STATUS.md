@@ -28093,3 +28093,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Fixed P10-338 CAS fence marker validation: the durable fence is an exclusive regular lock file, not a directory. CAS now validates regular-file type.
 - Added initial fail-closed executor tests and P10-340 docs. Exact-HEAD gofmt/build/tests/race/vet remain unverified; no passing CI is claimed.
 - Remaining critical limitation: all readers and all WAL lifecycle mutations must join a compatible reader/writer fencing protocol before concurrent production GC. Prepared-at-source crash reconciliation also needs a dedicated recovery policy.
+
+
+## P10-341 — Durable WAL Retention Anchor chain
+
+- Added immutable retention Anchor carrying stream, checkpoint sequence, original full-prefix SHA-256, checkpoint/snapshot revisions, Manifest generation, predecessor digest and canonical anchor digest.
+- Added strict validation and atomic file persistence (temp write, file sync, rename, directory sync). Anchor advancement requires same stream, strictly increasing checkpoint sequence and Manifest generation, nondecreasing checkpoint revision, and exact predecessor hash. Identical writes are idempotent.
+- Added tests for initial persistence, chain advancement, idempotency, tampering and missing predecessor.
+- Important: this is a persistence primitive only. Existing BuildRetentionProof still requires original WAL bytes and validates the original whole-prefix SHA-256; multi-round anchor-aware proof verification and automatic executor publication are not yet implemented. Production multi-round GC is not yet supported.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-341.md.
