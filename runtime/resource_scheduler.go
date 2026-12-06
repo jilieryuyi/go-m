@@ -288,6 +288,7 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 			record.Attempts = existing.Attempts
 		}
 	}
+	if err := s.validateDependencyGraph(ctx, record.ID, record.DependsOn); err != nil { return err }
 	seen := make(map[string]struct{}, len(record.DependsOn))
 	for _, dependencyID := range record.DependsOn {
 		if dependencyID == "" || dependencyID == record.ID { return fmt.Errorf("invalid recovery task dependency %q", dependencyID) }
@@ -308,6 +309,31 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 	s.queue = append(s.queue, task)
 	s.pending[taskKey] = struct{}{}
 	s.queueChanged.Signal()
+	return nil
+}
+
+
+// validateDependencyGraph prevents a rescheduled task from introducing a
+// cycle through dependencies already persisted in the task store.
+func (s *ResourceRecoveryScheduler) validateDependencyGraph(ctx context.Context, taskID string, dependencies []string) error {
+	records, err := s.store.List(ctx)
+	if err != nil { return fmt.Errorf("list recovery tasks for dependency validation: %w", err) }
+	graph := make(map[string][]string, len(records))
+	for _, record := range records { graph[record.ID] = record.DependsOn }
+	visited := make(map[string]bool)
+	var visit func(string) error
+	visit = func(id string) error {
+		if id == taskID { return fmt.Errorf("recovery dependency would create a cycle involving task %q", taskID) }
+		if visited[id] { return nil }
+		visited[id] = true
+		for _, next := range graph[id] {
+			if err := visit(next); err != nil { return err }
+		}
+		return nil
+	}
+	for _, id := range dependencies {
+		if err := visit(id); err != nil { return err }
+	}
 	return nil
 }
 
@@ -360,6 +386,10 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 			return task, true
 		}
 		if s.closing && len(s.queue) == 0 { return resourceRecoveryTask{}, false }
+		if s.closing && s.running > 0 {
+			s.queueChanged.Wait()
+			continue
+		}
 		if s.closing {
 			for _, task := range s.queue {
 				task.record.State = ResourceRecoveryTaskFailed
