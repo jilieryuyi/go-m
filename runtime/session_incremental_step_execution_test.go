@@ -28,7 +28,7 @@ func TestEvaluateIncrementalStepUsesSessionMemberThunksAndPublishesScalars(t *te
 	for _, identity := range []semantic.MemberIdentity{
 		{Section:"Main",Member:"A"},{Section:"Main",Member:"B"},{Section:"Main",Member:"C"},
 	} {
-		if _, ok := current.ExportCompletedMemberValues().Get(identity); !ok {
+		if _, ok := current.ExportCompletedMemberValues().Lookup(identity); !ok {
 			t.Fatalf("successful scalar %v missing from exported cache", identity)
 		}
 	}
