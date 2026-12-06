@@ -88,11 +88,16 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			_ = tracker.Fail(completed.index, completed.err)
 			if firstErr == nil { firstErr = completed.err }
 		} else {
+			// Publishing results is the commit point for this SCC. Do not expose
+			// values unless the scheduler accepted the corresponding state
+			// transition; otherwise the report could contain results for a step
+			// that is not recorded as completed.
 			if err := tracker.Complete(completed.index); err != nil {
 				if firstErr == nil { firstErr = err }
-			}
-			for _, result := range completed.results {
-				report.Results[result.Identity] = result
+			} else {
+				for _, result := range completed.results {
+					report.Results[result.Identity] = result
+				}
 			}
 		}
 		if ctx.Err() != nil && firstErr == nil { firstErr = ctx.Err() }
