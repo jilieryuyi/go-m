@@ -73,8 +73,8 @@ func NewFileResourceRecoveryTaskConsumerFencedEffectStore(path string) (*FileRes
 		}
 		for key, effect := range s.effects {
 			owner, ok := s.owners[resourceRecoveryTaskConsumerTaskKey{groupID:key.groupID, taskID:key.taskID}]
-			if !ok || owner.ConsumerID != effect.ConsumerID || owner.AssignmentEpoch < effect.AssignmentEpoch ||
-				(owner.AssignmentEpoch == effect.AssignmentEpoch && (owner.MemberGeneration < effect.MemberGeneration || owner.LeaseGeneration < effect.LeaseGeneration)) {
+			if !ok || owner.AssignmentEpoch < effect.AssignmentEpoch ||
+				(owner.AssignmentEpoch == effect.AssignmentEpoch && (owner.ConsumerID != effect.ConsumerID || owner.MemberGeneration < effect.MemberGeneration || owner.LeaseGeneration < effect.LeaseGeneration)) {
 				return nil, fmt.Errorf("persisted effect has no compatible ownership history")
 			}
 		}
