@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-81 — Cycle-safe semantic type graph cloning
+
+- Replaced tree-only recursive type copying with pointer-memoized graph cloning.
+- Preserves shared Item/Row/Return edges and cycles, including references reached through record fields and function parameters.
+- Added recursive/shared graph and independent acyclic graph regression tests.
+- Exact-HEAD gofmt, semantic tests, full tests, race, vet and fuzz remain unverified.
+
+
 ### P9-80 — Nested type reflection round-trip coverage
 
 - Added runtime regression coverage for nested record/list/table/nullable shapes reconstructed through `Type.RecordFields` and `Type.ForRecord`.
