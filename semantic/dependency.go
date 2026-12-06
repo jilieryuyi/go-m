@@ -274,6 +274,9 @@ type DependencyEdge struct {
 	From     ast.Node
 	To       *ast.SectionMember
 	Explicit bool
+	// Kind identifies whether the occurrence is used as a value or a type.
+	// A declaration may contain both kinds of edges to one target.
+	Kind MemberDependencyKind
 }
 
 // CyclicComponents returns detached strongly connected components that contain
@@ -553,70 +556,65 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 // deduplicated for graph algorithms.
 func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyEdge {
 	var edges []DependencyEdge
-	var visit func(ast.Expr)
-	visit = func(current ast.Expr) {
+	var visit func(ast.Expr, MemberDependencyKind)
+	visit = func(current ast.Expr, kind MemberDependencyKind) {
 		if current == nil { return }
 		if id, ok := current.(*ast.Identifier); ok {
 			if symbol := resolution.Bindings[id]; symbol != nil {
 				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
-					edges = append(edges, DependencyEdge{From: id, To: target})
+					edges = append(edges, DependencyEdge{From: id, To: target, Kind: kind})
 				}
 			}
 			return
 		}
 		switch node := current.(type) {
-		case *ast.ParenthesizedExpr: visit(node.Expression)
+		case *ast.ParenthesizedExpr: visit(node.Expression, kind)
 		case *ast.LetExpr:
-			for _, binding := range node.Bindings { if binding != nil { visit(binding.Value) } }
-			visit(node.In)
-		case *ast.IfExpr: visit(node.Condition); visit(node.Then); visit(node.Else)
-		case *ast.UnaryExpr: visit(node.Operand)
-		case *ast.BinaryExpr: visit(node.Left); visit(node.Right)
-		case *ast.AsExpr: visit(node.Expression); visitTypeEdges(node.Type, visit)
-		case *ast.IsExpr: visit(node.Expression); visitTypeEdges(node.Type, visit)
-		case *ast.TypeValueExpr: visitTypeEdges(node.Type, visit)
-		case *ast.MetadataExpr: visit(node.Expression); visit(node.Metadata)
-		case *ast.EachExpr: visit(node.Expression)
+			for _, binding := range node.Bindings { if binding != nil { visit(binding.Value, kind) } }
+			visit(node.In, kind)
+		case *ast.IfExpr: visit(node.Condition, kind); visit(node.Then, kind); visit(node.Else, kind)
+		case *ast.UnaryExpr: visit(node.Operand, kind)
+		case *ast.BinaryExpr: visit(node.Left, kind); visit(node.Right, kind)
+		case *ast.AsExpr:
+			visit(node.Expression, kind)
+			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
+		case *ast.IsExpr:
+			visit(node.Expression, kind)
+			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
+		case *ast.TypeValueExpr:
+			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
+		case *ast.MetadataExpr: visit(node.Expression, kind); visit(node.Metadata, kind)
+		case *ast.EachExpr: visit(node.Expression, kind)
 		case *ast.FunctionExpr:
-			visitTypeEdges(node.ReturnType, visit)
-			for _, parameter := range node.Parameters { if parameter != nil { visitTypeEdges(parameter.Type, visit) } }
-			visit(node.Body)
+			visitTypeEdges(node.ReturnType, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
+			for _, parameter := range node.Parameters {
+				if parameter != nil { visitTypeEdges(parameter.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) }) }
+			}
+			visit(node.Body, kind)
 		case *ast.InvokeExpr:
-			visit(node.Function); for _, argument := range node.Arguments { if argument != nil { visit(argument.Value) } }
-		case *ast.FieldAccessExpr: visit(node.Target)
-		case *ast.ProjectionExpr: visit(node.Target)
-		case *ast.ItemAccessExpr: visit(node.Target); visit(node.Item)
-		case *ast.ListExpr: for _, item := range node.Items { visit(item) }
-		case *ast.ListRangeExpr: visit(node.Start); visit(node.End)
+			visit(node.Function, kind)
+			for _, argument := range node.Arguments { if argument != nil { visit(argument.Value, kind) } }
+		case *ast.FieldAccessExpr: visit(node.Target, kind)
+		case *ast.ProjectionExpr: visit(node.Target, kind)
+		case *ast.ItemAccessExpr: visit(node.Target, kind); visit(node.Item, kind)
+		case *ast.ListExpr: for _, item := range node.Items { visit(item, kind) }
+		case *ast.ListRangeExpr: visit(node.Start, kind); visit(node.End, kind)
 		case *ast.SectionAccessExpr:
 			if symbol := resolution.Bindings[node.Member]; symbol != nil {
 				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
-					edges = append(edges, DependencyEdge{From: node, To: target, Explicit: true})
+					edges = append(edges, DependencyEdge{From: node, To: target, Explicit: true, Kind: kind})
 				}
 			}
-		case *ast.RecordExpr: for _, field := range node.Fields { if field != nil { visit(field.Value) } }
-		case *ast.ErrorExpr: visit(node.Reason)
-		case *ast.TryExpr: visit(node.Expression); visit(node.Otherwise); if node.Catch != nil { visit(node.Catch) }
+		case *ast.RecordExpr: for _, field := range node.Fields { if field != nil { visit(field.Value, kind) } }
+		case *ast.ErrorExpr: visit(node.Reason, kind)
+		case *ast.TryExpr:
+			visit(node.Expression, kind); visit(node.Otherwise, kind)
+			if node.Catch != nil { visit(node.Catch, kind) }
 		}
 	}
-	visit(expr)
+	visit(expr, MemberDependencyValue)
 	return edges
 }
-
-func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
-	switch node := typ.(type) {
-	case *ast.TypeFromExpression: visit(node.Expression)
-	case *ast.NullableType: visitTypeEdges(node.Inner, visit)
-	case *ast.ListType: visitTypeEdges(node.Item, visit)
-	case *ast.RecordType:
-		for _, field := range node.Fields { if field != nil { visitTypeEdges(field.Type, visit) } }
-	case *ast.FunctionType:
-		for _, parameter := range node.Parameters { if parameter != nil { visitTypeEdges(parameter.Type, visit) } }
-		visitTypeEdges(node.Return, visit)
-	case *ast.TableType: visitTypeEdges(node.Row, visit)
-	}
-}
-
 
 // buildReverseDependencyIndex constructs the reverse adjacency lists in one
 // pass over the deduplicated forward edges.
@@ -730,6 +728,57 @@ func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*as
 	return queue
 }
 
+
+// DependentsOfByKind returns direct consumers that reference member through
+// at least one edge whose kind intersects kinds. Repeated occurrences are
+// deduplicated and results retain source order.
+func (g *DependencyGraph) DependentsOfByKind(member *ast.SectionMember, kinds MemberDependencyKind) []*ast.SectionMember {
+	if g == nil || member == nil || kinds == 0 { return nil }
+	var dependents []*ast.SectionMember
+	seen := make(map[*ast.SectionMember]struct{})
+	for consumer, node := range g.Nodes {
+		if consumer == nil || node == nil { continue }
+		for _, edge := range node.Edges {
+			if edge.To == member && edge.Kind&kinds != 0 {
+				if _, exists := seen[consumer]; !exists {
+					seen[consumer] = struct{}{}
+					dependents = append(dependents, consumer)
+				}
+				break
+			}
+		}
+	}
+	sort.Slice(dependents, func(i, j int) bool {
+		return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
+	})
+	return dependents
+}
+
+// AffectedByChangesByKind returns the transitive invalidation closure using
+// only dependency edges that intersect kinds. Changed members themselves are
+// included when present; nil and unknown members are ignored.
+func (g *DependencyGraph) AffectedByChangesByKind(kinds MemberDependencyKind, changed ...*ast.SectionMember) []*ast.SectionMember {
+	if g == nil || len(g.Nodes) == 0 || kinds == 0 || len(changed) == 0 { return nil }
+	seen := make(map[*ast.SectionMember]struct{}, len(changed))
+	queue := make([]*ast.SectionMember, 0, len(changed))
+	for _, member := range changed {
+		if member == nil || g.Nodes[member] == nil { continue }
+		if _, exists := seen[member]; exists { continue }
+		seen[member] = struct{}{}
+		queue = append(queue, member)
+	}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		for _, dependent := range g.DependentsOfByKind(queue[cursor], kinds) {
+			if _, exists := seen[dependent]; exists { continue }
+			seen[dependent] = struct{}{}
+			queue = append(queue, dependent)
+		}
+	}
+	sort.Slice(queue, func(i, j int) bool {
+		return queue[i].GetSpan().Start.Offset < queue[j].GetSpan().Start.Offset
+	})
+	return queue
+}
 
 // MembersWithIdentity returns all declarations matching identity. Multiple
 // results are possible for invalid programs containing duplicate declarations.
