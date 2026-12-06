@@ -460,6 +460,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 		}
 	}
 	graph.Edges = filtered
+	s.componentGraphAdjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
 	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
 	if len(graph.TopologicalOrder) != len(graph.Components) {
 		s.invalidateComponentGraphCache()
