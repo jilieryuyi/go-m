@@ -27908,3 +27908,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added per-instance filesystem operations for lock creation, path identity lookup, removal, and parent-directory sync. Production callers retain the same acquisition function and real OS operations; no global mutable test hook was introduced.
 - Added injected-failure regressions for create, acquisition directory sync with cleanup, release removal, and release directory sync. See docs/P10-318.md.
 - The seam does not yet inject file write/chmod/Sync/Stat/Close or Rotation intent/manifest stores. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified; no CI pass is claimed.
+
+
+## P10-319 — WAL lock file-operation fault injection
+
+- Extended the per-instance WAL lock seam to the opened file handle: Write, Chmod, Sync, Stat, and Close are now injectable. Production still uses os.File.
+- Added injected failure regressions for Chmod, Write, file Sync, one-shot Stat, cleanup Close, and release Close. Primary and cleanup errors are checked independently; owned lock paths are checked after failed acquisition.
+- Rotation manifest/intent crash consistency remains outside this seam. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified; no CI pass is claimed. See docs/P10-319.md.
