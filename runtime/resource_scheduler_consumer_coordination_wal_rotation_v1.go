@@ -83,7 +83,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("active WAL writer is still present: %w", err) }
 		return zero, fmt.Errorf("acquire durable active WAL rotation fence: %w", err)
 	}
-	defer func() { _ = writerLock.release() }()
+	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release active WAL rotation fence: %w", releaseErr)); result = zero } }()
 	info, err := os.Lstat(activePath)
 	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
