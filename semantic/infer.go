@@ -613,7 +613,12 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	binding := in.resolution.NodeBindings[node]
 	if binding == nil || binding.Symbol == nil { return UnknownType() }
 	if binding.Symbol.Kind == SymbolBuiltin {
-		if binding.Symbol.Builtin != nil && binding.Symbol.Builtin.Signature != nil { return cloneType(*binding.Symbol.Builtin.Signature) }
+		if binding.Symbol.Builtin != nil {
+			if binding.Symbol.Builtin.GenericSignature != nil {
+				return CloneType(binding.Symbol.Builtin.GenericSignature.Function)
+			}
+			if binding.Symbol.Builtin.Signature != nil { return cloneType(*binding.Symbol.Builtin.Signature) }
+		}
 		return UnknownType()
 	}
 	declaration := binding.Symbol.Declaration
