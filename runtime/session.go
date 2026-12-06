@@ -67,6 +67,97 @@ type sessionResource struct {
 	cleanup func() error
 }
 
+var ErrSessionResourceReleased = fmt.Errorf("M session resource has been released")
+
+// SessionSharedResource is a reference-counted resource whose lifetime may
+// span multiple EvaluationSessions. The creating session owns the initial
+// reference; each successful ShareTo call adds one independently released
+// reference to the target session.
+type SessionSharedResource struct {
+	mu      sync.Mutex
+	refs    int
+	released bool
+	cleanup func() error
+}
+
+func (r *SessionSharedResource) release() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	if r.released {
+		r.mu.Unlock()
+		return nil
+	}
+	r.refs--
+	if r.refs > 0 {
+		r.mu.Unlock()
+		return nil
+	}
+	r.released = true
+	cleanup := r.cleanup
+	r.mu.Unlock()
+	return runSessionCleanup(cleanup)
+}
+
+// ShareTo attaches one reference to target. The source session must still be
+// Open; target registration is atomic with respect to target.Close. The
+// returned unregister function also relinquishes the shared reference.
+func (s *EvaluationSession) ShareTo(target *EvaluationSession, resource *SessionSharedResource, name string) (func(), error) {
+	if s == nil || target == nil || resource == nil {
+		return nil, fmt.Errorf("source session, target session, and shared resource are required")
+	}
+	if s == target {
+		return nil, fmt.Errorf("cannot share a session resource with the same session")
+	}
+	s.resourceMu.Lock()
+	if state := s.State(); state != EvaluationSessionOpen {
+		s.resourceMu.Unlock()
+		if state == EvaluationSessionClosed {
+			return nil, ErrEvaluationSessionClosed
+		}
+		return nil, ErrEvaluationSessionClosing
+	}
+	resource.mu.Lock()
+	if resource.released || resource.refs <= 0 {
+		resource.mu.Unlock()
+		s.resourceMu.Unlock()
+		return nil, ErrSessionResourceReleased
+	}
+	resource.refs++
+	resource.mu.Unlock()
+	s.resourceMu.Unlock()
+
+	var once sync.Once
+	release := func() (releaseErr error) {
+		once.Do(func() { releaseErr = resource.release() })
+		return releaseErr
+	}
+	unregister, err := target.RegisterCleanup(name, release)
+	if err != nil {
+		_ = release()
+		return nil, err
+	}
+	return func() {
+		unregister()
+		_ = release()
+	}, nil
+}
+
+// RegisterSharedResource registers a resource owned by this session and
+// returns a lease that may be explicitly shared with descendant sessions.
+// The underlying cleanup runs only after the owner and all borrowers release.
+func (s *EvaluationSession) RegisterSharedResource(name string, cleanup func() error) (*SessionSharedResource, error) {
+	if cleanup == nil {
+		return nil, fmt.Errorf("nil session cleanup callback")
+	}
+	resource := &SessionSharedResource{refs: 1, cleanup: cleanup}
+	if _, err := s.RegisterCleanup(name, resource.release); err != nil {
+		return nil, err
+	}
+	return resource, nil
+}
+
 type SessionCleanupError struct {
 	Failures []error
 }
