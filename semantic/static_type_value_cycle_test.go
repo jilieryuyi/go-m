@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -36,6 +37,10 @@ func TestStaticTypeValueCycleDiagnosticDeduplicatesAcrossSchemaConsumers(t *test
 	}
 	if len(cycleDiagnostics[0].Related) == 0 {
 		t.Fatal("cycle diagnostic must retain related alias locations")
+	}
+	wantAnchor := strings.Index(source, "aliasType")
+	if got := cycleDiagnostics[0].Span.Start.Offset; got != wantAnchor {
+		t.Fatalf("cycle diagnostic anchor = %d, want earliest alias declaration expression at %d", got, wantAnchor)
 	}
 }
 
