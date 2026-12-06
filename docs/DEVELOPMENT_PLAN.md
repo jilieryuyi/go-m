@@ -6384,7 +6384,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ## P10-204 — Strict terminal resource lifecycle validation
 
 - [x] Require releasing entries to have zero references, no leases, and a cleanup callback.
-- [x] Reject failed-cleanup entries that overlap creation or release transitions.
+- [x] Reject failed-cleanup entries that are still creating while preserving the retry-in-progress releasing state.
 - [x] Reject orphaned zero-reference entries without a failure or active transition.
 - [x] Add regression coverage for invalid and valid lifecycle states.
 - [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
