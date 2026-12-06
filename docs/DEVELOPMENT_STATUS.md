@@ -12670,3 +12670,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Full graph construction initializes the adjacency cache, while empty-graph handling and cache invalidation clear it. A defensive length check repairs a missing or inconsistent adjacency cache before incremental mutation.
 - Added a regression covering initial construction, forward insertion, backward acyclic insertion, and edge removal, comparing the cached adjacency against the canonical edge list at each stage.
 - Go formatting, unit tests, fuzzing, race detection, and vet remain unverified because recent GitHub Actions runs fail before providing usable job execution evidence.
+
+
+## P9-236 — Local condensation topological repair (2026-12-06)
+
+- Backward acyclic insertion now limits reachability search to the old topological interval between the destination and source components. A path capable of closing a cycle cannot leave that interval in a previously valid topological order.
+- After confirming acyclicity, the updater repairs only that interval with a stable Kahn pass. The ready heap prioritizes each component's old topological position, preserving deterministic order where constraints permit.
+- Components before and after the affected interval remain untouched; cached component positions are rewritten only inside the interval.
+- Added a focused regression proving the unaffected prefix and suffix remain byte-for-byte stable, plus deterministic randomized add/remove differential testing against a fresh full SCC-condensation rebuild.
+- Go formatting, unit tests, fuzzing, race detection, and vet remain unverified until a GitHub Actions runner completes successfully.
