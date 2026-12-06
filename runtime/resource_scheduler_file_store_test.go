@@ -295,3 +295,20 @@ func TestResourceRecoverySchedulerTaskTimeoutCancelsCleanup(t *testing.T) {
 		t.Fatalf("timeout statistics = %+v", stats)
 	}
 }
+
+func TestFileResourceRecoveryTaskStorePersistsTimedOutState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timed-out.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "timeout"), Pool: "pool", Key: "timeout",
+		State: ResourceRecoveryTaskTimedOut, Attempts: 1,
+		CreatedAt: time.Now(), UpdatedAt: time.Now(), LastError: "deadline exceeded",
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	got, ok, err := reopened.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskTimedOut { t.Fatalf("state = %q", got.State) }
+}
