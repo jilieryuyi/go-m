@@ -13684,3 +13684,14 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added a regression for closing immediately after opening with pending replay data.
 - Close does not acknowledge pending events or advance the checkpoint; reopening resumes from the last durable acknowledgement and retains at-least-once semantics.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-229.md.
+
+
+## P10-230 — Cooperative revoke-before-grant handoff (2026-12-07)
+
+- Added an in-process rebalance transaction with Preparing, Ready, Committed, and Aborted phases.
+- Revoke acknowledgements are scoped to group ID, member ID, task ID, and assignment epoch; duplicate acknowledgements are idempotent.
+- Commit is blocked until every planned revoke is acknowledged. New grants remain unavailable until commit.
+- Abort is terminal before commit; committed transactions cannot be rolled back.
+- Returned snapshots, assignments, and grant slices are detached copies.
+- This is not yet a durable distributed group coordinator. Durable epoch fencing at the task side-effect boundary and crash-recoverable rebalance persistence remain required.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-230.md.
