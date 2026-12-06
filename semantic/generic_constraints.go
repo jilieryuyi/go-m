@@ -609,10 +609,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// lower/upper boundary once so each solve pass can visit only its own range.
 	for componentIndex := range componentGraph.Components {
 		if !internalHasUpper[componentIndex] {
-			internalUpperStart[componentIndex] = len(internalArcs[componentIndex])
+			internalUpperStart[componentIndex] = internalOffsets[componentIndex+1] - internalOffsets[componentIndex]
 		}
 		if !incomingHasUpper[componentIndex] {
-			incomingUpperStart[componentIndex] = len(incomingCross[componentIndex])
+			incomingUpperStart[componentIndex] = incomingOffsets[componentIndex+1] - incomingOffsets[componentIndex]
 		}
 	}
 
