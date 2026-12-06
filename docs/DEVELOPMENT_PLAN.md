@@ -6213,3 +6213,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve the existing standalone helper behavior when no signature context is available.
 - [x] Add source-location regression coverage for dotted generalized identifiers.
 - [ ] Execute focused semantic tests and the full validation suite on a functioning runner.
+
+
+## P9-947 — Guard generic source mapping against invalid calls
+
+- [x] Reuse invocation binder diagnostics as the validity gate for generic evidence source mapping.
+- [x] Avoid guessed primary/evidence/related source locations when argument binding is invalid.
+- [x] Add a regression test for duplicate named arguments combined with a generic constraint conflict.
+- [ ] Run focused semantic tests and the complete validation suite on a functioning runner.
