@@ -100,8 +100,14 @@ func TestKindAwareIncrementalPlanCloneDetachesSlices(t *testing.T) {
 	}
 	plan := diff.PlanIncrementalAnalysisByKind(graph, graph, MemberDependencyValue)
 	clone := plan.Clone()
-	if len(clone.AffectedMembers) != len(plan.AffectedMembers) || len(clone.Components) != len(plan.Components) {
+	if len(clone.AffectedMembers) != len(plan.AffectedMembers) || len(clone.InvalidatedIdentities) != len(plan.InvalidatedIdentities) || len(clone.Components) != len(plan.Components) {
 		t.Fatalf("clone lost plan data: %#v", clone)
+	}
+	if len(clone.InvalidatedIdentities) > 0 {
+		clone.InvalidatedIdentities[0] = MemberIdentity{}
+		if plan.InvalidatedIdentities[0] == (MemberIdentity{}) {
+			t.Fatal("mutating cloned invalidation identities changed original plan")
+		}
 	}
 	if len(clone.Components) > 0 {
 		clone.Components[0][0] = MemberIdentity{}
