@@ -361,6 +361,12 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 				Owner: lease.owner, AcquiredAt: lease.acquiredAt, Age: age,
 			})
 		}
+		sort.Slice(leak.Leases, func(i, j int) bool {
+			if leak.Leases[i].Owner == leak.Leases[j].Owner {
+				return leak.Leases[i].AcquiredAt.Before(leak.Leases[j].AcquiredAt)
+			}
+			return leak.Leases[i].Owner < leak.Leases[j].Owner
+		})
 		if leak.OldestLeaseAge >= minAge { leaks = append(leaks, leak) }
 	}
 	sort.Slice(leaks, func(i, j int) bool { return leaks[i].Key < leaks[j].Key })
@@ -376,7 +382,7 @@ func (p *ResourcePool) Stats() ResourcePoolStats {
 	defer p.mu.Unlock()
 	stats := ResourcePoolStats{Entries: len(p.entries), Closed: p.closed}
 	for _, entry := range p.entries {
-		stats.ActiveLeases += entry.refs
+		stats.ActiveLeases += len(entry.leases)
 		if entry.creating { stats.Creating++ }
 		if entry.releasing { stats.Releasing++ }
 		if entry.failed != nil { stats.FailedCleanup++ }
