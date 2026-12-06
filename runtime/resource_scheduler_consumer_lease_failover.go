@@ -22,29 +22,34 @@ func WaitForResourceRecoveryTaskEventConsumerLeaseSession(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if retryInterval <= 0 {
-		return nil, fmt.Errorf("consumer lease retry interval must be positive")
-	}
+	lease, err := waitForResourceRecoveryTaskEventConsumerLease(ctx, store, groupID, consumerID, ttl, retryInterval)
+	if err != nil { return nil, err }
+	return startResourceRecoveryTaskEventConsumerLeaseSessionFromLease(ctx, store, lease, ttl, heartbeatInterval)
+}
+
+// waitForResourceRecoveryTaskEventConsumerLease waits for lease ownership
+// without starting a heartbeat, allowing lifecycle managers to choose a
+// separate parent context for the resulting session.
+func waitForResourceRecoveryTaskEventConsumerLease(
+	ctx context.Context,
+	store ResourceRecoveryTaskEventConsumerLeaseStore,
+	groupID, consumerID string,
+	ttl, retryInterval time.Duration,
+) (ResourceRecoveryTaskEventConsumerLease, error) {
+	if ctx == nil { return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("nil consumer lease wait context") }
+	if store == nil { return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("nil consumer lease store") }
+	if retryInterval <= 0 { return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("consumer lease retry interval must be positive") }
 	for {
-		session, err := StartResourceRecoveryTaskEventConsumerLeaseSession(
-			ctx, store, groupID, consumerID, ttl, heartbeatInterval,
-		)
-		if err == nil {
-			return session, nil
-		}
-		if !errors.Is(err, ErrResourceRecoveryConsumerLeaseHeld) {
-			return nil, err
-		}
+		lease, err := store.Acquire(ctx, groupID, consumerID, ttl)
+		if err == nil { return lease, nil }
+		if !errors.Is(err, ErrResourceRecoveryConsumerLeaseHeld) { return ResourceRecoveryTaskEventConsumerLease{}, err }
 		timer := time.NewTimer(retryInterval)
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
+				select { case <-timer.C: default: }
 			}
-			return nil, ctx.Err()
+			return ResourceRecoveryTaskEventConsumerLease{}, ctx.Err()
 		case <-timer.C:
 		}
 	}
