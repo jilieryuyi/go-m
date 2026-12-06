@@ -12,6 +12,14 @@ import (
 
 // GenericConstraintEvidence is one side of a failed generic constraint,
 // including its original source and the variable route used during propagation.
+type GenericConstraintPropagationStep struct {
+	From string
+	To string
+	// BoundKind is "lower" or "upper", describing the direction in which
+	// this evidence travelled across the subtype relation.
+	BoundKind string
+}
+
 type GenericConstraintEvidence struct {
 	Type Type
 	// SourcePath and PropagationPath retain the stable human-readable forms.
@@ -20,6 +28,7 @@ type GenericConstraintEvidence struct {
 	SourceSegments []string
 	PropagationPath string
 	PropagationSteps []string
+	PropagationEdges []GenericConstraintPropagationStep
 	BoundKind string
 	Location *SourceSpan
 }
@@ -27,12 +36,20 @@ type GenericConstraintEvidence struct {
 // genericConstraintEvidence builds a detached evidence record with both
 // compatibility strings and structured provenance components.
 func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind string) GenericConstraintEvidence {
+	steps := splitGenericProvenance(propagationPath, " -> ")
+	edges := make([]GenericConstraintPropagationStep, 0, maxInt(0, len(steps)-1))
+	for index := 1; index < len(steps); index++ {
+		edges = append(edges, GenericConstraintPropagationStep{
+			From: steps[index-1], To: steps[index], BoundKind: boundKind,
+		})
+	}
 	return GenericConstraintEvidence{
 		Type: cloneType(typ),
 		SourcePath: sourcePath,
 		SourceSegments: splitGenericProvenance(sourcePath, "; "),
 		PropagationPath: propagationPath,
-		PropagationSteps: splitGenericProvenance(propagationPath, " -> "),
+		PropagationSteps: steps,
+		PropagationEdges: edges,
 		BoundKind: boundKind,
 	}
 }
@@ -85,6 +102,7 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 		evidence[index].Type = cloneType(item.Type)
 		evidence[index].SourceSegments = append([]string(nil), item.SourceSegments...)
 		evidence[index].PropagationSteps = append([]string(nil), item.PropagationSteps...)
+		evidence[index].PropagationEdges = append([]GenericConstraintPropagationStep(nil), item.PropagationEdges...)
 		evidence[index].Location = cloneSourceSpan(item.Location)
 	}
 	return GenericDiagnostic{
