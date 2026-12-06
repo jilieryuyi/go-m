@@ -1217,3 +1217,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-203 — Resource lifecycle invariant validation](docs/P10-203.md)
+
+
+- [P10-204 — Strict terminal resource lifecycle validation](docs/P10-204.md)
