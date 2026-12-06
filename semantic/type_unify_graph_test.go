@@ -157,3 +157,42 @@ func TestGenericUnificationTerminatesCyclicVariableAliases(t *testing.T) {
 		t.Fatalf("T kind = %v, want symbolic type variable", got)
 	}
 }
+
+
+func TestGenericUnificationHandlesDeepNestedEvidence(t *testing.T) {
+	const depth = 20000
+	pattern := Type{Kind: TypeVariable, Name: "T"}
+	actual := primitive("number")
+	for index := 0; index < depth; index++ {
+		patternChild := pattern
+		actualChild := actual
+		pattern = Type{Kind: TypeList, Item: &patternChild}
+		actual = Type{Kind: TypeList, Item: &actualChild}
+	}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("deep generic unification failed: %v", err)
+	}
+	if got := variables["T"].String(); got != "number" {
+		t.Fatalf("T = %s, want number", got)
+	}
+}
+
+func TestCovariantGenericUnificationHandlesDeepCallbackResults(t *testing.T) {
+	const depth = 20000
+	pattern := Type{Kind: TypeVariable, Name: "R"}
+	actual := primitive("text")
+	for index := 0; index < depth; index++ {
+		patternChild := pattern
+		actualChild := actual
+		pattern = Type{Kind: TypeList, Item: &patternChild}
+		actual = Type{Kind: TypeList, Item: &actualChild}
+	}
+	variables := make(map[string]Type)
+	if !unifyCovariantTypeVariables(pattern, actual, variables) {
+		t.Fatal("deep covariant callback result should unify")
+	}
+	if got := variables["R"].String(); got != "text" {
+		t.Fatalf("R = %s, want text", got)
+	}
+}
