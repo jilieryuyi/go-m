@@ -13148,3 +13148,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added separate evicted-partition / evicted-entry metrics and current partition count. Explicit invalidation and retention do not increment eviction metrics.
 - Added LRU-order, hard-capacity, and counter-semantics regressions plus a repeated-cycle LRU eviction benchmark. See `docs/P10-151.md`.
 - Exact-HEAD formatting, compilation, tests, race checks, benchmarks, and vet remain unverified. The LRU is partition-level and approximate under concurrent access.
+
+## P10-152 — Cache TTL and idle expiration (2026-12-06)
+
+- Added absolute snapshot-partition TTL and refreshable idle timeout options. Either expiration condition invalidates the whole partition.
+- Added lazy expiration on Get/Store, deterministic `PruneExpired(now)`, and an opt-in periodic janitor with an idempotent stop function. No background goroutine starts automatically.
+- Added independent expired-partition / expired-entry counters and regressions for TTL, idle expiration, Store refresh, janitor shutdown, and migration across expired destination partitions.
+- Expired source partitions are not migrated; expired destination partitions are discarded before receiving migrated entries. Zero-value cache Store initializes its map safely.
+- See `docs/P10-152.md`. Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
