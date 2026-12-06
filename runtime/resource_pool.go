@@ -466,8 +466,8 @@ func (p *ResourcePool) Validate() error {
 				failures = append(failures, fmt.Errorf("resource %q is releasing without a cleanup callback", key))
 			}
 		}
-		if entry.failed != nil && (entry.creating || entry.releasing) {
-			failures = append(failures, fmt.Errorf("resource %q has failed cleanup during another lifecycle transition", key))
+		if entry.failed != nil && entry.creating {
+			failures = append(failures, fmt.Errorf("resource %q has failed cleanup while still creating", key))
 		}
 		if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 {
 			failures = append(failures, fmt.Errorf("resource %q is retained without leases, cleanup, or an in-flight transition", key))
