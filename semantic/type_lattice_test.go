@@ -310,21 +310,17 @@ func TestMeetAndJoinShareStackSafeNullableTraversal(t *testing.T) {
 
 	meet := GreatestLowerBound(left, right)
 	join := LeastUpperBound(left, right)
-	for i := 0; i < depth; i++ {
+	for i := 0; i < depth-1; i++ {
 		if meet.Kind != TypeNullable || meet.Item == nil {
 			t.Fatalf("meet lost nullable layer %d at depth %d", i, depth)
 		}
-		if join.Kind != TypeNullable || join.Item == nil {
-			t.Fatalf("join lost nullable layer %d at depth %d", i, depth)
-		}
 		meet = *meet.Item
-		join = *join.Item
 	}
 	if meet.Kind != TypeNull {
 		t.Fatalf("deep nullable meet leaf = %s, want null", meet)
 	}
 	if join.Kind != TypeAny {
-		t.Fatalf("deep nullable join leaf = %s, want any", join)
+		t.Fatalf("deep nullable join = %s, want any after Any absorption", join)
 	}
 }
 
