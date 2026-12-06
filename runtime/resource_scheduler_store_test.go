@@ -508,3 +508,66 @@ func TestResourceRecoverySchedulerRejectsCancelOfUnknownTask(t *testing.T) {
 	defer cancel()
 	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
 }
+
+
+func TestResourceRecoverySchedulerPoolConcurrencyLimits(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	now := time.Now()
+	scheduler := &ResourceRecoveryScheduler{
+		store: store,
+		config: ResourceRecoverySchedulerConfig{PoolConcurrencyLimits: map[string]int{"pool-a": 1, "pool-b": 1}},
+		runningByPool: map[string]int{"pool-a": 1},
+		pending: make(map[resourceRecoveryTaskKey]struct{}),
+		cancels: make(map[resourceRecoveryTaskKey]context.CancelFunc),
+	}
+	scheduler.queueChanged = sync.NewCond(&scheduler.mu)
+	for _, item := range []struct{pool,key string; priority int}{
+		{pool:"pool-a", key:"blocked-high", priority:100},
+		{pool:"pool-b", key:"eligible-low", priority:1},
+	} {
+		record := ResourceRecoveryTaskRecord{ID:recoveryTaskID(item.pool,item.key), Pool:item.pool, Key:item.key, State:ResourceRecoveryTaskPending, Priority:item.priority, CreatedAt:now, UpdatedAt:now}
+		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+		ctx,cancel := context.WithCancel(context.Background())
+		task := resourceRecoveryTask{pool:item.pool,key:item.key,ctx:ctx,record:record,sequence:uint64(len(scheduler.queue)+1)}
+		scheduler.queue=append(scheduler.queue,task)
+		scheduler.pending[resourceRecoveryTaskKey{pool:item.pool,key:item.key}]=struct{}{}
+		scheduler.cancels[resourceRecoveryTaskKey{pool:item.pool,key:item.key}]=cancel
+	}
+	task, ok := scheduler.nextTask()
+	if !ok { t.Fatal("expected an eligible task") }
+	if task.pool != "pool-b" || task.key != "eligible-low" {
+		t.Fatalf("nextTask selected %s/%s; want eligible pool-b task despite lower priority", task.pool, task.key)
+	}
+	if scheduler.runningByPool["pool-b"] != 1 || scheduler.running != 1 {
+		t.Fatalf("pool running counters not updated: global=%d pools=%v", scheduler.running, scheduler.runningByPool)
+	}
+	for _, cancel := range scheduler.cancels { cancel() }
+}
+
+func TestResourceRecoverySchedulerPoolConcurrencyLimitValidation(t *testing.T) {
+	for _, limits := range []map[string]int{
+		{"": 1},
+		{"pool": 0},
+		{"pool": -1},
+	} {
+		if _, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{PoolConcurrencyLimits: limits}); err == nil {
+			t.Fatalf("expected invalid pool concurrency limits to be rejected: %#v", limits)
+		}
+	}
+}
+
+func TestResourceRecoverySchedulerStatsDetachPoolCounters(t *testing.T) {
+	scheduler := &ResourceRecoveryScheduler{
+		runningByPool: map[string]int{"pool-a": 2},
+		queue: []resourceRecoveryTask{{pool:"pool-a"},{pool:"pool-b"}},
+	}
+	stats := scheduler.Stats()
+	stats.PoolRunning["pool-a"] = 99
+	stats.PoolQueued["pool-a"] = 99
+	if scheduler.runningByPool["pool-a"] != 2 {
+		t.Fatal("Stats PoolRunning map aliases scheduler state")
+	}
+	if scheduler.Stats().PoolQueued["pool-a"] != 0 {
+		t.Fatal("Stats PoolQueued map aliases scheduler queue")
+	}
+}
