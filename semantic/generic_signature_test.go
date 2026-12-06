@@ -145,3 +145,28 @@ func TestGenericSignatureRejectsDependentBoundViolation(t *testing.T) {
 	_,_,err := signature.Instantiate(actual)
 	if err==nil { t.Fatal("Instantiate() accepted U=text as lower bound of T=number") }
 }
+
+func TestGenericSignatureBoundDiagnosticsIgnoreBinderOrder(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number := primitive("number")
+	function := genericTestPairFunction(tVar,uVar,tVar)
+	actual := genericTestPairFunction(primitive("text"),primitive("text"),primitive("text"))
+	first := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&number},{Name:"U",UpperBound:&number}},
+		Function:function,
+	}
+	reversed := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"U",UpperBound:&number},{Name:"T",UpperBound:&number}},
+		Function:function,
+	}
+	_,_,firstErr := first.Instantiate(actual)
+	_,_,reversedErr := reversed.Instantiate(actual)
+	var firstSignatureErr,reversedSignatureErr *GenericSignatureError
+	if !errors.As(firstErr,&firstSignatureErr)||!errors.As(reversedErr,&reversedSignatureErr) {
+		t.Fatalf("expected generic signature errors, got %v and %v",firstErr,reversedErr)
+	}
+	if firstSignatureErr.Variable!="T"||reversedSignatureErr.Variable!="T" {
+		t.Fatalf("diagnostic variables = %q and %q, want stable T",firstSignatureErr.Variable,reversedSignatureErr.Variable)
+	}
+}
