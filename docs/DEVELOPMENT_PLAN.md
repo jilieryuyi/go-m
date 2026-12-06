@@ -6118,3 +6118,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a regression for nested relation declaration locations in common diagnostics.
 - [ ] Add ordering/overlap tests for multiple structural origins and duplicate relation spans.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
+
+
+## P9-213 — Deterministic generic diagnostic provenance
+
+- [x] Canonicalize related diagnostic entries by file, byte range, line/column, and message.
+- [x] Preserve distinct explanations at one span while deduplicating identical message/span pairs.
+- [x] Add a permutation regression proving evidence and binder traversal order do not change Related output.
+- [ ] Extend deterministic ordering to multi-conflict evidence aggregation and cache-hit diagnostics where applicable.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
