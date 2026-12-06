@@ -1911,4 +1911,8 @@ func TestUpdateSubtypeRelationsCommitsAtomically(t *testing.T) {
 	); err != nil { t.Fatal(err) }
 	if len(set.relations) != 1 || set.relations[0].Sub != "U" || set.relations[0].Super != "V" { t.Fatalf("committed edges = %+v", set.relations) }
 	if len(set.relations[0].Locations) != 1 || set.relations[0].Locations[0] != second { t.Fatalf("committed provenance = %+v", set.relations[0].Locations) }
+
+	third := SourceSpan{File: "additional.m", Start: 7, End: 8}
+	if err := set.UpdateSubtypeRelations(nil, []GenericTypeRelation{{Sub: "U", Super: "V", Location: &third}}); err != nil { t.Fatal(err) }
+	if len(set.relations[0].Locations) != 2 { t.Fatalf("additive update discarded existing origins: %+v", set.relations[0].Locations) }
 }
