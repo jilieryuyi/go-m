@@ -25,6 +25,14 @@ func cloneResourceRecoveryTaskConsumerRebalanceSnapshot(in ResourceRecoveryTaskC
 	for member, tasks := range in.PendingRevocations {
 		out.PendingRevocations[member] = append([]string(nil), tasks...)
 	}
+	out.AcknowledgedRevocations = make(map[string][]string, len(in.AcknowledgedRevocations))
+	for member, tasks := range in.AcknowledgedRevocations {
+		out.AcknowledgedRevocations[member] = append([]string(nil), tasks...)
+	}
+	out.GrantsByConsumer = make(map[string][]string, len(in.GrantsByConsumer))
+	for member, tasks := range in.GrantsByConsumer {
+		out.GrantsByConsumer[member] = append([]string(nil), tasks...)
+	}
 	out.Assignment = cloneResourceRecoveryTaskConsumerAssignment(in.Assignment)
 	return out
 }
@@ -80,12 +88,15 @@ func (c *ResourceRecoveryTaskConsumerGroupCoordinator) AcknowledgeRevoke(ctx con
 	if !ok { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer %q has no pending revocations", memberID) }
 	index := sort.SearchStrings(tasks, taskID)
 	if index == len(tasks) || tasks[index] != taskID {
-		// A task absent from the pending set is an idempotent duplicate only if
-		// the member had a revoke list in the persisted transaction.
-		return cloneResourceRecoveryTaskConsumerGroupState(state), nil
+		for _, acknowledged := range snapshot.AcknowledgedRevocations[memberID] {
+			if acknowledged == taskID { return cloneResourceRecoveryTaskConsumerGroupState(state), nil }
+		}
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("task %q is not a pending or acknowledged revoke for consumer %q", taskID, memberID)
 	}
 	tasks = append(tasks[:index], tasks[index+1:]...)
 	snapshot.PendingRevocations[memberID] = tasks
+	snapshot.AcknowledgedRevocations[memberID] = append(snapshot.AcknowledgedRevocations[memberID], taskID)
+	sort.Strings(snapshot.AcknowledgedRevocations[memberID])
 	if countResourceRecoveryTaskConsumerPending(*snapshot) == 0 { snapshot.Phase = ResourceRecoveryTaskConsumerRebalanceReady }
 	return c.saveNext(ctx, expectedRevision, state)
 }
@@ -121,12 +132,9 @@ func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Grants(ctx context.Contex
 	if !ok || state.Rebalance == nil { return nil, fmt.Errorf("consumer group has no rebalance") }
 	if state.Epoch != epoch || state.Rebalance.Epoch != epoch { return nil, fmt.Errorf("stale assignment epoch") }
 	if state.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted { return nil, fmt.Errorf("grants are unavailable before durable commit") }
-	delta, ok := state.Rebalance.Assignment.TasksByConsumer[memberID]
+	grants, ok := state.Rebalance.GrantsByConsumer[memberID]
 	if !ok { return []string{}, nil }
-	// Grants are only tasks newly assigned to this member in this epoch.
-	// Derive them from the original plan's delta is not possible from assignment
-	// alone, so expose the complete committed ownership as the safe grant view.
-	return append([]string(nil), delta...), nil
+	return append([]string(nil), grants...), nil
 }
 
 func (c *ResourceRecoveryTaskConsumerGroupCoordinator) loadExpected(ctx context.Context, expectedRevision uint64, groupID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
