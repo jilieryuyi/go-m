@@ -38,7 +38,7 @@ func TestIncrementalExecutionClaimsChooseLexicalMinimumWithoutChangingPriority(t
 		// considered before ready tasks, and lexical order applies within it.
 		run.mu.Lock()
 		beta := &run.snapshot.Tasks[run.taskIndex["beta"]]
-		beta.State = TableIncrementalTaskRunning
+		run.setTaskStateLocked(run.taskIndex["beta"], TableIncrementalTaskRunning)
 		beta.Attempt = 1
 		beta.LeaseOwner = "worker-b"
 		beta.LeaseToken = 1
