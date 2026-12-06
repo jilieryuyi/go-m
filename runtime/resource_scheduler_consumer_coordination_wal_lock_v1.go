@@ -3,15 +3,24 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
+
+type fileResourceRecoveryTaskConsumerWALLockFileV1 interface {
+	io.Writer
+	Chmod(os.FileMode) error
+	Sync() error
+	Stat() (os.FileInfo, error)
+	Close() error
+}
 
 // fileResourceRecoveryTaskConsumerWALLockOpsV1 is an instance-scoped seam for
 // the filesystem boundaries that determine lock ownership and durability.
 // It deliberately avoids package-global hooks so parallel tests are isolated.
 type fileResourceRecoveryTaskConsumerWALLockOpsV1 struct {
-	openFile       func(string, int, os.FileMode) (*os.File, error)
+	openFile       func(string, int, os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error)
 	lstat          func(string) (os.FileInfo, error)
 	remove         func(string) error
 	syncDirectory  func(string) error
@@ -30,7 +39,7 @@ func defaultFileResourceRecoveryTaskConsumerWALLockOpsV1() fileResourceRecoveryT
 // lock. The open descriptor pins the inode for ownership checks until release.
 type fileResourceRecoveryTaskConsumerWALLockV1 struct {
 	path string
-	file *os.File
+	file fileResourceRecoveryTaskConsumerWALLockFileV1
 	info os.FileInfo
 	ops  fileResourceRecoveryTaskConsumerWALLockOpsV1
 }
