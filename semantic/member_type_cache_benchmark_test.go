@@ -164,7 +164,10 @@ func BenchmarkMemberTypeCacheLRUSnapshotEviction(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		index := capacity + (i % capacity)
+		index := i % capacity
+		if (i/capacity)%2 == 0 {
+			index += capacity
+		}
 		if !cache.Store(graphs[index], members[index], primitive("number")) {
 			b.Fatalf("failed to store snapshot %d", index)
 		}
