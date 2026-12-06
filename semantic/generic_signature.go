@@ -25,6 +25,21 @@ type GenericSignature struct {
 // instantiation while retaining the offending variable and bound direction.
 // GenericDiagnosticCode classifies machine-readable generic-signature failures.
 // Codes are stable API values; Reason remains human-readable and may evolve.
+// GenericDiagnostic is the common, immutable-by-convention diagnostic view
+// shared by signature validation and constraint solving. Evidence is copied
+// when the view is produced so callers can safely retain it.
+type GenericDiagnostic struct {
+	Code GenericDiagnosticCode
+	Path string
+	Message string
+	Evidence []GenericConstraintEvidence
+}
+
+func (e *GenericSignatureError) Diagnostic() GenericDiagnostic {
+	if e == nil { return GenericDiagnostic{} }
+	return GenericDiagnostic{Code:e.Code, Path:e.Path, Message:e.Error()}
+}
+
 type GenericDiagnosticCode string
 
 const (
