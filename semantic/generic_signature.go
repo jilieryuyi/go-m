@@ -175,7 +175,11 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 						continue
 					}
 					staged := NewGenericConstraintSet()
-					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, "declared."+parameter.Name+"."+bound.label) {
+					boundPath := "declared."+parameter.Name+"."+bound.label
+					if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
+						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath}
+					}
+					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, boundPath) {
 						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String()}
 					}
 					if err := constraints.Merge(staged); err != nil {
