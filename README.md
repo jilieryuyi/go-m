@@ -56,6 +56,7 @@ See:
 - [P10-190 — Dependency-aware resource acquisition](docs/P10-190.md)
 - [P10-191 — Resource graph snapshots and lifecycle audit](docs/P10-191.md)
 - [P10-192 — Dependency-aware manager shutdown](docs/P10-192.md)
+- [P10-193 — Context-preserving resource rollback](docs/P10-193.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
