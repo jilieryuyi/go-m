@@ -259,6 +259,7 @@ func typeOnlyStandardLibraryFunctions() []*NativeFunction {
 		stdlibFunction("Type.RecordFields", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 			typeInfo, ok := args[0].TypeInfo()
 			if !ok || typeInfo.Kind != semantic.TypeRecord { return Value{}, fmt.Errorf("Type.RecordFields: argument must be a record type") }
+			if err := validateUniqueTypeFieldNames(typeInfo.Fields, "Type.RecordFields"); err != nil { return Value{}, err }
 			fields := make([]RecordField, 0, len(typeInfo.Fields))
 			for _, field := range typeInfo.Fields {
 				descriptor, err := RecordValue(
@@ -273,6 +274,13 @@ func typeOnlyStandardLibraryFunctions() []*NativeFunction {
 		stdlibFunction("Type.FunctionParameters", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 			typeInfo, ok := args[0].TypeInfo()
 			if !ok || typeInfo.Kind != semantic.TypeFunction { return Value{}, fmt.Errorf("Type.FunctionParameters: argument must be a function type") }
+			seenNames := make(map[string]struct{}, len(typeInfo.Parameters))
+			for i, parameter := range typeInfo.Parameters {
+				name := parameter.Name
+				if name == "" { name = fmt.Sprintf("arg%d", i+1) }
+				if _, duplicate := seenNames[name]; duplicate { return Value{}, fmt.Errorf("Type.FunctionParameters: duplicate parameter name %q", name) }
+				seenNames[name] = struct{}{}
+			}
 			fields := make([]RecordField, 0, len(typeInfo.Parameters))
 			for i, parameter := range typeInfo.Parameters {
 				name := parameter.Name
@@ -296,4 +304,15 @@ func typeOrUnknown(value *semantic.Type) semantic.Type {
 		return semantic.UnknownType()
 	}
 	return *value
+}
+
+func validateUniqueTypeFieldNames(fields []semantic.TypeField, function string) error {
+	seen := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		if _, duplicate := seen[field.Name]; duplicate {
+			return fmt.Errorf("%s: duplicate field name %q", function, field.Name)
+		}
+		seen[field.Name] = struct{}{}
+	}
+	return nil
 }
