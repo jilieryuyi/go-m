@@ -34,6 +34,24 @@ func TestGenericConstraintEvidenceExposesStructuredProvenance(t *testing.T) {
 	if first.SourcePath != "argument.left; argument.payload" || first.PropagationPath != "T" {
 		t.Fatalf("compatibility provenance strings changed: %+v", first)
 	}
+	if len(first.PropagationEdges) != 0 {
+		t.Fatalf("seed evidence should not contain propagation edges: %+v", first.PropagationEdges)
+	}
+}
+
+func TestGenericConstraintEvidenceBuildsTypedPropagationEdges(t *testing.T) {
+	evidence := genericConstraintEvidence(primitive("number"), "argument.value", "T -> U -> V", "lower")
+	want := []GenericConstraintPropagationStep{
+		{From: "T", To: "U", BoundKind: "lower"},
+		{From: "U", To: "V", BoundKind: "lower"},
+	}
+	if !reflect.DeepEqual(evidence.PropagationEdges, want) {
+		t.Fatalf("propagation edges = %#v, want %#v", evidence.PropagationEdges, want)
+	}
+	upper := genericConstraintEvidence(primitive("number"), "result.value", "V -> U", "upper")
+	if len(upper.PropagationEdges) != 1 || upper.PropagationEdges[0] != (GenericConstraintPropagationStep{From: "V", To: "U", BoundKind: "upper"}) {
+		t.Fatalf("upper propagation edge = %#v", upper.PropagationEdges)
+	}
 }
 
 func TestGenericConstraintDiagnosticClonesStructuredProvenance(t *testing.T) {
@@ -43,16 +61,21 @@ func TestGenericConstraintDiagnosticClonesStructuredProvenance(t *testing.T) {
 		SourceSegments: []string{"argument.value", "result.value"},
 		PropagationPath: "T -> U",
 		PropagationSteps: []string{"T", "U"},
+		PropagationEdges: []GenericConstraintPropagationStep{{From: "T", To: "U", BoundKind: "lower"}},
 		BoundKind: "lower",
 	}
 	constraintErr := &GenericConstraintError{Evidence: []GenericConstraintEvidence{evidence}}
 	diagnostic := constraintErr.Diagnostic()
 	diagnostic.Evidence[0].SourceSegments[0] = "mutated"
 	diagnostic.Evidence[0].PropagationSteps[0] = "mutated"
+	diagnostic.Evidence[0].PropagationEdges[0].From = "mutated"
 	if constraintErr.Evidence[0].SourceSegments[0] != "argument.value" {
 		t.Fatal("diagnostic source segments alias solver evidence")
 	}
 	if constraintErr.Evidence[0].PropagationSteps[0] != "T" {
 		t.Fatal("diagnostic propagation steps alias solver evidence")
+	}
+	if constraintErr.Evidence[0].PropagationEdges[0].From != "T" {
+		t.Fatal("diagnostic propagation edges alias solver evidence")
 	}
 }
