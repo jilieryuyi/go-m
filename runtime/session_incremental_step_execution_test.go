@@ -41,3 +41,41 @@ func TestEvaluateIncrementalStepRejectsStalePlan(t *testing.T) {
 	_, err = session.EvaluateIncrementalStep(IncrementalExecutionPlan{CurrentRevision:1},0,nil)
 	if err == nil { t.Fatal("expected stale plan error") }
 }
+
+
+func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = try B otherwise 1; B = A / 0;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 31)
+	if err != nil { t.Fatal(err) }
+	plan := session.FullIncrementalExecutionPlan()
+	if len(plan.Steps) != 1 || len(plan.Steps[0].Members) != 2 {
+		t.Fatalf("plan = %#v; want one two-member SCC", plan.Steps)
+	}
+	_, err = session.EvaluateIncrementalStep(plan, 0, NewEvaluationContext())
+	if err == nil { t.Fatal("expected the second SCC member to fail") }
+	cache := session.ExportCompletedMemberValues()
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main",Member:"A"},{Section:"Main",Member:"B"},
+	} {
+		if _, ok := cache.Lookup(identity); ok {
+			t.Fatalf("failed SCC member %v leaked into exported cache", identity)
+		}
+	}
+}
+
+func TestEvaluateIncrementalStepStagesCacheUntilExplicitCommit(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 32)
+	if err != nil { t.Fatal(err) }
+	plan := session.FullIncrementalExecutionPlan()
+	if len(plan.Steps) != 2 { t.Fatalf("steps = %d, want two", len(plan.Steps)) }
+	results, err := session.evaluateIncrementalStep(plan, 0, NewEvaluationContext(), false)
+	if err != nil { t.Fatal(err) }
+	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"A"}); ok {
+		t.Fatal("uncommitted SCC value was exported")
+	}
+	session.commitIncrementalStepResults(results)
+	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"A"}); !ok {
+		t.Fatal("committed SCC value missing from exported cache")
+	}
+}
