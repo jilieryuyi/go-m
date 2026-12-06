@@ -98,8 +98,21 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current 
 		changed = append(changed, identity)
 	}
 	sortIdentities(changed)
-	plan.InvalidatedIdentities = cloneSlice(changed)
 	plan.AffectedMembers = current.AffectedByIdentitiesByKind(kinds, changed...)
+	// Include current-topology consumers as well as the previous-topology
+	// closure. This makes the exported identity set a complete description of
+	// every current member scheduled for invalidation, including newly added
+	// dependency paths.
+	for _, member := range plan.AffectedMembers {
+		if identity, ok := current.IdentityOf(member); ok {
+			changedSet[identity] = struct{}{}
+		}
+	}
+	plan.InvalidatedIdentities = make([]MemberIdentity, 0, len(changedSet))
+	for identity := range changedSet {
+		plan.InvalidatedIdentities = append(plan.InvalidatedIdentities, identity)
+	}
+	sortIdentities(plan.InvalidatedIdentities)
 
 	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
 	for _, member := range plan.AffectedMembers {
