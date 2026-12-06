@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,7 +183,15 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return fmt.Errorf("secure v2 coordination temporary file: %w", err) }
-	if _, err := tmp.Write(data); err != nil { _ = tmp.Close(); return fmt.Errorf("write v2 coordination snapshot: %w", err) }
+		written, err := tmp.Write(data)
+	if err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write v2 coordination snapshot: %w", err)
+	}
+	if written != len(data) {
+		_ = tmp.Close()
+		return fmt.Errorf("write v2 coordination snapshot: %w", io.ErrShortWrite)
+	}
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync v2 coordination snapshot: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close v2 coordination snapshot: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
