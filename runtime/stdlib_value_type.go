@@ -66,6 +66,11 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if err := context.HostContext().Err(); err != nil { return false, err }
 	switch expected.Kind {
+	case semantic.TypeVariable:
+		// An unresolved generic variable has no concrete runtime contract yet.
+		// Eager evaluator calls specialize native signatures before validation;
+		// lazy calls must remain permissive rather than rejecting every value.
+		return value.IsValid(), nil
 	case semantic.TypeUnknown, semantic.TypeAny:
 		return value.IsValid(), nil
 	case semantic.TypeNull:
