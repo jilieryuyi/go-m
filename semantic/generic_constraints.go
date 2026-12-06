@@ -212,6 +212,9 @@ type GenericConstraintSet struct {
 	componentGraphVersion uint64
 	componentGraphCached bool
 	componentGraphCache GenericConstraintComponentGraph
+	// componentGraphAdjacency mirrors the cached condensation edges for
+	// allocation-free reachability checks during incremental insertions.
+	componentGraphAdjacency [][]int
 	// componentGraphPosition maps each cached component index to its topological
 	// position, allowing constant-time forward-edge checks during incremental
 	// relation insertion.
