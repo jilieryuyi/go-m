@@ -65,7 +65,7 @@ func TestCombineNestedCallableTypesIsStackSafe(t *testing.T) {
 				if got.Return == nil {
 					t.Fatalf("callable return missing at level %d", level)
 				}
-				if level%2 == 0 {
+				if (depth-1-level)%2 == 0 {
 					got = got.Parameters[0].Type
 				} else {
 					got = *got.Return
