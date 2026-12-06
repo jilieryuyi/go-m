@@ -13743,3 +13743,15 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Safe publication order: activate the planned next owner in the fenced-effect authority before publishing the new assignment/grants; do not let the new consumer execute until assignment commit. This fences the old owner early. If the later group-state commit fails, the system may pause that task until reconciliation; this is a safety-over-availability choice.
 - This implementation is process-local. It does not atomically update the JSON group state, lease file, and effect store across processes. Production multi-process fencing requires a shared transactional authority that owns assignment publication, lease generation, and effect commit.
 - Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-234.md.
+
+
+## P10-235 — Fence activation integrated with durable rebalance commit (2026-12-07)
+
+- Added `ResourceRecoveryTaskConsumerGroupCoordinator.CommitFenced`.
+- Before publishing the target assignment or making grants visible, it validates a complete one-token-per-task ownership set against the target assignment, target group epoch, current member generations, and live membership.
+- Token validation rejects missing/extra/duplicate task tokens, wrong consumer ownership, stale epochs, mismatched member generations, duplicate task assignment, and expired/missing target members before any activation is attempted.
+- Fence activations are deterministic and happen before the group-state CAS that publishes Committed. Any activation error leaves the durable rebalance Ready and grants unavailable.
+- A crash or CAS conflict after partial/full activation is safe for stale writes: already activated tasks reject old tokens, grants remain hidden, and retrying the same activation is idempotent. This can reduce availability until reconciliation, by design.
+- Added tests for old-owner rejection after fenced commit, successful current-owner commits, invalid token set rejection, and activation failure preventing assignment publication.
+- The fence store in this milestone is still process-local. Its state is not reconstructed from the durable group JSON after restart; production must use a durable shared fence authority and transactional publication/commit protocol. A restarted process must not expose grants until fence state has been reconciled.
+- Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-235.md.
