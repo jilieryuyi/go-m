@@ -25,6 +25,7 @@ See:
 - [P10-119 — Shared lease renewal keeps scheduler expiry indexes consistent](docs/P10-119.md)
 - [P10-120 — Read-only shared task lease lookup](docs/P10-120.md)
 - [P10-121 — Validate committed recovery against shared lease fencing](docs/P10-121.md)
+- [P10-122 — Enforce one fencing generation per task completion](docs/P10-122.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
