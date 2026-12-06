@@ -12617,3 +12617,18 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `UpdateSubtypeRelations` for atomic batch removal/addition. Changes are staged on a clone and committed only after validation succeeds.
 - Added regression coverage for graph refresh, source canonicalization, provenance clearing, failed-operation rollback, and successful replacement.
 - CI remains blocked before runner allocation; Go formatting and tests are not yet verified.
+
+
+## P9-230 — Reference-backed generic relation diagnostic index (2026-12-06)
+
+- The solve-local subtype relation index stores pointers to canonical relation-slice entries instead of copying relation structs into the map.
+- Evidence materialization continues to clone relation locations and origins, preserving detached diagnostic results.
+- Added regressions for canonical-entry identity and metadata preservation.
+- CI attempts continued to fail before runner allocation; no Go test result is claimed.
+
+
+## P9-231 — Detached evidence regression for indexed relations (2026-12-06)
+
+- Added a regression that mutates the source relation ID, primary span, full span list, and origin list after evidence construction.
+- The evidence must retain its original relation identity and provenance, confirming the pointer-backed lookup does not leak aliases into diagnostics.
+- Formatting and test execution remain unverified until a GitHub Actions runner executes the workflow.
