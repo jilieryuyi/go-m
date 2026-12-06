@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -201,29 +202,45 @@ func NewFileResourceRecoveryTaskEventConsumerLeaseStore(path string) (*FileResou
 		return nil, fmt.Errorf("create consumer lease directory: %w", err)
 	}
 	s := &FileResourceRecoveryTaskEventConsumerLeaseStore{path: absolute, leases: make(map[string]ResourceRecoveryTaskEventConsumerLease)}
-	data, err := os.ReadFile(absolute)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("read consumer leases: %w", err)
-	}
-	if err == nil {
-		if err := os.Chmod(absolute, 0600); err != nil {
-			return nil, fmt.Errorf("secure consumer lease file: %w", err)
-		}
-		var snapshot resourceRecoveryConsumerLeaseSnapshot
-		if err := json.Unmarshal(data, &snapshot); err != nil {
-			return nil, fmt.Errorf("decode consumer leases: %w", err)
-		}
-		if snapshot.Version != 1 {
-			return nil, fmt.Errorf("unsupported consumer lease version %d", snapshot.Version)
-		}
-		for groupID, lease := range snapshot.Leases {
-			if groupID == "" || lease.GroupID != groupID || lease.ConsumerID == "" || lease.Generation == 0 {
-				return nil, fmt.Errorf("invalid consumer lease entry %q", groupID)
-			}
-			s.leases[groupID] = lease
-		}
-	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, absolute+".lock")
+	if err != nil { return nil, err }
+	defer lock.release()
+	if err := s.refreshLocked(); err != nil { return nil, err }
 	return s, nil
+}
+
+
+func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) refreshLocked() error {
+	leases := make(map[string]ResourceRecoveryTaskEventConsumerLease)
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) { s.leases = leases; return nil }
+	if err != nil { return fmt.Errorf("read consumer leases: %w", err) }
+	if err := os.Chmod(s.path, 0600); err != nil { return fmt.Errorf("secure consumer lease file: %w", err) }
+	var snapshot resourceRecoveryConsumerLeaseSnapshot
+	if err := json.Unmarshal(data, &snapshot); err != nil { return fmt.Errorf("decode consumer leases: %w", err) }
+	if snapshot.Version != 1 { return fmt.Errorf("unsupported consumer lease version %d", snapshot.Version) }
+	for groupID, lease := range snapshot.Leases {
+		if groupID == "" || lease.GroupID != groupID || lease.ConsumerID == "" || lease.Generation == 0 {
+			return fmt.Errorf("invalid consumer lease entry %q", groupID)
+		}
+		leases[groupID] = lease
+	}
+	s.leases = leases
+	return nil
+}
+
+func syncResourceRecoveryConsumerLeaseDirectory(dir string) error {
+	directory, err := os.Open(dir)
+	if err != nil { return fmt.Errorf("open consumer lease directory: %w", err) }
+	if err := directory.Sync(); err != nil {
+		_ = directory.Close()
+		return fmt.Errorf("sync consumer lease directory: %w", err)
+	}
+	if err := directory.Close(); err != nil { return fmt.Errorf("close consumer lease directory: %w", err) }
+	return nil
 }
 
 func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) persistLocked(ctx context.Context, leases map[string]ResourceRecoveryTaskEventConsumerLease) error {
@@ -254,9 +271,14 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) persistLocked(ctx cont
 		_ = tmp.Close()
 		return fmt.Errorf("secure consumer lease temporary file: %w", err)
 	}
-	if _, err := tmp.Write(data); err != nil {
+	written, err := tmp.Write(data)
+	if err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("write consumer leases: %w", err)
+	}
+	if written != len(data) {
+		_ = tmp.Close()
+		return fmt.Errorf("write consumer leases: %w", io.ErrShortWrite)
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
@@ -271,11 +293,7 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) persistLocked(ctx cont
 	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil {
 		return fmt.Errorf("install consumer leases: %w", err)
 	}
-	if directory, err := os.Open(dir); err == nil {
-		_ = directory.Sync()
-		_ = directory.Close()
-	}
-	return nil
+	return syncResourceRecoveryConsumerLeaseDirectory(dir)
 }
 
 func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Acquire(ctx context.Context, groupID, consumerID string, ttl time.Duration) (ResourceRecoveryTaskEventConsumerLease, error) {
@@ -287,6 +305,10 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Acquire(ctx context.Co
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return ResourceRecoveryTaskEventConsumerLease{}, err }
+	defer lock.release()
+	if err := s.refreshLocked(); err != nil { return ResourceRecoveryTaskEventConsumerLease{}, err }
 	if err := ctx.Err(); err != nil {
 		return ResourceRecoveryTaskEventConsumerLease{}, err
 	}
@@ -312,6 +334,7 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Acquire(ctx context.Co
 	lease := ResourceRecoveryTaskEventConsumerLease{GroupID: groupID, ConsumerID: consumerID, Generation: generation, ExpiresAt: now.Add(ttl), UpdatedAt: now}
 	next[groupID] = lease
 	if err := s.persistLocked(ctx, next); err != nil {
+		if refreshErr := s.refreshLocked(); refreshErr != nil { return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("%v; refresh after uncertain persistence failed: %w", err, refreshErr) }
 		return ResourceRecoveryTaskEventConsumerLease{}, err
 	}
 	s.leases = next
@@ -327,6 +350,10 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Renew(ctx context.Cont
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return ResourceRecoveryTaskEventConsumerLease{}, err }
+	defer lock.release()
+	if err := s.refreshLocked(); err != nil { return ResourceRecoveryTaskEventConsumerLease{}, err }
 	if err := ctx.Err(); err != nil {
 		return ResourceRecoveryTaskEventConsumerLease{}, err
 	}
@@ -343,6 +370,7 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Renew(ctx context.Cont
 	}
 	next[lease.GroupID] = current
 	if err := s.persistLocked(ctx, next); err != nil {
+		if refreshErr := s.refreshLocked(); refreshErr != nil { return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("%v; refresh after uncertain persistence failed: %w", err, refreshErr) }
 		return ResourceRecoveryTaskEventConsumerLease{}, err
 	}
 	s.leases = next
@@ -356,6 +384,10 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Validate(ctx context.C
 	if lease.GroupID == "" || lease.ConsumerID == "" || lease.Generation == 0 { return fmt.Errorf("invalid consumer lease identity") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return err }
+	defer lock.release()
+	if err := s.refreshLocked(); err != nil { return err }
 	if err := ctx.Err(); err != nil { return err }
 	current, ok := s.leases[lease.GroupID]
 	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation || !current.ExpiresAt.After(time.Now()) {
@@ -376,6 +408,10 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Co
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return err }
+	defer lock.release()
+	if err := s.refreshLocked(); err != nil { return err }
 	current, ok := s.leases[lease.GroupID]
 	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation {
 		return ErrResourceRecoveryConsumerLeaseLost
@@ -388,6 +424,7 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Co
 	current.UpdatedAt = time.Now()
 	next[lease.GroupID] = current
 	if err := s.persistLocked(ctx, next); err != nil {
+		if refreshErr := s.refreshLocked(); refreshErr != nil { return fmt.Errorf("%v; refresh after uncertain persistence failed: %w", err, refreshErr) }
 		return err
 	}
 	s.leases = next
