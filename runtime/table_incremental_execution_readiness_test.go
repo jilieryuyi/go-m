@@ -60,23 +60,33 @@ func BenchmarkIncrementalExecutionReadinessPropagation(b *testing.B) {
 			run := readinessBenchmarkRun(b, count)
 			b.ReportAllocs()
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ { _ = run.refreshReadyLocked() }
+			for i := 0; i < b.N; i++ {
+				run.snapshot.Tasks[run.taskIndex["child"]].State = TableIncrementalTaskPending
+				_ = run.refreshReadyLocked()
+			}
 		})
 		b.Run(fmt.Sprintf("tasks-%d/direct-successors", count), func(b *testing.B) {
 			run := readinessBenchmarkRun(b, count)
 			b.ReportAllocs()
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ { run.refreshDependentsLocked("root", run.snapshot.UpdatedAt) }
+			for i := 0; i < b.N; i++ {
+				run.snapshot.Tasks[run.taskIndex["child"]].State = TableIncrementalTaskPending
+				run.refreshDependentsLocked("root", run.snapshot.UpdatedAt)
+			}
 		})
 	}
 }
 
 func readinessBenchmarkRun(b *testing.B, count int) *TableIncrementalExecutionRun {
 	b.Helper()
-	tasks := make([]TableIncrementalExecutionTask, 0, count)
-	tasks = append(tasks, TableIncrementalExecutionTask{PlanNodeID: "root"})
-	for i := 1; i < count; i++ {
-		tasks = append(tasks, TableIncrementalExecutionTask{PlanNodeID: fmt.Sprintf("task-%05d", i), DependsOn: []string{"root"}})
+	tasks := make([]TableIncrementalExecutionTask, 0, count+1)
+	tasks = append(tasks,
+		TableIncrementalExecutionTask{PlanNodeID: "root"},
+		TableIncrementalExecutionTask{PlanNodeID: "other-root"},
+		TableIncrementalExecutionTask{PlanNodeID: "child", DependsOn: []string{"root"}},
+	)
+	for i := 3; i < count+1; i++ {
+		tasks = append(tasks, TableIncrementalExecutionTask{PlanNodeID: fmt.Sprintf("task-%05d", i), DependsOn: []string{"other-root"}})
 	}
 	run, err := NewTableIncrementalExecutionRun("readiness-benchmark", TableIncrementalExecutionSchedule{
 		UniqueTaskCount: count,
@@ -84,6 +94,7 @@ func readinessBenchmarkRun(b *testing.B, count int) *TableIncrementalExecutionRu
 	})
 	if err != nil { b.Fatal(err) }
 	run.snapshot.Tasks[run.taskIndex["root"]].State = TableIncrementalTaskSucceeded
-	for i := 1; i < len(run.snapshot.Tasks); i++ { run.snapshot.Tasks[i].State = TableIncrementalTaskPending }
+	run.snapshot.Tasks[run.taskIndex["other-root"]].State = TableIncrementalTaskSucceeded
+	for i := 3; i < len(run.snapshot.Tasks); i++ { run.snapshot.Tasks[i].State = TableIncrementalTaskReady }
 	return run
 }
