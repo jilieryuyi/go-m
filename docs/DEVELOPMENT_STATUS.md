@@ -13434,3 +13434,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added ResourcePool.ResourceStatuses(), a key-sorted detached snapshot API that reports state, reference/lease counts, cleanup availability, creation time, and failure text without exposing mutable internals.
 - Centralized state classification so cleanup retry-in-progress is distinguishable from ordinary release and retained cleanup failure.
 - Added coverage for all classifications, deterministic ordering, snapshot detachment, and the live active → cleanup_failed → cleanup_retrying → removed transition. Build, tests, race detection, and vet remain unverified.
+
+
+## P10-206 — Bounded resource lifecycle event history (2026-12-06)
+
+- Added ResourcePoolEvent and ResourcePool.LifecycleEvents() for detached chronological transition snapshots.
+- Record successful acquisition, final release, cleanup failure/retry, creation rollback, and pool shutdown transitions.
+- Retain only the newest 256 events per pool while keeping a monotonically increasing sequence number across eviction.
+- Events contain keys, state endpoints, timestamps, and error text; resource values and callbacks are never retained.
+- Added retry-path, event ordering, snapshot detachment, and bounded-retention tests. Compilation, tests, race detection, and vet remain unverified.
