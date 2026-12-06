@@ -127,11 +127,14 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTask() (TableIncrementalTaskSta
 	if r==nil{return TableIncrementalTaskStatus{},false,fmt.Errorf("execution run is nil")}
 	r.mu.Lock();defer r.mu.Unlock()
 	if r.snapshot.State==TableIncrementalRunCancelled{return TableIncrementalTaskStatus{},false,nil}
-	ids:=make([]string,0)
-	for _,status:=range r.snapshot.Tasks {if status.State==TableIncrementalTaskReady{ids=append(ids,status.PlanNodeID)}}
-	sort.Strings(ids)
-	if len(ids)==0{return TableIncrementalTaskStatus{},false,nil}
-	id:=ids[0];index:=r.taskIndex[id];now:=time.Now().UTC()
+	id := ""
+	for _, status := range r.snapshot.Tasks {
+		if status.State == TableIncrementalTaskReady && (id == "" || status.PlanNodeID < id) {
+			id = status.PlanNodeID
+		}
+	}
+	if id == "" { return TableIncrementalTaskStatus{}, false, nil }
+	index:=r.taskIndex[id];now:=time.Now().UTC()
 	status:=&r.snapshot.Tasks[index]
 	status.State=TableIncrementalTaskRunning;status.Attempt++;status.StartedAt=&now
 	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
@@ -255,24 +258,20 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 		return TableIncrementalTaskLease{}, false, nil
 	}
 	now := time.Now().UTC()
-	expired := make([]string, 0)
-	ready := make([]string, 0)
+	// Expired leases take priority over never-claimed ready tasks. Track
+	// the lexical minimum in each class in one pass, avoiding temporary slices
+	// and an O(n log n) sort on every worker claim.
+	expiredID, readyID := "", ""
 	for _, status := range r.snapshot.Tasks {
 		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			expired = append(expired, status.PlanNodeID)
+			if expiredID == "" || status.PlanNodeID < expiredID { expiredID = status.PlanNodeID }
 		} else if status.State == TableIncrementalTaskReady {
-			ready = append(ready, status.PlanNodeID)
+			if readyID == "" || status.PlanNodeID < readyID { readyID = status.PlanNodeID }
 		}
 	}
-	candidates := expired
-	if len(candidates) == 0 {
-		candidates = ready
-	}
-	sort.Strings(candidates)
-	if len(candidates) == 0 {
-		return TableIncrementalTaskLease{}, false, nil
-	}
-	id := candidates[0]
+	id := expiredID
+	if id == "" { id = readyID }
+	if id == "" { return TableIncrementalTaskLease{}, false, nil }
 	status := &r.snapshot.Tasks[r.taskIndex[id]]
 	if status.Attempt == int(^uint(0)>>1) {
 		return TableIncrementalTaskLease{}, false, fmt.Errorf("task %q attempt counter exhausted", id)
