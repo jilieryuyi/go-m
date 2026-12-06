@@ -1052,3 +1052,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-89 — Set-operation empty and singleton edge cases](docs/P9-89.md)
 
 - [P9-90 — Resume structural duplicate comparisons](docs/P9-90.md)
+
+- [P9-91 — Complete structural equality recovery in set output](docs/P9-91.md)
