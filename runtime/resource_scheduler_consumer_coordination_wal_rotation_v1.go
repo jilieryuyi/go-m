@@ -75,6 +75,11 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if current.Generation == ^uint64(0) { return zero, fmt.Errorf("WAL manifest generation exhausted") }
 
 	activePath := filepath.Join(directory, current.ActiveFileName)
+	if _, err := os.Lstat(activePath + ".lock"); err == nil {
+		return zero, fmt.Errorf("active WAL writer lock is still present; close and join the writer before rotation")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return zero, fmt.Errorf("inspect active WAL writer lock: %w", err)
+	}
 	info, err := os.Lstat(activePath)
 	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
 	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
