@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P10-126 — Serialized concurrent recovery reconciliation
+
+- Connected the run controller's recovery mutex to the full committed-task reconciliation sequence, serializing sink publication, scheduler success transition, and checkpoint persistence for callers sharing the same in-memory run.
+- Added a twelve-caller concurrency regression. It requires one newly applied sink operation, eleven idempotent duplicates, successful reconciliation receipts for all callers, and a final checkpoint with the task marked succeeded.
+- This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
+- Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
+
 ## P9-158 — Indexed generic subtype relation storage
 
 - Added an endpoint-pair index for logical subtype relations, replacing the linear scan in AddSubtypeRelationAt with average constant-time lookup.
