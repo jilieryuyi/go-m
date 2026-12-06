@@ -134,7 +134,12 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 		fields, err := value.FieldsWithContext(ctx)
 		if err != nil { return semantic.UnknownType(), err }
 		result := semantic.Type{Kind: semantic.TypeRecord}
+		seenFields := make(map[string]struct{}, len(fields))
 		for _, field := range fields {
+			if _, duplicate := seenFields[field.Name]; duplicate {
+				return semantic.UnknownType(), fmt.Errorf("record contains duplicate field %q", field.Name)
+			}
+			seenFields[field.Name] = struct{}{}
 			fieldType, typeErr := inferRuntimeValueType(field.Value, ctx, depth+1)
 			if typeErr != nil { return semantic.UnknownType(), fmt.Errorf("field %q: %w", field.Name, typeErr) }
 			result.Fields = append(result.Fields, semantic.TypeField{Name: field.Name, Type: fieldType})
@@ -144,7 +149,13 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 		table, ok := value.Table()
 		if !ok || table == nil { return semantic.UnknownType(), nil }
 		row := semantic.Type{Kind: semantic.TypeRecord}
-		for _, column := range table.Columns() {
+		columns := table.Columns()
+		seenColumns := make(map[string]struct{}, len(columns))
+		for _, column := range columns {
+			if _, duplicate := seenColumns[column.Name]; duplicate {
+				return semantic.UnknownType(), fmt.Errorf("table contains duplicate column %q", column.Name)
+			}
+			seenColumns[column.Name] = struct{}{}
 			columnType := semantic.UnknownType()
 			if column.Type != nil {
 				columnType = *column.Type
