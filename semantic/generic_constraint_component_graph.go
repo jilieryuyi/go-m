@@ -39,6 +39,8 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 		s.componentGraphAdjacency = nil
 		s.componentGraphPosition = nil
 		s.componentGraphComponentOf = nil
+		s.componentGraphEdgeSet = nil
+		s.componentGraphEdgeRefCount = nil
 		s.componentGraphVersion = s.relationVersion
 		s.componentGraphCached = true
 		return graph
@@ -51,6 +53,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 	}
 	s.componentGraphComponentOf = componentOf
 	edgeSet := make(map[[2]int]struct{})
+	edgeRefCount := make(map[[2]int]int)
 	adjacency := make([][]int, len(components))
 	indegree := make([]int, len(components))
 	for _, relation := range s.relations {
@@ -60,6 +63,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 			continue
 		}
 		edge := [2]int{from, to}
+		edgeRefCount[edge]++
 		if _, exists := edgeSet[edge]; exists {
 			continue
 		}
@@ -96,6 +100,8 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 		}
 	}
 	s.componentGraphCache = graph
+	s.componentGraphEdgeSet = edgeSet
+	s.componentGraphEdgeRefCount = edgeRefCount
 	s.componentGraphAdjacency = adjacency
 	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
@@ -133,12 +139,12 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		s.componentGraphVersion = s.relationVersion
 		return
 	}
-	for _, edge := range graph.Edges {
-		if edge == [2]int{from, to} {
-			// Another variable-level relation already represents this DAG edge.
-			s.componentGraphVersion = s.relationVersion
-			return
-		}
+	edge := [2]int{from, to}
+	if _, exists := s.componentGraphEdgeSet[edge]; exists {
+		// Another variable-level relation already represents this DAG edge.
+		s.componentGraphEdgeRefCount[edge]++
+		s.componentGraphVersion = s.relationVersion
+		return
 	}
 	// If the new edge respects the cached topological order, it cannot
 	// create a cycle and the existing order remains valid. This common case
@@ -149,7 +155,9 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		s.componentGraphPosition = position
 	}
 	if position[from] < position[to] {
-		graph.Edges = append(graph.Edges, [2]int{from, to})
+		graph.Edges = append(graph.Edges, edge)
+		s.componentGraphEdgeSet[edge] = struct{}{}
+		s.componentGraphEdgeRefCount[edge] = 1
 		s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
 		sort.Ints(s.componentGraphAdjacency[from])
 		sort.Slice(graph.Edges, func(i, j int) bool {
@@ -190,7 +198,9 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		}
 	}
 
-	graph.Edges = append(graph.Edges, [2]int{from, to})
+	graph.Edges = append(graph.Edges, edge)
+	s.componentGraphEdgeSet[edge] = struct{}{}
+	s.componentGraphEdgeRefCount[edge] = 1
 	s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
 	sort.Ints(s.componentGraphAdjacency[from])
 	sort.Slice(graph.Edges, func(i, j int) bool {
@@ -349,6 +359,8 @@ func (s *GenericConstraintSet) invalidateComponentGraphCache() {
 	s.componentGraphAdjacency = nil
 	s.componentGraphPosition = nil
 	s.componentGraphComponentOf = nil
+	s.componentGraphEdgeSet = nil
+	s.componentGraphEdgeRefCount = nil
 }
 
 func cloneGenericConstraintComponentGraph(source GenericConstraintComponentGraph) GenericConstraintComponentGraph {
