@@ -417,3 +417,26 @@ func TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransi
 	if len(events) != 3 { t.Fatalf("event count = %d, want 3: %+v", len(events), events) }
 	if events[0].To != ResourceRecoveryTaskPending || events[1].To != ResourceRecoveryTaskRunning || events[2].To != ResourceRecoveryTaskSucceeded { t.Fatalf("unexpected persisted event sequence: %+v", events) }
 }
+
+
+func TestFileResourceRecoveryTaskStorePublishesOnlyCommittedEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subscribed.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	sub, err := store.SubscribeTaskEvents(ResourceRecoveryTaskEventFilter{Key:"selected"}, 2)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	record := ResourceRecoveryTaskRecord{ID:recoveryTaskID("pool","selected"), Pool:"pool", Key:"selected", State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now()}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	if got := sub.Dropped(); got != 0 { t.Fatalf("unexpected dropped events: %d", got) }
+	for _, want := range []ResourceRecoveryTaskState{ResourceRecoveryTaskPending, ResourceRecoveryTaskRunning} {
+		select {
+		case event := <-sub.Events:
+			if event.To != want { t.Fatalf("event state = %q, want %q", event.To, want) }
+		default:
+			t.Fatalf("missing committed event for state %q", want)
+		}
+	}
+}
