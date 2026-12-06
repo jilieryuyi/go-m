@@ -99,6 +99,112 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 
 // cloneGenericConstraintComponentGraph prevents callers from mutating cached
 // slices through the public graph-inspection API.
+// updateCachedComponentGraphForAddedRelation incrementally updates a warm
+// condensation DAG after a new variable-level relation is inserted. It keeps
+// the cache when the endpoints already belong to known SCCs and the new edge
+// does not merge components. A cycle-forming edge or a newly introduced vertex
+// falls back to the normal full rebuild on the next read.
+func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, super string) {
+	if s == nil || !s.componentGraphCached || s.componentGraphVersion+1 != s.relationVersion {
+		return
+	}
+	graph := &s.componentGraphCache
+	componentOf := make(map[string]int)
+	for index, component := range graph.Components {
+		for _, name := range component {
+			componentOf[name] = index
+		}
+	}
+	from, fromOK := componentOf[sub]
+	to, toOK := componentOf[super]
+	if !fromOK || !toOK {
+		s.invalidateComponentGraphCache()
+		return
+	}
+	if from == to {
+		s.componentGraphVersion = s.relationVersion
+		return
+	}
+	for _, edge := range graph.Edges {
+		if edge == [2]int{from, to} {
+			// Another variable-level relation already represents this DAG edge.
+			s.componentGraphVersion = s.relationVersion
+			return
+		}
+	}
+	// Adding from -> to creates a cycle exactly when to can already reach from.
+	adjacency := make([][]int, len(graph.Components))
+	for _, edge := range graph.Edges {
+		adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
+	}
+	seen := make([]bool, len(graph.Components))
+	stack := []int{to}
+	seen[to] = true
+	for len(stack) > 0 {
+		current := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if current == from {
+			s.invalidateComponentGraphCache()
+			return
+		}
+		for _, next := range adjacency[current] {
+			if !seen[next] {
+				seen[next] = true
+				stack = append(stack, next)
+			}
+		}
+	}
+	graph.Edges = append(graph.Edges, [2]int{from, to})
+	sort.Slice(graph.Edges, func(i, j int) bool {
+		if graph.Edges[i][0] != graph.Edges[j][0] {
+			return graph.Edges[i][0] < graph.Edges[j][0]
+		}
+		return graph.Edges[i][1] < graph.Edges[j][1]
+	})
+	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
+	if len(graph.TopologicalOrder) != len(graph.Components) {
+		s.invalidateComponentGraphCache()
+		return
+	}
+	s.componentGraphVersion = s.relationVersion
+}
+
+func genericComponentTopologicalOrder(componentCount int, edges [][2]int) []int {
+	adjacency := make([][]int, componentCount)
+	indegree := make([]int, componentCount)
+	for _, edge := range edges {
+		adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
+		indegree[edge[1]]++
+	}
+	ready := &genericComponentIndexHeap{}
+	heap.Init(ready)
+	for index, degree := range indegree {
+		if degree == 0 {
+			heap.Push(ready, index)
+		}
+	}
+	order := make([]int, 0, componentCount)
+	for ready.Len() > 0 {
+		current := heap.Pop(ready).(int)
+		order = append(order, current)
+		for _, next := range adjacency[current] {
+			indegree[next]--
+			if indegree[next] == 0 {
+				heap.Push(ready, next)
+			}
+		}
+	}
+	return order
+}
+
+func (s *GenericConstraintSet) invalidateComponentGraphCache() {
+	if s == nil {
+		return
+	}
+	s.componentGraphCached = false
+	s.componentGraphCache = GenericConstraintComponentGraph{}
+}
+
 func cloneGenericConstraintComponentGraph(source GenericConstraintComponentGraph) GenericConstraintComponentGraph {
 	clone := GenericConstraintComponentGraph{
 		Components: make([][]string, len(source.Components)),
