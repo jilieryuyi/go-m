@@ -12698,3 +12698,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The index is retained across acyclic inter-component mutations and cleared together with the other graph caches when a new variable appears or an SCC-changing mutation requires a rebuild.
 - Added `TestCachedComponentNameIndexTracksIncrementalMutations` to verify the index across initial construction, backward acyclic insertion, inter-component removal, invalidation for a newly introduced variable, and full rebuild.
 - No successful CI execution or local Go test result is available yet; formatting, tests, race detection, fuzzing, and vet remain unverified.
+
+
+## P9-239 — Cached condensation-edge indexes and local deletion (2026-12-06)
+
+- Added a cached condensation-edge membership set and variable-relation reference counts. Warm insertion checks for an existing component edge in expected O(1), and parallel variable-level relations update only the reference count.
+- Inter-component relation removal now decrements the cached reference count. Only removal of the final represented relation removes the condensation edge.
+- Removing a DAG edge preserves the existing topological order (edge deletion cannot invalidate a valid order), so the implementation no longer rebuilds the complete adjacency graph or reruns full Kahn sorting. It filters the edge slice and updates only the source adjacency list.
+- Internal-SCC relation removal still invalidates the cache because it may split the SCC; new variables and cycle-forming insertions still use the safe full-rebuild path.
+- Added `TestCachedCondensationEdgeReferencesTrackParallelRelations` for parallel-edge refcounts, final-edge removal, membership-index cleanup, and resulting graph validity.
+- CI/test execution remains unverified; no passing test result is claimed.
