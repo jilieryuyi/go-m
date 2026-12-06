@@ -120,7 +120,7 @@ func TestTypesEqualMatchesFingerprintForOptionalParameterDomains(t *testing.T) {
 }
 
 
-func func TestEqualTypesDelegatesToTypesEqualForOptionalParameterDomains(t *testing.T) {
+func TestEqualTypesDelegatesToTypesEqualForOptionalParameterDomains(t *testing.T) {
 	number := primitive("number")
 	left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
 		{Name: "value", Type: number, Optional: true},
