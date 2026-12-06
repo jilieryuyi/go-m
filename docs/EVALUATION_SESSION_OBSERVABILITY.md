@@ -48,6 +48,25 @@ Interpretation:
 - `Stats` reports aggregate counts without forcing any member.
 - A top-level record can be successfully initialized while many of its fields remain pending.
 
+## Inspect the execution schedule without forcing members
+
+```go
+plan := session.PlanSnapshot()
+for _, component := range plan.Components {
+    // Keep every SCC together as one scheduling unit.
+    for _, member := range component.Members {
+        fmt.Printf("%s: state=%v reused=%v dependencies=%v\\n",
+            member.Identity, member.State, member.Reused, member.Dependencies)
+    }
+}
+```
+
+`PlanSnapshot` combines the dependency-first SCC order, each member's direct
+inputs, and its current lazy lifecycle state in one detached value. It does not
+evaluate members, allocate thunks, or wait for active evaluation. Components
+must be scheduled in the returned order; members within one component are
+mutually reachable and should be handled as a group.
+
 ## Inspect incremental cache inheritance
 
 ```go
