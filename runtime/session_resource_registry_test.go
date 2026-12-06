@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestEvaluationSessionCleanupRunsInReverseOrderAndUnregisters(t *testing.T) {
@@ -103,7 +104,12 @@ func TestEvaluationSessionCleanupRegistrationRejectedWhileClosing(t *testing.T) 
 	}
 	closeDone := make(chan error, 1)
 	go func() { closeDone <- session.Close(context.Background()) }()
-	for session.State() != EvaluationSessionClosing {
+	deadline := time.Now().Add(time.Second)
+	for session.State() != EvaluationSessionClosing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if session.State() != EvaluationSessionClosing {
+		t.Fatal("session did not enter Closing")
 	}
 	if _, err := session.RegisterCleanup("late", func() error { return nil }); !errors.Is(err, ErrEvaluationSessionClosing) {
 		t.Fatalf("registration error = %v, want ErrEvaluationSessionClosing", err)
