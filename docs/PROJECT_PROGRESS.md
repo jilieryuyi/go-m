@@ -3729,3 +3729,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-182 (in progress): extended generic-signature regression coverage for optional function parameters. The tests assert that optionality metadata survives instantiation, optional parameter nullability does not contaminate the inferred type variable, and a required actual parameter is rejected when the generic contract permits omission. These are regression tests over existing variance/optionality behavior; they do not claim new language syntax support.
+
+
+- P9-182 multi-binder inference regression coverage: added direct `GenericSignature.Instantiate` tests proving independent inference for T and U through nested List and Table/Record parameters, complete substitution through a nested Record return, and a stable binder-specific error when a declared but unused type variable cannot be inferred. Existing solver behavior is exercised; no new syntax or broader conformance claim is made. See [P9-182](P9-182.md). CI remains unresolved because recent jobs failed without step records or retrievable logs; local Go validation was not run.
