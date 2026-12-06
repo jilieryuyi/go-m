@@ -89,6 +89,7 @@ func TestFencedExecutionRejectsInvalidRequestBeforeCompute(t *testing.T) {
 	if called {
 		t.Fatal("compute callback ran for invalid request")
 	}
+}
 
 type fencedExecutionGroupSnapshotStore struct {
 	state ResourceRecoveryTaskConsumerGroupState
@@ -168,4 +169,3 @@ func TestFencedExecutionRejectsLeaseExpiredAtAtomicCommitBoundary(t *testing.T) 
 	}
 }
 
-}
