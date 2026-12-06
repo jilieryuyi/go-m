@@ -27889,3 +27889,9 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added a shared O_EXCL lock helper that writes owner metadata, syncs the lock file and parent directory, and checks inode identity before unlinking and syncing the directory on release.
 - Applied durable locks to rotation serialization, active-writer fencing, recovery serialization, and old-active recovery fencing. Added tests for exclusivity, permissions, reacquisition, and not deleting a replacement lock path.
 - Deferred lock-release errors are best-effort at current call sites and are explicitly tracked for follow-up. Go formatting, compilation, tests, race detector, and vet have not been run here. See docs/P10-315.md; no passing test result is claimed.
+
+
+## P10-316 — WAL coordination lock cleanup error propagation
+
+- Rotation and recovery now join lock-release failures with the primary operation error; a cleanup failure clears the returned manifest result. Lock release also preserves descriptor-close errors when ownership is missing or replaced.
+- Added the P10-316 development record. Go formatting, compilation, tests, race detector, and vet have not been run. Operation-level release fault injection remains pending pending an injectable filesystem seam.
