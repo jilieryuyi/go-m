@@ -462,6 +462,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 		s.invalidateComponentGraphCache()
 		return
 	}
+	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
 }
 
