@@ -24,6 +24,8 @@ type ResourceRecoveryTaskConsumerRebalanceSnapshot struct {
 	Epoch uint64
 	Phase ResourceRecoveryTaskConsumerRebalancePhase
 	PendingRevocations map[string][]string
+	AcknowledgedRevocations map[string][]string
+	GrantsByConsumer map[string][]string
 	Assignment ResourceRecoveryTaskConsumerAssignment
 }
 
@@ -134,9 +136,16 @@ func (r *ResourceRecoveryTaskConsumerRebalance) Snapshot() ResourceRecoveryTaskC
 		sort.Strings(values)
 		pending[member] = values
 	}
+	acknowledged := make(map[string][]string, len(r.plan.Deltas))
+	grants := make(map[string][]string, len(r.plan.Deltas))
+	for member, delta := range r.plan.Deltas {
+		acknowledged[member] = []string{}
+		grants[member] = append([]string(nil), delta.Grant...)
+	}
 	return ResourceRecoveryTaskConsumerRebalanceSnapshot{
 		GroupID: r.groupID, Epoch: r.epoch, Phase: r.phase,
-		PendingRevocations: pending,
+		PendingRevocations: pending, AcknowledgedRevocations: acknowledged,
+		GrantsByConsumer: grants,
 		Assignment: cloneResourceRecoveryTaskConsumerAssignment(r.plan.Assignment),
 	}
 }
