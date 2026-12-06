@@ -285,9 +285,20 @@ func isAssignableGraph(source, target *Type, active map[typePair]bool) bool {
 
 func recordAssignableGraph(source, target Type, active map[typePair]bool) bool {
 	sourceFields := make(map[string]*TypeField, len(source.Fields))
-	for index := range source.Fields { sourceFields[source.Fields[index].Name] = &source.Fields[index] }
+	for index := range source.Fields {
+		field := &source.Fields[index]
+		if _, duplicate := sourceFields[field.Name]; duplicate {
+			return false
+		}
+		sourceFields[field.Name] = field
+	}
+	targetNamesSeen := make(map[string]struct{}, len(target.Fields))
 	for index := range target.Fields {
 		expected := &target.Fields[index]
+		if _, duplicate := targetNamesSeen[expected.Name]; duplicate {
+			return false
+		}
+		targetNamesSeen[expected.Name] = struct{}{}
 		actual, exists := sourceFields[expected.Name]
 		if !exists {
 			if expected.Optional { continue }
