@@ -22,6 +22,13 @@ Last updated: 2026-12-07
 - Added overflow regressions for both store implementations and directory-sync failure coverage. See docs/P10-264.md.
 - Previous and subsequent workflow runs (including 47690951087) failed all five jobs within seconds without runner/step/log details, despite jobs targeting ubuntu-latest. This points to workflow/runner availability before test execution, not a demonstrated code failure; no green CI result is claimed.
 
+## P10-265 — Cross-instance consumer lease fencing
+
+- File-backed consumer leases now serialize construction and all operations through the shared filesystem lock, refreshing from disk before decisions. Independent instances therefore no longer grant from stale local snapshots.
+- Hardened lease snapshot persistence with short-write detection and explicit directory durability errors; refreshes local state after ambiguous post-install failures.
+- Added cross-instance single-winner acquisition, lease visibility, generation-overflow, and directory-sync failure regressions. See docs/P10-265.md.
+- CI remains unverified; prior Actions runs failed before exposing runner/step/log details.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
