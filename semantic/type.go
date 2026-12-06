@@ -454,7 +454,12 @@ func equalTypeGraph(left, right *Type, active map[typePair]bool) bool {
 		}
 		rightFields[field.Name] = field
 	}
+	leftFieldNames := make(map[string]struct{}, len(l.Fields))
 	for _, field := range l.Fields {
+		if _, duplicate := leftFieldNames[field.Name]; duplicate {
+			return false
+		}
+		leftFieldNames[field.Name] = struct{}{}
 		other, exists := rightFields[field.Name]
 		if !exists || field.Optional != other.Optional || !equalTypeGraph(&field.Type, &other.Type, active) {
 			return false
