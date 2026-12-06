@@ -27922,3 +27922,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added an instance-owned persistence function to the file Manifest Store. Production defaults to the existing atomic temp-file writer; CompareAndSwap fails closed when the function is absent.
 - Added regressions for injected pre-commit persistence failure and missing persistence operation. Tests assert exact committed bytes remain unchanged and a reopened store retains the prior generation.
 - This seam does not yet inject individual OS steps or post-rename/pre-directory-Sync crash ambiguity; Rotation Intent persistence remains pending. Exact-HEAD format/build/test/race/vet are unverified. See docs/P10-320.md.
+
+## P10-321 — WAL manifest post-rename durability ambiguity
+
+- Split the containing-directory Sync operation into an instance-owned seam, retaining the standard-library production implementation.
+- Added a typed `ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain` result for failures after atomic rename. The error preserves the underlying cause with an explicit uncertainty classification.
+- Added a regression that injects directory-Sync failure, verifies the CAS reports an uncertain outcome, and reopens the store to prove the renamed generation is visible. Callers must reload authoritative state before retrying; blindly retrying a non-idempotent transition can conflict with an already-installed generation.
+- This covers the post-rename directory-sync boundary only. Temp creation, chmod, short write, file Sync, close, and rename remain separate follow-up fault points. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified.
+- See `docs/P10-321.md`.
