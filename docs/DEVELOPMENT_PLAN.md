@@ -6590,3 +6590,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add subprocess-level lock ownership/crash tests.
 - [ ] Add injectable filesystem seam and fault-injection coverage for create/write/sync/remove failures.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet.
+
+
+## P10-318 — WAL lock filesystem fault-injection seam
+
+- [x] Add instance-scoped injectable operations for lock create, Lstat, unlink, and directory sync.
+- [x] Test create failure, acquisition directory-sync failure/cleanup, release unlink failure, and release directory-sync failure.
+- [ ] Extend injection to lock-file write/chmod/file Sync/Stat/Close operations.
+- [ ] Add subprocess crash and stale-lock recovery tests.
+- [ ] Inject rotation intent/manifest persistence failures and verify restart reconciliation.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet.
