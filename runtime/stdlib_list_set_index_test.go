@@ -31,7 +31,7 @@ func TestListValueSetScalarKeysPreserveMEquality(t *testing.T) {
 	}
 }
 
-func TestListValueSetUsesStructuralFallback(t *testing.T) {
+func TestListValueSetUsesEagerCompositeFingerprint(t *testing.T) {
 	set := &listValueSet{}
 	existing, err := RecordValue(
 		RecordField{Name: "items", Value: ListValue(NumberFromInt64(1), TextValue("x"))},
@@ -47,8 +47,8 @@ func TestListValueSetUsesStructuralFallback(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("structural contains = %v, err=%v; want true", found, err)
 	}
-	if cursor != 1 {
-		t.Fatalf("structural comparison cursor = %d, want 1", cursor)
+	if cursor != 0 {
+		t.Fatalf("fingerprint lookup cursor = %d, want 0", cursor)
 	}
 }
 
@@ -304,8 +304,11 @@ func TestListValueSetStatsSeparateScalarAndStructuralWork(t *testing.T) {
 	if got := set.stats.ScalarHits; got != 1 {
 		t.Fatalf("scalar hits = %d, want 1", got)
 	}
-	if got := set.stats.CompositeComparisons; got != 2 {
-		t.Fatalf("composite comparisons = %d, want 2 (one miss then one hit)", got)
+	if got := set.stats.CompositeComparisons; got != 0 {
+		t.Fatalf("composite comparisons = %d, want 0 for exact eager fingerprints", got)
+	}
+	if got := set.stats.FingerprintHits; got != 1 {
+		t.Fatalf("fingerprint hits = %d, want 1", got)
 	}
 	if got := set.stats.CompositeHits; got != 1 {
 		t.Fatalf("composite hits = %d, want 1", got)
