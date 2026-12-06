@@ -28,6 +28,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-130 — Checkpoint history continuity validation
+
+- Added a shared validator requiring retained checkpoint history to form a contiguous ascending suffix; pruned prefixes remain valid.
+- Audit, history pruning, and unpublished-history repair now reject interior gaps before reporting or deleting data.
+- Added regression coverage for a missing middle revision and verifies retention does not delete earlier entries after detecting corruption.
+- Exact-HEAD Go tests and race checks remain pending; no local test execution is claimed.
+
 ## P10-129 — Interrupted checkpoint history recovery
 
 - Extended checkpoint audit output to identify valid history revisions newer than the latest published snapshot pointer.
