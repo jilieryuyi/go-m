@@ -14,6 +14,10 @@ type BuiltinDescriptor struct {
 	// Signature is an optional, host-supplied static function type. It is
 	// intentionally explicit: the package does not guess versioned M APIs.
 	Signature *Type
+	// GenericSignature supplies binder and bound metadata for generic
+	// intrinsics. When present, Function is the callable type exposed to
+	// ordinary expression inference.
+	GenericSignature *GenericSignature
 }
 
 // BuiltinRegistry is an immutable, versioned set of names supplied by a host.
@@ -43,6 +47,14 @@ func NewBuiltinRegistry(version string, descriptors []BuiltinDescriptor) (*Built
 		}
         if descriptor.Signature != nil && descriptor.Signature.Kind != TypeFunction {
             return nil, fmt.Errorf("builtin descriptor %q signature must be a function type", descriptor.Name)
+        }
+        if descriptor.GenericSignature != nil {
+            if err := descriptor.GenericSignature.Validate(); err != nil {
+                return nil, fmt.Errorf("builtin descriptor %q has invalid generic signature: %w", descriptor.Name, err)
+            }
+            if descriptor.Signature != nil && !typeEqual(*descriptor.Signature, descriptor.GenericSignature.Function) {
+                return nil, fmt.Errorf("builtin descriptor %q signature differs from its generic function type", descriptor.Name)
+            }
         }
         copy := cloneBuiltinDescriptor(descriptor)
         registry.byName[descriptor.Name] = copy
@@ -83,6 +95,10 @@ func cloneBuiltinDescriptor(source BuiltinDescriptor) BuiltinDescriptor {
 	if source.Signature != nil {
 		signature := CloneType(*source.Signature)
 		result.Signature = &signature
+	}
+	if source.GenericSignature != nil {
+		generic := cloneGenericSignature(*source.GenericSignature)
+		result.GenericSignature = &generic
 	}
 	return result
 }
