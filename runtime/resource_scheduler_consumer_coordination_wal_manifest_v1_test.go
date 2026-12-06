@@ -189,3 +189,34 @@ func TestCreateActiveWALSegmentV1UsesExclusiveDurableCreation(t *testing.T) {
 		t.Fatal("active segment creation replaced an existing file")
 	}
 }
+
+func TestWALManifestV1CASCoordinatesIndependentInstances(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "shared.manifest.json")
+	first, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	second, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	a, err := first.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	b, err := second.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	a.Generation++
+	if err := first.CompareAndSwap(ctx, 0, a); err != nil { t.Fatal(err) }
+	b.Generation++
+	if err := second.CompareAndSwap(ctx, 0, b); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestConflict) {
+		t.Fatalf("independent stale writer was not fenced: %v", err)
+	}
+}
+
+func TestWALManifestV1RequiresActiveFilename(t *testing.T) {
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID:"active",
+		ActiveFirstSequence:1,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err == nil {
+		t.Fatal("active segment without filename was accepted")
+	}
+}
