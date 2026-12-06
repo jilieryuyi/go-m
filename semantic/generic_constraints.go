@@ -39,6 +39,20 @@ type GenericConstraintError struct {
 	SecondPropagation string
 }
 
+// Diagnostic returns the common diagnostic representation. Evidence types
+// are cloned so the returned value does not alias solver-owned type graphs.
+func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
+	if e == nil { return GenericDiagnostic{} }
+	evidence := make([]GenericConstraintEvidence, len(e.Evidence))
+	for index, item := range e.Evidence {
+		evidence[index] = item
+		evidence[index].Type = cloneType(item.Type)
+	}
+	return GenericDiagnostic{
+		Code:e.Code, Path:e.MismatchPath, Message:e.Error(), Evidence:evidence,
+	}
+}
+
 func (e *GenericConstraintError) Error() string {
 	if e == nil { return "generic constraint conflict" }
 	first := fmt.Sprintf("%s (%s)", e.First.String(), e.FirstPath)
