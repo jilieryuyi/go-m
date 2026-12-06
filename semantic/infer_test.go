@@ -1713,8 +1713,17 @@ func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
 	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
 	resolution := Resolve(program)
 	outerInvocation := program.Expression.(*ast.InvokeExpr)
-	outerFunction := outerInvocation.Function.(*ast.ParenthesizedExpr).Expression.(*ast.FunctionExpr)
-	innerFunction := outerFunction.Body.(*ast.ParenthesizedExpr).Expression.(*ast.FunctionExpr)
+	unwrap := func(expression ast.Expr) ast.Expr {
+		for {
+			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+			if !ok || parenthesized == nil { return expression }
+			expression = parenthesized.Expression
+		}
+	}
+	outerFunction, ok := unwrap(outerInvocation.Function).(*ast.FunctionExpr)
+	if !ok { t.Fatalf("outer function expression = %T", unwrap(outerInvocation.Function)) }
+	innerFunction, ok := unwrap(outerFunction.Body).(*ast.FunctionExpr)
+	if !ok { t.Fatalf("inner function expression = %T", unwrap(outerFunction.Body)) }
 	captured := resolution.CapturedSymbols(innerFunction)
 	if len(captured) != 1 || captured[0].Kind != SymbolParameter || captured[0].Name != "outer" {
 		t.Fatalf("inner closure captures = %#v; want outer parameter", captured)
