@@ -49,6 +49,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 	// Hold the run recovery barrier across all DAG waves and checkpoint writes.
 	c.Run.recoveryExecutionGate.Lock()
 	defer c.Run.recoveryExecutionGate.Unlock()
+	// Exclude producer batches until their journal entries and manifest are fully published.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
 	if maxConcurrency <= 0 { return nil, fmt.Errorf("max concurrency must be positive") }
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
 	if !ok { return nil, fmt.Errorf("task result store does not support run enumeration") }
