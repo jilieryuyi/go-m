@@ -12518,3 +12518,16 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added regression coverage for a named first argument followed by a positional second argument.
 - The current M syntax does not declare generic binders; automatic GenericSignature construction remains a future integration point for a declaration syntax or external signature provider.
 - Local Go tests have not been executed. The latest Actions run failed across configured jobs; downloadable logs remain unavailable.
+
+
+## P9-209 — Stable subtype relation identity and source locations (2026-12-06)
+
+- Added `GenericConstraintSet.AddSubtypeRelationAt`; the existing `AddSubtypeRelation` remains source-compatible.
+- Logical directed subtype edges receive deterministic IDs derived from their ordered endpoints. A later located declaration enriches an existing unlocated edge without changing its ID.
+- Relation spans are preserved through clone and merge, included in constraint fingerprints, and exposed through detached `GenericConstraintGraphSnapshot` edges.
+- Lower and upper solver arcs carry the original relation ID and declaration span. Structured propagation evidence reports the original `Sub <: Super` endpoints independently from evidence travel direction.
+- Diagnostic snapshots deep-copy relation spans nested inside propagation edges.
+- Added regressions for lower `A -> B` and upper `B -> A` propagation, identity stability, fingerprint changes after location enrichment, graph snapshot isolation, diagnostic isolation, and clone isolation.
+- Compatibility boundary: endpoint pairs remain deduplicated; relation identity represents a logical edge rather than each repeated source occurrence. The first available source span is retained.
+- Automatic AST-to-relation span population remains unfinished.
+- Local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. The previously observed exact-HEAD Actions run failed before runner allocation; the new commit's workflow must be inspected before claiming validation.
