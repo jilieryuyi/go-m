@@ -16,7 +16,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	ctx context.Context,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 	directory string,
-) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+) (result ResourceRecoveryTaskConsumerWALManifestV1, retErr error) {
 	var zero ResourceRecoveryTaskConsumerWALManifestV1
 	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation recovery context") }
 	if err := ctx.Err(); err != nil { return zero, err }
@@ -37,7 +37,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation lock exists; recovery will not steal it: %w", err) }
 		return zero, fmt.Errorf("acquire durable WAL rotation recovery lock: %w", err)
 	}
-	defer func() { _ = rotationLock.release() }()
+	defer func() { if releaseErr := rotationLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL recovery lock: %w", releaseErr)); result = zero } }()
 
 	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
 	if os.IsNotExist(err) { return zero, fmt.Errorf("no interrupted WAL rotation intent exists") }
