@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-122 — Stack-safe generic constraint compatibility
+
+- Replaced recursive generic evidence compatibility with an explicit work stack and pointer-pair memoization.
+- Preserved Unknown/Any/Never permissiveness, nullable normalization, list/table, record common-field, and function-domain/return compatibility semantics.
+- Added 20,000-level compatibility tests and nullable normalization regressions.
+- Exact-HEAD gofmt and Go tests remain unverified; recent Actions jobs expose no executed steps or logs.
+
+
 ### P9-121 — Stack-safe generic diagnostics and evidence scans
 
 - Converted generic type-variable and callback-result evidence collection to iterative worklists with pointer deduplication.
