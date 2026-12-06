@@ -5876,3 +5876,5 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Generic inference can now be performed from actual runtime argument types and applied automatically at eager NativeFunction dispatch.
 - Follow-up: carry static semantic invocation substitutions into runtime without re-inferring from values; define lazy NativeFunction generic behavior; share specialization contracts with Closure and compiled call sites.
+
+- P9-168 follow-up: nested List inference is verified with materialized runtime values; lazy containers remain unforced during generic evidence collection unless declared type metadata is available.
