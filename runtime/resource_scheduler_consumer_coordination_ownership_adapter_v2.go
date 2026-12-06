@@ -92,8 +92,13 @@ func validateResourceRecoveryTaskConsumerOwnerAgainstSnapshotV2(
 	if group.Epoch != token.AssignmentEpoch || group.Assignment.Epoch != token.AssignmentEpoch {
 		return fmt.Errorf("stale assignment epoch")
 	}
-	if group.Rebalance == nil || group.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted {
-		return fmt.Errorf("consumer group assignment is not committed")
+	if group.Rebalance == nil || group.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted ||
+		group.Rebalance.Epoch != group.Epoch || group.Rebalance.Assignment.GroupID != group.GroupID ||
+		group.Rebalance.Assignment.Epoch != group.Epoch {
+		return fmt.Errorf("consumer group assignment is not committed at the current epoch")
+	}
+	if group.Assignment.GroupID != group.GroupID {
+		return fmt.Errorf("consumer group assignment identity mismatch")
 	}
 	member, ok := group.Members[token.ConsumerID]
 	if !ok || member.Generation != token.MemberGeneration || !member.ExpiresAt.After(now) {
