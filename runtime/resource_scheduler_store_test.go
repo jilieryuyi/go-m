@@ -663,3 +663,19 @@ func TestMemoryResourceRecoveryTaskStoreAllowsExplicitRescheduleAfterFailure(t *
 	record.State = ResourceRecoveryTaskPending
 	if err := store.Save(context.Background(), record); err != nil { t.Fatalf("explicit reschedule failed: %v", err) }
 }
+
+
+func TestResourceRecoverySchedulerExposesTaskEvents(t *testing.T) {
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Workers:1, Executors:map[string]ResourceRecoveryExecutor{
+		"echo":func(ctx context.Context, task ResourceRecoveryTaskRecord) ([]byte,error) { return append([]byte(nil), task.Payload...), nil },
+	}})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.ScheduleWithOptions(context.Background(), "events", "task", ResourceRecoveryTaskOptions{Executor:"echo", Payload:[]byte("event")}); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	events, err := scheduler.TaskEvents(context.Background(), "events", "task")
+	if err != nil { t.Fatal(err) }
+	if len(events) < 3 { t.Fatalf("events = %+v, want pending/running/succeeded transitions", events) }
+	if events[0].To != ResourceRecoveryTaskPending || events[len(events)-1].To != ResourceRecoveryTaskSucceeded { t.Fatalf("unexpected task event lifecycle: %+v", events) }
+}
