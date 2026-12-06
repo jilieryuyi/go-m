@@ -6127,3 +6127,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a permutation regression proving evidence and binder traversal order do not change Related output.
 - [ ] Extend deterministic ordering to multi-conflict evidence aggregation and cache-hit diagnostics where applicable.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
+
+
+## P9-214 — Constraint merge provenance and cache isolation
+
+- [x] Verify that merging independently collected copies of one bound retains every distinct source path.
+- [x] Verify clone mutation does not leak through bound provenance maps.
+- [x] Verify cache reads detach nested type graphs from stored substitutions.
+- [ ] Extend one logical subtype relation to retain multiple declaration spans while preserving the existing primary-span API.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
