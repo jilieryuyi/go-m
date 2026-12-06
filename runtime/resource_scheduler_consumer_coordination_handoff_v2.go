@@ -13,6 +13,7 @@ import (
 // not rewritten, during handoff.
 type ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2 struct {
 	store ResourceRecoveryTaskConsumerCoordinationStoreV2
+	now   func() time.Time
 }
 
 func NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(
@@ -21,7 +22,7 @@ func NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(
 	if store == nil {
 		return nil, fmt.Errorf("nil v2 consumer coordination store")
 	}
-	return &ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2{store: store}, nil
+	return &ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2{store: store, now: time.Now}, nil
 }
 
 // CommitHandoff replaces one group's assignment and owner set in one global
@@ -69,6 +70,13 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	clock := s.now
+	if clock == nil {
+		clock = time.Now
+	}
+	// Capture one instant for all lease and member expiry checks. A single
+	// handoff must not observe different wall-clock values mid-validation.
+	now := clock()
 	if err := validateResourceRecoveryTaskConsumerGroupState(nextGroup); err != nil {
 		return fmt.Errorf("invalid v2 handoff group: %w", err)
 	}
@@ -141,7 +149,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 		}
 		if persisted != lease {
 			validTakeover := allowExpiredLeaseTakeover &&
-				!persisted.ExpiresAt.After(time.Now()) &&
+				!persisted.ExpiresAt.After(now) &&
 				persisted.Generation < ^uint64(0) &&
 				lease.Generation == persisted.Generation+1 &&
 				lease.UpdatedAt.After(persisted.UpdatedAt)
@@ -149,7 +157,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 				return fmt.Errorf("v2 handoff lease for consumer %q is not the current persisted lease or a valid expired-lease takeover", consumerID)
 			}
 		}
-		if !lease.ExpiresAt.After(time.Now()) {
+		if !lease.ExpiresAt.After(now) {
 			return fmt.Errorf("v2 handoff lease for consumer %q is expired", consumerID)
 		}
 	}
@@ -158,7 +166,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 			return fmt.Errorf("v2 handoff has no lease for assigned consumer %q", consumerID)
 		}
 		member, ok := nextGroup.Members[consumerID]
-		if !ok || member.ConsumerID != consumerID || !member.ExpiresAt.After(time.Now()) {
+		if !ok || member.ConsumerID != consumerID || !member.ExpiresAt.After(now) {
 			return fmt.Errorf("v2 handoff assigned consumer %q is not a live group member", consumerID)
 		}
 	}
