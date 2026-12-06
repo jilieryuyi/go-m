@@ -12353,3 +12353,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Local Go execution has not been run; exact-HEAD CI status remains to be checked.
 
 - Follow-up regression: verify structural completion of variables with upper-only evidence, while keeping lower-bound solver results authoritative.
+
+
+## P9-181 — Recursive generic signature type safety
+
+- Added acyclic-graph validation for declared generic function types and lower/upper bounds.
+- Added validation of actual callable types before generic constraint collection.
+- Added regression tests for recursive declared types, dependent bounds, and actual callable types.
+- See [P9-181](P9-181.md). Local Go validation was not available in the editing environment; exact-HEAD CI remains the acceptance gate.
