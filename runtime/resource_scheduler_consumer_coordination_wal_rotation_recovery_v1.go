@@ -99,6 +99,21 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	if err := writerLock.Close(); err != nil { _ = os.Remove(writerLockPath); return zero, fmt.Errorf("close old active WAL recovery fence: %w", err) }
 	defer os.Remove(writerLockPath)
 
+	// Re-read and re-verify the sealed bytes only after acquiring the old
+	// active writer fence; otherwise a writer could append between the first
+	// digest check and the fence acquisition.
+	sealedBytes, err = ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.Sealed)
+	if err != nil { return zero, fmt.Errorf("re-verify sealed WAL after writer fencing: %w", err) }
+	frames, consumed, err = DecodeResourceRecoveryTaskConsumerWALFramesV1(sealedBytes)
+	if err != nil || consumed != len(sealedBytes) || len(frames) == 0 {
+		if err == nil { err = fmt.Errorf("sealed frame stream is empty or incomplete") }
+		return zero, fmt.Errorf("re-validate fenced sealed WAL frames: %w", err)
+	}
+	if uint64(len(frames)) != intent.Sealed.FrameCount || frames[0].Sequence != intent.Sealed.FirstSequence ||
+		frames[len(frames)-1].Sequence != intent.Sealed.LastSequence {
+		return zero, fmt.Errorf("fenced sealed WAL frame range does not match durable rotation intent")
+	}
+
 	newActivePath := filepath.Join(directory, intent.NextActiveFileName)
 	newActiveInfo, statErr := os.Lstat(newActivePath)
 	if intent.Phase == ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
