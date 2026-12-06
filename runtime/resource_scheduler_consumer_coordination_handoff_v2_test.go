@@ -92,6 +92,14 @@ func TestCoordinationGroupAdapterV2RejectsNonAtomicAssignmentChange(t *testing.T
 	adapter, err := NewResourceRecoveryTaskConsumerCoordinationGroupStateStoreV2(store)
 	if err != nil { t.Fatal(err) }
 	if _, ok, err := adapter.Load(ctx, "g"); err != nil || !ok { t.Fatalf("load = %v %v", ok, err) }
+	group.Revision++
+	group.Epoch++
+	group.Assignment = ResourceRecoveryTaskConsumerAssignment{GroupID: "g", Epoch: 2, TasksByConsumer: map[string][]string{"b": {"t1", "t2"}}}
+	group.Rebalance = &ResourceRecoveryTaskConsumerRebalanceSnapshot{
+		GroupID: "g", Epoch: 2, Phase: ResourceRecoveryTaskConsumerRebalanceCommitted,
+		PendingRevocations: map[string][]string{}, AcknowledgedRevocations: map[string][]string{},
+		GrantsByConsumer: map[string][]string{}, Assignment: cloneResourceRecoveryTaskConsumerAssignment(group.Assignment),
+	}
 	if err := adapter.CompareAndSwap(ctx, 1, group); err == nil { t.Fatal("group adapter accepted non-atomic assignment change with owner history") }
 	after, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
