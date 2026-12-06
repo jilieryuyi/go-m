@@ -13514,3 +13514,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Memory and file stores deep-copy dependency slices. JSON format version remains compatible because new metadata fields are optional.
 - Terminal-history pruning now retains prerequisites referenced by unfinished tasks.
 - Added tests for priority order, dependency order, failed-prerequisite propagation, unknown/cyclic dependencies, snapshot isolation, file persistence, startup dependency validation, and pruning safety. Latest Actions run for commit 742d260 failed all five jobs before any step ran (zero steps); this is not evidence of source-level test failure, but no compile/test/race/vet pass is established. See docs/P10-213.md.
+
+
+## P10-214 — Scheduling fairness, cancellation, and attempt telemetry (2026-12-07)
+
+- Added optional priority aging to prevent indefinite starvation of older queued tasks while preserving strict priority behavior by default.
+- Propagated dependency terminal outcomes: failed -> failed, canceled -> canceled, timed out -> timed out. Unresolvable queued dependents are canceled during graceful shutdown.
+- Added persisted per-attempt history with number, start/end timestamps, state, and error; memory/file snapshots deep-copy history.
+- Added cumulative queue/dependency wait and execution duration metrics to scheduler Stats.
+- Added tests for retry history, timing metrics, snapshot isolation, file-store persistence, priority aging, and canceled prerequisite propagation. CI execution is required before claiming tests pass. See docs/P10-214.md.
