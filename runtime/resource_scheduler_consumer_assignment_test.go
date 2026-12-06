@@ -59,3 +59,24 @@ func TestCooperativeAssignmentDeterministicAndValidatesInputs(t *testing.T) {
 	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,[]string{"a"},[]string{"t","t"},nil); err==nil { t.Fatal("duplicate task accepted") }
 	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",1,nil,[]string{"t"},nil); err==nil { t.Fatal("tasks assigned without members") }
 }
+
+func TestCooperativeAssignmentRevokesRemovedTasks(t *testing.T) {
+	previous:=&ResourceRecoveryTaskConsumerAssignment{
+		GroupID:"g", Epoch:1,
+		TasksByConsumer:map[string][]string{"active":{"keep","remove"}},
+	}
+	plan,err:=PlanResourceRecoveryTaskConsumerAssignment("g",2,[]string{"active"},[]string{"keep"},previous)
+	if err!=nil { t.Fatal(err) }
+	if !reflect.DeepEqual(plan.Deltas["active"].Revoke,[]string{"remove"}) { t.Fatalf("revokes=%v",plan.Deltas["active"].Revoke) }
+	if len(plan.Deltas["active"].Grant)!=0 { t.Fatalf("unexpected grants=%v",plan.Deltas["active"].Grant) }
+}
+
+func TestCooperativeAssignmentRejectsCorruptPreviousSnapshot(t *testing.T) {
+	previous:=&ResourceRecoveryTaskConsumerAssignment{
+		GroupID:"g", Epoch:1,
+		TasksByConsumer:map[string][]string{"a":{"same"},"b":{"same"}},
+	}
+	if _,err:=PlanResourceRecoveryTaskConsumerAssignment("g",2,[]string{"a","b"},[]string{"same"},previous); err==nil {
+		t.Fatal("duplicate prior ownership was accepted")
+	}
+}
