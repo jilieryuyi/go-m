@@ -17,17 +17,12 @@ type MemberTypeCacheStats struct {
 	Entries    int
 }
 
-type memberTypeCacheKey struct {
-	version  uint64
-	identity MemberIdentity
-}
-
 // MemberTypeCache stores inferred member types against immutable dependency
 // graph snapshots. A cache entry is reusable only for the exact graph version
 // and stable member identity that produced it.
 type MemberTypeCache struct {
 	mu          sync.RWMutex
-	entries     map[memberTypeCacheKey]Type
+	entries     map[uint64]map[MemberIdentity]Type
 	hits        atomic.Uint64
 	misses      atomic.Uint64
 	stores      atomic.Uint64
@@ -36,7 +31,7 @@ type MemberTypeCache struct {
 
 // NewMemberTypeCache creates an empty, concurrency-safe member type cache.
 func NewMemberTypeCache() *MemberTypeCache {
-	return &MemberTypeCache{entries: make(map[memberTypeCacheKey]Type)}
+	return &MemberTypeCache{entries: make(map[uint64]map[MemberIdentity]Type)}
 }
 
 // Get retrieves a detached type for a member in graph's exact snapshot.
@@ -50,9 +45,9 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 		c.recordMiss()
 		return Type{}, false
 	}
-	key := memberTypeCacheKey{version: graph.SnapshotVersion(), identity: identity}
+	version := graph.SnapshotVersion()
 	c.mu.RLock()
-	value, exists := c.entries[key]
+	value, exists := c.entries[version][identity]
 	c.mu.RUnlock()
 	if exists {
 		c.hits.Add(1)
@@ -75,12 +70,15 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 		return false
 	}
 	value := CloneType(typ)
-	key := memberTypeCacheKey{version: graph.SnapshotVersion(), identity: identity}
+	version := graph.SnapshotVersion()
 	c.mu.Lock()
 	if c.entries == nil {
-		c.entries = make(map[memberTypeCacheKey]Type)
+		c.entries = make(map[uint64]map[MemberIdentity]Type)
 	}
-	c.entries[key] = value
+	if c.entries[version] == nil {
+		c.entries[version] = make(map[MemberIdentity]Type)
+	}
+	c.entries[version][identity] = value
 	c.stores.Add(1)
 	c.mu.Unlock()
 	return true
@@ -125,22 +123,27 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 	if c.entries == nil {
 		return 0
 	}
-	moved := make(map[memberTypeCacheKey]Type)
+	previous := c.entries[plan.PreviousSnapshotVersion]
+	if len(previous) == 0 {
+		return 0
+	}
+	next := make(map[MemberIdentity]Type, len(previous))
 	removed := 0
-	for key, value := range c.entries {
-		if key.version != plan.PreviousSnapshotVersion {
-			continue
-		}
-		delete(c.entries, key)
-		if _, invalidate := affected[key.identity]; invalidate {
+	for identity, value := range previous {
+		if _, invalidate := affected[identity]; invalidate {
 			removed++
 			continue
 		}
-		next := memberTypeCacheKey{version: plan.CurrentSnapshotVersion, identity: key.identity}
-		moved[next] = CloneType(value)
+		next[identity] = CloneType(value)
 	}
-	for key, value := range moved {
-		c.entries[key] = value
+	delete(c.entries, plan.PreviousSnapshotVersion)
+	if len(next) != 0 {
+		if c.entries[plan.CurrentSnapshotVersion] == nil {
+			c.entries[plan.CurrentSnapshotVersion] = make(map[MemberIdentity]Type, len(next))
+		}
+		for identity, value := range next {
+			c.entries[plan.CurrentSnapshotVersion][identity] = value
+		}
 	}
 	c.invalidated.Add(uint64(removed))
 	return removed
@@ -153,12 +156,9 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	removed := 0
-	for key := range c.entries {
-		if key.version == version {
-			delete(c.entries, key)
-			removed++
-		}
+	removed := len(c.entries[version])
+	if removed != 0 {
+		delete(c.entries, version)
 	}
 	c.invalidated.Add(uint64(removed))
 	return removed
@@ -179,12 +179,12 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	removed := 0
-	for key := range c.entries {
-		if _, ok := keep[key.version]; ok {
+	for version, entries := range c.entries {
+		if _, ok := keep[version]; ok {
 			continue
 		}
-		delete(c.entries, key)
-		removed++
+		removed += len(entries)
+		delete(c.entries, version)
 	}
 	c.invalidated.Add(uint64(removed))
 	return removed
@@ -196,7 +196,7 @@ func (c *MemberTypeCache) Clear() {
 		return
 	}
 	c.mu.Lock()
-	c.entries = make(map[memberTypeCacheKey]Type)
+	c.entries = make(map[uint64]map[MemberIdentity]Type)
 	c.mu.Unlock()
 }
 
@@ -207,9 +207,13 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 		return MemberTypeCacheStats{}
 	}
 	c.mu.RLock()
+	entries := 0
+	for _, snapshot := range c.entries {
+		entries += len(snapshot)
+	}
 	stats := MemberTypeCacheStats{
 		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
-		Invalidated: c.invalidated.Load(), Entries: len(c.entries),
+		Invalidated: c.invalidated.Load(), Entries: entries,
 	}
 	c.mu.RUnlock()
 	return stats
