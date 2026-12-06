@@ -12598,3 +12598,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Merge, Clone, Fingerprint, propagation evidence, diagnostic cloning, Related output, and graph snapshots now preserve all locations.
 - Added regressions covering multiple source files, primary-span compatibility, duplicate suppression, merge/fingerprint behavior, deep-copy isolation, propagation evidence, diagnostics, and graph snapshots.
 - Go formatting and test execution remain unverified pending a functioning Actions runner.
+
+
+## P9-216 — Stable identities for generic relation origins (2026-12-06)
+
+- Added deterministic per-declaration `GenericRelationOrigin` IDs while retaining the existing logical relation ID and location compatibility fields.
+- Origin IDs are derived from the logical edge and full source span; declaration insertion order does not affect them.
+- Added `RemoveSubtypeRelationOrigin`, which removes one declaration source and preserves the logical edge and remaining origins.
+- Origin identity now travels through propagation evidence, diagnostic deep copies, fingerprints, and graph snapshots.
+- Added regressions for stable IDs, order-independent fingerprints, independent/idempotent removal, last-origin cleanup, and snapshot/evidence exposure.
+- Go formatting and tests remain unverified because recent Actions runs fail before runner allocation.
