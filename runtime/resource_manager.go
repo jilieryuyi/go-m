@@ -1,0 +1,150 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// ResourceManager coordinates named resource pools and provides one
+// lifecycle boundary for runtime-owned external resources.
+type ResourceManager struct {
+	mu sync.Mutex
+	pools map[string]*ResourcePool
+	closed bool
+}
+
+// ResourceManagerStats is an aggregate snapshot across all managed pools.
+type ResourceManagerStats struct {
+	Pools int
+	Entries int
+	ActiveLeases int
+	Creating int
+	Releasing int
+	FailedCleanup int
+	Closed bool
+}
+
+// NewResourceManager creates an empty manager.
+func NewResourceManager() *ResourceManager {
+	return &ResourceManager{pools: make(map[string]*ResourcePool)}
+}
+
+// Pool returns the named pool, creating it on first use.
+func (m *ResourceManager) Pool(name string) (*ResourcePool, error) {
+	if m == nil {
+		return nil, fmt.Errorf("nil M resource manager")
+	}
+	if name == "" {
+		return nil, fmt.Errorf("resource pool name must not be empty")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, ErrResourcePoolClosed
+	}
+	pool := m.pools[name]
+	if pool == nil {
+		pool = NewResourcePool()
+		m.pools[name] = pool
+	}
+	return pool, nil
+}
+
+// Acquire obtains a resource from a named pool.
+func (m *ResourceManager) Acquire(ctx context.Context, poolName, key string, factory ResourceFactory) (*ResourceLease, any, error) {
+	pool, err := m.Pool(poolName)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pool.Acquire(ctx, key, factory)
+}
+
+// Stats returns aggregate pool and lease counts.
+func (m *ResourceManager) Stats() ResourceManagerStats {
+	if m == nil {
+		return ResourceManagerStats{}
+	}
+	m.mu.Lock()
+	pools := make([]*ResourcePool, 0, len(m.pools))
+	for _, pool := range m.pools {
+		pools = append(pools, pool)
+	}
+	stats := ResourceManagerStats{Pools: len(pools), Closed: m.closed}
+	m.mu.Unlock()
+	for _, pool := range pools {
+		poolStats := pool.Stats()
+		stats.Entries += poolStats.Entries
+		stats.ActiveLeases += poolStats.ActiveLeases
+		stats.Creating += poolStats.Creating
+		stats.Releasing += poolStats.Releasing
+		stats.FailedCleanup += poolStats.FailedCleanup
+	}
+	return stats
+}
+
+// Close prevents new pools/acquisitions and closes every managed pool. If a
+// pool has active leases or cleanup failures, errors are joined and a later
+// Close call retries outstanding cleanup.
+func (m *ResourceManager) Close(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil resource manager close context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.closed = true
+	pools := make([]struct {
+		name string
+		pool *ResourcePool
+	}, 0, len(m.pools))
+	for name, pool := range m.pools {
+		pools = append(pools, struct {
+			name string
+			pool *ResourcePool
+		}{name: name, pool: pool})
+	}
+	m.mu.Unlock()
+
+	var failures []error
+	for _, item := range pools {
+		if err := item.pool.Close(ctx); err != nil {
+			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// AcquireResource acquires a pooled resource and registers its lease with the
+// EvaluationSession. Closing the session releases the lease using Close's
+// context. A caller may also release the returned lease early; the lease is
+// idempotent and the session cleanup then becomes a no-op.
+func (s *EvaluationSession) AcquireResource(ctx context.Context, manager *ResourceManager, poolName, key string, factory ResourceFactory) (*ResourceLease, any, error) {
+	if s == nil {
+		return nil, nil, fmt.Errorf("nil M evaluation session")
+	}
+	if manager == nil {
+		return nil, nil, fmt.Errorf("nil M resource manager")
+	}
+	lease, value, err := manager.Acquire(ctx, poolName, key, factory)
+	if err != nil {
+		return nil, nil, err
+	}
+	_, unregister, err := s.RegisterCleanupContextResource("resource:"+poolName+"/"+key, func(cleanupCtx context.Context) error {
+		return lease.Release(cleanupCtx)
+	})
+	if err != nil {
+		rollbackErr := lease.Release(context.Background())
+		if rollbackErr != nil {
+			return nil, nil, errors.Join(err, fmt.Errorf("release resource after session registration failure: %w", rollbackErr))
+		}
+		return nil, nil, err
+	}
+	_ = unregister // The session owns the registration until its close.
+	return lease, value, nil
+}
