@@ -495,7 +495,14 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 // arguments. The actual callable type is still supplied by semantic analysis;
 // this adapter only connects AST call-site provenance to the existing solver.
 func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.InvokeExpr, file string) (Type, map[string]Type, error) {
-	instantiated, substitution, err := s.Instantiate(actual)
+	return s.InstantiateFromASTWithCaches(actual, invocation, file, nil, nil)
+}
+
+// InstantiateFromASTWithCaches combines cached generic solving/instantiation
+// with AST call-site provenance. It preserves the same source mapping behavior
+// as InstantiateFromAST while allowing inference sessions to reuse both caches.
+func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *ast.InvokeExpr, file string, inferenceCache *GenericInferenceCache, instantiationCache *GenericInstantiationCache) (Type, map[string]Type, error) {
+	instantiated, substitution, err := s.InstantiateWithCaches(actual, inferenceCache, instantiationCache)
 	if err == nil || invocation == nil {
 		return instantiated, substitution, err
 	}
