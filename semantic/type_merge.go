@@ -16,7 +16,7 @@ func MergeTypes(left, right Type) Type {
 	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
 		return AnyType()
 	}
-	return mergeAcyclicTypes(left, right)
+	return mergeTypesIterative(left, right)
 }
 
 func mergeAcyclicTypes(left, right Type) Type {
