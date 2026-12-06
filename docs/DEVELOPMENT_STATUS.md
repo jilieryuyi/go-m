@@ -12197,3 +12197,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a negative case: the equivalent closed Record parameter rejects the undeclared extra field.
 - Test commit: 37f6b0c46549c9846dc107de76c12a3aeb9f4bf4; task record: docs/P9-164.md.
 - No Go test or formatting command has been executed in this environment; passing status is not claimed.
+
+
+### P9-165 / P9-166 — Optional and nested Record generic constraints (2026-12-06)
+
+- P9-165: added direct unification coverage for present optional fields contributing evidence, absent optional fields contributing no binding, and required-vs-optional field incompatibility. Failure must not leak partial substitutions.
+- P9-166: added nested optional Record/List evidence propagation and conflicting evidence across nested List/Record paths, including atomic rollback.
+- Test commits: d8bfd590c57e9751956bde56e68a706c2b224eeb and 19260eb57a02dedff4ad828f9dfc34f8f896fcc9. Task records: docs/P9-165.md and docs/P9-166.md.
+- No Go test, formatting, vet, race, fuzz, or benchmark execution is claimed.
