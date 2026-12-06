@@ -111,6 +111,12 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 		p.mu.Unlock()
 
 		value, cleanup, err := callResourceFactory(ctx, factory)
+		if err == nil && ctx.Err() != nil {
+			err = ctx.Err()
+			if cleanup != nil {
+				_ = callResourceCleanup(context.Background(), cleanup)
+			}
+		}
 		p.mu.Lock()
 		entry.creating = false
 		if err == nil && cleanup == nil {
@@ -290,11 +296,9 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))
 	for _, entry := range p.entries {
-		if entry.failed == nil {
-			entry.releasing = true
-			signalResourcePoolEntry(entry)
-			entries = append(entries, entry)
-		}
+		entry.releasing = true
+		signalResourcePoolEntry(entry)
+		entries = append(entries, entry)
 	}
 	p.mu.Unlock()
 
