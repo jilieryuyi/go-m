@@ -62,7 +62,7 @@ type ResourceRecoveryTaskEventStore interface {
 
 func validResourceRecoveryTaskTransition(from, to ResourceRecoveryTaskState) bool {
 	switch from {
-	case "": return to == ResourceRecoveryTaskPending
+	case "": return to == ResourceRecoveryTaskPending || to == ResourceRecoveryTaskRunning || to == ResourceRecoveryTaskSucceeded || to == ResourceRecoveryTaskFailed || to == ResourceRecoveryTaskCanceled || to == ResourceRecoveryTaskTimedOut
 	case ResourceRecoveryTaskPending:
 		return to == ResourceRecoveryTaskPending || to == ResourceRecoveryTaskRunning || to == ResourceRecoveryTaskSucceeded || to == ResourceRecoveryTaskFailed || to == ResourceRecoveryTaskCanceled || to == ResourceRecoveryTaskTimedOut
 	case ResourceRecoveryTaskRunning:
