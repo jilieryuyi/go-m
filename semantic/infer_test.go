@@ -67,13 +67,29 @@ func TestInferTypesNamedArgumentsUseParameterNames(t *testing.T) {
 	}
 }
 
-func TestInferTypesPositionalArgumentSkipsNamedParameter(t *testing.T) {
+func TestInferTypesRejectsPositionalArgumentAfterNamedParameter(t *testing.T) {
 	program, inferred := inferSource(t, `((x as number, y as text) => y)(x = 1, "text")`)
 	if got := inferred.Types[program.Expression]; got.String() != "text" {
 		t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 {
-		t.Fatalf("positional argument was not assigned to the next unbound parameter: %#v", inferred.Diagnostics)
+	foundOrderError := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if diagnostic.Code == DiagnosticInvalidInvocation &&
+			diagnostic.Message == "positional argument cannot follow a named argument" {
+			foundOrderError = true
+		}
+	}
+	if !foundOrderError {
+		t.Fatalf("missing positional-after-named diagnostic: %#v", inferred.Diagnostics)
+	}
+	foundMissingRequired := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if diagnostic.Message == "required parameter y was not supplied" {
+			foundMissingRequired = true
+		}
+	}
+	if !foundMissingRequired {
+		t.Fatalf("rejected positional argument incorrectly satisfied y: %#v", inferred.Diagnostics)
 	}
 }
 
