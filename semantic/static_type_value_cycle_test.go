@@ -12,7 +12,7 @@ func TestStaticTypeValueCycleDiagnosticDeduplicatesAcrossSchemaConsumers(t *test
 		aliasType = columnType
 	in {
 		Table.TransformColumnTypes(Table.FromRecords({[ID = 1]}), {{"ID", columnType}}),
-		Table.TransformColumnTypes(Table.FromRecords({[ID = 2]}), {{"ID", columnType}})
+		Table.TransformColumnTypes(Table.FromRecords({[ID = 2]}), {{"ID", aliasType}})
 	}`
 
 	program, parseDiagnostics := parser.Parse(source)
