@@ -1224,7 +1224,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
-						genericConstraintEvidence(evidence, evidenceSource, evidenceRoute, "lower", s.relations),
+						genericConstraintEvidenceWithIndex(evidence, evidenceSource, evidenceRoute, "lower", relationIndex),
 					},
 				}
 			}
@@ -1243,7 +1243,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					MismatchPath: genericConstraintMismatchPath(candidate, upper),
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
-						genericConstraintEvidence(candidate, candidateSource, candidateRoute, "lower", s.relations),
+						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
 						genericConstraintEvidenceWithIndex(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper", relationIndex),
 					},
 				}
