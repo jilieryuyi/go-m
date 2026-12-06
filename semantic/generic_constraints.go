@@ -131,6 +131,39 @@ func splitGenericProvenance(value, separator string) []string {
 	return result
 }
 
+// cloneGenericDiagnostics returns fully detached structured generic diagnostics.
+func cloneGenericDiagnostics(items []GenericDiagnostic) []GenericDiagnostic {
+	if len(items) == 0 { return nil }
+	result := make([]GenericDiagnostic, len(items))
+	for index, item := range items {
+		result[index] = item
+		result[index].Location = cloneSourceSpan(item.Location)
+		result[index].Related = cloneRelatedInformation(item.Related)
+		result[index].Evidence = cloneGenericConstraintEvidence(item.Evidence)
+	}
+	return result
+}
+
+func cloneGenericConstraintEvidence(items []GenericConstraintEvidence) []GenericConstraintEvidence {
+	if len(items) == 0 { return nil }
+	result := make([]GenericConstraintEvidence, len(items))
+	for index, item := range items {
+		result[index] = item
+		result[index].Type = cloneType(item.Type)
+		result[index].SourceSegments = append([]string(nil), item.SourceSegments...)
+		result[index].PropagationSteps = append([]string(nil), item.PropagationSteps...)
+		result[index].PropagationEdges = append([]GenericConstraintPropagationStep(nil), item.PropagationEdges...)
+		for edgeIndex := range result[index].PropagationEdges {
+			edge := item.PropagationEdges[edgeIndex]
+			result[index].PropagationEdges[edgeIndex].RelationLocation = cloneSourceSpan(edge.RelationLocation)
+			result[index].PropagationEdges[edgeIndex].RelationLocations = cloneSourceSpans(edge.RelationLocations)
+			result[index].PropagationEdges[edgeIndex].RelationOrigins = cloneGenericRelationOrigins(edge.RelationOrigins)
+		}
+		result[index].Location = cloneSourceSpan(item.Location)
+	}
+	return result
+}
+
 // GenericConstraintError describes a failed pair of generic type constraints.
 // Paths identify the structural positions that contributed the two types.
 type GenericConstraintError struct {
@@ -157,20 +190,7 @@ type GenericConstraintError struct {
 // are cloned so the returned value does not alias solver-owned type graphs.
 func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 	if e == nil { return GenericDiagnostic{} }
-	evidence := make([]GenericConstraintEvidence, len(e.Evidence))
-	for index, item := range e.Evidence {
-		evidence[index] = item
-		evidence[index].Type = cloneType(item.Type)
-		evidence[index].SourceSegments = append([]string(nil), item.SourceSegments...)
-		evidence[index].PropagationSteps = append([]string(nil), item.PropagationSteps...)
-		evidence[index].PropagationEdges = append([]GenericConstraintPropagationStep(nil), item.PropagationEdges...)
-		for edgeIndex := range evidence[index].PropagationEdges {
-			evidence[index].PropagationEdges[edgeIndex].RelationLocation = cloneSourceSpan(item.PropagationEdges[edgeIndex].RelationLocation)
-			evidence[index].PropagationEdges[edgeIndex].RelationLocations = cloneSourceSpans(item.PropagationEdges[edgeIndex].RelationLocations)
-			evidence[index].PropagationEdges[edgeIndex].RelationOrigins = cloneGenericRelationOrigins(item.PropagationEdges[edgeIndex].RelationOrigins)
-		}
-		evidence[index].Location = cloneSourceSpan(item.Location)
-	}
+	evidence := cloneGenericConstraintEvidence(e.Evidence)
 	return GenericDiagnostic{
 		Code:e.Code, Path:e.MismatchPath, Message:e.Error(),
 		Location:cloneSourceSpan(e.Location),
