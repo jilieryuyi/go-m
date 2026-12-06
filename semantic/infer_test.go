@@ -1796,3 +1796,32 @@ func TestResolutionPropagatesCapturesThroughEnclosingClosures(t *testing.T) {
 		}
 	})
 }
+
+
+func TestInferTypesContextualParameterFlowsIntoNestedClosureCapture(t *testing.T) {
+	program, diagnostics := parser.Parse("Transform({1}, x => () => x)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	variableT := Type{Kind:TypeVariable, Name:"T"}
+	variableU := Type{Kind:TypeVariable, Name:"U"}
+	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
+	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
+	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:variableT}}, Return:typePointer(variableU)}
+	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
+	registry, err := NewBuiltinRegistry("closure-context-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
+	if err != nil { t.Fatal(err) }
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	if got := inferred.Types[program.Expression].String(); got != "list<function() as number>" {
+		t.Fatalf("transform result = %s; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+	invocation := program.Expression.(*ast.InvokeExpr)
+	outer, ok := invocation.Arguments[1].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("mapper callback = %T", invocation.Arguments[1].Value) }
+	inner, ok := outer.Body.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("nested callback = %T", outer.Body) }
+	captures := inferred.CapturedVariables(inner)
+	if len(captures) != 1 || captures[0].Symbol.Name != "x" || captures[0].Type.String() != "number" {
+		t.Fatalf("nested closure captures = %#v; want x:number", captures)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
