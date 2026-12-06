@@ -129,11 +129,12 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTask() (TableIncrementalTaskSta
 	if r==nil{return TableIncrementalTaskStatus{},false,fmt.Errorf("execution run is nil")}
 	r.mu.Lock();defer r.mu.Unlock()
 	if r.snapshot.State==TableIncrementalRunCancelled{return TableIncrementalTaskStatus{},false,nil}
-	id := r.popFirstReadyTaskIDLocked()
+	id := r.firstReadyTaskIDLocked()
 	if id == "" { return TableIncrementalTaskStatus{}, false, nil }
 	index:=r.taskIndex[id];now:=time.Now().UTC()
 	status:=&r.snapshot.Tasks[index]
 	if status.Attempt == int(^uint(0)>>1) { return TableIncrementalTaskStatus{}, false, fmt.Errorf("task %q attempt counter exhausted", id) }
+	r.popFirstReadyTaskIDLocked()
 	r.setTaskStateLocked(index, TableIncrementalTaskRunning);status.Attempt++;status.StartedAt=&now
 	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
 	return cloneIncrementalTaskStatus(*status),true,nil
