@@ -35,3 +35,37 @@ func BenchmarkGenericConstraintIncrementalRelationMutation(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkGenericConstraintIncrementalBackwardNarrowInterval(b *testing.B) {
+	for _, count := range []int{64, 256, 1024, 4096} {
+		b.Run(fmt.Sprintf("nodes-%d", count), func(b *testing.B) {
+			base := benchmarkGenericConstraintDisjointPairs(count)
+			_ = base.RelationComponentGraph()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				constraints := base.Clone()
+				_ = constraints.RelationComponentGraph()
+				// Each pair is an independent edge. This backward insertion
+				// affects only the first two pairs, regardless of graph size.
+				if err := constraints.AddSubtypeRelation("N000003", "N000000"); err != nil {
+					b.Fatal(err)
+				}
+				_ = constraints.RelationComponentGraph()
+			}
+		})
+	}
+}
+
+func benchmarkGenericConstraintDisjointPairs(count int) *GenericConstraintSet {
+	constraints := NewGenericConstraintSet()
+	for index := 0; index+1 < count; index += 2 {
+		if err := constraints.AddSubtypeRelation(
+			fmt.Sprintf("N%06d", index), fmt.Sprintf("N%06d", index+1),
+		); err != nil {
+			panic(err)
+		}
+	}
+	return constraints
+}
