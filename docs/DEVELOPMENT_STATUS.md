@@ -13328,4 +13328,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Pools without dependency graph entries are appended in deterministic lexical order.
 - Added pool-close-start, pool-close-failed, and pool-close-finished audit events, making shutdown order and retry outcomes observable.
 - Added tests for deterministic dependency-aware close ordering and retrying a failed pool cleanup.
-- CI validation is pending; no local Go toolchain execution has been performed in this environment.
+- Workflow run 12464 completed with all five jobs failing; job logs/artifacts were unavailable, so the cause is unknown. No local Go toolchain execution was performed. A successful exact-HEAD validation is still required.
