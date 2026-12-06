@@ -89,4 +89,83 @@ func TestFencedExecutionRejectsInvalidRequestBeforeCompute(t *testing.T) {
 	if called {
 		t.Fatal("compute callback ran for invalid request")
 	}
+
+type fencedExecutionGroupSnapshotStore struct {
+	state ResourceRecoveryTaskConsumerGroupState
+}
+
+func (s fencedExecutionGroupSnapshotStore) Load(ctx context.Context, groupID string) (ResourceRecoveryTaskConsumerGroupState, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return ResourceRecoveryTaskConsumerGroupState{}, false, err
+	}
+	if groupID != s.state.GroupID {
+		return ResourceRecoveryTaskConsumerGroupState{}, false, nil
+	}
+	return cloneResourceRecoveryTaskConsumerGroupState(s.state), true, nil
+}
+
+type expireV2LeaseAtCommitBoundary struct {
+	snapshotStore ResourceRecoveryTaskConsumerCoordinationStoreV2
+	adapter *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2
+	token ResourceRecoveryTaskConsumerOwnershipToken
+}
+
+func (s expireV2LeaseAtCommitBoundary) CommitFenced(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken, effectID string, payload []byte) error {
+	snapshot, err := s.snapshotStore.Load(ctx)
+	if err != nil {
+		return err
+	}
+	lease := snapshot.Leases[token.GroupID][token.ConsumerID]
+	lease.ExpiresAt = time.Now().Add(-time.Second)
+	lease.UpdatedAt = time.Now()
+	snapshot.Leases[token.GroupID][token.ConsumerID] = lease
+	nextRevision := snapshot.Revision + 1
+	snapshot.Revision = nextRevision
+	if err := s.snapshotStore.CompareAndSwap(ctx, nextRevision-1, snapshot); err != nil {
+		return err
+	}
+	return s.adapter.CommitFenced(ctx, token, effectID, payload)
+}
+
+func TestFencedExecutionRejectsLeaseExpiredAtAtomicCommitBoundary(t *testing.T) {
+	ctx := context.Background()
+	v2Store, token := newV2OwnershipFixture(t)
+	ownership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(v2Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaseValidator, err := NewResourceRecoveryTaskConsumerCoordinationLeaseStoreV2(v2Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := v2Store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := fencedExecutionGroupSnapshotStore{state: snapshot.Groups[token.GroupID]}
+	commitBoundary := expireV2LeaseAtCommitBoundary{
+		snapshotStore: v2Store,
+		adapter: ownership,
+		token: token,
+	}
+	executor, err := NewResourceRecoveryTaskConsumerFencedExecution(groups, leaseValidator, ownership, commitBoundary)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = executor.Execute(ctx, token, "lease-expired-result", func(context.Context) ([]byte, error) {
+		return []byte("must-not-commit"), nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "lease") {
+		t.Fatalf("execution error = %v, want lease-loss rejection", err)
+	}
+	got, exists, err := ownership.GetEffect(ctx, token.GroupID, token.TaskID, "lease-expired-result")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Fatalf("expired lease committed effect: %+v", got)
+	}
+}
+
 }
