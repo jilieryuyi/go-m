@@ -130,7 +130,13 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = in.infer(n.Expression)
 	case *ast.LetExpr:
 		for _, binding := range n.Bindings {
-			if binding != nil { in.infer(binding.Value) }
+			if binding != nil {
+				bindingType := in.infer(binding.Value)
+				// Let bindings are mutually recursive in M. Publish the completed
+				// value type after inference so later bindings and the let body
+				// reuse the resolved signature rather than re-entering the AST.
+				in.declarations[binding] = CloneType(bindingType)
+			}
 		}
 		typ = in.infer(n.In)
 	case *ast.IfExpr:
@@ -689,7 +695,15 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 		if contextual, ok := in.parameterTypes[declaration]; ok { return contextual }
 	}
 	if narrowed, ok := in.narrowedTypes[declaration]; ok { return narrowed }
-	if typ, ok := in.declarations[declaration]; ok { return typ }
+	if typ, ok := in.declarations[declaration]; ok { return CloneType(typ) }
+	// While a let-bound function is being inferred, a recursive reference
+	// needs its declared parameter/return contract. Returning Unknown here
+	// would erase useful information from recursive calls and their callers.
+	if binding, ok := declaration.(*ast.LetBinding); ok && binding != nil {
+		if function, ok := binding.Value.(*ast.FunctionExpr); ok && function != nil && in.active[function] {
+			return provisionalFunctionExpressionType(function)
+		}
+	}
 	if in.active[declaration] { return UnknownType() }
 	in.active[declaration] = true
 	defer delete(in.active, declaration)
@@ -706,6 +720,25 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	}
 	in.declarations[declaration] = typ
 	return typ
+}
+
+// provisionalFunctionExpressionType exposes the declared callable contract
+// while a let-bound function body is being inferred recursively. An omitted
+// return annotation remains unknown; the completed body inference replaces
+// this provisional type in the enclosing let binding.
+func provisionalFunctionExpressionType(function *ast.FunctionExpr) Type {
+	if function == nil { return UnknownType() }
+	parameters := make([]FunctionTypeParameter, 0, len(function.Parameters))
+	for _, parameter := range function.Parameters {
+		if parameter == nil { continue }
+		name := ""
+		if parameter.Name != nil { name = parameter.Name.Name }
+		parameters = append(parameters, FunctionTypeParameter{
+			Name: name, Type: TypeFromAST(parameter.Type), Optional: parameter.Optional,
+		})
+	}
+	returnType := TypeFromAST(function.ReturnType)
+	return Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(returnType)}
 }
 
 func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type {
