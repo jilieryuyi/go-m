@@ -6795,3 +6795,5 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add on-disk legacy snapshot load-and-CAS migration coverage across multiple checkpoint streams.
 - [ ] Implement anchored-chain checkpoint write path and anchor-aware retention proof verifier.
 - [ ] Enable retention only after reader lifecycle fencing and end-to-end crash/recovery tests.
+
+- [x] Backfill a versioned identity when an idempotent checkpoint retry encounters a legacy-only record, preserving checkpoint provenance.
