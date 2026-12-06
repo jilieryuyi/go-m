@@ -1607,3 +1607,50 @@ func TestGenericConstraintConflictReportsNestedRelationDeclaration(t *testing.T)
 		t.Fatalf("nested relation declaration missing from diagnostic: %+v", diagnostic.Related)
 	}
 }
+
+
+func TestGenericConstraintRelatedLocationsHaveCanonicalOrderAndDeduplicate(t *testing.T) {
+	spanA := SourceSpan{File: "a.m", Start: 10, End: 15}
+	spanB := SourceSpan{File: "b.m", Start: 20, End: 25}
+	spanC := SourceSpan{File: "c.m", Start: 30, End: 35}
+	parameters := []GenericParameter{
+		{Name: "Z", UpperBoundLocation: &spanC},
+		{Name: "A", LowerBoundLocation: &spanA, Location: &spanB},
+	}
+	evidenceA := GenericConstraintEvidence{
+		SourceSegments: []string{"declared.Z.upper", "declared.A.lower"},
+		PropagationEdges: []GenericConstraintPropagationStep{{
+			RelationSub: "A", RelationSuper: "Z", RelationLocation: &spanB,
+		}},
+	}
+	evidenceB := GenericConstraintEvidence{
+		SourceSegments: []string{"declared.A.lower"},
+		PropagationEdges: []GenericConstraintPropagationStep{{
+			RelationSub: "A", RelationSuper: "Z", RelationLocation: &spanB,
+		}},
+	}
+	build := func(evidence []GenericConstraintEvidence, params []GenericParameter) []GenericRelatedInformation {
+		conflict := &GenericConstraintError{Variable: "missing", Evidence: evidence}
+		attachGenericConstraintDeclarationLocations(conflict, params)
+		return append([]GenericRelatedInformation(nil), conflict.Related...)
+	}
+	first := build([]GenericConstraintEvidence{evidenceA, evidenceB}, parameters)
+	second := build([]GenericConstraintEvidence{evidenceB, evidenceA}, []GenericParameter{
+		parameters[1], parameters[0],
+	})
+	if len(first) != 4 {
+		t.Fatalf("related locations = %+v, want four unique source/message pairs", first)
+	}
+	if len(second) != len(first) {
+		t.Fatalf("permuted related locations = %+v, want %d entries", second, len(first))
+	}
+	for i := range first {
+		if first[i] != second[i] {
+			t.Fatalf("related ordering depends on collection order at %d: first=%+v second=%+v", i, first, second)
+		}
+	}
+	if first[0].Location.File != "a.m" || first[1].Location.File != "b.m" ||
+		first[2].Location.File != "b.m" || first[3].Location.File != "c.m" {
+		t.Fatalf("related locations are not in canonical file/range order: %+v", first)
+	}
+}
