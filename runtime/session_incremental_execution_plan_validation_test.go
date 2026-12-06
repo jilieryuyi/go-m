@@ -99,3 +99,13 @@ func TestValidateIncrementalExecutionPlanForSessionRejectsForgedDependencies(t *
 		t.Fatalf("error = %v, want dependency mismatch", err)
 	}
 }
+
+func TestValidateIncrementalExecutionPlanForSessionRejectsOmittedMember(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1; B = 2;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 25)
+	if err != nil { t.Fatal(err) }
+	plan := IncrementalExecutionPlan{CurrentRevision:25, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion()}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "omitted") {
+		t.Fatalf("error = %v, want omitted member error", err)
+	}
+}
