@@ -21,6 +21,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-153 — SCC-based dependency scheduling
+
+- Replaced the acyclic-Kahn plus globally sorted leftovers fallback with explicit strongly connected component (SCC) decomposition using Tarjan's algorithm.
+- Builds a condensation DAG from structural bound dependencies, then applies deterministic Kahn ordering to components. Members inside each SCC are sorted by binder name.
+- This keeps mutually dependent binders together while preserving the required order between a cyclic component and its downstream dependents.
+- Added a regression case with T ↔ U, V depending on T, and an independent W; it checks both component grouping and flattened propagation order.
+- SCCs currently define deterministic scheduling groups; they do not yet introduce a separate local fixed-point solver. Existing global convergence and repeated-state checks remain authoritative. CI execution must still be verified independently.
+
 ## P9-152 — Dependency-ordered structural bound propagation
 
 - Replaced lexical-only binder visitation with a deterministic dependency schedule derived from free variables in declared lower/upper bounds.
