@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -63,5 +64,81 @@ func TestGenericConstraintSolveIsIndependentOfRelationInsertionOrder(t *testing.
 	reverse := [][2]string{{"C", "D"}, {"B", "C"}, {"A", "C"}}
 	if first, second := build(forward), build(reverse); !reflect.DeepEqual(first, second) {
 		t.Fatalf("solver result depends on relation insertion order: %#v != %#v", first, second)
+	}
+}
+
+
+func TestGenericConstraintSolveReusesTopologyCacheAcrossEvidenceUpdates(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.A"); err != nil {
+		t.Fatal(err)
+	}
+
+	firstGraph := constraints.relationComponentGraph()
+	if _, err := constraints.Solve(); err != nil {
+		t.Fatalf("first Solve() error = %v", err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("Solve() did not retain the relation component graph cache")
+	}
+	cachedGraph := constraints.relationComponentGraph()
+	if len(cachedGraph.Components) != len(firstGraph.Components) ||
+		&cachedGraph.Components[0][0] != &firstGraph.Components[0][0] {
+		t.Fatal("Solve() unexpectedly replaced an unchanged topology cache")
+	}
+
+	// Evidence changes must be observed by the next solve without rebuilding
+	// the relation graph. B receives A's lower bound and its own conflicting
+	// evidence, so the diagnostic must identify B.
+	if err := constraints.AddLowerBoundAt("B", primitive("text"), "argument.B"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("adding bound evidence invalidated the relation graph cache")
+	}
+	_, err := constraints.Solve()
+	var constraintError *GenericConstraintError
+	if !errors.As(err, &constraintError) {
+		t.Fatalf("second Solve() error = %v, want *GenericConstraintError", err)
+	}
+	if constraintError.Variable != "B" {
+		t.Fatalf("conflict variable = %q, want B", constraintError.Variable)
+	}
+	if constraintError.FirstPropagation == "" || constraintError.SecondPropagation == "" {
+		t.Fatalf("conflict is missing propagation routes: %#v", constraintError)
+	}
+	if got := constraints.relationComponentGraph(); &got.Components[0][0] != &firstGraph.Components[0][0] {
+		t.Fatal("evidence-only update replaced the cached relation graph")
+	}
+}
+
+func TestGenericConstraintSolvePropagatesUpperBoundsAgainstSubtypeDirection(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("Sub", "Super"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("Sub", primitive("number"), "argument.Sub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("Super", primitive("text"), "return.Super"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := constraints.Solve()
+	var constraintError *GenericConstraintError
+	if !errors.As(err, &constraintError) {
+		t.Fatalf("Solve() error = %v, want *GenericConstraintError", err)
+	}
+	if constraintError.Variable != "Sub" {
+		t.Fatalf("conflict variable = %q, want Sub (upper bounds flow Super -> Sub)", constraintError.Variable)
+	}
+	if constraintError.FirstPath == "" || constraintError.SecondPath == "" {
+		t.Fatalf("conflict is missing source provenance: %#v", constraintError)
+	}
+	if constraintError.SecondPropagation == "" {
+		t.Fatalf("upper-bound conflict is missing propagation route: %#v", constraintError)
 	}
 }
