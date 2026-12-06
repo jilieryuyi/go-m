@@ -13418,3 +13418,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Manager validation snapshots manager-owned structures under its mutex, then validates pools after releasing that mutex to avoid introducing manager/pool lock-order coupling.
 - Added tests for valid transitional states, corrupted reference accounting, missing cleanup callbacks, and dependency cycles.
 - Local Go tests and race checks remain unverified; recent GitHub Actions runs fail all jobs and job logs remain unavailable. No passing validation is claimed.
+
+
+## P10-204 — Strict terminal resource lifecycle validation (2026-12-06)
+
+- Strengthened ResourcePool.Validate to reject releasing entries with references or lease records, releasing entries without cleanup callbacks, and failed-cleanup entries that overlap another lifecycle transition.
+- Detect orphaned zero-reference entries that have neither a failure nor an active creation/release transition.
+- Added table-driven regressions for each invalid state and a valid in-flight release state.
+- Tests, race detection, and vet remain unverified; no passing validation is claimed.
