@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -171,6 +172,22 @@ func (s *FileResourceRecoveryTaskConsumerGroupStateStore) Load(ctx context.Conte
 	return cloneResourceRecoveryTaskConsumerGroupState(state), true, nil
 }
 
+
+func syncConsumerGroupStateDirectory(dir string) error {
+	directory, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("open consumer group state directory: %w", err)
+	}
+	if err := directory.Sync(); err != nil {
+		_ = directory.Close()
+		return fmt.Errorf("sync consumer group state directory: %w", err)
+	}
+	if err := directory.Close(); err != nil {
+		return fmt.Errorf("close consumer group state directory: %w", err)
+	}
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerGroupStateStore) CompareAndSwap(ctx context.Context, expectedRevision uint64, next ResourceRecoveryTaskConsumerGroupState) error {
 	if s == nil { return fmt.Errorf("nil consumer group state store") }
 	if ctx == nil { return fmt.Errorf("nil consumer group state context") }
@@ -203,13 +220,17 @@ func (s *FileResourceRecoveryTaskConsumerGroupStateStore) CompareAndSwap(ctx con
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 	if err := tmp.Chmod(0600); err != nil { _ = tmp.Close(); return fmt.Errorf("secure consumer group state temporary file: %w", err) }
-	if _, err := tmp.Write(data); err != nil { _ = tmp.Close(); return fmt.Errorf("write consumer group state: %w", err) }
+	written, err := tmp.Write(data)
+	if err != nil { _ = tmp.Close(); return fmt.Errorf("write consumer group state: %w", err) }
+	if written != len(data) { _ = tmp.Close(); return fmt.Errorf("write consumer group state: %w", io.ErrShortWrite) }
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync consumer group state: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close consumer group state: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
 	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil { return fmt.Errorf("install consumer group state: %w", err) }
-	if directory, err := os.Open(dir); err == nil { _ = directory.Sync(); _ = directory.Close() }
 	s.groups = groups
+	if err := syncConsumerGroupStateDirectory(dir); err != nil {
+		return fmt.Errorf("consumer group state revision %d was installed but directory durability is uncertain: %w", next.Revision, err)
+	}
 	return nil
 }
 
