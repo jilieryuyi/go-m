@@ -551,6 +551,14 @@ type invocationArgumentBinding struct {
 func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) ([]invocationArgumentBinding, []bool, []Diagnostic) {
 	bindings := make([]invocationArgumentBinding, 0, len(arguments))
 	used := make([]bool, len(parameters))
+	parameterIndexes := make(map[string]int, len(parameters))
+	for index, parameter := range parameters {
+		// Keep the first declaration deterministic. Duplicate parameter names
+		// are diagnosed by function-signature validation, not by each call.
+		if _, exists := parameterIndexes[parameter.Name]; !exists {
+			parameterIndexes[parameter.Name] = index
+		}
+	}
 	var diagnostics []Diagnostic
 	nextPositional := 0
 	for _, argument := range arguments {
@@ -559,11 +567,8 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 		}
 		parameterIndex := -1
 		if argument.Name != nil {
-			for index, parameter := range parameters {
-				if parameter.Name == argument.Name.Name {
-					parameterIndex = index
-					break
-				}
+			if index, exists := parameterIndexes[argument.Name.Name]; exists {
+				parameterIndex = index
 			}
 			if parameterIndex < 0 {
 				diagnostics = append(diagnostics, Diagnostic{Code: DiagnosticInvalidInvocation, Severity: SeverityError, Message: "unknown named argument: " + argument.Name.Name, Span: argument.Name.GetSpan()})
