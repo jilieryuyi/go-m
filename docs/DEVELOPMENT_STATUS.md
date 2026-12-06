@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-07
 
+## P10-335 — Enforce continuity in checkpointed WAL prefixes
+
+- The global checkpoint-prefix retention proof now rejects sequence gaps through the committed checkpoint, matching the segment-level proof and manifest invariants.
+- Frames after the checkpoint boundary are not included in this continuity decision.
+- Added a regression with committed effects and a checkpoint for a gapped stream. See [P10-335](P10-335.md).
+- No deletion or truncation behavior was added; retention proofs remain read-only.
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-334 — Validate WAL frame-count and sequence continuity
 
 - Manifest validation now requires the declared frame count to match the inclusive sequence range; the maximum representable range remains supported.
