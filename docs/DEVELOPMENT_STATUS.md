@@ -12531,3 +12531,8 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Compatibility boundary: endpoint pairs remain deduplicated; relation identity represents a logical edge rather than each repeated source occurrence. The first available source span is retained.
 - Automatic AST-to-relation span population remains unfinished.
 - Local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. The previously observed exact-HEAD Actions run failed before runner allocation; the new commit's workflow must be inspected before claiming validation.
+
+
+### P9-209 exact-HEAD validation update
+
+GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation: all five jobs reported `runner_id: 0`, an empty runner name, and zero steps. No Go test, formatting, race, vet, or fuzz command started. This is an infrastructure/runner-allocation failure, not evidence of a source-level test failure and not a passing validation result.
