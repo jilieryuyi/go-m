@@ -50,9 +50,6 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 	if err != nil {
 		return report, fmt.Errorf("acquire WAL reader gate for inspection: %w", err)
 	}
-	defer func() {
-		// Release is performed explicitly below so its failure is observable.
-	}()
 	entries, err := os.ReadDir(filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderDirectoryV1))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil

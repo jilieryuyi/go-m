@@ -1,0 +1,85 @@
+package runtime
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestInspectWALReaderLeasesV1ReportsValidMalformedAndNonRegularEntries(t *testing.T) {
+	dir := t.TempDir()
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := lease.Release(); err != nil {
+			t.Errorf("release live lease: %v", err)
+		}
+	}()
+
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	malformedPath := filepath.Join(readerDir, "reader-malformed.lease")
+	if err := os.WriteFile(malformedPath, []byte("pid=not-a-pid\ncreated_at=not-a-time\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(readerDir, "unexpected-directory"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Entries) != 3 {
+		t.Fatalf("expected three lease entries, got %+v", report.Entries)
+	}
+	valid, malformed, nonRegular := 0, 0, 0
+	for _, entry := range report.Entries {
+		switch {
+		case entry.Name == filepath.Base(lease.path):
+			valid++
+			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() {
+				t.Fatalf("live lease metadata was not parsed: %+v", entry)
+			}
+		case entry.Name == "reader-malformed.lease":
+			malformed++
+			if entry.MetadataValid || entry.MetadataIssue == "" {
+				t.Fatalf("malformed lease was not diagnosed: %+v", entry)
+			}
+		case entry.Name == "unexpected-directory":
+			nonRegular++
+			if entry.RegularFile || entry.MetadataIssue == "" {
+				t.Fatalf("non-regular lease entry was not diagnosed: %+v", entry)
+			}
+		}
+	}
+	if valid != 1 || malformed != 1 || nonRegular != 1 {
+		t.Fatalf("unexpected diagnostic classifications: %+v", report.Entries)
+	}
+	if _, err := os.Stat(malformedPath); err != nil {
+		t.Fatalf("inspection removed malformed lease: %v", err)
+	}
+}
+
+func TestParseWALReaderLeaseMetadataV1RejectsAmbiguousMetadata(t *testing.T) {
+	validTime := time.Now().UTC().Format(time.RFC3339Nano)
+	cases := []struct {
+		name string
+		data string
+	}{
+		{name: "duplicate pid", data: "pid=1\npid=2\ncreated_at=" + validTime + "\n"},
+		{name: "unknown field", data: "pid=1\ncreated_at=" + validTime + "\nstate=stale\n"},
+		{name: "missing field", data: "pid=1\n"},
+		{name: "nonpositive pid", data: "pid=0\ncreated_at=" + validTime + "\n"},
+		{name: "invalid timestamp", data: "pid=1\ncreated_at=tomorrow\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data)); err == nil {
+				t.Fatal("ambiguous metadata unexpectedly accepted")
+			}
+		})
+	}
+}
