@@ -164,6 +164,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	// A backward edge may still be acyclic. Search only in that case; finding
 	// from from the target proves that the new edge would merge SCCs.
 	adjacency := s.componentGraphAdjacency
+	low, high := position[to], position[from]
 	seen := make([]bool, len(graph.Components))
 	stack := []int{to}
 	seen[to] = true
@@ -175,12 +176,16 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 			return
 		}
 		for _, next := range adjacency[current] {
-			if !seen[next] {
-				seen[next] = true
-				stack = append(stack, next)
+			// Any path from to to from must remain inside the old
+			// topological interval [low, high].
+			if position[next] < low || position[next] > high || seen[next] {
+				continue
 			}
+			seen[next] = true
+			stack = append(stack, next)
 		}
 	}
+
 	graph.Edges = append(graph.Edges, [2]int{from, to})
 	s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
 	sort.Ints(s.componentGraphAdjacency[from])
@@ -190,13 +195,83 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		}
 		return graph.Edges[i][1] < graph.Edges[j][1]
 	})
-	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
-	if len(graph.TopologicalOrder) != len(graph.Components) {
+	order, ok := genericComponentLocalTopologicalOrder(
+		graph.TopologicalOrder, adjacency, position, low, high,
+	)
+	if !ok {
 		s.invalidateComponentGraphCache()
 		return
 	}
-	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
+	copy(graph.TopologicalOrder[low:high+1], order)
+	for index := low; index <= high; index++ {
+		s.componentGraphPosition[graph.TopologicalOrder[index]] = index
+	}
 	s.componentGraphVersion = s.relationVersion
+}
+
+type genericComponentPositionHeap struct {
+	components []int
+	positions []int
+}
+
+func (h genericComponentPositionHeap) Len() int { return len(h.components) }
+func (h genericComponentPositionHeap) Less(i, j int) bool {
+	return h.positions[h.components[i]] < h.positions[h.components[j]]
+}
+func (h genericComponentPositionHeap) Swap(i, j int) {
+	h.components[i], h.components[j] = h.components[j], h.components[i]
+}
+func (h *genericComponentPositionHeap) Push(value any) {
+	h.components = append(h.components, value.(int))
+}
+func (h *genericComponentPositionHeap) Pop() any {
+	old := h.components
+	last := len(old)-1
+	value := old[last]
+	h.components = old[:last]
+	return value
+}
+
+// genericComponentLocalTopologicalOrder repairs only the affected interval.
+// Nodes outside the interval cannot participate in a newly introduced
+// ordering violation because the previous order was topological.
+func genericComponentLocalTopologicalOrder(
+	oldOrder []int, adjacency [][]int, positions []int, low, high int,
+) ([]int, bool) {
+	indegree := make([]int, len(oldOrder))
+	for source := low; source <= high; source++ {
+		component := oldOrder[source]
+		for _, next := range adjacency[component] {
+			nextPosition := positions[next]
+			if nextPosition >= low && nextPosition <= high {
+				indegree[next]++
+			}
+		}
+	}
+	ready := &genericComponentPositionHeap{positions: positions}
+	heap.Init(ready)
+	for index := low; index <= high; index++ {
+		component := oldOrder[index]
+		if indegree[component] == 0 {
+			heap.Push(ready, component)
+		}
+	}
+	order := make([]int, 0, high-low+1)
+	for ready.Len() > 0 {
+		current := heap.Pop(ready).(int)
+		order = append(order, current)
+		for _, next := range adjacency[current] {
+			nextPosition := positions[next]
+			if nextPosition < low || nextPosition > high {
+				continue
+			}
+			indegree[next]--
+			if indegree[next] == 0 {
+				heap.Push(ready, next)
+			}
+		}
+	}
+	return order, len(order) == high-low+1
 }
 
 func genericComponentAdjacency(componentCount int, edges [][2]int) [][]int {
