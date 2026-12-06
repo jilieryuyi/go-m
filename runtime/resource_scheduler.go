@@ -17,6 +17,7 @@ var (
 	ErrResourceRecoveryTaskTimeout = errors.New("resource recovery task timed out")
 	ErrResourceRecoveryTaskNotFound = errors.New("resource recovery task is not pending or running")
 	ErrResourceRecoveryExecutorNotFound = errors.New("resource recovery executor is not registered")
+	ErrResourceRecoveryInvalidTransition = errors.New("invalid resource recovery task state transition")
 )
 
 // ResourceRecoveryTaskState describes the durable lifecycle of a recovery task.
@@ -39,6 +40,43 @@ type ResourceRecoveryAttemptRecord struct {
 	FinishedAt time.Time `json:"finished_at,omitempty"`
 	State ResourceRecoveryTaskState `json:"state"`
 	Error string `json:"error,omitempty"`
+}
+
+// ResourceRecoveryTaskEvent is an append-only audit entry emitted when a task
+// is created or its durable state changes.
+type ResourceRecoveryTaskEvent struct {
+	Sequence uint64 `json:"sequence"`
+	TaskID string `json:"task_id"`
+	Pool string `json:"pool"`
+	Key string `json:"key"`
+	From ResourceRecoveryTaskState `json:"from,omitempty"`
+	To ResourceRecoveryTaskState `json:"to"`
+	Attempt int `json:"attempt,omitempty"`
+	Error string `json:"error,omitempty"`
+	At time.Time `json:"at"`
+}
+
+type ResourceRecoveryTaskEventStore interface {
+	ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error)
+}
+
+func validResourceRecoveryTaskTransition(from, to ResourceRecoveryTaskState) bool {
+	switch from {
+	case "": return to == ResourceRecoveryTaskPending
+	case ResourceRecoveryTaskPending:
+		return to == ResourceRecoveryTaskPending || to == ResourceRecoveryTaskRunning || to == ResourceRecoveryTaskSucceeded || to == ResourceRecoveryTaskFailed || to == ResourceRecoveryTaskCanceled || to == ResourceRecoveryTaskTimedOut
+	case ResourceRecoveryTaskRunning:
+		return to == ResourceRecoveryTaskRunning || to == ResourceRecoveryTaskPending || to == ResourceRecoveryTaskSucceeded || to == ResourceRecoveryTaskFailed || to == ResourceRecoveryTaskCanceled || to == ResourceRecoveryTaskTimedOut
+	case ResourceRecoveryTaskSucceeded: return to == ResourceRecoveryTaskSucceeded
+	case ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
+		return to == from || to == ResourceRecoveryTaskPending
+	default: return false
+	}
+}
+
+func validateResourceRecoveryTaskTransition(from, to ResourceRecoveryTaskState) error {
+	if !validResourceRecoveryTaskTransition(from, to) { return fmt.Errorf("%w: %q -> %q", ErrResourceRecoveryInvalidTransition, from, to) }
+	return nil
 }
 
 type ResourceRecoveryTaskRecord struct {
@@ -81,6 +119,7 @@ type ResourceRecoveryTaskDeleter interface {
 type MemoryResourceRecoveryTaskStore struct {
 	mu sync.RWMutex
 	records map[string]ResourceRecoveryTaskRecord
+	events []ResourceRecoveryTaskEvent
 }
 
 func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) ResourceRecoveryTaskRecord {
@@ -104,6 +143,13 @@ func (s *MemoryResourceRecoveryTaskStore) Save(ctx context.Context, record Resou
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.records == nil { s.records = make(map[string]ResourceRecoveryTaskRecord) }
+	previous, exists := s.records[record.ID]
+	from := ResourceRecoveryTaskState("")
+	if exists { from = previous.State }
+	if err := validateResourceRecoveryTaskTransition(from, record.State); err != nil { return err }
+	if !exists || from != record.State {
+		s.events = append(s.events, ResourceRecoveryTaskEvent{Sequence:uint64(len(s.events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()})
+	}
 	s.records[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	return nil
 }
@@ -126,6 +172,17 @@ func (s *MemoryResourceRecoveryTaskStore) Delete(ctx context.Context, id string)
 	delete(s.records, id)
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *MemoryResourceRecoveryTaskStore) ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error) {
+	if s == nil { return nil, fmt.Errorf("nil recovery task store") }
+	if ctx == nil { return nil, fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	s.mu.RLock()
+	events := make([]ResourceRecoveryTaskEvent, 0, len(s.events))
+	for _, event := range s.events { if taskID == "" || event.TaskID == taskID { events = append(events, event) } }
+	s.mu.RUnlock()
+	return events, nil
 }
 
 func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
@@ -773,6 +830,17 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 func (s *ResourceRecoveryScheduler) Task(ctx context.Context, pool, key string) (ResourceRecoveryTaskRecord, bool, error) {
 	if s == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil resource recovery scheduler") }
 	return s.store.Get(ctx, recoveryTaskID(pool, key))
+}
+
+// TaskEvents returns the durable state-transition history for one task.
+// Events remain available after terminal task snapshots have been pruned.
+func (s *ResourceRecoveryScheduler) TaskEvents(ctx context.Context, pool, key string) ([]ResourceRecoveryTaskEvent, error) {
+	if s == nil { return nil, fmt.Errorf("nil resource recovery scheduler") }
+	if ctx == nil { return nil, fmt.Errorf("nil task event context") }
+	if pool == "" || key == "" { return nil, fmt.Errorf("resource pool and key must not be empty") }
+	eventStore, ok := s.store.(ResourceRecoveryTaskEventStore)
+	if !ok { return nil, fmt.Errorf("recovery task store does not support event history") }
+	return eventStore.ListEvents(ctx, recoveryTaskID(pool, key))
 }
 
 // Tasks returns all persisted task snapshots in deterministic ID order.
