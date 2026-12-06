@@ -63,6 +63,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil {
 		return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store")
 	}
+	// All recovery entry points for the same in-memory run share one barrier.
+	c.Run.recoveryExecutionGate.Lock()
+	defer c.Run.recoveryExecutionGate.Unlock()
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
 	if !ok { return nil, fmt.Errorf("task result store does not support run enumeration") }
 	runID := c.Run.Snapshot().RunID
