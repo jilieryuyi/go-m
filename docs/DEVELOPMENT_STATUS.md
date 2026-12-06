@@ -12318,3 +12318,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Reuses the existing graph-aware substitution and assignability algorithms; no parallel type traversal implementation was added.
 - This does not yet add fixed-point solving for cyclic constraints, source-level generic binder syntax, or Runtime integration.
 - Local Go validation has not been run.
+
+
+## P9-178 — Cyclic generic constraint propagation
+
+- Added regression tests for lower-bound and upper-bound propagation through two-variable subtype cycles.
+- Verified that cycles without concrete evidence remain unresolved.
+- Added insertion-order regression coverage for conflicts discovered inside an SCC.
+- This validates the existing SCC condensation and local work-queue fixed-point solver; it does not introduce recursive structural types or source-level generic syntax.
+- Local Go validation has not been run.
