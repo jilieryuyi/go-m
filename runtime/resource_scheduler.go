@@ -154,6 +154,9 @@ type ResourceRecoverySchedulerConfig struct {
 	LeaseDuration time.Duration
 	TaskTimeout time.Duration
 	PriorityAgingInterval time.Duration
+	// PoolConcurrencyLimits caps simultaneously running tasks per pool name.
+	// Unspecified pools are limited only by the global Workers setting.
+	PoolConcurrencyLimits map[string]int
 	Store ResourceRecoveryTaskStore
 }
 
@@ -170,6 +173,8 @@ type ResourceRecoverySchedulerStats struct {
 	Attempts uint64
 	TotalQueueWait time.Duration
 	TotalExecutionTime time.Duration
+	PoolRunning map[string]int
+	PoolQueued map[string]int
 }
 
 // resourceRecoveryTask identifies one failed resource cleanup.
@@ -204,6 +209,7 @@ type ResourceRecoveryScheduler struct {
 	pending map[resourceRecoveryTaskKey]struct{}
 	cancels map[resourceRecoveryTaskKey]context.CancelFunc
 	running int
+	runningByPool map[string]int
 	succeeded uint64
 	failed uint64
 	canceled uint64
@@ -230,10 +236,18 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if config.LeaseDuration <= 0 { config.LeaseDuration = 30 * time.Second }
 	if config.TaskTimeout < 0 { return nil, fmt.Errorf("task timeout must not be negative") }
 	if config.PriorityAgingInterval < 0 { return nil, fmt.Errorf("priority aging interval must not be negative") }
+	for pool, limit := range config.PoolConcurrencyLimits {
+		if pool == "" { return nil, fmt.Errorf("pool concurrency limit name must not be empty") }
+		if limit <= 0 { return nil, fmt.Errorf("pool %q concurrency limit must be positive", pool) }
+	}
+	limits := make(map[string]int, len(config.PoolConcurrencyLimits))
+	for pool, limit := range config.PoolConcurrencyLimits { limits[pool] = limit }
+	config.PoolConcurrencyLimits = limits
 	store := config.Store
 	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
 		manager: manager, config: config, store: store,
+		runningByPool: make(map[string]int),
 		queueCapacity: config.QueueCapacity,
 		pending: make(map[resourceRecoveryTaskKey]struct{}), cancels: make(map[resourceRecoveryTaskKey]context.CancelFunc), done: make(chan struct{}),
 		owner: fmt.Sprintf("%d-%d", os.Getpid(), atomic.AddUint64(&recoverySchedulerOwnerSequence, 1)),
@@ -506,6 +520,7 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 				continue
 			}
 			if !ready { continue }
+			if limit := s.config.PoolConcurrencyLimits[task.pool]; limit > 0 && s.runningByPool[task.pool] >= limit { continue }
 			if best < 0 || s.effectivePriority(task) > s.effectivePriority(s.queue[best]) ||
 				(s.effectivePriority(task) == s.effectivePriority(s.queue[best]) && task.sequence < s.queue[best].sequence) {
 				best = i
@@ -515,6 +530,7 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 			task := s.queue[best]
 			s.queue = append(s.queue[:best], s.queue[best+1:]...)
 			s.running++
+			s.runningByPool[task.pool]++
 			queuedAt := task.record.CreatedAt
 			if !queuedAt.IsZero() { s.totalQueueWait += time.Since(queuedAt) }
 			return task, true
@@ -548,6 +564,8 @@ func (s *ResourceRecoveryScheduler) worker() {
 		err := s.retry(task)
 		s.mu.Lock()
 		s.running--
+		s.runningByPool[task.pool]--
+		if s.runningByPool[task.pool] == 0 { delete(s.runningByPool, task.pool) }
 		taskKey := resourceRecoveryTaskKey{pool: task.pool, key: task.key}
 		delete(s.pending, taskKey)
 		if cancel := s.cancels[taskKey]; cancel != nil { cancel(); delete(s.cancels, taskKey) }
@@ -792,8 +810,12 @@ func (s *ResourceRecoveryScheduler) Stats() ResourceRecoverySchedulerStats {
 	if s == nil { return ResourceRecoverySchedulerStats{} }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	poolQueued := make(map[string]int)
+	for _, task := range s.queue { poolQueued[task.pool]++ }
+	poolRunning := make(map[string]int, len(s.runningByPool))
+	for pool, count := range s.runningByPool { poolRunning[pool] = count }
 	return ResourceRecoverySchedulerStats{
-		Queued: len(s.queue), Running: s.running, Succeeded: s.succeeded,
+		Queued: len(s.queue), Running: s.running, PoolRunning: poolRunning, PoolQueued: poolQueued, Succeeded: s.succeeded,
 		Failed: s.failed, Canceled: s.canceled, TimedOut: s.timedOut, Attempts: s.attempts,
 		TotalQueueWait: s.totalQueueWait, TotalExecutionTime: s.totalExecutionTime,
 	}
