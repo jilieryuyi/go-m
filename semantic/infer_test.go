@@ -1687,3 +1687,39 @@ func TestGenericBuiltinConflictRetainsBothArgumentLocations(t *testing.T) {
 		t.Fatalf("second conflicting argument location missing from structured diagnostic: %#v", inferred.GenericDiagnostics[0])
 	}
 }
+
+
+func TestResolutionTracksLexicalClosureCaptures(t *testing.T) {
+	program, diagnostics := parser.Parse("let captured = 10, calculate = (value as number) => let local = 2 in captured + value + local in calculate(3)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	resolution := Resolve(program)
+	letExpr, ok := program.Expression.(*ast.LetExpr)
+	if !ok || len(letExpr.Bindings) != 2 { t.Fatalf("unexpected let expression: %#v", program.Expression) }
+	function, ok := letExpr.Bindings[1].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("function binding value = %T", letExpr.Bindings[1].Value) }
+	captured := resolution.CapturedSymbols(function)
+	if len(captured) != 1 || captured[0].Name != "captured" || captured[0].Kind != SymbolLetBinding {
+		t.Fatalf("captured symbols = %#v; want only outer let binding captured", captured)
+	}
+	// The accessor returns a detached slice while preserving canonical symbols.
+	captured[0] = nil
+	if got := resolution.CapturedSymbols(function); len(got) != 1 || got[0] == nil || got[0].Name != "captured" {
+		t.Fatalf("mutating capture snapshot changed resolver state: %#v", got)
+	}
+}
+
+func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
+	program, diagnostics := parser.Parse("((outer as number) => (inner as number) => outer + inner)(1)")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	resolution := Resolve(program)
+	outerInvocation := program.Expression.(*ast.InvokeExpr)
+	outerFunction := outerInvocation.Function.(*ast.ParenthesizedExpr).Expression.(*ast.FunctionExpr)
+	innerFunction := outerFunction.Body.(*ast.ParenthesizedExpr).Expression.(*ast.FunctionExpr)
+	captured := resolution.CapturedSymbols(innerFunction)
+	if len(captured) != 1 || captured[0].Kind != SymbolParameter || captured[0].Name != "outer" {
+		t.Fatalf("inner closure captures = %#v; want outer parameter", captured)
+	}
+	if outerCaptures := resolution.CapturedSymbols(outerFunction); len(outerCaptures) != 0 {
+		t.Fatalf("outer function unexpectedly captures its own parameter: %#v", outerCaptures)
+	}
+}
