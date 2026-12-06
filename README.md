@@ -1319,3 +1319,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-291 — Snapshot serialization baseline](docs/P10-291.md)
 
 - [P10-292 — Versioned WAL frame codec prototype](docs/P10-292.md)
+
+- [P10-293 — Single-process WAL file append and tail recovery](docs/P10-293.md)
