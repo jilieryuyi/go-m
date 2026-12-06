@@ -6661,3 +6661,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add subprocess crash/restart tests for intent/manifest transaction boundaries.
 - [ ] Extend recovery reconciliation for all prepared/active_created/committed crash windows.
 - [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
+
+## P10-326 — Reconcile uncertain Manifest publication during WAL rotation recovery
+
+- [x] Inject post-Rename Manifest directory Sync failure during rotation publication.
+- [x] Assert uncertainty sentinel and underlying filesystem cause both survive.
+- [x] Reopen Manifest store to model loss of in-memory process state.
+- [x] Recover from the authoritative target generation and finalize Intent as committed.
+- [x] Compare recovery result with a fresh persisted Manifest load.
+- [ ] Add subprocess crash/power-loss harness and platform-specific durability validation.
+- [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
