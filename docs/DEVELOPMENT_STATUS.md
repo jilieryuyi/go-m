@@ -36,6 +36,14 @@ Last updated: 2026-12-07
 - Recovery handoff tests now prove pre-recovery owner tokens are rejected after takeover and max-generation overflow cannot wrap or mutate persisted state.
 - See docs/P10-266.md. Formatting and Go test/race/vet commands have not been run in this environment. The workflow for HEAD 2d55dcc3 (run 47691661771) failed all five jobs with null step summaries and no runner/log details; no test execution is confirmed.
 
+## P10-267 — Fenced effect file durability and read consistency
+
+- File-backed fenced-effect snapshots now reject revision overflow, detect short writes, and report directory open/sync/close failures after atomic replacement.
+- Persistence-error paths reload the durable snapshot to reconcile potentially ambiguous post-rename outcomes.
+- Added context-aware cross-instance effect lookup that locks and refreshes from disk; retained the legacy lookup signature.
+- Added regression coverage for revision overflow and independent-instance read freshness. See docs/P10-267.md.
+- Formatting, compilation, unit, race, and vet checks have not been run in this environment; CI is not yet verified.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
