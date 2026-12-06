@@ -1054,3 +1054,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-90 — Resume structural duplicate comparisons](docs/P9-90.md)
 
 - [P9-91 — Complete structural equality recovery in set output](docs/P9-91.md)
+
+- [P9-92 — Public M expression coverage for composite set values](docs/P9-92.md)
