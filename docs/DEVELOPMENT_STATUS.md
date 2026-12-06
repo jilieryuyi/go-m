@@ -32,6 +32,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Closed a recovery bypass where the single-task coordinator could publish one operation from a multi-operation task and mark the scheduler task succeeded without publishing the remaining committed operations.
 - Single-task recovery now enumerates the target task's committed journal entries and validates the full operation group before any sink side effect. Multi-operation tasks must use run-wide recovery.
+- Sequential and concurrent run-wide recovery now share the per-run recovery mutex with single-task recovery; a regression verifies all entry points honor the same barrier.
 - Configured completion manifests are now checked even for one-operation tasks. Added a not-found sentinel so legacy single-operation records remain compatible only when a manifest is genuinely absent; corrupt or mismatched manifests fail closed.
 - Added regressions for partial multi-operation recovery and a divergent manifest on a one-operation task.
 - Built-in memory and file result stores implement the optional lister capability. Third-party stores without enumeration cannot use this single-task recovery entry point until they implement that capability.
