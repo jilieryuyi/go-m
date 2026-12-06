@@ -1056,3 +1056,55 @@ func TestGenericConstraintConflictExposesEvidenceChain(t *testing.T) {
 	if upper.PropagationPath != "B -> A" { t.Fatalf("upper route = %q, want B -> A", upper.PropagationPath) }
 	if conflict.MismatchPath == "" { t.Fatal("expected a concrete mismatch path") }
 }
+
+
+// P9-194: signature and solver errors expose the same diagnostic envelope.
+func TestGenericDiagnosticUnifiesSignatureAndConstraintErrors(t *testing.T) {
+	signatureErr := &GenericSignatureError{
+		Variable:"T", Reason:"incompatible shape",
+		Code:GenericDiagnosticShapeMismatch, Path:"parameter.value.field.Items",
+	}
+	signatureDiagnostic := signatureErr.Diagnostic()
+	if signatureDiagnostic.Code != GenericDiagnosticShapeMismatch ||
+		signatureDiagnostic.Path != "parameter.value.field.Items" ||
+		signatureDiagnostic.Message == "" {
+		t.Fatalf("signature diagnostic = %+v", signatureDiagnostic)
+	}
+
+	constraintErr := &GenericConstraintError{
+		Code:GenericDiagnosticBoundViolation, Variable:"T",
+		First:primitive("number"), Second:primitive("text"),
+		FirstPath:"argument.value", SecondPath:"declared.T.upper",
+		Constraint:"violates upper bound", MismatchPath:"kind",
+		Evidence:[]GenericConstraintEvidence{{
+			Type:primitive("number"), SourcePath:"argument.value",
+			PropagationPath:"T", BoundKind:"lower",
+		}},
+	}
+	constraintDiagnostic := constraintErr.Diagnostic()
+	if constraintDiagnostic.Code != GenericDiagnosticBoundViolation ||
+		constraintDiagnostic.Path != "kind" ||
+		len(constraintDiagnostic.Evidence) != 1 {
+		t.Fatalf("constraint diagnostic = %+v", constraintDiagnostic)
+	}
+	if constraintDiagnostic.Message != constraintErr.Error() {
+		t.Fatalf("diagnostic message = %q, want Error() %q", constraintDiagnostic.Message, constraintErr.Error())
+	}
+	// The diagnostic snapshot must not share mutable nested type data with
+	// the original error evidence.
+	constraintErr.Evidence[0].Type.Name = "mutated"
+	if constraintDiagnostic.Evidence[0].Type.Name == "mutated" {
+		t.Fatal("diagnostic evidence aliases original error type")
+	}
+}
+
+func TestGenericDiagnosticNilReceivers(t *testing.T) {
+	var signatureErr *GenericSignatureError
+	var constraintErr *GenericConstraintError
+	if got := signatureErr.Diagnostic(); got != (GenericDiagnostic{}) {
+		t.Fatalf("nil signature diagnostic = %+v", got)
+	}
+	if got := constraintErr.Diagnostic(); got.Code != "" || got.Path != "" || got.Message != "" || len(got.Evidence) != 0 {
+		t.Fatalf("nil constraint diagnostic = %+v", got)
+	}
+}
