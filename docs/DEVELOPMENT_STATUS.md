@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-108 — Unify public type equality and optional function parameter domains
+
+- Routed EqualTypes through TypesEqual and removed the duplicate recursive equality walker so public equality APIs share one semantic contract.
+- Function assignability now compares effective argument domains for optional parameters, including their implicit null acceptance, while preserving optional-arity and Any rules.
+- Added equality-entry-point parity, bidirectional optional-domain assignability, and required-versus-optional arity regressions.
+- Exact-HEAD gofmt, semantic tests, full tests, race, vet and fuzz remain unverified.
+
+
 ### P9-107 — Align semantic function equality with optional parameter domains
 
 - Updated TypesEqual to compare optional parameters by their effective nullable argument domain, matching type fingerprint encoding.
