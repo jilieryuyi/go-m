@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-127 — Differential conformance for iterative parameter intersections
+
+- Added a bounded recursive reference oracle for the pre-worklist parameter-domain intersection semantics.
+- Added pairwise differential coverage across primitive/top/bottom/null/variable, nullable, list, table, and record shapes, including open/closed and reordered record fields.
+- Deep List and Record stress tests remain in P9-126; this batch focuses on semantic equivalence for shallow structures.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful runner execution.
+
+
 ### P9-126 — Iterative function-parameter domain intersections
 
 - Replaced recursive parameter-domain intersection with an explicit work stack for nullable, list, table, and record structures.
