@@ -1,0 +1,77 @@
+package runtime
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestFileResourceRecoveryTaskConsumerWALV1AppendAndRecoverTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	for i, payload := range [][]byte{[]byte("first"), []byte("second")} {
+		seq, err := wal.Append(payload)
+		if err != nil { t.Fatal(err) }
+		if seq != uint64(i+1) { t.Fatalf("sequence=%d want %d", seq, i+1) }
+	}
+	if got := wal.LastSequence(); got != 2 { t.Fatalf("last sequence=%d", got) }
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil { t.Fatal(err) }
+	if _, err := file.Write([]byte{0x47, 0x4d, 0x57}); err != nil { t.Fatal(err) }
+	if err := file.Close(); err != nil { t.Fatal(err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	defer reopened.Close()
+	if got := reopened.LastSequence(); got != 2 { t.Fatalf("recovered sequence=%d", got) }
+	if _, err := reopened.Append([]byte("third")); err != nil { t.Fatal(err) }
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+	if err != nil { t.Fatal(err) }
+	if len(frames) != 3 || consumed != len(data) || !bytes.Equal(frames[2].Payload, []byte("third")) {
+		t.Fatalf("unexpected recovered log: frames=%d consumed=%d size=%d", len(frames), consumed, len(data))
+	}
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1RejectsCorruption(t *testing.T) {
+	for _, name := range []string{"checksum", "middle"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "events.wal")
+			var data []byte
+			for i := uint64(1); i <= 2; i++ {
+				frame, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:i, Payload:[]byte("record")})
+				if err != nil { t.Fatal(err) }
+				data = append(data, frame...)
+			}
+			if name == "checksum" {
+				data[resourceRecoveryTaskConsumerWALHeaderSizeV1] ^= 1
+			} else {
+				data[0] ^= 1
+			}
+			if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+			wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+			if wal != nil { _ = wal.Close() }
+			if err == nil { t.Fatal("expected corrupt WAL to be rejected") }
+			if errors.Is(err, ErrResourceRecoveryTaskConsumerWALTruncatedFrame) {
+				t.Fatalf("corruption must not be treated as a torn tail: %v", err)
+			}
+		})
+	}
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1CloseAndPathValidation(t *testing.T) {
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(""); err == nil { t.Fatal("expected empty path error") }
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(t.TempDir(), "events.wal"))
+	if err != nil { t.Fatal(err) }
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+	if _, err := wal.Append([]byte("late")); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALClosed) {
+		t.Fatalf("append after close error=%v", err)
+	}
+	if err := wal.Close(); err != nil { t.Fatalf("second close: %v", err) }
+}
