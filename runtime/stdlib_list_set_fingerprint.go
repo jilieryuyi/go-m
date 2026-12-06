@@ -1,6 +1,9 @@
 package runtime
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // eagerCompositeFingerprint encodes only eager containers and scalar values.
 // It is exact (not a probabilistic hash), preserves M equality's field order,
@@ -14,18 +17,20 @@ func eagerCompositeFingerprint(value Value) (string, bool) {
 // checking cancellation during traversal and reserving its row cost atomically.
 // Unsupported lazy values do not consume rows because they use structural equality.
 func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContext) (string, bool, error) {
-	encoded := make([]byte, 0, 128)
+	var encoded strings.Builder
+	encoded.Grow(128)
 	var appendValue func(Value, int) bool
 	var fingerprintErr error
 	var visitedRows int64
 
 	appendLength := func(n int) {
-		encoded = strconv.AppendInt(encoded, int64(n), 10)
-		encoded = append(encoded, ':')
+		var digits [20]byte
+		encoded.Write(strconv.AppendInt(digits[:0], int64(n), 10))
+		encoded.WriteByte(':')
 	}
 	appendString := func(value string) {
 		appendLength(len(value))
-		encoded = append(encoded, value...)
+		encoded.WriteString(value)
 	}
 
 	appendValue = func(current Value, depth int) bool {
@@ -40,15 +45,15 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			}
 		}
 
-		encoded = append(encoded, byte(current.Kind()))
+		encoded.WriteByte(byte(current.Kind()))
 		switch current.Kind() {
 		case KindInvalid, KindNull:
 			return true
 		case KindLogical:
 			if current.logical {
-				encoded = append(encoded, '1')
+				encoded.WriteByte('1')
 			} else {
-				encoded = append(encoded, '0')
+				encoded.WriteByte('0')
 			}
 			return true
 		case KindNumber:
@@ -100,5 +105,5 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			return "", false, err
 		}
 	}
-	return string(encoded), true, nil
+	return encoded.String(), true, nil
 }
