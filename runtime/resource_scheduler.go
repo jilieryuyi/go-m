@@ -143,7 +143,7 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		select {
 		case <-timer.C:
 		case <-task.ctx.Done():
-			if !timer.Stop() { <-timer.C }
+			timer.Stop()
 			return task.ctx.Err()
 		}
 	}
