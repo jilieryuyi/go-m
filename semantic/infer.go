@@ -338,7 +338,11 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				}
 				instantiated, _, genericErr := generic.InstantiateWithCaches(actualFunction, in.genericInferenceCache, in.genericInstantiationCache)
 				if genericErr != nil {
-					in.addDiagnostic("generic builtin invocation: "+genericErr.Error(), n.GetSpan())
+					span := n.GetSpan()
+					if argumentSpan, ok := genericBuiltinErrorSpan(genericErr, bindings, fn.Parameters); ok {
+						span = argumentSpan
+					}
+					in.addDiagnostic("generic builtin invocation: "+genericErr.Error(), span)
 					typ = UnknownType()
 				} else if instantiated.Return != nil {
 					typ = CloneType(*instantiated.Return)
@@ -1091,6 +1095,33 @@ func narrowerFunctionValueType(a,b Type) (Type,bool) {
 	return combineNestedTypes(a,b,true)
 }
 
+
+// genericBuiltinErrorSpan narrows a generic builtin diagnostic to the
+// argument whose parameter path introduced the failing constraint. If the
+// solver cannot identify an owning parameter, the caller retains the whole
+// invocation span as a conservative fallback.
+func genericBuiltinErrorSpan(err error, bindings []invocationArgumentBinding, parameters []FunctionTypeParameter) (ast.Span, bool) {
+	var paths []string
+	switch diagnostic := err.(type) {
+	case *GenericConstraintError:
+		paths = append(paths, diagnostic.FirstPath, diagnostic.SecondPath, diagnostic.MismatchPath)
+	case *GenericSignatureError:
+		paths = append(paths, diagnostic.Path)
+	}
+	for _, path := range paths {
+		if path == "" { continue }
+		for parameterIndex, parameter := range parameters {
+			prefix := "parameter." + parameter.Name
+			if path != prefix && !strings.HasPrefix(path, prefix+".") { continue }
+			for _, binding := range bindings {
+				if binding.argument != nil && binding.parameter == parameterIndex {
+					return binding.argument.GetSpan(), true
+				}
+			}
+		}
+	}
+	return ast.Span{}, false
+}
 
 // genericBuiltinSignature resolves generic metadata for a builtin callee.
 // Parentheses are transparent, matching ordinary callable inference.
