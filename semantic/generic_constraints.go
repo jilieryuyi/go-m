@@ -50,6 +50,7 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 	for index, item := range e.Evidence {
 		evidence[index] = item
 		evidence[index].Type = cloneType(item.Type)
+		evidence[index].Location = cloneSourceSpan(item.Location)
 	}
 	return GenericDiagnostic{
 		Code:e.Code, Path:e.MismatchPath, Message:e.Error(),
