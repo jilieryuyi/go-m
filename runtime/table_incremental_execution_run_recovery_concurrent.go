@@ -54,6 +54,11 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 	if err != nil { return nil, err }
 	groups, err := groupCommittedTaskOperations(records, runID, c.CompletionManifests)
 	if err != nil { return nil, err }
+	for _, record := range records {
+		if record.State == TableIncrementalTaskResultCommitted {
+			if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return nil, err }
+		}
+	}
 	pending := make(map[string]committedTaskOperationGroup, len(groups))
 	for _, group := range groups {
 		if _, exists := c.Run.taskIndex[group.PlanNodeID]; !exists { return nil, fmt.Errorf("task result references unknown task %q", group.PlanNodeID) }
