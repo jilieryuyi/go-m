@@ -47,7 +47,12 @@ func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
 	persisted, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	if !EqualWALManifestBytes(got, persisted) { t.Fatalf("persisted manifest differs: got=%+v want=%+v", persisted, got) }
-}
+
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 || intent.TargetGeneration != got.Generation || intent.NextActiveSegmentID != got.ActiveSegmentID {
+		t.Fatalf("rotation intent does not record committed transition: %+v", intent)
+	}}
 
 
 func TestRotateFileWALV1RefusesLiveWriterLock(t *testing.T) {
