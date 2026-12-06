@@ -162,7 +162,7 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if err := checkInvocationContext(context); err != nil {
 		return Value{}, err
 	}
-	return validateNativeResult(target.Name, value, target.ReturnType, context)
+	return validateNativeResult(f.Name, value, f.ReturnType, context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into
@@ -203,7 +203,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	value, err := target.Lazy(checked, context)
 	if err != nil { return Value{}, err }
 	if err := checkInvocationContext(context); err != nil { return Value{}, err }
-	return validateNativeResult(f.Name, value, f.ReturnType, context)
+	return validateNativeResult(target.Name, value, target.ReturnType, context)
 }
 
 
