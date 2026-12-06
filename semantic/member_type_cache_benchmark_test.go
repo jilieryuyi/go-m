@@ -97,3 +97,39 @@ func BenchmarkMemberTypeCacheRetainSnapshots(b *testing.B) {
 		cache.RetainSnapshots(version)
 	}
 }
+
+func BenchmarkMemberTypeCacheInvalidateSnapshotAcrossPartitions(b *testing.B) {
+	cache := NewMemberTypeCache()
+	var targetGraph *DependencyGraph
+	var targetMember *ast.SectionMember
+	for i := 0; i < 128; i++ {
+		program, diagnostics := parser.Parse("section Main; A = 1;")
+		if len(diagnostics) != 0 {
+			b.Fatalf("parse snapshot %d: %v", i, diagnostics)
+		}
+		graph := BuildDependencyGraph(program, Resolve(program))
+		var member *ast.SectionMember
+		for candidate := range graph.Nodes {
+			if candidate.Name != nil && candidate.Name.Name == "A" {
+				member = candidate
+				break
+			}
+		}
+		if member == nil || !cache.Store(graph, member, primitive("number")) {
+			b.Fatalf("failed to seed snapshot %d", i)
+		}
+		if i == 64 {
+			targetGraph, targetMember = graph, member
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if !cache.Store(targetGraph, targetMember, primitive("number")) {
+			b.Fatal("failed to refresh target partition")
+		}
+		if removed := cache.InvalidateSnapshot(targetGraph.SnapshotVersion()); removed != 1 {
+			b.Fatalf("removed %d entries, want 1", removed)
+		}
+	}
+}
