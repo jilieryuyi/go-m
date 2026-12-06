@@ -104,7 +104,12 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	if key,ok:=scalarListValueKey(value); ok {
 		if int64(len(key.text))>int64(^uint64(0)>>1)-scalarEntryOverhead { return fmt.Errorf("%s index entry size overflow",operation) }
 		bytes=scalarEntryOverhead+int64(len(key.text))
-	} else if value.Kind()==KindList || value.Kind()==KindRecord { bytes=compositeEntryBytes
+	} else if value.Kind()==KindList || value.Kind()==KindRecord {
+		bytes=compositeEntryBytes
+		if fingerprint,ok:=eagerCompositeFingerprint(value); ok {
+			if int64(len(fingerprint))>int64(^uint64(0)>>1)-bytes { return fmt.Errorf("%s index entry size overflow",operation) }
+			bytes+=int64(len(fingerprint))
+		}
 	} else { return nil }
 	if err:=context.consumeBytes(bytes); err!=nil { return fmt.Errorf("%s index: %w",operation,err) }
 	set.add(value)
