@@ -556,7 +556,14 @@ func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *
 		return instantiated, substitution, err
 	}
 
-	bindings, _, _ := bindInvocationArguments(invocation.Arguments, s.Function.Parameters)
+	bindings, _, bindingDiagnostics := bindInvocationArguments(invocation.Arguments, s.Function.Parameters)
+	// A malformed invocation has no trustworthy argument-to-parameter map.
+	// Do not attach generic constraint evidence to a guessed source argument;
+	// the invocation binder already owns diagnostics for duplicates, unknown
+	// names, excess positional arguments, and missing values.
+	if len(bindingDiagnostics) != 0 {
+		return instantiated, substitution, err
+	}
 	argumentLocations := make(map[string]*SourceSpan, len(bindings))
 	for _, binding := range bindings {
 		if binding.argument == nil || binding.parameter < 0 ||
