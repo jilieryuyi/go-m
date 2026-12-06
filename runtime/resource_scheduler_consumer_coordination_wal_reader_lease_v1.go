@@ -17,7 +17,7 @@ const (
 var (
  ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1 = errors.New("WAL retention transaction is in progress")
  ErrResourceRecoveryTaskConsumerWALActiveReadersV1 = errors.New("WAL retention is blocked by active reader leases")
- ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1 = errors.New("WAL reader lease ownership was lost")
+ ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1 = errors.New("WAL reader lease ownership was lost")\n errResourceRecoveryTaskConsumerWALProcessIdentityUnsupportedV1 = errors.New("process-instance identity is unsupported on this platform")
 )
 type FileResourceRecoveryTaskConsumerWALReaderGateV1 struct { directory string; lock *fileResourceRecoveryTaskConsumerWALLockV1 }
 func AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string)(*FileResourceRecoveryTaskConsumerWALReaderGateV1,error){
