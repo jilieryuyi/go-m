@@ -101,8 +101,10 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 
 	componentOf := make(map[semantic.MemberIdentity]int)
 	componentSizes := make(map[int]int)
+	componentCyclic := make(map[int]bool)
 	actualDependencies := make(map[semantic.MemberIdentity]map[semantic.MemberIdentity]struct{})
 	for componentIndex, component := range graph.DependencyOrder() {
+		componentCyclic[componentIndex] = len(component) > 1
 		for _, declaration := range component {
 			identity, ok := graph.IdentityOf(declaration)
 			if !ok {
@@ -116,6 +118,9 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			dependencies := make(map[semantic.MemberIdentity]struct{})
 			if node := graph.Nodes[declaration]; node != nil {
 				for _, dependency := range node.Dependencies {
+					if dependency == declaration {
+						componentCyclic[componentIndex] = true
+					}
 					dependencyIdentity, exists := graph.IdentityOf(dependency)
 					if exists {
 						dependencies[dependencyIdentity] = struct{}{}
@@ -157,6 +162,10 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("SCC %d is split across steps %d and %d", componentIndex, previous, stepIndex)
 		}
 		seenComponents[componentIndex] = stepIndex
+		if step.Cyclic != componentCyclic[componentIndex] {
+			return fmt.Errorf("step %d cyclic flag is %t; current session SCC %d cyclic status is %t",
+				stepIndex, step.Cyclic, componentIndex, componentCyclic[componentIndex])
+		}
 		// A scheduled SCC must include every declaration in that component.
 		// Count members once while building componentOf; rescanning the entire
 		// identity map for every step made validation quadratic for wide DAGs
