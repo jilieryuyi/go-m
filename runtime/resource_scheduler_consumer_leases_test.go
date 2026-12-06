@@ -2,9 +2,12 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -144,5 +147,51 @@ func TestFileConsumerLeaseInstancesSerializeConcurrentAcquire(t *testing.T) {
 	stale.ConsumerID = "not-the-owner"
 	if err := loser.Validate(ctx, stale); !errors.Is(err, ErrResourceRecoveryConsumerLeaseLost) {
 		t.Fatalf("stale owner validation error = %v, want lease lost", err)
+	}
+}
+
+
+func TestConsumerLeaseStoresRejectGenerationOverflow(t *testing.T) {
+	maxGeneration := ^uint64(0)
+	expired := ResourceRecoveryTaskEventConsumerLease{
+		GroupID: "overflow-group", ConsumerID: "old-worker", Generation: maxGeneration,
+		ExpiresAt: time.Now().Add(-time.Minute), UpdatedAt: time.Now().Add(-time.Hour),
+	}
+
+	t.Run("memory", func(t *testing.T) {
+		store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+		store.leases = map[string]ResourceRecoveryTaskEventConsumerLease{"overflow-group": expired}
+		if _, err := store.Acquire(context.Background(), "overflow-group", "new-worker", time.Minute); err == nil || !strings.Contains(err.Error(), "generation overflow") {
+			t.Fatalf("Acquire error = %v, want generation overflow", err)
+		}
+		got := store.leases["overflow-group"]
+		if got.Generation != maxGeneration || got.ConsumerID != "old-worker" {
+			t.Fatalf("overflow changed lease: %+v", got)
+		}
+	})
+
+	t.Run("file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "leases.json")
+		data, err := json.Marshal(resourceRecoveryConsumerLeaseSnapshot{Version: 1, Leases: map[string]ResourceRecoveryTaskEventConsumerLease{"overflow-group": expired}})
+		if err != nil { t.Fatal(err) }
+		if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+		store, err := NewFileResourceRecoveryTaskEventConsumerLeaseStore(path)
+		if err != nil { t.Fatal(err) }
+		if _, err := store.Acquire(context.Background(), "overflow-group", "new-worker", time.Minute); err == nil || !strings.Contains(err.Error(), "generation overflow") {
+			t.Fatalf("Acquire error = %v, want generation overflow", err)
+		}
+		reopened, err := NewFileResourceRecoveryTaskEventConsumerLeaseStore(path)
+		if err != nil { t.Fatal(err) }
+		got := reopened.leases["overflow-group"]
+		if got.Generation != maxGeneration || got.ConsumerID != "old-worker" {
+			t.Fatalf("persisted lease changed after overflow: %+v", got)
+		}
+	})
+}
+
+func TestConsumerLeaseDirectorySyncReportsOpenFailure(t *testing.T) {
+	err := syncResourceRecoveryConsumerLeaseDirectory(filepath.Join(t.TempDir(), "missing"))
+	if err == nil || !strings.Contains(err.Error(), "open consumer lease directory") {
+		t.Fatalf("directory sync error = %v, want explicit open failure", err)
 	}
 }
