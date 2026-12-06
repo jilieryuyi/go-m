@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -67,4 +69,40 @@ func TestClaimReadyTasksWithLeaseValidatesArguments(t *testing.T) {
 			t.Fatalf("expected validation error for %#v", tc)
 		}
 	}
+}
+
+func TestClaimReadyTasksWithLeaseConcurrentBatchesDoNotDuplicate(t *testing.T) {
+	const taskCount = 256
+	const workerCount = 8
+	tasks := make([]TableIncrementalExecutionTask, 0, taskCount)
+	for i := 0; i < taskCount; i++ { tasks = append(tasks, TableIncrementalExecutionTask{PlanNodeID:fmt.Sprintf("task-%04d", i)}) }
+	run, err := NewTableIncrementalExecutionRun("batch-claim-concurrent", TableIncrementalExecutionSchedule{
+		UniqueTaskCount: taskCount,
+		Stages: []TableIncrementalExecutionStage{{Index:0, Tasks:tasks}},
+	})
+	if err != nil { t.Fatal(err) }
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	claimed := make(map[string]struct{}, taskCount)
+	errCh := make(chan error, workerCount)
+	for worker := 0; worker < workerCount; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			workerID := fmt.Sprintf("worker-%d", worker)
+			for {
+				leases, claimErr := run.ClaimReadyTasksWithLease(workerID, time.Minute, 7)
+				if claimErr != nil { errCh <- claimErr; return }
+				if len(leases) == 0 { return }
+				mu.Lock()
+				for _, lease := range leases {
+					if _, exists := claimed[lease.PlanNodeID]; exists { errCh <- fmt.Errorf("duplicate claim for %q", lease.PlanNodeID) } else { claimed[lease.PlanNodeID] = struct{}{} }
+				}
+				mu.Unlock()
+			}(worker)
+	}
+	wg.Wait()
+	close(errCh)
+	for claimErr := range errCh { t.Error(claimErr) }
+	if len(claimed) != taskCount { t.Fatalf("claimed %d unique tasks, want %d", len(claimed), taskCount) }
 }
