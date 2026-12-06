@@ -208,3 +208,24 @@ func TestCoordinationOwnershipAdapterV2CommitWALFencedRejectsStaleOwner(t *testi
 		t.Fatalf("current owner WAL commit failed: %v", err)
 	}
 }
+
+
+func TestWALCheckpointCommitWritesLegacyAndVersionedIdentityInOneRevision(t *testing.T) {
+	ctx := context.Background()
+	store, _ := newV2OwnershipFixture(t)
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.commitWALCheckpoint(ctx, "stream-atomic", 4, [32]byte{7}); err != nil { t.Fatal(err) }
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	legacy, ok := snapshot.WALCheckpoints["stream-atomic"]
+	if !ok { t.Fatal("legacy checkpoint missing") }
+	versioned, ok := snapshot.WALCheckpointChains["stream-atomic"]
+	if !ok { t.Fatal("versioned checkpoint missing") }
+	if snapshot.Revision != legacy.CoordinationRevision || snapshot.Revision != versioned.CoordinationRevision {
+		t.Fatalf("checkpoint and snapshot revisions differ: snapshot=%d legacy=%d versioned=%d", snapshot.Revision, legacy.CoordinationRevision, versioned.CoordinationRevision)
+	}
+	if legacy.WALPrefixHash != versioned.ChainDigest || legacy.ThroughSequence != versioned.ThroughSequence {
+		t.Fatalf("checkpoint identities diverged: legacy=%+v versioned=%+v", legacy, versioned)
+	}
+}
