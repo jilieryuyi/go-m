@@ -17,6 +17,9 @@ type ResourceRecoveryTaskConsumerFencedExecution struct {
 	effects ResourceRecoveryTaskConsumerFencedEffectStore
 }
 
+// The activator and effect store must share the same fencing authority. For
+// lease/member/assignment expiry checked in the commit transaction, use the v2
+// coordination ownership adapter for both dependencies.
 func NewResourceRecoveryTaskConsumerFencedExecution(
 	groups ResourceRecoveryTaskConsumerGroupStateStore,
 	leases ResourceRecoveryTaskEventConsumerLeaseValidator,
