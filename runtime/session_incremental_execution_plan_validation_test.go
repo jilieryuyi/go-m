@@ -146,3 +146,39 @@ func TestValidateIncrementalExecutionPlanForSessionHandlesWideIndependentGraph(t
 		t.Fatalf("validate wide independent graph: %v", err)
 	}
 }
+
+
+func TestValidateIncrementalExecutionPlanForSessionRejectsForgedCycleFlag(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 27)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := session.IncrementalExecutionPlanFrom(session)
+	if len(plan.Steps) != 2 || plan.Steps[0].Cyclic || plan.Steps[1].Cyclic {
+		t.Fatalf("unexpected acyclic plan: %+v", plan.Steps)
+	}
+	plan.Steps[0].Cyclic = true
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "cyclic flag") {
+		t.Fatalf("error = %v, want forged cyclic flag rejection", err)
+	}
+}
+
+func TestValidateIncrementalExecutionPlanForSessionRecognizesSelfCycle(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = A;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 28)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := session.IncrementalExecutionPlanFrom(session)
+	if len(plan.Steps) != 1 || !plan.Steps[0].Cyclic {
+		t.Fatalf("self-reference should produce one cyclic SCC: %+v", plan.Steps)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err != nil {
+		t.Fatalf("valid self-cycle plan rejected: %v", err)
+	}
+	plan.Steps[0].Cyclic = false
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "cyclic flag") {
+		t.Fatalf("error = %v, want missing self-cycle flag rejection", err)
+	}
+}
