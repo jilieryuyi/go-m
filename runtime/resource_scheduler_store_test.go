@@ -571,3 +571,63 @@ func TestResourceRecoverySchedulerStatsDetachPoolCounters(t *testing.T) {
 		t.Fatal("Stats PoolQueued map aliases scheduler queue")
 	}
 }
+
+
+func TestResourceRecoverySchedulerRunsRegisteredExecutorAndPersistsResult(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	executorCalls := 0
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{
+		Workers: 1, Store: store,
+		Executors: map[string]ResourceRecoveryExecutor{
+			"compile": func(ctx context.Context, task ResourceRecoveryTaskRecord) ([]byte, error) {
+				executorCalls++
+				if task.Pool != "build" || task.Key != "module" || string(task.Payload) != "source" {
+					t.Fatalf("executor received unexpected task: %+v", task)
+				}
+				return []byte("artifact"), nil
+			},
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	options := ResourceRecoveryTaskOptions{Executor:"compile", Payload:[]byte("source")}
+	if err := scheduler.ScheduleWithOptions(context.Background(), "build", "module", options); err != nil { t.Fatal(err) }
+	options.Payload[0] = 'X'
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	record, ok, err := scheduler.Task(context.Background(), "build", "module")
+	if err != nil || !ok { t.Fatalf("task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskSucceeded || string(record.Result) != "artifact" || executorCalls != 1 {
+		t.Fatalf("executor result not persisted: state=%q result=%q calls=%d", record.State, record.Result, executorCalls)
+	}
+}
+
+func TestResourceRecoverySchedulerRejectsUnregisteredExecutor(t *testing.T) {
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{})
+	if err != nil { t.Fatal(err) }
+	err = scheduler.ScheduleWithOptions(context.Background(), "pool", "key", ResourceRecoveryTaskOptions{Executor:"missing"})
+	if !errors.Is(err, ErrResourceRecoveryExecutorNotFound) { t.Fatalf("ScheduleWithOptions error = %v", err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+}
+
+func TestResourceRecoveryTaskStoreDeepCopiesExecutorPayloadAndResult(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID:recoveryTaskID("executor","copy"), Pool:"executor", Key:"copy",
+		State:ResourceRecoveryTaskSucceeded, Executor:"test",
+		Payload:[]byte("input"), Result:[]byte("output"),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.Payload[0] = 'X'
+	record.Result[0] = 'Y'
+	got, ok, err := store.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if string(got.Payload) != "input" || string(got.Result) != "output" { t.Fatalf("store retained caller byte slices: %+v", got) }
+	got.Payload[0] = 'Z'
+	got.Result[0] = 'Z'
+	listed, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if string(listed[0].Payload) != "input" || string(listed[0].Result) != "output" { t.Fatalf("Get snapshot aliases stored bytes: %+v", listed[0]) }
+}
