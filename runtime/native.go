@@ -347,6 +347,35 @@ func (r *NativeRegistry) Unregister(name string) error {
 	return nil
 }
 
+// UnregisterBatch removes a set of names atomically. An empty name,
+// duplicate name, or missing registration rejects the entire operation.
+func (r *NativeRegistry) UnregisterBatch(names []string) error {
+	if r == nil {
+		return ErrUnknownNative
+	}
+	unique := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if name == "" {
+			return ErrUnknownNative
+		}
+		if _, exists := unique[name]; exists {
+			return fmt.Errorf("%w: %s", ErrDuplicateNative, name)
+		}
+		unique[name] = struct{}{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name := range unique {
+		if _, exists := r.functions[name]; !exists {
+			return fmt.Errorf("%w: %s", ErrUnknownNative, name)
+		}
+	}
+	for name := range unique {
+		delete(r.functions, name)
+	}
+	return nil
+}
+
 // Names returns the registered function names in deterministic lexical order.
 func (r *NativeRegistry) Names() []string {
 	if r == nil {
