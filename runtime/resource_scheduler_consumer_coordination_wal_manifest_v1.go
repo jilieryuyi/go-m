@@ -218,21 +218,39 @@ func ResourceRecoveryTaskConsumerWALSegmentDigestV1(path string) ([32]byte, uint
 
 // VerifyResourceRecoveryTaskConsumerWALSegmentV1 validates file identity,
 // exact byte size and SHA-256 before a sealed segment is read for recovery.
-func VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
+// ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1 opens one regular-file
+// inode, verifies its identity against the initial directory entry, and checks
+// the exact bytes returned to the caller against the sealed size and digest.
+func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) ([]byte, error) {
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
 		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
 		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{segment},
-	}); err != nil { return err }
+	}); err != nil { return nil, err }
 	path := filepath.Join(directory, segment.FileName)
-	info, err := os.Lstat(path)
-	if err != nil { return fmt.Errorf("stat WAL segment %q: %w", segment.ID, err) }
-	if !info.Mode().IsRegular() { return fmt.Errorf("WAL segment %q is not a regular file", segment.ID) }
-	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(path)
-	if err != nil { return err }
-	if size != segment.ByteSize || digest != segment.SHA256 {
-		return fmt.Errorf("WAL segment %q digest or size mismatch", segment.ID)
+	before, err := os.Lstat(path)
+	if err != nil { return nil, fmt.Errorf("stat WAL segment %q: %w", segment.ID, err) }
+	if !before.Mode().IsRegular() { return nil, fmt.Errorf("WAL segment %q is not a regular file", segment.ID) }
+	file, err := os.Open(path)
+	if err != nil { return nil, fmt.Errorf("open WAL segment %q: %w", segment.ID, err) }
+	opened, statErr := file.Stat()
+	if statErr != nil { _ = file.Close(); return nil, fmt.Errorf("stat opened WAL segment %q: %w", segment.ID, statErr) }
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		_ = file.Close()
+		return nil, fmt.Errorf("WAL segment %q changed identity while opening", segment.ID)
 	}
-	return nil
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil { return nil, fmt.Errorf("read WAL segment %q: %w", segment.ID, readErr) }
+	if closeErr != nil { return nil, fmt.Errorf("close WAL segment %q: %w", segment.ID, closeErr) }
+	if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
+		return nil, fmt.Errorf("WAL segment %q digest or size mismatch", segment.ID)
+	}
+	return data, nil
+}
+
+func VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
+	_, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, segment)
+	return err
 }
 
 // EqualWALManifestBytes reports whether two serialized manifests are byte
