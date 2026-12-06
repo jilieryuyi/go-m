@@ -622,3 +622,65 @@ func TestRecoverFileWALRotationV1SerializesIndependentRecoveryInstances(t *testi
 		t.Fatalf("retry did not preserve committed intent: %s", committed.Phase)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1RejectsPreparedIntentWithTargetManifest(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, true)
+	manifest, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := manifest
+	next.Generation = intent.TargetGeneration
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments...), intent.Sealed)
+	next.ActiveSegmentID = intent.NextActiveSegmentID
+	next.ActiveFileName = intent.NextActiveFileName
+	next.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, next); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted target manifest paired with impossible Prepared intent")
+	}
+	loaded, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !EqualWALManifestBytes(loaded, next) {
+		t.Fatal("recovery mutated target manifest while rejecting inconsistent intent phase")
+	}
+	checkpoint, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkpoint.Phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+		t.Fatalf("recovery silently normalized impossible intent phase to %q", checkpoint.Phase)
+	}
+}
+
+func TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationCommittedV1, true)
+	before, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted source manifest paired with impossible Committed intent")
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !EqualWALManifestBytes(before, after) {
+		t.Fatal("recovery mutated source manifest while rejecting inconsistent intent phase")
+	}
+	checkpoint, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkpoint.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("recovery changed inconsistent committed intent phase to %q", checkpoint.Phase)
+	}
+	_ = intent
+}
