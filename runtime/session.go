@@ -294,37 +294,45 @@ func runSessionCleanup(cleanup func() error) (err error) {
 }
 
 func (s *EvaluationSession) cleanupOrderLocked() ([]uint64, error) {
-	state := make(map[uint64]uint8, len(s.resources))
-	order := make([]uint64, 0, len(s.resources))
-	var visit func(uint64) error
-	visit = func(id uint64) error {
-		switch state[id] {
-		case 1:
-			return fmt.Errorf("cycle detected at cleanup resource %d", id)
-		case 2:
-			return nil
-		}
-		resource, ok := s.resources[id]
-		if !ok {
-			return nil
-		}
-		state[id] = 1
-		// Reverse registration order is the deterministic tie-breaker.
-		for i := len(s.resourceOrder) - 1; i >= 0; i-- {
-			dependencyID := s.resourceOrder[i]
-			if _, depends := resource.dependencies[dependencyID]; depends {
-				if err := visit(dependencyID); err != nil {
-					return err
-				}
+	indegree := make(map[uint64]int, len(s.resources))
+	for id := range s.resources {
+		indegree[id] = 0
+	}
+	for _, resource := range s.resources {
+		for dependencyID := range resource.dependencies {
+			if _, exists := s.resources[dependencyID]; exists {
+				indegree[dependencyID]++
 			}
 		}
-		state[id] = 2
-		order = append(order, id)
-		return nil
 	}
-	for i := len(s.resourceOrder) - 1; i >= 0; i-- {
-		if err := visit(s.resourceOrder[i]); err != nil {
-			return nil, err
+
+	order := make([]uint64, 0, len(s.resources))
+	processed := make(map[uint64]struct{}, len(s.resources))
+	for len(order) < len(s.resources) {
+		var next uint64
+		found := false
+		// Prefer the most recently registered resource among currently
+		// unblocked nodes, preserving LIFO when the graph has no edges.
+		for i := len(s.resourceOrder) - 1; i >= 0; i-- {
+			id := s.resourceOrder[i]
+			if _, done := processed[id]; done {
+				continue
+			}
+			if indegree[id] == 0 {
+				next, found = id, true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("cycle detected in session cleanup dependencies")
+		}
+		processed[next] = struct{}{}
+		order = append(order, next)
+		resource := s.resources[next]
+		for dependencyID := range resource.dependencies {
+			if _, exists := indegree[dependencyID]; exists {
+				indegree[dependencyID]--
+			}
 		}
 	}
 	return order, nil
