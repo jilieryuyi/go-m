@@ -932,15 +932,15 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		source string
 		target string
 		upper bool
-		relationID string
-		relationLocation *SourceSpan
-		relationLocations []SourceSpan
 	}
 	arcs := make([]propagationArc, 0, len(s.relations)*2)
 	for _, relation := range s.relations {
+		// Provenance is resolved from the canonical relation set when a
+		// diagnostic is materialized. Keeping cloned spans on every solve arc
+		// duplicates metadata and allocates without affecting propagation.
 		arcs = append(arcs,
-			propagationArc{source: relation.Sub, target: relation.Super, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location)},
-			propagationArc{source: relation.Super, target: relation.Sub, upper: true, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location), relationLocations: cloneSourceSpans(relation.Locations)},
+			propagationArc{source: relation.Sub, target: relation.Super},
+			propagationArc{source: relation.Super, target: relation.Sub, upper: true},
 		)
 	}
 	componentGraph := s.relationComponentGraph()
