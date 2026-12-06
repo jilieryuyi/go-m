@@ -332,3 +332,36 @@ func TestRecoverFileWALRotationV1ConcurrentRecoverersSerialize(t *testing.T) {
 		t.Fatalf("concurrent recovery did not finalize intent: %+v", committed)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1RejectsNonRegularCommittedActivePath(t *testing.T) {
+	for _, mode := range []string{"directory", "symlink"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, false)
+			commitWALRotationIntentForRetirementTest(t, ctx, dir, store, intent)
+			activePath := filepath.Join(dir, intent.NextActiveFileName)
+			if err := os.Remove(activePath); err != nil { t.Fatal(err) }
+			switch mode {
+			case "directory":
+				if err := os.Mkdir(activePath, 0700); err != nil { t.Fatal(err) }
+			case "symlink":
+				target := filepath.Join(t.TempDir(), "outside.wal")
+				if err := os.WriteFile(target, nil, 0600); err != nil { t.Fatal(err) }
+				if err := os.Symlink(target, activePath); err != nil { t.Skipf("symlink unavailable: %v", err) }
+			}
+			if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+				t.Fatalf("recovery accepted committed active path backed by a %s", mode)
+			}
+			manifest, err := store.Load(ctx)
+			if err != nil { t.Fatal(err) }
+			if manifest.Generation != intent.TargetGeneration || manifest.ActiveSegmentID != intent.NextActiveSegmentID {
+				t.Fatalf("rejected active path changed committed manifest: %+v", manifest)
+			}
+			loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+			if err != nil { t.Fatal(err) }
+			if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+				t.Fatalf("rejected active path changed committed intent: %+v", loaded)
+			}
+		})
+	}
+}
