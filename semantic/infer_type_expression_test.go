@@ -63,6 +63,16 @@ func TestInferTypeExpressionStopsCyclicTypeValueAliases(t *testing.T) {
 	if !ok || got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Type.Kind != TypeUnknown {
 		t.Fatalf("cyclic type alias function type = %s, %v; want unknown parameter", got.String(), ok)
 	}
+	foundCycle := false
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Code == DiagnosticStaticTypeValueCycle {
+			foundCycle = true
+			if len(diagnostic.Related) == 0 {
+				t.Fatal("cycle diagnostic has no related alias locations")
+			}
+		}
+	}
+	if !foundCycle { t.Fatal("cyclic type alias did not produce a semantic diagnostic") }
 }
 
 func TestInferTypeExpressionFollowsSectionQualifiedTypeAlias(t *testing.T) {
