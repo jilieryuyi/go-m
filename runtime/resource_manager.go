@@ -456,6 +456,68 @@ func (m *ResourceManager) Validate() error {
 	return errors.Join(failures...)
 }
 
+// ResourceCleanupRetryResult reports one item processed by a manager-wide recovery pass.
+type ResourceCleanupRetryResult struct {
+	Pool string
+	Key string
+	Error string
+}
+
+// RetryFailedCleanups retries every resource that is in cleanup_failed state
+// when the recovery pass snapshots the manager. Pools and keys are processed
+// in deterministic order. A failure for one resource does not stop later retries.
+func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCleanupRetryResult, error) {
+	if m == nil {
+		return nil, fmt.Errorf("nil M resource manager")
+	}
+	if ctx == nil {
+		return nil, fmt.Errorf("nil resource cleanup context")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	names := make([]string, 0, len(m.pools))
+	pools := make(map[string]*ResourcePool, len(m.pools))
+	for name, pool := range m.pools {
+		names = append(names, name)
+		pools[name] = pool
+	}
+	m.mu.Unlock()
+	sort.Strings(names)
+
+	var results []ResourceCleanupRetryResult
+	var failures []error
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
+		for _, status := range pools[name].ResourceStatuses() {
+			if status.State != ResourcePoolEntryCleanupFailed {
+				continue
+			}
+			result := ResourceCleanupRetryResult{Pool: name, Key: status.Key}
+			err := pools[name].RetryCleanup(ctx, status.Key)
+			if err != nil {
+				result.Error = err.Error()
+				failures = append(failures, fmt.Errorf("resource %s/%s: %w", name, status.Key, err))
+			}
+			results = append(results, result)
+			m.recordAudit("cleanup-retry", name, status.Key, "manager-recovery", err)
+			if ctx.Err() != nil {
+				failures = append(failures, ctx.Err())
+				break
+			}
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return results, errors.Join(failures...)
+}
+
 // RetryCleanup retries a failed resource cleanup in a named pool. It
 // remains available after manager shutdown so callers can recover resources
 // whose final cleanup failed during Close.
