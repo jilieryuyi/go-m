@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -265,5 +266,50 @@ func BenchmarkOutboxMillionRecordPageLookup(b *testing.B) {
 		if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, cursor, 50); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+
+var benchmarkCoordinationSnapshotJSONSinkV2 []byte
+
+// BenchmarkCoordinationSnapshotJSONEncodingByOutboxSize measures the current
+// full-snapshot serialization cost independently from filesystem latency.
+func BenchmarkCoordinationSnapshotJSONEncodingByOutboxSize(b *testing.B) {
+	for _, size := range []int{1000, 10000, 100000, 1000000} {
+		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
+			snapshot := newBenchmarkOutboxSnapshotV2(size)
+			envelope := resourceRecoveryTaskConsumerCoordinationFileV2{
+				Version: 2,
+				Snapshot: snapshot,
+			}
+			b.Run("direct_encode", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					encoded, err := json.Marshal(envelope)
+					if err != nil {
+						b.Fatal(err)
+					}
+					benchmarkCoordinationSnapshotJSONSinkV2 = encoded
+				}
+				b.SetBytes(int64(len(benchmarkCoordinationSnapshotJSONSinkV2)))
+			})
+			b.Run("deep_clone_then_encode", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					cloned := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot)
+					encoded, err := json.Marshal(resourceRecoveryTaskConsumerCoordinationFileV2{
+						Version: 2,
+						Snapshot: cloned,
+					})
+					if err != nil {
+						b.Fatal(err)
+					}
+					benchmarkCoordinationSnapshotJSONSinkV2 = encoded
+				}
+				b.SetBytes(int64(len(benchmarkCoordinationSnapshotJSONSinkV2)))
+			})
+		})
 	}
 }
