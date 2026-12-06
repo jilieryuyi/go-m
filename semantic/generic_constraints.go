@@ -229,7 +229,7 @@ func sortGenericSourceSpans(spans []SourceSpan) {
 }
 
 func genericRelationOriginID(relationID string, location SourceSpan) string {
-	value := fmt.Sprintf("%s\\x00%s\\x00%d:%d:%d:%d:%d:%d", relationID, location.File, location.Start, location.End, location.StartLine, location.StartColumn, location.EndLine, location.EndColumn)
+	value := fmt.Sprintf("%s\x00%s\x00%d:%d:%d:%d:%d:%d", relationID, location.File, location.Start, location.End, location.StartLine, location.StartColumn, location.EndLine, location.EndColumn)
 	digest := sha256.Sum256([]byte(value))
 	return "gorig:" + hex.EncodeToString(digest[:])
 }
