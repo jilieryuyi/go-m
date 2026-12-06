@@ -36,3 +36,21 @@ func TestWALRetentionExecutorV1RejectsPreparedIntentWithoutManifestPublication(t
 		t.Fatalf("retention fence leaked: %v",statErr)
 	}
 }
+
+func TestWALRetentionExecutorV1RejectsActiveReaderLease(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer lease.Release()
+
+	err = RunFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, "stream", store, &ResourceRecoveryTaskConsumerWALRecoveryV1{})
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
+		t.Fatalf("retention with active reader lease returned %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".wal-retention.lock")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("retention fence leaked after refusing active reader: %v", statErr)
+	}
+}
