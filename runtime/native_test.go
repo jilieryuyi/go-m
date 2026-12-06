@@ -1062,7 +1062,11 @@ func TestEvaluatorAutomaticallyInfersNestedNativeGenericTypes(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "values", Type: &listOfVariable}},
 		ReturnType: &variable,
 		Implementation: func(arguments []Value) (Value, error) {
-			return arguments[0].List()[0], nil
+			items, ok := arguments[0].List()
+			if !ok || len(items) == 0 {
+				return Value{}, errors.New("expected a non-empty materialized list")
+			}
+			return items[0], nil
 		},
 	}); err != nil {
 		t.Fatal(err)
