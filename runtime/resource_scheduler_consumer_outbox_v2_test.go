@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func newOutboxFixture(t *testing.T) (*MemoryResourceRecoveryTaskConsumerCoordinationStoreV2, *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2, ResourceRecoveryTaskConsumerOwnershipToken) {
+func newOutboxFixture(t testing.TB) (*MemoryResourceRecoveryTaskConsumerCoordinationStoreV2, *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2, ResourceRecoveryTaskConsumerOwnershipToken) {
 	t.Helper()
 	store, token := newV2OwnershipFixture(t)
 	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
