@@ -23,6 +23,7 @@ type FileResourceRecoveryTaskConsumerWALV1 struct {
 	file *os.File
 	lastSequence uint64
 	closed bool
+	syncDirectory func(string) error
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecoveryTaskConsumerWALV1, error) {
@@ -32,7 +33,7 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create WAL directory: %w", err)
 	}
-	w := &FileResourceRecoveryTaskConsumerWALV1{path: absolute}
+	w := &FileResourceRecoveryTaskConsumerWALV1{path: absolute, syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1}
 	if err := w.openAndRecoverLocked(); err != nil { return nil, err }
 	return w, nil
 }
@@ -44,7 +45,9 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 	// Sync on every open, not only when O_EXCL reports creation. If a previous
 	// open created the file but its directory sync failed, the next open must
 	// retry the durability barrier instead of treating the file as established.
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(w.path)); err != nil {
+	syncDirectory := w.syncDirectory
+	if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+	if err := syncDirectory(filepath.Dir(w.path)); err != nil {
 		_ = file.Close()
 		return fmt.Errorf("sync WAL directory before recovery: %w", err)
 	}
