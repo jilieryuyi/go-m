@@ -1,0 +1,104 @@
+package runtime
+
+import (
+	"context"
+	"crypto/sha256"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func prepareInterruptedWALRotationV1(t *testing.T, phase ResourceRecoveryTaskConsumerWALRotationPhaseV1, createReplacement bool) (context.Context, string, *FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1) {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 21, Payload: []byte("twenty-one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 22, Payload: []byte("twenty-two")},
+	)
+	if err := os.WriteFile(filepath.Join(dir, "active-21.wal"), data, 0600); err != nil { t.Fatal(err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-21"
+	manifest.ActiveFileName = "active-21.wal"
+	manifest.ActiveFirstSequence = 21
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "active-21", FileName: "active-21.wal", FirstSequence: 21, LastSequence: 22,
+		FrameCount: 2, ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: time.Now().UTC(),
+	}
+	now := time.Now().UTC()
+	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
+		RotationID: "rotation-recovery-21", Phase: phase,
+		SourceGeneration: manifest.Generation, TargetGeneration: manifest.Generation+1,
+		Sealed: sealed, NextActiveSegmentID: "active-23", NextActiveFileName: "active-23.wal",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if createReplacement {
+		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
+	}
+	return ctx, dir, store, intent
+}
+
+func TestRecoverFileWALRotationV1CompletesPreparedIntent(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
+	manifest, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.TargetGeneration || manifest.ActiveSegmentID != intent.NextActiveSegmentID ||
+		manifest.ActiveFirstSequence != 23 || len(manifest.Segments) != 1 {
+		t.Fatalf("unexpected recovered manifest: %+v", manifest)
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { t.Fatalf("intent not committed: %s", loaded.Phase) }
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed); err != nil { t.Fatal(err) }
+}
+
+func TestRecoverFileWALRotationV1CompletesActiveCreatedIntent(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifest, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.TargetGeneration || manifest.ActiveFileName != intent.NextActiveFileName {
+		t.Fatalf("unexpected recovered manifest: %+v", manifest)
+	}
+}
+
+func TestRecoverFileWALRotationV1RefusesAmbiguousPreparedReplacement(t *testing.T) {
+	ctx, dir, store, _ := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, true)
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery adopted a replacement file whose ownership was ambiguous")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != 1 || manifest.ActiveSegmentID != "active-21" {
+		t.Fatalf("ambiguous recovery changed authoritative manifest: %+v", manifest)
+	}
+}
+
+func TestRecoverFileWALRotationV1FinalizesIntentAfterManifestCAS(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	next := manifest
+	next.Generation = intent.TargetGeneration
+	next.Segments = append(next.Segments, intent.Sealed)
+	next.ActiveSegmentID = intent.NextActiveSegmentID
+	next.ActiveFileName = intent.NextActiveFileName
+	next.ActiveFirstSequence = intent.Sealed.LastSequence+1
+	if err := store.CompareAndSwap(ctx, manifest.Generation, next); err != nil { t.Fatal(err) }
+
+	got, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Generation != intent.TargetGeneration { t.Fatalf("unexpected manifest: %+v", got) }
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("intent phase was not finalized after CAS: %s", loaded.Phase)
+	}
+}
