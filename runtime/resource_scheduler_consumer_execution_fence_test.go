@@ -169,3 +169,29 @@ func TestFencedExecutionRejectsLeaseExpiredAtAtomicCommitBoundary(t *testing.T) 
 	}
 }
 
+
+func TestFencedExecutionCommitsResultAndOutboxAtomically(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	ownership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	leases, err := NewResourceRecoveryTaskConsumerCoordinationLeaseStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	groups := fencedExecutionGroupSnapshotStore{state:snapshot.Groups[token.GroupID]}
+	executor, err := NewResourceRecoveryTaskConsumerFencedExecution(groups, leases, ownership, ownership)
+	if err != nil { t.Fatal(err) }
+	err = executor.ExecuteWithOutbox(ctx, token, "effect-outbox", "delivery-1", func(context.Context) ([]byte, error) {
+		return []byte("deliver me"), nil
+	})
+	if err != nil { t.Fatal(err) }
+	updated, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if len(updated.Effects) != 1 || len(updated.Outbox) != 1 {
+		t.Fatalf("effects/outbox = %d/%d, want 1/1", len(updated.Effects), len(updated.Outbox))
+	}
+	if updated.Effects[0].EffectID != "effect-outbox" || updated.Outbox[0].ID != "delivery-1" {
+		t.Fatalf("effect/outbox pair mismatch: %+v / %+v", updated.Effects[0], updated.Outbox[0])
+	}
+}
