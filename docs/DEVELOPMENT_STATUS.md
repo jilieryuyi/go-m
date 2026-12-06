@@ -58,6 +58,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-134 — GLB associativity and record symmetry
+
+- Added a scalar-domain associativity matrix for GreatestLowerBound, comparing results modulo mutual assignability.
+- Added an open-record intersection test covering differing optionality on a shared field, distinct additional fields, operand-order independence, and lower-bound validity.
+- Validation remains pending: previous Actions retry failed all jobs before recording steps; no Go test/compiler diagnostics were produced.
+
 - Exact-HEAD push workflow run `47596770576` failed all five jobs with empty step lists and no runner execution evidence. Treat this as an infrastructure/runner failure of unknown root cause, not as a source-level test failure or a passing validation.
 
 ## P9-133 — Greatest-lower-bound algebraic conformance
