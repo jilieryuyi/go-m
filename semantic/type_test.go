@@ -646,3 +646,28 @@ func TestTypeFromASTHandlesTypedNilNodes(t *testing.T) {
 		})
 	}
 }
+
+func TestIsAssignableRejectsDuplicateRecordFields(t *testing.T) {
+	number := primitive("number")
+	valid := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "label", Type: primitive("text")},
+	}}
+	duplicateSource := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "id", Type: number},
+	}}
+	duplicateTarget := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "id", Type: number},
+	}}
+	if IsAssignable(duplicateSource, valid) {
+		t.Fatal("record with duplicate source fields must not be assignable")
+	}
+	if IsAssignable(valid, duplicateTarget) {
+		t.Fatal("record with duplicate target fields must not be assignable")
+	}
+	if IsAssignable(duplicateSource, duplicateTarget) {
+		t.Fatal("records with duplicate fields on both sides must not be assignable")
+	}
+}
