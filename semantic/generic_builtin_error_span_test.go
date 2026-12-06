@@ -41,3 +41,44 @@ func TestGenericBuiltinErrorSpanMapsValidBindings(t *testing.T) {
 		t.Fatalf("mapped span = %+v, want %+v", got, want)
 	}
 }
+
+
+func TestGenericBuiltinErrorSpanRejectsAmbiguousDottedParameterPaths(t *testing.T) {
+	first := &ast.Argument{Value: &ast.Literal{Base: ast.Base{Range: ast.Span{
+		Start: token.Position{Offset: 10}, End: token.Position{Offset: 15},
+	}}}}
+	second := &ast.Argument{Value: &ast.Literal{Base: ast.Base{Range: ast.Span{
+		Start: token.Position{Offset: 20}, End: token.Position{Offset: 25},
+	}}}}
+	parameters := []FunctionTypeParameter{
+		{Name: "a", Type: UnknownType()},
+		{Name: "a.b", Type: UnknownType()},
+	}
+	bindings := []invocationArgumentBinding{
+		{argument: first, parameter: 0},
+		{argument: second, parameter: 1},
+	}
+	got, ok := genericBuiltinErrorSpan(&GenericConstraintError{
+		FirstPath: "parameter.a.b.field.Value",
+	}, bindings, parameters, nil)
+	if ok {
+		t.Fatalf("ambiguous evidence path mapped to span %+v", got)
+	}
+}
+
+func TestGenericBuiltinErrorSpanMapsUniqueDottedParameterPath(t *testing.T) {
+	argument := &ast.Argument{Value: &ast.Literal{Base: ast.Base{Range: ast.Span{
+		Start: token.Position{Offset: 20}, End: token.Position{Offset: 25},
+	}}}}
+	parameters := []FunctionTypeParameter{{Name: "a.b", Type: UnknownType()}}
+	bindings := []invocationArgumentBinding{{argument: argument, parameter: 0}}
+	got, ok := genericBuiltinErrorSpan(&GenericConstraintError{
+		FirstPath: "parameter.a.b.field.Value",
+	}, bindings, parameters, nil)
+	if !ok {
+		t.Fatal("unique dotted parameter path did not map to its argument")
+	}
+	if want := argument.GetSpan(); got != want {
+		t.Fatalf("mapped span = %+v, want %+v", got, want)
+	}
+}
