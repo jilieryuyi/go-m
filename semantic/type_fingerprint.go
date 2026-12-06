@@ -16,6 +16,7 @@ const (
 	fingerprintParameter
 	fingerprintExitPointer
 	fingerprintParameterCount
+	fingerprintFieldCount
 )
 
 type fingerprintTask struct {
@@ -42,6 +43,8 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 			delete(active, task.pointer)
 		case fingerprintParameterCount:
 			writeFingerprintUint(dst, uint64(len(task.typ.Parameters)))
+		case fingerprintFieldCount:
+			writeFingerprintUint(dst, uint64(len(task.typ.Fields)))
 		case fingerprintPointer:
 			if task.pointer == nil {
 				writeFingerprintBool(dst, false)
@@ -75,7 +78,6 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 			writeFingerprintUint(dst, uint64(node.Kind))
 			writeFingerprintString(dst, node.Name)
 			writeFingerprintBool(dst, node.Open)
-			writeFingerprintUint(dst, uint64(len(node.Fields)))
 			fieldOrder := make([]int, len(node.Fields))
 			for index := range fieldOrder {
 				fieldOrder[index] = index
@@ -92,6 +94,7 @@ func writeTypeFingerprint(dst io.Writer, typ Type) {
 			for index := len(fieldOrder) - 1; index >= 0; index-- {
 				stack = append(stack, fingerprintTask{kind: fingerprintField, field: &node.Fields[fieldOrder[index]]})
 			}
+			stack = append(stack, fingerprintTask{kind: fingerprintFieldCount, typ: node})
 			stack = append(stack,
 				fingerprintTask{kind: fingerprintPointer, pointer: node.Return},
 				fingerprintTask{kind: fingerprintPointer, pointer: node.Row},
