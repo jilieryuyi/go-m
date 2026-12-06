@@ -6649,3 +6649,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify all post-Rename failures are classified as durability uncertain.
 - [ ] Implement Rotation Intent persistence fault injection and restart reconciliation.
 - [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
+
+## P10-325 — WAL Rotation Intent atomic persistence hardening
+
+- [x] Add instance-scoped temp create, rename, cleanup Remove and directory-open seams.
+- [x] Detect short writes.
+- [x] Preserve primary and cleanup errors with errors.Join.
+- [x] Classify post-Rename directory durability failures with a dedicated uncertainty sentinel.
+- [x] Inject create, chmod, write, short-write, file Sync, file Close, Rename and Remove failures.
+- [x] Inject directory Open, Sync, Close and combined Sync+Close failures.
+- [ ] Add subprocess crash/restart tests for intent/manifest transaction boundaries.
+- [ ] Extend recovery reconciliation for all prepared/active_created/committed crash windows.
+- [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
