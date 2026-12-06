@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
+	"os"
 	"time"
 )
 
@@ -35,6 +37,8 @@ type ResourceRecoveryTaskRecord struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	LastError string `json:"last_error,omitempty"`
+	LeaseOwner string `json:"lease_owner,omitempty"`
+	LeaseExpiresAt time.Time `json:"lease_expires_at,omitempty"`
 }
 
 // ResourceRecoveryTaskStore persists recovery task state. Implementations must
@@ -99,6 +103,8 @@ type ResourceRecoverySchedulerConfig struct {
 	MaxAttempts int
 	BaseBackoff time.Duration
 	MaxBackoff time.Duration
+	LeaseDuration time.Duration
+	TaskTimeout time.Duration
 	Store ResourceRecoveryTaskStore
 }
 
@@ -143,7 +149,10 @@ type ResourceRecoveryScheduler struct {
 	workers sync.WaitGroup
 	done chan struct{}
 	closeOnce sync.Once
+	owner string
 }
+
+var recoverySchedulerOwnerSequence uint64
 
 func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecoverySchedulerConfig) (*ResourceRecoveryScheduler, error) {
 	if manager == nil { return nil, fmt.Errorf("nil resource manager") }
@@ -153,12 +162,15 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if config.BaseBackoff <= 0 { config.BaseBackoff = 100 * time.Millisecond }
 	if config.MaxBackoff <= 0 { config.MaxBackoff = 5 * time.Second }
 	if config.MaxBackoff < config.BaseBackoff { return nil, fmt.Errorf("maximum backoff must be greater than or equal to base backoff") }
+	if config.LeaseDuration <= 0 { config.LeaseDuration = 30 * time.Second }
+	if config.TaskTimeout < 0 { return nil, fmt.Errorf("task timeout must not be negative") }
 	store := config.Store
 	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
 		manager: manager, config: config, store: store,
 		queue: make(chan resourceRecoveryTask, config.QueueCapacity),
 		pending: make(map[resourceRecoveryTaskKey]struct{}), done: make(chan struct{}),
+		owner: fmt.Sprintf("%d-%d", os.Getpid(), atomic.AddUint64(&recoverySchedulerOwnerSequence, 1)),
 	}
 	// Restore unfinished work before starting workers, so queue-capacity errors
 	// are reported synchronously and no partially initialized goroutines escape.
@@ -169,8 +181,15 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 		if record.Pool == "" || record.Key == "" || record.ID != recoveryTaskID(record.Pool, record.Key) {
 			return nil, fmt.Errorf("persisted recovery task %q has an invalid identity", record.ID)
 		}
+		if record.State == ResourceRecoveryTaskRunning && !record.LeaseExpiresAt.IsZero() && record.LeaseExpiresAt.After(time.Now()) {
+			// A different live scheduler still owns this attempt. Leave its lease
+			// untouched; it can be reclaimed after expiry on a later startup.
+			continue
+		}
 		if len(s.queue) >= cap(s.queue) { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
 		record.State = ResourceRecoveryTaskPending
+		record.LeaseOwner = ""
+		record.LeaseExpiresAt = time.Time{}
 		record.UpdatedAt = time.Now()
 		if err := store.Save(context.Background(), record); err != nil { return nil, fmt.Errorf("reset persisted recovery task %q: %w", record.ID, err) }
 		task := resourceRecoveryTask{pool: record.Pool, key: record.Key, ctx: context.Background(), record: record}
@@ -256,6 +275,62 @@ func (s *ResourceRecoveryScheduler) worker() {
 	}
 }
 
+
+func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, pool, key string, record ResourceRecoveryTaskRecord) error {
+	taskCtx := ctx
+	cancel := func() {}
+	if s.config.TaskTimeout > 0 {
+		taskCtx, cancel = context.WithTimeout(ctx, s.config.TaskTimeout)
+	}
+	defer cancel()
+
+	heartbeatDone := make(chan struct{})
+	heartbeatErr := make(chan error, 1)
+	interval := s.config.LeaseDuration / 3
+	if interval <= 0 { interval = time.Millisecond }
+	go func() {
+		defer close(heartbeatDone)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-taskCtx.Done():
+				return
+			case <-ticker.C:
+				current, ok, err := s.store.Get(context.Background(), record.ID)
+				if err != nil {
+					select { case heartbeatErr <- fmt.Errorf("read recovery lease: %w", err): default: }
+					cancel()
+					return
+				}
+				if !ok || current.LeaseOwner != s.owner || current.State != ResourceRecoveryTaskRunning {
+					select { case heartbeatErr <- fmt.Errorf("recovery lease ownership lost for task %q", record.ID): default: }
+					cancel()
+					return
+				}
+				current.LeaseExpiresAt = time.Now().Add(s.config.LeaseDuration)
+				current.UpdatedAt = time.Now()
+				if err := s.store.Save(context.Background(), current); err != nil {
+					select { case heartbeatErr <- fmt.Errorf("renew recovery lease: %w", err): default: }
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	err := s.manager.RetryCleanup(taskCtx, pool, key)
+	cancel()
+	<-heartbeatDone
+	select {
+	case leaseErr := <-heartbeatErr:
+		if err == nil { return leaseErr }
+		return errors.Join(err, leaseErr)
+	default:
+		return err
+	}
+}
+
 func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 	record := task.record
 	for attempt := record.Attempts + 1; attempt <= s.config.MaxAttempts; attempt++ {
@@ -268,14 +343,18 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		}
 		record.State = ResourceRecoveryTaskRunning
 		record.Attempts = attempt
+		record.LeaseOwner = s.owner
+		record.LeaseExpiresAt = time.Now().Add(s.config.LeaseDuration)
 		record.UpdatedAt = time.Now()
 		if err := s.store.Save(task.ctx, record); err != nil { return fmt.Errorf("persist running recovery task: %w", err) }
 		s.mu.Lock()
 		s.attempts++
 		s.mu.Unlock()
-		err := s.manager.RetryCleanup(task.ctx, task.pool, task.key)
+		err := s.retryCleanupWithLease(task.ctx, task.pool, task.key, record)
 		if err == nil {
 			record.State = ResourceRecoveryTaskSucceeded
+			record.LeaseOwner = ""
+			record.LeaseExpiresAt = time.Time{}
 			record.LastError = ""
 			record.UpdatedAt = time.Now()
 			if saveErr := s.store.Save(context.Background(), record); saveErr != nil { return fmt.Errorf("persist successful recovery task: %w", saveErr) }
@@ -285,15 +364,21 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		record.UpdatedAt = time.Now()
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			record.State = ResourceRecoveryTaskCanceled
+			record.LeaseOwner = ""
+			record.LeaseExpiresAt = time.Time{}
 			_ = s.store.Save(context.Background(), record)
 			return err
 		}
 		if attempt == s.config.MaxAttempts {
 			record.State = ResourceRecoveryTaskFailed
+			record.LeaseOwner = ""
+			record.LeaseExpiresAt = time.Time{}
 			_ = s.store.Save(context.Background(), record)
 			return err
 		}
 		record.State = ResourceRecoveryTaskPending
+		record.LeaseOwner = ""
+		record.LeaseExpiresAt = time.Time{}
 		if saveErr := s.store.Save(context.Background(), record); saveErr != nil { return fmt.Errorf("persist retrying recovery task: %w", saveErr) }
 		delay := s.config.BaseBackoff
 		for n := 1; n < attempt && delay < s.config.MaxBackoff; n++ {
