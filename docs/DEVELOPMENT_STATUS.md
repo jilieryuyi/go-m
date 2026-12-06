@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-113 — Differential compatibility for iterative type fingerprints
+
+- Added a bounded test-only recursive reference encoder preserving the pre-iterative canonical traversal order.
+- Added exact-byte differential coverage for primitive, list, record, function, table, shared-subgraph and recursive graph fixtures.
+- The reference oracle is deliberately shallow; the production implementation remains iterative and the separate 20,000-level regression covers depth.
+- Exact-HEAD gofmt, targeted semantic tests, full tests, race, vet and fuzz remain unverified because the latest GitHub Actions jobs have no allocated steps/logs.
+
+
 ### P9-112 — Make type fingerprint traversal stack-safe
 
 - Replaced recursive fingerprint descent with an explicit work stack to avoid Go call-stack growth on deeply nested types.
