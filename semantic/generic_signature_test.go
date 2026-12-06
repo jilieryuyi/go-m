@@ -586,7 +586,595 @@ func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
 
 // Structural dependencies can require multiple solver rounds: the first
 // bound infers U, whose own dependent bound then provides evidence for V.
-func TestGenericSignaturePropagatesMultiHopStructuralBounds(t *testing.T) {
+package semantic
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
+)
+
+func genericTestFunction(parameter, result Type) Type {
+	return Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"value",Type:parameter}},
+		Return:typePointer(result),
+	}
+}
+
+func TestGenericSignatureInstantiateAndEnforceBounds(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	upper := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	if instantiated.Return == nil || instantiated.Return.Kind != TypePrimitive || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated return = %v, want number",instantiated)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number",got)
+	}
+}
+
+func TestGenericSignatureRejectsBoundViolation(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	upper := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("text"),primitive("text"))
+	_,_,err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err,&signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError",err)
+	}
+	if signatureErr.Variable != "T" {
+		t.Fatalf("error variable = %q, want T",signatureErr.Variable)
+	}
+}
+
+func TestGenericSignatureValidateRejectsDuplicateAndFreeBinders(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	duplicate := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"},{Name:"T"}},
+		Function:genericTestFunction(variable,variable),
+	}
+	if err := duplicate.Validate(); err == nil {
+		t.Fatal("Validate() accepted duplicate binder")
+	}
+	free := Type{Kind:TypeVariable,Name:"U"}
+	unbound := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(free,free),
+	}
+	if err := unbound.Validate(); err == nil {
+		t.Fatal("Validate() accepted unbound function variable")
+	}
+}
+
+func TestGenericSignatureRejectsInconsistentBounds(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	lower, upper := primitive("text"), primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",LowerBound:&lower,UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	if err := signature.Validate(); err == nil {
+		t.Fatal("Validate() accepted incompatible lower and upper bounds")
+	}
+}
+
+func TestGenericSignatureInstantiationReturnsDetachedTypes(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatal(err) }
+	substitution["T"] = primitive("text")
+	if instantiated.Return == nil || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated type changed with substitution mutation: %v",instantiated)
+	}
+}
+
+func genericTestPairFunction(first, second, result Type) Type {
+	return Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{
+			{Name:"first",Type:first},
+			{Name:"second",Type:second},
+		},
+		Return:typePointer(result),
+	}
+}
+
+// Bounds can refer to other binders. They are resolved only after all
+// substitutions have been collected, so declaration order is irrelevant.
+func TestGenericSignatureResolvesDependentBoundsAcrossBinders(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",LowerBound:&uVar,UpperBound:&number},
+			{Name:"U",UpperBound:&number},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actual := genericTestPairFunction(number,number,number)
+	instantiated,substitution,err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	for _, name := range []string{"T","U"} {
+		if got:=substitution[name]; got.Kind!=TypePrimitive||got.Name!="number" {
+			t.Fatalf("substitution[%s] = %v, want number",name,got)
+		}
+	}
+	if instantiated.Return==nil||instantiated.Return.Name!="number" {
+		t.Fatalf("instantiated return = %v, want number",instantiated)
+	}
+}
+
+func TestGenericSignatureRejectsDependentBoundViolation(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number,textType := primitive("number"),primitive("text")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",LowerBound:&uVar,UpperBound:&number},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actual := genericTestPairFunction(number,textType,number)
+	_,_,err := signature.Instantiate(actual)
+	if err==nil { t.Fatal("Instantiate() accepted U=text as lower bound of T=number") }
+}
+
+func TestGenericSignatureBoundDiagnosticsIgnoreBinderOrder(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number := primitive("number")
+	function := genericTestPairFunction(tVar,uVar,tVar)
+	actual := genericTestPairFunction(primitive("text"),primitive("text"),primitive("text"))
+	first := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&number},{Name:"U",UpperBound:&number}},
+		Function:function,
+	}
+	reversed := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"U",UpperBound:&number},{Name:"T",UpperBound:&number}},
+		Function:function,
+	}
+	_,_,firstErr := first.Instantiate(actual)
+	_,_,reversedErr := reversed.Instantiate(actual)
+	var firstSignatureErr,reversedSignatureErr *GenericSignatureError
+	if !errors.As(firstErr,&firstSignatureErr)||!errors.As(reversedErr,&reversedSignatureErr) {
+		t.Fatalf("expected generic signature errors, got %v and %v",firstErr,reversedErr)
+	}
+	if firstSignatureErr.Variable!="T"||reversedSignatureErr.Variable!="T" {
+		t.Fatalf("diagnostic variables = %q and %q, want stable T",firstSignatureErr.Variable,reversedSignatureErr.Variable)
+	}
+}
+
+func TestGenericSignatureDependentBoundsComposeNullableListRecordAndTable(t *testing.T) {
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	nullableU := NullableType(uVar)
+	listU := Type{Kind:TypeList,Item:typePointer(nullableU)}
+	row := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"values",Type:listU},
+	}}
+	table := Type{Kind:TypeTable,Row:typePointer(row)}
+	bound := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"data",Type:table},
+	}}
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",UpperBound:&bound},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+
+	number := primitive("number")
+	actualList := Type{Kind:TypeList,Item:typePointer(NullableType(number))}
+	actualRow := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"values",Type:actualList},
+	}}
+	actualTable := Type{Kind:TypeTable,Row:typePointer(actualRow)}
+	actualRecord := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"data",Type:actualTable},
+	}}
+	actual := genericTestPairFunction(actualRecord,number,actualRecord)
+	instantiated,substitution,err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	if got:=substitution["U"]; got.Kind!=TypePrimitive||got.Name!="number" {
+		t.Fatalf("substitution[U] = %v, want number",got)
+	}
+	if instantiated.Return==nil||instantiated.Return.Kind!=TypeRecord {
+		t.Fatalf("instantiated return = %v, want concrete record",instantiated)
+	}
+}
+
+func TestGenericSignatureRejectsNestedDependentBoundViolation(t *testing.T) {
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	listU := Type{Kind:TypeList,Item:typePointer(uVar)}
+	bound := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:listU},
+	}}
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",UpperBound:&bound},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actualRecord := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:Type{Kind:TypeList,Item:typePointer(primitive("text"))}},
+	}}
+	actual := genericTestPairFunction(actualRecord,primitive("number"),actualRecord)
+	if _,_,err:=signature.Instantiate(actual); err==nil {
+		t.Fatal("Instantiate() accepted nested list bound violation")
+	}
+}
+
+
+func TestGenericSignatureInstantiationUsesVarianceAwareConstraintSolver(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	callbackPattern := genericTestFunction(tVar,tVar)
+	pattern := genericTestFunction(callbackPattern,primitive("number"))
+	callbackActual := genericTestFunction(primitive("text"),primitive("number"))
+	actual := genericTestFunction(callbackActual,primitive("number"))
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:pattern,
+	}
+	_,_,err := signature.Instantiate(actual)
+	var constraintErr *GenericConstraintError
+	if !errors.As(err,&constraintErr) {
+		t.Fatalf("Instantiate() error = %v, want variance constraint conflict",err)
+	}
+	if constraintErr.Variable!="T" || constraintErr.Constraint!="lower bound is not assignable to upper bound" {
+		t.Fatalf("unexpected variance diagnostic: %#v",constraintErr)
+	}
+}
+
+func TestGenericSignatureInstantiateCachedSharesConstraintSolverResults(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(tVar,tVar),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	cache := NewGenericInferenceCache(8)
+	for attempt:=0;attempt<2;attempt++ {
+		instantiated,substitution,err:=signature.InstantiateCached(actual,cache)
+		if err!=nil { t.Fatalf("attempt %d: %v",attempt,err) }
+		if instantiated.Return==nil || instantiated.Return.Name!="number" || substitution["T"].Name!="number" {
+			t.Fatalf("attempt %d produced %v / %v",attempt,instantiated,substitution)
+		}
+	}
+	stats:=cache.Stats()
+	if stats.SolveCalls!=1 || stats.Hits!=1 {
+		t.Fatalf("cache stats = %#v, want one solve and one hit",stats)
+	}
+}
+
+
+func TestGenericSignatureInstantiationCompletesUpperOnlyVariableStructurally(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	callbackPattern := genericTestFunction(tVar,primitive("number"))
+	pattern := genericTestFunction(callbackPattern,primitive("number"))
+	callbackActual := genericTestFunction(primitive("text"),primitive("number"))
+	actual := genericTestFunction(callbackActual,primitive("number"))
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:pattern,
+	}
+	instantiated,substitution,err:=signature.Instantiate(actual)
+	if err!=nil { t.Fatalf("Instantiate() error = %v",err) }
+	if got:=substitution["T"];got.Kind!=TypePrimitive||got.Name!="text" {
+		t.Fatalf("substitution[T] = %v, want text from upper-only structural completion",got)
+	}
+	if instantiated.Parameters[0].Type.Parameters[0].Type.Name!="text" {
+		t.Fatalf("instantiated callback parameter = %v, want text",instantiated.Parameters[0].Type.Parameters[0].Type)
+	}
+}
+
+
+// Generic signatures are public semantic inputs. Reject recursive type graphs
+// before free-variable traversal, constraint collection, or substitution.
+func TestGenericSignatureValidateRejectsRecursiveFunctionType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: genericTestFunction(recursive, variable),
+	}
+	if err := signature.Validate(); err == nil {
+		t.Fatal("Validate() accepted a recursive function type")
+	}
+}
+
+func TestGenericSignatureValidateRejectsRecursiveDependentBound(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &recursive}},
+		Function: genericTestFunction(variable, variable),
+	}
+	var signatureErr *GenericSignatureError
+	if err := signature.Validate(); !errors.As(err, &signatureErr) {
+		t.Fatalf("Validate() error = %v, want GenericSignatureError", err)
+	}
+	if signatureErr.Variable != "T" {
+		t.Fatalf("error variable = %q, want T", signatureErr.Variable)
+	}
+}
+
+func TestGenericSignatureInstantiateRejectsRecursiveActualType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: genericTestFunction(variable, variable),
+	}
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	actual := genericTestFunction(recursive, recursive)
+	var signatureErr *GenericSignatureError
+	if _, _, err := signature.Instantiate(actual); !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err)
+	}
+}
+
+
+// Optional generic parameters contribute their underlying value type as
+// evidence; the implicit nullability of the parameter domain must not leak
+// into the inferred type variable.
+func TestGenericSignatureOptionalParameterInfersUnderlyingType(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: variable, Optional: true}},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
+		Return: typePointer(primitive("number")),
+	}
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil {
+		t.Fatalf("Instantiate() error = %v", err)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number (not nullable<number>)", got)
+	}
+	if instantiated.Return == nil || instantiated.Return.Kind != TypePrimitive || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated return = %v, want number", instantiated.Return)
+	}
+	if len(instantiated.Parameters) != 1 || !instantiated.Parameters[0].Optional {
+		t.Fatalf("instantiated optional parameter metadata lost: %#v", instantiated.Parameters)
+	}
+}
+
+func TestGenericSignatureOptionalParameterRejectsRequiredActual(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: variable, Optional: true}},
+			Return: typePointer(variable),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("number")),
+	}
+	if _, _, err := signature.Instantiate(actual); err == nil {
+		t.Fatal("Instantiate() accepted a required actual parameter for an optional generic contract")
+	}
+}
+
+
+// Distinct binders must collect evidence independently across nested
+// parameter positions and both must be substituted throughout the result.
+func TestGenericSignatureInfersMultipleBindersAcrossNestedParameters(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(tVar)}
+	tableU := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: uVar}}})}
+	result := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: listT},
+		{Name: "Rows", Type: tableU},
+	}}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "items", Type: listT},
+				{Name: "rows", Type: tableU},
+			},
+			Return: typePointer(result),
+		},
+	}
+	number, textType := primitive("number"), primitive("text")
+	actualTable := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: textType}}})}
+	actualResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(number)}},
+		{Name: "Rows", Type: actualTable},
+	}}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "items", Type: Type{Kind: TypeList, Item: typePointer(number)}},
+			{Name: "rows", Type: actualTable},
+		},
+		Return: typePointer(actualResult),
+	}
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil {
+		t.Fatalf("Instantiate() error = %v", err)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number", got)
+	}
+	if got := substitution["U"]; got.Kind != TypePrimitive || got.Name != "text" {
+		t.Fatalf("substitution[U] = %v, want text", got)
+	}
+	if instantiated.Return == nil || instantiated.Return.String() != actualResult.String() {
+		t.Fatalf("instantiated return = %v, want %v", instantiated.Return, actualResult)
+	}
+}
+
+func TestGenericSignatureReportsBinderMissingAcrossAllArguments(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
+		Function: genericTestPairFunction(tVar, primitive("number"), tVar),
+	}
+	actual := genericTestPairFunction(primitive("number"), primitive("number"), primitive("number"))
+	_, _, err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError for uninferred U", err)
+	}
+	if signatureErr.Variable != "U" {
+		t.Fatalf("error variable = %q, want U", signatureErr.Variable)
+	}
+}
+
+
+// Declared binder-to-binder bounds participate in solving, rather than
+// waiting until after inference when one side may have no direct evidence.
+func TestGenericSignatureUsesDependentVariableBoundsDuringInference(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	unknown := Type{Kind: TypeUnknown}
+
+	t.Run("lower bound propagates U into T", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T", LowerBound: typePointer(uVar)},
+				{Name: "U"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: unknown}, {Name: "u", Type: primitive("number")},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		for _, name := range []string{"T", "U"} {
+			if got := substitution[name].String(); got != "number" {
+				t.Fatalf("substitution[%s] = %s, want number", name, got)
+			}
+		}
+	})
+
+	t.Run("upper bound propagates T into U", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T"},
+				{Name: "U", UpperBound: typePointer(tVar)},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: primitive("number")}, {Name: "u", Type: unknown},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		for _, name := range []string{"T", "U"} {
+			if got := substitution[name].String(); got != "number" {
+				t.Fatalf("substitution[%s] = %s, want number", name, got)
+			}
+		}
+	})
+}
+
+
+// Structural dependent bounds feed nested generic evidence back into the
+// shared solver, including across more than one binder dependency pass.
+func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	unknown := Type{Kind: TypeUnknown}
+
+	t.Run("lower bound extracts nested upper evidence", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T", LowerBound: typePointer(list(uVar))},
+				{Name: "U"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: list(primitive("number"))}, {Name: "u", Type: primitive("text")},
+		}, Return: typePointer(primitive("boolean"))}
+		_, _, err := signature.Instantiate(actual)
+		var conflict *GenericConstraintError
+		if !errors.As(err, &conflict) {
+			t.Fatalf("Instantiate() error = %v, want a propagated generic constraint conflict", err)
+		}
+		if conflict.Variable != "U" || conflict.Constraint != "lower bound is not assignable to upper bound" {
+			t.Fatalf("unexpected propagated conflict: %#v", conflict)
+		}
+		if !strings.Contains(conflict.FirstPath, "parameter.u") || !strings.Contains(conflict.SecondPath, "declared.T.lower") {
+			t.Fatalf("propagated conflict lost source paths: %#v", conflict)
+		}
+	})
+
+	t.Run("upper bound extracts nested lower evidence", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T"},
+				{Name: "U", UpperBound: typePointer(list(vVar))},
+				{Name: "V"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar}, {Name: "v", Type: vVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: primitive("number")}, {Name: "u", Type: list(primitive("text"))}, {Name: "v", Type: unknown},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		if got := substitution["V"].String(); got != "text" {
+			t.Fatalf("V = %s, want text", got)
+		}
+	})
+}
+
+
+// Structural dependencies can require multiple solver rounds: the first
+// bound infers U, whose own dependent bound then provides evidence for V.
+func TestGenericSignaturePropagatesMultiHopStructuralBoundsWithUnknownFormalArguments(t *testing.T) {
 	tVar := Type{Kind: TypeVariable, Name: "T"}
 	uVar := Type{Kind: TypeVariable, Name: "U"}
 	vVar := Type{Kind: TypeVariable, Name: "V"}
