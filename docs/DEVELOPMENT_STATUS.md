@@ -28111,3 +28111,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added tests proving batch composability (A then B equals A||B), gap rejection and tamper rejection.
 - Security boundary: this is a digest primitive only, not a retention proof. The authoritative coordination checkpoint still stores legacy full-prefix SHA-256 and lacks chain algorithm/base-anchor identity. Existing proof verifier remains unchanged and requires the complete legacy prefix. No additional GC deletion is authorized by this change.
 - See docs/P10-342.md. Exact-HEAD build/tests/race/vet remain unverified.
+
+
+## P10-343 — Versioned WAL checkpoint identity
+
+- Added versioned checkpoint metadata for digest algorithm, stream, through sequence, base sequence, base Anchor hash, chain digest, coordination revision and timestamp.
+- Added explicit legacy full-prefix SHA-256 adapter preserving old semantics and an anchored-chain constructor requiring a valid Anchor base.
+- Added validation for algorithm versions, base/through sequence relationship, nonzero digest/anchor and snapshot revision bounds.
+- Integration is deliberately incomplete: the existing v2 snapshot still stores the legacy checkpoint map; this new type is not yet wired into snapshot clone/validation, file/memory CAS or checkpoint writer. Legacy proof remains authoritative and still requires the complete prefix. No extra GC deletion is enabled.
+- See docs/P10-343.md. Exact-HEAD CI/build/tests/race/vet remain unverified.
