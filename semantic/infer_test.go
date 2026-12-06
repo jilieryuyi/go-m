@@ -1520,3 +1520,48 @@ func TestInferTypesGenericBuiltinHigherOrderCallback(t *testing.T) {
 		})
 	}
 }
+
+
+func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testing.T) {
+	program, diagnostics := parser.Parse("HostTransform({1, 2}, (value) => \"mapped\")")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
+	listU := Type{Kind: TypeList, Item: typePointer(uVariable)}
+	number := primitive("number")
+	callback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
+		Return: typePointer(uVariable),
+	}
+	generic := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}, {Name: "U", UpperBound: &number}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "values", Type: listT},
+				{Name: "mapper", Type: callback},
+			},
+			Return: typePointer(listU),
+		},
+	}
+	registry, err := NewBuiltinRegistry("generic-hof-bound-v1", []BuiltinDescriptor{{
+		Name: "HostTransform", GenericSignature: &generic,
+	}})
+	if err != nil { t.Fatal(err) }
+	invocation := program.Expression.(*ast.InvokeExpr)
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("callback result outside U's upper bound must be diagnosed")
+	}
+	want := invocation.Arguments[1].GetSpan()
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "generic builtin invocation") {
+			found = true
+			if diagnostic.Span != want {
+				t.Fatalf("generic diagnostic span = %+v, want callback argument span %+v; diagnostic=%#v", diagnostic.Span, want, diagnostic)
+			}
+		}
+	}
+	if !found { t.Fatalf("missing generic builtin diagnostic: %#v", inferred.Diagnostics) }
+}
