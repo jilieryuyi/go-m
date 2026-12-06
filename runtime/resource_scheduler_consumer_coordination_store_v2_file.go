@@ -146,12 +146,14 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 		if err := json.Unmarshal(envelope.Snapshot, &v1); err != nil { return fmt.Errorf("decode v1 coordination snapshot: %w", err) }
 		migrated, err := MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(v1)
 		if err != nil { return fmt.Errorf("migrate v1 coordination snapshot: %w", err) }
-		s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(migrated)
+		// Migration creates a fresh snapshot owned by this store; Load still clones at the API boundary.
+		s.snapshot = migrated
 	case 2:
 		var file resourceRecoveryTaskConsumerCoordinationFileV2
 		if err := json.Unmarshal(data, &file); err != nil { return fmt.Errorf("decode v2 coordination snapshot: %w", err) }
 		if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(file.Snapshot); err != nil { return fmt.Errorf("invalid v2 coordination snapshot: %w", err) }
-		s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(file.Snapshot)
+		// JSON decoding created fresh maps/slices, so the store can take ownership directly.
+		s.snapshot = file.Snapshot
 	default:
 		return fmt.Errorf("unsupported coordination snapshot version %d", envelope.Version)
 	}
@@ -187,10 +189,14 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	if expected == ^uint64(0) {
 		return fmt.Errorf("coordination revision overflow: cannot advance beyond %d", expected)
 	}
-	currentSnapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(s.snapshot)
+	// refreshLocked replaced the prior snapshot rather than mutating it; retain its
+	// top-level value as the immutable comparison baseline without a deep copy.
+	currentSnapshot := s.snapshot
 	if next.Revision != expected+1 { return fmt.Errorf("next coordination revision must equal expected revision plus one") }
 	if err := ctx.Err(); err != nil { return err }
-	file := resourceRecoveryTaskConsumerCoordinationFileV2{Version: 2, Snapshot: CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)}
+	// Marshal reads next synchronously and does not retain it. The store clones
+	// next only after the durable replacement succeeds.
+	file := resourceRecoveryTaskConsumerCoordinationFileV2{Version: 2, Snapshot: next}
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil { return fmt.Errorf("encode v2 coordination snapshot: %w", err) }
 	dir := filepath.Dir(s.path)
