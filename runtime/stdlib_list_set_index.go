@@ -46,7 +46,11 @@ func scalarListValueKey(value Value) (listValueKey, bool) {
 }
 
 func (set *listValueSet) add(value Value) {
-	fingerprint, fingerprintOK := eagerCompositeFingerprint(value)
+	var fingerprint string
+	fingerprintOK := false
+	if value.Kind() == KindList || value.Kind() == KindRecord {
+		fingerprint, fingerprintOK = eagerCompositeFingerprint(value)
+	}
 	set.addWithFingerprint(value, fingerprint, fingerprintOK)
 }
 
