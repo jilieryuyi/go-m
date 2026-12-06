@@ -12479,3 +12479,13 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Diagnostic snapshots detach source-location data from mutable error inputs.
 - AST-to-diagnostic location population remains an explicit follow-up; no source locations are fabricated.
 - Local Go validation has not been run; exact-HEAD CI remains pending.
+
+
+## P9-196 — AST source-span bridge
+
+- Added SourceSpanFromAST to translate existing AST node ranges into generic diagnostic source spans.
+- Added GenericRelatedInformationFromAST for declaration and argument cross-references.
+- Kept file identity explicit and handled nil AST nodes without inventing locations.
+- Added conversion regressions for offsets, coordinates, and related-information entries.
+- P9-195's workflow showed five failed jobs; GitHub's job-log download returned missing log blobs, preventing root-cause analysis.
+- Local Go validation has not been run; exact-HEAD CI remains pending.
