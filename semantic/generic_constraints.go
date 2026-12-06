@@ -56,6 +56,18 @@ type genericConstraintRelationKey struct {
 	super string
 }
 
+// genericConstraintRelationIndexForPaths avoids building a relation map when
+// diagnostic evidence has no propagation hops. Most direct-bound conflicts
+// have a one-node route and need no relation metadata lookup.
+func genericConstraintRelationIndexForPaths(relations []GenericTypeRelation, paths ...string) map[genericConstraintRelationKey]*GenericTypeRelation {
+	for _, path := range paths {
+		if strings.Contains(path, " -> ") {
+			return indexGenericConstraintRelations(relations)
+		}
+	}
+	return nil
+}
+
 func indexGenericConstraintRelations(relations []GenericTypeRelation) map[genericConstraintRelationKey]*GenericTypeRelation {
 	// Keep pointers into the immutable relation slice instead of copying each
 	// relation value and its provenance slice headers into the map. The slice
@@ -1218,7 +1230,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			evidenceRoute := genericConstraintRoute(lowerRoutes, name, evidence)
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
-				relationIndex := indexGenericConstraintRelations(s.relations)
+				relationIndex := genericConstraintRelationIndexForPaths(s.relations, candidateRoute, evidenceRoute)
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(evidence),
 					FirstPath: candidateSource, SecondPath: evidenceSource,
@@ -1238,7 +1250,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				relationIndex := indexGenericConstraintRelations(s.relations)
+				relationIndex := genericConstraintRelationIndexForPaths(s.relations, candidateRoute, genericConstraintRoute(upperRoutes, name, upper))
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(upper),
 					FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper),
