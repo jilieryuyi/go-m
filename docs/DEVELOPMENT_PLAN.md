@@ -6640,3 +6640,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Independently inject directory Open, Sync and Close failures.
 - [ ] Implement Rotation Intent persistence fault injection and restart reconciliation.
 - [ ] Diagnose failed CI and run formatting, focused tests, full suite, race detector and vet.
+
+## P10-324 — WAL Manifest directory durability fault injection
+
+- [x] Add per-store directory opener and narrow Sync/Close interface.
+- [x] Preserve both Sync and Close errors when both fail.
+- [x] Inject directory Open, Sync, Close and combined Sync+Close failures.
+- [x] Verify all post-Rename failures are classified as durability uncertain.
+- [ ] Implement Rotation Intent persistence fault injection and restart reconciliation.
+- [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
