@@ -138,6 +138,49 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	inferred, err := constraints.SolveCached(cache)
 	if err != nil { return Type{}, nil, err }
 
+	// Resolve structural dependent bounds in stages. Once a binder has a
+	// concrete candidate, match that candidate against the bound's structure
+	// to extract evidence for variables nested inside the bound. Lower bounds
+	// reverse the matching polarity (List<U> <: List<number> means U <: number);
+	// upper bounds preserve it (List<number> <: List<U> means number <: U).
+	// Re-solving after each pass allows evidence to travel through chains of
+	// structural dependencies without teaching the finite-bound solver to
+	// store unresolved composite types as ordinary concrete bounds.
+	for pass := 0; pass < len(s.Parameters)+1; pass++ {
+		before := constraints.Fingerprint()
+		for _, parameter := range s.Parameters {
+			candidate, exists := inferred[parameter.Name]
+			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
+				continue
+			}
+			for _, bound := range []struct {
+					label string
+					typ *Type
+					polarity genericConstraintPolarity
+				}{
+					{label: "lower", typ: parameter.LowerBound, polarity: genericContravariant},
+					{label: "upper", typ: parameter.UpperBound, polarity: genericCovariant},
+				} {
+					if bound.typ == nil || len(freeTypeVariables(*bound.typ)) == 0 || bound.typ.Kind == TypeVariable {
+						continue
+					}
+					staged := NewGenericConstraintSet()
+					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, "declared."+parameter.Name+"."+bound.label) {
+						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String()}
+					}
+					if err := constraints.Merge(staged); err != nil {
+						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error()}
+					}
+				}
+			}
+		}
+		if constraints.Fingerprint() == before {
+			break
+		}
+		inferred, err = constraints.SolveCached(cache)
+		if err != nil { return Type{}, nil, err }
+	}
+
 	// Preserve the structural unifier as a completion step for upper-only
 	// variables. Seed it with solved lower-bound substitutions so it cannot
 	// silently replace the constraint engine's selected solution.
