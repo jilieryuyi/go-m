@@ -67,6 +67,6 @@ func TestMemberTypeCacheConcurrentLifecycle(t *testing.T) {
 
 	stats := cache.Stats()
 	if stats.Entries > 2 {
-		t.Fatalf(unexpected cache entry count after concurrent lifecycle: %#v", stats)
+		t.Fatalf("unexpected cache entry count after concurrent lifecycle: %#v", stats)
 	}
 }
