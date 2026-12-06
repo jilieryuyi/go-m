@@ -579,7 +579,7 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 			} else {
 				diagnostics = append(diagnostics, Diagnostic{
 					Code: DiagnosticInvalidInvocation, Severity: SeverityError,
-					Message: fmt.Sprintf("function accepts at most %d positional arguments, got more", len(parameters)),
+					Message: "no unbound parameter remains for positional argument",
 					Span: argument.GetSpan(),
 				})
 				continue
