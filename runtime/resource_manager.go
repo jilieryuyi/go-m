@@ -308,6 +308,11 @@ func (m *ResourceManager) DependencyGraph() ResourceDependencyGraph {
 	if m == nil { return ResourceDependencyGraph{} }
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.dependencyGraphLocked()
+}
+
+// dependencyGraphLocked builds a detached snapshot while m.mu is held.
+func (m *ResourceManager) dependencyGraphLocked() ResourceDependencyGraph {
 	nodes := make(map[resourceNode]struct{})
 	indegree := make(map[resourceNode]int)
 	adjacency := make(map[resourceNode][]resourceNode)
@@ -432,6 +437,27 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 	return stats
 }
 
+// poolCloseOrderLocked returns pools in dependency-aware, deterministic order.
+// Callers must hold m.mu. Resource edges point from dependents to dependencies,
+// so the graph's topological order is also the desired cleanup order.
+func (m *ResourceManager) poolCloseOrderLocked() []string {
+	seen := make(map[string]bool, len(m.pools))
+	order := make([]string, 0, len(m.pools))
+	graph := m.dependencyGraphLocked()
+	for _, node := range graph.TopologicalOrder {
+		if _, exists := m.pools[node.Pool]; exists && !seen[node.Pool] {
+			seen[node.Pool] = true
+			order = append(order, node.Pool)
+		}
+	}
+	remaining := make([]string, 0, len(m.pools)-len(order))
+	for name := range m.pools {
+		if !seen[name] { remaining = append(remaining, name) }
+	}
+	sort.Strings(remaining)
+	return append(order, remaining...)
+}
+
 // Close prevents new pools/acquisitions and closes every managed pool. If a
 // pool has active leases or cleanup failures, errors are joined and a later
 // Close call retries outstanding cleanup.
@@ -448,22 +474,29 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	m.recordAuditLocked("manager-close", "", "", "", nil)
+	poolOrder := m.poolCloseOrderLocked()
 	pools := make([]struct {
 		name string
 		pool *ResourcePool
 	}, 0, len(m.pools))
-	for name, pool := range m.pools {
-		pools = append(pools, struct {
-			name string
-			pool *ResourcePool
-		}{name: name, pool: pool})
+	for _, name := range poolOrder {
+		if pool := m.pools[name]; pool != nil {
+			pools = append(pools, struct {
+				name string
+				pool *ResourcePool
+			}{name: name, pool: pool})
+		}
 	}
 	m.mu.Unlock()
 
 	var failures []error
 	for _, item := range pools {
+		m.recordAudit("pool-close-start", item.name, "", "", nil)
 		if err := item.pool.Close(ctx); err != nil {
+			m.recordAudit("pool-close-failed", item.name, "", "", err)
 			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+		} else {
+			m.recordAudit("pool-close-finished", item.name, "", "", nil)
 		}
 	}
 	return errors.Join(failures...)
