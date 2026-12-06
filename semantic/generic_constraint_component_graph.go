@@ -38,6 +38,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 		s.componentGraphCache = graph
 		s.componentGraphAdjacency = nil
 		s.componentGraphPosition = nil
+		s.componentGraphComponentOf = nil
 		s.componentGraphVersion = s.relationVersion
 		s.componentGraphCached = true
 		return graph
@@ -48,6 +49,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 			componentOf[name] = index
 		}
 	}
+	s.componentGraphComponentOf = componentOf
 	edgeSet := make(map[[2]int]struct{})
 	adjacency := make([][]int, len(components))
 	indegree := make([]int, len(components))
@@ -116,11 +118,10 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	if len(s.componentGraphAdjacency) != len(graph.Components) {
 		s.componentGraphAdjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
 	}
-	componentOf := make(map[string]int)
-	for index, component := range graph.Components {
-		for _, name := range component {
-			componentOf[name] = index
-		}
+	componentOf := s.componentGraphComponentOf
+	if len(componentOf) == 0 {
+		componentOf = genericComponentIndexByName(graph.Components)
+		s.componentGraphComponentOf = componentOf
 	}
 	from, fromOK := componentOf[sub]
 	to, toOK := componentOf[super]
@@ -281,6 +282,16 @@ func genericComponentLocalTopologicalOrder(
 	return order, len(order) == high-low+1
 }
 
+func genericComponentIndexByName(components [][]string) map[string]int {
+	index := make(map[string]int)
+	for componentIndex, component := range components {
+		for _, name := range component {
+			index[name] = componentIndex
+		}
+	}
+	return index
+}
+
 func genericComponentAdjacency(componentCount int, edges [][2]int) [][]int {
 	adjacency := make([][]int, componentCount)
 	for _, edge := range edges {
@@ -337,6 +348,7 @@ func (s *GenericConstraintSet) invalidateComponentGraphCache() {
 	s.componentGraphCache = GenericConstraintComponentGraph{}
 	s.componentGraphAdjacency = nil
 	s.componentGraphPosition = nil
+	s.componentGraphComponentOf = nil
 }
 
 func cloneGenericConstraintComponentGraph(source GenericConstraintComponentGraph) GenericConstraintComponentGraph {
