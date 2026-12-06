@@ -1091,3 +1091,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-161 — End-to-end generic callback inference](docs/P9-161.md)
 
 - [P9-162 — Nested structural generic callback results](docs/P9-162.md)
+
+- [P9-163 — Multi-argument generic evidence merging](docs/P9-163.md)
