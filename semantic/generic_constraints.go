@@ -124,6 +124,9 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 		evidence[index].SourceSegments = append([]string(nil), item.SourceSegments...)
 		evidence[index].PropagationSteps = append([]string(nil), item.PropagationSteps...)
 		evidence[index].PropagationEdges = append([]GenericConstraintPropagationStep(nil), item.PropagationEdges...)
+		for edgeIndex := range evidence[index].PropagationEdges {
+			evidence[index].PropagationEdges[edgeIndex].RelationLocation = cloneSourceSpan(item.PropagationEdges[edgeIndex].RelationLocation)
+		}
 		evidence[index].Location = cloneSourceSpan(item.Location)
 	}
 	return GenericDiagnostic{
