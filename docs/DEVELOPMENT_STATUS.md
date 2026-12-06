@@ -12444,3 +12444,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Function parameter diagnostics remain positional.
 - Added regressions proving diagnostic paths remain stable when Record field declaration order changes.
 - Changes are committed; local Go validation has not been run. Exact-HEAD CI remains the acceptance gate.
+
+
+## P9-192 — Structured generic diagnostics
+
+- Added exported GenericDiagnosticCode values and Code/Path fields on GenericSignatureError while preserving Error() and Reason.
+- Callable shape mismatch and dependent structural-bound mismatch now expose stable machine-readable categories and exact structural paths.
+- Added public API regressions for both diagnostic paths.
+- Other error branches still need systematic code classification; tests have not been run locally and exact-HEAD CI remains the acceptance gate.
