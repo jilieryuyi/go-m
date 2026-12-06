@@ -117,3 +117,85 @@ func TestBuiltinRegistryDeepSnapshotsDetachNestedTypeGraphs(t *testing.T) {
 		t.Fatal("Descriptors leaked nested signature storage")
 	}
 }
+
+
+func TestGenericBuiltinSignatureIsUsedForInvocationInference(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	number := primitive("number")
+	upper := CloneType(number)
+	generic := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &upper}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
+			Return: typePointer(tVariable),
+		},
+	}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{
+		Name: "HostIdentity", GenericSignature: &generic,
+	}})
+	if err != nil { t.Fatal(err) }
+
+	program := parseProgramForResolution(t, "section Main; Result = HostIdentity(42);")
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	result := inferred.Types[program.Sections[0].Members[0].Value]
+	if result.String() != "number" {
+		t.Fatalf("generic builtin invocation type = %s; diagnostics=%#v", result.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("valid generic builtin invocation diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestGenericBuiltinInvocationEnforcesDeclaredUpperBound(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	upper := primitive("number")
+	generic := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &upper}},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
+			Return: typePointer(tVariable),
+		},
+	}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{
+		Name: "HostIdentity", GenericSignature: &generic,
+	}})
+	if err != nil { t.Fatal(err) }
+
+	program := parseProgramForResolution(t, "section Main; Result = HostIdentity(\"not a number\");")
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("generic builtin invocation violating its upper bound must be diagnosed")
+	}
+	if !strings.Contains(inferred.Diagnostics[0].Message, "generic builtin invocation") {
+		t.Fatalf("diagnostic = %#v, want generic builtin bound failure", inferred.Diagnostics[0])
+	}
+}
+
+func TestBuiltinRegistryCopiesGenericSignatureMetadata(t *testing.T) {
+	upper := primitive("number")
+	generic := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &upper}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}}},
+			Return: typePointer(Type{Kind: TypeVariable, Name: "T"}),
+		},
+	}
+	registry, err := NewBuiltinRegistry("generic-copy-v1", []BuiltinDescriptor{{
+		Name: "HostIdentity", GenericSignature: &generic,
+	}})
+	if err != nil { t.Fatal(err) }
+	upper.Kind = TypeText
+	generic.Function.Parameters[0].Type = primitive("text")
+	loaded, ok := registry.Lookup("HostIdentity")
+	if !ok || loaded.GenericSignature == nil {
+		t.Fatal("generic signature metadata missing from registry")
+	}
+	if loaded.GenericSignature.Parameters[0].UpperBound.String() != "number" ||
+		loaded.GenericSignature.Function.Parameters[0].Type.String() != "T" {
+		t.Fatalf("generic metadata was not detached: %#v", loaded.GenericSignature)
+	}
+}
