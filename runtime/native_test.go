@@ -1053,11 +1053,10 @@ func TestEvaluatorGenericNativeReturnContractUsesInferredType(t *testing.T) {
 }
 
 
-func TestEvaluatorAutomaticallyInfersNestedNativeGenericTypes(t *testing.T) {
+func TestNativeFunctionInfersNestedGenericTypesFromMaterializedArguments(t *testing.T) {
 	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	listOfVariable := semantic.Type{Kind: semantic.TypeList, Item: &variable}
-	registry := NewNativeRegistry()
-	if err := registry.Register(&NativeFunction{
+	function := &NativeFunction{
 		Name: "firstGeneric",
 		Parameters: []NativeParameter{{Name: "values", Type: &listOfVariable}},
 		ReturnType: &variable,
@@ -1068,14 +1067,16 @@ func TestEvaluatorAutomaticallyInfersNestedNativeGenericTypes(t *testing.T) {
 			}
 			return items[0], nil
 		},
-	}); err != nil {
+	}
+	actual := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	instantiated, err := function.InstantiateForArguments([]Value{actual}, []bool{true}, NewEvaluationContext())
+	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := evalWithNative(t, "firstGeneric({1, 2, 3})", registry)
-	if err != nil || got.String() != "1" {
-		t.Fatalf("nested generic list call = %v, %v", got, err)
+	if got, want := instantiated.FunctionType().String(), "function(values: list<number>) as number"; got != want {
+		t.Fatalf("specialized nested signature = %s, want %s", got, want)
 	}
-	if _, err := evalWithNative(t, `firstGeneric({"wrong"})`, registry); err != nil {
-		t.Fatalf("text list should infer T=text and remain valid: %v", err)
+	if _, err := instantiated.Invoke([]Value{ListValue(TextValue("wrong"))}, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("nested generic argument error = %v, want ErrNativeArgumentType", err)
 	}
 }
