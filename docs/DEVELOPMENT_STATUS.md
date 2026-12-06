@@ -1,6 +1,15 @@
 # Development Status
 
 Last updated: 2026-12-07
+
+## P10-329 — WAL recovery cancellation after durable ActiveCreated checkpoint
+
+- Added a deterministic regression for cancellation after the replacement active segment and its `ActiveCreated` intent checkpoint are durable, but before target-manifest publication.
+- Verified cancellation preserves the source manifest and durable checkpoint; retry with a fresh context completes the CAS and commits the intent.
+- This is restart-equivalent state coverage, not a hard power-loss or filesystem hardware durability test. See [P10-329](P10-329.md).
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment. No passing test result is claimed.
+
+Last updated: 2026-12-07
 ## P10-281 — Outbox scale benchmarks and validation lookup optimization
 
 - Added 1K/10K/100K benchmark cases for bounded page lookup (including detached snapshot clone), snapshot load/clone, and index rebuild. Use `go test ./runtime -run '^## P10-280 — Graceful Outbox Dispatcher shutdown
