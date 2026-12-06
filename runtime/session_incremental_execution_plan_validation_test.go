@@ -222,3 +222,64 @@ func TestValidateIncrementalExecutionPlanForSessionChecksMixedSCCCycleFlags(t *t
 		}
 	}
 }
+
+
+func TestValidateIncrementalExecutionPlanChecksRemovedMetadata(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main;
+		A = 1;
+		B = A + 1;
+		C = B + 1;
+	`)
+	currentProgram := parseSessionProgram(t, `section Main;
+		A = 1;
+		C = 100;
+	`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 31)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if len(plan.Removed) != 1 || plan.Removed[0] != (semantic.MemberIdentity{Section: "Main", Member: "B"}) {
+		t.Fatalf("removed identities = %+v, want Main!B", plan.Removed)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
+		t.Fatalf("valid removal metadata rejected: %v", err)
+	}
+
+	t.Run("omitted from plan list", func(t *testing.T) {
+		mutated := plan
+		mutated.Removed = nil
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "does not match dependency diff") {
+			t.Fatalf("error = %v, want removed/diff mismatch", err)
+		}
+	})
+	t.Run("duplicate plan identity", func(t *testing.T) {
+		mutated := plan
+		mutated.Removed = append(append([]semantic.MemberIdentity(nil), plan.Removed...), plan.Removed[0])
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "more than once") {
+			t.Fatalf("error = %v, want duplicate removal rejection", err)
+		}
+	})
+	t.Run("inconsistent diff kind", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Removed[0].Kind = semantic.MemberModified
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "inconsistent removal metadata") {
+			t.Fatalf("error = %v, want inconsistent removal metadata", err)
+		}
+	})
+	t.Run("removed identity still current", func(t *testing.T) {
+		mutated := plan
+		mutated.Removed = append([]semantic.MemberIdentity(nil), plan.Removed...)
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Removed[0] = semantic.MemberIdentity{Section: "Main", Member: "A"}
+		mutated.Diff.Removed[0].Identity = mutated.Removed[0]
+		if err := ValidateIncrementalExecutionPlanForSession(mutated, current); err == nil || !strings.Contains(err.Error(), "still present") {
+			t.Fatalf("error = %v, want current-graph removal rejection", err)
+		}
+	})
+}
