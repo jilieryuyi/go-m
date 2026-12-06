@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,5 +270,61 @@ func TestFileCoordinationStoreV2CleansOnlyItsAbandonedTemporaryFiles(t *testing.
 	}
 	if data, err := os.ReadFile(otherTemp); err != nil || string(data) != "incomplete" {
 		t.Fatalf("unrelated temporary file was changed: data=%q err=%v", data, err)
+	}
+}
+
+
+func TestFileCoordinationStoreV2ReportsDirectorySyncFailureAfterInstall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.syncDirectory = func(string) error {
+		return errors.New("injected directory sync failure")
+	}
+	next := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+			Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	err = store.CompareAndSwap(context.Background(), 0, next)
+	if err == nil || !strings.Contains(err.Error(), "durability is uncertain") {
+		t.Fatalf("CompareAndSwap error = %v, want explicit uncertain-durability error", err)
+	}
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := reopened.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Revision != 1 {
+		t.Fatalf("durable revision = %d, want installed revision 1", got.Revision)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(got); err != nil {
+		t.Fatalf("installed snapshot is invalid: %v", err)
+	}
+}
+
+func TestFileCoordinationStoreV2TempCleanupTreatsSnapshotNameLiterally(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "[coord]*.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownTemp := filepath.Join(dir, ".[coord]*.json.consumer-coordination-v2-abandoned.tmp")
+	if err := os.WriteFile(ownTemp, []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
+		t.Fatalf("literal-name abandoned temp still exists: %v", err)
 	}
 }
