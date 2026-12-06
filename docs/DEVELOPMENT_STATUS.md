@@ -89,6 +89,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Replaced recursive `Type.String()` traversal with an explicit task stack.
 - Preserved diagnostic rendering for primitive, variable, nullable, list, record, table and function types, including active-path cycle markers and repeated rendering of shared acyclic subgraphs.
 - Added a bounded recursive reference formatter for exact-output comparison and a 20,000-level nested-list regression.
+- Follow-up compatibility fix: non-nil nullable types retain the established `inner?` spelling; exact-output differential coverage guards this behavior.
 - Exact-HEAD gofmt, targeted tests, full tests, race, vet and fuzz remain unverified because GitHub Actions jobs have repeatedly completed without allocating runner steps.
 
 
