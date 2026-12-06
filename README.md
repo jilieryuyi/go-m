@@ -46,6 +46,7 @@ See:
 - [P10-180 — Reference-counted resources across sessions](docs/P10-180.md)
 - [P10-181 — Dependency-aware session resource teardown](docs/P10-181.md)
 - [P10-182 — Cleanup state reporting and cooperative deadlines](docs/P10-182.md)
+- [P10-183 — Failed cleanup recovery](docs/P10-183.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
