@@ -12264,3 +12264,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - NativeFunction and Closure invocation now use the same evidence ordering and substitution mechanism; Closure parameter and return contracts consume substituted types.
 - Added tests for nested generic evidence, no-force behavior, and atomic conflict rejection. See [P9-171](P9-171.md).
 - Limitation: the current user-facing AST type grammar does not yet declare generic type variables, so Closure integration prepares the runtime contract but does not add generic syntax.
+
+
+### P9-172 — Explicit generic type-variable syntax (2026-12-06)
+
+- Added explicit `typevar T` syntax in type annotations and the corresponding AST node with deep-clone support.
+- Semantic type conversion preserves the variable identity; source-level generic invocation inference now has a path from parsed M syntax into the existing generic unifier.
+- Added tests for generic identity return inference and conflicting evidence across parameters. See [P9-172](P9-172.md).
+- This is an explicit variable reference form; a separate declaration/constraint syntax and full generic scope diagnostics remain future work.
