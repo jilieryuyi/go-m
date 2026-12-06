@@ -64,6 +64,12 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) update(
 	return fmt.Errorf("consumer coordination ownership update exceeded conflict retry limit")
 }
 
+func cloneResourceRecoveryTaskConsumerFencedEffect(in ResourceRecoveryTaskConsumerFencedEffect) ResourceRecoveryTaskConsumerFencedEffect {
+	out := in
+	out.Payload = append([]byte(nil), in.Payload...)
+	return out
+}
+
 func findResourceRecoveryTaskConsumerOwner(
 	snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshot,
 	key resourceRecoveryTaskConsumerTaskKey,
