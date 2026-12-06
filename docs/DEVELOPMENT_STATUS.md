@@ -20,7 +20,7 @@ Last updated: 2026-12-07
 - The legacy unified memory and file coordination stores now reject revision overflow before increment arithmetic.
 - File persistence rejects short writes and reports directory open/sync/close failures after atomic installation as durability-uncertain outcomes; the in-memory snapshot tracks the installed revision.
 - Added overflow regressions for both store implementations and directory-sync failure coverage. See docs/P10-264.md.
-- Previous workflow run 47690678753 failed all jobs almost immediately without runner/step/log details; failed-job rerun was requested. New commits still require independent CI verification.
+- Previous and subsequent workflow runs (including 47690951087) failed all five jobs within seconds without runner/step/log details, despite jobs targeting ubuntu-latest. This points to workflow/runner availability before test execution, not a demonstrated code failure; no green CI result is claimed.
 
 ## Overall
 
