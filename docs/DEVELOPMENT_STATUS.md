@@ -27930,3 +27930,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added a regression that injects directory-Sync failure, verifies the CAS reports an uncertain outcome, and reopens the store to prove the renamed generation is visible. Callers must reload authoritative state before retrying; blindly retrying a non-idempotent transition can conflict with an already-installed generation.
 - This covers the post-rename directory-sync boundary only. Temp creation, chmod, short write, file Sync, close, and rename remain separate follow-up fault points. Exact-HEAD formatting, compilation, tests, race, and vet remain unverified.
 - See `docs/P10-321.md`.
+
+## P10-322 — WAL Manifest atomic writer fault injection
+
+- Added per-store temporary-file factory, rename, and cleanup-remove operations; production defaults remain standard-library filesystem operations.
+- Added a narrow temp-file interface and regression injection for create, chmod, write, short write, file Sync, file Close, and Rename.
+- The writer now rejects short writes even when the file operation returns a nil error.
+- Each injected pre-rename failure verifies the committed Manifest bytes remain unchanged. P10-321 continues to cover post-rename directory-Sync uncertainty.
+- Cleanup Remove and directory Open/Sync/Close sub-operations remain follow-up fault points. Exact-HEAD formatting, build, tests, race and vet are unverified. See docs/P10-322.md.
