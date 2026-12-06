@@ -207,6 +207,20 @@ func ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(
 			return fmt.Errorf("WAL manifest transition modified or reordered sealed segment %q", previous.ID)
 		}
 	}
+	if current.ActiveSegmentID != "" &&
+		(next.ActiveSegmentID != current.ActiveSegmentID || next.ActiveFileName != current.ActiveFileName) {
+		if len(next.Segments) != len(current.Segments)+1 {
+			return fmt.Errorf("WAL rotation must seal exactly the previous active segment")
+		}
+		sealed := next.Segments[len(next.Segments)-1]
+		if sealed.ID != current.ActiveSegmentID || sealed.FileName != current.ActiveFileName ||
+			sealed.FirstSequence != current.ActiveFirstSequence {
+			return fmt.Errorf("WAL rotation must preserve the previous active segment identity and first sequence")
+		}
+		if sealed.LastSequence == ^uint64(0) || next.ActiveFirstSequence != sealed.LastSequence+1 {
+			return fmt.Errorf("new active WAL segment must begin immediately after the sealed segment")
+		}
+	}
 	return nil
 }
 
