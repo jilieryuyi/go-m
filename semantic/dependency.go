@@ -767,8 +767,21 @@ func (g *DependencyGraph) AffectedByChangesByKind(kinds MemberDependencyKind, ch
 		seen[member] = struct{}{}
 		queue = append(queue, member)
 	}
+	// Build the filtered reverse index once. Calling DependentsOfByKind for
+	// every visited node would rescan the complete graph at each BFS step.
+	reverse := make(map[*ast.SectionMember]map[*ast.SectionMember]MemberDependencyKind)
+	for consumer, node := range g.Nodes {
+		if consumer == nil || node == nil { continue }
+		for _, edge := range node.Edges {
+			if edge.To == nil || edge.Kind&kinds == 0 { continue }
+			if reverse[edge.To] == nil {
+				reverse[edge.To] = make(map[*ast.SectionMember]MemberDependencyKind)
+			}
+			reverse[edge.To][consumer] |= edge.Kind
+		}
+	}
 	for cursor := 0; cursor < len(queue); cursor++ {
-		for _, dependent := range g.DependentsOfByKind(queue[cursor], kinds) {
+		for dependent := range reverse[queue[cursor]] {
 			if _, exists := seen[dependent]; exists { continue }
 			seen[dependent] = struct{}{}
 			queue = append(queue, dependent)
