@@ -203,15 +203,6 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					in.addDiagnostic("required parameter "+parameter.Name+" was not supplied", n.GetSpan())
 				}
 			}
-			positionalCount := 0
-			for _, argument := range n.Arguments {
-				if argument != nil && argument.Name == nil {
-					positionalCount++
-				}
-			}
-			if positionalCount > len(fn.Parameters) {
-				in.addDiagnostic(fmt.Sprintf("function accepts at most %d positional arguments, got %d", len(fn.Parameters), positionalCount), n.GetSpan())
-			}
 			variables := make(map[string]Type)
 			genericEvidenceSources := make(map[string][]string)
 			actualTypes := make(map[*ast.Argument]Type, len(bindings))
@@ -585,10 +576,14 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 			if nextPositional < len(parameters) {
 				parameterIndex = nextPositional
 				nextPositional++
+			} else {
+				diagnostics = append(diagnostics, Diagnostic{
+					Code: DiagnosticInvalidInvocation, Severity: SeverityError,
+					Message: fmt.Sprintf("function accepts at most %d positional arguments, got more", len(parameters)),
+					Span: argument.GetSpan(),
+				})
+				continue
 			}
-		}
-		if parameterIndex < 0 {
-			continue
 		}
 		if used[parameterIndex] {
 			diagnostics = append(diagnostics, Diagnostic{Code: DiagnosticInvalidInvocation, Severity: SeverityError, Message: "parameter supplied more than once: " + parameters[parameterIndex].Name, Span: argument.GetSpan()})
