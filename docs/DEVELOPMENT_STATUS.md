@@ -13473,3 +13473,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Expose Task and Tasks queries and count canceled tasks separately in scheduler statistics.
 - Re-submitting failed/canceled tasks starts a fresh retry budget; already succeeded tasks are treated as completed.
 - Added tests for detached store snapshots, restoration after scheduler recreation, durable terminal state, and cancellation state. Build, tests, race detection, and vet remain unverified.
+
+
+## P10-210 — File-backed resource recovery task store (2026-12-07)
+
+- Added FileResourceRecoveryTaskStore using only encoding/json and the Go standard library.
+- Persist snapshots with a versioned JSON envelope and deterministic task ordering.
+- Save performs atomic temp-file replacement, file sync, owner-only file permissions, and best-effort parent-directory sync.
+- Validate persisted task identity, state, attempts, duplicate IDs, and format version; malformed or unsupported stores fail initialization instead of being silently overwritten.
+- Added reopen/restart tests, scheduler recovery integration, concurrent-save tests, cancellation handling, and corruption/version checks.
+- File store concurrency is guaranteed within one instance; concurrent writers across processes or independent instances targeting the same path are not supported. Build, tests, race detection, and vet remain unverified.
