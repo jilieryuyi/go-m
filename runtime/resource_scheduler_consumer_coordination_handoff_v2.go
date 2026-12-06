@@ -80,7 +80,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
 			oldGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalancePreparing) &&
 		oldGroup.Rebalance.Epoch == nextGroup.Epoch &&
 		reflect.DeepEqual(oldGroup.Rebalance.Assignment, nextGroup.Assignment) &&
-		len(oldGroup.Rebalance.PendingRevocations) == 0
+		countResourceRecoveryTaskConsumerPending(*oldGroup.Rebalance) == 0
 	if !directEpochAdvance && !stagedRebalanceCommit {
 		return fmt.Errorf("v2 handoff must advance exactly one epoch or finalize the current ready rebalance")
 	}
