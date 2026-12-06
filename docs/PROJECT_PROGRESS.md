@@ -3862,3 +3862,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - **P10-211 — Recovery task leases and execution timeouts (2026-12-07):** recovery records now persist a lease owner and expiry. A scheduler claims a Running task and renews its lease while cleanup executes. Scheduler startup reclaims expired or legacy Running records and refuses to start when a task still has an unexpired lease, preventing silent lease theft. Added configurable TaskTimeout for the cleanup callback and a distinct persisted TimedOut terminal state and metric; timeout stops automatic retries. Tests cover stale lease reclamation, active lease protection, lease heartbeat during long cleanup, timeout cancellation, metrics, and file-store persistence. Cleanup callbacks must cooperate with context cancellation; cross-process CAS is not provided, so one active scheduler per task store remains the supported model. Build, tests, race detection, and vet remain unverified.
+
+## 2026-12-07 coordination-store integration update
+
+- P10-238 introduced the aggregate durable coordination snapshot (global revision, groups, leases, ownership tokens, and committed effects).
+- P10-239 adds the first compatibility adapter: `ResourceRecoveryTaskConsumerCoordinationGroupStateStore` implements the existing group-state store contract over the aggregate snapshot. The existing group coordinator can use it without changing its constructor or call sites.
+- The adapter maps a successful per-group CAS to one global snapshot CAS, returns detached group state, and rejects stale group revisions. Concurrent changes in other domains can still cause a global revision conflict; callers must reload and reconcile.
+- This is integration progress, not evidence of broader M-language compatibility. The overall project estimate remains **approximately 38% (plausible range 33–43%, low confidence)**. The P10 coordination integration milestone is in progress; lease, owner/fenced-effect adapters and a multi-domain rebalance handoff transaction remain unfinished.
+- Validation on the exact P10-239 HEAD is not established. The push workflow was created but failed; three jobs report failure and two remained queued, and job logs were unavailable. No local gofmt, compilation, unit tests, race, or vet result is claimed.
