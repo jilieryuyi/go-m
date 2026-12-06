@@ -1,0 +1,110 @@
+package runtime
+
+import (
+	"crypto/sha256"
+	"testing"
+	"time"
+)
+
+func TestCoordinationSnapshotV1MigrationPreservesLeaseOwnerAndEffects(t *testing.T) {
+	now := time.Now()
+	payload := []byte("persisted-result")
+	token := ResourceRecoveryTaskConsumerOwnershipToken{
+		GroupID: "group-a", ConsumerID: "worker-a", TaskID: "task-a",
+		AssignmentEpoch: 3, MemberGeneration: 2, LeaseGeneration: 7,
+	}
+	v1 := ResourceRecoveryTaskConsumerCoordinationSnapshot{
+		Revision: 19,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{
+			"group-a": {
+				GroupID: "group-a", Revision: 4, Epoch: 3, UpdatedAt: now,
+				Members: map[string]ResourceRecoveryTaskConsumerGroupMember{
+					"worker-a": {ConsumerID: "worker-a", Generation: 2, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour)},
+				},
+			},
+		},
+		Leases: map[string]ResourceRecoveryTaskEventConsumerLease{
+			"group-a": {GroupID: "group-a", ConsumerID: "worker-a", Generation: 7, ExpiresAt: now.Add(time.Hour), UpdatedAt: now},
+		},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{token},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{{
+			GroupID: "group-a", TaskID: "task-a", EffectID: "effect-a",
+			ConsumerID: "worker-a", AssignmentEpoch: 3, MemberGeneration: 2, LeaseGeneration: 7,
+			Payload: payload, PayloadHash: sha256.Sum256(payload), CommittedAt: now,
+		}},
+	}
+	v2, err := MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v2.Revision != v1.Revision {
+		t.Fatalf("revision = %d, want %d", v2.Revision, v1.Revision)
+	}
+	if got := v2.Leases["group-a"]["worker-a"]; got.Generation != 7 || got.ConsumerID != "worker-a" {
+		t.Fatalf("migrated lease = %+v", got)
+	}
+	if len(v2.Owners) != 1 || len(v2.Effects) != 1 || v2.Effects[0].EffectID != "effect-a" {
+		t.Fatalf("migration lost owner/effect history: owners=%d effects=%d", len(v2.Owners), len(v2.Effects))
+	}
+	v2.Effects[0].Payload[0] = 'X'
+	if v1.Effects[0].Payload[0] != 'p' {
+		t.Fatal("migration payload aliases v1 source")
+	}
+	v2.Leases["group-a"]["worker-b"] = ResourceRecoveryTaskEventConsumerLease{
+		GroupID: "group-a", ConsumerID: "worker-b", Generation: 1,
+		ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(v2); err != nil {
+		t.Fatalf("v2 multi-consumer lease snapshot rejected: %v", err)
+	}
+}
+
+func TestCoordinationSnapshotV1MigrationRejectsInvalidSource(t *testing.T) {
+	_, err := MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(
+		ResourceRecoveryTaskConsumerCoordinationSnapshot{},
+	)
+	if err == nil {
+		t.Fatal("invalid v1 snapshot was migrated")
+	}
+}
+
+func TestCoordinationSnapshotV2ValidationRejectsOwnerWithoutMatchingLease(t *testing.T) {
+	now := time.Now()
+	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{
+			"g": {
+				GroupID: "g", Revision: 1, Epoch: 1,
+				Members: map[string]ResourceRecoveryTaskConsumerGroupMember{
+					"worker": {ConsumerID: "worker", Generation: 1, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour)},
+				},
+			},
+		},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{{
+			GroupID: "g", ConsumerID: "worker", TaskID: "task",
+			AssignmentEpoch: 1, MemberGeneration: 1, LeaseGeneration: 1,
+		}},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
+		t.Fatal("owner without consumer lease was accepted")
+	}
+}
+
+func TestCoordinationSnapshotV2CloneDetachesNestedMaps(t *testing.T) {
+	now := time.Now()
+	in := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{
+			"g": {"worker": {GroupID: "g", ConsumerID: "worker", Generation: 1, ExpiresAt: now}},
+		},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	out := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(in)
+	delete(out.Leases["g"], "worker")
+	if _, ok := in.Leases["g"]["worker"]; !ok {
+		t.Fatal("clone shares nested lease map")
+	}
+}
