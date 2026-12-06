@@ -1280,3 +1280,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-236 — Durable file-backed fencing authority](docs/P10-236.md)
 
 - [P10-237 — Cross-process fenced file CAS](docs/P10-237.md)
+
+- [P10-238 — Unified durable consumer coordination transaction store](docs/P10-238.md)
