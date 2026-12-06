@@ -1246,3 +1246,51 @@ func TestGenericConstraintConflictReceivesDeclarationRelatedLocations(t *testing
 		if !seen[want] { t.Fatalf("missing related location %q: %+v", want, diagnostic.Related) }
 	}
 }
+
+
+func TestGenericSignatureInstantiateFromASTAttachesInvocationArgumentLocations(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestPairFunction(variable, variable, variable),
+	}
+	actual := genericTestPairFunction(primitive("number"), primitive("text"), primitive("number"))
+	first := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:12, Line:2, Column:3},
+		End:token.Position{Offset:18, Line:2, Column:9},
+	}}, Kind:token.Identifier, Value:"first"}
+	second := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:24, Line:2, Column:15},
+		End:token.Position{Offset:30, Line:2, Column:21},
+	}}, Kind:token.Identifier, Value:"second"}
+	invocation := &ast.InvokeExpr{Arguments:[]*ast.Argument{
+		{Value:first}, {Value:second},
+	}}
+
+	_, _, err := signature.InstantiateFromAST(actual, invocation, "call.m")
+	var conflict *GenericConstraintError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("InstantiateFromAST() error = %v, want GenericConstraintError", err)
+	}
+	if len(conflict.Evidence) != 2 {
+		t.Fatalf("evidence count = %d, want 2: %+v", len(conflict.Evidence), conflict.Evidence)
+	}
+	locations := map[string]SourceSpan{}
+	for _, evidence := range conflict.Evidence {
+		if evidence.Location == nil {
+			t.Fatalf("evidence has no invocation location: %+v", evidence)
+		}
+		locations[evidence.SourcePath] = *evidence.Location
+	}
+	firstLocation, ok := locations["parameter.first"]
+	if !ok || firstLocation.File != "call.m" || firstLocation.Start != 12 || firstLocation.StartLine != 2 {
+		t.Fatalf("first argument location = %+v, ok=%v", firstLocation, ok)
+	}
+	secondLocation, ok := locations["parameter.second"]
+	if !ok || secondLocation.File != "call.m" || secondLocation.Start != 24 || secondLocation.StartColumn != 15 {
+		t.Fatalf("second argument location = %+v, ok=%v", secondLocation, ok)
+	}
+	if conflict.Location == nil || conflict.Location.Start != 12 {
+		t.Fatalf("primary diagnostic location = %+v, want first conflicting argument", conflict.Location)
+	}
+}
