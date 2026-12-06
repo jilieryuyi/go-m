@@ -6,7 +6,7 @@ import (
 )
 
 // ResourceRecoveryTaskConsumerOutboxIndexV1 is a persisted materialized index.
-// ByID is globally sorted; ByState contains sorted IDs for each lifecycle state.
+// ByID is globally sorted; ByState contains sorted ID/position entries per state.
 // It is an optimization only: the Outbox records remain the source of truth.
 type ResourceRecoveryTaskConsumerOutboxIndexEntryV1 struct {
 	ID string `json:"id"`
@@ -35,7 +35,7 @@ func cloneResourceRecoveryTaskConsumerOutboxIndexV1(in *ResourceRecoveryTaskCons
 }
 
 // rebuildResourceRecoveryTaskConsumerOutboxIndexV1 derives deterministic index
-// entries from the canonical Outbox slice. Call before committing any mutation.
+// entries from the canonical Outbox slice. Call when Outbox IDs or states change.
 func rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) {
 	index := &ResourceRecoveryTaskConsumerOutboxIndexV1{
 		Version: 1,
