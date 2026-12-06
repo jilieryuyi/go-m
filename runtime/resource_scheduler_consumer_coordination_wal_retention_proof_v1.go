@@ -57,8 +57,14 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	offset := 0
 	checkpointFound := false
 	var verified uint64
-	for _, frame := range frames {
+	for i, frame := range frames {
 		if err := ctx.Err(); err != nil { return proof, err }
+		if i > 0 {
+			previous := frames[i-1].Sequence
+			if previous == ^uint64(0) || frame.Sequence != previous+1 {
+				return proof, fmt.Errorf("WAL retention prefix sequence is not contiguous")
+			}
+		}
 		offset += resourceRecoveryTaskConsumerWALHeaderSizeV1 + len(frame.Payload)
 		if frame.Sequence > checkpoint.ThroughSequence { break }
 
