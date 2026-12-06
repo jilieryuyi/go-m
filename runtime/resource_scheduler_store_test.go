@@ -761,3 +761,47 @@ func TestMemoryResourceRecoveryTaskStoreConcurrentEventSubscriptions(t *testing.
 	close(errs)
 	for err := range errs { t.Error(err) }
 }
+
+
+func TestResourceRecoveryTaskEventSubscriptionNext(t *testing.T) {
+	dispatcher := NewResourceRecoveryTaskEventDispatcher()
+	sub, err := dispatcher.Subscribe(ResourceRecoveryTaskEventFilter{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
+	want := ResourceRecoveryTaskEvent{TaskID: "task-next", To: ResourceRecoveryTaskSucceeded}
+	dispatcher.Publish(want)
+	got, ok, err := sub.Next(context.Background())
+	if err != nil || !ok || got.TaskID != want.TaskID || got.To != want.To {
+		t.Fatalf("Next() = (%+v, %v, %v), want event %q", got, ok, err, want.TaskID)
+	}
+
+	sub.Close()
+	if _, ok, err := sub.Next(context.Background()); err != nil || ok {
+		t.Fatalf("Next after Close() = (_, %v, %v), want (_, false, nil)", ok, err)
+	}
+}
+
+func TestResourceRecoveryTaskEventSubscriptionNextCancellation(t *testing.T) {
+	dispatcher := NewResourceRecoveryTaskEventDispatcher()
+	sub, err := dispatcher.Subscribe(ResourceRecoveryTaskEventFilter{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := sub.Next(ctx); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("Next with canceled context = (_, %v, %v), want context.Canceled", ok, err)
+	}
+
+	ctx, cancel = context.WithCancel(context.Background())
+	cancel()
+	dispatcher.Publish(ResourceRecoveryTaskEvent{TaskID: "buffered"})
+	if _, ok, err := sub.Next(ctx); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("Next with canceled context and buffered event = (_, %v, %v), want context.Canceled", ok, err)
+	}
+}
