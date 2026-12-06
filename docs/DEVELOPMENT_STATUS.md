@@ -21,6 +21,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-157 — Iterative structural-bound SCC scheduling
+
+- Replaced recursive Tarjan traversal in structural dependent-bound scheduling with iterative Kosaraju passes. User-authored generic-bound dependency depth no longer consumes the Go call stack.
+- Preserved deterministic SCC membership and dependency-first condensation scheduling; a min-heap keeps ready-component selection stable without repeatedly sorting the full ready slice.
+- Added a 12,000-binder dependency-chain regression and a cyclic-component ordering regression.
+- Compacted the candidate-driven propagation queue after substantial head advancement so long fixed-point runs do not retain all historical queue entries.
+- Exact-HEAD Actions validation is not yet established. The first workflow after the implementation commit failed before emitting any job steps; the test commit's workflow is queued. Do not interpret the empty-step failure as a source-level test result.
+
 ## P9-156 — Worklist execution guard and queue efficiency
 
 - Changed the SCC worklist to use a head index instead of removing the first slice element on every dequeue, avoiding repeated queue-slice shifting.
