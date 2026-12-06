@@ -12876,3 +12876,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added removal benchmarks at 64/256/1024/4096 relations. Benchmarks and tests have not been executed in this environment; no measured speedup is claimed.
 - Production commit: 3225c938062c5bb3b3db979b3858a044b007c0bd; mutation tests/benchmarks: 7112b5f47f3cd4a5d93e6cdd8b6923577f7b32d4.
 - Recent GitHub Actions runs continue to fail before job steps start; exact-HEAD Go test, race, fuzz, and vet results remain unavailable.
+
+
+## P10-131 — Allocation-free deterministic incremental task claims (2026-12-06)
+
+- Replaced temporary candidate slices and sorting in both legacy and lease-based task claiming with a single scan that tracks the lexical minimum.
+- Lease claiming preserves the existing priority rule: expired leases are reclaimed before never-claimed ready tasks; lexical ordering is deterministic within each class.
+- Candidate selection now uses O(n) comparisons with O(1) auxiliary storage instead of allocating candidate slices and sorting them. The run still scans task state under its mutex; this does not change scheduling semantics or provide a measured throughput claim.
+- Added regression coverage for lexical ordering in both claim APIs, expired-lease priority, and fencing-token advancement across reclamation.
+- Production commit: 40495f23e7d0a61d8deae382455f03be6e9bdf24; regression test: 8cc7b6f539a2cfb089ed5fc0ff0b42325e83b18a.
+- Go tests, race checks, and benchmarks remain unexecuted in this environment; GitHub Actions runner startup has not provided a successful validation run.
