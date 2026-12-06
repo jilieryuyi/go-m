@@ -209,3 +209,32 @@ func TestFileResourceRecoveryTaskConsumerWALV1SymlinkedParentSharesWriterLock(t 
 		t.Fatalf("symlink alias opener error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
 	}
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1RejectsReplacedWriterLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	lockPath := path + ".lock"
+	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(lockPath, []byte("replacement-owner"), 0600); err != nil { t.Fatal(err) }
+
+	if _, err := wal.Append([]byte("must-not-append")); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+		t.Fatalf("append with replaced lock error=%v want ErrResourceRecoveryTaskConsumerWALLockLost", err)
+	}
+	if err := wal.Close(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+		t.Fatalf("close with replaced lock error=%v want ErrResourceRecoveryTaskConsumerWALLockLost", err)
+	}
+	data, err := os.ReadFile(lockPath)
+	if err != nil { t.Fatalf("replacement lock was removed: %v", err) }
+	if string(data) != "replacement-owner" { t.Fatalf("replacement lock content=%q", data) }
+	frames, _, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(mustReadWALForTest(t, path))
+	if err != nil { t.Fatal(err) }
+	if len(frames) != 0 { t.Fatalf("old writer appended %d frames after losing lock", len(frames)) }
+}
+
+func mustReadWALForTest(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	return data
+}
