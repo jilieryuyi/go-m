@@ -3716,3 +3716,8 @@ Exposed a detached, deterministic view of the generic constraint graph. The snap
 ### P9-179 follow-up
 
 Extended graph snapshots with sorted, detached lower/upper bound evidence and aligned provenance paths. Added insertion-order invariance checks and a 1,200-node chain regression; cyclic SCC extraction now reuses the computed SCC list.
+
+
+## P9-180 (2026-12-06)
+
+Unified generic function instantiation with the constraint collector/solver. Added a cache-aware entry point, retained structural unification as completion for upper-only variables, and preserved post-inference dependent-bound validation. Added nested callback variance-conflict and cache-reuse regressions. Local tests were not run; CI status is not yet confirmed.
