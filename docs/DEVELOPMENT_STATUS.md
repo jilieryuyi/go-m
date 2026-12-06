@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-116 — Stack-safe semantic type graph cycle traversal
+
+- Converted `ValidateAcyclicType` and internal `typeGraphHasCycle` to explicit work-stack traversals.
+- Preserved active-path cycle semantics and shared-acyclic-subgraph acceptance.
+- Validation diagnostics retain deterministic paths using linked path segments, materialized only on failure.
+- Added 20,000-level acyclic/cyclic traversal tests and clarified the by-value clone-root cycle assertion.
+- Exact-HEAD gofmt and tests remain unverified: recent Actions jobs have runner_id=0 and zero executed steps, so the failures do not contain compiler or test output.
+
+
 ### P9-115 — Stack-safe semantic type graph cloning
 
 - Replaced recursive type graph cloning with an explicit work stack.
