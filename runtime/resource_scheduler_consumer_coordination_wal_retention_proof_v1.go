@@ -79,7 +79,12 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 		}
 		if committed == nil { return proof, fmt.Errorf("WAL sequence %d has no authoritative committed effect", frame.Sequence) }
 		payloadHash := sha256.Sum256(frame.Payload)
-		if committed.EffectID != target.EffectID || committed.PayloadHash != payloadHash || !bytes.Equal(committed.Payload, frame.Payload) {
+		if committed.ConsumerID != target.Token.ConsumerID ||
+			committed.AssignmentEpoch != target.Token.AssignmentEpoch ||
+			committed.MemberGeneration != target.Token.MemberGeneration ||
+			committed.LeaseGeneration != target.Token.LeaseGeneration ||
+			committed.EffectID != target.EffectID || committed.PayloadHash != payloadHash ||
+			!bytes.Equal(committed.Payload, frame.Payload) {
 			return proof, fmt.Errorf("WAL sequence %d does not match its authoritative effect", frame.Sequence)
 		}
 		verified++
