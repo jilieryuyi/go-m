@@ -1,6 +1,11 @@
 package runtime
 
-import (\n\t"context"\n\t"testing"\n\n\t"github.com/jilieryuyi/go-m/semantic"\n)
+import (
+	"context"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 func TestIncrementalSessionMatchesFullEvaluationAcrossEditAndRollbackSequence(t *testing.T) {
 	type revisionCase struct {
