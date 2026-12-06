@@ -12,11 +12,32 @@ import (
 // RecoverFileResourceRecoveryTaskConsumerWALRotationV1 resumes one interrupted
 // rotation from its durable intent. It never deletes files. Ambiguous
 // Prepared-phase replacement files are rejected rather than adopted.
+type walRotationRecoveryOpsV1 struct {
+	saveIntent func(context.Context, string, ResourceRecoveryTaskConsumerWALRotationIntentV1) error
+}
+
+func defaultWALRotationRecoveryOpsV1() walRotationRecoveryOpsV1 {
+	return walRotationRecoveryOpsV1{saveIntent: SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1}
+}
+
+// RecoverFileResourceRecoveryTaskConsumerWALRotationV1 resumes one interrupted
+// rotation from its durable intent. It never deletes files. Ambiguous
+// Prepared-phase replacement files are rejected rather than adopted.
 func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	ctx context.Context,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 	directory string,
+) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+	return recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(ctx, store, directory, defaultWALRotationRecoveryOpsV1())
+}
+
+func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
+	ctx context.Context,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	directory string,
+	ops walRotationRecoveryOpsV1,
 ) (result ResourceRecoveryTaskConsumerWALManifestV1, retErr error) {
+	if ops.saveIntent == nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("WAL rotation recovery operations are incomplete") }
 	var zero ResourceRecoveryTaskConsumerWALManifestV1
 	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation recovery context") }
 	if err := ctx.Err(); err != nil { return zero, err }
@@ -80,7 +101,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 			intent.UpdatedAt = time.Now().UTC()
-			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+			if err := ops.saveIntent(ctx, directory, intent); err != nil {
 				return zero, fmt.Errorf("manifest is committed but intent recovery finalization failed: %w", err)
 			}
 		}
@@ -134,7 +155,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 		}
 		intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 		intent.UpdatedAt = time.Now().UTC()
-		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		if err := ops.saveIntent(ctx, directory, intent); err != nil {
 			return zero, fmt.Errorf("replacement active created but intent phase update failed: %w", err)
 		}
 	} else if intent.Phase == ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
@@ -170,7 +191,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = time.Now().UTC()
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+	if err := ops.saveIntent(ctx, directory, intent); err != nil {
 		return zero, fmt.Errorf("WAL manifest committed during recovery but intent finalization failed: %w", err)
 	}
 	return next, nil
