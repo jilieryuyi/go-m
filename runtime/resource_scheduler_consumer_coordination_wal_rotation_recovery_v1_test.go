@@ -239,3 +239,87 @@ func TestRecoverFileWALRotationV1RefusesOldActiveWriterLock(t *testing.T) {
 		t.Fatalf("writer-lock rejection changed manifest: %+v", manifest)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1SurvivesManifestStoreReopen(t *testing.T) {
+	for _, phase := range []ResourceRecoveryTaskConsumerWALRotationPhaseV1{
+		ResourceRecoveryTaskConsumerWALRotationPreparedV1,
+		ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1,
+	} {
+		t.Run(string(phase), func(t *testing.T) {
+			createReplacement := phase == ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+			ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, phase, createReplacement)
+			manifestPath := store.path
+			store = nil // Model the previous process and its in-memory store as gone.
+			reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+			if err != nil { t.Fatal(err) }
+			got, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, reopened, dir)
+			if err != nil { t.Fatal(err) }
+			if got.Generation != intent.TargetGeneration || got.ActiveSegmentID != intent.NextActiveSegmentID {
+				t.Fatalf("reopened recovery produced unexpected manifest: %+v", got)
+			}
+			persisted, err := reopened.Load(ctx)
+			if err != nil { t.Fatal(err) }
+			if !EqualWALManifestBytes(got, persisted) { t.Fatalf("reopened manifest differs from recovery result: got=%+v persisted=%+v", got, persisted) }
+			if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed); err != nil { t.Fatal(err) }
+			frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(mustReadWALFileForRotationTest(t, filepath.Join(dir, intent.Sealed.FileName)))
+			if err != nil || consumed == 0 || uint64(len(frames)) != intent.Sealed.FrameCount {
+				t.Fatalf("sealed WAL integrity changed across restart: frames=%d consumed=%d err=%v", len(frames), consumed, err)
+			}
+		})
+	}
+}
+
+func mustReadWALFileForRotationTest(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	return data
+}
+
+func TestRecoverFileWALRotationV1ConcurrentRecoverersSerialize(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifestPath := store.path
+	storeA, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	storeB, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+
+	start := make(chan struct{})
+	type result struct {
+		manifest ResourceRecoveryTaskConsumerWALManifestV1
+		err error
+	}
+	results := make(chan result, 2)
+	for _, candidate := range []*FileResourceRecoveryTaskConsumerWALManifestStoreV1{storeA, storeB} {
+		go func(s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) {
+			<-start
+			m, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, s, dir)
+			results <- result{manifest:m, err:err}
+		}(candidate)
+	}
+	close(start)
+	first, second := <-results, <-results
+	successes := 0
+	for _, outcome := range []result{first, second} {
+		if outcome.err == nil {
+			successes++
+			if outcome.manifest.Generation != intent.TargetGeneration {
+				t.Fatalf("successful recoverer returned wrong generation: %+v", outcome.manifest)
+			}
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("expected exactly one recovery to own the rotation lock, got %d (first=%v second=%v)", successes, first.err, second.err)
+	}
+	final, err := storeA.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if final.Generation != intent.TargetGeneration || final.ActiveSegmentID != intent.NextActiveSegmentID {
+		t.Fatalf("concurrent recovery left unexpected manifest: %+v", final)
+	}
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("concurrent recovery did not finalize intent: %+v", committed)
+	}
+}
