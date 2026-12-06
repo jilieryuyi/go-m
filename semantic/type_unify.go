@@ -276,70 +276,30 @@ func unifyCovariantTypeVariablesGraph(pattern, actual *Type, variables map[strin
 
 // genericTypeVariableNames collects distinct generic variables in a type tree.
 func genericTypeVariableNames(typ Type) []string {
-	seenNames := make(map[string]bool)
-	seenPointers := make(map[*Type]bool)
-	var names []string
-	var visitValue func(Type)
-	var visitPointer func(*Type)
-	visitPointer = func(current *Type) {
-		if current == nil || seenPointers[current] { return }
-		seenPointers[current] = true
-		visitValue(*current)
+	seenNames:=make(map[string]bool); seenPointers:=make(map[*Type]bool)
+	values:=[]Type{typ}; var names []string
+	push:=func(p *Type){if p!=nil&&!seenPointers[p]{seenPointers[p]=true;values=append(values,*p)}}
+	for len(values)>0 {i:=len(values)-1;v:=values[i];values=values[:i]
+		if v.Kind==TypeVariable {if v.Name!=""&&!seenNames[v.Name]{seenNames[v.Name]=true;names=append(names,v.Name)};continue}
+		push(v.Item);push(v.Row);push(v.Return)
+		for i:=len(v.Fields)-1;i>=0;i--{values=append(values,v.Fields[i].Type)}
+		for i:=len(v.Parameters)-1;i>=0;i--{values=append(values,v.Parameters[i].Type)}
 	}
-	visitValue = func(current Type) {
-		if current.Kind == TypeVariable {
-			if current.Name != "" && !seenNames[current.Name] {
-				seenNames[current.Name] = true
-				names = append(names, current.Name)
-			}
-			return
-		}
-		visitPointer(current.Item)
-		visitPointer(current.Row)
-		visitPointer(current.Return)
-		for index := range current.Fields { visitValue(current.Fields[index].Type) }
-		for index := range current.Parameters { visitValue(current.Parameters[index].Type) }
-	}
-	visitValue(typ)
 	return names
 }
-// genericCallbackEvidenceVariableNames returns variables that can be
-// constrained by a callback's covariant result positions. Callback parameter
-// domains are contravariant and must not be treated as evidence.
 func genericCallbackEvidenceVariableNames(callback Type) []string {
-	if callback.Kind != TypeFunction || callback.Return == nil { return nil }
-	seenNames := make(map[string]bool)
-	seenPointers := make(map[*Type]bool)
-	var names []string
-	var visitValue func(Type)
-	var visitPointer func(*Type)
-	visitPointer = func(current *Type) {
-		if current == nil || seenPointers[current] { return }
-		seenPointers[current] = true
-		visitValue(*current)
+	if callback.Kind!=TypeFunction||callback.Return==nil{return nil}
+	seenNames:=make(map[string]bool);seenPointers:=make(map[*Type]bool)
+	values:=[]Type{*callback.Return};var names []string
+	push:=func(p *Type){if p!=nil&&!seenPointers[p]{seenPointers[p]=true;values=append(values,*p)}}
+	for len(values)>0{i:=len(values)-1;v:=values[i];values=values[:i]
+		if v.Kind==TypeVariable{if v.Name!=""&&!seenNames[v.Name]{seenNames[v.Name]=true;names=append(names,v.Name)};continue}
+		push(v.Item);push(v.Row);push(v.Return)
+		for i:=len(v.Fields)-1;i>=0;i--{values=append(values,v.Fields[i].Type)}
+		// Callback parameter domains are contravariant and provide no evidence.
 	}
-	visitValue = func(current Type) {
-		if current.Kind == TypeVariable {
-			if current.Name != "" && !seenNames[current.Name] {
-				seenNames[current.Name] = true
-				names = append(names, current.Name)
-			}
-			return
-		}
-		visitPointer(current.Item)
-		visitPointer(current.Row)
-		visitPointer(current.Return)
-		for index := range current.Fields { visitValue(current.Fields[index].Type) }
-		// Nested function parameter positions reverse variance and do not
-		// contribute callback result evidence.
-	}
-	visitValue(*callback.Return)
 	return names
 }
-
-// genericConstraintMismatchPath reports the first structural location at which
-// two concrete pieces of generic evidence disagree. An empty result means
-// the conflict is not attributable to a record field.
 func genericConstraintMismatchPath(left, right Type) string {
 	if typeGraphHasCycle(left) || typeGraphHasCycle(right) { return "recursive" }
 	return genericConstraintMismatchPathAt(left, right, "")
@@ -807,74 +767,46 @@ func callbackAssignable(actual, expected Type) bool {
 // genericUnificationMismatchPath locates the first structural mismatch while
 // respecting the inference rule that nested callback parameter domains are
 // shape-checked but are not generic evidence.
-func genericUnificationMismatchPath(pattern, actual Type) string {
-	if typeGraphHasCycle(pattern) || typeGraphHasCycle(actual) { return "recursive" }
-	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
-		if len(pattern.Parameters) != len(actual.Parameters) { return "parameters" }
-		for index := range pattern.Parameters {
-			p, a := pattern.Parameters[index], actual.Parameters[index]
-			path := "parameter." + p.Name
-			if p.Optional && !a.Optional { return path + ".optional" }
-			if mismatch := genericUnificationTypeMismatchPath(effectiveFunctionParameterType(p), effectiveFunctionParameterType(a), path); mismatch != "" { return mismatch }
+func genericUnificationMismatchPath(pattern,actual Type) string {
+	if typeGraphHasCycle(pattern)||typeGraphHasCycle(actual){return "recursive"}
+	if pattern.Kind==TypeFunction&&actual.Kind==TypeFunction{
+		if len(pattern.Parameters)!=len(actual.Parameters){return "parameters"}
+		for i:=range pattern.Parameters{p,a:=pattern.Parameters[i],actual.Parameters[i];path:="parameter."+p.Name
+			if p.Optional&&!a.Optional{return path+".optional"}
+			if mismatch:=genericUnificationTypeMismatchPath(effectiveFunctionParameterType(p),effectiveFunctionParameterType(a),path);mismatch!=""{return mismatch}
 		}
-		if (pattern.Return == nil) != (actual.Return == nil) { return "return" }
-		if pattern.Return != nil { return genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, "return") }
+		if (pattern.Return==nil)!=(actual.Return==nil){return "return"}
+		if pattern.Return!=nil{return genericUnificationTypeMismatchPath(*pattern.Return,*actual.Return,"return")}
 		return ""
 	}
-	if mismatch := genericUnificationTypeMismatchPath(pattern, actual, "type"); mismatch != "" { return mismatch }
+	if mismatch:=genericUnificationTypeMismatchPath(pattern,actual,"type");mismatch!=""{return mismatch}
 	return "type"
 }
-
-func genericUnificationTypeMismatchPath(pattern, actual Type, path string) string {
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown || pattern.Kind == TypeAny || actual.Kind == TypeAny { return "" }
-	if pattern.Kind != actual.Kind {
-		if pattern.Kind == TypeNullable && pattern.Item != nil && actual.Kind != TypeNull {
-			return genericUnificationTypeMismatchPath(*pattern.Item, actual, path+".item")
+func genericUnificationTypeMismatchPath(pattern,actual Type,path string) string {
+	type pathNode struct{parent *pathNode;segment string}
+	type task struct{left,right Type;path *pathNode}
+	render:=func(n *pathNode)string{parts:=[]string{};for ;n!=nil;n=n.parent{parts=append(parts,n.segment)};out:="";for i:=len(parts)-1;i>=0;i--{if out!=""{out+="."};out+=parts[i]};return out}
+	root:=&pathNode{segment:path};stack:=[]task{{pattern,actual,root}}
+	for len(stack)>0{i:=len(stack)-1;cur:=stack[i];stack=stack[:i];l,r:=cur.left,cur.right
+		if l.Kind==TypeUnknown||r.Kind==TypeUnknown||l.Kind==TypeAny||r.Kind==TypeAny{continue}
+		if l.Kind!=r.Kind{if l.Kind==TypeNullable&&l.Item!=nil&&r.Kind!=TypeNull{stack=append(stack,task{*l.Item,r,&pathNode{cur.path,"item"}});continue};return render(cur.path)}
+		add:=func(a,b Type,s string){stack=append(stack,task{a,b,&pathNode{cur.path,s}})}
+		switch l.Kind{
+		case TypeNullable,TypeList:if l.Item!=nil&&r.Item!=nil{add(*l.Item,*r.Item,"item")}
+		case TypeTable:if l.Row!=nil&&r.Row!=nil{add(*l.Row,*r.Row,"row")}
+		case TypeRecord:
+			fields:=make(map[string]TypeField,len(r.Fields));for _,f:=range r.Fields{fields[f.Name]=f}
+			if r.Open&&!l.Open{return render(&pathNode{cur.path,"open"})}
+			names:=make(map[string]bool,len(l.Fields))
+			for j:=len(l.Fields)-1;j>=0;j--{f:=l.Fields[j];names[f.Name]=true;o,ok:=fields[f.Name];if !ok{if !f.Optional{return render(&pathNode{cur.path,"field."+f.Name})};continue};if !f.Optional&&o.Optional{return render(&pathNode{cur.path,"field."+f.Name+".optional"})};add(f.Type,o.Type,"field."+f.Name)}
+			if !l.Open{for _,f:=range r.Fields{if !names[f.Name]{return render(&pathNode{cur.path,"field."+f.Name+".extra"})}}}
+		case TypeFunction:
+			if len(l.Parameters)!=len(r.Parameters){return render(&pathNode{cur.path,"parameters"})}
+			if (l.Return==nil)!=(r.Return==nil){return render(&pathNode{cur.path,"callback.return"})}
+			if l.Return!=nil{add(*l.Return,*r.Return,"callback.return")}
+			for j:=len(l.Parameters)-1;j>=0;j--{p,a:=l.Parameters[j],r.Parameters[j];if p.Optional&&!a.Optional{return render(&pathNode{cur.path,"callback.parameter."+p.Name+".optional"})};add(effectiveFunctionParameterType(p),effectiveFunctionParameterType(a),"callback.parameter."+p.Name)}
+		case TypePrimitive,TypeVariable:if l.Name!=r.Name{return render(cur.path)}
 		}
-		return path
-	}
-	switch pattern.Kind {
-	case TypeNullable, TypeList:
-		if pattern.Item == nil || actual.Item == nil { return "" }
-		return genericUnificationTypeMismatchPath(*pattern.Item, *actual.Item, path+".item")
-	case TypeTable:
-		if pattern.Row == nil || actual.Row == nil { return "" }
-		return genericUnificationTypeMismatchPath(*pattern.Row, *actual.Row, path+".row")
-	case TypeRecord:
-		actualFields := make(map[string]TypeField, len(actual.Fields))
-		for _, field := range actual.Fields { actualFields[field.Name] = field }
-		if actual.Open && !pattern.Open { return path+".open" }
-		patternNames := make(map[string]struct{}, len(pattern.Fields))
-		for _, field := range pattern.Fields {
-			patternNames[field.Name] = struct{}{}
-			other, ok := actualFields[field.Name]
-			if !ok {
-				if !field.Optional { return path+".field."+field.Name }
-				continue
-			}
-			if !field.Optional && other.Optional { return path+".field."+field.Name+".optional" }
-			if mismatch := genericUnificationTypeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
-		}
-		if !pattern.Open {
-			for _, field := range actual.Fields {
-				if _, ok := patternNames[field.Name]; !ok { return path+".field."+field.Name+".extra" }
-			}
-		}
-		return ""
-	case TypeFunction:
-		if len(pattern.Parameters) != len(actual.Parameters) { return path+".parameters" }
-		for index := range pattern.Parameters {
-			p, a := pattern.Parameters[index], actual.Parameters[index]
-			parameterPath := path+".callback.parameter."+p.Name
-			if p.Optional && !a.Optional { return parameterPath+".optional" }
-			if mismatch := genericUnificationTypeMismatchPath(effectiveFunctionParameterType(p), effectiveFunctionParameterType(a), parameterPath); mismatch != "" { return mismatch }
-		}
-		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
-		if pattern.Return != nil {
-			return genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, path+".callback.return")
-		}
-	case TypePrimitive:
-		if pattern.Name != actual.Name { return path }
 	}
 	return ""
 }
