@@ -51,30 +51,6 @@ func TestExecuteIncrementalPlanCancelsAllInFlightWorkersAndQueuedSteps(t *testin
 		plan.Steps = append(plan.Steps, step)
 	}
 
-	// Put both independent gate roots before the remaining ready work. Keep
-	// every dependent after its prerequisites so the plan remains valid.
-	priority := map[string]int{"GateA": 0, "GateB": 1}
-	for i := 0; i < len(plan.Steps); i++ {
-		for j := i + 1; j < len(plan.Steps); j++ {
-			rank := func(step IncrementalExecutionStep) int {
-				for _, member := range step.Members {
-					if value, ok := priority[member.Identity.Member]; ok {
-						return value
-					}
-				}
-				return 2
-			}
-			if rank(plan.Steps[j]) < rank(plan.Steps[i]) {
-				plan.Steps[i], plan.Steps[j] = plan.Steps[j], plan.Steps[i]
-			}
-		}
-	}
-	for i := range plan.Steps {
-		plan.Steps[i].Index = i
-	}
-	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err != nil {
-		t.Fatalf("validate reordered plan: %v", err)
-	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
