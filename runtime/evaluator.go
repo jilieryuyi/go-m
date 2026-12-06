@@ -889,7 +889,11 @@ func (e *Evaluator) evaluateInvocationWithFunction(expression *ast.InvokeExpr, e
 		if err != nil {
 			return Value{}, err
 		}
-		return native.invokeWithPresence(ordered, supplied, context)
+		instantiated, err := native.InstantiateForArguments(ordered, supplied, context)
+		if err != nil {
+			return Value{}, err
+		}
+		return instantiated.invokeWithPresence(ordered, supplied, context)
 	}
 
 	if closure, ok := callable.(*Closure); ok {
