@@ -44,7 +44,6 @@ type MemberTypeCache struct {
 	entries     map[uint64]*memberTypeCachePartition
 	entryCount  int
 	options     MemberTypeCacheOptions
-	clock       atomic.Uint64
 	hits        atomic.Uint64
 	misses      atomic.Uint64
 	stores      atomic.Uint64
@@ -207,6 +206,10 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 	defer c.mu.Unlock()
 
 	partition := c.entries[version]
+	if c.expired(partition, time.Now()) {
+		c.expirePartitionLocked(version)
+		partition = nil
+	}
 	alreadyPresent := false
 	if partition != nil {
 		_, alreadyPresent = partition.entries[identity]
@@ -262,6 +265,10 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	previous := c.entries[plan.PreviousSnapshotVersion]
+	if c.expired(previous, time.Now()) {
+		c.expirePartitionLocked(plan.PreviousSnapshotVersion)
+		return 0
+	}
 	if previous == nil {
 		return 0
 	}
