@@ -2,10 +2,13 @@ package runtime
 
 import (
 	"fmt"
+	"errors"
 	"sort"
 	"sync"
 	"time"
 )
+
+var ErrTableIncrementalTaskCompletionManifestNotFound = errors.New("task completion manifest not found")
 
 // TableIncrementalTaskCompletionManifest declares the complete set of
 // committed operation keys that make one scheduler task eligible for success.
@@ -56,7 +59,7 @@ func (s *MemoryTableIncrementalTaskCompletionManifestStore) LoadTaskCompletionMa
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	manifest, ok := s.manifests[taskCompletionManifestKey(runID, planNodeID)]
-	if !ok { return TableIncrementalTaskCompletionManifest{}, fmt.Errorf("task completion manifest for %q not found", planNodeID) }
+	if !ok { return TableIncrementalTaskCompletionManifest{}, fmt.Errorf("%w: run %q task %q", ErrTableIncrementalTaskCompletionManifestNotFound, runID, planNodeID) }
 	manifest.OperationKeys = append([]string(nil), manifest.OperationKeys...)
 	return manifest, nil
 }
