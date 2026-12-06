@@ -1581,9 +1581,14 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 	if len(snapshot.GenericDiagnostics[0].Evidence) == 0 {
 		t.Fatal("snapshot lost generic constraint evidence")
 	}
-	snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments = append(snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments, "mutated")
-	if len(inferred.GenericDiagnostics[0].Evidence[0].SourceSegments) > 0 &&
-		inferred.GenericDiagnostics[0].Evidence[0].SourceSegments[len(inferred.GenericDiagnostics[0].Evidence[0].SourceSegments)-1] == "mutated" {
-		t.Fatal("snapshot generic evidence aliases inference result")
+	snapshot.GenericDiagnostics[0].Evidence[0].Type.Name = "snapshot-mutated"
+	if inferred.GenericDiagnostics[0].Evidence[0].Type.Name == "snapshot-mutated" {
+		t.Fatal("snapshot generic evidence type aliases inference result")
+	}
+	if len(snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments) > 0 {
+		snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments[0] = "snapshot-mutated"
+		if inferred.GenericDiagnostics[0].Evidence[0].SourceSegments[0] == "snapshot-mutated" {
+			t.Fatal("snapshot generic evidence provenance aliases inference result")
+		}
 	}
 }
