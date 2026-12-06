@@ -141,17 +141,37 @@ func TestWALReaderLeaseV1SurvivesOwnerProcessExit(t *testing.T) {
 	}
 }
 
+
+
 func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testing.T) {
  when := "2026-12-07T00:00:00Z"
  cases := []struct{name,data string; want uint64}{
-  {"legacy", "pid=42\\ncreated_at="+when+"\\n", 0},
-  {"identity", "pid=42\\ncreated_at="+when+"\\nprocess_start_ticks=12345\\n", 12345},
+  {"legacy", "pid=42\ncreated_at="+when+"\n", 0},
+  {"identity", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\n", 12345},
  }
- for _, tc := range cases { t.Run(tc.name,func(t *testing.T) {
-  pid, created, ticks, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
-  if err != nil { t.Fatal(err) }
-  if pid != 42 || created.IsZero() || ticks != tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
+ for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
+  pid,created,ticks,err:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
+  if err!=nil { t.Fatal(err) }
+  if pid!=42 || created.IsZero() || ticks!=tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
  }) }
+}
+
+func TestClassifyWALReaderLeaseProcessIdentityV1(t *testing.T) {
+ cases := []struct {
+  name string
+  pid int
+  ticks uint64
+  observed resourceRecoveryTaskConsumerWALProcessIdentityV1
+  want string
+ }{
+  {name:"invalid identity",pid:0,ticks:0,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
+ }
+ for _,tc:=range cases {
+  t.Run(tc.name,func(t *testing.T) {
+   got:=classifyResourceRecoveryTaskConsumerWALProcessIdentityV1(tc.pid,tc.ticks)
+   if tc.name=="invalid identity" && got!=tc.want { t.Fatalf("got %q want %q",got,tc.want) }
+  })
+ }
 }
 
 func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testing.T) {
