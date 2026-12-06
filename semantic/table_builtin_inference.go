@@ -94,7 +94,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			columnType := UnknownType()
 			if len(parts) == 3 {
 				var typeStatic bool
-				columnType, typeStatic = staticMType(parts[2])
+				columnType, typeStatic = in.staticMType(parts[2])
 				if !typeStatic { return fallback }
 			} else {
 				clearInferredExpressionTypes(in.result, parts[1])
@@ -134,7 +134,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			if callback.Kind != TypeFunction || callback.Return == nil { return fallback }
 			columnType := cloneType(*callback.Return)
 			if len(parts) == 3 {
-				declared, typeStatic := staticMType(parts[2])
+				declared, typeStatic := in.staticMType(parts[2])
 				if !typeStatic { return fallback }
 				if declared.Kind != TypeUnknown { columnType = declared }
 			}
@@ -225,7 +225,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		columnType := primitive("number")
 		if typeArgument := byName["columnType"]; typeArgument != nil {
 			var ok bool
-			columnType, ok = staticMType(typeArgument.Value)
+			columnType, ok = in.staticMType(typeArgument.Value)
 			if !ok { return fallback }
 		}
 		result, err = AddTableIndexColumnWithType(source, columnName, columnType)
@@ -242,7 +242,7 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if generator.Kind != TypeFunction || generator.Return == nil { return fallback }
 		columnType := cloneType(*generator.Return)
 		if declaredArgument := byName["columnType"]; declaredArgument != nil {
-			if declared, ok := staticMType(declaredArgument.Value); ok {
+			if declared, ok := in.staticMType(declaredArgument.Value); ok {
 				if declared.Kind != TypeUnknown {
 					if !IsAssignable(*generator.Return, declared) {
 						in.addDiagnostic("Table.AddColumn generator result "+generator.Return.String()+" is not assignable to declared column type "+declared.String(), declaredArgument.GetSpan())
