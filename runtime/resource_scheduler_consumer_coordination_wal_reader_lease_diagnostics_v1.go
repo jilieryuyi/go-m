@@ -21,6 +21,7 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1 struct {
  OwnerPID int
  ProcessStartTicks uint64
  ProcessIdentityAvailable bool
+ ProcessStatus string
  CreatedAt time.Time
  MetadataIssue string
 }
@@ -61,6 +62,7 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory string) 
   pid,created,ticks,parseErr:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(raw)
   if parseErr!=nil { d.MetadataIssue=parseErr.Error() } else {
    d.MetadataValid=true; d.OwnerPID=pid; d.CreatedAt=created; d.ProcessStartTicks=ticks; d.ProcessIdentityAvailable=ticks>0
+   d.ProcessStatus = classifyResourceRecoveryTaskConsumerWALProcessIdentityV1(pid, ticks)
   }
   report.Entries=append(report.Entries,d)
  }
