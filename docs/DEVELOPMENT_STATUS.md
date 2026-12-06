@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-129 — Unified iterative function-type composition
+
+- Unified parameter-domain meet and branch-result join in one explicit worklist, including variance-driven operation switching at nested function types.
+- Routed callable meet/join helpers through the worklist; removed mutual recursion between nested function parameters and returns.
+- Preserved required-record empty-domain behavior with post-order record validation; optional empty fields remain representable.
+- Added 12,000-level nested callable tests for both operations and required/optional record regressions.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful runner execution.
+
+
 ### P9-128 — Iterative nested branch joins
 
 - Replaced recursive nested branch joins with an explicit work stack for Nullable, List, Table, and Record shapes.
