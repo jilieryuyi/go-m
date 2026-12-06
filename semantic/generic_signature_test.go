@@ -1884,6 +1884,9 @@ func TestReplaceSubtypeRelationOriginsIsAtomicAndCanonical(t *testing.T) {
 	relation := set.relations[0]
 	if relation.Location == nil || *relation.Location != first { t.Fatalf("primary location = %+v, want canonical first span", relation.Location) }
 	if len(relation.Locations) != 2 || relation.Locations[0] != first || relation.Locations[1] != second { t.Fatalf("locations = %+v, want deduplicated canonical order", relation.Locations) }
+	version := set.relationVersion
+	if err := set.ReplaceSubtypeRelationOrigins("T", "U", []SourceSpan{first, second, first}); err != nil { t.Fatal(err) }
+	if set.relationVersion != version { t.Fatal("no-op provenance replacement invalidated relation graph") }
 	before := set.Fingerprint()
 	if err := set.ReplaceSubtypeRelationOrigins("missing", "edge", []SourceSpan{third}); err == nil { t.Fatal("replacing origins for absent relation should fail") }
 	if set.Fingerprint() != before { t.Fatal("failed replacement mutated constraint set") }
