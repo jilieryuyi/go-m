@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
-	"time"
 )
 
 const resourceRecoveryStoreFormatVersion = 1
@@ -163,5 +162,3 @@ var (
 	_ ResourceRecoveryTaskStore = (*FileResourceRecoveryTaskStore)(nil)
 )
 
-// Keep time imported here as part of the serialized record's documented time semantics.
-var _ = time.Time{}
