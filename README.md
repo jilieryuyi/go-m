@@ -34,6 +34,7 @@ See:
 - [P10-128 — CAS-protected scheduler checkpoints](docs/P10-128.md)
 - [P10-129 — Interrupted checkpoint history recovery](docs/P10-129.md)
 - [P10-130 — Checkpoint history continuity validation](docs/P10-130.md)
+- [P10-131 — Cross-instance checkpoint CAS contention](docs/P10-131.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
