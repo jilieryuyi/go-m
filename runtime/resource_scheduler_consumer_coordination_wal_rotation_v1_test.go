@@ -109,3 +109,77 @@ func TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing(t *testing.T) {
 		t.Fatalf("failed rotation removed the still-authoritative active file: %v", err)
 	}
 }
+
+
+// This exercises the real writer-owned lock rather than manufacturing a
+// sibling lock file: rotation must fail while the writer can still append,
+// and must succeed after that writer has closed and released ownership.
+func TestRotateFileWALV1FencesRealWriterLifecycle(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-1"
+	manifest.ActiveFileName = "active-1.wal"
+	manifest.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+
+	activePath := filepath.Join(dir, manifest.ActiveFileName)
+	writer, err := OpenFileResourceRecoveryTaskConsumerWALV1(activePath)
+	if err != nil { t.Fatal(err) }
+	if seq, err := writer.Append([]byte("first")); err != nil || seq != 1 {
+		t.Fatalf("first append sequence=%d err=%v", seq, err)
+	}
+	if _, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		"active-1", "active-1.wal", "active-2", "active-2.wal"); err == nil {
+		t.Fatal("rotation succeeded while the real WAL writer still owned the active path")
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != manifest.Generation || persisted.ActiveSegmentID != "active-1" {
+		t.Fatalf("rejected rotation changed manifest: %+v", persisted)
+	}
+	if seq, err := writer.Append([]byte("second")); err != nil || seq != 2 {
+		t.Fatalf("writer could not continue after rejected rotation: sequence=%d err=%v", seq, err)
+	}
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+
+	rotated, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		"active-1", "active-1.wal", "active-2", "active-2.wal")
+	if err != nil { t.Fatalf("rotation after writer close failed: %v", err) }
+	if rotated.Generation != manifest.Generation+1 || rotated.ActiveSegmentID != "active-2" ||
+		len(rotated.Segments) != 1 || rotated.Segments[0].LastSequence != 2 {
+		t.Fatalf("rotation did not seal both acknowledged frames: %+v", rotated)
+	}
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, rotated.Segments[0]); err != nil { t.Fatal(err) }
+}
+
+// Rotation's active-path fence uses the same O_EXCL sibling lock as the
+// writer. A writer started after the fence is installed must fail closed.
+func TestWALV1WriterCannotOpenWhileRotationOwnsActiveFence(t *testing.T) {
+	dir := t.TempDir()
+	activePath := filepath.Join(dir, "active-1.wal")
+	if err := os.WriteFile(activePath, encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")},
+	), 0600); err != nil { t.Fatal(err) }
+	fencePath := activePath + ".lock"
+	fence, err := os.OpenFile(fencePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil { t.Fatal(err) }
+	if err := fence.Sync(); err != nil { _ = fence.Close(); t.Fatal(err) }
+	if err := fence.Close(); err != nil { t.Fatal(err) }
+
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(activePath); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
+		t.Fatalf("writer opened while rotation fence existed: %v", err)
+	}
+	if _, err := os.Stat(fencePath); err != nil {
+		t.Fatalf("failed writer open removed rotation-owned fence: %v", err)
+	}
+	if err := os.Remove(fencePath); err != nil { t.Fatal(err) }
+	writer, err := OpenFileResourceRecoveryTaskConsumerWALV1(activePath)
+	if err != nil { t.Fatalf("writer could not open after fence release: %v", err) }
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+}
