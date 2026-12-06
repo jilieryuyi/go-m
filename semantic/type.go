@@ -87,6 +87,32 @@ func NullableType(inner Type) Type {
 	}
 }
 
+// SourceSpanFromAST converts an AST node's half-open token range into the
+// semantic diagnostic location model. The caller supplies the source file
+// identity because AST nodes intentionally remain independent of file I/O.
+// Nil nodes return nil; unknown/zero ranges are preserved as zero values.
+func SourceSpanFromAST(node ast.Node, file string) *SourceSpan {
+	if node == nil { return nil }
+	span := node.GetSpan()
+	return &SourceSpan{
+		File:file,
+		Start:span.Start.Offset,
+		End:span.End.Offset,
+		StartLine:span.Start.Line,
+		StartColumn:span.Start.Column,
+		EndLine:span.End.Line,
+		EndColumn:span.End.Column,
+	}
+}
+
+// GenericRelatedInformationFromAST creates a related-information entry from
+// an AST node while keeping file identity explicit at the call site.
+func GenericRelatedInformationFromAST(message string, node ast.Node, file string) (GenericRelatedInformation, bool) {
+	span := SourceSpanFromAST(node, file)
+	if span == nil { return GenericRelatedInformation{}, false }
+	return GenericRelatedInformation{Message:message, Location:*span}, true
+}
+
 // TypeFromAST converts the currently represented AST type grammar to a
 // normalized semantic type. Expression-backed types remain unknown until
 // expression type evaluation is implemented.
