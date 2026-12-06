@@ -66,7 +66,12 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) cleanupTemporaryFi
 }
 
 func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() error {
-\t// refreshLocked is called only while the store's cross-instance file lock is held.\n\t// Any matching temporary file is therefore abandoned by a prior interrupted writer.\n\tif err := s.cleanupTemporaryFilesLocked(); err != nil {\n\t\treturn err\n\t}\n	data, err := os.ReadFile(s.path)
+	// refreshLocked is called only while the store's cross-instance file lock is held.
+	// Any matching temporary file is therefore abandoned by a prior interrupted writer.
+	if err := s.cleanupTemporaryFilesLocked(); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
 		s.snapshot = ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
