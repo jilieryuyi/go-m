@@ -6428,3 +6428,16 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Expose queue, worker, attempt, success, and failure statistics.
 - [x] Stop accepting work and drain accepted tasks during Close.
 - [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-209 — Persisted resource recovery task lifecycle
+
+- [x] Define a storage interface independent of any database or external dependency.
+- [x] Add a concurrency-safe in-memory task store.
+- [x] Persist Pending, Running, Succeeded, Failed, and Canceled states with attempts and error details.
+- [x] Restore Pending and interrupted Running tasks during scheduler construction.
+- [x] Expose single-task and ordered task-history queries.
+- [x] Add tests for detached snapshots, restart restoration, and terminal state persistence.
+- [ ] Add task timeout/expiry and stale-running lease recovery.
+- [ ] Add priority scheduling and dependency-aware recovery ordering.
+- [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
