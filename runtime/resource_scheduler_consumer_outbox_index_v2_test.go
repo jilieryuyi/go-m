@@ -27,6 +27,12 @@ func TestOutboxMaterializedIndexTracksAtomicStateTransitions(t *testing.T) {
 	if got := snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending]; len(got) != 3 {
 		t.Fatalf("pending state index = %v", got)
 	}
+	for _, entry := range snapshot.OutboxIndex.ByID {
+		if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) ||
+			snapshot.Outbox[entry.Position].ID != entry.ID {
+			t.Fatalf("index entry does not point to canonical record: %+v", entry)
+		}
+	}
 	if _, ok, err := adapter.ClaimOutbox(ctx, "index-worker", time.Minute); err != nil || !ok {
 		t.Fatalf("claim = %v, %v", ok, err)
 	}
