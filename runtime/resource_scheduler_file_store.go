@@ -38,6 +38,9 @@ func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskSto
 	}
 	s := &FileResourceRecoveryTaskStore{path: absolute, records: make(map[string]ResourceRecoveryTaskRecord)}
 	if err := s.load(); err != nil { return nil, err }
+	if err := os.Chmod(absolute, 0600); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("secure recovery task store file: %w", err)
+	}
 	return s, nil
 }
 
@@ -119,11 +122,12 @@ func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, recor
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close recovery task store: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
 	if err := os.Rename(tmpName, s.path); err != nil { return fmt.Errorf("replace recovery task store: %w", err) }
+	// Directory sync is best-effort because some supported platforms do not
+	// permit syncing directory handles. The file itself has already been synced
+	// before the atomic rename.
 	if directory, err := os.Open(dir); err == nil {
-		syncErr := directory.Sync()
-		closeErr := directory.Close()
-		if syncErr != nil { return fmt.Errorf("sync recovery task store directory: %w", syncErr) }
-		if closeErr != nil { return fmt.Errorf("close recovery task store directory: %w", closeErr) }
+		_ = directory.Sync()
+		_ = directory.Close()
 	}
 	return nil
 }
