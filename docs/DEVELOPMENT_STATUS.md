@@ -13053,3 +13053,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - `MemberTypeCache.ApplyPlan` now invalidates from that full identity closure and additionally includes current affected SCC peers. Cache correctness no longer depends on every invalidated identity being representable in current-snapshot schedule components.
 - Regression coverage checks the ambiguous declaration and its previous type consumer remain in the invalidation list, the unrelated member migrates, and plan cloning detaches the new slice.
 - Added `docs/P10-140.md`. Validation commands are documented but have not yet been executed in this editing environment.
+
+
+## P10-141 — Current worklist identity coverage (2026-12-06)
+
+- `KindAwareIncrementalAnalysisPlan.InvalidatedIdentities` now unions direct change seeds, previous-snapshot reverse consumers, and identities for every member in the current affected worklist; the result is sorted deterministically.
+- This makes the identity-level invalidation contract complete for cache consumers without requiring them to reconstruct worklist membership from SCC components.
+- Added `semantic/dependency_kind_invalidation_identity_test.go` to assert sorted identity output, coverage of every current affected member, and a transitive Root/Middle/Leaf dependency-change scenario.
+- Added `docs/P10-141.md`. Go tests and vet remain pending execution.
