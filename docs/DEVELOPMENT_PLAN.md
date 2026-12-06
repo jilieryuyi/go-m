@@ -5803,3 +5803,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Visit only the current polarity's contiguous arc range during each condensation pass, avoiding repeated scans and polarity checks over the opposite range.
 - Add a regression test covering lower propagation forward and upper propagation backward across multiple SCCs, including provenance and route diagnostics.
 - Existing dense SCC DAG and singleton-SCC benchmarks remain the measurement targets; no runtime gain is claimed until CI can execute them.
+
+
+## P9-158 — Compact per-node SCC adjacency storage
+
+- Replace the map of per-node outgoing-arc slices with a compact CSR-style representation: node-name indexes, prefix offsets, and one flat arc-index array.
+- Keep component-local arc lists and polarity boundaries unchanged; the new adjacency is used only to schedule outgoing internal arcs after evidence changes.
+- Add a dense single-SCC regression test with both lower and upper seeds and a benchmark at 64, 256, and 1,024 nodes.
+- Validate against the independent SCC reference solver and run allocation benchmarks when CI runners are available; do not claim measured savings before execution.
