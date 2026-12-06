@@ -28,7 +28,7 @@ func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
 	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
 
 	got, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
-		"active-1", "sealed-1.wal", "active-2", "active-2.wal")
+		"active-1", "active-1.wal", "active-2", "active-2.wal")
 	if err != nil { t.Fatal(err) }
 	if got.Generation != 2 || len(got.Segments) != 1 || got.ActiveSegmentID != "active-2" ||
 		got.ActiveFirstSequence != 9 {
@@ -41,8 +41,8 @@ func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
 	newInfo, err := os.Stat(filepath.Join(dir, "active-2.wal"))
 	if err != nil { t.Fatal(err) }
 	if newInfo.Size() != 0 { t.Fatalf("new active segment is not empty: %d bytes", newInfo.Size()) }
-	if _, err := os.Stat(filepath.Join(dir, activeName)); !os.IsNotExist(err) {
-		t.Fatalf("superseded active file remains: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, activeName)); err != nil {
+		t.Fatalf("sealed segment file was not preserved in place: %v", err)
 	}
 	persisted, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
@@ -64,7 +64,7 @@ func TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "active-1.wal"), []byte("torn-frame"), 0600); err != nil { t.Fatal(err) }
 
 	if _, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
-		"active-1", "sealed-1.wal", "active-2", "active-2.wal"); err == nil {
+		"active-1", "active-1.wal", "active-2", "active-2.wal"); err == nil {
 		t.Fatal("rotation accepted a corrupt active WAL stream")
 	}
 	persisted, err := store.Load(ctx)
