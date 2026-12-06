@@ -167,6 +167,32 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 	return removed
 }
 
+// RetainSnapshots atomically removes entries whose graph snapshot version is not
+// present in keepVersions. Passing no versions clears the cache. Snapshot clones
+// share a version and are therefore retained or removed together. The returned
+// count is the number of removed entries, not the number of snapshot versions.
+func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
+	if c == nil {
+		return 0
+	}
+	keep := make(map[uint64]struct{}, len(keepVersions))
+	for _, version := range keepVersions {
+		keep[version] = struct{}{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	removed := 0
+	for key := range c.entries {
+		if _, ok := keep[key.version]; ok {
+			continue
+		}
+		delete(c.entries, key)
+		removed++
+	}
+	c.invalidated += uint64(removed)
+	return removed
+}
+
 // Clear removes all entries but preserves cumulative counters.
 func (c *MemberTypeCache) Clear() {
 	if c == nil {
