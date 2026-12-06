@@ -569,8 +569,8 @@ func TestValidateIncrementalExecutionPlanForSessionBindsEdgeDiffToCurrentGraph(t
 
 
 func TestValidateIncrementalExecutionPlanBetweenSessionsBindsPreviousRevisionAndSnapshot(t *testing.T) {
-	previousProgram := parseSessionProgram(t, `section Main; A = 1; B = A + 1; Stable = 9;`)
-	currentProgram := parseSessionProgram(t, `section Main; A = 2; B = A + 1; Stable = 9;`)
+	previousProgram := parseSessionProgram(t, `section Main; A = 1; B = A; Gone = 9; Stable = 9;`)
+	currentProgram := parseSessionProgram(t, `section Main; A = 2; B = C; C = 3; Stable = 9;`)
 	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 901)
 	if err != nil {
 		t.Fatal(err)
@@ -591,7 +591,31 @@ func TestValidateIncrementalExecutionPlanBetweenSessionsBindsPreviousRevisionAnd
 			t.Fatalf("error = %v, want previous revision mismatch", err)
 		}
 	})
-	t.Run("wrong previous snapshot", func(t *testing.T) {
+	t.Run("forged removed member", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Removed[0].Identity = semantic.MemberIdentity{Section: "Main", Member: "NotGone"}
+		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "diff does not match") {
+			t.Fatalf("error = %v, want old-graph diff mismatch", err)
+		}
+	})
+	t.Run("missing added edge evidence", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.AddedEdges = nil
+		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "diff does not match") {
+			t.Fatalf("error = %v, want added-edge diff mismatch", err)
+		}
+	})
+	t.Run("missing removed edge evidence", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.RemovedEdges = nil
+		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "diff does not match") {
+			t.Fatalf("error = %v, want removed-edge diff mismatch", err)
+		}
+	})
+		t.Run("wrong previous snapshot", func(t *testing.T) {
 		mutated := plan
 		mutated.PreviousSnapshotVersion++
 		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "previous graph snapshot") {
