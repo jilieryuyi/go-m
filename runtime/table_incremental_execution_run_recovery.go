@@ -126,7 +126,7 @@ func applyCommittedTaskResultByKey(run *TableIncrementalExecutionRun, record Tab
 	if status.State != TableIncrementalTaskReady && status.State != TableIncrementalTaskRunning {
 		return fmt.Errorf("cannot apply committed result to task %q in state %q", record.PlanNodeID, status.State)
 	}
-	status.State = TableIncrementalTaskSucceeded
+	run.setTaskStateLocked(index, TableIncrementalTaskSucceeded)
 	status.Error = ""
 	status.FinishedAt = &now
 	status.LeaseOwner = ""
