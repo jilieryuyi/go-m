@@ -14,10 +14,43 @@ import (
 // including its original source and the variable route used during propagation.
 type GenericConstraintEvidence struct {
 	Type Type
+	// SourcePath and PropagationPath retain the stable human-readable forms.
+	// The structured slices let tooling inspect origins without reparsing text.
 	SourcePath string
+	SourceSegments []string
 	PropagationPath string
+	PropagationSteps []string
 	BoundKind string
 	Location *SourceSpan
+}
+
+// genericConstraintEvidence builds a detached evidence record with both
+// compatibility strings and structured provenance components.
+func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind string) GenericConstraintEvidence {
+	return GenericConstraintEvidence{
+		Type: cloneType(typ),
+		SourcePath: sourcePath,
+		SourceSegments: splitGenericProvenance(sourcePath, "; "),
+		PropagationPath: propagationPath,
+		PropagationSteps: splitGenericProvenance(propagationPath, " -> "),
+		BoundKind: boundKind,
+	}
+}
+
+// splitGenericProvenance parses only the canonical separators emitted by the
+// constraint collector. Empty and unspecified provenance has no components.
+func splitGenericProvenance(value, separator string) []string {
+	if value == "" || value == "unspecified" {
+		return nil
+	}
+	parts := strings.Split(value, separator)
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part != "" && part != "unspecified" {
+			result = append(result, part)
+		}
+	}
+	return result
 }
 
 // GenericConstraintError describes a failed pair of generic type constraints.
@@ -50,6 +83,8 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 	for index, item := range e.Evidence {
 		evidence[index] = item
 		evidence[index].Type = cloneType(item.Type)
+		evidence[index].SourceSegments = append([]string(nil), item.SourceSegments...)
+		evidence[index].PropagationSteps = append([]string(nil), item.PropagationSteps...)
 		evidence[index].Location = cloneSourceSpan(item.Location)
 	}
 	return GenericDiagnostic{
@@ -812,8 +847,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
-						{Type: cloneType(candidate), SourcePath: candidateSource, PropagationPath: candidateRoute, BoundKind: "lower"},
-						{Type: cloneType(evidence), SourcePath: evidenceSource, PropagationPath: evidenceRoute, BoundKind: "lower"},
+						genericConstraintEvidence(candidate, candidateSource, candidateRoute, "lower"),
+						genericConstraintEvidence(evidence, evidenceSource, evidenceRoute, "lower"),
 					},
 				}
 			}
@@ -831,8 +866,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					MismatchPath: genericConstraintMismatchPath(candidate, upper),
 					Code: GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
-						{Type: cloneType(candidate), SourcePath: candidateSource, PropagationPath: candidateRoute, BoundKind: "lower"},
-						{Type: cloneType(upper), SourcePath: genericBoundSource(upperSources, name, upper), PropagationPath: genericConstraintRoute(upperRoutes, name, upper), BoundKind: "upper"},
+						genericConstraintEvidence(candidate, candidateSource, candidateRoute, "lower"),
+						genericConstraintEvidence(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper"),
 					},
 				}
 			}
