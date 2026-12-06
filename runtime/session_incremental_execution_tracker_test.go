@@ -66,3 +66,48 @@ func TestIncrementalExecutionTrackerTreatsUnaffectedDependenciesAsSatisfied(t *t
 	}, Unaffected: []semantic.MemberIdentity{base}})
 	if got := tracker.Ready(); !reflect.DeepEqual(got, []int{0}) { t.Fatalf("ready = %v, want [0]",got) }
 }
+
+
+func TestIncrementalExecutionTrackerRejectsInvalidTransitions(t *testing.T) {
+	identity := semantic.MemberIdentity{Section:"Main", Member:"A"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index:0, Members: []EvaluationPlanMember{{Identity:identity}}},
+	}})
+
+	if err := tracker.Start(-1); err == nil { t.Fatal("Start(-1) should fail") }
+	if err := tracker.Start(1); err == nil { t.Fatal("Start(out of range) should fail") }
+	if err := tracker.Complete(0); err == nil { t.Fatal("Complete(ready) should fail") }
+	if err := tracker.Fail(0, errors.New("not running")); err == nil { t.Fatal("Fail(ready) should fail") }
+
+	if err := tracker.Start(0); err != nil { t.Fatal(err) }
+	if err := tracker.Start(0); err == nil { t.Fatal("starting a running step twice should fail") }
+	if err := tracker.Fail(0, errors.New("failure")); err != nil { t.Fatal(err) }
+	if err := tracker.Complete(0); err == nil { t.Fatal("completing a failed step should fail") }
+	if err := tracker.Fail(0, errors.New("second failure")); err == nil { t.Fatal("failing a failed step twice should fail") }
+
+	got := tracker.Snapshot()
+	if got[0].State != IncrementalStepFailed || got[0].Error != "failure" {
+		t.Fatalf("invalid transitions changed terminal state: %+v", got[0])
+	}
+}
+
+func TestIncrementalExecutionTrackerDeduplicatesAndSortsEdges(t *testing.T) {
+	a := semantic.MemberIdentity{Section:"Main", Member:"A"}
+	b := semantic.MemberIdentity{Section:"Main", Member:"B"}
+	c := semantic.MemberIdentity{Section:"Main", Member:"C"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index:0, Members: []EvaluationPlanMember{{Identity:a}}},
+		{Index:1, Members: []EvaluationPlanMember{{Identity:b}}},
+		{Index:2, Members: []EvaluationPlanMember{{Identity:c, Dependencies: []semantic.MemberIdentity{b,a,b,a}}}},
+	}})
+	got := tracker.Snapshot()
+	if want := []int{0,1}; !reflect.DeepEqual(got[2].Prerequisites,want) {
+		t.Fatalf("prerequisites = %v, want %v",got[2].Prerequisites,want)
+	}
+	if want := []int{2}; !reflect.DeepEqual(got[0].Dependents,want) {
+		t.Fatalf("A dependents = %v, want %v",got[0].Dependents,want)
+	}
+	if want := []int{2}; !reflect.DeepEqual(got[1].Dependents,want) {
+		t.Fatalf("B dependents = %v, want %v",got[1].Dependents,want)
+	}
+}
