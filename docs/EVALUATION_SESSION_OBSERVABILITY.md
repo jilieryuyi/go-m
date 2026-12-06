@@ -276,3 +276,17 @@ _ = retained
 ```
 
 The direct projection report has no ancestor candidate list. Its retained, invalidated, missing-current, ambiguous, and missing-previous categories must account for every source cache entry. Session-level reports use candidate details and aggregate actual merges across the direct parent and retained ancestors.
+
+
+## Differential testing for generated dependency graphs
+
+The runtime test suite includes seeded DAG generation for incremental/full
+evaluation comparisons. The generated programs contain dependency chains,
+multi-input joins, and independent literal-only branches. Each seed is
+evaluated as an original program and as an edited program; the incremental
+execution plan is then compared member-by-member with a fresh full evaluation.
+The same generated edit is exercised with serial, parallel, and oversubscribed
+worker counts. Seeds are fixed so a failure is reproducible from its subtest
+name. These tests establish deterministic DAG coverage, not a proof of
+correctness for arbitrary programs, side effects, or cyclic fixed-point
+semantics.
