@@ -419,6 +419,8 @@ type valueEqualityPair struct {
 
 	leftTableIterator  TableRowIterator
 	rightTableIterator TableRowIterator
+	rightTableColumnNames map[string]struct{}
+	tableSchemaChecked bool
 	leftTableReady     bool
 	rightTableReady    bool
 	leftTableDone      bool
@@ -565,17 +567,26 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if leftTable == nil || rightTable == nil { state.finish(false); return false, nil }
 				leftColumns, rightColumns := leftTable.columns, rightTable.columns
 				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
-				const columnIndexEntryBytes int64 = 64
-				if int64(len(rightColumns)) > int64(^uint64(0)>>1)/columnIndexEntryBytes {
-					return false, ErrEvaluationByteLimit
-				}
-				if err := context.consumeBytes(int64(len(rightColumns)) * columnIndexEntryBytes); err != nil {
-					return false, err
-				}
-				rightNames := make(map[string]struct{}, len(rightColumns))
-				for _, column := range rightColumns { rightNames[column.Name] = struct{}{} }
-				for _, column := range leftColumns {
-					if _, found := rightNames[column.Name]; !found { state.finish(false); return false, nil }
+				if !pair.tableSchemaChecked {
+					const columnIndexEntryBytes int64 = 64
+					if int64(len(rightColumns)) > int64(^uint64(0)>>1)/columnIndexEntryBytes {
+						return false, ErrEvaluationByteLimit
+					}
+					if err := context.consumeBytes(int64(len(rightColumns)) * columnIndexEntryBytes); err != nil {
+						return false, err
+					}
+					rightNames := make(map[string]struct{}, len(rightColumns))
+					for _, column := range rightColumns {
+						rightNames[column.Name] = struct{}{}
+					}
+					for _, column := range leftColumns {
+						if _, found := rightNames[column.Name]; !found {
+							state.finish(false)
+							return false, nil
+						}
+					}
+					pair.rightTableColumnNames = rightNames
+					pair.tableSchemaChecked = true
 				}
 				leftIterator, err := leftTable.Iterate()
 				if err != nil { return false, err }
