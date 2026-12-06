@@ -45,11 +45,22 @@ func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskSto
 }
 
 func (s *FileResourceRecoveryTaskStore) load() error {
+	backupPath := s.path + ".bak"
+	if _, err := os.Stat(s.path); os.IsNotExist(err) {
+		if _, backupErr := os.Stat(backupPath); backupErr == nil {
+			if restoreErr := os.Rename(backupPath, s.path); restoreErr != nil {
+				return fmt.Errorf("restore recovery task store backup: %w", restoreErr)
+			}
+		}
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) { return nil }
 		return fmt.Errorf("read recovery task store: %w", err)
 	}
+	// A backup may remain if the process stopped after installing the new
+	// snapshot but before deleting the previous snapshot.
+	_ = os.Remove(backupPath)
 	var snapshot resourceRecoveryStoreFile
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		return fmt.Errorf("decode recovery task store %q: %w", s.path, err)
@@ -102,6 +113,32 @@ func (s *FileResourceRecoveryTaskStore) Save(ctx context.Context, record Resourc
 	return nil
 }
 
+
+func replaceRecoveryTaskStoreFile(tempPath, targetPath string) error {
+	if err := os.Rename(tempPath, targetPath); err == nil { return nil } else {
+		// Some platforms do not allow Rename to replace an existing file.
+		// Preserve the old snapshot as a recoverable backup while installing
+		// the new one; load() restores it if the process stops mid-replacement.
+		if _, statErr := os.Stat(targetPath); statErr != nil { return err }
+		backupPath := targetPath + ".bak"
+		if removeErr := os.Remove(backupPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			return fmt.Errorf("remove stale recovery store backup: %w", removeErr)
+		}
+		if backupErr := os.Rename(targetPath, backupPath); backupErr != nil {
+			return fmt.Errorf("move previous recovery store to backup: %w", backupErr)
+		}
+		if installErr := os.Rename(tempPath, targetPath); installErr != nil {
+			restoreErr := os.Rename(backupPath, targetPath)
+			if restoreErr != nil {
+				return fmt.Errorf("install new recovery store: %v; restore previous store: %w", installErr, restoreErr)
+			}
+			return installErr
+		}
+		_ = os.Remove(backupPath)
+		return nil
+	}
+}
+
 func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, records map[string]ResourceRecoveryTaskRecord) error {
 	items := make([]ResourceRecoveryTaskRecord, 0, len(records))
 	for _, record := range records { items = append(items, record) }
@@ -121,7 +158,9 @@ func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, recor
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync recovery task store: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close recovery task store: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
-	if err := os.Rename(tmpName, s.path); err != nil { return fmt.Errorf("replace recovery task store: %w", err) }
+	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil {
+		return fmt.Errorf("replace recovery task store: %w", err)
+	}
 	// Directory sync is best-effort because some supported platforms do not
 	// permit syncing directory handles. The file itself has already been synced
 	// before the atomic rename.
