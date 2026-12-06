@@ -218,13 +218,10 @@ func TestResourceRecoverySchedulerDoesNotStealActiveLease(t *testing.T) {
 		LeaseOwner: "another-scheduler", LeaseExpiresAt: time.Now().Add(time.Minute),
 	}
 	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
-	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+	_, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
 		Workers: 1, QueueCapacity: 2, Store: store, LeaseDuration: time.Minute,
 	})
-	if err != nil { t.Fatal(err) }
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	if err == nil { t.Fatal("expected active lease to prevent second scheduler startup") }
 	got, ok, err := store.Get(context.Background(), record.ID)
 	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
 	if got.LeaseOwner != record.LeaseOwner || !got.LeaseExpiresAt.Equal(record.LeaseExpiresAt) || got.State != ResourceRecoveryTaskRunning {
