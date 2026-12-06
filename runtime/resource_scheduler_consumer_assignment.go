@@ -131,6 +131,15 @@ func PlanResourceRecoveryTaskConsumerAssignment(
 			deltas[newMember]=delta
 		}
 	}
+	// Revoke tasks removed from the desired task set, even when their previous
+	// owner remains an active consumer.
+	for task, oldMember := range oldOwner {
+		if !allowed[task] {
+			delta:=deltas[oldMember]
+			delta.Revoke=append(delta.Revoke,task)
+			deltas[oldMember]=delta
+		}
+	}
 	for member, delta := range deltas {
 		sort.Strings(delta.Revoke); sort.Strings(delta.Grant); deltas[member]=delta
 	}
