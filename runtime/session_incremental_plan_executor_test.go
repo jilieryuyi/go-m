@@ -258,3 +258,83 @@ func TestExecuteIncrementalPlanBetweenSessionsValidatesBeforeStartingWorkers(t *
 		}
 	})
 }
+
+
+func TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("GateValue", NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		started <- struct{}{}
+		select {
+		case <-release:
+			return NewNumberValue(10), nil
+		case <-ctx.HostContext().Done():
+			return Value{}, ctx.HostContext().Err()
+		}
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; A = GateValue; B = 2;`)
+	session, err := NewEvaluationSession(nil, program, environment, 601)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{
+		CurrentRevision: session.revision,
+		CurrentSnapshotVersion: session.dependencyGraph.SnapshotVersion(),
+	}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index: i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{
+				Identity: member.Identity,
+				Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...),
+			})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+
+	type execution struct {
+		report IncrementalExecutionReport
+		err error
+	}
+	firstDone := make(chan execution, 1)
+	secondDone := make(chan execution, 1)
+	go func() {
+		report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 1)
+		firstDone <- execution{report: report, err: runErr}
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first execution did not enter the blocking host thunk")
+	}
+	go func() {
+		report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 1)
+		secondDone <- execution{report: report, err: runErr}
+	}()
+	select {
+	case result := <-secondDone:
+		t.Fatalf("second execution returned while first still owned the session: %+v", result)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	for name, done := range map[string]<-chan execution{
+		"first": firstDone,
+		"second": secondDone,
+	} {
+		select {
+		case result := <-done:
+			if result.err != nil {
+				t.Fatalf("%s execution failed: %v; report=%+v", name, result.err, result.report)
+			}
+			if result.report.Completed != len(plan.Steps) {
+				t.Fatalf("%s completed=%d, want %d", name, result.report.Completed, len(plan.Steps))
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s execution did not finish after release", name)
+		}
+	}
+}
