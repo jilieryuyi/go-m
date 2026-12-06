@@ -189,3 +189,45 @@ func TestGreatestLowerBoundTableAssociativity(t *testing.T) {
 		}
 	}
 }
+
+func TestGreatestLowerBoundDeepListIsStackSafe(t *testing.T) {
+	const depth = 25000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeList, Item: typePointer(left)}
+		right = Type{Kind: TypeList, Item: typePointer(right)}
+	}
+
+	got := GreatestLowerBound(left, right)
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeList || got.Item == nil {
+			t.Fatalf("intersection lost list layer %d at depth %d", i, depth)
+		}
+		got = *got.Item
+	}
+	if got.Kind != TypeNever {
+		t.Fatalf("deep list leaf = %s, want never", got)
+	}
+}
+
+func TestGreatestLowerBoundDeepRecordIsStackSafe(t *testing.T) {
+	const depth = 12000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "next", Type: left}}}
+		right = Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "next", Type: right}}}
+	}
+
+	got := GreatestLowerBound(left, right)
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Name != "next" {
+			t.Fatalf("intersection lost record layer %d at depth %d", i, depth)
+		}
+		got = got.Fields[0].Type
+	}
+	if got.Kind != TypeNever {
+		t.Fatalf("deep record leaf = %s, want never", got)
+	}
+}
