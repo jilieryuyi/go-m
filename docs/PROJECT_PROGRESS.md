@@ -3870,3 +3870,12 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - The adapter maps a successful per-group CAS to one global snapshot CAS, returns detached group state, and rejects stale group revisions. Concurrent changes in other domains can still cause a global revision conflict; callers must reload and reconcile.
 - This is integration progress, not evidence of broader M-language compatibility. The overall project estimate remains **approximately 38% (plausible range 33–43%, low confidence)**. The P10 coordination integration milestone is in progress; lease, owner/fenced-effect adapters and a multi-domain rebalance handoff transaction remain unfinished.
 - Validation on the exact P10-239 HEAD is not established. The push workflow was created but failed; three jobs report failure and two remained queued, and job logs were unavailable. No local gofmt, compilation, unit tests, race, or vet result is claimed.
+
+## 2026-12-07 P10-240 lease integration update
+
+- Added `ResourceRecoveryTaskConsumerCoordinationLeaseStore`, implementing the existing lease-store and lease-validator interfaces over the aggregate snapshot.
+- Acquire, Renew, Release, and Validate now observe the same lease state across independent aggregate-store instances. Mutations use global revision CAS with bounded conflict retries.
+- Lease generation remains stable on same-owner renewal and advances after expiry/release. Stale lease tokens are rejected.
+- Aggregate snapshot validation intentionally blocks a lease owner replacement while task-owner tokens still reference the old consumer/generation. The future handoff coordinator must update group membership, lease, and owner tokens in one transaction rather than weakening this invariant.
+- P10-240 has regression tests for lifecycle, cross-instance visibility, stale tokens, and prevention of orphaned ownership. Exact-HEAD CI and local Go validation remain unverified.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); the estimate is not raised by coordination integration alone.
