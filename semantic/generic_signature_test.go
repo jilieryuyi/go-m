@@ -843,3 +843,42 @@ func TestGenericSignatureReportsNestedCallbackOptionalMismatchPath(t *testing.T)
 		t.Fatalf("error reason = %q, want nested path %q", signatureErr.Reason, wantPath)
 	}
 }
+
+
+// P9-190: shape diagnostics should identify the first incompatible nested
+// record field, including required-field absence and concrete kind mismatch.
+func TestGenericSignatureReportsNestedRecordShapeMismatchPaths(t *testing.T) {
+	t.Run("missing required field", func(t *testing.T) {
+		expected := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Required", Type: primitive("number")}}}
+		actual := Type{Kind: TypeRecord}
+		signature := GenericSignature{
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "payload", Type: expected}}, Return: typePointer(primitive("boolean"))},
+		}
+		actualFunction := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "payload", Type: actual}}, Return: typePointer(primitive("boolean"))}
+		_, _, err := signature.Instantiate(actualFunction)
+		var signatureErr *GenericSignatureError
+		if !errors.As(err, &signatureErr) { t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err) }
+		if want := "function.callback.payload.field.Required"; !strings.Contains(signatureErr.Reason, want) {
+			t.Fatalf("error reason = %q, want path %q", signatureErr.Reason, want)
+		}
+	})
+
+	t.Run("nested container kind mismatch", func(t *testing.T) {
+		expected := Type{Kind: TypeRecord, Fields: []TypeField{{
+			Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))},
+		}}}
+		actual := Type{Kind: TypeRecord, Fields: []TypeField{{
+			Name: "Items", Type: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord})},
+		}}}
+		signature := GenericSignature{
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "payload", Type: expected}}, Return: typePointer(primitive("boolean"))},
+		}
+		actualFunction := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "payload", Type: actual}}, Return: typePointer(primitive("boolean"))}
+		_, _, err := signature.Instantiate(actualFunction)
+		var signatureErr *GenericSignatureError
+		if !errors.As(err, &signatureErr) { t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err) }
+		if want := "function.callback.payload.field.Items.kind"; !strings.Contains(signatureErr.Reason, want) {
+			t.Fatalf("error reason = %q, want path %q", signatureErr.Reason, want)
+		}
+	})
+}
