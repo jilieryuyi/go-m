@@ -171,14 +171,19 @@ func TestFileResourceRecoveryTaskConsumerWALV1WriterLockSyncFailureCleansUp(t *t
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "events.wal.lock")
 	injected := errors.New("injected lock directory sync failure")
+	syncCalls := 0
 	wal := &FileResourceRecoveryTaskConsumerWALV1{
 		lockPath: lockPath,
-		syncDirectory: func(string) error { return injected },
+		syncDirectory: func(string) error {
+			syncCalls++
+			return injected
+		},
 	}
 	if err := wal.acquireWriterLock(); !errors.Is(err, injected) {
 		t.Fatalf("acquire error=%v want injected failure", err)
 	}
 	if wal.lockFile != nil { t.Fatal("lock handle must be closed after failed acquisition") }
+	if syncCalls != 2 { t.Fatalf("directory sync calls=%d want initial sync plus cleanup sync (2)", syncCalls) }
 	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed acquisition left lock file: stat error=%v", err)
 	}
