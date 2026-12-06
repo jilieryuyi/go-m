@@ -7,32 +7,70 @@ import (
 	"github.com/jilieryuyi/go-m/ast"
 )
 
-// MemberTypeCacheStats reports the current cache occupancy and cumulative
-// lookup/invalidation activity.
-type MemberTypeCacheStats struct {
-	Hits        uint64
-	Misses      uint64
-	Stores      uint64
-	Invalidated uint64
-	Entries     int
+// MemberTypeCacheOptions bounds the number of retained snapshots and entries.
+// A zero limit means unlimited. Entry limits are enforced globally.
+type MemberTypeCacheOptions struct {
+	MaxSnapshots int
+	MaxEntries   int
 }
 
-// MemberTypeCache stores inferred member types against immutable dependency
-// graph snapshots. Entries are partitioned by graph version so invalidating a
-// snapshot can drop its whole partition without scanning unrelated members.
+// MemberTypeCacheStats reports cache occupancy and cumulative activity.
+type MemberTypeCacheStats struct {
+	Hits              uint64
+	Misses            uint64
+	Stores            uint64
+	Invalidated       uint64
+	EvictedPartitions uint64
+	EvictedEntries    uint64
+	Entries           int
+	Partitions        int
+}
+
+type memberTypeCachePartition struct {
+	entries  map[MemberIdentity]Type
+	lastUsed atomic.Uint64
+}
+
+// MemberTypeCache stores inferred member types in snapshot-version partitions.
+// Partition recency is updated atomically so cache hits retain the read lock.
 type MemberTypeCache struct {
 	mu          sync.RWMutex
-	entries     map[uint64]map[MemberIdentity]Type
+	entries     map[uint64]*memberTypeCachePartition
 	entryCount  int
+	options     MemberTypeCacheOptions
+	clock       atomic.Uint64
 	hits        atomic.Uint64
 	misses      atomic.Uint64
 	stores      atomic.Uint64
 	invalidated atomic.Uint64
+	evictedPartitions atomic.Uint64
+	evictedEntries atomic.Uint64
 }
 
-// NewMemberTypeCache creates an empty, concurrency-safe member type cache.
+// NewMemberTypeCache creates an unbounded, concurrency-safe member type cache.
 func NewMemberTypeCache() *MemberTypeCache {
-	return &MemberTypeCache{entries: make(map[uint64]map[MemberIdentity]Type)}
+	return NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{})
+}
+
+// NewMemberTypeCacheWithOptions creates a cache with optional snapshot and
+// entry limits. Zero-valued limits are unlimited.
+func NewMemberTypeCacheWithOptions(options MemberTypeCacheOptions) *MemberTypeCache {
+	if options.MaxSnapshots < 0 {
+		options.MaxSnapshots = 0
+	}
+	if options.MaxEntries < 0 {
+		options.MaxEntries = 0
+	}
+	return &MemberTypeCache{
+		entries: make(map[uint64]*memberTypeCachePartition),
+		options: options,
+	}
+}
+
+func (c *MemberTypeCache) touch(partition *memberTypeCachePartition) {
+	if partition != nil {
+		partition.lastUsed.Store(c.clock.Add(1))
+	}
 }
 
 // Get retrieves a detached type for a member in graph's exact snapshot.
@@ -43,25 +81,65 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 	}
 	identity, ok := graph.IdentityOf(member)
 	if !ok || graph.IdentityCount(identity) != 1 {
-		c.recordMiss()
+		c.misses.Add(1)
 		return Type{}, false
 	}
 	version := graph.SnapshotVersion()
 	c.mu.RLock()
-	value, exists := c.entries[version][identity]
+	partition := c.entries[version]
+	var value Type
+	var exists bool
+	if partition != nil {
+		value, exists = partition.entries[identity]
+	}
 	c.mu.RUnlock()
 	if exists {
+		c.touch(partition)
 		c.hits.Add(1)
-	} else {
-		c.misses.Add(1)
+		return CloneType(value), true
 	}
-	if !exists {
-		return Type{}, false
+	c.misses.Add(1)
+	return Type{}, false
+}
+
+func (c *MemberTypeCache) evictPartitionLocked(version uint64) int {
+	partition := c.entries[version]
+	if partition == nil {
+		return 0
 	}
-	return CloneType(value), true
+	removed := len(partition.entries)
+	delete(c.entries, version)
+	c.entryCount -= removed
+	c.evictedPartitions.Add(1)
+	c.evictedEntries.Add(uint64(removed))
+	return removed
+}
+
+// evictOldestPartitionLocked removes the least-recently-used partition except
+// the protected target version. The caller must hold c.mu for writing.
+func (c *MemberTypeCache) evictOldestPartitionLocked(protected uint64) bool {
+	var oldestVersion uint64
+	var oldest *memberTypeCachePartition
+	var oldestTick uint64
+	for version, partition := range c.entries {
+		if version == protected {
+			continue
+		}
+		tick := partition.lastUsed.Load()
+		if oldest == nil || tick < oldestTick {
+			oldestVersion, oldest, oldestTick = version, partition, tick
+		}
+	}
+	if oldest == nil {
+		return false
+	}
+	c.evictPartitionLocked(oldestVersion)
+	return true
 }
 
 // Store records a detached inferred type for a uniquely identified member.
+// It returns false if the configured entry limit is full and no other snapshot
+// partition can be evicted without evicting the target snapshot itself.
 func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMember, typ Type) bool {
 	if c == nil || graph == nil || member == nil {
 		return false
@@ -73,67 +151,69 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 	value := CloneType(typ)
 	version := graph.SnapshotVersion()
 	c.mu.Lock()
-	if c.entries == nil {
-		c.entries = make(map[uint64]map[MemberIdentity]Type)
+	defer c.mu.Unlock()
+
+	partition := c.entries[version]
+	_, alreadyPresent := false, false
+	if partition != nil {
+		_, alreadyPresent = partition.entries[identity]
 	}
-	if c.entries[version] == nil {
-		c.entries[version] = make(map[MemberIdentity]Type)
+	if !alreadyPresent && c.options.MaxEntries > 0 {
+		for c.entryCount >= c.options.MaxEntries {
+			if !c.evictOldestPartitionLocked(version) {
+				return false
+			}
+		}
 	}
-	if _, exists := c.entries[version][identity]; !exists {
+	if partition == nil {
+		if c.options.MaxSnapshots > 0 {
+			for len(c.entries) >= c.options.MaxSnapshots {
+				if !c.evictOldestPartitionLocked(version) {
+					return false
+				}
+			}
+		}
+		partition = &memberTypeCachePartition{entries: make(map[MemberIdentity]Type)}
+		c.entries[version] = partition
+	}
+	if !alreadyPresent {
 		c.entryCount++
 	}
-	c.entries[version][identity] = value
+	partition.entries[identity] = value
+	c.touch(partition)
 	c.stores.Add(1)
-	c.mu.Unlock()
 	return true
 }
 
-func (c *MemberTypeCache) recordMiss() {
-	if c == nil {
-		return
-	}
-	c.misses.Add(1)
-}
-
-// ApplyPlan advances entries from the plan's previous graph snapshot to its
-// current snapshot. Entries in the type-dependency invalidation closure are
-// discarded; unaffected entries are cloned forward. Entries from unrelated
-// snapshots are left untouched. The operation is atomic to concurrent readers.
+// ApplyPlan advances entries from the previous graph snapshot to its current
+// snapshot. Unaffected entries are cloned forward; unrelated partitions remain.
 func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 	if c == nil || plan.Kinds&MemberDependencyType == 0 ||
 		plan.PreviousSnapshotVersion == plan.CurrentSnapshotVersion {
 		return 0
 	}
 	affected := make(map[MemberIdentity]struct{}, len(plan.InvalidatedIdentities))
-	// Preserve the full invalidation closure, including identities whose
-	// declarations disappeared or became ambiguous in the current snapshot.
 	for _, identity := range plan.InvalidatedIdentities {
 		affected[identity] = struct{}{}
 	}
-	// Components additionally carry complete affected SCCs, including peers
-	// that must be recomputed together even when they are not direct dependents.
 	for _, component := range plan.Components {
 		for _, identity := range component {
 			affected[identity] = struct{}{}
 		}
 	}
-	// Removed declarations have no component in the current graph, but their
-	// old cached types must still be discarded rather than migrated.
 	for _, change := range plan.Diff.Removed {
 		affected[change.Identity] = struct{}{}
 	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.entries == nil {
-		return 0
-	}
 	previous := c.entries[plan.PreviousSnapshotVersion]
-	if len(previous) == 0 {
+	if previous == nil {
 		return 0
 	}
-	next := make(map[MemberIdentity]Type, len(previous))
+	next := make(map[MemberIdentity]Type, len(previous.entries))
 	removed := 0
-	for identity, value := range previous {
+	for identity, value := range previous.entries {
 		if _, invalidate := affected[identity]; invalidate {
 			removed++
 			continue
@@ -141,20 +221,56 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 		next[identity] = CloneType(value)
 	}
 	delete(c.entries, plan.PreviousSnapshotVersion)
-	c.entryCount -= len(previous)
-	if len(next) != 0 {
-		if c.entries[plan.CurrentSnapshotVersion] == nil {
-			c.entries[plan.CurrentSnapshotVersion] = make(map[MemberIdentity]Type, len(next))
+	c.entryCount -= len(previous.entries)
+	if len(next) > 0 {
+		current := c.entries[plan.CurrentSnapshotVersion]
+		if current == nil {
+			current = &memberTypeCachePartition{entries: make(map[MemberIdentity]Type)}
+			c.entries[plan.CurrentSnapshotVersion] = current
 		}
 		for identity, value := range next {
-			if _, exists := c.entries[plan.CurrentSnapshotVersion][identity]; !exists {
+			if _, exists := current.entries[identity]; !exists {
 				c.entryCount++
 			}
-			c.entries[plan.CurrentSnapshotVersion][identity] = value
+			current.entries[identity] = value
 		}
+		c.touch(current)
 	}
 	c.invalidated.Add(uint64(removed))
+	c.enforceLimitsLocked(plan.CurrentSnapshotVersion)
 	return removed
+}
+
+// enforceLimitsLocked evicts least-recently-used partitions until snapshot and
+// entry limits are satisfied. If one protected partition alone exceeds the
+// entry limit after migration, it is trimmed to the configured bound.
+func (c *MemberTypeCache) enforceLimitsLocked(protected uint64) {
+	for c.options.MaxSnapshots > 0 && len(c.entries) > c.options.MaxSnapshots {
+		if !c.evictOldestPartitionLocked(protected) {
+			break
+		}
+	}
+	for c.options.MaxEntries > 0 && c.entryCount > c.options.MaxEntries {
+		if c.evictOldestPartitionLocked(protected) {
+			continue
+		}
+		partition := c.entries[protected]
+		if partition == nil {
+			break
+		}
+		for identity := range partition.entries {
+			delete(partition.entries, identity)
+			c.entryCount--
+			c.evictedEntries.Add(1)
+			if c.entryCount <= c.options.MaxEntries {
+				break
+			}
+		}
+		if len(partition.entries) == 0 {
+			delete(c.entries, protected)
+			c.evictedPartitions.Add(1)
+		}
+	}
 }
 
 // InvalidateSnapshot removes every cached member type belonging to version.
@@ -164,19 +280,17 @@ func (c *MemberTypeCache) InvalidateSnapshot(version uint64) int {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	removed := len(c.entries[version])
-	if removed != 0 {
-		delete(c.entries, version)
-		c.entryCount -= removed
+	partition := c.entries[version]
+	if partition == nil {
+		return 0
 	}
+	removed := c.evictPartitionLocked(version)
 	c.invalidated.Add(uint64(removed))
 	return removed
 }
 
 // RetainSnapshots atomically removes entries whose graph snapshot version is not
-// present in keepVersions. Passing no versions clears the cache. Snapshot clones
-// share a version and are therefore retained or removed together. The returned
-// count is the number of removed entries, not the number of snapshot versions.
+// present in keepVersions. Passing no versions clears the cache.
 func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 	if c == nil {
 		return 0
@@ -188,14 +302,12 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	removed := 0
-	for version, entries := range c.entries {
+	for version := range c.entries {
 		if _, ok := keep[version]; ok {
 			continue
 		}
-		removed += len(entries)
-		delete(c.entries, version)
+		removed += c.evictPartitionLocked(version)
 	}
-	c.entryCount -= removed
 	c.invalidated.Add(uint64(removed))
 	return removed
 }
@@ -206,13 +318,12 @@ func (c *MemberTypeCache) Clear() {
 		return
 	}
 	c.mu.Lock()
-	c.entries = make(map[uint64]map[MemberIdentity]Type)
+	c.entries = make(map[uint64]*memberTypeCachePartition)
 	c.entryCount = 0
 	c.mu.Unlock()
 }
 
-// Stats returns race-safe statistics. Entries is sampled under the map read lock;
-// cumulative counters are loaded independently and may advance concurrently.
+// Stats returns race-safe statistics; cumulative counters are independently sampled.
 func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 	if c == nil {
 		return MemberTypeCacheStats{}
@@ -220,7 +331,9 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 	c.mu.RLock()
 	stats := MemberTypeCacheStats{
 		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
-		Invalidated: c.invalidated.Load(), Entries: c.entryCount,
+		Invalidated: c.invalidated.Load(), EvictedPartitions: c.evictedPartitions.Load(),
+		EvictedEntries: c.evictedEntries.Load(), Entries: c.entryCount,
+		Partitions: len(c.entries),
 	}
 	c.mu.RUnlock()
 	return stats
