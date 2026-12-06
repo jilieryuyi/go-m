@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"testing"
 )
@@ -67,4 +66,3 @@ func TestEvaluationSessionCleanupDependencyHandlesAreSessionBound(t *testing.T) 
 	if err := two.Close(context.Background()); err != nil { t.Fatal(err) }
 }
 
-var _ = errors.Is
