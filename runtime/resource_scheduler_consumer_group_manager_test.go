@@ -88,3 +88,24 @@ func TestConsumerGroupManagerCloseCancelsPendingStart(t *testing.T) {
 	}
 	if err := store.Release(context.Background(), held); err != nil { t.Fatal(err) }
 }
+
+func TestConsumerGroupManagerSessionOutlivesStartContext(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	manager, err := NewResourceRecoveryTaskEventConsumerGroupManager(store)
+	if err != nil { t.Fatal(err) }
+	startCtx, cancel := context.WithCancel(context.Background())
+	session, err := manager.Start(startCtx, "manager-context", "worker-a", time.Second, 15*time.Millisecond, 5*time.Millisecond)
+	if err != nil { t.Fatal(err) }
+	cancel()
+	select {
+	case <-session.Done():
+		t.Fatal("managed session stopped when acquisition context was canceled")
+	case <-time.After(40 * time.Millisecond):
+	}
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	select {
+	case <-session.Done():
+	case <-time.After(time.Second):
+		t.Fatal("managed session did not stop when manager closed")
+	}
+}
