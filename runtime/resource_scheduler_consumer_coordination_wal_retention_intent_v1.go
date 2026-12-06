@@ -118,6 +118,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory)
 	if err == nil {
 		if !equalWALRetentionIntentIdentityV1(current, next) { return fmt.Errorf("WAL retention intent identity is immutable") }
+		if next.UpdatedAt.Before(current.UpdatedAt) { return fmt.Errorf("WAL retention intent update timestamp cannot move backwards") }
 		if walRetentionPhaseRankV1(next.Phase) < walRetentionPhaseRankV1(current.Phase) { return fmt.Errorf("WAL retention intent phase cannot move backwards") }
 		if walRetentionPhaseRankV1(next.Phase) > walRetentionPhaseRankV1(current.Phase)+1 { return fmt.Errorf("WAL retention intent phase cannot skip a durable stage") }
 	} else if !errors.Is(err, os.ErrNotExist) { return err }
