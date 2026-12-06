@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"container/heap"
 	"errors"
 	"fmt"
 	"sort"
@@ -64,6 +65,29 @@ type TableIncrementalExecutionRunSnapshot struct {
 	RevisionGeneration uint64 `json:"revisionGeneration,omitempty"`
 }
 
+
+type leaseExpiryEntry struct {
+	planNodeID string
+	token uint64
+	expiresAt time.Time
+}
+
+type leaseExpiryHeap []leaseExpiryEntry
+
+func (h leaseExpiryHeap) Len() int { return len(h) }
+func (h leaseExpiryHeap) Less(i, j int) bool {
+	if !h[i].expiresAt.Equal(h[j].expiresAt) { return h[i].expiresAt.Before(h[j].expiresAt) }
+	return h[i].planNodeID < h[j].planNodeID
+}
+func (h leaseExpiryHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *leaseExpiryHeap) Push(value any) { *h = append(*h, value.(leaseExpiryEntry)) }
+func (h *leaseExpiryHeap) Pop() any {
+	old := *h
+	last := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return last
+}
+
 type TableIncrementalExecutionRun struct {
 	// operationCommitGate coordinates producer commit batches with strict recovery audits.
 	// Producers must publish through CommitTaskExecutionOperations for this barrier to apply.
@@ -76,6 +100,7 @@ type TableIncrementalExecutionRun struct {
 	dependencies map[string][]string
 	dependents map[string][]string
 	readyTaskIDs []string // sorted lexical index; guarded by mu
+	leaseExpiry leaseExpiryHeap // min-heap; stale entries are discarded lazily
 	stateCounts map[TableIncrementalTaskState]int // guarded by mu
 	revision *TableLineageRevision
 	checkpointVersion uint64
@@ -309,14 +334,53 @@ func (r *TableIncrementalExecutionRun) popFirstReadyTaskIDLocked() string {
 	return id
 }
 
-func (r *TableIncrementalExecutionRun) firstExpiredLeaseTaskIDLocked(now time.Time) string {
-	id := ""
-	for _, status := range r.snapshot.Tasks {
-		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			if id == "" || status.PlanNodeID < id { id = status.PlanNodeID }
-		}
+func (r *TableIncrementalExecutionRun) pushLeaseExpiryLocked(status *TableIncrementalTaskStatus) {
+	if status == nil || status.State != TableIncrementalTaskRunning || status.LeaseExpiresAt == nil || status.LeaseToken == 0 { return }
+	heap.Push(&r.leaseExpiry, leaseExpiryEntry{planNodeID:status.PlanNodeID, token:status.LeaseToken, expiresAt:*status.LeaseExpiresAt})
+}
+
+func (r *TableIncrementalExecutionRun) rebuildLeaseExpiryIndexLocked() {
+	r.leaseExpiry = r.leaseExpiry[:0]
+	for i := range r.snapshot.Tasks { r.pushLeaseExpiryLocked(&r.snapshot.Tasks[i]) }
+	heap.Init(&r.leaseExpiry)
+}
+
+func (r *TableIncrementalExecutionRun) leaseExpiryEntryIsCurrentLocked(entry leaseExpiryEntry) bool {
+	index, ok := r.taskIndex[entry.planNodeID]
+	if !ok { return false }
+	status := &r.snapshot.Tasks[index]
+	return status.State == TableIncrementalTaskRunning &&
+		status.LeaseToken == entry.token &&
+		status.LeaseExpiresAt != nil && status.LeaseExpiresAt.Equal(entry.expiresAt)
+}
+
+// expiredLeaseTaskIndicesLocked returns the lexical minima among all live
+// expired leases. It examines only the expired heap prefix, discards stale
+// entries, and restores live candidates so callers can validate the complete
+// batch before changing any task state.
+func (r *TableIncrementalExecutionRun) expiredLeaseTaskIndicesLocked(now time.Time, limit int) []int {
+	live := make([]leaseExpiryEntry, 0)
+	selected := make([]int, 0)
+	for r.leaseExpiry.Len() > 0 {
+		entry := r.leaseExpiry[0]
+		if entry.expiresAt.After(now) { break }
+		entry = heap.Pop(&r.leaseExpiry).(leaseExpiryEntry)
+		if !r.leaseExpiryEntryIsCurrentLocked(entry) { continue }
+		live = append(live, entry)
+		index := r.taskIndex[entry.planNodeID]
+		selected = retainLexicalMinTaskIndices(selected, index, limit, r.snapshot.Tasks)
 	}
-	return id
+	for _, entry := range live { heap.Push(&r.leaseExpiry, entry) }
+	sort.Slice(selected, func(i, j int) bool {
+		return r.snapshot.Tasks[selected[i]].PlanNodeID < r.snapshot.Tasks[selected[j]].PlanNodeID
+	})
+	return selected
+}
+
+func (r *TableIncrementalExecutionRun) firstExpiredLeaseTaskIDLocked(now time.Time) string {
+	indices := r.expiredLeaseTaskIndicesLocked(now, 1)
+	if len(indices) == 0 { return "" }
+	return r.snapshot.Tasks[indices[0]].PlanNodeID
 }
 
 func (r *TableIncrementalExecutionRun) updateRunStateLocked() {
@@ -382,6 +446,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 	status.LeaseToken = uint64(status.Attempt)
 	expires := now.Add(duration)
 	status.LeaseExpiresAt = &expires
+	r.pushLeaseExpiryLocked(status)
 	r.snapshot.UpdatedAt = now
 	r.updateRunStateLocked()
 	return TableIncrementalTaskLease{RunID:r.snapshot.RunID, PlanNodeID:id, WorkerID:workerID, Token:status.LeaseToken, ExpiresAt:expires}, true, nil
@@ -408,12 +473,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 	if capacity > len(r.snapshot.Tasks) { capacity = len(r.snapshot.Tasks) }
 	expired := make([]int, 0, capacity)
 	ready := make([]int, 0, capacity)
-	for i := range r.snapshot.Tasks {
-		status := &r.snapshot.Tasks[i]
-		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			expired = retainLexicalMinTaskIndices(expired, i, capacity, r.snapshot.Tasks)
-		}
-	}
+	expired = r.expiredLeaseTaskIndicesLocked(now, capacity)
 	for _, id := range r.readyTaskIDs {
 		index, ok := r.taskIndex[id]
 		if !ok || r.snapshot.Tasks[index].State != TableIncrementalTaskReady { continue }
@@ -451,6 +511,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 		status.LeaseToken = uint64(status.Attempt)
 		expiresAt := now.Add(duration)
 		status.LeaseExpiresAt = &expiresAt
+		r.pushLeaseExpiryLocked(status)
 		leases = append(leases, TableIncrementalTaskLease{RunID:r.snapshot.RunID, PlanNodeID:status.PlanNodeID, WorkerID:workerID, Token:status.LeaseToken, ExpiresAt:expiresAt})
 	}
 	if len(leases) > 0 {
@@ -507,6 +568,7 @@ func (r *TableIncrementalExecutionRun) RenewTaskLease(lease TableIncrementalTask
 	}
 	expires := time.Now().UTC().Add(duration)
 	status.LeaseExpiresAt = &expires
+	r.pushLeaseExpiryLocked(status)
 	r.snapshot.UpdatedAt = time.Now().UTC()
 	lease.ExpiresAt = expires
 	return lease, nil
