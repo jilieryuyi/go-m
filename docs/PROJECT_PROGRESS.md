@@ -3686,3 +3686,8 @@ Added source-level regression coverage for explicit generic type variables throu
 ## P9-174 (2026-12-06)
 
 Added parser-to-inference regression tests for generic substitution isolation: repeated calls to one generic identity function with number and text, and separate generic declarations reusing the name T. Each invocation is expected to infer its own concrete result without leaking substitutions. This remains a test-contract increment; no runtime feature or overall completion increase is claimed. Local Go validation has not been run.
+
+
+## P9-175 (2026-12-06)
+
+Introduced an explicit semantic generic-signature model: ordered binders, optional lower/upper bounds, validation of duplicate and free variables, and callable instantiation through the existing structural unifier. Instantiation enforces L <: T <: U and returns detached results. Tests cover success, bound failures, malformed binders, inconsistent bounds, and mutation isolation. This is not yet source-level generic declaration syntax; local Go validation remains unexecuted.
