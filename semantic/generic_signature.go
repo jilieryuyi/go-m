@@ -80,9 +80,6 @@ func (s GenericSignature) Validate() error {
 }
 
 // Instantiate checks an actual callable type against the generic function
-// signature, solves its substitutions atomically, enforces declared bounds,
-// and returns a detached concrete signature.
-// Instantiate checks an actual callable type against the generic function
 // signature, collects variance-aware constraints, solves them, enforces
 // declared bounds, and returns detached instantiated types.
 func (s GenericSignature) Instantiate(actual Type) (Type, map[string]Type, error) {
