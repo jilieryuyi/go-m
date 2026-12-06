@@ -1137,3 +1137,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-195 — Source locations and related information](docs/P9-195.md)
 
 - [P9-196 — AST source-span bridge](docs/P9-196.md)
+
+- [P9-197 — Generic declaration location propagation](docs/P9-197.md)
