@@ -76,6 +76,7 @@ type TableIncrementalExecutionRun struct {
 	dependencies map[string][]string
 	dependents map[string][]string
 	readyTaskIDs []string // sorted lexical index; guarded by mu
+	stateCounts map[TableIncrementalTaskState]int // guarded by mu
 	revision *TableLineageRevision
 	checkpointVersion uint64
 }
@@ -114,6 +115,7 @@ func NewTableIncrementalExecutionRun(runID string, schedule TableIncrementalExec
 		}
 	}
 	for id:=range run.dependents { sort.Strings(run.dependents[id]) }
+	run.rebuildTaskStateCountsLocked()
 	if err:=run.refreshReadyLocked();err!=nil{return nil,err}
 	run.rebuildReadyIndexLocked()
 	fingerprint, err := tableIncrementalScheduleFingerprint(schedule)
@@ -257,6 +259,9 @@ func (r *TableIncrementalExecutionRun) refreshReadyLocked() error {
 func (r *TableIncrementalExecutionRun) setTaskStateLocked(index int, state TableIncrementalTaskState) {
 	status := &r.snapshot.Tasks[index]
 	if status.State == state { return }
+	if r.stateCounts == nil { r.rebuildTaskStateCountsLocked() }
+	r.stateCounts[status.State]--
+	r.stateCounts[state]++
 	if status.State == TableIncrementalTaskReady {
 		position := sort.SearchStrings(r.readyTaskIDs, status.PlanNodeID)
 		if position < len(r.readyTaskIDs) && r.readyTaskIDs[position] == status.PlanNodeID {
@@ -270,6 +275,14 @@ func (r *TableIncrementalExecutionRun) setTaskStateLocked(index int, state Table
 		copy(r.readyTaskIDs[position+1:], r.readyTaskIDs[position:])
 		r.readyTaskIDs[position] = status.PlanNodeID
 	}
+}
+
+// rebuildTaskStateCountsLocked reconstructs the state aggregate from the
+// authoritative snapshot. It is used only at construction and restoration;
+// ordinary transitions maintain the counters incrementally.
+func (r *TableIncrementalExecutionRun) rebuildTaskStateCountsLocked() {
+	r.stateCounts = make(map[TableIncrementalTaskState]int, 7)
+	for _, status := range r.snapshot.Tasks { r.stateCounts[status.State]++ }
 }
 
 func (r *TableIncrementalExecutionRun) rebuildReadyIndexLocked() {
@@ -307,20 +320,24 @@ func (r *TableIncrementalExecutionRun) firstExpiredLeaseTaskIDLocked(now time.Ti
 }
 
 func (r *TableIncrementalExecutionRun) updateRunStateLocked() {
-	if r.snapshot.State==TableIncrementalRunCancelled{return}
-	allTerminal:=true;hasFailure:=false;hasRunning:=false
-	for _,status:=range r.snapshot.Tasks {
-		switch status.State {
-		case TableIncrementalTaskPending,TableIncrementalTaskReady,TableIncrementalTaskRunning:allTerminal=false
-		case TableIncrementalTaskFailed:hasFailure=true
-		}
-		if status.State==TableIncrementalTaskRunning{hasRunning=true}
-	}
+	if r.snapshot.State == TableIncrementalRunCancelled { return }
+	if r.stateCounts == nil { r.rebuildTaskStateCountsLocked() }
+	counts := r.stateCounts
+	total := len(r.snapshot.Tasks)
+	terminal := counts[TableIncrementalTaskSucceeded] + counts[TableIncrementalTaskFailed] +
+		counts[TableIncrementalTaskSkipped] + counts[TableIncrementalTaskCancelled]
+	allTerminal := terminal == total
+	hasFailure := counts[TableIncrementalTaskFailed] > 0
+	hasRunning := counts[TableIncrementalTaskRunning] > 0
 	switch {
-	case allTerminal&&hasFailure:r.snapshot.State=TableIncrementalRunFailed
-	case allTerminal:r.snapshot.State=TableIncrementalRunSucceeded
-	case hasRunning||r.snapshot.State==TableIncrementalRunRunning:r.snapshot.State=TableIncrementalRunRunning
-	default:r.snapshot.State=TableIncrementalRunPending
+	case allTerminal && hasFailure:
+		r.snapshot.State = TableIncrementalRunFailed
+	case allTerminal:
+		r.snapshot.State = TableIncrementalRunSucceeded
+	case hasRunning || r.snapshot.State == TableIncrementalRunRunning:
+		r.snapshot.State = TableIncrementalRunRunning
+	default:
+		r.snapshot.State = TableIncrementalRunPending
 	}
 }
 
