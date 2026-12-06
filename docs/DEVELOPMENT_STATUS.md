@@ -27953,3 +27953,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Directory Sync and Close are both attempted, with errors.Join preserving simultaneous failures.
 - Added independent Open, Sync, Close and Sync+Close failure tests, all asserting post-Rename durability-uncertain classification and errors.Is cause preservation.
 - Rotation Intent persistence and crash reconciliation remain outstanding. Exact-HEAD format/build/tests/race/vet are unverified; the P10-323 GitHub Actions run failed across jobs and logs were unavailable. See docs/P10-324.md.
+
+## P10-325 — WAL Rotation Intent atomic persistence hardening
+
+- Added instance-scoped filesystem operation seams to the existing Rotation Intent journal (temp create, rename, remove, directory open).
+- Added short-write detection, cleanup-error joining, post-Rename durability-uncertain classification, and guaranteed directory Close attempt after Sync failure.
+- Added pre-rename and post-rename fault matrices; tests assert committed bytes remain unchanged before Rename and intent visibility after uncertain post-Rename outcomes.
+- Rotation recovery reconciliation and subprocess crash simulation remain separate work. Exact-HEAD format/build/test/race/vet are unverified; current GitHub Actions failures remain undiagnosed because logs were unavailable.
+- See docs/P10-325.md.
