@@ -12230,3 +12230,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tightened the nested generic regression test to use an already-materialized List, proving `list<T>` specializes to `list<number>` and rejects a text list without forcing lazy values.
 - Evaluator-created lazy Lists intentionally provide no item-type evidence unless they carry declared type metadata; inference must not force their elements merely to specialize a native call.
 - Updated P9-168 task record: `docs/P9-168.md`.
+
+
+### P9-169 — Lazy NativeFunction generic specialization (2026-12-06)
+
+- Lazy native invocation now opportunistically infers generic substitutions from already-completed argument thunks only; pending thunks are never forced by inference.
+- Parameter validation remains deferred until each thunk is forced, while return validation uses the specialized return contract.
+- Added regression tests for pending-thunk preservation and inferred lazy return-type rejection. See [P9-169](P9-169.md).
+- Go tests and static checks have not been executed in this environment.
