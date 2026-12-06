@@ -138,3 +138,59 @@ func TestCoordinationHandoffV2RecoveryConcurrentTakeoverHasSingleWinner(t *testi
 		t.Fatalf("concurrent recovery produced invalid snapshot: %v", err)
 	}
 }
+
+func TestCoordinationHandoffV2RecoveryUsesSingleInjectedTimeBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		predecessorExpiry func(time.Time) time.Time
+		wantSuccess   bool
+	}{
+		{
+			name: "expiry exactly at transaction time is expired",
+			predecessorExpiry: func(now time.Time) time.Time { return now },
+			wantSuccess: true,
+		},
+		{
+			name: "expiry one nanosecond after transaction time is live",
+			predecessorExpiry: func(now time.Time) time.Time { return now.Add(time.Nanosecond) },
+			wantSuccess: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			store, group, leases, owners := newV2HandoffFixture(t)
+			transactionTime := time.Now().Add(10 * time.Minute)
+
+			snapshot, err := store.Load(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			predecessor := snapshot.Leases["g"]["a"]
+			predecessor.ExpiresAt = tc.predecessorExpiry(transactionTime)
+			predecessor.UpdatedAt = transactionTime.Add(-time.Minute)
+			snapshot.Leases["g"]["a"] = predecessor
+			if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil {
+				t.Fatal(err)
+			}
+
+			leases["a"] = ResourceRecoveryTaskEventConsumerLease{
+				GroupID: "g", ConsumerID: "a", Generation: predecessor.Generation + 1,
+				ExpiresAt: transactionTime.Add(time.Hour), UpdatedAt: transactionTime,
+			}
+			owners[0].LeaseGeneration = predecessor.Generation + 1
+
+			handoff, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			handoff.now = func() time.Time { return transactionTime }
+			err = handoff.CommitRecoveryHandoff(ctx, snapshot.Revision, group, leases, owners)
+			if tc.wantSuccess && err != nil {
+				t.Fatalf("handoff at exact expiry boundary failed: %v", err)
+			}
+			if !tc.wantSuccess && err == nil {
+				t.Fatal("handoff accepted a predecessor that expires after transaction time")
+			}
+		})
+	}
+}
