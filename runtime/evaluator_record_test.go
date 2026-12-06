@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -176,3 +178,72 @@ func TestValueEqualityIgnoresDeclaredTypeAnnotations(t *testing.T) {
 		t.Fatalf("equality with distinct declared types = (%t, %v), want (true, nil)", equal, err)
 	}
 }
+
+func TestTableEqualityUsesColumnNamesAndOrderedRows(t *testing.T) {
+	tests := []struct {
+		source string
+		want string
+	}{
+		{source: `#table({"A", "B"}, {{1, 2}}) = #table({"A", "B"}, {{1, 2}})`, want: "true"},
+		{source: `#table({"A", "B"}, {{1, 2}}) = #table({"B", "A"}, {{2, 1}})`, want: "true"},
+		{source: `#table({"A", "B"}, {{1, 2}}) = #table({"X", "Y"}, {{1, 2}})`, want: "false"},
+		{source: `#table({"A", "B"}, {{1, 2}}) = #table({"A", "B"}, {{2, 1}})`, want: "false"},
+		{source: `#table({"A"}, {{1}, {2}}) = #table({"A"}, {{2}, {1}})`, want: "false"},
+		{source: `#table({"A"}, {{1}}) = #table({"A"}, {{1}, {2}})`, want: "false"},
+		{source: `#table({"A"}, {{[x = 1, y = 2]}}) = #table({"A"}, {{[y = 2, x = 1]}})`, want: "true"},
+	}
+	for _, test := range tests {
+		got, err := evaluateSource(t, test.source)
+		if err != nil || got.String() != test.want {
+			t.Errorf("Evaluate(%q) = %v, %v; want %s", test.source, got, err, test.want)
+		}
+	}
+}
+
+func TestTableEqualityResumesAfterCancellationBetweenSides(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCalls, rightCalls := 0, 0
+	makeTable := func(calls *int, cancelAfterRead bool) *Table {
+		table, err := NewLazyTable([]TableColumn{{Name: "A", TypeName: "number"}}, func() (TableRowIterator, error) {
+			return &testEqualityTableIterator{calls: calls, cancel: func() { if cancelAfterRead { cancel() } }}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	left := TableValue(makeTable(&leftCalls, false))
+	right := TableValue(makeTable(&rightCalls, true))
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first equality = (%t, %v), want cancellation", equal, err)
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("row reads after cancellation = (%d, %d), want one each", leftCalls, rightCalls)
+	}
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want true", equal, err)
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("row reads after resume = (%d, %d), want each iterator to reach EOF once", leftCalls, rightCalls)
+	}
+}
+
+type testEqualityTableIterator struct {
+	calls *int
+	cancel func()
+	index int
+}
+func (it *testEqualityTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.index == 0 {
+		it.index++
+		*it.calls++
+		row, err := RecordValue(RecordField{Name: "A", Value: NumberFromInt64(1)})
+		if err != nil { return Value{}, false, err }
+		if it.cancel != nil { it.cancel() }
+		return row, true, nil
+	}
+	*it.calls++
+	return Value{}, false, nil
+}
+func (it *testEqualityTableIterator) Close() error { return nil }
