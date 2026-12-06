@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -14,6 +15,18 @@ import (
 type TableIncrementalExecutionRunStore interface {
 	Save(snapshot TableIncrementalExecutionRunSnapshot) error
 	Load(runID string) (TableIncrementalExecutionRunSnapshot, error)
+}
+
+// ErrTableIncrementalExecutionSnapshotConflict reports an optimistic-concurrency
+// failure while writing a versioned run snapshot.
+var ErrTableIncrementalExecutionSnapshotConflict = errors.New("incremental execution snapshot revision conflict")
+
+// TableIncrementalExecutionVersionedRunStore adds cross-instance CAS to a run
+// snapshot store. Version zero represents a run that has not been persisted.
+type TableIncrementalExecutionVersionedRunStore interface {
+	TableIncrementalExecutionRunStore
+	LoadVersioned(runID string) (TableIncrementalExecutionRunSnapshot, uint64, error)
+	SaveIfRevision(snapshot TableIncrementalExecutionRunSnapshot, expectedRevision uint64) (uint64, error)
 }
 
 type TableIncrementalExecutionRecoveryOptions struct {
@@ -51,11 +64,42 @@ func (s *TableIncrementalExecutionMemoryStore) Load(runID string) (TableIncremen
 }
 
 // Checkpoint writes a consistent snapshot while holding the run's transition lock.
+// Versioned stores are always updated with CAS so independent Run instances
+// cannot silently overwrite one another's newer state.
 func (r *TableIncrementalExecutionRun) Checkpoint(store TableIncrementalExecutionRunStore) error {
 	if r==nil{return fmt.Errorf("execution run is nil")}
 	if store==nil{return fmt.Errorf("execution snapshot store is nil")}
 	r.mu.Lock();defer r.mu.Unlock()
-	return store.Save(cloneIncrementalRunSnapshot(r.snapshot))
+	snapshot := cloneIncrementalRunSnapshot(r.snapshot)
+	if versioned, ok := store.(TableIncrementalExecutionVersionedRunStore); ok {
+		next, err := versioned.SaveIfRevision(snapshot, r.checkpointVersion)
+		if err != nil { return err }
+		if r.checkpointVersion == ^uint64(0) || next != r.checkpointVersion+1 {
+			return fmt.Errorf("versioned execution store returned unexpected revision %d after %d", next, r.checkpointVersion)
+		}
+		r.checkpointVersion = next
+		return nil
+	}
+	return store.Save(snapshot)
+}
+
+// RestoreTableIncrementalExecutionRunFromVersionedStore restores a run and
+// remembers the exact store revision used as its CAS baseline.
+func RestoreTableIncrementalExecutionRunFromVersionedStore(
+	store TableIncrementalExecutionVersionedRunStore,
+	runID string,
+	schedule TableIncrementalExecutionSchedule,
+	options TableIncrementalExecutionRecoveryOptions,
+) (*TableIncrementalExecutionRun, error) {
+	if store == nil { return nil, fmt.Errorf("versioned execution snapshot store is nil") }
+	snapshot, revision, err := store.LoadVersioned(runID)
+	if err != nil { return nil, err }
+	run, err := RestoreTableIncrementalExecutionRun(snapshot, schedule, options)
+	if err != nil { return nil, err }
+	run.mu.Lock()
+	run.checkpointVersion = revision
+	run.mu.Unlock()
+	return run, nil
 }
 
 // RestoreTableIncrementalExecutionRun reconstructs runtime indexes from a
