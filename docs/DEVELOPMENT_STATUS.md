@@ -12129,3 +12129,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added BenchmarkGenericConstraintSolveManySingletonSCCs at 256, 1,024, and 4,096 components.
 - Code commit: 60717b7bb52a4badcfcfe23676a4eda1767fb097; benchmark commit: 693551f782b59b1a013345e99f4764af827df0c3; task record docs/P9-156.md.
 - Tests and benchmarks are not yet executed; CI has been failing before runner allocation, so no performance or correctness pass is claimed.
+
+
+### P9-157 — Index SCC arc ranges by propagation polarity (2026-12-06)
+
+- Recorded per-component Lower/Upper boundaries for internal arcs and incoming cross-component arcs, then changed each polarity pass to iterate only its contiguous range.
+- Added a multi-SCC regression test verifying lower evidence travels forward, upper evidence travels backward, and conflict provenance plus propagation routes survive.
+- Code commit: 051745709b73d529c4f0c43a1549446b9d5b1c23; regression test commit: 306d81aa729b3a8a6f98e25648fc63baf567533c; task record docs/P9-157.md.
+- Tests and benchmarks have not been executed; CI runner allocation remains unavailable. No correctness pass or performance gain is claimed.
