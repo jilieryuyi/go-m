@@ -13706,3 +13706,15 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Load returns detached snapshots; concurrent memory CAS has a single winner.
 - Limitation: file-store synchronization is per instance only. Multiple processes must not write the same file concurrently; use a transactional database or external lock for distributed deployment.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-231.md.
+
+
+## P10-232 — Durable cooperative rebalance coordinator (2026-12-07)
+
+- Persisted rebalance snapshots inside the versioned Consumer Group state: phase, target assignment, pending revocations, acknowledged revocations, and exact per-member grants.
+- Added a coordinator that drives Begin, AcknowledgeRevoke, Commit, Abort, Load/recovery through the group-state revision CAS.
+- Begin requires the next assignment epoch and rejects overlapping non-terminal handoffs.
+- Revoke acknowledgements survive reopening the file store; duplicate acknowledgements are idempotent while unknown revoke acknowledgements are rejected.
+- The target assignment is published only at durable Commit; grants are withheld until then and return only newly granted tasks.
+- Added restart recovery, stale revision/epoch, abort, overlapping transition, and exact grant tests.
+- Limitation remains: the file store CAS is serialized per instance only, not across independent processes. Durable group state is not yet atomically coupled to a separate lease store or external task side-effect; consumers must still enforce fencing at the effect boundary.
+- Exact-HEAD Go formatting/build/test/race/vet remain unverified. See docs/P10-232.md.
