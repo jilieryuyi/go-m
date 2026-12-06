@@ -33,7 +33,8 @@ func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; A = 1;`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 8)
 	if err != nil { t.Fatal(err) }
-	snapshot := session.PlanSnapshot()\n\tplan := IncrementalExecutionPlan{CurrentRevision:8, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion(), Steps:[]IncrementalExecutionStep{{Index:0,Members:[]EvaluationPlanMember{{Identity:snapshot.Components[0].Members[0].Identity, Dependencies:snapshot.Components[0].Members[0].Dependencies}}}}}
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{CurrentRevision:8, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion(), Steps:[]IncrementalExecutionStep{{Index:0,Members:[]EvaluationPlanMember{{Identity:snapshot.Components[0].Members[0].Identity, Dependencies:snapshot.Components[0].Members[0].Dependencies}}}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = session.ExecuteIncrementalPlan(ctx, plan, 1)
