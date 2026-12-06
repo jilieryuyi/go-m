@@ -39,10 +39,10 @@ func TestGenericStructuralBoundComponentsKeepCyclesTogether(t *testing.T) {
 	if len(components) != 2 {
 		t.Fatalf("components = %#v, want two SCCs", components)
 	}
-	if len(components[0]) != 2 || components[0][0].Name != "A" || components[0][1].Name != "B" {
-		t.Fatalf("first component = %#v, want [A B]", components[0])
+	if len(components[0]) != 1 || components[0][0].Name != "C" {
+		t.Fatalf("first component = %#v, want [C] before its dependency", components[0])
 	}
-	if len(components[1]) != 1 || components[1][0].Name != "C" {
-		t.Fatalf("second component = %#v, want [C]", components[1])
+	if len(components[1]) != 2 || components[1][0].Name != "A" || components[1][1].Name != "B" {
+		t.Fatalf("second component = %#v, want [A B]", components[1])
 	}
 }
