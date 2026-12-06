@@ -12750,3 +12750,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Validates each plan against the current graph and checks SCC membership/cyclic flags.
 - Asserts an independent member remains unaffected through both topology edits.
 - Test-only; no API/runtime changes. Execution/CI result remains unverified.
+
+### P10-126 — Incremental SCC execution and recovery (2026-12-06)
+
+- Added an execution-level regression for acyclic → cyclic SCC → repaired DAG revisions.
+- Verifies the cycle is executed as a single failed SCC, while independent D completes.
+- Verifies the repaired incremental revision executes successfully and matches a fresh full evaluation for A/B/C/D.
+- Test-only; no runtime API changes. Execution and CI remain unverified.
