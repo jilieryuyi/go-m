@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-114 — Stack-safe semantic type formatting
+
+- Replaced recursive `Type.String()` traversal with an explicit task stack.
+- Preserved diagnostic rendering for primitive, variable, nullable, list, record, table and function types, including active-path cycle markers and repeated rendering of shared acyclic subgraphs.
+- Added a bounded recursive reference formatter for exact-output comparison and a 20,000-level nested-list regression.
+- Exact-HEAD gofmt, targeted tests, full tests, race, vet and fuzz remain unverified because GitHub Actions jobs have repeatedly completed without allocating runner steps.
+
+
 ### P9-113 — Differential compatibility for iterative type fingerprints
 
 - Added a bounded test-only recursive reference encoder preserving the pre-iterative canonical traversal order.
