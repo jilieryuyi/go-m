@@ -1,0 +1,148 @@
+package runtime
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestFileResourceRecoveryTaskStorePersistsAcrossReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "recovery.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "key"), Pool: "pool", Key: "key",
+		State: ResourceRecoveryTaskPending, Attempts: 2,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastError: "transient",
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	got, ok, err := reopened.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if got.State != record.State || got.Attempts != 2 || got.LastError != "transient" {
+		t.Fatalf("reopened record = %+v", got)
+	}
+	if gotPath := reopened.Path(); gotPath != path {
+		absolute, _ := filepath.Abs(path)
+		if gotPath != absolute { t.Fatalf("Path = %q, want %q", gotPath, absolute) }
+	}
+}
+
+func TestFileResourceRecoveryTaskStoreAtomicUpsertAndSortedList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tasks.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	for _, key := range []string{"z", "a", "m"} {
+		record := ResourceRecoveryTaskRecord{
+			ID: recoveryTaskID("pool", key), Pool: "pool", Key: key,
+			State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		}
+		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	}
+	updated := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "m"), Pool: "pool", Key: "m",
+		State: ResourceRecoveryTaskSucceeded, Attempts: 1, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(context.Background(), updated); err != nil { t.Fatal(err) }
+	list, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if len(list) != 3 { t.Fatalf("List length = %d, want 3", len(list)) }
+	if list[0].Key != "a" || list[1].Key != "m" || list[2].Key != "z" {
+		t.Fatalf("List order = %q, %q, %q", list[0].Key, list[1].Key, list[2].Key)
+	}
+	if list[1].State != ResourceRecoveryTaskSucceeded { t.Fatalf("upsert state = %q", list[1].State) }
+}
+
+func TestFileResourceRecoveryTaskStoreRejectsCorruptAndUnsupportedFiles(t *testing.T) {
+	for _, tc := range []struct{name, content string}{
+		{name:"malformed", content:"{not-json"},
+		{name:"unsupported-version", content:`{"version":99,"records":[]}`},
+		{name:"invalid-record", content:`{"version":1,"records":[{"ID":"wrong","Pool":"p","Key":"k","State":"pending"}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "tasks.json")
+			if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil { t.Fatal(err) }
+			if _, err := NewFileResourceRecoveryTaskStore(path); err == nil {
+				t.Fatal("expected store initialization error")
+			}
+		})
+	}
+}
+
+func TestFileResourceRecoveryTaskStoreConcurrentSaves(t *testing.T) {
+	store, err := NewFileResourceRecoveryTaskStore(filepath.Join(t.TempDir(), "tasks.json"))
+	if err != nil { t.Fatal(err) }
+	const count = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, count)
+	for i := 0; i < count; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			key := string(rune('a' + i))
+			record := ResourceRecoveryTaskRecord{
+				ID: recoveryTaskID("pool", key), Pool: "pool", Key: key,
+				State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			}
+			errs <- store.Save(context.Background(), record)
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { if err != nil { t.Fatal(err) } }
+	list, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if len(list) != count { t.Fatalf("records = %d, want %d", len(list), count) }
+}
+
+func TestFileResourceRecoveryTaskStoreHonorsCanceledContext(t *testing.T) {
+	store, err := NewFileResourceRecoveryTaskStore(filepath.Join(t.TempDir(), "tasks.json"))
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "canceled"), Pool: "pool", Key: "canceled",
+		State: ResourceRecoveryTaskPending,
+	}
+	if err := store.Save(ctx, record); err != context.Canceled {
+		t.Fatalf("Save error = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(store.Path()); !os.IsNotExist(err) {
+		t.Fatalf("store file unexpectedly created, stat error = %v", err)
+	}
+}
+
+func TestResourceRecoverySchedulerRestoresFromFileStore(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "pool", "durable", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	storePath := filepath.Join(t.TempDir(), "recovery.json")
+	store, err := NewFileResourceRecoveryTaskStore(storePath)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "durable"), Pool: "pool", Key: "durable",
+		State: ResourceRecoveryTaskRunning, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	reopened, err := NewFileResourceRecoveryTaskStore(storePath)
+	if err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 2, Store: reopened,
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	final, ok, err := scheduler.Task(context.Background(), "pool", "durable")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", final, ok, err) }
+	if final.State != ResourceRecoveryTaskSucceeded {
+		t.Fatalf("restored task state = %q, want succeeded", final.State)
+	}
+}
