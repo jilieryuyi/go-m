@@ -27,6 +27,26 @@ func TestExecuteIncrementalPlanRunsIndependentStepsAndBlocksDependents(t *testin
 	if _, ok := report.Results[semantic.MemberIdentity{Section:"Main",Member:"C"}]; !ok {
 		t.Fatalf("independent member C should complete despite A failure: %+v", report)
 	}
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main", Member:"A"},
+		{Section:"Main", Member:"B"},
+	} {
+		if _, ok := report.Results[identity]; ok {
+			t.Fatalf("failed or blocked member %v must not publish a result: %+v", identity, report.Results)
+		}
+	}
+	completedMembers := make(map[semantic.MemberIdentity]bool)
+	for _, step := range report.Steps {
+		if step.State != IncrementalStepCompleted { continue }
+		for _, member := range plan.Steps[step.Index].Members {
+			completedMembers[member.Identity] = true
+		}
+	}
+	for identity := range report.Results {
+		if !completedMembers[identity] {
+			t.Fatalf("published result %v belongs to a non-completed SCC", identity)
+		}
+	}
 }
 
 func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
