@@ -148,7 +148,9 @@ func (s *MemoryResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.
 	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation {
 		return ErrResourceRecoveryConsumerLeaseLost
 	}
-	delete(s.leases, lease.GroupID)
+	current.ExpiresAt = time.Time{}
+	current.UpdatedAt = time.Now()
+	s.leases[lease.GroupID] = current
 	return nil
 }
 
@@ -301,6 +303,9 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Renew(ctx context.Cont
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return ResourceRecoveryTaskEventConsumerLease{}, err
+	}
 	current, ok := s.leases[lease.GroupID]
 	if !ok || current.ConsumerID != lease.ConsumerID || current.Generation != lease.Generation || !current.ExpiresAt.After(time.Now()) {
 		return ResourceRecoveryTaskEventConsumerLease{}, ErrResourceRecoveryConsumerLeaseLost
@@ -338,10 +343,11 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) Release(ctx context.Co
 	}
 	next := make(map[string]ResourceRecoveryTaskEventConsumerLease, len(s.leases))
 	for id, value := range s.leases {
-		if id != lease.GroupID {
-			next[id] = value
-		}
+		next[id] = value
 	}
+	current.ExpiresAt = time.Time{}
+	current.UpdatedAt = time.Now()
+	next[lease.GroupID] = current
 	if err := s.persistLocked(ctx, next); err != nil {
 		return err
 	}
