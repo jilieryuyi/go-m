@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-123 — Iterative generic constraint evidence merge
+
+- Replaced recursive nullable normalization with iterative canonicalization.
+- Replaced recursive compatible generic evidence merge with an explicit post-order work stack for lists, tables, records, and function returns.
+- Preserved neutral evidence, nullable/null rules, record optional/open semantics, stable field order, and function parameter-domain intersection.
+- Added 20,000-level list and nullable-chain tests plus record-shape regression coverage.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful CI runner execution.
+
+
 ### P9-122 — Stack-safe generic constraint compatibility
 
 - Replaced recursive generic evidence compatibility with an explicit work stack and pointer-pair memoization.
