@@ -621,8 +621,9 @@ func TestIncrementalExecutionFileStoreCASProcessHelper(t *testing.T) {
 	runID := os.Getenv("GO_M_CAS_HELPER_RUN")
 	gate := os.Getenv("GO_M_CAS_HELPER_GATE")
 	for {
-		if _, err := os.Stat(gate); err == nil { break }
-		if !os.IsNotExist(err) { os.Exit(11) }
+		_, statErr := os.Stat(gate)
+		if statErr == nil { break }
+		if !os.IsNotExist(statErr) { os.Exit(11) }
 		time.Sleep(time.Millisecond)
 	}
 	store, err := NewTableIncrementalExecutionFileStore(directory)
