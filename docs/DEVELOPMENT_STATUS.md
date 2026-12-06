@@ -13531,4 +13531,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added CancelTask for queued and running tasks. Queued tasks are persisted as Canceled and removed immediately; running tasks receive context cancellation and persist their terminal state when the callback returns.
 - Added ErrResourceRecoveryTaskNotFound and scheduler-owned task cancellation contexts, including restored tasks.
 - Close overrides pause and preserves graceful shutdown behavior.
-- Added regression tests for pause/resume, queued cancellation, running cancellation, and unknown-task errors. Tests are committed but remain unverified until CI executes job steps. See docs/P10-215.md.
+- Added regression tests for pause/resume, queued cancellation, running cancellation, and unknown-task errors. Tests are committed but remain unverified: Actions run 47675187268 failed all five jobs before any step ran (zero steps), so source-level compile/test outcomes are unknown. See docs/P10-215.md.
