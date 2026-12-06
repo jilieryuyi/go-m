@@ -1,0 +1,196 @@
+package runtime
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// IncrementalStepState describes the scheduler lifecycle of one SCC step.
+type IncrementalStepState uint8
+
+const (
+	IncrementalStepPending IncrementalStepState = iota
+	IncrementalStepReady
+	IncrementalStepRunning
+	IncrementalStepCompleted
+	IncrementalStepFailed
+	IncrementalStepBlocked
+)
+
+func (s IncrementalStepState) String() string {
+	switch s {
+	case IncrementalStepPending: return "pending"
+	case IncrementalStepReady: return "ready"
+	case IncrementalStepRunning: return "running"
+	case IncrementalStepCompleted: return "completed"
+	case IncrementalStepFailed: return "failed"
+	case IncrementalStepBlocked: return "blocked"
+	default: return "unknown"
+	}
+}
+
+// IncrementalStepStatus is a detached scheduler-state snapshot.
+type IncrementalStepStatus struct {
+	Index int
+	State IncrementalStepState
+	Prerequisites []int
+	Dependents []int
+	Error string
+}
+
+// IncrementalExecutionTracker coordinates SCC steps without evaluating them.
+// A prerequisite is considered satisfied only after its step completes.
+// If a step fails, all transitive dependents become blocked.
+type IncrementalExecutionTracker struct {
+	mu sync.Mutex
+	steps []IncrementalStepStatus
+}
+
+// NewIncrementalExecutionTracker creates a dependency-aware state tracker.
+// Dependencies outside the plan are treated as already satisfied because
+// they belong to the unaffected portion of the current session.
+func NewIncrementalExecutionTracker(plan IncrementalExecutionPlan) *IncrementalExecutionTracker {
+	tracker := &IncrementalExecutionTracker{steps: make([]IncrementalStepStatus, len(plan.Steps))}
+	stepOf := make(map[semantic.MemberIdentity]int)
+	for index, step := range plan.Steps {
+		tracker.steps[index] = IncrementalStepStatus{Index: index, State: IncrementalStepPending}
+		for _, member := range step.Members {
+			stepOf[member.Identity] = index
+		}
+	}
+	prerequisiteSets := make([]map[int]struct{}, len(plan.Steps))
+	dependentSets := make([]map[int]struct{}, len(plan.Steps))
+	for i := range plan.Steps {
+		prerequisiteSets[i] = make(map[int]struct{})
+		dependentSets[i] = make(map[int]struct{})
+	}
+	for index, step := range plan.Steps {
+		for _, member := range step.Members {
+			for _, dependency := range member.Dependencies {
+				dependencyStep, exists := stepOf[dependency]
+				if !exists || dependencyStep == index { continue }
+				prerequisiteSets[index][dependencyStep] = struct{}{}
+				dependentSets[dependencyStep][index] = struct{}{}
+			}
+		}
+	}
+	for index := range tracker.steps {
+		for prerequisite := range prerequisiteSets[index] {
+			tracker.steps[index].Prerequisites = append(tracker.steps[index].Prerequisites, prerequisite)
+		}
+		for dependent := range dependentSets[index] {
+			tracker.steps[index].Dependents = append(tracker.steps[index].Dependents, dependent)
+		}
+		sort.Ints(tracker.steps[index].Prerequisites)
+		sort.Ints(tracker.steps[index].Dependents)
+	}
+	tracker.refreshReadyLocked()
+	return tracker
+}
+
+// Snapshot returns detached step states in stable plan order.
+func (t *IncrementalExecutionTracker) Snapshot() []IncrementalStepStatus {
+	if t == nil { return nil }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	result := make([]IncrementalStepStatus, len(t.steps))
+	for i, step := range t.steps {
+		result[i] = step
+		result[i].Prerequisites = append([]int(nil), step.Prerequisites...)
+		result[i].Dependents = append([]int(nil), step.Dependents...)
+	}
+	return result
+}
+
+// Ready returns indexes that can start now. It does not reserve or mutate them.
+func (t *IncrementalExecutionTracker) Ready() []int {
+	if t == nil { return nil }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var ready []int
+	for _, step := range t.steps {
+		if step.State == IncrementalStepReady { ready = append(ready, step.Index) }
+	}
+	return ready
+}
+
+// Start atomically claims a ready step for execution.
+func (t *IncrementalExecutionTracker) Start(index int) error {
+	if t == nil { return fmt.Errorf("nil incremental execution tracker") }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	step, err := t.stepLocked(index)
+	if err != nil { return err }
+	if step.State != IncrementalStepReady {
+		return fmt.Errorf("incremental step %d cannot start from %s", index, step.State)
+	}
+	step.State = IncrementalStepRunning
+	return nil
+}
+
+// Complete marks a running step complete and releases newly-ready dependents.
+func (t *IncrementalExecutionTracker) Complete(index int) error {
+	if t == nil { return fmt.Errorf("nil incremental execution tracker") }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	step, err := t.stepLocked(index)
+	if err != nil { return err }
+	if step.State != IncrementalStepRunning {
+		return fmt.Errorf("incremental step %d cannot complete from %s", index, step.State)
+	}
+	step.State = IncrementalStepCompleted
+	t.refreshReadyLocked()
+	return nil
+}
+
+// Fail marks a running step failed and blocks every transitive dependent.
+func (t *IncrementalExecutionTracker) Fail(index int, cause error) error {
+	if t == nil { return fmt.Errorf("nil incremental execution tracker") }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	step, err := t.stepLocked(index)
+	if err != nil { return err }
+	if step.State != IncrementalStepRunning {
+		return fmt.Errorf("incremental step %d cannot fail from %s", index, step.State)
+	}
+	step.State = IncrementalStepFailed
+	if cause != nil { step.Error = cause.Error() }
+	queue := append([]int(nil), step.Dependents...)
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		dependent := &t.steps[next]
+		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepBlocked {
+			continue
+		}
+		dependent.State = IncrementalStepBlocked
+		dependent.Error = fmt.Sprintf("blocked by failed prerequisite step %d", index)
+		queue = append(queue, dependent.Dependents...)
+	}
+	return nil
+}
+
+func (t *IncrementalExecutionTracker) stepLocked(index int) (*IncrementalStepStatus, error) {
+	if index < 0 || index >= len(t.steps) {
+		return nil, fmt.Errorf("incremental step index %d out of range", index)
+	}
+	return &t.steps[index], nil
+}
+
+func (t *IncrementalExecutionTracker) refreshReadyLocked() {
+	for index := range t.steps {
+		step := &t.steps[index]
+		if step.State != IncrementalStepPending { continue }
+		ready := true
+		for _, prerequisite := range step.Prerequisites {
+			if t.steps[prerequisite].State != IncrementalStepCompleted {
+				ready = false
+				break
+			}
+		}
+		if ready { step.State = IncrementalStepReady }
+	}
+}
