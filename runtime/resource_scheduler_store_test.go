@@ -94,12 +94,12 @@ func TestResourceRecoverySchedulerPrunesTerminalHistoryAndPreservesActiveTasks(t
 		{ID: recoveryTaskID("pool", "pending"), Pool: "pool", Key: "pending", State: ResourceRecoveryTaskPending, CreatedAt: now, UpdatedAt: now},
 		{ID: recoveryTaskID("pool", "running"), Pool: "pool", Key: "running", State: ResourceRecoveryTaskRunning, CreatedAt: now, UpdatedAt: now},
 	}
-	for _, record := range records {
-		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
-	}
 	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store, QueueCapacity: 4})
 	if err != nil { t.Fatal(err) }
 	defer scheduler.Close(context.Background())
+	for _, record := range records {
+		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	}
 
 	deleted, err := scheduler.PruneTerminalTasks(context.Background(), 1, 0)
 	if err != nil { t.Fatal(err) }
@@ -117,6 +117,9 @@ func TestResourceRecoverySchedulerPrunesTerminalHistoryAndPreservesActiveTasks(t
 func TestResourceRecoverySchedulerPrunesByAgeAndValidatesLimits(t *testing.T) {
 	store := NewMemoryResourceRecoveryTaskStore()
 	now := time.Now().UTC()
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
 	for _, item := range []struct{key string; state ResourceRecoveryTaskState; age time.Duration}{
 		{"expired", ResourceRecoveryTaskCanceled, 2 * time.Hour},
 		{"fresh", ResourceRecoveryTaskSucceeded, time.Minute},
@@ -128,9 +131,6 @@ func TestResourceRecoverySchedulerPrunesByAgeAndValidatesLimits(t *testing.T) {
 		}
 		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
 	}
-	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
-	if err != nil { t.Fatal(err) }
-	defer scheduler.Close(context.Background())
 	deleted, err := scheduler.PruneTerminalTasks(context.Background(), 0, time.Hour)
 	if err != nil { t.Fatal(err) }
 	if deleted != 1 { t.Fatalf("deleted = %d, want one expired terminal record", deleted) }
