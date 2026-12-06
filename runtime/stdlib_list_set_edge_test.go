@@ -80,6 +80,34 @@ func TestListSetFiltersNestedListsAndRecordsFromMExpressions(t *testing.T) {
 				RecordField{Name: "b", Value: NumberFromInt64(2)},
 			)),
 		},
+		{
+			name: "difference nested records",
+			expr: "List.Difference({{[a=1, b={2, 3}], [a=4, b={5}]}, {[a=1, b={2, 3}]}})",
+			want: ListValue(mustRecordForListSetTest(t,
+				RecordField{Name: "a", Value: NumberFromInt64(4)},
+				RecordField{Name: "b", Value: ListValue(NumberFromInt64(5))},
+			)),
+		},
+		{
+			name: "intersect mixed scalar and composite values",
+			expr: "List.Intersect({{1, [a=2], {3}}, {{3}, [a=2], 1}})",
+			want: ListValue(
+				NumberFromInt64(1),
+				mustRecordForListSetTest(t, RecordField{Name: "a", Value: NumberFromInt64(2)}),
+				ListValue(NumberFromInt64(3)),
+			),
+		},
+		{
+			name: "intersect three lists",
+			expr: "List.Intersect({{1, 2, 3, 4}, {2, 3, 4}, {3, 4, 5}})",
+			want: ListValue(NumberFromInt64(3), NumberFromInt64(4)),
+		},
+		{
+			name: "difference excludes values found in any later list",
+			expr: "List.Difference({{1, 2, 3, 4, 5}, {2}, {4}})",
+			want: ListValue(NumberFromInt64(1), NumberFromInt64(3), NumberFromInt64(5)),
+		},
+
 	}
 
 	for _, test := range tests {
