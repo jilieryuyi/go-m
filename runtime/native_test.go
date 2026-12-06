@@ -1196,3 +1196,64 @@ func TestThunkStaticTypeIsDetachedAndDoesNotForce(t *testing.T) {
 		t.Fatalf("static type inspection forced thunk: calls=%d state=%v", calls, thunk.State())
 	}
 }
+
+func TestNativeRegistryInstallIsAtomicOnConflict(t *testing.T) {
+	registry := NewNativeRegistry()
+	for _, name := range []string{"Alpha", "Beta"} {
+		functionName := name
+		if err := registry.Register(&NativeFunction{
+			Name: functionName,
+			Implementation: func([]Value) (Value, error) {
+				return TextValue(functionName), nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := NewEnvironment(nil)
+	if err := env.Define("Beta", TextValue("preexisting")); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Install(env); !errors.Is(err, ErrDuplicateBinding) {
+		t.Fatalf("install conflict = %v, want ErrDuplicateBinding", err)
+	}
+	if env.HasLocal("Alpha") {
+		t.Fatal("failed registry install partially installed Alpha")
+	}
+	if got, err := env.Get("Beta"); err != nil || got.String() != "\"preexisting\"" {
+		t.Fatalf("preexisting Beta binding changed: %v, %v", got, err)
+	}
+}
+
+func TestNativeRegistryInstallPublishesCompleteCallableSet(t *testing.T) {
+	registry := NewNativeRegistry()
+	for _, name := range []string{"Zulu", "Alpha", "Middle"} {
+		functionName := name
+		if err := registry.Register(&NativeFunction{
+			Name: functionName,
+			Implementation: func([]Value) (Value, error) {
+				return TextValue(functionName), nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := NewEnvironment(nil)
+	if err := registry.Install(env); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Alpha", "Middle", "Zulu"} {
+		value, err := env.Get(name)
+		if err != nil {
+			t.Fatalf("installed %s: %v", name, err)
+		}
+		callable, ok := value.Function()
+		if !ok {
+			t.Fatalf("%s binding kind = %v, want function", name, value.Kind())
+		}
+		result, err := callable.Call(nil), error(nil)
+		if err != nil || result.String() != "\""+name+"\"" {
+			t.Fatalf("%s invocation = %v, %v", name, result, err)
+		}
+	}
+}
