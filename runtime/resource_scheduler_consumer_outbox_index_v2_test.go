@@ -71,9 +71,9 @@ func TestOutboxMaterializedIndexCloneIsDetached(t *testing.T) {
 	}
 	cloned := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot)
 	cloned.OutboxIndex.ByID[0].ID = "mutated"
-	cloned.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0] = "mutated"
+	cloned.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0].ID = "mutated"
 	if snapshot.OutboxIndex.ByID[0].ID == "mutated" ||
-		snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0] == "mutated" {
+		snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0].ID == "mutated" {
 		t.Fatal("cloned outbox index aliases source snapshot")
 	}
 }
