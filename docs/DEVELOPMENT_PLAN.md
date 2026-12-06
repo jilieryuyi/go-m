@@ -6379,3 +6379,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 
 - Add deterministic concurrent stress coverage for metric reads during Execute/Replace/Close.
 - Validate with go test -race and the complete fuzz/static-analysis workflow.
+
+
+## P10-204 — Strict terminal resource lifecycle validation
+
+- [x] Require releasing entries to have zero references, no leases, and a cleanup callback.
+- [x] Reject failed-cleanup entries that overlap creation or release transitions.
+- [x] Reject orphaned zero-reference entries without a failure or active transition.
+- [x] Add regression coverage for invalid and valid lifecycle states.
+- [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
