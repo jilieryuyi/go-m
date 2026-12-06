@@ -31,13 +31,13 @@ func TestKindAwarePlanInvalidatedIdentitiesCoverCurrentWorklist(t *testing.T) {
 			t.Fatalf("affected member has no current identity: %#v", member)
 		}
 		if !invalidated[identity] {
-			t.Fatalf("current worklist identity %s missing from invalidation set: %#v", identity, plan.InvalidatedIdentities)
+			t.Fatalf("current worklist identity %#v missing from invalidation set: %#v", identity, plan.InvalidatedIdentities)
 		}
 	}
 	for _, name := range []string{"Root", "Middle", "Leaf"} {
 		identity := MemberIdentity{Section: "Main", Member: name}
 		if !invalidated[identity] {
-			t.Fatalf("invalidation set omitted %s: %#v", identity, plan.InvalidatedIdentities)
+			t.Fatalf("invalidation set omitted %#v: %#v", identity, plan.InvalidatedIdentities)
 		}
 	}
 }
