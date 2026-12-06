@@ -118,6 +118,7 @@ func RestoreTableIncrementalExecutionRun(
 		run.updateRunStateLocked()
 	}
 	run.rebuildReadyIndexLocked()
+	run.rebuildLeaseExpiryIndexLocked()
 	return run,nil
 }
 
