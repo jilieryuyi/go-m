@@ -6797,3 +6797,10 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Enable retention only after reader lifecycle fencing and end-to-end crash/recovery tests.
 
 - [x] Backfill a versioned identity when an idempotent checkpoint retry encounters a legacy-only record, preserving checkpoint provenance.
+
+## P10-352 — Retry WAL reader lease release after directory-sync failure
+
+- [x] Inject a directory-sync failure after successful lease unlink.
+- [x] Verify the lease retains its descriptor and records the removed-name state for retry.
+- [x] Verify retry performs the directory sync without repeating unlink or reporting lost ownership.
+- [ ] Run gofmt, focused reader-lease tests, full tests, race detector, and vet on a functioning runner.
