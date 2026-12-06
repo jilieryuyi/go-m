@@ -21,6 +21,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-154 — SCC-local structural bound fixed points
+
+- Changed propagation from a single flattened binder scan with a repository-wide pass loop to component-by-component solving over the SCC condensation order.
+- Each SCC now iterates its own binders, merges newly extracted structural evidence, and re-solves the shared constraint set until that component's constraint fingerprint stabilizes.
+- The solved substitution is refreshed before advancing to downstream SCCs, so downstream components observe the latest upstream evidence.
+- Repeated fingerprints inside a component produce a propagation diagnostic that names the component; a bounded pass limit prevents non-terminating iteration.
+- This is a local fixed-point boundary over the existing shared constraint engine, not an independent constraint solver per SCC. Existing bound polarity, evidence collection, merge behavior, and final bound validation are preserved.
+- Regression coverage already exercises multi-hop dependency propagation and SCC grouping. CI must confirm the full semantic package after this change.
+
 ## P9-153 — SCC-based dependency scheduling
 
 - Replaced the acyclic-Kahn plus globally sorted leftovers fallback with explicit strongly connected component (SCC) decomposition using Tarjan's algorithm.
