@@ -615,7 +615,7 @@ func TestValidateIncrementalExecutionPlanBetweenSessionsBindsPreviousRevisionAnd
 			t.Fatalf("error = %v, want removed-edge diff mismatch", err)
 		}
 	})
-		t.Run("wrong previous snapshot", func(t *testing.T) {
+	t.Run("wrong previous snapshot", func(t *testing.T) {
 		mutated := plan
 		mutated.PreviousSnapshotVersion++
 		if err := ValidateIncrementalExecutionPlanBetweenSessions(mutated, previous, current); err == nil || !strings.Contains(err.Error(), "previous graph snapshot") {
