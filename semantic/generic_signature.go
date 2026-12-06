@@ -246,32 +246,71 @@ func appendGenericRelatedUnique(target *GenericConstraintError, related GenericR
 // lower/upper-bound consistency without mutating the signature.
 func (s GenericSignature) Validate() error {
 	declared := make(map[string]struct{}, len(s.Parameters))
-	for _, parameter := range s.Parameters {
+	firstDeclaration := make(map[string]GenericParameter, len(s.Parameters))
+	for index, parameter := range s.Parameters {
 		if parameter.Name == "" {
-			return &GenericSignatureError{Reason:"empty binder name"}
+			return &GenericSignatureError{
+				Reason: "empty binder name",
+				Code: GenericDiagnosticInvalidSignature,
+				Path: fmt.Sprintf("parameters[%d].name", index),
+				Location: cloneSourceSpan(parameter.Location),
+			}
 		}
 		if _, exists := declared[parameter.Name]; exists {
-			return &GenericSignatureError{Variable:parameter.Name, Reason:"duplicate binder"}
+			first := firstDeclaration[parameter.Name]
+			return &GenericSignatureError{
+				Variable: parameter.Name,
+				Reason: "duplicate binder",
+				Code: GenericDiagnosticInvalidSignature,
+				Path: fmt.Sprintf("parameters[%d].name", index),
+				Location: cloneSourceSpan(parameter.Location),
+				Related: genericParameterRelated(first, "first generic parameter declaration"),
+			}
 		}
 		declared[parameter.Name] = struct{}{}
+		firstDeclaration[parameter.Name] = parameter
 	}
 	allowed := make(map[string]struct{}, len(declared))
 	for name := range declared { allowed[name] = struct{}{} }
 	if err := ValidateAcyclicType(s.Function); err != nil {
-		return &GenericSignatureError{Reason: "function type is recursive: " + err.Error()}
+		return &GenericSignatureError{
+			Reason: "function type is recursive: " + err.Error(),
+			Code: GenericDiagnosticInvalidSignature,
+			Path: "function",
+		}
 	}
 	for _, parameter := range s.Parameters {
-		for _, entry := range []struct{ label string; bound *Type }{
-			{label:"lower bound",bound:parameter.LowerBound},
-			{label:"upper bound",bound:parameter.UpperBound},
+		for _, entry := range []struct {
+			label string
+			path string
+			bound *Type
+			location *SourceSpan
+		}{
+			{label:"lower bound", path:"lowerBound", bound:parameter.LowerBound, location:parameter.LowerBoundLocation},
+			{label:"upper bound", path:"upperBound", bound:parameter.UpperBound, location:parameter.UpperBoundLocation},
 		} {
 			if entry.bound == nil { continue }
+			path := "parameters." + parameter.Name + "." + entry.path
 			if err := ValidateAcyclicType(*entry.bound); err != nil {
-				return &GenericSignatureError{Variable: parameter.Name, Reason: entry.label + " is recursive: " + err.Error()}
+				return &GenericSignatureError{
+					Variable: parameter.Name,
+					Reason: entry.label + " is recursive: " + err.Error(),
+					Code: GenericDiagnosticInvalidSignature,
+					Path: path,
+					Location: cloneSourceSpan(entry.location),
+					Related: genericParameterRelated(parameter, "generic parameter declared here"),
+				}
 			}
 			for _, name := range freeTypeVariables(*entry.bound) {
 				if _, exists := allowed[name]; !exists {
-					return &GenericSignatureError{Variable:parameter.Name, Reason:entry.label+" references unbound type variable "+name}
+					return &GenericSignatureError{
+						Variable: parameter.Name,
+						Reason: entry.label + " references unbound type variable " + name,
+						Code: GenericDiagnosticInvalidSignature,
+						Path: path,
+						Location: cloneSourceSpan(entry.location),
+						Related: genericParameterRelated(parameter, "generic parameter declared here"),
+					}
 				}
 			}
 		}
@@ -284,6 +323,7 @@ func (s GenericSignature) Validate() error {
 				return &GenericSignatureError{
 					Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound",
 					Code:GenericDiagnosticBoundViolation,
+					Path:"parameters." + parameter.Name + ".bounds",
 					Location:cloneSourceSpan(parameter.LowerBoundLocation),
 					Related:append(
 						genericSourceRelated(parameter.UpperBoundLocation, "upper bound declared here"),
@@ -295,7 +335,12 @@ func (s GenericSignature) Validate() error {
 	}
 	for _, name := range freeTypeVariables(s.Function) {
 		if _, exists := declared[name]; !exists {
-			return &GenericSignatureError{Variable:name, Reason:"function type references an unbound type variable"}
+			return &GenericSignatureError{
+				Variable:name,
+				Reason:"function type references an unbound type variable",
+				Code:GenericDiagnosticInvalidSignature,
+				Path:"function",
+			}
 		}
 	}
 	return nil
