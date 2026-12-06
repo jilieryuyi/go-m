@@ -20,6 +20,7 @@ func TestCoordinationHandoffV2RecoveryAtomicallyReplacesExpiredLeaseAndOwner(t *
 	snapshot.Leases["g"]["a"] = expired
 	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil { t.Fatal(err) }
 
+	oldOwnerToken := owners[0]
 	leases["a"] = ResourceRecoveryTaskEventConsumerLease{
 		GroupID: "g", ConsumerID: "a", Generation: 2,
 		ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
@@ -40,6 +41,9 @@ func TestCoordinationHandoffV2RecoveryAtomicallyReplacesExpiredLeaseAndOwner(t *
 	}
 	ownership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
 	if err != nil { t.Fatal(err) }
+	if err := ownership.CommitFenced(ctx, oldOwnerToken, "stale-after-recovery", []byte("must fail")); err == nil {
+		t.Fatal("pre-recovery owner committed after lease generation takeover")
+	}
 	if err := ownership.CommitFenced(ctx, owners[0], "recovered-effect", []byte("ok")); err != nil {
 		t.Fatalf("recovered owner could not commit: %v", err)
 	}
@@ -192,5 +196,35 @@ func TestCoordinationHandoffV2RecoveryUsesSingleInjectedTimeBoundary(t *testing.
 				t.Fatal("handoff accepted a predecessor that expires after transaction time")
 			}
 		})
+	}
+}
+
+
+func TestCoordinationHandoffV2RecoveryRejectsLeaseGenerationOverflow(t *testing.T) {
+	ctx := context.Background()
+	store, group, leases, owners := newV2HandoffFixture(t)
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	expired := snapshot.Leases["g"]["a"]
+	expired.Generation = ^uint64(0)
+	expired.ExpiresAt = time.Now().Add(-time.Minute)
+	expired.UpdatedAt = time.Now().Add(-2*time.Minute)
+	snapshot.Leases["g"]["a"] = expired
+	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil { t.Fatal(err) }
+
+	leases["a"] = ResourceRecoveryTaskEventConsumerLease{
+		GroupID: "g", ConsumerID: "a", Generation: 1,
+		ExpiresAt: time.Now().Add(time.Hour), UpdatedAt: time.Now(),
+	}
+	owners[0].LeaseGeneration = 1
+	handoff, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := handoff.CommitRecoveryHandoff(ctx, snapshot.Revision, group, leases, owners); err == nil {
+		t.Fatal("recovery accepted wrapped lease generation")
+	}
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if got.Revision != snapshot.Revision || got.Leases["g"]["a"].Generation != ^uint64(0) {
+		t.Fatal("generation overflow rejection mutated the persisted lease")
 	}
 }
