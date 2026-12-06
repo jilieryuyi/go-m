@@ -13334,5 +13334,5 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 
 - Added resourceRollbackContext, which preserves caller context values while detaching cancellation and deadlines for mandatory rollback cleanup.
 - Applied the rollback context to dependency acquisition rollback, unused dependency lease rollback, primary lease rollback, and EvaluationSession resource registration failure rollback.
-- Added regression coverage for dependency rollback context values and canceled-context detachment.
+- Added regression coverage for dependency rollback context values, canceled-context detachment, and EvaluationSession registration-failure rollback.
 - Validation: no local Go toolchain execution is available. Exact-commit CI must be checked; previous workflow runs failed without retrievable job logs.
