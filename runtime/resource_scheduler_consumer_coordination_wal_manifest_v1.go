@@ -196,7 +196,7 @@ func ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil {
 		return fmt.Errorf("invalid next WAL manifest: %w", err)
 	}
-	if next.Generation != current.Generation+1 {
+	if current.Generation == ^uint64(0) || next.Generation != current.Generation+1 {
 		return fmt.Errorf("WAL manifest transition must advance exactly one generation")
 	}
 	if len(next.Segments) < len(current.Segments) {
