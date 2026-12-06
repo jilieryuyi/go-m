@@ -18,8 +18,8 @@ func TestFencedEffectStoreRejectsStaleOwnerAfterHandoff(t *testing.T) {
 	if err:=store.ActivateOwnership(ctx,current); err!=nil { t.Fatal(err) }
 	if err:=store.CommitFenced(ctx,old,"late","stale-result"); err==nil { t.Fatal("old owner committed after handoff") }
 	if err:=store.CommitFenced(ctx,current,"after","new-result"); err!=nil { t.Fatal(err) }
-	if _,ok:=store.GetEffect("t","late"); ok { t.Fatal("stale result was persisted") }
-	got,ok:=store.GetEffect("t","after")
+	if _,ok:=store.GetEffect("g","t","late"); ok { t.Fatal("stale result was persisted") }
+	got,ok:=store.GetEffect("g","t","after")
 	if !ok || string(got.Payload)!="new-result" || got.ConsumerID!="new" { t.Fatalf("unexpected current result: %+v, exists=%v",got,ok) }
 }
 
@@ -31,7 +31,7 @@ func TestFencedEffectStoreIdempotencyAndPayloadConflict(t *testing.T) {
 	if err:=store.CommitFenced(ctx,token,"result-1",[]byte("payload")); err!=nil { t.Fatal(err) }
 	if err:=store.CommitFenced(ctx,token,"result-1",[]byte("payload")); err!=nil { t.Fatalf("identical retry not idempotent: %v",err) }
 	if err:=store.CommitFenced(ctx,token,"result-1",[]byte("different")); err==nil { t.Fatal("effect ID reused with different payload") }
-	got,ok:=store.GetEffect("t","result-1")
+	got,ok:=store.GetEffect("g","t","result-1")
 	if !ok { t.Fatal("effect missing") }
 	got.Payload[0]='X'
 	again,_:=store.GetEffect("t","result-1")
