@@ -6522,3 +6522,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Expose detached per-pool queue/running metrics.
 - [x] Add executor, payload isolation, pool fairness, validation, and file-store tests.
 - [ ] Verify formatting, compilation, focused tests, full suite, race detector, and vet on a functioning runner.
+
+
+## P10-217 — Task state machine and durable transition events
+
+- [x] Centralize and validate legal task state transitions in built-in stores.
+- [x] Preserve explicit retry/reschedule transitions while making Succeeded immutable.
+- [x] Persist append-only task state events in memory and file stores.
+- [x] Expose ordered task event history through scheduler API.
+- [x] Preserve compatibility with version-1 file snapshots that omit the optional event list.
+- [x] Add transition, event ordering, scheduler API, and file reopen tests.
+- [ ] Verify gofmt, compilation, focused tests, full suite, race detector, fuzzing, and vet on a functioning runner.
