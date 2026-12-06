@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"crypto/sha256"
 	"os"
 	"path/filepath"
@@ -364,4 +365,41 @@ func TestRecoverFileWALRotationV1RejectsNonRegularCommittedActivePath(t *testing
 			}
 		})
 	}
+}
+
+func TestRecoverFileWALRotationV1ReconcilesManifestRenameWithUncertainDirectorySync(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	next := manifest
+	next.Generation = intent.TargetGeneration
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments...), intent.Sealed)
+	next.ActiveSegmentID = intent.NextActiveSegmentID
+	next.ActiveFileName = intent.NextActiveFileName
+	next.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+
+	injected := errors.New("injected manifest directory sync failure after rename")
+	store.syncDirectory = func(string) error { return injected }
+	commitErr := store.CompareAndSwap(ctx, intent.SourceGeneration, next)
+	if !errors.Is(commitErr, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) || !errors.Is(commitErr, injected) {
+		t.Fatalf("expected uncertain committed Manifest outcome, got %v", commitErr)
+	}
+
+	// Drop the old store and reconcile from the on-disk authority, as a new
+	// process would after a crash/restart.
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(store.path)
+	if err != nil { t.Fatal(err) }
+	got, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, reopened, dir)
+	if err != nil { t.Fatalf("recovery failed to reconcile installed target generation: %v", err) }
+	if !walManifestMatchesRotationIntentTargetV1(got, intent) {
+		t.Fatalf("recovery returned a manifest not proven by the intent: %+v", got)
+	}
+	loadedIntent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loadedIntent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("intent finalization was not reconciled: %s", loadedIntent.Phase)
+	}
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, persisted) { t.Fatal("recovery result differs from persisted authoritative Manifest") }
 }
