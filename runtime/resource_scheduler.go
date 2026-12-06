@@ -15,6 +15,7 @@ var (
 	ErrResourceRecoverySchedulerClosed = errors.New("resource recovery scheduler is closed")
 	ErrResourceRecoveryQueueFull = errors.New("resource recovery queue is full")
 	ErrResourceRecoveryTaskTimeout = errors.New("resource recovery task timed out")
+	ErrResourceRecoveryTaskNotFound = errors.New("resource recovery task is not pending or running")
 )
 
 // ResourceRecoveryTaskState describes the durable lifecycle of a recovery task.
@@ -199,7 +200,9 @@ type ResourceRecoveryScheduler struct {
 	queueSequence uint64
 	mu sync.Mutex
 	closing bool
+	paused bool
 	pending map[resourceRecoveryTaskKey]struct{}
+	cancels map[resourceRecoveryTaskKey]context.CancelFunc
 	running int
 	succeeded uint64
 	failed uint64
@@ -232,7 +235,7 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	s := &ResourceRecoveryScheduler{
 		manager: manager, config: config, store: store,
 		queueCapacity: config.QueueCapacity,
-		pending: make(map[resourceRecoveryTaskKey]struct{}), done: make(chan struct{}),
+		pending: make(map[resourceRecoveryTaskKey]struct{}), cancels: make(map[resourceRecoveryTaskKey]context.CancelFunc), done: make(chan struct{}),
 		owner: fmt.Sprintf("%d-%d", os.Getpid(), atomic.AddUint64(&recoverySchedulerOwnerSequence, 1)),
 	}
 	s.queueChanged = sync.NewCond(&s.mu)
@@ -268,7 +271,9 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 		record.LeaseExpiresAt = time.Time{}
 		record.UpdatedAt = time.Now()
 		if err := store.Save(context.Background(), record); err != nil { return nil, fmt.Errorf("reset persisted recovery task %q: %w", record.ID, err) }
-		task := resourceRecoveryTask{pool: record.Pool, key: record.Key, ctx: context.Background(), record: record}
+		taskCtx, taskCancel := context.WithCancel(context.Background())
+		task := resourceRecoveryTask{pool: record.Pool, key: record.Key, ctx: taskCtx, record: record}
+		s.cancels[resourceRecoveryTaskKey{pool: record.Pool, key: record.Key}] = taskCancel
 		s.queueSequence++
 		task.sequence = s.queueSequence
 		s.queue = append(s.queue, task)
@@ -338,7 +343,9 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 	if err := s.store.Save(ctx, record); err != nil {
 		return fmt.Errorf("persist recovery task before scheduling: %w", err)
 	}
-	task := resourceRecoveryTask{pool: pool, key: key, ctx: ctx, record: record}
+	taskCtx, taskCancel := context.WithCancel(ctx)
+	task := resourceRecoveryTask{pool: pool, key: key, ctx: taskCtx, record: record}
+	s.cancels[taskKey] = taskCancel
 	s.queueSequence++
 	task.sequence = s.queueSequence
 	s.queue = append(s.queue, task)
@@ -347,6 +354,60 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 	return nil
 }
 
+
+// Pause prevents workers from claiming additional queued tasks. Running tasks
+// continue; cancellation and Close remain available while paused.
+func (s *ResourceRecoveryScheduler) Pause() error {
+	if s == nil { return fmt.Errorf("nil resource recovery scheduler") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing { return ErrResourceRecoverySchedulerClosed }
+	s.paused = true
+	return nil
+}
+
+// Resume allows workers to claim queued tasks after a Pause.
+func (s *ResourceRecoveryScheduler) Resume() error {
+	if s == nil { return fmt.Errorf("nil resource recovery scheduler") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing { return ErrResourceRecoverySchedulerClosed }
+	s.paused = false
+	s.queueChanged.Broadcast()
+	return nil
+}
+
+// CancelTask cancels a queued or running task. Queued work is removed and
+// persisted as Canceled immediately; running work receives context cancellation.
+func (s *ResourceRecoveryScheduler) CancelTask(pool, key string) error {
+	if s == nil { return fmt.Errorf("nil resource recovery scheduler") }
+	if pool == "" || key == "" { return fmt.Errorf("resource pool and key must not be empty") }
+	taskKey := resourceRecoveryTaskKey{pool: pool, key: key}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cancel := s.cancels[taskKey]
+	if cancel == nil { return ErrResourceRecoveryTaskNotFound }
+	cancel()
+	for i, task := range s.queue {
+		if task.pool != pool || task.key != key { continue }
+		task.record.State = ResourceRecoveryTaskCanceled
+		task.record.LastError = context.Canceled.Error()
+		task.record.UpdatedAt = time.Now()
+		if err := s.store.Save(context.Background(), task.record); err != nil {
+			return fmt.Errorf("persist canceled recovery task: %w", err)
+		}
+		s.queue = append(s.queue[:i], s.queue[i+1:]...)
+		delete(s.pending, taskKey)
+		delete(s.cancels, taskKey)
+		s.canceled++
+		cancel()
+		s.queueChanged.Broadcast()
+		return nil
+	}
+	// The task has already been claimed by a worker. The worker persists the
+	// canceled terminal state after its cleanup callback observes the context.
+	return nil
+}
 
 // validateDependencyGraph prevents a rescheduled task from introducing a
 // cycle through dependencies already persisted in the task store.
@@ -409,6 +470,10 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for {
+		if s.paused && !s.closing {
+			s.queueChanged.Wait()
+			continue
+		}
 		best := -1
 		for i := 0; i < len(s.queue); i++ {
 			task := s.queue[i]
@@ -483,7 +548,9 @@ func (s *ResourceRecoveryScheduler) worker() {
 		err := s.retry(task)
 		s.mu.Lock()
 		s.running--
-		delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
+		taskKey := resourceRecoveryTaskKey{pool: task.pool, key: task.key}
+		delete(s.pending, taskKey)
+		if cancel := s.cancels[taskKey]; cancel != nil { cancel(); delete(s.cancels, taskKey) }
 		if err == nil { s.succeeded++
 		} else if errors.Is(err, ErrResourceRecoveryTaskTimeout) { s.timedOut++
 		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) { s.canceled++
