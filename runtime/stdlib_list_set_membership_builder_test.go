@@ -114,3 +114,54 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 		t.Fatalf("builder item index = %d, want 3", builder.itemIndex)
 	}
 }
+
+
+func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
+	failed := false
+	nested := &listGeneratorData{}
+	nested.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 && !failed {
+			failed = true
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		if index == 0 {
+			return NumberFromInt64(42), true, nil
+		}
+		return Value{}, false, nil
+	}
+	original, err := RecordValue(RecordField{
+		Name: "payload",
+		Value: Value{kind: KindList, listGenerator: nested},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := RecordValue(RecordField{
+		Name: "payload",
+		Value: ListValue(NumberFromInt64(42)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	builder, err := newListSetMembershipBuilder(ListValue(original, candidate), NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
+		t.Fatalf("first record-index advance = done:%t err:%v; want retryable nested equality failure", done, err)
+	}
+	if builder.duplicateCursor != 0 || builder.itemIndex != 1 || len(builder.set.composites) != 1 {
+		t.Fatalf("record builder checkpoint = cursor:%d item:%d composites:%d; want 0, 1, 1",
+			builder.duplicateCursor, builder.itemIndex, len(builder.set.composites))
+	}
+
+	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
+	if err != nil || !done {
+		t.Fatalf("record-index retry = done:%t err:%v; want completed index", done, err)
+	}
+	if builder.itemIndex != 2 || len(builder.set.composites) != 1 {
+		t.Fatalf("record index after retry = item:%d composites:%d; want 2, 1",
+			builder.itemIndex, len(builder.set.composites))
+	}
+}
