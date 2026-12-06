@@ -43,6 +43,17 @@ func TestResourceRecoveryTaskConsumerWALFrameV1RejectsInvalidInputs(t *testing.T
 	if _, _, err := UnmarshalResourceRecoveryTaskConsumerWALFrameV1(badChecksum); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALChecksumMismatch) {
 		t.Fatalf("bad checksum error = %v", err)
 	}
+	oversized := make([]byte, resourceRecoveryTaskConsumerWALHeaderSizeV1)
+	copy(oversized[:4], resourceRecoveryTaskConsumerWALMagicV1)
+	binary.BigEndian.PutUint16(oversized[4:6], resourceRecoveryTaskConsumerWALVersionV1)
+	binary.BigEndian.PutUint64(oversized[6:14], 1)
+	binary.BigEndian.PutUint32(oversized[14:18], resourceRecoveryTaskConsumerWALMaxPayloadV1+1)
+	if _, _, err := UnmarshalResourceRecoveryTaskConsumerWALFrameV1(oversized); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALFrameTooLarge) {
+		t.Fatalf("oversized payload error = %v", err)
+	}
+	if _, err := ReadResourceRecoveryTaskConsumerWALFrameV1(bytes.NewReader(oversized)); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALFrameTooLarge) {
+		t.Fatalf("stream oversized payload error = %v", err)
+	}
 	if _, _, err := UnmarshalResourceRecoveryTaskConsumerWALFrameV1(encoded[:len(encoded)-1]); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALTruncatedFrame) {
 		t.Fatalf("truncated payload error = %v", err)
 	}
