@@ -233,3 +233,45 @@ func TestGenericSignatureRejectsNestedDependentBoundViolation(t *testing.T) {
 		t.Fatal("Instantiate() accepted nested list bound violation")
 	}
 }
+
+
+func TestGenericSignatureInstantiationUsesVarianceAwareConstraintSolver(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	callbackPattern := genericTestFunction(tVar,tVar)
+	pattern := genericTestFunction(callbackPattern,primitive("number"))
+	callbackActual := genericTestFunction(primitive("text"),primitive("number"))
+	actual := genericTestFunction(callbackActual,primitive("number"))
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:pattern,
+	}
+	_,_,err := signature.Instantiate(actual)
+	var constraintErr *GenericConstraintError
+	if !errors.As(err,&constraintErr) {
+		t.Fatalf("Instantiate() error = %v, want variance constraint conflict",err)
+	}
+	if constraintErr.Variable!="T" || constraintErr.Constraint!="lower bound is not assignable to upper bound" {
+		t.Fatalf("unexpected variance diagnostic: %#v",constraintErr)
+	}
+}
+
+func TestGenericSignatureInstantiateCachedSharesConstraintSolverResults(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(tVar,tVar),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	cache := NewGenericInferenceCache(8)
+	for attempt:=0;attempt<2;attempt++ {
+		instantiated,substitution,err:=signature.InstantiateCached(actual,cache)
+		if err!=nil { t.Fatalf("attempt %d: %v",attempt,err) }
+		if instantiated.Return==nil || instantiated.Return.Name!="number" || substitution["T"].Name!="number" {
+			t.Fatalf("attempt %d produced %v / %v",attempt,instantiated,substitution)
+		}
+	}
+	stats:=cache.Stats()
+	if stats.SolveCalls!=1 || stats.Hits!=1 {
+		t.Fatalf("cache stats = %#v, want one solve and one hit",stats)
+	}
+}
