@@ -56,6 +56,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 		sort.Ints(candidates)
 
 		changed := false
+		stateChanges := make(map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1, limit)
 		for _, position := range candidates {
 			if len(claimed) == limit {
 				break
@@ -74,7 +75,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 			if record.DeliveryGeneration == ^uint64(0) {
 				return false, fmt.Errorf("outbox delivery generation overflow for %q", record.ID)
 			}
+			previousState := record.State
 			record.State = ResourceRecoveryTaskConsumerOutboxDelivering
+			stateChanges[record.ID] = resourceRecoveryTaskConsumerOutboxStateChangeV1{From: previousState, To: record.State}
 			record.DeliveryOwner = workerID
 			record.DeliveryGeneration++
 			record.DeliveryLeaseUntil = now.Add(lease)
@@ -84,7 +87,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 			changed = true
 		}
 		if changed {
-			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+			if err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(snapshot, stateChanges); err != nil {
+				return false, err
+			}
 		}
 		return changed, nil
 	})
@@ -128,15 +133,20 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutboxBatc
 				return false, fmt.Errorf("outbox delivery lease lost for %q", id)
 			}
 		}
+		stateChanges := make(map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1, len(generations))
 		for id := range generations {
 			record := &snapshot.Outbox[indices[id]]
+			previousState := record.State
 			record.State = ResourceRecoveryTaskConsumerOutboxDelivered
+			stateChanges[id] = resourceRecoveryTaskConsumerOutboxStateChangeV1{From: previousState, To: record.State}
 			record.DeliveryOwner = ""
 			record.DeliveryLeaseUntil = time.Time{}
 			record.LastError = ""
 			record.UpdatedAt = now
 		}
-		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+		if err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(snapshot, stateChanges); err != nil {
+			return false, err
+		}
 		return true, nil
 	})
 }
@@ -178,8 +188,10 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 				return false, fmt.Errorf("outbox delivery lease lost for %q", id)
 			}
 		}
+		stateChanges := make(map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1, len(generations))
 		for id := range generations {
 			record := &snapshot.Outbox[indices[id]]
+			previousState := record.State
 			record.DeliveryOwner = ""
 			record.DeliveryLeaseUntil = time.Time{}
 			record.LastError = reason
@@ -191,8 +203,11 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 				record.AvailableAt = availableAt
 			}
 			states[id] = record.State
+			stateChanges[id] = resourceRecoveryTaskConsumerOutboxStateChangeV1{From: previousState, To: record.State}
 		}
-		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+		if err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(snapshot, stateChanges); err != nil {
+			return false, err
+		}
 		return true, nil
 	})
 	if err != nil {
