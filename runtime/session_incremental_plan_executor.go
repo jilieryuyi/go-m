@@ -69,6 +69,10 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	for {
 		if ctx.Err() == nil {
 			for running < maxWorkers {
+				// Cancellation may arrive after entering this scheduling pass.
+				// Re-check before every launch so a large ready set is not
+				// needlessly started after the caller has canceled the run.
+				if ctx.Err() != nil { break }
 				ready := tracker.Ready()
 				if len(ready) == 0 { break }
 				if err := launch(ready[0]); err != nil {
