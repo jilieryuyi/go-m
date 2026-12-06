@@ -12867,3 +12867,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - A pre-canceled invocation still leaves the untouched plan in Ready state, preserving its existing contract.
 - Added an executor regression with one gated running root, two independent unstarted roots, and a dependent; expects three Canceled, one Blocked, and no non-terminal steps.
 - Runtime behavior changed; local Go tests and exact-HEAD CI validation remain pending.
+
+## P9-240 — Indexed relation removal lookup and mutation differential tests (2026-12-06)
+
+- Updated RemoveSubtypeRelation to locate the logical edge through relationIndex instead of scanning the relation slice. Slice compaction and shifted-index repair remain O(n), but target lookup is now expected O(1).
+- Added a stale-index guard that refuses to remove an unrelated edge if the indexed slot does not match the requested endpoints.
+- Added a deterministic 2,500-step add/remove sequence checked against an independent reference set and full index consistency after every operation.
+- Added removal benchmarks at 64/256/1024/4096 relations. Benchmarks and tests have not been executed in this environment; no measured speedup is claimed.
+- Production commit: 3225c938062c5bb3b3db979b3858a044b007c0bd; mutation tests/benchmarks: 7112b5f47f3cd4a5d93e6cdd8b6923577f7b32d4.
+- Recent GitHub Actions runs continue to fail before job steps start; exact-HEAD Go test, race, fuzz, and vet results remain unavailable.
