@@ -12178,5 +12178,5 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 
 - Added an end-to-end generic Transform regression where the callback returns a record `[Value = item]` and the generic result variable is nested inside that record.
 - The expected invocation type is `list<record{Value: number}>`, combining input evidence for T with callback-result evidence for U.
-- Test commit: 1452f26b5874361c35b556dcc456300aa8c7469a; task record: docs/P9-162.md.
+- Test commits: 1452f26b5874361c35b556dcc456300aa8c7469a and 9fe8940c67da3d28b343cd4b23f8f905b78e69ea; task record: docs/P9-162.md.
 - Tests and formatting have not been executed in this environment; no pass is claimed.
