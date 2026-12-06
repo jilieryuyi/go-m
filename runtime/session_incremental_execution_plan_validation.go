@@ -457,18 +457,9 @@ func ValidateIncrementalExecutionPlanBetweenSessions(plan IncrementalExecutionPl
 			return fmt.Errorf("previous session dependency graph is invalid: %w", err)
 		}
 	}
-	if previous.dependencyGraph == nil || current.dependencyGraph == nil {
-		if previous.dependencyGraph != current.dependencyGraph {
-			expected := semantic.CompareDependencyGraphs(previous.dependencyGraph, current.dependencyGraph)
-			if !reflect.DeepEqual(plan.Diff, expected) {
-				return fmt.Errorf("incremental plan diff does not match previous/current dependency graphs")
-			}
-		}
-	} else {
-		expected := semantic.CompareDependencyGraphs(previous.dependencyGraph, current.dependencyGraph)
-		if !reflect.DeepEqual(plan.Diff, expected) {
-			return fmt.Errorf("incremental plan diff does not match previous/current dependency graphs")
-		}
+	expected := semantic.CompareDependencyGraphs(previous.dependencyGraph, current.dependencyGraph)
+	if !reflect.DeepEqual(plan.Diff, expected) {
+		return fmt.Errorf("incremental plan diff does not match previous/current dependency graphs")
 	}
 	return ValidateIncrementalExecutionPlanForSession(plan, current)
 }
