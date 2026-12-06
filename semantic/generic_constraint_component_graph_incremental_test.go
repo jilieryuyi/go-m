@@ -65,3 +65,46 @@ func TestAddedParallelComponentRelationKeepsCondensationGraph(t *testing.T) {
 		t.Fatalf("parallel-edge condensation = %#v", graph)
 	}
 }
+
+
+func TestAddedBackwardAcyclicRelationReordersCondensationGraph(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{{"A", "B"}, {"C", "D"}} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := constraints.RelationComponentGraph()
+	componentOf := make(map[string]int)
+	for index, component := range before.Components {
+		for _, name := range component {
+			componentOf[name] = index
+		}
+	}
+	from, to := componentOf["D"], componentOf["A"]
+	if from == to {
+		t.Fatal("test setup expected distinct components")
+	}
+	if err := constraints.AddSubtypeRelation("D", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("backward acyclic edge should update the warm condensation graph")
+	}
+	got := constraints.RelationComponentGraph()
+	if len(got.Edges) != 3 {
+		t.Fatalf("condensation edges = %v, want 3 edges", got.Edges)
+	}
+	position := make(map[int]int, len(got.TopologicalOrder))
+	for order, component := range got.TopologicalOrder {
+		position[component] = order
+	}
+	for _, edge := range got.Edges {
+		if position[edge[0]] >= position[edge[1]] {
+			t.Fatalf("topological order %v violates condensation edge %v", got.TopologicalOrder, edge)
+		}
+	}
+	if position[from] >= position[to] {
+		t.Fatalf("new edge D -> A was not reflected in topological order: %v", got.TopologicalOrder)
+	}
+}
