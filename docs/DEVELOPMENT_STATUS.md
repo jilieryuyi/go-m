@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-126 — Iterative function-parameter domain intersections
+
+- Replaced recursive parameter-domain intersection with an explicit work stack for nullable, list, table, and record structures.
+- Preserved top/bottom/null semantics, generic-variable uncertainty, open/closed record behavior, optionality, and canonical field order.
+- Added 20,000-level List and 12,000-level Record tests plus record task-target regression coverage.
+- Nested callable intersections still delegate to the separate recursive function-value intersection path and remain follow-up work.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful runner execution.
+
+
 ### P9-125 — Deep generic alias-chain substitution
 
 - Added 20,000-variable alias-chain tests for both partial known-binding substitution and full substitution.
