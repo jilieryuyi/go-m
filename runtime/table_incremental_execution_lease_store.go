@@ -39,6 +39,8 @@ type TableIncrementalTaskLeaseRecord struct {
 	ExpiresAt time.Time `json:"expiresAt,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Completed bool `json:"completed,omitempty"`
+	CompletedWorkerID string `json:"completedWorkerId,omitempty"`
+	CompletedLeaseExpiresAt time.Time `json:"completedLeaseExpiresAt,omitempty"`
 }
 
 // TableIncrementalTaskLeaseStore is the cross-executor authority for task
@@ -110,8 +112,15 @@ func (s *MemoryTableIncrementalTaskLeaseStore) Complete(lease TableIncrementalTa
 	defer s.mu.Unlock()
 	key := taskLeaseKey(lease.RunID, lease.PlanNodeID)
 	record, ok := s.records[key]
-	if !ok || record.Completed || !taskLeaseRecordMatches(record, lease) { return ErrTableIncrementalTaskLeaseFenced }
+	if !ok { return ErrTableIncrementalTaskLeaseFenced }
+	if record.Completed {
+		if taskLeaseCompletedRecordMatches(record, lease) { return nil }
+		return ErrTableIncrementalTaskLeaseFenced
+	}
+	if !taskLeaseRecordMatches(record, lease) { return ErrTableIncrementalTaskLeaseFenced }
 	if !record.ExpiresAt.After(now) { return ErrTableIncrementalTaskLeaseExpired }
+	record.CompletedWorkerID = lease.WorkerID
+	record.CompletedLeaseExpiresAt = lease.ExpiresAt
 	record.WorkerID = ""
 	record.ExpiresAt = time.Time{}
 	record.Completed = true
@@ -184,8 +193,15 @@ func (s *FileTableIncrementalTaskLeaseStore) IsCurrent(lease TableIncrementalTas
 func (s *FileTableIncrementalTaskLeaseStore) Complete(lease TableIncrementalTaskLease, now time.Time) error {
 	if s == nil { return fmt.Errorf("task lease store is nil") }
 	return s.withLockedRecord(lease.RunID, lease.PlanNodeID, func(record TableIncrementalTaskLeaseRecord, found bool) (TableIncrementalTaskLeaseRecord, error) {
-		if !found || record.Completed || !taskLeaseRecordMatches(record, lease) { return record, ErrTableIncrementalTaskLeaseFenced }
+		if !found { return record, ErrTableIncrementalTaskLeaseFenced }
+		if record.Completed {
+			if taskLeaseCompletedRecordMatches(record, lease) { return record, nil }
+			return record, ErrTableIncrementalTaskLeaseFenced
+		}
+		if !taskLeaseRecordMatches(record, lease) { return record, ErrTableIncrementalTaskLeaseFenced }
 		if !record.ExpiresAt.After(now) { return record, ErrTableIncrementalTaskLeaseExpired }
+		record.CompletedWorkerID = lease.WorkerID
+		record.CompletedLeaseExpiresAt = lease.ExpiresAt
 		record.WorkerID = ""
 		record.ExpiresAt = time.Time{}
 		record.Completed = true
@@ -230,8 +246,8 @@ func (s *FileTableIncrementalTaskLeaseStore) readRecord(runID, planNodeID string
 	var record TableIncrementalTaskLeaseRecord
 	if err := json.Unmarshal(envelope.Payload, &record); err != nil { return record, false, fmt.Errorf("decode task lease payload: %w", err) }
 	if record.RunID != runID || record.PlanNodeID != planNodeID || record.Token == 0 || record.UpdatedAt.IsZero() ||
-		(record.Completed && (record.WorkerID != "" || !record.ExpiresAt.IsZero())) ||
-		(!record.Completed && (record.WorkerID == "" || record.ExpiresAt.IsZero())) {
+		(record.Completed && (record.WorkerID != "" || !record.ExpiresAt.IsZero() || record.CompletedWorkerID == "" || record.CompletedLeaseExpiresAt.IsZero())) ||
+		(!record.Completed && (record.WorkerID == "" || record.ExpiresAt.IsZero() || record.CompletedWorkerID != "" || !record.CompletedLeaseExpiresAt.IsZero())) {
 		return record, false, fmt.Errorf("task lease record identity or ownership metadata is invalid")
 	}
 	return record, true, nil
@@ -275,6 +291,12 @@ func taskLeaseRecordMatches(record TableIncrementalTaskLeaseRecord, lease TableI
 	return record.RunID == lease.RunID && record.PlanNodeID == lease.PlanNodeID &&
 		record.WorkerID == lease.WorkerID && record.Token == lease.Token &&
 		record.ExpiresAt.Equal(lease.ExpiresAt)
+}
+
+func taskLeaseCompletedRecordMatches(record TableIncrementalTaskLeaseRecord, lease TableIncrementalTaskLease) bool {
+	return record.Completed && record.RunID == lease.RunID && record.PlanNodeID == lease.PlanNodeID &&
+		record.CompletedWorkerID == lease.WorkerID && record.Token == lease.Token &&
+		record.CompletedLeaseExpiresAt.Equal(lease.ExpiresAt)
 }
 
 
