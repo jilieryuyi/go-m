@@ -29,6 +29,13 @@ Last updated: 2026-12-07
 - Added cross-instance single-winner acquisition, lease visibility, generation-overflow, and directory-sync failure regressions. See docs/P10-265.md.
 - CI remains unverified: latest run 47691353509 failed all five jobs with null steps and no downloadable logs, consistent with the pre-run failures seen earlier.
 
+## P10-266 — Lease session startup cleanup and recovery fencing
+
+- Fixed the acquire-then-cancel startup window: if a lease was acquired but heartbeat session creation aborts, a bounded best-effort release is attempted.
+- Added deterministic cancellation regression coverage proving another consumer can acquire the group with the next fencing generation.
+- Recovery handoff tests now prove pre-recovery owner tokens are rejected after takeover and max-generation overflow cannot wrap or mutate persisted state.
+- See docs/P10-266.md. Formatting and Go test/race/vet commands have not been run in this environment; CI remains unverified.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
