@@ -13329,3 +13329,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added pool-close-start, pool-close-failed, and pool-close-finished audit events, making shutdown order and retry outcomes observable.
 - Added tests for deterministic dependency-aware close ordering and retrying a failed pool cleanup.
 - Workflow run 12464 completed with all five jobs failing; job logs/artifacts were unavailable, so the cause is unknown. No local Go toolchain execution was performed. A successful exact-HEAD validation is still required.
+
+## P10-193 — Context-preserving resource rollback
+
+- Added resourceRollbackContext, which preserves caller context values while detaching cancellation and deadlines for mandatory rollback cleanup.
+- Applied the rollback context to dependency acquisition rollback, unused dependency lease rollback, primary lease rollback, and EvaluationSession resource registration failure rollback.
+- Added regression coverage for dependency rollback context values and canceled-context detachment.
+- Validation: no local Go toolchain execution is available. Exact-commit CI must be checked; previous workflow runs failed without retrievable job logs.
