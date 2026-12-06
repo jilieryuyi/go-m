@@ -60,6 +60,9 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 
 	current, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest before rotation: %w", err) }
+	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
+		return zero, fmt.Errorf("retire previous committed WAL rotation intent: %w", err)
+	}
 	if current.ActiveSegmentID == "" { return zero, fmt.Errorf("WAL manifest has no active segment to rotate") }
 	if sealedID != current.ActiveSegmentID {
 		return zero, fmt.Errorf("sealed segment ID %q must match current active ID %q", sealedID, current.ActiveSegmentID)
@@ -126,8 +129,25 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{sealed},
 	}); err != nil { return zero, fmt.Errorf("validate sealed WAL metadata: %w", err) }
+	intentNow := time.Now().UTC()
+	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
+		RotationID: fmt.Sprintf("rotation-%020d", current.Generation),
+		Phase: ResourceRecoveryTaskConsumerWALRotationPreparedV1,
+		SourceGeneration: current.Generation, TargetGeneration: current.Generation + 1,
+		Sealed: sealed, NextActiveSegmentID: nextActiveID, NextActiveFileName: nextActiveFileName,
+		CreatedAt: intentNow, UpdatedAt: intentNow,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("persist prepared WAL rotation intent: %w", err)
+	}
 	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, nextActiveID, nextActiveFileName); err != nil {
 		return zero, fmt.Errorf("create replacement active WAL segment: %w", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("persist active-created WAL rotation intent: %w", err)
 	}
 	next := current
 	next.Generation++
@@ -136,7 +156,12 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	next.ActiveFileName = nextActiveFileName
 	next.ActiveFirstSequence = last + 1
 	if err := store.CompareAndSwap(ctx, current.Generation, next); err != nil {
-		return zero, fmt.Errorf("publish WAL rotation manifest (sealed/new files retained for reconciliation): %w", err)
+		return zero, fmt.Errorf("publish WAL rotation manifest (intent and files retained for reconciliation): %w", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("manifest committed but WAL rotation intent finalization failed: %w", err)
 	}
 
 	// The former active file is now the sealed file at the same path. The
