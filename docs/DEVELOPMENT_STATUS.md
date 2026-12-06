@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-83 — Unify semantic type graph cloning
+
+- Routed the internal cloneType helper through cloneTypeGraph, eliminating a duplicate graph-copy implementation.
+- Kept public CloneType and generic-instantiation cache defensive copies on the same memoized graph copier.
+- Added regression coverage for shared Item/Row/Return edges, detached pointers, and independent mutable field storage.
+- Exact-HEAD gofmt, semantic tests, full tests, race, vet and fuzz remain unverified.
+
+
 ### P9-81 — Cycle-safe semantic type graph cloning
 
 - Replaced tree-only recursive type copying with pointer-memoized graph cloning.
