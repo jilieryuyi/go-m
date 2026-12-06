@@ -44,6 +44,7 @@ type ResourceRecoveryTaskConsumerWALManifestV1 struct {
 	Generation uint64 `json:"generation"`
 	Segments []ResourceRecoveryTaskConsumerWALSegmentV1 `json:"segments"`
 	ActiveSegmentID string `json:"active_segment_id,omitempty"`
+	ActiveFileName string `json:"active_file_name,omitempty"`
 	ActiveFirstSequence uint64 `json:"active_first_sequence,omitempty"`
 }
 
@@ -80,13 +81,17 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 		previousLast = segment.LastSequence
 	}
 	if manifest.ActiveSegmentID == "" {
-		if manifest.ActiveFirstSequence != 0 { return fmt.Errorf("active WAL first sequence requires an active segment ID") }
+		if manifest.ActiveFirstSequence != 0 || manifest.ActiveFileName != "" { return fmt.Errorf("active WAL filename and first sequence require an active segment ID") }
 	} else {
 		if strings.ContainsAny(manifest.ActiveSegmentID, "/\\\\") || manifest.ActiveSegmentID == "." || manifest.ActiveSegmentID == ".." {
 			return fmt.Errorf("invalid active WAL segment ID")
 		}
 		if _, exists := ids[manifest.ActiveSegmentID]; exists { return fmt.Errorf("active WAL segment ID is already sealed") }
 		if manifest.ActiveFirstSequence == 0 { return fmt.Errorf("active WAL segment first sequence must be non-zero") }
+		if manifest.ActiveFileName == "" || filepath.Base(manifest.ActiveFileName) != manifest.ActiveFileName || strings.ContainsAny(manifest.ActiveFileName, "/\\\\") || manifest.ActiveFileName == "." || manifest.ActiveFileName == ".." {
+			return fmt.Errorf("invalid active WAL segment filename")
+		}
+		if _, exists := names[manifest.ActiveFileName]; exists { return fmt.Errorf("active WAL filename is already sealed") }
 		if len(manifest.Segments) > 0 && manifest.ActiveFirstSequence <= previousLast {
 			return fmt.Errorf("active WAL segment overlaps or precedes sealed history")
 		}
