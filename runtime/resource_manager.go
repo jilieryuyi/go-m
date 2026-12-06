@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -14,6 +15,7 @@ import (
 type ResourceManager struct {
 	mu sync.Mutex
 	pools map[string]*ResourcePool
+	dependencies map[resourceNode]map[resourceNode]struct{}
 	closed bool
 }
 
@@ -29,6 +31,20 @@ type ResourceManagerStats struct {
 	Leaks int
 }
 
+// ResourceDependency describes a resource required by another pooled resource.
+// Its factory is used only when the dependency is not already present.
+type ResourceDependency struct {
+	PoolName string
+	Key string
+	Owner string
+	Factory ResourceFactory
+}
+
+type resourceNode struct {
+	pool string
+	key string
+}
+
 // ResourceLeak identifies a long-held resource lease in a named pool.
 type ResourceLeak struct {
 	Pool string
@@ -37,7 +53,7 @@ type ResourceLeak struct {
 
 // NewResourceManager creates an empty manager.
 func NewResourceManager() *ResourceManager {
-	return &ResourceManager{pools: make(map[string]*ResourcePool)}
+	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{})}
 }
 
 // Pool returns the named pool, creating it on first use.
@@ -75,6 +91,113 @@ func (m *ResourceManager) AcquireOwned(ctx context.Context, poolName, key, owner
 	pool, err := m.Pool(poolName)
 	if err != nil { return nil, nil, err }
 	return pool.AcquireOwned(ctx, key, owner, factory)
+}
+
+// AcquireWithDependencies acquires dependencies before the primary resource.
+// The primary cleanup runs first; dependencies are then released in reverse
+// acquisition order. Dependency edges are retained for the manager lifetime
+// and checked for cycles before any lease is acquired.
+func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName, key, owner string, dependencies []ResourceDependency, factory ResourceFactory) (*ResourceLease, any, error) {
+	if m == nil { return nil, nil, fmt.Errorf("nil M resource manager") }
+	if ctx == nil { return nil, nil, fmt.Errorf("nil resource acquisition context") }
+	if poolName == "" || key == "" { return nil, nil, fmt.Errorf("primary resource pool and key are required") }
+	if factory == nil { return nil, nil, fmt.Errorf("nil primary resource factory") }
+	deps := make([]ResourceDependency, 0, len(dependencies))
+	seen := make(map[resourceNode]struct{}, len(dependencies))
+	for _, dep := range dependencies {
+		if dep.PoolName == "" || dep.Key == "" || dep.Factory == nil {
+			return nil, nil, fmt.Errorf("each resource dependency requires pool, key, and factory")
+		}
+		node := resourceNode{pool: dep.PoolName, key: dep.Key}
+		if node == (resourceNode{pool: poolName, key: key}) {
+			return nil, nil, fmt.Errorf("resource cannot depend on itself")
+		}
+		if _, exists := seen[node]; exists { continue }
+		seen[node] = struct{}{}
+		deps = append(deps, dep)
+	}
+	if err := m.addDependencyEdges(resourceNode{pool: poolName, key: key}, deps); err != nil {
+		return nil, nil, err
+	}
+
+	leases := make([]*ResourceLease, 0, len(deps))
+	releaseDependencies := func(cleanupCtx context.Context) error {
+		var failures []error
+		for i := len(leases)-1; i >= 0; i-- {
+			if err := leases[i].Release(cleanupCtx); err != nil {
+				dep := deps[i]
+				retryErr := m.RetryCleanup(cleanupCtx, dep.PoolName, dep.Key)
+				if retryErr != nil {
+					failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, errors.Join(err, retryErr)))
+				}
+			}
+		}
+		return errors.Join(failures...)
+	}
+	for _, dep := range deps {
+		lease, _, err := m.AcquireOwned(ctx, dep.PoolName, dep.Key, dep.Owner, dep.Factory)
+		if err != nil {
+			rollbackErr := releaseDependencies(context.Background())
+			return nil, nil, errors.Join(err, rollbackErr)
+		}
+		leases = append(leases, lease)
+	}
+
+	var transferred atomic.Bool
+	wrappedFactory := func(factoryCtx context.Context) (value any, cleanup func(context.Context) error, err error) {
+		transferred.Store(true)
+		value, underlyingCleanup, factoryErr := callResourceFactory(factoryCtx, factory)
+		cleanup = func(cleanupCtx context.Context) error {
+			if underlyingCleanup != nil {
+				if cleanupErr := callResourceCleanup(cleanupCtx, underlyingCleanup); cleanupErr != nil {
+					return cleanupErr
+				}
+			}
+			return releaseDependencies(cleanupCtx)
+		}
+		return value, cleanup, factoryErr
+	}
+	lease, value, err := m.AcquireOwned(ctx, poolName, key, owner, wrappedFactory)
+	if !transferred.Load() {
+		dependencyErr := releaseDependencies(context.Background())
+		if err != nil { return nil, nil, errors.Join(err, dependencyErr) }
+		if dependencyErr != nil {
+			primaryErr := lease.Release(context.Background())
+			return nil, nil, errors.Join(dependencyErr, primaryErr)
+		}
+	}
+	return lease, value, err
+}
+
+func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed { return ErrResourcePoolClosed }
+	if m.dependencies == nil { m.dependencies = make(map[resourceNode]map[resourceNode]struct{}) }
+	if m.dependencies[primary] == nil { m.dependencies[primary] = make(map[resourceNode]struct{}) }
+	added := make([]resourceNode, 0, len(deps))
+	for _, dep := range deps {
+		node := resourceNode{pool: dep.PoolName, key: dep.Key}
+		if _, exists := m.dependencies[primary][node]; exists { continue }
+		m.dependencies[primary][node] = struct{}{}
+		if m.hasDependencyPathLocked(node, primary, make(map[resourceNode]bool)) {
+			delete(m.dependencies[primary], node)
+			for _, addedNode := range added { delete(m.dependencies[primary], addedNode) }
+			return fmt.Errorf("resource dependency %s/%s -> %s/%s creates a cycle", primary.pool, primary.key, node.pool, node.key)
+		}
+		added = append(added, node)
+	}
+	return nil
+}
+
+func (m *ResourceManager) hasDependencyPathLocked(from, target resourceNode, visited map[resourceNode]bool) bool {
+	if from == target { return true }
+	if visited[from] { return false }
+	visited[from] = true
+	for next := range m.dependencies[from] {
+		if m.hasDependencyPathLocked(next, target, visited) { return true }
+	}
+	return false
 }
 
 // Leaks aggregates outstanding resource leases whose age meets minAge.
@@ -174,6 +297,24 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// AcquireResourceWithDependencies binds a dependency-managed resource lease
+// to this session's cleanup lifecycle.
+func (s *EvaluationSession) AcquireResourceWithDependencies(ctx context.Context, manager *ResourceManager, poolName, key string, dependencies []ResourceDependency, factory ResourceFactory) (*ResourceLease, any, error) {
+	if s == nil { return nil, nil, fmt.Errorf("nil M evaluation session") }
+	if manager == nil { return nil, nil, fmt.Errorf("nil M resource manager") }
+	owner := fmt.Sprintf("evaluation-session@%p", s)
+	lease, value, err := manager.AcquireWithDependencies(ctx, poolName, key, owner, dependencies, factory)
+	if err != nil { return nil, nil, err }
+	_, _, err = s.RegisterCleanupContextResource("resource:"+poolName+"/"+key, func(cleanupCtx context.Context) error {
+		return lease.Release(cleanupCtx)
+	})
+	if err != nil {
+		rollbackErr := lease.Release(context.Background())
+		return nil, nil, errors.Join(err, rollbackErr)
+	}
+	return lease, value, nil
 }
 
 // AcquireResource acquires a pooled resource and registers its lease with the
