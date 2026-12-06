@@ -97,3 +97,14 @@ func TestFencedEffectStoreScopesTaskIDsByGroup(t *testing.T) {
 	gotB,okB:=store.GetEffect("group-b","shared-task","same-effect")
 	if !okA || !okB || string(gotA.Payload)!="a" || string(gotB.Payload)!="b" { t.Fatalf("group-scoped effects collided: A=%+v/%v B=%+v/%v",gotA,okA,gotB,okB) }
 }
+
+func TestFencedEffectStoreLeaseGenerationNeverRegressesAcrossMemberChange(t *testing.T) {
+	ctx:=context.Background()
+	store:=NewMemoryResourceRecoveryTaskConsumerFencedEffectStore()
+	current:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"c",TaskID:"t",AssignmentEpoch:5,MemberGeneration:3,LeaseGeneration:9}
+	if err:=store.ActivateOwnership(ctx,current); err!=nil { t.Fatal(err) }
+	regressed:=current
+	regressed.MemberGeneration=4
+	regressed.LeaseGeneration=8
+	if err:=store.ActivateOwnership(ctx,regressed); err==nil { t.Fatal("lease generation regressed while member generation advanced") }
+}
