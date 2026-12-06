@@ -67,6 +67,25 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Validate an incremental execution plan
+
+Both `EvaluateIncrementalStep` and `ExecuteIncrementalPlan` validate the
+plan before forcing the session or dispatching workers. Validation checks:
+
+- The plan revision matches the target session, including empty plans.
+- Step indexes match their positions and every step contains members.
+- A member appears in at most one step; unaffected members are unique and
+  cannot also be scheduled.
+- Every dependency is either in a scheduled step or explicitly listed as
+  unaffected.
+- Cross-step dependencies point backward in dependency-first order; edges
+  inside one SCC are permitted.
+
+This prevents malformed plans from silently deadlocking the tracker or
+executing against the wrong session revision. Use
+`ValidateIncrementalExecutionPlan(plan, revision)` when validating a plan
+before persisting or transporting it.
+
 ## Execute an incremental plan with bounded parallelism
 
 ```go
