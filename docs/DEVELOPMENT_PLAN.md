@@ -6373,6 +6373,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - SetMetricsHistoryLimit(0) disables retained history; negative values are rejected.
 - Shrinking the cap prunes oldest generations immediately; active and draining snapshots are unaffected.
 - Added replacement/pruning and zero-retention regression tests.
+- Added concurrent Execute/Replace/Metrics/Close stress coverage with snapshot consistency checks.
 
 ### Follow-up acceptance
 
