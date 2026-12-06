@@ -306,54 +306,49 @@ func genericConstraintMismatchPath(left, right Type) string {
 }
 
 func genericConstraintMismatchPathAt(left, right Type, path string) string {
- if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny { return "" }
- if left.Kind == TypeNullable && left.Item != nil { left = *left.Item }
- if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
- if left.Kind != right.Kind { return path }
- switch left.Kind {
- case TypeList:
-  if left.Item != nil && right.Item != nil {
-   next := "item"
-   if path != "" { next = path + ".item" }
-   return genericConstraintMismatchPathAt(*left.Item, *right.Item, next)
-  }
- case TypeTable:
-  if left.Row != nil && right.Row != nil {
-   next := "row"
-   if path != "" { next = path + ".row" }
-   return genericConstraintMismatchPathAt(*left.Row, *right.Row, next)
-  }
- case TypeRecord:
-  rightFields := make(map[string]TypeField, len(right.Fields))
-  for _, field := range right.Fields { rightFields[field.Name] = field }
-  for _, field := range left.Fields {
-   other, ok := rightFields[field.Name]
-   if !ok { continue }
-   next := field.Name
-   if path != "" { next = path + "." + field.Name }
-   if mismatch := genericConstraintMismatchPathAt(field.Type, other.Type, next); mismatch != "" { return mismatch }
-  }
- case TypeFunction:
-  // Function parameter domains are contravariant and are not part of the
-  // callback-result evidence path. Only the return position is covariant.
-  if (left.Return == nil) != (right.Return == nil) {
-   if path == "" { return "return" }
-   return path + ".return"
-  }
-  if left.Return != nil {
-   next := "return"
-   if path != "" { next = path + ".return" }
-   return genericConstraintMismatchPathAt(*left.Return, *right.Return, next)
-  }
- case TypePrimitive, TypeVariable:
-  if left.Name != right.Name { return path }
- }
- return ""
+	type pathNode struct { parent *pathNode; segment string }
+	type task struct { left, right Type; path *pathNode }
+	render := func(node *pathNode) string {
+		parts:=make([]string,0,8)
+		for current:=node;current!=nil;current=current.parent { parts=append(parts,current.segment) }
+		result:=""
+		for i:=len(parts)-1;i>=0;i-- { if result!="" { result+="." }; result+=parts[i] }
+		return result
+	}
+	stack:=[]task{{left:left,right:right,path:&pathNode{segment:path}}}
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		l,r:=current.left,current.right
+		if l.Kind==TypeUnknown||r.Kind==TypeUnknown||l.Kind==TypeAny||r.Kind==TypeAny { continue }
+		if l.Kind==TypeNullable&&l.Item!=nil { l=*l.Item }
+		if r.Kind==TypeNullable&&r.Item!=nil { r=*r.Item }
+		if l.Kind!=r.Kind { return render(current.path) }
+		add:=func(a,b Type,segment string){stack=append(stack,task{left:a,right:b,path:&pathNode{parent:current.path,segment:segment}})}
+		switch l.Kind {
+		case TypeList:
+			if l.Item!=nil&&r.Item!=nil { add(*l.Item,*r.Item,"item") }
+		case TypeTable:
+			if l.Row!=nil&&r.Row!=nil { add(*l.Row,*r.Row,"row") }
+		case TypeRecord:
+			rightFields:=make(map[string]TypeField,len(r.Fields))
+			for _,field:=range r.Fields { rightFields[field.Name]=field }
+			for i:=len(l.Fields)-1;i>=0;i-- {
+				field:=l.Fields[i]
+				if other,ok:=rightFields[field.Name];ok { add(field.Type,other.Type,field.Name) }
+			}
+		case TypeFunction:
+			if (l.Return==nil)!=(r.Return==nil) {
+				segment:="return";if current.path!=nil&&current.path.segment!="" { segment="return" }
+				return render(&pathNode{parent:current.path,segment:segment})
+			}
+			if l.Return!=nil { add(*l.Return,*r.Return,"return") }
+		case TypePrimitive,TypeVariable:
+			if l.Name!=r.Name { return render(current.path) }
+		}
+	}
+	return ""
 }
-// mergeGenericConstraintTypes combines independent pieces of evidence for
-// one generic variable. Nullable evidence widens a non-nullable type, and
-// compatible structural evidence is merged recursively. A fallback to any
-// caused by an actual conflict is rejected; explicit any remains valid.
+
 func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 	left = normalizeGenericConstraintEvidence(left)
 	right = normalizeGenericConstraintEvidence(right)
