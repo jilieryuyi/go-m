@@ -72,6 +72,11 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Start(
 				continue
 			}
 		}
+		heartbeatInterval, err := normalizeResourceRecoveryConsumerHeartbeat(ttl, heartbeatInterval)
+		if err != nil {
+			m.mu.Unlock()
+			return nil, err
+		}
 		wait := make(chan struct{})
 		m.starting[groupID] = wait
 		m.startWG.Add(1)
@@ -79,11 +84,19 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Start(
 
 		startCtx, cancelStart := context.WithCancel(ctx)
 		stopManagerCancel := context.AfterFunc(m.ctx, cancelStart)
-		session, err := WaitForResourceRecoveryTaskEventConsumerLeaseSession(
-			startCtx, m.store, groupID, consumerID, ttl, heartbeatInterval, retryInterval,
-		)
+		lease, err := waitForResourceRecoveryTaskEventConsumerLease(startCtx, m.store, groupID, consumerID, ttl, retryInterval)
 		stopManagerCancel()
 		cancelStart()
+
+		var session *ResourceRecoveryTaskEventConsumerLeaseSession
+		if err == nil {
+			session, err = startResourceRecoveryTaskEventConsumerLeaseSessionFromLease(m.ctx, m.store, lease, ttl, heartbeatInterval)
+			if err != nil {
+				cleanupCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+				_ = m.store.Release(cleanupCtx, lease)
+				cancel()
+			}
+		}
 
 		m.mu.Lock()
 		delete(m.starting, groupID)
