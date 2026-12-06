@@ -26,6 +26,16 @@ type ResourceRecoveryTaskConsumerFencedEffect struct {
 	CommittedAt time.Time
 }
 
+// ResourceRecoveryTaskConsumerWALCheckpointV1 records a verified WAL prefix
+// covered by the coordination snapshot at CoordinationRevision.
+type ResourceRecoveryTaskConsumerWALCheckpointV1 struct {
+	StreamID string `json:"stream_id"`
+	ThroughSequence uint64 `json:"through_sequence"`
+	WALPrefixHash [32]byte `json:"wal_prefix_hash"`
+	CoordinationRevision uint64 `json:"coordination_revision"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type resourceRecoveryTaskConsumerEffectKey struct {
 	groupID string
 	taskID string
