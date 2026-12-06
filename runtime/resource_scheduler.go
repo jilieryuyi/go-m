@@ -30,6 +30,15 @@ const (
 )
 
 // ResourceRecoveryTaskRecord is a detached, serializable task snapshot.
+// ResourceRecoveryAttemptRecord captures one independently persisted cleanup attempt.
+type ResourceRecoveryAttemptRecord struct {
+	Number int `json:"number"`
+	StartedAt time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at,omitempty"`
+	State ResourceRecoveryTaskState `json:"state"`
+	Error string `json:"error,omitempty"`
+}
+
 type ResourceRecoveryTaskRecord struct {
 	ID string `json:"id"`
 	Pool string `json:"pool"`
@@ -43,6 +52,7 @@ type ResourceRecoveryTaskRecord struct {
 	LeaseExpiresAt time.Time `json:"lease_expires_at,omitempty"`
 	Priority int `json:"priority,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
+	History []ResourceRecoveryAttemptRecord `json:"history,omitempty"`
 }
 
 // ResourceRecoveryTaskStore persists recovery task state. Implementations must
@@ -70,6 +80,7 @@ type MemoryResourceRecoveryTaskStore struct {
 
 func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) ResourceRecoveryTaskRecord {
 	record.DependsOn = append([]string(nil), record.DependsOn...)
+	record.History = append([]ResourceRecoveryAttemptRecord(nil), record.History...)
 	return record
 }
 
@@ -139,6 +150,7 @@ type ResourceRecoverySchedulerConfig struct {
 	MaxBackoff time.Duration
 	LeaseDuration time.Duration
 	TaskTimeout time.Duration
+	PriorityAgingInterval time.Duration
 	Store ResourceRecoveryTaskStore
 }
 
@@ -151,6 +163,8 @@ type ResourceRecoverySchedulerStats struct {
 	Canceled uint64
 	TimedOut uint64
 	Attempts uint64
+	TotalQueueWait time.Duration
+	TotalExecutionTime time.Duration
 }
 
 // resourceRecoveryTask identifies one failed resource cleanup.
@@ -188,6 +202,8 @@ type ResourceRecoveryScheduler struct {
 	canceled uint64
 	timedOut uint64
 	attempts uint64
+	totalQueueWait time.Duration
+	totalExecutionTime time.Duration
 	workers sync.WaitGroup
 	done chan struct{}
 	closeOnce sync.Once
@@ -206,6 +222,7 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if config.MaxBackoff < config.BaseBackoff { return nil, fmt.Errorf("maximum backoff must be greater than or equal to base backoff") }
 	if config.LeaseDuration <= 0 { config.LeaseDuration = 30 * time.Second }
 	if config.TaskTimeout < 0 { return nil, fmt.Errorf("task timeout must not be negative") }
+	if config.PriorityAgingInterval < 0 { return nil, fmt.Errorf("priority aging interval must not be negative") }
 	store := config.Store
 	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
@@ -370,6 +387,20 @@ func (s *ResourceRecoveryScheduler) dependenciesReady(task resourceRecoveryTask)
 	return true, nil
 }
 
+// effectivePriority gradually raises waiting tasks to prevent starvation.
+// Aging is opt-in; a zero interval preserves strict configured priorities.
+func (s *ResourceRecoveryScheduler) effectivePriority(task resourceRecoveryTask) int64 {
+	priority := int64(task.record.Priority)
+	interval := s.config.PriorityAgingInterval
+	if interval <= 0 { return priority }
+	queuedAt := task.record.CreatedAt
+	if queuedAt.IsZero() { queuedAt = task.record.UpdatedAt }
+	if queuedAt.IsZero() { return priority }
+	waited := time.Since(queuedAt)
+	if waited <= 0 { return priority }
+	return priority + int64(waited/interval)
+}
+
 func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -390,8 +421,8 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 				continue
 			}
 			if !ready { continue }
-			if best < 0 || task.record.Priority > s.queue[best].record.Priority ||
-				(task.record.Priority == s.queue[best].record.Priority && task.sequence < s.queue[best].sequence) {
+			if best < 0 || s.effectivePriority(task) > s.effectivePriority(s.queue[best]) ||
+				(s.effectivePriority(task) == s.effectivePriority(s.queue[best]) && task.sequence < s.queue[best].sequence) {
 				best = i
 			}
 		}
@@ -399,6 +430,8 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 			task := s.queue[best]
 			s.queue = append(s.queue[:best], s.queue[best+1:]...)
 			s.running++
+			queuedAt := task.record.CreatedAt
+			if !queuedAt.IsZero() { s.totalQueueWait += time.Since(queuedAt) }
 			return task, true
 		}
 		if s.closing && len(s.queue) == 0 { return resourceRecoveryTask{}, false }
@@ -521,8 +554,16 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		s.mu.Lock()
 		s.attempts++
 		s.mu.Unlock()
+		attemptStarted := time.Now()
 		err := s.retryCleanupWithLease(task.ctx, task.pool, task.key, record)
+		attemptFinished := time.Now()
+		attemptRecord := ResourceRecoveryAttemptRecord{Number: attempt, StartedAt: attemptStarted, FinishedAt: attemptFinished}
+		s.mu.Lock()
+		s.totalExecutionTime += attemptFinished.Sub(attemptStarted)
+		s.mu.Unlock()
 		if err == nil {
+			attemptRecord.State = ResourceRecoveryTaskSucceeded
+			record.History = append(record.History, attemptRecord)
 			record.State = ResourceRecoveryTaskSucceeded
 			record.LeaseOwner = ""
 			record.LeaseExpiresAt = time.Time{}
@@ -532,6 +573,11 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 			return nil
 		}
 		record.LastError = err.Error()
+		attemptRecord.Error = err.Error()
+		attemptRecord.State = ResourceRecoveryTaskFailed
+		if errors.Is(err, ErrResourceRecoveryTaskTimeout) { attemptRecord.State = ResourceRecoveryTaskTimedOut }
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) { attemptRecord.State = ResourceRecoveryTaskCanceled }
+		record.History = append(record.History, attemptRecord)
 		record.UpdatedAt = time.Now()
 		if errors.Is(err, ErrResourceRecoveryTaskTimeout) {
 			record.State = ResourceRecoveryTaskTimedOut
@@ -662,6 +708,7 @@ func (s *ResourceRecoveryScheduler) Stats() ResourceRecoverySchedulerStats {
 	return ResourceRecoverySchedulerStats{
 		Queued: len(s.queue), Running: s.running, Succeeded: s.succeeded,
 		Failed: s.failed, Canceled: s.canceled, TimedOut: s.timedOut, Attempts: s.attempts,
+		TotalQueueWait: s.totalQueueWait, TotalExecutionTime: s.totalExecutionTime,
 	}
 }
 
