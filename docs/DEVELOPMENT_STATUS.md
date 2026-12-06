@@ -13523,3 +13523,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added persisted per-attempt history with number, start/end timestamps, state, and error; memory/file snapshots deep-copy history.
 - Added cumulative queue/dependency wait and execution duration metrics to scheduler Stats.
 - Added tests for retry history, timing metrics, snapshot isolation, file-store persistence, priority aging, and canceled prerequisite propagation. CI execution is required before claiming tests pass. See docs/P10-214.md.
+
+
+## P10-215 — Resource recovery task lifecycle controls (2026-12-07)
+
+- Added Pause and Resume controls; paused workers do not claim new queued work, while active callbacks continue.
+- Added CancelTask for queued and running tasks. Queued tasks are persisted as Canceled and removed immediately; running tasks receive context cancellation and persist their terminal state when the callback returns.
+- Added ErrResourceRecoveryTaskNotFound and scheduler-owned task cancellation contexts, including restored tasks.
+- Close overrides pause and preserves graceful shutdown behavior.
+- Added regression tests for pause/resume, queued cancellation, running cancellation, and unknown-task errors. Tests are committed but remain unverified until CI executes job steps. See docs/P10-215.md.
