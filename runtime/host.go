@@ -38,13 +38,13 @@ type HostRegistryCloser interface {
 }
 
 type hostGeneration struct {
-	id       uint64
-	executor HostExecutor
-	inflight int
-	retired  bool
-	drained  chan struct{}
+	id        uint64
+	executor  HostExecutor
+	inflight  int
+	retired   bool
+	drained   chan struct{}
 	closeOnce sync.Once
-	closeErr error
+	closeErr  error
 }
 
 type hostEntry struct {
@@ -64,22 +64,22 @@ type HostFunctionSpec struct {
 
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
-	mu            sync.RWMutex
-	entries       map[string]hostEntry
-	installations map[uint64]map[string]struct{}
-	generations   map[uint64]*hostGeneration
+	mu             sync.RWMutex
+	entries        map[string]hostEntry
+	installations  map[uint64]map[string]struct{}
+	generations    map[uint64]*hostGeneration
 	nextGeneration uint64
-	closed        bool
-	inflight      sync.WaitGroup
-	closeDone     chan struct{}
-	closeErr      error
+	closed         bool
+	inflight       sync.WaitGroup
+	closeDone      chan struct{}
+	closeErr       error
 }
 
 func NewHostRegistry() *HostRegistry {
 	return &HostRegistry{
-		entries: make(map[string]hostEntry),
+		entries:     make(map[string]hostEntry),
 		generations: make(map[uint64]*hostGeneration),
-		closeDone: make(chan struct{}),
+		closeDone:   make(chan struct{}),
 	}
 }
 
@@ -122,9 +122,9 @@ func (r *HostRegistry) Register(name string, executor HostExecutor, capabilities
 func (r *HostRegistry) newGenerationLocked(executor HostExecutor) *hostGeneration {
 	r.nextGeneration++
 	generation := &hostGeneration{
-		id: r.nextGeneration,
+		id:       r.nextGeneration,
 		executor: executor,
-		drained: make(chan struct{}),
+		drained:  make(chan struct{}),
 	}
 	if r.generations == nil {
 		r.generations = make(map[uint64]*hostGeneration)
@@ -264,9 +264,8 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 	return r.functionLocked(functionName, executorName, parameters, capabilities)
 }
 
-// functionLocked creates an adapter while the caller holds r.mu for reading.
-// This keeps the selected executor alive through a batch registration and
-// prevents Close from racing the transition into NativeRegistry.
+// functionLocked creates an adapter while the caller holds r.mu. This keeps
+// the selected executor registered while the adapter is being published.
 func (r *HostRegistry) functionLocked(functionName, executorName string, parameters []NativeParameter, capabilities []string) (*NativeFunction, error) {
 	if functionName == "" || executorName == "" {
 		return nil, ErrInvalidHostExecutor
