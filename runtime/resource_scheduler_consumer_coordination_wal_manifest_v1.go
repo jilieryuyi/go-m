@@ -178,7 +178,36 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
 	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, next); err != nil { return err }
 	return s.writeAtomic(next)
+}
+
+// ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1 enforces the
+// append-only history invariant. Sealed segment metadata is immutable and
+// existing entries cannot be removed or reordered by an ordinary manifest CAS.
+// Retention must use a separately authorized protocol rather than silently
+// rewriting the authoritative inventory.
+func ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(
+	current, next ResourceRecoveryTaskConsumerWALManifestV1,
+) error {
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(current); err != nil {
+		return fmt.Errorf("invalid current WAL manifest: %w", err)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil {
+		return fmt.Errorf("invalid next WAL manifest: %w", err)
+	}
+	if next.Generation != current.Generation+1 {
+		return fmt.Errorf("WAL manifest transition must advance exactly one generation")
+	}
+	if len(next.Segments) < len(current.Segments) {
+		return fmt.Errorf("WAL manifest transition cannot remove sealed segments")
+	}
+	for i, previous := range current.Segments {
+		if next.Segments[i] != previous {
+			return fmt.Errorf("WAL manifest transition modified or reordered sealed segment %q", previous.ID)
+		}
+	}
+	return nil
 }
 
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifest ResourceRecoveryTaskConsumerWALManifestV1) error {
