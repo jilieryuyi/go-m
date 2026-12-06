@@ -423,3 +423,38 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 	}
 	return nil
 }
+
+
+// ValidateIncrementalExecutionPlanBetweenSessions binds both ends of an
+// incremental plan to the exact previous and current session revisions and
+// graph snapshots. ValidateIncrementalExecutionPlanForSession can only verify
+// the current side; callers retaining the previous session should use this
+// stronger form to prevent a plan from being replayed against another base.
+func ValidateIncrementalExecutionPlanBetweenSessions(plan IncrementalExecutionPlan, previous, current *EvaluationSession) error {
+	if previous == nil || previous.result == nil {
+		return fmt.Errorf("nil previous M evaluation session")
+	}
+	if current == nil || current.result == nil {
+		return fmt.Errorf("nil current M evaluation session")
+	}
+	if plan.PreviousRevision != previous.revision {
+		return fmt.Errorf("incremental plan previous revision %d does not match previous session revision %d",
+			plan.PreviousRevision, previous.revision)
+	}
+	if graph := previous.dependencyGraph; graph == nil {
+		if plan.PreviousSnapshotVersion != 0 {
+			return fmt.Errorf("incremental plan previous graph snapshot %d is set but previous session has no dependency graph",
+				plan.PreviousSnapshotVersion)
+		}
+	} else {
+		version := graph.SnapshotVersion()
+		if version == 0 || plan.PreviousSnapshotVersion != version {
+			return fmt.Errorf("incremental plan previous graph snapshot %d does not match previous session graph snapshot %d",
+				plan.PreviousSnapshotVersion, version)
+		}
+		if err := graph.Validate(); err != nil {
+			return fmt.Errorf("previous session dependency graph is invalid: %w", err)
+		}
+	}
+	return ValidateIncrementalExecutionPlanForSession(plan, current)
+}
