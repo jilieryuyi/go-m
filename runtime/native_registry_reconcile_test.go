@@ -171,3 +171,44 @@ func TestNativeRegistryReconcileRejectsOutOfOrderSnapshot(t *testing.T) {
 		t.Fatalf("stale snapshot overwrote newer callable: %v, %v", value, err)
 	}
 }
+
+func TestNativeRegistryReconcileSurvivesEnvironmentSnapshot(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.RegisterBatch([]*NativeFunction{
+		nativeReturning("before", 1),
+		nativeReturning("removed", 2),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	original := NewEnvironment(nil)
+	if _, err := registry.ReconcileVersioned(original); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := snapshotEnvironment(original)
+
+	if err := registry.ReplaceBatch([]*NativeFunction{
+		nativeReturning("before", 10),
+		nativeReturning("after", 3),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.ReconcileVersioned(snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]string{"before()": "10", "after()": "3"} {
+		value, err := evaluateNativeTestSource(t, name, snapshot)
+		if err != nil || value.String() != want {
+			t.Fatalf("snapshot %s = %v, %v; want %s", name, value, err, want)
+		}
+	}
+	if snapshot.HasLocal("removed") {
+		t.Fatal("snapshot retained stale registry binding")
+	}
+	for name, want := range map[string]string{"before()": "1", "removed()": "2"} {
+		value, err := evaluateNativeTestSource(t, name, original)
+		if err != nil || value.String() != want {
+			t.Fatalf("original %s = %v, %v; want %s", name, value, err, want)
+		}
+	}
+}

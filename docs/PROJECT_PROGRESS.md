@@ -3814,3 +3814,6 @@ Generic subtype declaration sources now have deterministic individual identities
 ## P9-217 (2026-12-06)
 
 Generic subtype relations now support explicit logical-edge deletion, canonical source replacement, and atomic batch remove/add updates. This completes a clearer distinction between semantic graph mutations and provenance-only changes. It improves semantic infrastructure and incremental-analysis foundations, not M syntax/runtime coverage; overall completion remains approximately 38% (low confidence).
+
+
+- **P10-157 — Versioned native binding reconciliation (2026-12-06):** added atomic owner-scoped reconciliation from one NativeRegistry snapshot into an Environment, including stale-name removal, collision protection, and per-owner revision fencing against out-of-order snapshots. Environment snapshots retain the ownership/revision metadata, so a copied scope can be reconciled independently while its source scope remains unchanged. This strengthens the host-integration foundation; it does not change the overall estimate (approximately 38%, plausible range 33–43%, low confidence) or the host-integration area estimate (45%). Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
