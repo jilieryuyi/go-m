@@ -104,6 +104,14 @@ type SessionResourceHandle struct {
 	id      uint64
 }
 
+// ID returns the stable identifier used in cleanup reports and retry calls.
+func (h *SessionResourceHandle) ID() uint64 {
+	if h == nil {
+		return 0
+	}
+	return h.id
+}
+
 var ErrSessionResourceReleased = fmt.Errorf("M session resource has been released")
 
 // SessionSharedResource is a reference-counted resource whose lifetime may
@@ -372,6 +380,12 @@ func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
 		return fmt.Errorf("no failed cleanup registered for resource %d", id)
 	}
 	delete(s.failedCleanups, id)
+	for i := range s.cleanupReport.Resources {
+		if s.cleanupReport.Resources[i].ID == id {
+			s.cleanupReport.Resources[i].State = SessionResourceReleasing
+			break
+		}
+	}
 	s.resourceMu.Unlock()
 
 	started := time.Now()
