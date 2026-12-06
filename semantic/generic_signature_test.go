@@ -957,3 +957,63 @@ func TestGenericSignatureClosedRecordUnexpectedFieldDiagnosticIsDeterministic(t 
 		}
 	}
 }
+
+
+// P9-192: callers can consume stable diagnostic codes and paths without
+// parsing the human-readable error message.
+func TestGenericSignatureShapeMismatchExposesStructuredDiagnostic(t *testing.T) {
+	expected := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))},
+	}}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items", Type: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord})},
+	}}}
+	signature := GenericSignature{Function: Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "payload", Type: expected}},
+		Return: typePointer(primitive("boolean")),
+	}}
+	actualFunction := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "payload", Type: actual}},
+		Return: typePointer(primitive("boolean")),
+	}
+	_, _, err := signature.Instantiate(actualFunction)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) { t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err) }
+	if signatureErr.Code != GenericDiagnosticShapeMismatch {
+		t.Fatalf("diagnostic code = %q, want %q", signatureErr.Code, GenericDiagnosticShapeMismatch)
+	}
+	if want := "function.callback.payload.field.Items.kind"; signatureErr.Path != want {
+		t.Fatalf("diagnostic path = %q, want %q", signatureErr.Path, want)
+	}
+	if signatureErr.Reason == "" { t.Fatal("human-readable reason must remain available") }
+}
+
+func TestGenericSignatureDependentBoundShapeMismatchExposesStructuredDiagnostic(t *testing.T) {
+	u := Type{Kind: TypeVariable, Name: "U"}
+	bound := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(u)},
+	}}}
+	actualRecord := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Items", Type: Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord})},
+	}}}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T", UpperBound: &bound}, {Name: "U"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}}},
+			Return: typePointer(Type{Kind: TypeVariable, Name: "T"}),
+		},
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: actualRecord}},
+		Return: typePointer(actualRecord),
+	}
+	_, _, err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) { t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err) }
+	if signatureErr.Code != GenericDiagnosticShapeMismatch {
+		t.Fatalf("diagnostic code = %q, want %q (reason: %s)", signatureErr.Code, GenericDiagnosticShapeMismatch, signatureErr.Reason)
+	}
+	if want := "declared.T.upper.field.Items.kind"; signatureErr.Path != want {
+		t.Fatalf("diagnostic path = %q, want %q", signatureErr.Path, want)
+	}
+}
