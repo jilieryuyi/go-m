@@ -1554,3 +1554,44 @@ func TestTypeFunctionParametersRejectsSynthesizedNameCollision(t *testing.T) {
 		t.Fatalf("parameter name collision error = %v", err)
 	}
 }
+
+
+func TestTypeDescriptorRecordsRejectUnknownAndMissingFields(t *testing.T) {
+	cases := []struct {
+		name string
+		source string
+	}{
+		{name: "record unknown descriptor field", source: `Type.ForRecord([Name = [Type = type text, Extra = true]])`},
+		{name: "record missing descriptor type", source: `Type.ForRecord([Name = [Optional = true]])`},
+		{name: "function unknown descriptor field", source: `Type.ForFunction([value = [Type = type number, Extra = 1]], type text)`},
+		{name: "function missing descriptor type", source: `Type.ForFunction([value = [Optional = true]], type text)`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			program, diagnostics := parser.Parse(tc.source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse %q: %v", tc.source, diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatalf("%s: expected descriptor validation error", tc.source)
+			}
+		})
+	}
+}
+
+func TestTypeDescriptorRecordsAcceptExactDescriptorShape(t *testing.T) {
+	got := evalTypeLibrary(t, `Type.ForRecord([Name = [Type = type text, Optional = true]])`)
+	info, ok := got.TypeInfo()
+	if !ok || info.String() != "record{optional Name: text}" {
+		t.Fatalf("record descriptor result = %v, want optional Name text", got)
+	}
+	function := evalTypeLibrary(t, `Type.ForFunction([value = [Type = type number, Optional = true]], type text)`)
+	functionInfo, ok := function.TypeInfo()
+	if !ok || functionInfo.String() != "function(optional value: number) as text" {
+		t.Fatalf("function descriptor result = %v", function)
+	}
+}
