@@ -934,6 +934,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		upper bool
 		relationID string
 		relationLocation *SourceSpan
+		relationLocations []SourceSpan
 	}
 	arcs := make([]propagationArc, 0, len(s.relations)*2)
 	for _, relation := range s.relations {
