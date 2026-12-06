@@ -6278,3 +6278,19 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Verify post-close adapters fail deterministically and in-flight calls still drain before executor close.
 - Run exact-HEAD gofmt, focused tests, full tests, race detector, and vet.
 - Next: introduce owner-scoped host function replacement/removal and a generation-aware reload policy without deleting unrelated native functions.
+
+
+## P10-159 — Ownership-aware host function lifecycle
+
+### Delivered
+
+- Track successfully published host function names per NativeRegistry identity.
+- Atomically unregister only functions owned by the calling HostRegistry.
+- Atomically replace only previously owned functions, with no implicit takeover of unrelated native names.
+- Serialize lifecycle transactions against HostRegistry.Close.
+
+### Follow-up acceptance
+
+- Reconcile already-installed Environment instances after host function replacement/removal.
+- Define explicit in-flight generation semantics for executor replacement and graceful draining.
+- Add deterministic concurrent lifecycle tests and run full race/vet checks.

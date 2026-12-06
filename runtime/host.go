@@ -53,12 +53,13 @@ type HostFunctionSpec struct {
 
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
-	mu       sync.RWMutex
-	entries  map[string]hostEntry
-	closed   bool
-	inflight sync.WaitGroup
-	closeDone chan struct{}
-	closeErr error
+	mu           sync.RWMutex
+	entries      map[string]hostEntry
+	installations map[uint64]map[string]struct{}
+	closed       bool
+	inflight     sync.WaitGroup
+	closeDone    chan struct{}
+	closeErr     error
 }
 
 func NewHostRegistry() *HostRegistry {
@@ -178,8 +179,8 @@ func (r *HostRegistry) RegisterNativeFunctions(target *NativeRegistry, specs []H
 	if r == nil || target == nil {
 		return ErrInvalidHostExecutor
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.closed {
 		return ErrHostRegistryClosed
 	}
@@ -199,7 +200,103 @@ func (r *HostRegistry) RegisterNativeFunctions(target *NativeRegistry, specs []H
 		}
 		functions[index] = function
 	}
-	return target.RegisterBatch(functions)
+	if err := target.RegisterBatch(functions); err != nil {
+		return err
+	}
+	if len(functions) != 0 {
+		owner := target.registryIdentity()
+		if r.installations == nil {
+			r.installations = make(map[uint64]map[string]struct{})
+		}
+		owned := r.installations[owner]
+		if owned == nil {
+			owned = make(map[string]struct{})
+			r.installations[owner] = owned
+		}
+		for _, function := range functions {
+			owned[function.Name] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// UnregisterNativeFunctions removes only functions previously installed by
+// this HostRegistry into the specified NativeRegistry. The whole removal is
+// atomic; unknown or foreign names leave both registries unchanged.
+func (r *HostRegistry) UnregisterNativeFunctions(target *NativeRegistry, names []string) error {
+	if r == nil || target == nil {
+		return ErrInvalidHostExecutor
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return ErrHostRegistryClosed
+	}
+	owner := target.registryIdentity()
+	owned := r.installations[owner]
+	unique := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if name == "" {
+			return ErrInvalidHostExecutor
+		}
+		if _, duplicate := unique[name]; duplicate {
+			return fmt.Errorf("%w: duplicate host function %q", ErrInvalidHostExecutor, name)
+		}
+		if _, exists := owned[name]; !exists {
+			return fmt.Errorf("%w: host function %q is not owned by this registry", ErrUnknownHost, name)
+		}
+		unique[name] = struct{}{}
+	}
+	if len(unique) == 0 {
+		return nil
+	}
+	if err := target.UnregisterBatch(names); err != nil {
+		return err
+	}
+	for name := range unique {
+		delete(owned, name)
+	}
+	if len(owned) == 0 {
+		delete(r.installations, owner)
+	}
+	return nil
+}
+
+// ReplaceNativeFunctions atomically updates descriptors for functions already
+// owned by this HostRegistry in target. It cannot overwrite unrelated native
+// functions or implicitly claim new names; use RegisterNativeFunctions for
+// first-time installation.
+func (r *HostRegistry) ReplaceNativeFunctions(target *NativeRegistry, specs []HostFunctionSpec) error {
+	if r == nil || target == nil {
+		return ErrInvalidHostExecutor
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return ErrHostRegistryClosed
+	}
+	owner := target.registryIdentity()
+	owned := r.installations[owner]
+	functions := make([]*NativeFunction, len(specs))
+	seen := make(map[string]struct{}, len(specs))
+	for index, spec := range specs {
+		if spec.FunctionName == "" || spec.ExecutorName == "" {
+			return fmt.Errorf("%w: host function spec at index %d has an empty name", ErrInvalidHostExecutor, index)
+		}
+		if _, duplicate := seen[spec.FunctionName]; duplicate {
+			return fmt.Errorf("%w: duplicate host function name %q", ErrDuplicateNative, spec.FunctionName)
+		}
+		seen[spec.FunctionName] = struct{}{}
+		if _, exists := owned[spec.FunctionName]; !exists {
+			return fmt.Errorf("%w: host function %q is not owned by this registry", ErrUnknownHost, spec.FunctionName)
+		}
+		function, err := r.functionLocked(spec.FunctionName, spec.ExecutorName, spec.Parameters, spec.Capabilities)
+		if err != nil {
+			return fmt.Errorf("host function spec %q: %w", spec.FunctionName, err)
+		}
+		functions[index] = function
+	}
+	return target.ReplaceBatch(functions)
 }
 
 func executeHostSafely(executor HostExecutor, context context.Context, call HostCall) (value Value, err error) {

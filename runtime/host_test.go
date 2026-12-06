@@ -396,3 +396,112 @@ func TestHostRegistryCloseCannotSplitNativeFunctionBatchRegistration(t *testing.
 		t.Fatalf("call after host shutdown = %v, want ErrHostRegistryClosed", err)
 	}
 }
+
+
+func TestHostRegistryUnregistersOnlyItsOwnedNativeFunctions(t *testing.T) {
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", &testHostExecutor{}); err != nil {
+		t.Fatal(err)
+	}
+	natives := NewNativeRegistry()
+	if err := natives.Register(nativeReturning("unrelated", 99)); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "first", ExecutorName: "python"},
+		{FunctionName: "second", ExecutorName: "python"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.UnregisterNativeFunctions(natives, []string{"first", "unrelated"}); !errors.Is(err, ErrUnknownHost) {
+		t.Fatalf("unregister including foreign function = %v, want ErrUnknownHost", err)
+	}
+	if _, err := natives.Get("first"); err != nil {
+		t.Fatalf("failed unregister partially removed owned function: %v", err)
+	}
+	if err := hosts.UnregisterNativeFunctions(natives, []string{"first", "second"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := natives.Get("first"); !errors.Is(err, ErrUnknownNative) {
+		t.Fatalf("first still registered: %v", err)
+	}
+	if _, err := natives.Get("unrelated"); err != nil {
+		t.Fatalf("unrelated native function removed: %v", err)
+	}
+}
+
+func TestHostRegistryReplacesOnlyOwnedNativeFunctions(t *testing.T) {
+	executorV1 := &testHostExecutor{execute: func(context.Context, HostCall) (Value, error) {
+		return NumberFromInt64(1), nil
+	}}
+	executorV2 := &testHostExecutor{execute: func(context.Context, HostCall) (Value, error) {
+		return NumberFromInt64(2), nil
+	}}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("v1", executorV1); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.Register("v2", executorV2); err != nil {
+		t.Fatal(err)
+	}
+	natives := NewNativeRegistry()
+	if err := natives.Register(nativeReturning("local", 7)); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.RegisterNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "remote", ExecutorName: "v1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	beforeRevision := natives.Revision()
+	if err := hosts.ReplaceNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "remote", ExecutorName: "v2"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if natives.Revision() != beforeRevision+1 {
+		t.Fatalf("replace revision = %d, want %d", natives.Revision(), beforeRevision+1)
+	}
+	environment := NewEnvironment(nil)
+	if _, err := natives.InstallVersioned(environment); err != nil {
+		t.Fatal(err)
+	}
+	for source, want := range map[string]string{"remote()": "2", "local()": "7"} {
+		value, err := evaluateNativeTestSource(t, source, environment)
+		if err != nil || value.String() != want {
+			t.Fatalf("%s = %v, %v; want %s", source, value, err, want)
+		}
+	}
+	if err := hosts.ReplaceNativeFunctions(natives, []HostFunctionSpec{
+		{FunctionName: "local", ExecutorName: "v1"},
+	}); !errors.Is(err, ErrUnknownHost) {
+		t.Fatalf("replace foreign native = %v, want ErrUnknownHost", err)
+	}
+}
+
+func TestHostRegistryNativeFunctionOwnershipIsScopedPerTarget(t *testing.T) {
+	hosts := NewHostRegistry()
+	if err := hosts.Register("host", &testHostExecutor{}); err != nil {
+		t.Fatal(err)
+	}
+	first, second := NewNativeRegistry(), NewNativeRegistry()
+	if err := hosts.RegisterNativeFunctions(first, []HostFunctionSpec{
+		{FunctionName: "shared", ExecutorName: "host"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.RegisterNativeFunctions(second, []HostFunctionSpec{
+		{FunctionName: "shared", ExecutorName: "host"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.UnregisterNativeFunctions(first, []string{"shared"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.Get("shared"); err != nil {
+		t.Fatalf("unregister in first target affected second target: %v", err)
+	}
+	if err := hosts.UnregisterNativeFunctions(second, []string{"shared"}); err != nil {
+		t.Fatal(err)
+	}
+}

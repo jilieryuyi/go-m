@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-159 — Ownership-aware host function replacement and removal
+
+- Added per-target ownership tracking for host functions published into NativeRegistry.
+- Added atomic UnregisterNativeFunctions and ReplaceNativeFunctions operations that cannot remove or overwrite unrelated native functions.
+- Lifecycle changes are serialized against one another and HostRegistry.Close.
+- Added regressions for atomic foreign-name rejection, replacement behavior, and ownership isolation across targets.
+- Exact-HEAD gofmt, compilation, tests, race checks, and vet remain to be confirmed. See docs/P10-159.md.
+
 ## P10-158 — Atomic Host Executor registration into NativeRegistry
 
 - Added HostFunctionSpec and HostRegistry.RegisterNativeFunctions to validate and publish a batch of host-backed M functions through one NativeRegistry.RegisterBatch operation.
