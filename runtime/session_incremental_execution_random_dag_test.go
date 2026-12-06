@@ -55,6 +55,20 @@ func referenceDependentClosure(dependents [][]int, root int) []bool {
 	return blocked
 }
 
+func randomRootStep(plan IncrementalExecutionPlan, seed int64) int {
+	roots := make([]int, 0)
+	for index, step := range plan.Steps {
+		if len(step.Members) == 0 || len(step.Members[0].Dependencies) == 0 {
+			roots = append(roots, index)
+		}
+	}
+	if len(roots) == 0 {
+		return 0
+	}
+	rng := rand.New(rand.NewSource(seed))
+	return roots[rng.Intn(len(roots))]
+}
+
 func TestIncrementalExecutionTrackerRandomDAGCompletion(t *testing.T) {
 	for seed := int64(0); seed < 80; seed++ {
 		count := 8 + int(seed%73)
@@ -96,19 +110,19 @@ func TestIncrementalExecutionTrackerRandomDAGFailureClosureMatchesReference(t *t
 	for seed := int64(0); seed < 120; seed++ {
 		count := 10 + int(seed%91)
 		plan, dependents := randomIncrementalDAG(seed+9000, count)
-		// Step zero has no incoming edges by construction and is always claimable.
+		root := randomRootStep(plan, seed+30000)
 		tracker := NewIncrementalExecutionTracker(plan)
-		if err := tracker.Start(0); err != nil {
-			t.Fatalf("seed %d: start root: %v", seed, err)
+		if err := tracker.Start(root); err != nil {
+			t.Fatalf("seed %d: start root %d: %v", seed, root, err)
 		}
-		if err := tracker.Fail(0, fmt.Errorf("seed %d failure", seed)); err != nil {
-			t.Fatalf("seed %d: fail root: %v", seed, err)
+		if err := tracker.Fail(root, fmt.Errorf("seed %d failure", seed)); err != nil {
+			t.Fatalf("seed %d: fail root %d: %v", seed, root, err)
 		}
-		wantBlocked := referenceDependentClosure(dependents, 0)
+		wantBlocked := referenceDependentClosure(dependents, root)
 		for index, step := range tracker.Snapshot() {
-			if index == 0 {
+			if index == root {
 				if step.State != IncrementalStepFailed {
-					t.Fatalf("seed %d: root state=%s, want failed", seed, step.State)
+					t.Fatalf("seed %d: root %d state=%s, want failed", seed, root, step.State)
 				}
 				continue
 			}
@@ -118,7 +132,7 @@ func TestIncrementalExecutionTrackerRandomDAGFailureClosureMatchesReference(t *t
 			if !wantBlocked[index] && step.State == IncrementalStepBlocked {
 				t.Fatalf("seed %d: unrelated step %d was blocked", seed, index)
 			}
-			if wantBlocked[index] && step.Error != "blocked by failed prerequisite step 0" {
+			if wantBlocked[index] && step.Error != fmt.Sprintf("blocked by failed prerequisite step %d", root) {
 				t.Fatalf("seed %d: step %d error=%q", seed, index, step.Error)
 			}
 		}
@@ -131,16 +145,17 @@ func TestIncrementalExecutionTrackerRandomDAGFailureClosureMatchesReference(t *t
 func TestIncrementalExecutionTrackerRandomDAGIndependentRootsRemainRunnable(t *testing.T) {
 	for seed := int64(0); seed < 40; seed++ {
 		plan, dependents := randomIncrementalDAG(seed+17000, 64)
+		root := randomRootStep(plan, seed+40000)
 		tracker := NewIncrementalExecutionTracker(plan)
-		if err := tracker.Start(0); err != nil {
-			t.Fatalf("seed %d: start root: %v", seed, err)
+		if err := tracker.Start(root); err != nil {
+			t.Fatalf("seed %d: start root %d: %v", seed, root, err)
 		}
-		if err := tracker.Fail(0, fmt.Errorf("root failed")); err != nil {
-			t.Fatalf("seed %d: fail root: %v", seed, err)
+		if err := tracker.Fail(root, fmt.Errorf("root failed")); err != nil {
+			t.Fatalf("seed %d: fail root %d: %v", seed, root, err)
 		}
-		blocked := referenceDependentClosure(dependents, 0)
+		blocked := referenceDependentClosure(dependents, root)
 		for index, step := range tracker.Snapshot() {
-			if index == 0 || blocked[index] {
+			if index == root || blocked[index] {
 				continue
 			}
 			if len(step.Prerequisites) == 0 && step.State != IncrementalStepReady {
