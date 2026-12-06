@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-132 — Fuzz stability for nested type composition
+
+- Added a bounded fuzz generator for mixed Nullable, List, Table, Record, and Function structures.
+- Meet and join are each invoked twice per input; tests assert deterministic result status and structural equality.
+- Every successful output is checked for acyclicity. Explicit recursive-input rejection remains covered by P9-130.
+- Fuzz seeds and target are committed; fuzz execution and exact-HEAD CI remain pending runner availability.
+
+
 ### P9-131 — Callable variance conformance and benchmarks
 
 - Added a nested callback variance regression to verify meet/join operation switching at each callable boundary.
