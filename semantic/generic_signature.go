@@ -167,13 +167,17 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 			}
 		}
 		for _, edge := range evidence.PropagationEdges {
-			if edge.RelationLocation == nil {
-				continue
+			message := "generic relation " + edge.RelationSub + " <: " + edge.RelationSuper + " declared here"
+			locations := cloneSourceSpans(edge.RelationLocations)
+			if edge.RelationLocation != nil {
+				locations = appendGenericSourceSpanUnique(locations, *edge.RelationLocation)
 			}
-			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
-				Message: "generic relation " + edge.RelationSub + " <: " + edge.RelationSuper + " declared here",
-				Location: *edge.RelationLocation,
-			})
+			sortGenericSourceSpans(locations)
+			for _, location := range locations {
+				appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
+					Message: message, Location: location,
+				})
+			}
 		}
 	}
 
