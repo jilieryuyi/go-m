@@ -1049,3 +1049,94 @@ func TestHostRegistryExecutorMetricsExposeActiveCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+func TestHostRegistryMetricsHistoryLimitPrunesOldestGenerations(t *testing.T) {
+	hosts := NewHostRegistry()
+	if got := hosts.MetricsHistoryLimit(); got != 128 {
+		t.Fatalf("default metrics history limit = %d, want 128", got)
+	}
+	if err := hosts.SetMetricsHistoryLimit(2); err != nil {
+		t.Fatal(err)
+	}
+	executors := []*testHostExecutor{
+		{}, {}, {}, {},
+	}
+	if err := hosts.Register("python", executors[0]); err != nil {
+		t.Fatal(err)
+	}
+	var generations []uint64
+	generation, err := hosts.ExecutorGeneration("python")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generations = append(generations, generation)
+	for _, executor := range executors[1:] {
+		if err := hosts.ReplaceExecutor("python", executor); err != nil {
+			t.Fatal(err)
+		}
+		generation, err = hosts.ExecutorGeneration("python")
+		if err != nil {
+			t.Fatal(err)
+		}
+		generations = append(generations, generation)
+	}
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 3 {
+		t.Fatalf("metrics count = %d, want 2 retained closed + 1 active: %#v", len(metrics), metrics)
+	}
+	for _, metric := range metrics {
+		if metric.Generation == generations[0] {
+			t.Fatalf("oldest generation %d was not pruned: %#v", generations[0], metrics)
+		}
+	}
+	for _, retained := range generations[2:] {
+		found := false
+		for _, metric := range metrics {
+			if metric.Generation == retained && metric.State == "closed" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("expected closed generation %d to be retained: %#v", retained, metrics)
+		}
+	}
+	if err := hosts.SetMetricsHistoryLimit(0); err != nil {
+		t.Fatal(err)
+	}
+	metrics = hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].State != "active" {
+		t.Fatalf("zero history limit should retain only active metrics: %#v", metrics)
+	}
+	if err := hosts.SetMetricsHistoryLimit(-1); err == nil {
+		t.Fatal("negative history limit unexpectedly succeeded")
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if metrics := hosts.ExecutorMetrics(); len(metrics) != 0 {
+		t.Fatalf("zero history limit retained metrics after close: %#v", metrics)
+	}
+}
+
+func TestHostRegistryMetricsHistoryLimitCanBeReducedImmediately(t *testing.T) {
+	hosts := NewHostRegistry()
+	if err := hosts.Register("node", &testHostExecutor{}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if err := hosts.ReplaceExecutor("node", &testHostExecutor{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := hosts.SetMetricsHistoryLimit(1); err != nil {
+		t.Fatal(err)
+	}
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 2 {
+		t.Fatalf("metrics count after reducing retention = %d, want 1 closed + 1 active: %#v", len(metrics), metrics)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
