@@ -35,6 +35,7 @@ func TestWALManifestV1FileStoreCASAndRestart(t *testing.T) {
 	next.ActiveSegmentID = "segment-0002"
 	next.ActiveFileName = "segment-0002.active"
 	next.ActiveFirstSequence = 2
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), next.ActiveSegmentID, next.ActiveFileName); err != nil { t.Fatal(err) }
 	if err := store.CompareAndSwap(ctx, 0, next); err != nil { t.Fatal(err) }
 	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), next.Segments[0]); err != nil { t.Fatal(err) }
 
@@ -175,5 +176,16 @@ func TestWriteSealedWALSegmentV1RejectsCorruptAndEmptyData(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "invalid.wal")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("invalid segment left a file behind: %v", err)
+	}
+}
+
+func TestCreateActiveWALSegmentV1UsesExclusiveDurableCreation(t *testing.T) {
+	dir := t.TempDir()
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err != nil { t.Fatal(err) }
+	info, err := os.Stat(filepath.Join(dir, "active-1.wal"))
+	if err != nil { t.Fatal(err) }
+	if info.Size() != 0 || !info.Mode().IsRegular() { t.Fatalf("unexpected active segment: %+v", info) }
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err == nil {
+		t.Fatal("active segment creation replaced an existing file")
 	}
 }
