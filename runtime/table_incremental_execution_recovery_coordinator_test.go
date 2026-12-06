@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -124,4 +125,38 @@ func TestRecoveryCoordinatorRejectsMissingSharedLeaseRecord(t *testing.T) {
 	if _, _, err := sink.Load(key); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("result without lease record reached sink: %v", err)
 	}
+}
+
+
+type blockingTransactionalSink struct {
+	inner TableIncrementalTransactionalSink
+	entered chan struct{}
+	release chan struct{}
+	once sync.Once
+}
+func (s *blockingTransactionalSink) Apply(key string, token uint64, payload []byte)(TableIncrementalSinkReceipt,error){
+	s.once.Do(func(){close(s.entered)})
+	<-s.release
+	return s.inner.Apply(key,token,payload)
+}
+func (s *blockingTransactionalSink) Load(key string)(TableIncrementalSinkReceipt,[]byte,error){return s.inner.Load(key)}
+
+func TestRecoveryCoordinatorHoldsLeaseGuardAcrossSinkPublication(t *testing.T) {
+	run,results,taskLease,now:=prepareCommittedRecovery(t,"coordinator-lease-publication-guard")
+	shared:=NewMemoryTableIncrementalTaskLeaseStore()
+	lease,err:=shared.Acquire(taskLease.RunID,taskLease.PlanNodeID,taskLease.WorkerID,now,time.Minute);if err!=nil{t.Fatal(err)}
+	if lease.Token!=taskLease.Token{t.Fatalf("shared token=%d result token=%d",lease.Token,taskLease.Token)}
+	sink:=&blockingTransactionalSink{inner:NewMemoryTableIncrementalTransactionalSink(),entered:make(chan struct{}),release:make(chan struct{})}
+	coordinator:=&TableIncrementalExecutionRecoveryCoordinator{Run:run,Results:results,Sink:sink,Checkpoints:NewTableIncrementalExecutionMemoryStore(),LeaseRecords:shared}
+	reconcileDone:=make(chan error,1)
+	go func(){_,err:=coordinator.ReconcileCommittedTask(taskLease.PlanNodeID,"write-output",now.Add(2*time.Second));reconcileDone<-err}()
+	<-sink.entered
+	acquireStarted:=make(chan struct{})
+	acquireDone:=make(chan error,1)
+	go func(){close(acquireStarted);_,err:=shared.Acquire(lease.RunID,lease.PlanNodeID,"replacement-worker",lease.ExpiresAt,time.Minute);acquireDone<-err}()
+	<-acquireStarted
+	select{case err:=<-acquireDone:t.Fatalf("replacement Acquire crossed sink publication: %v",err);case <-time.After(25*time.Millisecond):}
+	close(sink.release)
+	if err:=<-reconcileDone;err!=nil{t.Fatal(err)}
+	if err:=<-acquireDone;err!=nil{t.Fatalf("replacement Acquire after publication: %v",err)}
 }
