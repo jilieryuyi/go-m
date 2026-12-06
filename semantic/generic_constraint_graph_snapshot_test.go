@@ -115,3 +115,24 @@ func TestGenericConstraintGraphSnapshotLargeChain(t *testing.T) {
 		if component!=index { t.Fatalf("chain topological order[%d] = %d, want %d",index,component,index) }
 	}
 }
+
+
+func TestGenericConstraintGraphSnapshotPreservesAllRelationDeclarationLocations(t *testing.T) {
+	first := SourceSpan{File: "one.m", Start: 1, End: 2}
+	second := SourceSpan{File: "two.m", Start: 3, End: 4}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	snapshot := constraints.GraphSnapshot()
+	if len(snapshot.Edges) != 1 || len(snapshot.Edges[0].Locations) != 2 {
+		t.Fatalf("snapshot edge locations = %+v", snapshot.Edges)
+	}
+	if snapshot.Edges[0].Locations[0] != first || snapshot.Edges[0].Locations[1] != second {
+		t.Fatalf("snapshot locations = %+v, want both sorted spans", snapshot.Edges[0].Locations)
+	}
+	snapshot.Edges[0].Locations[0].File = "mutated.m"
+	again := constraints.GraphSnapshot()
+	if again.Edges[0].Locations[0].File != "one.m" {
+		t.Fatal("mutating snapshot relation locations changed constraint set")
+	}
+}
