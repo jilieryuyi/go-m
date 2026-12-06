@@ -222,6 +222,9 @@ func (e *GenericConstraintError) Error() string {
 type GenericConstraintSet struct {
 	variables map[string]genericVariableBounds
 	relations []GenericTypeRelation
+	// relationIndex provides constant-time lookup for logical endpoint pairs.
+	// It is rebuilt lazily for zero-value or legacy constraint sets.
+	relationIndex map[genericConstraintRelationKey]int
 	lowerSources map[string]map[string]string
 	upperSources map[string]map[string]string
 
@@ -329,7 +332,7 @@ func canonicalGenericRelationLocations(relation GenericTypeRelation) []SourceSpa
 
 // NewGenericConstraintSet creates an empty constraint system.
 func NewGenericConstraintSet() *GenericConstraintSet {
-	return &GenericConstraintSet{variables: make(map[string]genericVariableBounds), lowerSources: make(map[string]map[string]string), upperSources: make(map[string]map[string]string)}
+	return &GenericConstraintSet{variables: make(map[string]genericVariableBounds), relationIndex: make(map[genericConstraintRelationKey]int), lowerSources: make(map[string]map[string]string), upperSources: make(map[string]map[string]string)}
 }
 
 // AddLowerBound records evidence L <: T for the named generic variable T.
@@ -407,9 +410,14 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	if err := validateGenericConstraintName(super); err != nil { return err }
 	if sub == super { return nil }
 	id := genericConstraintRelationID(sub, super)
-	for index := range s.relations {
+	if s.relationIndex == nil {
+		s.relationIndex = make(map[genericConstraintRelationKey]int, len(s.relations))
+		for index, relation := range s.relations {
+			s.relationIndex[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = index
+		}
+	}
+	if index, exists := s.relationIndex[genericConstraintRelationKey{sub: sub, super: super}]; exists {
 		relation := &s.relations[index]
-		if relation.Sub == sub && relation.Super == super {
 			if location != nil {
 				before := len(relation.Locations)
 				relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
@@ -430,6 +438,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 		Sub: sub, Super: super, ID: id, Location: cloneSourceSpan(location), Locations: locations,
 		Origins: func() []GenericRelationOrigin { if location == nil { return nil }; return []GenericRelationOrigin{{ID: genericRelationOriginID(id, *location), Location: *location}} }(),
 	})
+	s.relationIndex[genericConstraintRelationKey{sub: sub, super: super}] = len(s.relations) - 1
 	s.relationVersion++
 	s.updateCachedComponentGraphForAddedRelation(sub, super)
 	return nil
@@ -512,6 +521,13 @@ func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
 	for index, relation := range s.relations {
 		if relation.Sub != sub || relation.Super != super { continue }
 		s.relations = append(s.relations[:index], s.relations[index+1:]...)
+		if s.relationIndex != nil {
+			delete(s.relationIndex, genericConstraintRelationKey{sub: sub, super: super})
+			for shifted := index; shifted < len(s.relations); shifted++ {
+				relation := s.relations[shifted]
+				s.relationIndex[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = shifted
+			}
+		}
 		s.relationVersion++
 		s.updateCachedComponentGraphForRemovedRelation(relation.Sub, relation.Super)
 		return true
@@ -1541,7 +1557,9 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 		}
 	}
 	clone.relations = make([]GenericTypeRelation, len(source.relations))
+	clone.relationIndex = make(map[genericConstraintRelationKey]int, len(source.relations))
 	for index, relation := range source.relations {
+		clone.relationIndex[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = index
 		clone.relations[index] = relation
 		clone.relations[index].Location = cloneSourceSpan(relation.Location)
 		clone.relations[index].Locations = cloneSourceSpans(relation.Locations)
