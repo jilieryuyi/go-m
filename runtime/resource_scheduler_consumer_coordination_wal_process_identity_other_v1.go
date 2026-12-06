@@ -3,11 +3,9 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 )
 
-var errResourceRecoveryTaskConsumerWALProcessIdentityUnsupportedV1 = errors.New("process-instance identity is unsupported on this platform")
 
 type resourceRecoveryTaskConsumerWALProcessIdentityV1 struct {
 	PID        int
