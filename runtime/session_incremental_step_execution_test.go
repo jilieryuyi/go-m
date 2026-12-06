@@ -1,0 +1,43 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestEvaluateIncrementalStepUsesSessionMemberThunksAndPublishesScalars(t *testing.T) {
+	oldProgram := parseSessionProgram(t, `section Main; A = 1; B = A + 1; C = B + 1;`)
+	newProgram := parseSessionProgram(t, `section Main; A = 2; B = A + 1; C = B + 1;`)
+	previous, err := NewEvaluationSession(nil, oldProgram, NewEnvironment(nil), 10)
+	if err != nil { t.Fatal(err) }
+	current, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 11)
+	if err != nil { t.Fatal(err) }
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if len(plan.Steps) != 1 { t.Fatalf("steps = %#v; want one dependency closure", plan.Steps) }
+	results, err := current.EvaluateIncrementalStep(plan, 0, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if len(results) != 3 { t.Fatalf("results = %#v; want A, B, C", results) }
+	want := []int64{2,3,4}
+	for i, result := range results {
+		number, ok := result.Value.Number()
+		if !ok || !number.IsInt() || number.Num().Int64() != want[i] {
+			t.Fatalf("result %s!%s = %v; want %d", result.Identity.Section, result.Identity.Member, result.Value, want[i])
+		}
+	}
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main",Member:"A"},{Section:"Main",Member:"B"},{Section:"Main",Member:"C"},
+	} {
+		if _, ok := current.ExportCompletedMemberValues().Get(identity); !ok {
+			t.Fatalf("successful scalar %v missing from exported cache", identity)
+		}
+	}
+}
+
+func TestEvaluateIncrementalStepRejectsStalePlan(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 2)
+	if err != nil { t.Fatal(err) }
+	_, err = session.EvaluateIncrementalStep(IncrementalExecutionPlan{CurrentRevision:1},0,nil)
+	if err == nil { t.Fatal("expected stale plan error") }
+}
