@@ -6570,3 +6570,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add lock exclusivity, permissions, release/reacquisition, and replacement-path regressions.
 - [ ] Propagate deferred lock-release errors through rotation/recovery return paths.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet on a functioning runner.
+
+
+## P10-316 — WAL coordination lock cleanup error propagation
+
+- [x] Propagate rotation lock release failures into the returned error.
+- [x] Propagate active-writer fence release failures into the returned error.
+- [x] Propagate recovery serialization and old-active fence release failures.
+- [x] Preserve descriptor-close failures when lock ownership is lost.
+- [ ] Add injectable filesystem operations and operation-level cleanup fault-injection tests.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet.
