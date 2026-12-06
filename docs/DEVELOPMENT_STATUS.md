@@ -12189,3 +12189,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Asserted that failed invocation inference leaves the registered generic signature unchanged.
 - Test commit: 65ca6af6f47d49b5de42d78f150dd50957366f92; task record: docs/P9-163.md.
 - Go tests and formatting have not been executed in this environment; no passing result is claimed.
+
+
+### P9-164 — Open and closed Record generic contracts (2026-12-06)
+
+- Added a positive end-to-end case: an open Record parameter with required `Value: T` accepts an actual record containing an additional field and infers T=number.
+- Added a negative case: the equivalent closed Record parameter rejects the undeclared extra field.
+- Test commit: 37f6b0c46549c9846dc107de76c12a3aeb9f4bf4; task record: docs/P9-164.md.
+- No Go test or formatting command has been executed in this environment; passing status is not claimed.
