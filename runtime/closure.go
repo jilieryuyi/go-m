@@ -138,6 +138,18 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if frameErr != nil {
 		return Value{}, frameErr
 	}
+	patterns := make([]semantic.Type, len(parameters))
+	for index, parameter := range parameters {
+		if parameter == nil {
+			patterns[index] = semantic.UnknownType()
+			continue
+		}
+		patterns[index] = semantic.TypeFromAST(parameter.Type)
+	}
+	specializedTypes, substitution, specializeErr := specializeCallableTypes(patterns, frame.Thunks, frame.Supplied)
+	if specializeErr != nil {
+		return Value{}, specializeErr
+	}
 	callEnvironment := c.captured.Child()
 	names := make([]string, len(parameters))
 	thunks := frame.Thunks
@@ -146,7 +158,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 		if parameter.Type == nil || !frame.Supplied[index] {
 			continue
 		}
-		expected := semantic.TypeFromAST(parameter.Type)
+		expected := specializedTypes[index]
 		name := names[index]
 		thunks[index] = validatedArgumentThunk(thunks[index], &expected, nil,
 			func(value Value, _ error) error {
@@ -170,7 +182,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	}
 	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	if c.function.ReturnType != nil {
-		expected := semantic.TypeFromAST(c.function.ReturnType)
+		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)
 		matches, matchErr := valueMatchesType(result, expected, context)
 		if matchErr != nil {
 			return Value{}, matchErr
