@@ -12,6 +12,11 @@ type GenericParameter struct {
 	Name string
 	LowerBound *Type
 	UpperBound *Type
+	// Location identifies the binder declaration. Bound locations identify
+	// the source expressions that introduced each constraint.
+	Location *SourceSpan
+	LowerBoundLocation *SourceSpan
+	UpperBoundLocation *SourceSpan
 }
 
 // GenericSignature couples an ordered binder list with the callable type
@@ -100,6 +105,46 @@ func (e *GenericSignatureError) Error() string {
 	return fmt.Sprintf("generic parameter %q: %s", e.Variable, e.Reason)
 }
 
+
+func genericParameterRelated(parameter GenericParameter, message string) []GenericRelatedInformation {
+	if parameter.Location == nil { return nil }
+	return []GenericRelatedInformation{{
+		Message:message,
+		Location:*parameter.Location,
+	}}
+}
+
+// attachGenericConstraintDeclarationLocations enriches solver conflicts with
+// declaration sites for the variable and its declared bounds. Existing
+// primary/evidence locations are preserved.
+func attachGenericConstraintDeclarationLocations(err error, parameters []GenericParameter) {
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok || constraintErr == nil { return }
+	for _, parameter := range parameters {
+		if parameter.Name != constraintErr.Variable { continue }
+		if constraintErr.Location == nil && len(constraintErr.Evidence) > 0 &&
+			constraintErr.Evidence[0].Location != nil {
+			constraintErr.Location = cloneSourceSpan(constraintErr.Evidence[0].Location)
+		}
+		if parameter.Location != nil {
+			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
+				Message:"generic parameter declared here", Location:*parameter.Location,
+			})
+		}
+		if parameter.LowerBoundLocation != nil {
+			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
+				Message:"lower bound declared here", Location:*parameter.LowerBoundLocation,
+			})
+		}
+		if parameter.UpperBoundLocation != nil {
+			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
+				Message:"upper bound declared here", Location:*parameter.UpperBoundLocation,
+			})
+		}
+		return
+	}
+}
+
 // Validate checks binder uniqueness, free-variable references, and
 // lower/upper-bound consistency without mutating the signature.
 func (s GenericSignature) Validate() error {
@@ -139,7 +184,12 @@ func (s GenericSignature) Validate() error {
 			dependent := len(freeTypeVariables(*parameter.LowerBound)) > 0 ||
 				len(freeTypeVariables(*parameter.UpperBound)) > 0
 			if !dependent && !IsAssignable(*parameter.LowerBound, *parameter.UpperBound) {
-				return &GenericSignatureError{Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound"}
+				return &GenericSignatureError{
+					Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound",
+					Code:GenericDiagnosticBoundViolation,
+					Location:cloneSourceSpan(parameter.LowerBoundLocation),
+					Related:genericParameterRelated(parameter, "upper bound declared here"),
+				}
 			}
 		}
 	}
@@ -205,7 +255,10 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 		}
 	}
 	inferred, err := constraints.SolveCached(cache)
-	if err != nil { return Type{}, nil, err }
+	if err != nil {
+		attachGenericConstraintDeclarationLocations(err, s.Parameters)
+		return Type{}, nil, err
+	}
 
 	// Resolve structural dependent bounds in stages. Once a binder has a
 	// concrete candidate, match that candidate against the bound's structure
@@ -259,7 +312,10 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 			break
 		}
 		inferred, err = constraints.SolveCached(cache)
-		if err != nil { return Type{}, nil, err }
+		if err != nil {
+			attachGenericConstraintDeclarationLocations(err, s.Parameters)
+			return Type{}, nil, err
+		}
 	}
 	if !converged {
 		return Type{}, nil, &GenericSignatureError{Reason: fmt.Sprintf("structural dependent-bound propagation did not converge within %d passes", maxPropagationPasses)}
