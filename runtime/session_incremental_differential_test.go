@@ -382,3 +382,86 @@ func TestIncrementalPlanGeneratedDAGsMatchFullEvaluationAcrossHistoryAndWorkers(
 		})
 	}
 }
+
+
+func TestIncrementalFailureRepairReusesOnlyCommittedIndependentResults(t *testing.T) {
+	environment := NewEnvironment(nil)
+	oldProgram := parseSessionProgram(t, `section Main;
+		shared A = 1;
+		shared B = A + 1;
+		shared D = 40 + 2;
+	`)
+	previous, err := NewEvaluationSession(nil, oldProgram, environment, 810)
+	if err != nil { t.Fatal(err) }
+	readDifferentialMembers(t, previous, "A", "B", "D")
+
+	failedProgram := parseSessionProgram(t, `section Main;
+		shared A = MissingName;
+		shared B = A + 1;
+		shared D = 40 + 2;
+	`)
+	failed, _, err := NewIncrementalEvaluationSession(previous, failedProgram, environment, 811)
+	if err != nil { t.Fatal(err) }
+	failedPlan := failed.IncrementalExecutionPlanFrom(previous)
+	failedReport, failedErr := failed.ExecuteIncrementalPlan(context.Background(), failedPlan, 3)
+	if failedErr == nil { t.Fatal("expected unresolved-name failure") }
+	if failedReport.Failed == 0 || failedReport.Completed == 0 {
+		t.Fatalf("expected failed branch and successful independent branch: %+v", failedReport)
+	}
+	d := semantic.MemberIdentity{Section:"Main", Member:"D"}
+	if result, ok := failedReport.Results[d]; !ok || result.Value.String() != "42" {
+		t.Fatalf("independent D result = %#v, want 42", result)
+	}
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main", Member:"A"},
+		{Section:"Main", Member:"B"},
+	} {
+		if _, ok := failed.ExportCompletedMemberValues().Lookup(identity); ok {
+			t.Fatalf("failed branch member %v leaked into reusable cache", identity)
+		}
+	}
+
+	repairedProgram := parseSessionProgram(t, `section Main;
+		shared A = 10;
+		shared B = A + 1;
+		shared D = 40 + 2;
+	`)
+	repaired, _, err := NewIncrementalEvaluationSession(failed, repairedProgram, environment, 812)
+	if err != nil { t.Fatal(err) }
+	if repaired.Stats().ReusedMembers != 1 {
+		t.Fatalf("repaired session reused %d members, want only independent D", repaired.Stats().ReusedMembers)
+	}
+	if _, ok := repaired.memberValues[d]; !ok {
+		t.Fatal("repaired session did not inherit committed independent D")
+	}
+	for _, identity := range []semantic.MemberIdentity{
+		{Section:"Main", Member:"A"},
+		{Section:"Main", Member:"B"},
+	} {
+		if _, ok := repaired.memberValues[identity]; ok {
+			t.Fatalf("repaired session incorrectly inherited failed member %v", identity)
+		}
+	}
+
+	repairedPlan := repaired.IncrementalExecutionPlanFrom(failed)
+	repairedReport, err := repaired.ExecuteIncrementalPlan(context.Background(), repairedPlan, 2)
+	if err != nil { t.Fatalf("execute repaired plan: %v; report=%+v", err, repairedReport) }
+	if repairedReport.Completed != len(repairedPlan.Steps) {
+		t.Fatalf("repaired completed=%d planned=%d: %+v", repairedReport.Completed, len(repairedPlan.Steps), repairedReport)
+	}
+
+	full, err := NewEvaluationSession(nil, repairedProgram, environment, 813)
+	if err != nil { t.Fatal(err) }
+	want := readDifferentialMembers(t, full, "A", "B", "D")
+	got := readDifferentialMembers(t, repaired, "A", "B", "D")
+	for identity, expected := range want {
+		if actual := got[identity]; actual != expected {
+			t.Errorf("%s repaired=%s full=%s", identity, actual, expected)
+		}
+	}
+	if got[semantic.MemberIdentity{Section:"Main", Member:"A"}] != "10" ||
+		got[semantic.MemberIdentity{Section:"Main", Member:"B"}] != "11" ||
+		got[d] != "42" {
+		t.Fatalf("unexpected repaired values: %#v", got)
+	}
+}
