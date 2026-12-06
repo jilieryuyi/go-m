@@ -79,3 +79,17 @@ func TestFileConsumerCoordinationStoreReopensWholeSnapshot(t *testing.T) {
 	got,err:=reopened.Load(ctx); if err!=nil { t.Fatal(err) }
 	if got.Revision!=1 || got.Groups["g"].Epoch!=1 || got.Leases["g"].Generation!=1 || got.Owners[0].TaskID!="task" || string(got.Effects[0].Payload)!="committed" { t.Fatalf("snapshot did not recover all domains: %+v",got) }
 }
+
+
+func TestConsumerCoordinationStoreRejectsStaleOwnerLeaseAndMember(t *testing.T) {
+	store:=NewMemoryResourceRecoveryTaskConsumerCoordinationStore()
+	for name,mutate:=range map[string]func(*ResourceRecoveryTaskConsumerCoordinationSnapshot){
+		"lease generation":func(s *ResourceRecoveryTaskConsumerCoordinationSnapshot){ lease:=s.Leases["g"]; lease.Generation++; s.Leases["g"]=lease },
+		"member generation":func(s *ResourceRecoveryTaskConsumerCoordinationSnapshot){ group:=s.Groups["g"]; member:=group.Members["c"]; member.Generation++; group.Members["c"]=member; s.Groups["g"]=group },
+	} {
+		t.Run(name,func(t *testing.T){
+			next:=coordinationFixture(); mutate(&next)
+			if err:=store.CompareAndSwap(context.Background(),0,next); err==nil { t.Fatal("stale owner relationship accepted") }
+		})
+	}
+}
