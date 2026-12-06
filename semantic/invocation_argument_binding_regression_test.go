@@ -49,8 +49,8 @@ func TestBindInvocationArgumentsReportsInvalidBindings(t *testing.T) {
 	if len(supplied) != 2 || !supplied[0] || !supplied[1] {
 		t.Fatalf("supplied = %v, want [true true]", supplied)
 	}
-	if len(diagnostics) != 3 {
-		t.Fatalf("diagnostic count = %d, want duplicate, unknown, and excess-argument diagnostics: %+v", len(diagnostics), diagnostics)
+	if len(diagnostics) != 4 {
+		t.Fatalf("diagnostic count = %d, want two duplicates, unknown, and excess-argument diagnostics: %+v", len(diagnostics), diagnostics)
 	}
 	for index, diagnostic := range diagnostics {
 		if diagnostic.Code != DiagnosticInvalidInvocation || diagnostic.Severity != SeverityError {
