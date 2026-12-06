@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-147 — Generic callable formal-name validation
+
+- Generic signature instantiation now rejects empty and duplicate formal parameter names before constraint collection. These names participate in named-argument binding and generic diagnostic source mapping; accepting ambiguous declarations could silently associate evidence with the wrong argument.
+- Diagnostics use stable paths (`function.parameters[i].name`) and do not fabricate source spans because normalized `FunctionTypeParameter` currently carries no declaration location.
+- Added regression coverage for empty names, duplicate names, and distinct dotted names (which remain valid M generalized identifiers).
+- Exact-HEAD CI remains unverified. Actions runs on recent commits are failing immediately across jobs without step metadata; no source-level cause or passing result is currently available.
+
 ## Completed foundation
 
 ### P0-01 — Repository baseline and architecture
