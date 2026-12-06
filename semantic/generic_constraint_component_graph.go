@@ -150,6 +150,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	if position[from] < position[to] {
 		graph.Edges = append(graph.Edges, [2]int{from, to})
 		s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
+		sort.Ints(s.componentGraphAdjacency[from])
 		sort.Slice(graph.Edges, func(i, j int) bool {
 			if graph.Edges[i][0] != graph.Edges[j][0] {
 				return graph.Edges[i][0] < graph.Edges[j][0]
@@ -182,6 +183,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	}
 	graph.Edges = append(graph.Edges, [2]int{from, to})
 	s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
+	sort.Ints(s.componentGraphAdjacency[from])
 	sort.Slice(graph.Edges, func(i, j int) bool {
 		if graph.Edges[i][0] != graph.Edges[j][0] {
 			return graph.Edges[i][0] < graph.Edges[j][0]
