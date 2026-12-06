@@ -1211,3 +1211,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-201 — Context-aware serialization of ResourcePool.Close](docs/P10-201.md)
+
+
+- [P10-202 — Close/factory publication race](docs/P10-202.md)

@@ -193,13 +193,36 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 			}
 		}
 		p.mu.Lock()
-		entry.creating = false
 		if err != nil {
+			entry.creating = false
 			delete(p.entries, key)
 			signalResourcePoolEntry(entry)
 			p.mu.Unlock()
 			return nil, nil, err
 		}
+		if p.closed {
+			// Close may have started while the factory was running. Do not
+			// publish a new lease into a closed pool; roll the value back.
+			p.mu.Unlock()
+			rollbackErr := callResourceCleanup(resourceRollbackContext(ctx), cleanup)
+			p.mu.Lock()
+			entry.creating = false
+			if rollbackErr != nil {
+				entry.value = value
+				entry.cleanup = cleanup
+				entry.refs = 0
+				entry.failed = rollbackErr
+			} else {
+				delete(p.entries, key)
+			}
+			signalResourcePoolEntry(entry)
+			p.mu.Unlock()
+			if rollbackErr != nil {
+				return nil, nil, errors.Join(ErrResourcePoolClosed, fmt.Errorf("resource %q close-race rollback failed: %w", key, rollbackErr))
+			}
+			return nil, nil, ErrResourcePoolClosed
+		}
+		entry.creating = false
 		entry.value = value
 		entry.cleanup = cleanup
 		signalResourcePoolEntry(entry)

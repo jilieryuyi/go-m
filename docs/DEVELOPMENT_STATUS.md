@@ -13400,3 +13400,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Updated the Close contract comment to reflect partial draining: leased and in-flight entries remain intact while idle entries can still be cleaned.
 - Added regressions for serialized concurrent Close calls and cancellation of a waiting Close caller.
 - Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.
+
+
+## P10-202 — Close/factory publication race (2026-12-06)
+
+- Fixed an acquisition race where a factory started before Close could finish afterward and publish a fresh lease into an already-closed pool.
+- Successful factory results now re-check the closed flag while holding the pool mutex immediately before publication. If shutdown won the race, the value is rolled back instead of becoming a new lease.
+- If rollback fails, the entry is retained as a failed, zero-reference entry and remains recoverable through RetryCleanup, including after the pool is closed.
+- Added regressions for successful rollback and failed-rollback recovery during the Close/factory race.
+- Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.

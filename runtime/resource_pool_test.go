@@ -453,3 +453,82 @@ func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
 	close(unblock)
 	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
 }
+
+
+func TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	var cleanupCalls atomic.Int32
+	acquireDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "close-factory-race", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			return "created", func(context.Context) error {
+				cleanupCalls.Add(1)
+				return nil
+			}, nil
+		})
+		acquireDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("factory did not start")
+	}
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close during factory = %v, want ErrResourcePoolBusy", err)
+	}
+	close(finishFactory)
+	select {
+	case err := <-acquireDone:
+		if !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Acquire error = %v, want ErrResourcePoolClosed", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("Acquire did not finish after factory")
+	}
+	if got := cleanupCalls.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 {
+		t.Fatalf("pool retained a published resource after close race: %+v", stats)
+	}
+}
+
+func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	var cleanupCalls atomic.Int32
+	acquireDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "close-factory-rollback", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			return "created", func(context.Context) error {
+				if cleanupCalls.Add(1) == 1 { return errors.New("rollback failed") }
+				return nil
+			}, nil
+		})
+		acquireDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("factory did not start")
+	}
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close during factory = %v, want ErrResourcePoolBusy", err)
+	}
+	close(finishFactory)
+	select {
+	case err := <-acquireDone:
+		if !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Acquire error = %v, want ErrResourcePoolClosed", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("Acquire did not finish after factory")
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("rollback failure was not retained for retry: %+v", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "close-factory-rollback"); err != nil { t.Fatalf("RetryCleanup: %v", err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entry remains after retry: %+v", stats) }
+	if got := cleanupCalls.Load(); got != 2 { t.Fatalf("cleanup calls = %d, want 2", got) }
+}
