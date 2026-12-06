@@ -13061,3 +13061,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - This makes the identity-level invalidation contract complete for cache consumers without requiring them to reconstruct worklist membership from SCC components.
 - Added `semantic/dependency_kind_invalidation_identity_test.go` to assert sorted identity output, coverage of every current affected member, and a transitive Root/Middle/Leaf dependency-change scenario.
 - Added `docs/P10-141.md`. Go tests and vet remain pending execution.
+
+
+## P10-142 — Differential incremental-plan oracle (2026-12-06)
+
+- Added `semantic/dependency_incremental_oracle_test.go`, whose reference closure scans dependency occurrence edges directly instead of using production reverse indexes.
+- Added 36 deterministic seeded edit transitions over 14 declarations, comparing current affected identities and complete invalidation identities for value, type, and combined edge kinds.
+- Generated snapshots are validated before comparison; transitions cover dependency rewrites, declaration removal, member addition, and cyclic topologies.
+- Added repeated-build diff determinism assertions using stable identity signatures rather than AST pointer equality.
+- Added `docs/P10-142.md`. Execution of Go tests and vet remains pending a functioning CI runner.
