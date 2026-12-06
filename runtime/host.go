@@ -110,6 +110,9 @@ func (r *HostRegistry) Register(name string, executor HostExecutor, capabilities
 	if _, exists := r.entries[name]; exists {
 		return fmt.Errorf("%w: %s", ErrDuplicateHost, name)
 	}
+	if r.executorInUseLocked(executor) {
+		return fmt.Errorf("%w: executor instance is already owned by this registry", ErrInvalidHostExecutor)
+	}
 	generation := r.newGenerationLocked(executor)
 	r.entries[name] = hostEntry{generation: generation, capabilities: allowed}
 	return nil
@@ -181,9 +184,9 @@ func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capab
 		return fmt.Errorf("%w: replacement must preserve capability grants", ErrInvalidHostExecutor)
 	}
 	old := entry.generation
-	if sameHostExecutor(old.executor, executor) {
+	if r.executorInUseLocked(executor) {
 		r.mu.Unlock()
-		return fmt.Errorf("%w: replacement executor must be a different instance", ErrInvalidHostExecutor)
+		return fmt.Errorf("%w: replacement executor instance is already owned by this registry", ErrInvalidHostExecutor)
 	}
 	old.retired = true
 	if old.inflight == 0 {
@@ -199,6 +202,17 @@ func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capab
 	delete(r.generations, old.id)
 	r.mu.Unlock()
 	return err
+}
+
+// executorInUseLocked prevents a single closable instance from being owned by
+// multiple names or generations in one registry. Caller holds r.mu.
+func (r *HostRegistry) executorInUseLocked(executor HostExecutor) bool {
+	for _, generation := range r.generations {
+		if sameHostExecutor(generation.executor, executor) {
+			return true
+		}
+	}
+	return false
 }
 
 func sameHostExecutor(left, right HostExecutor) bool {
