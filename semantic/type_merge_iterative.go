@@ -85,14 +85,14 @@ func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]T
 		if left.Item == nil || right.Item == nil {
 			return immediate(AnyType())
 		}
-		return nil, []mergePair{{left: *left.Item, right: *right.Item}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: *left.Item, right: *right.Item}}, func(results []Type) Type {
 			return Type{Kind: TypeList, Item: typePointer(results[0])}
 		}
 	case TypeTable:
 		if left.Row == nil || right.Row == nil {
 			return immediate(AnyType())
 		}
-		return nil, []mergePair{{left: *left.Row, right: *right.Row}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: *left.Row, right: *right.Row}}, func(results []Type) Type {
 			row := results[0]
 			if row.Kind != TypeRecord && row.Kind != TypeAny {
 				return AnyType()
@@ -111,9 +111,9 @@ func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]T
 	}
 }
 
-func prepareRecordMerge(left, right Type) (*Type, []mergePair, func([]Type) Type) {
+func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
-	children := make([]mergePair, 0)
+	children := make([]typeCompositionPair, 0)
 	rightByName := make(map[string]TypeField, len(right.Fields))
 	leftNames := make(map[string]struct{}, len(left.Fields))
 	for _, field := range right.Fields {
@@ -123,7 +123,7 @@ func prepareRecordMerge(left, right Type) (*Type, []mergePair, func([]Type) Type
 		leftNames[field.Name] = struct{}{}
 		if other, exists := rightByName[field.Name]; exists {
 			child := len(children)
-			children = append(children, mergePair{left: field.Type, right: other.Type})
+			children = append(children, typeCompositionPair{left: field.Type, right: other.Type})
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, child: child, optional: field.Optional || other.Optional,
 			})
@@ -157,7 +157,7 @@ func prepareRecordMerge(left, right Type) (*Type, []mergePair, func([]Type) Type
 	}
 }
 
-func prepareFunctionMerge(left, right Type) (*Type, []mergePair, func([]Type) Type) {
+func prepareFunctionMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 	if len(left.Parameters) != len(right.Parameters) {
 		value := AnyType()
 		return &value, nil, nil
@@ -180,8 +180,8 @@ func prepareFunctionMerge(left, right Type) (*Type, []mergePair, func([]Type) Ty
 			Name: name, Type: parameterType, Optional: lp.Optional && rp.Optional,
 		}
 	}
-	returnType := mergePair{left: typeOrUnknown(left.Return), right: typeOrUnknown(right.Return)}
-	return nil, []mergePair{returnType}, func(results []Type) Type {
+	returnType := typeCompositionPair{left: typeOrUnknown(left.Return), right: typeOrUnknown(right.Return)}
+	return nil, []typeCompositionPair{returnType}, func(results []Type) Type {
 		result := results[0]
 		return Type{Kind: TypeFunction, Parameters: mergedParameters, Return: typePointer(result)}
 	}
