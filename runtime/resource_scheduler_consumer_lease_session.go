@@ -72,6 +72,11 @@ func (s *ResourceRecoveryTaskEventConsumerLeaseSession) run(ctx context.Context,
 			s.mu.RUnlock()
 			renewed, err := s.store.Renew(ctx, current, s.ttl)
 			if err != nil {
+				// Cancellation is an expected shutdown path, not evidence that
+				// another consumer has fenced this lease.
+				if ctx.Err() != nil {
+					return
+				}
 				select {
 				case s.lost <- err:
 				default:
