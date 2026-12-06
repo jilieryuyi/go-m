@@ -419,7 +419,6 @@ type valueEqualityPair struct {
 
 	leftTableIterator  TableRowIterator
 	rightTableIterator TableRowIterator
-	rightTableColumnNames map[string]struct{}
 	tableSchemaChecked bool
 	leftTableReady     bool
 	rightTableReady    bool
@@ -585,7 +584,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 							return false, nil
 						}
 					}
-					pair.rightTableColumnNames = rightNames
 					pair.tableSchemaChecked = true
 				}
 				leftIterator, err := leftTable.Iterate()
