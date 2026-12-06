@@ -83,3 +83,38 @@ func BenchmarkIncrementalExecutionTrackerFailurePropagation(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkIncrementalExecutionTrackerRepeatedFailurePropagation measures
+// repeated failure closures on one tracker, exercising scratch-queue reuse.
+func BenchmarkIncrementalExecutionTrackerRepeatedFailurePropagation(b *testing.B) {
+	const roots = 32
+	const width = 256
+	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, roots*(width+1))}
+	for rootIndex := 0; rootIndex < roots; rootIndex++ {
+		root := semantic.MemberIdentity{Section: "RepeatedFailureBench", Member: fmt.Sprintf("Root%d", rootIndex)}
+		rootStep := rootIndex * (width + 1)
+		plan.Steps[rootStep] = IncrementalExecutionStep{
+			Index: rootStep,
+			Members: []EvaluationPlanMember{{Identity: root}},
+		}
+		for childIndex := 0; childIndex < width; childIndex++ {
+			stepIndex := rootStep + childIndex + 1
+			identity := semantic.MemberIdentity{Section: "RepeatedFailureBench", Member: fmt.Sprintf("R%dChild%d", rootIndex, childIndex)}
+			plan.Steps[stepIndex] = IncrementalExecutionStep{
+				Index: stepIndex,
+				Members: []EvaluationPlanMember{{Identity: identity, Dependencies: []semantic.MemberIdentity{root}}},
+				}
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for iteration := 0; iteration < b.N; iteration++ {
+		tracker := NewIncrementalExecutionTracker(plan)
+		for rootIndex := 0; rootIndex < roots; rootIndex++ {
+			rootStep := rootIndex * (width + 1)
+			if err := tracker.Start(rootStep); err != nil { b.Fatal(err) }
+			if err := tracker.Fail(rootStep, fmt.Errorf("benchmark failure")); err != nil { b.Fatal(err) }
+		}
+	}
+}
