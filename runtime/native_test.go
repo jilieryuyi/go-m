@@ -943,3 +943,67 @@ func TestPresenceAwareNativeDirectInvokeNormalizesOmittedOptionalSuffix(t *testi
 		t.Fatalf("direct invocation result = %v; want true", got)
 	}
 }
+
+
+func TestNativeFunctionInstantiateSubstitutesParameterAndReturnContracts(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	function := &NativeFunction{
+		Name: "identity",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0], nil
+		},
+	}
+	instantiated, err := function.Instantiate(map[string]semantic.Type{
+		"T": {Kind: semantic.TypePrimitive, Name: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := instantiated.FunctionType().String(), "function(value: number) as number"; got != want {
+		t.Fatalf("instantiated signature = %s, want %s", got, want)
+	}
+	if got, want := function.FunctionType().String(), "function(value: T) as T"; got != want {
+		t.Fatalf("original signature mutated = %s, want %s", got, want)
+	}
+	if _, err := instantiated.Invoke([]Value{TextValue("not a number")}, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("instantiated argument error = %v, want ErrNativeArgumentType", err)
+	}
+	got, err := instantiated.Invoke([]Value{NumberFromInt64(7)}, NewEvaluationContext())
+	if err != nil || got.String() != "7" {
+		t.Fatalf("instantiated invocation = %v, %v", got, err)
+	}
+}
+
+func TestNativeFunctionInstantiateSubstitutesNestedTypeMetadata(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	listOfT := semantic.Type{Kind: semantic.TypeList, Item: &variable}
+	record := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
+		{Name: "Values", Type: listOfT},
+	}}
+	function := &NativeFunction{
+		Name: "acceptRecord",
+		Parameters: []NativeParameter{{Name: "record", Type: &record}},
+		Implementation: func(arguments []Value) (Value, error) { return arguments[0], nil },
+	}
+	instantiated, err := function.Instantiate(map[string]semantic.Type{
+		"T": {Kind: semantic.TypePrimitive, Name: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := RecordValueFromFields([]RecordField{
+		{Name: "Values", Value: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)})},
+		{Name: "Extra", Value: TextValue("allowed")},
+	})
+	if _, err := instantiated.Invoke([]Value{actual}, NewEvaluationContext()); err != nil {
+		t.Fatalf("nested instantiated Record/List contract rejected valid value: %v", err)
+	}
+	invalid := RecordValueFromFields([]RecordField{
+		{Name: "Values", Value: ListValue([]Value{TextValue("wrong")})},
+	})
+	if _, err := instantiated.Invoke([]Value{invalid}, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("nested instantiated contract error = %v, want ErrNativeArgumentType", err)
+	}
+}
