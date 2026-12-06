@@ -223,6 +223,54 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	return InstantiateGenericType(s.Function, substitution), cloneTypeSubstitution(substitution), nil
 }
 
+// genericCallbackShapeMismatchPath reports the first nested callback contract
+// mismatch with its structural path. Constraint collection remains responsible
+// for gathering bounds; this preflight only enriches shape diagnostics.
+func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return "" }
+	if pattern.Kind != actual.Kind {
+		if pattern.Kind == TypeNullable && pattern.Item != nil && actual.Kind != TypeNull {
+			return genericCallbackShapeMismatchPointer(pattern.Item, &actual, path+".item")
+		}
+		return ""
+	}
+	switch pattern.Kind {
+	case TypeNullable, TypeList:
+		return genericCallbackShapeMismatchPointer(pattern.Item, actual.Item, path+".item")
+	case TypeTable:
+		return genericCallbackShapeMismatchPointer(pattern.Row, actual.Row, path+".row")
+	case TypeRecord:
+		actualFields := make(map[string]TypeField, len(actual.Fields))
+		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		for _, field := range pattern.Fields {
+			other, exists := actualFields[field.Name]
+			if !exists { continue }
+			if mismatch := genericCallbackShapeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
+		}
+	case TypeFunction:
+		if len(pattern.Parameters) != len(actual.Parameters) { return path+".callback.parameters" }
+		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
+		for index := range pattern.Parameters {
+			parameterPath := path+".callback."+pattern.Parameters[index].Name
+			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
+				return parameterPath+".optional"
+			}
+			left := effectiveFunctionParameterType(pattern.Parameters[index])
+			right := effectiveFunctionParameterType(actual.Parameters[index])
+			if mismatch := genericCallbackShapeMismatchPath(left, right, parameterPath); mismatch != "" { return mismatch }
+		}
+		if pattern.Return != nil {
+			return genericCallbackShapeMismatchPointer(pattern.Return, actual.Return, path+".return")
+		}
+	}
+	return ""
+}
+
+func genericCallbackShapeMismatchPointer(pattern, actual *Type, path string) string {
+	if pattern == nil || actual == nil { return "" }
+	return genericCallbackShapeMismatchPath(*pattern, *actual, path)
+}
+
 func cloneTypeSubstitution(source map[string]Type) map[string]Type {
 	result := make(map[string]Type, len(source))
 	for name, typ := range source { result[name] = cloneTypeGraph(typ) }
