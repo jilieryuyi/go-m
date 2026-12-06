@@ -465,3 +465,121 @@ func TestIncrementalFailureRepairReusesOnlyCommittedIndependentResults(t *testin
 		t.Fatalf("unexpected repaired values: %#v", got)
 	}
 }
+
+
+// generatedTopologyProgram changes dependency edges and declaration membership
+// between revisions while keeping every generated graph acyclic.
+func generatedTopologyProgram(seed int64, revision int) (string, []string) {
+	rng := rand.New(rand.NewSource(seed))
+	const count = 24
+	active := make([]int, 0, count)
+	for i := 0; i < count; i++ {
+		if i == 0 || (i+revision)%13 != 0 {
+			active = append(active, i)
+		}
+	}
+	var source strings.Builder
+	source.WriteString("section Main;\n")
+	names := make([]string, 0, len(active))
+	for position, index := range active {
+		name := fmt.Sprintf("T%02d", index)
+		names = append(names, name)
+		if position == 0 {
+			fmt.Fprintf(&source, "shared %s = %d;\n", name, revision+1)
+			continue
+		}
+		available := active[:position]
+		dependencyCount := 1 + rng.Intn(2)
+		if len(available) < dependencyCount {
+			dependencyCount = len(available)
+		}
+		selected := make(map[int]struct{}, dependencyCount)
+		for len(selected) < dependencyCount {
+			selected[available[rng.Intn(len(available))]] = struct{}{}
+		}
+		fmt.Fprintf(&source, "shared %s = ", name)
+		first := true
+		for _, dependency := range available {
+			if _, chosen := selected[dependency]; !chosen {
+				continue
+			}
+			if !first {
+				source.WriteString(" + ")
+			}
+			fmt.Fprintf(&source, "T%02d", dependency)
+			first = false
+		}
+		fmt.Fprintf(&source, " + %d;\n", rng.Intn(9)+1)
+	}
+	return source.String(), names
+}
+
+func TestIncrementalPlanTopologyEditsMatchFullEvaluation(t *testing.T) {
+	const seed int64 = 2026120601
+	const revisions = 9
+	environment := NewEnvironment(nil)
+	var previous *EvaluationSession
+	var previousNames []string
+
+	for revision := 0; revision < revisions; revision++ {
+		source, names := generatedTopologyProgram(seed+int64(revision*97), revision)
+		program := parseSessionProgram(t, source)
+		var incremental *EvaluationSession
+		var err error
+		if previous == nil {
+			incremental, err = NewEvaluationSession(nil, program, environment, uint64(900+revision))
+		} else {
+			incremental, _, err = NewIncrementalEvaluationSession(previous, program, environment, uint64(900+revision))
+		}
+		if err != nil {
+			t.Fatalf("revision %d create session: %v", revision, err)
+		}
+
+		if previous != nil {
+			plan := incremental.IncrementalExecutionPlanFrom(previous)
+			if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
+				t.Fatalf("revision %d validate topology plan: %v", revision, err)
+			}
+			workers := []int{1, 2, 5, 9}[revision%4]
+			report, runErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
+			if runErr != nil {
+				t.Fatalf("revision %d execute topology plan: %v; report=%+v", revision, runErr, report)
+			}
+			if report.Completed != len(plan.Steps) {
+				t.Fatalf("revision %d completed=%d planned=%d; report=%+v", revision, report.Completed, len(plan.Steps), report)
+			}
+		}
+
+		full, err := NewEvaluationSession(nil, program, environment, uint64(1900+revision))
+		if err != nil {
+			t.Fatalf("revision %d create full session: %v", revision, err)
+		}
+		want := readDifferentialMembers(t, full, names...)
+		got := readDifferentialMembers(t, incremental, names...)
+		for identity, expected := range want {
+			if actual, exists := got[identity]; !exists || actual != expected {
+				t.Errorf("revision %d %s incremental=%q full=%q exists=%t", revision, identity, actual, expected, exists)
+			}
+		}
+		if len(got) != len(want) {
+			t.Errorf("revision %d incremental member count=%d full member count=%d", revision, len(got), len(want))
+		}
+		if revision > 0 {
+			currentSet := make(map[string]struct{}, len(names))
+			for _, name := range names {
+				currentSet[name] = struct{}{}
+			}
+			removed := 0
+			for _, name := range previousNames {
+				if _, exists := currentSet[name]; !exists {
+					removed++
+				}
+			}
+			if removed == 0 {
+				t.Errorf("revision %d generator did not remove any declaration", revision)
+			}
+		}
+		previous = incremental
+		previousNames = append(previousNames[:0], names...)
+	}
+}

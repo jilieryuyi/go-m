@@ -12725,3 +12725,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added regression cases cover forged edge metadata and nonexistent added members.
 - Removed edge targets may be absent from the current graph, preserving valid dependency-target removal semantics.
 - No API or evaluation behavior changed. Exact-HEAD CI remains unverified until a successful workflow run is observed.
+
+
+## P10-123 — Topology-changing incremental differential coverage (2026-12-06)
+
+- Added deterministic multi-revision generated programs with changing dependency edges and declaration membership.
+- Added full-vs-incremental value comparisons across nine revisions and worker counts 1, 2, 5, and 9.
+- Each generated plan is session-validated before execution; the test asserts that declaration removals are exercised.
+- Test-only change; no API/runtime behavior changes and no external dependencies.
+- Exact-HEAD CI/test result remains pending.
