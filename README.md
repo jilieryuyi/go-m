@@ -53,6 +53,7 @@ See:
 - [P10-187 — Concurrent resource manager and pool](docs/P10-187.md)
 - [P10-188 — Resource manager and EvaluationSession integration](docs/P10-188.md)
 - [P10-189 — Resource ownership and leak diagnostics](docs/P10-189.md)
+- [P10-190 — Dependency-aware resource acquisition](docs/P10-190.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
