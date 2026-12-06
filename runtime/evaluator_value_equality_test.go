@@ -102,3 +102,15 @@ func TestValueEqualityComparesStructuredErrors(t *testing.T) {
 		t.Fatal("error reasons must participate in equality")
 	}
 }
+
+func TestValueEqualityDoesNotTreatTypedNilCallablesAsIdentical(t *testing.T) {
+	var callable *equalityIdentityCallable
+	value := FunctionValue(callable)
+	equal, err := valuesEqualWithContext(value, value, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equal {
+		t.Fatal("typed-nil callable values must not compare equal by their zero pointer")
+	}
+}
