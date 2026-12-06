@@ -6164,3 +6164,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add atomic batch remove/add updates using a detached staging clone.
 - [x] Test graph refresh, canonicalization, successful replacement, and rollback on invalid additions.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
+
+
+## P9-942 — Complete generic signature validation diagnostics
+
+- [x] Assign stable diagnostic codes and paths to empty and duplicate generic binders.
+- [x] Preserve both source locations for duplicate binders: the duplicate declaration is primary and the first declaration is related information.
+- [x] Attach bound-expression and binder locations to recursive and unbound-variable validation failures.
+- [x] Give incompatible lower/upper bounds a stable path and preserve both bound locations.
+- [x] Classify non-function and recursive actual callable shapes in generic instantiation.
+- [x] Add regression coverage for structured codes, paths, primary locations, and related locations.
+- [ ] Run gofmt, focused semantic tests, full Go tests, race detection, vet, and fuzz campaigns on the exact commit; current Actions log retrieval is failing with BlobNotFound.
