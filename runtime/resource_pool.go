@@ -77,6 +77,7 @@ type ResourceLease struct {
 	entry   *resourcePoolEntry
 	leaseID uint64
 	once    sync.Once
+	releaseErr error
 }
 
 var (
@@ -246,11 +247,10 @@ func (l *ResourceLease) Release(ctx context.Context) error {
 	if ctx == nil {
 		return fmt.Errorf("nil resource release context")
 	}
-	var releaseErr error
 	l.once.Do(func() {
-		releaseErr = l.pool.releaseEntry(ctx, l.entry, l.leaseID)
+		l.releaseErr = l.pool.releaseEntry(ctx, l.entry, l.leaseID)
 	})
-	return releaseErr
+	return l.releaseErr
 }
 
 func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntry, leaseID uint64) error {
