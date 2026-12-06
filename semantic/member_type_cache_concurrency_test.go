@@ -66,7 +66,7 @@ func TestMemberTypeCacheConcurrentLifecycle(t *testing.T) {
 	wg.Wait()
 
 	stats := cache.Stats()
-	if stats.Entries < 0 {
-		t.Fatalf("negative cache entry count: %#v", stats)
+	if stats.Entries > 2 {
+		t.Fatalf(unexpected cache entry count after concurrent lifecycle: %#v", stats)
 	}
 }
