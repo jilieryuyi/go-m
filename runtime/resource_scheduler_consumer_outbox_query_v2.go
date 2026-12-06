@@ -42,24 +42,41 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ListOutboxPag
 			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("unknown outbox state %q", state)
 		}
 	}
-	records, err := s.ListOutbox(ctx)
+	if s == nil || s.store == nil {
+		return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("nil v2 coordination ownership adapter")
+	}
+	snapshot, err := s.store.Load(ctx)
 	if err != nil {
 		return ResourceRecoveryTaskConsumerOutboxPage{}, err
 	}
-	filtered := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, len(records))
-	for _, record := range records {
-		if state != "" && record.State != state {
-			continue
-		}
-		if afterID != "" && record.ID <= afterID {
-			continue
-		}
-		filtered = append(filtered, record)
+	if snapshot.OutboxIndex == nil {
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&snapshot)
 	}
-	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].ID < filtered[j].ID
-	})
-	page := ResourceRecoveryTaskConsumerOutboxPage{}
+	ids := snapshot.OutboxIndex.ByID
+	if state != "" {
+		ids = snapshot.OutboxIndex.ByState[state]
+	}
+	start := 0
+	if afterID != "" {
+		start = sort.Search(len(ids), func(i int) bool { return ids[i] > afterID })
+	}
+	end := start + limit + 1
+	if end > len(ids) {
+		end = len(ids)
+	}
+	recordsByID := make(map[string]ResourceRecoveryTaskConsumerOutboxRecord, len(snapshot.Outbox))
+	for _, record := range snapshot.Outbox {
+		recordsByID[record.ID] = record
+	}
+	filtered := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, end-start)
+	for _, id := range ids[start:end] {
+		record, ok := recordsByID[id]
+		if !ok {
+			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("outbox index references missing record %q", id)
+		}
+		filtered = append(filtered, cloneResourceRecoveryTaskConsumerOutboxRecord(record))
+	}
+	page := ResourceRecoveryTaskConsumerOutboxPage{Revision: snapshot.Revision}
 	if len(filtered) > limit {
 		page.HasMore = true
 		filtered = filtered[:limit]
