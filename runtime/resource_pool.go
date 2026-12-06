@@ -686,19 +686,20 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 
 	var failures []error
 	for _, entry := range entries {
+		retrying := entry.failed != nil
 		err := callResourceCleanup(ctx, entry.cleanup)
 		p.mu.Lock()
 		entry.releasing = false
 		if err != nil {
 			entry.failed = err
 			from := ResourcePoolEntryReleasing
-			if entry.failed != nil { from = ResourcePoolEntryCleanupRetrying }
+			if retrying { from = ResourcePoolEntryCleanupRetrying }
 			p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryCleanupFailed, err)
 			failures = append(failures, fmt.Errorf("%s: %w", entry.key, err))
 		} else if p.entries[entry.key] == entry {
 			delete(p.entries, entry.key)
 			from := ResourcePoolEntryReleasing
-			if entry.failed != nil { from = ResourcePoolEntryCleanupRetrying }
+			if retrying { from = ResourcePoolEntryCleanupRetrying }
 			p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryInvalid, nil)
 		}
 		signalResourcePoolEntry(entry)
