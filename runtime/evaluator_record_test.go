@@ -76,3 +76,35 @@ func TestRecordEqualityMatchesFieldsByNameForEagerValues(t *testing.T) {
 		t.Fatalf("reordered eager Record equality = (%t, %v), want (true, nil)", equal, err)
 	}
 }
+
+func TestRecordEqualityMatchesLazyFieldsByName(t *testing.T) {
+	leftCalls := map[string]int{}
+	rightCalls := map[string]int{}
+	makeRecord := func(order []string, values map[string]int64, calls map[string]int) Value {
+		fields := make([]LazyRecordField, 0, len(order))
+		for _, name := range order {
+			fieldName := name
+			fieldValue := values[fieldName]
+			fields = append(fields, LazyRecordField{
+				Name: fieldName,
+				Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					calls[fieldName]++
+					return NumberFromInt64(fieldValue), nil
+				}),
+			})
+		}
+		return lazyRecordValue(fields)
+	}
+	left := makeRecord([]string{"z", "a", "m"}, map[string]int64{"z": 3, "a": 1, "m": 2}, leftCalls)
+	right := makeRecord([]string{"m", "z", "a"}, map[string]int64{"z": 3, "a": 1, "m": 2}, rightCalls)
+
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("lazy reordered Record equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	for _, name := range []string{"z", "a", "m"} {
+		if leftCalls[name] != 1 || rightCalls[name] != 1 {
+			t.Errorf("field %q force counts = (%d, %d), want (1, 1)", name, leftCalls[name], rightCalls[name])
+		}
+	}
+}
