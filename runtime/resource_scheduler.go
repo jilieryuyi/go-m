@@ -120,6 +120,7 @@ type MemoryResourceRecoveryTaskStore struct {
 	mu sync.RWMutex
 	records map[string]ResourceRecoveryTaskRecord
 	events []ResourceRecoveryTaskEvent
+	dispatcher *ResourceRecoveryTaskEventDispatcher
 }
 
 func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) ResourceRecoveryTaskRecord {
@@ -131,7 +132,7 @@ func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) Resource
 }
 
 func NewMemoryResourceRecoveryTaskStore() *MemoryResourceRecoveryTaskStore {
-	return &MemoryResourceRecoveryTaskStore{records: make(map[string]ResourceRecoveryTaskRecord)}
+	return &MemoryResourceRecoveryTaskStore{records: make(map[string]ResourceRecoveryTaskRecord), dispatcher: NewResourceRecoveryTaskEventDispatcher()}
 }
 
 func (s *MemoryResourceRecoveryTaskStore) Save(ctx context.Context, record ResourceRecoveryTaskRecord) error {
@@ -148,7 +149,9 @@ func (s *MemoryResourceRecoveryTaskStore) Save(ctx context.Context, record Resou
 	if exists { from = previous.State }
 	if err := validateResourceRecoveryTaskTransition(from, record.State); err != nil { return err }
 	if !exists || from != record.State {
-		s.events = append(s.events, ResourceRecoveryTaskEvent{Sequence:uint64(len(s.events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()})
+		event := ResourceRecoveryTaskEvent{Sequence:uint64(len(s.events)+1), TaskID:record.ID, Pool:record.Pool, Key:record.Key, From:from, To:record.State, Attempt:record.Attempts, Error:record.LastError, At:time.Now()}
+		s.events = append(s.events, event)
+		if s.dispatcher != nil { s.dispatcher.Publish(event) }
 	}
 	s.records[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	return nil
@@ -172,6 +175,12 @@ func (s *MemoryResourceRecoveryTaskStore) Delete(ctx context.Context, id string)
 	delete(s.records, id)
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *MemoryResourceRecoveryTaskStore) SubscribeTaskEvents(filter ResourceRecoveryTaskEventFilter, buffer int) (*ResourceRecoveryTaskEventSubscription, error) {
+	if s == nil { return nil, fmt.Errorf("nil recovery task store") }
+	if s.dispatcher == nil { s.dispatcher = NewResourceRecoveryTaskEventDispatcher() }
+	return s.dispatcher.Subscribe(filter, buffer)
 }
 
 func (s *MemoryResourceRecoveryTaskStore) ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error) {
@@ -841,6 +850,15 @@ func (s *ResourceRecoveryScheduler) TaskEvents(ctx context.Context, pool, key st
 	eventStore, ok := s.store.(ResourceRecoveryTaskEventStore)
 	if !ok { return nil, fmt.Errorf("recovery task store does not support event history") }
 	return eventStore.ListEvents(ctx, recoveryTaskID(pool, key))
+}
+
+// SubscribeTaskEvents registers a bounded, non-blocking live event subscription.
+// Events emitted before subscription are available through TaskEvents replay.
+func (s *ResourceRecoveryScheduler) SubscribeTaskEvents(filter ResourceRecoveryTaskEventFilter, buffer int) (*ResourceRecoveryTaskEventSubscription, error) {
+	if s == nil { return nil, fmt.Errorf("nil resource recovery scheduler") }
+	subscriber, ok := s.store.(interface { SubscribeTaskEvents(ResourceRecoveryTaskEventFilter, int) (*ResourceRecoveryTaskEventSubscription, error) })
+	if !ok { return nil, fmt.Errorf("recovery task store does not support live event subscriptions") }
+	return subscriber.SubscribeTaskEvents(filter, buffer)
 }
 
 // Tasks returns all persisted task snapshots in deterministic ID order.
