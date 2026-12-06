@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
+	"strings"
 	"testing"
 	"time"
 )
@@ -92,5 +94,95 @@ func TestFileCoordinationStoreV2RejectsUnknownVersion(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{\"version\":99,\"snapshot\":{}}"), 0600); err != nil { t.Fatal(err) }
 	if _, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path); err == nil {
 		t.Fatal("unknown snapshot version accepted")
+	}
+}
+
+
+func TestFileCoordinationStoreV2IndependentInstancesCASHasSingleWinner(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "coordination.json")
+
+	// Seed a fully valid aggregate using the shared fixture, then persist it
+	// through the file store so both instances start from the same revision.
+	memory, _, _, _ := newV2HandoffFixture(t)
+	initial, err := memory.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.CompareAndSwap(ctx, 0, initial); err != nil {
+		t.Fatalf("seed file store: %v", err)
+	}
+	second, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstSnapshot, err := first.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondSnapshot, err := second.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstSnapshot.Revision != secondSnapshot.Revision {
+		t.Fatalf("instances loaded different revisions: %d and %d", firstSnapshot.Revision, secondSnapshot.Revision)
+	}
+	firstSnapshot.Revision++
+	secondSnapshot.Revision++
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, attempt := range []struct {
+		store *FileResourceRecoveryTaskConsumerCoordinationStoreV2
+		next  ResourceRecoveryTaskConsumerCoordinationSnapshotV2
+	}{
+		{store: first, next: firstSnapshot},
+		{store: second, next: secondSnapshot},
+	} {
+		wg.Add(1)
+		go func(store *FileResourceRecoveryTaskConsumerCoordinationStoreV2, next ResourceRecoveryTaskConsumerCoordinationSnapshotV2) {
+			defer wg.Done()
+			<-start
+			results <- store.CompareAndSwap(ctx, initial.Revision, next)
+		}(attempt.store, attempt.next)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	successes := 0
+	conflicts := 0
+	for err := range results {
+		if err == nil {
+			successes++
+		} else if strings.Contains(err.Error(), "revision conflict") {
+			conflicts++
+		} else {
+			t.Fatalf("unexpected CAS error: %v", err)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("CAS outcomes: successes=%d conflicts=%d, want 1 each", successes, conflicts)
+	}
+
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	final, err := reopened.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.Revision != initial.Revision+1 {
+		t.Fatalf("persisted revision = %d, want %d", final.Revision, initial.Revision+1)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(final); err != nil {
+		t.Fatalf("persisted snapshot is invalid: %v", err)
 	}
 }
