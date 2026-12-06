@@ -343,7 +343,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				instantiated, _, genericErr := generic.InstantiateFromASTWithCaches(actualFunction, n, "", in.genericInferenceCache, in.genericInstantiationCache)
 				if genericErr != nil {
 					span := n.GetSpan()
-					if argumentSpan, ok := genericBuiltinErrorSpan(genericErr, bindings, fn.Parameters); ok {
+					if argumentSpan, ok := genericBuiltinErrorSpan(genericErr, bindings, fn.Parameters, argumentDiagnostics); ok {
 						span = argumentSpan
 					}
 					in.addDiagnostic("generic builtin invocation: "+genericErr.Error(), span)
@@ -1112,7 +1112,12 @@ func narrowerFunctionValueType(a,b Type) (Type,bool) {
 // argument whose parameter path introduced the failing constraint. If the
 // solver cannot identify an owning parameter, the caller retains the whole
 // invocation span as a conservative fallback.
-func genericBuiltinErrorSpan(err error, bindings []invocationArgumentBinding, parameters []FunctionTypeParameter) (ast.Span, bool) {
+func genericBuiltinErrorSpan(err error, bindings []invocationArgumentBinding, parameters []FunctionTypeParameter, bindingDiagnostics []Diagnostic) (ast.Span, bool) {
+	// Partial bindings from a malformed invocation are not a trustworthy
+	// source map. Keep the outer inference diagnostic on the call expression.
+	if len(bindingDiagnostics) != 0 {
+		return ast.Span{}, false
+	}
 	var paths []string
 	switch diagnostic := err.(type) {
 	case *GenericConstraintError:
