@@ -96,3 +96,31 @@ func TestResourceRecoveryTaskConsumerWALFrameV1RejectsShortWrite(t *testing.T) {
 	err := WriteResourceRecoveryTaskConsumerWALFrameV1(shortWALWriterV1{}, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1})
 	if !errors.Is(err, io.ErrShortWrite) { t.Fatalf("write error = %v", err) }
 }
+
+type walReadFailureReaderV1 struct {
+	data []byte
+	err error
+}
+
+func (r *walReadFailureReaderV1) Read(p []byte) (int, error) {
+	if len(r.data) == 0 { return 0, r.err }
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestResourceRecoveryTaskConsumerWALFrameV1PreservesReaderErrors(t *testing.T) {
+	readFailure := errors.New("simulated disk read failure")
+	frame, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("data")})
+	if err != nil { t.Fatal(err) }
+	for _, data := range [][]byte{nil, frame[:resourceRecoveryTaskConsumerWALHeaderSizeV1]} {
+		reader := &walReadFailureReaderV1{data: data, err: readFailure}
+		_, err := ReadResourceRecoveryTaskConsumerWALFrameV1(reader)
+		if !errors.Is(err, readFailure) {
+			t.Fatalf("reader error not preserved: %v", err)
+		}
+		if errors.Is(err, ErrResourceRecoveryTaskConsumerWALTruncatedFrame) {
+			t.Fatalf("I/O failure misclassified as truncation: %v", err)
+		}
+	}
+}
