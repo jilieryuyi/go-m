@@ -12650,3 +12650,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Backward edges retain the reachability check: cycle-forming edges invalidate the cache for a full SCC rebuild, while backward-but-acyclic edges recompute the condensation topological order.
 - Added a regression for backward acyclic insertion and verified the resulting order against every condensation edge.
 - Formatting and Go tests remain unverified; Actions runner allocation has been unreliable in recent runs.
+
+
+## P9-234 — Cached SCC topological positions (2026-12-06)
+
+- Added a private component-index-to-topological-position cache alongside the versioned condensation graph.
+- Forward-edge insertion now checks the cached positions in O(1), avoiding the O(V) position-array reconstruction on each safe incremental insertion.
+- Full graph rebuilds and backward-edge reorder operations refresh the position cache; edge removals also refresh it after recomputing the topological order.
+- Cache invalidation clears the position array. Clone semantics remain unchanged: clones still build detached graph caches lazily.
+- Added a regression that removes an edge to change the topological order, then inserts a backward-but-acyclic edge; this detects stale position metadata.
+- Go formatting/tests and race checks remain unverified pending a functioning CI runner.
