@@ -109,6 +109,11 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 ) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
 	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
 	if streamID == "" { return report, fmt.Errorf("WAL checkpoint stream ID must not be empty") }
+	if r == nil || r.Committer == nil || r.Committer.Coordination == nil || r.Resolver == nil {
+		return report, fmt.Errorf("incomplete WAL recovery configuration")
+	}
+	if ctx == nil { return report, fmt.Errorf("nil WAL recovery context") }
+	if err := ctx.Err(); err != nil { return report, err }
 	checkpointer, ok := r.Committer.Coordination.(interface {
 		commitWALCheckpoint(context.Context, string, uint64, [32]byte) error
 		GetWALCheckpoint(context.Context, string) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error)
