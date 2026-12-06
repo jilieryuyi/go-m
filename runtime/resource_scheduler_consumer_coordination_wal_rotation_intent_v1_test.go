@@ -1,7 +1,10 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -70,4 +73,68 @@ func TestWALRotationIntentV1RejectsCorruptJournal(t *testing.T) {
 	path := filepath.Join(dir, ".wal-rotation.intent.json")
 	if err := os.WriteFile(path, []byte("{broken"), 0600); err != nil { t.Fatal(err) }
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err == nil { t.Fatal("corrupt intent journal was accepted") }
+}
+
+type walRotationIntentFaultTempV1 struct {
+	walRotationIntentTempFileV1
+	stage string
+	failure error
+}
+func (f walRotationIntentFaultTempV1) Chmod(mode os.FileMode) error { if f.stage=="chmod" { return f.failure }; return f.walRotationIntentTempFileV1.Chmod(mode) }
+func (f walRotationIntentFaultTempV1) Write(data []byte) (int,error) {
+	if f.stage=="write" { return 0,f.failure }
+	if f.stage=="short-write" { n:=len(data)/2; _,err:=f.walRotationIntentTempFileV1.Write(data[:n]); return n,err }
+	return f.walRotationIntentTempFileV1.Write(data)
+}
+func (f walRotationIntentFaultTempV1) Sync() error { if f.stage=="sync" { return f.failure }; return f.walRotationIntentTempFileV1.Sync() }
+func (f walRotationIntentFaultTempV1) Close() error { err:=f.walRotationIntentTempFileV1.Close(); if f.stage=="close" { return f.failure }; return err }
+
+type walRotationIntentFaultDirV1 struct { syncErr, closeErr error }
+func (d walRotationIntentFaultDirV1) Sync() error { return d.syncErr }
+func (d walRotationIntentFaultDirV1) Close() error { return d.closeErr }
+
+func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
+	for _, stage := range []string{"create","chmod","write","short-write","sync","close","rename","remove"} {
+		t.Run(stage,func(t *testing.T) {
+			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
+			if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+			path:=filepath.Join(dir,".wal-rotation.intent.json"); before,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }
+			failure:=fmt.Errorf("injected %s failure",stage); ops:=defaultWALRotationIntentFileOpsV1()
+			ops.createTemp=func(d,p string)(walRotationIntentTempFileV1,error){
+				if stage=="create" { return nil,failure }
+				f,e:=os.CreateTemp(d,p); if e!=nil{return nil,e}; return walRotationIntentFaultTempV1{walRotationIntentTempFileV1:f,stage:stage,failure:failure},nil
+			}
+			if stage=="rename" { ops.rename=func(string,string)error{return failure} }
+			if stage=="remove" { ops.remove=func(string)error{return failure} }
+			next:=intent; next.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1; next.UpdatedAt=next.CreatedAt.Add(time.Second)
+			got:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,next,ops)
+			if !errors.Is(got,failure) { t.Fatalf("injected cause not preserved: %v",got) }
+			after,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; if !bytes.Equal(before,after) { t.Fatal("pre-rename failure changed committed intent") }
+		})
+	}
+}
+
+func TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain(t *testing.T) {
+	for _,stage:=range []string{"open","sync","close","sync-close"} {
+		t.Run(stage,func(t *testing.T) {
+			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
+			openErr:=fmt.Errorf("open failure"); syncErr:=fmt.Errorf("sync failure"); closeErr:=fmt.Errorf("close failure")
+			ops:=defaultWALRotationIntentFileOpsV1()
+			switch stage {
+			case "open": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return nil,openErr}
+			case "sync": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentFaultDirV1{syncErr:syncErr},nil}
+			case "close": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentFaultDirV1{closeErr:closeErr},nil}
+			case "sync-close": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentFaultDirV1{syncErr:syncErr,closeErr:closeErr},nil}
+			}
+			got:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,intent,ops)
+			if !errors.Is(got,ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1) { t.Fatalf("expected uncertain outcome: %v",got) }
+			switch stage {
+			case "open": if !errors.Is(got,openErr){t.Fatalf("open cause lost: %v",got)}
+			case "sync": if !errors.Is(got,syncErr){t.Fatalf("sync cause lost: %v",got)}
+			case "close": if !errors.Is(got,closeErr){t.Fatalf("close cause lost: %v",got)}
+			case "sync-close": if !errors.Is(got,syncErr)||!errors.Is(got,closeErr){t.Fatalf("sync/close causes lost: %v",got)}
+			}
+			if _,err:=LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir); err!=nil { t.Fatalf("renamed intent not visible after uncertain result: %v",err) }
+		})
+	}
 }
