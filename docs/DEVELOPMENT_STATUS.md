@@ -12689,3 +12689,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a benchmark for backward-but-acyclic insertion whose affected interval remains five components while total graph size grows from 64 to 4096 nodes.
 - Randomized differential coverage from P9-236 remains in place, comparing incremental mutations with fresh full SCC-condensation rebuilds.
 - Go formatting, tests, fuzzing, race detection, and vet remain unverified pending successful CI runner execution.
+
+
+## P9-238 — Cached SCC name index (2026-12-06)
+
+- Added a private `componentGraphComponentOf` index mapping each variable name to its cached SCC/component ID.
+- Full condensation-graph construction builds the index once. Incremental edge insertion and removal reuse it instead of rescanning every component and member name.
+- The index is retained across acyclic inter-component mutations and cleared together with the other graph caches when a new variable appears or an SCC-changing mutation requires a rebuild.
+- Added `TestCachedComponentNameIndexTracksIncrementalMutations` to verify the index across initial construction, backward acyclic insertion, inter-component removal, invalidation for a newly introduced variable, and full rebuild.
+- No successful CI execution or local Go test result is available yet; formatting, tests, race detection, fuzzing, and vet remain unverified.
