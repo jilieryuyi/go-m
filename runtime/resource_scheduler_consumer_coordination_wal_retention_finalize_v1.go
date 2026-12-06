@@ -1,0 +1,145 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1 completes the
+// post-publication half of a retention transaction. It acquires the same
+// durable retention fence used by rotation, verifies that the authoritative
+// Manifest no longer references any selected segment, removes only regular
+// files whose exact size and SHA-256 still match the immutable intent, syncs
+// the directory, and advances the durable intent through FilesRemoved to
+// Committed.
+//
+// It is safe to retry after a crash: a missing selected file is treated as
+// already removed, but only after the Manifest/intent relationship is checked.
+// This function never removes a file still referenced by the Manifest.
+func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) (retErr error) {
+	if ctx == nil {
+		return fmt.Errorf("nil WAL retention finalization context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if directory == "" || store == nil {
+		return fmt.Errorf("WAL retention directory and Manifest store are required")
+	}
+	absolute, err := filepath.Abs(directory)
+	if err != nil {
+		return fmt.Errorf("resolve WAL retention directory: %w", err)
+	}
+	if filepath.Clean(filepath.Dir(store.path)) != filepath.Clean(absolute) {
+		return fmt.Errorf("WAL retention directory must match Manifest directory")
+	}
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
+	if err != nil {
+		return fmt.Errorf("acquire WAL retention finalization fence: %w", err)
+	}
+	defer func() {
+		if releaseErr := fence.release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL retention finalization fence: %w", releaseErr))
+		}
+	}()
+
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute)
+	if err != nil {
+		return fmt.Errorf("load WAL retention intent: %w", err)
+	}
+	if intent.Phase == ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		return nil
+	}
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 &&
+		intent.Phase != ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1 {
+		return fmt.Errorf("WAL retention finalization requires ManifestPublished or FilesRemoved intent, got %q", intent.Phase)
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("load WAL Manifest before retained-file removal: %w", err)
+	}
+	if manifest.Generation != intent.TargetManifestGeneration {
+		return fmt.Errorf("WAL Manifest generation %d does not match retention target %d", manifest.Generation, intent.TargetManifestGeneration)
+	}
+	referenced := make(map[string]struct{}, len(manifest.Segments))
+	for _, segment := range manifest.Segments {
+		referenced[segment.ID] = struct{}{}
+		referenced[segment.FileName] = struct{}{}
+	}
+	for _, segment := range intent.Segments {
+		if _, ok := referenced[segment.ID]; ok {
+			return fmt.Errorf("retained WAL segment %q is still referenced by Manifest", segment.ID)
+		}
+		if _, ok := referenced[segment.FileName]; ok {
+			return fmt.Errorf("retained WAL file %q is still referenced by Manifest", segment.FileName)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	removedAny := false
+	for _, segment := range intent.Segments {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		path := filepath.Join(absolute, segment.FileName)
+		info, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue // idempotent retry after a prior unlink.
+		}
+		if statErr != nil {
+			return fmt.Errorf("stat retained WAL segment %q: %w", segment.ID, statErr)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("refuse to remove non-regular retained WAL segment %q", segment.ID)
+		}
+		if _, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(absolute, segment); err != nil {
+			return fmt.Errorf("refuse to remove unverified retained WAL segment %q: %w", segment.ID, err)
+		}
+		// Recheck the directory entry immediately before unlink. This detects
+		// replacement between verification and removal on ordinary filesystems.
+		current, err := os.Lstat(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("recheck retained WAL segment %q: %w", segment.ID, err)
+		}
+		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
+			return fmt.Errorf("retained WAL segment %q changed identity before removal", segment.ID)
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove retained WAL segment %q: %w", segment.ID, err)
+		}
+		removedAny = true
+	}
+	// Sync even when every file was already absent: this closes the crash
+	// window where an earlier unlink succeeded but its directory sync failed.
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+		return fmt.Errorf("sync WAL directory after retained-file removal: %w", err)
+	}
+	_ = removedAny // retained for diagnostics/debugger inspection without changing semantics.
+
+	if intent.Phase == ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		intent.Phase = ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1
+		intent.UpdatedAt = time.Now().UTC()
+		if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
+			return fmt.Errorf("WAL files removed but FilesRemoved intent persistence failed: %w", err)
+		}
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionCommittedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
+		return fmt.Errorf("WAL retention files removed but Committed intent persistence failed: %w", err)
+	}
+	return nil
+}
