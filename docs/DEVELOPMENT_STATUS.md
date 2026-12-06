@@ -27946,3 +27946,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added regression coverage proving both injected Sync and Remove failures remain discoverable with errors.Is and committed Manifest bytes remain unchanged.
 - Directory Open/Sync/Close sub-operations and Rotation Intent persistence remain pending. P10-322 GitHub Actions run failed across jobs; logs could not be retrieved through the integration, so root cause is unknown. No local test pass is claimed.
 - See docs/P10-323.md.
+
+## P10-324 — WAL Manifest directory durability fault injection
+
+- Added an instance-owned directory opener and narrow Sync/Close interface; production still uses os.Open.
+- Directory Sync and Close are both attempted, with errors.Join preserving simultaneous failures.
+- Added independent Open, Sync, Close and Sync+Close failure tests, all asserting post-Rename durability-uncertain classification and errors.Is cause preservation.
+- Rotation Intent persistence and crash reconciliation remain outstanding. Exact-HEAD format/build/tests/race/vet are unverified; the P10-323 GitHub Actions run failed across jobs and logs were unavailable. See docs/P10-324.md.
