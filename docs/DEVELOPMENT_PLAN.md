@@ -6701,3 +6701,18 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add a dedicated retention-authorized Manifest CAS path without weakening ordinary append-only CAS.
 - [ ] Implement crash-recoverable post-publication prefix unlink and restart reconciliation.
 - [ ] Run gofmt, focused tests, full suite, race detector, and vet on a functioning runner.
+
+
+## P10-338 — Proof-bound WAL retention Manifest CAS
+
+- [x] Add a separate retention-only Manifest CAS, preserving ordinary append-only CAS semantics.
+- [x] Require a durable retention fence marker and Prepared intent.
+- [x] Bind the CAS to exact checkpoint/proof identity and selected-prefix frame coverage.
+- [x] Recheck authoritative Manifest generation under the cross-instance Manifest lock.
+- [x] Validate exact prefix removal and preserve the unselected suffix and Active Segment.
+- [x] Add CAS success and rejection tests.
+- [ ] Build the end-to-end retention executor that freshly recomputes proof under the fence and persists each transaction phase.
+- [ ] Add post-publication segment unlink with inode/digest verification and directory sync.
+- [ ] Add crash-recovery reconciliation for ManifestPublished/FilesRemoved/Committed phases.
+- [ ] Fence all checkpoint writers, replay/recovery entry points, and external readers before enabling deletion.
+- [ ] Run gofmt, focused/full tests, race detector, and vet on a functioning CI runner.
