@@ -132,3 +132,45 @@ func TestIncrementalSessionEnvironmentMutationRejectsCacheEndToEnd(t *testing.T)
 		t.Fatalf("parent snapshot A=%v found=%v err=%v; want original value 2", parentA, found, err)
 	}
 }
+
+func TestIncrementalSessionDoesNotResurrectOlderCacheAcrossEnvironmentLineage(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = Host + 1;`)
+	originalEnvironment := NewEnvironment(nil)
+	if err := originalEnvironment.Define("Host", NumberFromInt64(1)); err != nil { t.Fatal(err) }
+	ancestor, err := NewEvaluationSession(nil, program, originalEnvironment, 1)
+	if err != nil { t.Fatal(err) }
+	ancestorValue, err := ancestor.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, found, err := ancestorValue.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("prime ancestor A: found=%v err=%v", found, err)
+	}
+
+	changedEnvironment := NewEnvironment(nil)
+	if err := changedEnvironment.Define("Host", NumberFromInt64(50)); err != nil { t.Fatal(err) }
+	intermediate, _, _, err := NewIncrementalEvaluationSessionWithOptions(
+		ancestor, program, changedEnvironment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 4},
+	)
+	if err != nil { t.Fatal(err) }
+	if got := intermediate.Stats().ReusedMembers; got != 0 {
+		t.Fatalf("intermediate reused %d members across environment change; want 0", got)
+	}
+	// Do not evaluate the intermediate session: its direct-parent cache is
+	// empty, so the grandchild must inspect the older ancestor candidate.
+	grandchild, _, report, err := NewIncrementalEvaluationSessionWithOptions(
+		intermediate, program, changedEnvironment, 3, EvaluationSessionOptions{MaxCacheHistoryVersions: 4},
+	)
+	if err != nil { t.Fatal(err) }
+	if report.Retained != 0 || report.EnvironmentRejected == 0 {
+		t.Fatalf("grandchild inherited across environment lineage: %+v", report)
+	}
+	if got := grandchild.Stats().ReusedMembers; got != 0 {
+		t.Fatalf("grandchild reused %d members from stale ancestor; want 0", got)
+	}
+	value, err := grandchild.Evaluate()
+	if err != nil { t.Fatal(err) }
+	got, found, err := value.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("grandchild A: found=%v err=%v", found, err) }
+	if got.String() != "51" {
+		t.Fatalf("grandchild A=%s; want 51 from changed host environment", got.String())
+	}
+}
