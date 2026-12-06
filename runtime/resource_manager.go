@@ -182,7 +182,7 @@ func (s *EvaluationSession) AcquireResource(ctx context.Context, manager *Resour
 	if manager == nil {
 		return nil, nil, fmt.Errorf("nil M resource manager")
 	}
-	lease, value, err := manager.AcquireOwned(ctx, poolName, key, "evaluation-session", factory)
+	lease, value, err := manager.AcquireOwned(ctx, poolName, key, fmt.Sprintf("evaluation-session@%p", s), factory)
 	if err != nil {
 		return nil, nil, err
 	}
