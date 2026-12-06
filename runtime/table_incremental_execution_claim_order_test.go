@@ -46,6 +46,8 @@ func TestIncrementalExecutionClaimsChooseLexicalMinimumWithoutChangingPriority(t
 		beta.LeaseExpiresAt = &expiredAt
 		alpha := &run.snapshot.Tasks[run.taskIndex["alpha"]]
 		alpha.LeaseExpiresAt = &expiredAt
+		run.pushLeaseExpiryLocked(alpha)
+		run.pushLeaseExpiryLocked(beta)
 		run.mu.Unlock()
 
 		reclaimed, ok, err := run.ClaimReadyTaskWithLease("worker-c", time.Hour)
