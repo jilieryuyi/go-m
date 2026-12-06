@@ -6489,3 +6489,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve detached dependency snapshots in memory and file stores.
 - [x] Protect prerequisites referenced by unfinished tasks from terminal-history pruning.
 - [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-214 — Scheduling fairness, cancellation, and attempt telemetry
+
+- [x] Add opt-in priority aging for starvation resistance.
+- [x] Propagate failed, canceled, and timed-out dependency outcomes.
+- [x] Persist individual attempt outcomes, errors, and timestamps.
+- [x] Extend cumulative queue-wait and execution-time metrics.
+- [x] Deep-copy attempt history in memory and file stores.
+- [x] Add regression tests for retry history, aging, cancellation propagation, and persistence.
+- [ ] Verify formatting, compilation, full unit suite, race detector, and vet on a functioning CI runner.
