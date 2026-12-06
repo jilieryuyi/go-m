@@ -1242,3 +1242,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-211 — Recovery task leases and execution timeouts](docs/P10-211.md)
+
+
+- [P10-220 — Atomic replay-to-live task event handoff](docs/P10-220.md)
