@@ -12660,3 +12660,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Cache invalidation clears the position array. Clone semantics remain unchanged: clones still build detached graph caches lazily.
 - Added a regression that removes an edge to change the topological order, then inserts a backward-but-acyclic edge; this detects stale position metadata.
 - Go formatting/tests and race checks remain unverified pending a functioning CI runner.
+
+
+## P9-235 — Cached condensation adjacency (2026-12-06)
+
+- Added a private adjacency-list cache parallel to the versioned SCC-condensation graph.
+- Backward-edge reachability checks now traverse the cached adjacency list instead of rebuilding it from every condensation edge.
+- Forward and backward acyclic insertions update the adjacency cache in place; inter-component edge removal rebuilds the adjacency list from the reduced edge set.
+- Full graph construction initializes the adjacency cache, while empty-graph handling and cache invalidation clear it. A defensive length check repairs a missing or inconsistent adjacency cache before incremental mutation.
+- Added a regression covering initial construction, forward insertion, backward acyclic insertion, and edge removal, comparing the cached adjacency against the canonical edge list at each stage.
+- Go formatting, unit tests, fuzzing, race detection, and vet remain unverified because recent GitHub Actions runs fail before providing usable job execution evidence.
