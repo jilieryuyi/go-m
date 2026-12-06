@@ -260,3 +260,18 @@ func TestResourceRecoverySchedulerRejectsUnknownDependency(t *testing.T) {
 		t.Fatal("expected unknown dependency to be rejected")
 	}
 }
+
+
+func TestResourceRecoverySchedulerRejectsDependencyCycles(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	root := ResourceRecoveryTaskRecord{ID: recoveryTaskID("cycle", "root"), Pool: "cycle", Key: "root", State: ResourceRecoveryTaskFailed, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	child := ResourceRecoveryTaskRecord{ID: recoveryTaskID("cycle", "child"), Pool: "cycle", Key: "child", State: ResourceRecoveryTaskPending, DependsOn: []string{root.ID}, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := store.Save(context.Background(), root); err != nil { t.Fatal(err) }
+	if err := store.Save(context.Background(), child); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+	if err := scheduler.ScheduleWithOptions(context.Background(), "cycle", "root", ResourceRecoveryTaskOptions{DependsOn: []string{child.ID}}); err == nil {
+		t.Fatal("expected dependency cycle to be rejected")
+	}
+}
