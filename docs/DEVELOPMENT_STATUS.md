@@ -13588,4 +13588,7 @@ GitHub Actions run 47677766117 was created for the implementation commit, but al
 - Reopening resumes after the last durable acknowledgement; failed checkpoint writes do not advance the in-memory cursor.
 - Added tests for monotonicity, concurrent advances, file persistence, cancellation, delivery/ack bounds, and resume behavior.
 - Limitations: one active session per consumer ID; bounded live streams can drop and require reopening from checkpoint; exactly-once side effects require application-level idempotency/transactions.
-- Commits: 472a884, 38f81be, f2b4dcb, 524a845, 23850a4, 74ca89a, 3cbded2, f0af2be. Exact-HEAD formatting/build/tests/race/vet remain unverified. See docs/P10-221.md.
+- Commits: 472a884, 38f81be, f2b4dcb, 524a845, 23850a4, 74ca89a, 3cbded2, f0af2be, b1429d8. Exact-HEAD formatting/build/tests/race/vet remain unverified. See docs/P10-221.md.
+
+
+P10-221 validation note: GitHub Actions run 47678268982 failed all five jobs before any step ran (zero steps reported). Source-level build/test/race/vet status remains unknown; no pass is claimed.
