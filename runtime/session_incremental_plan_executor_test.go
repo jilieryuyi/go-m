@@ -78,3 +78,27 @@ func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
 		}
 	}
 }
+
+
+func TestExecuteIncrementalPlanReturnsCancellationForEmptyPlan(t *testing.T) {
+	program := parseSessionProgram(t, `42`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 9)
+	if err != nil { t.Fatal(err) }
+	plan := IncrementalExecutionPlan{CurrentRevision:9}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	report, err := session.ExecuteIncrementalPlan(ctx, plan, 1)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("empty-plan error = %v, want context.Canceled", err)
+	}
+	if len(report.Steps) != 0 || len(report.Results) != 0 || report.Completed != 0 {
+		t.Fatalf("empty canceled plan published work: %+v", report)
+	}
+
+	report, err = session.ExecuteIncrementalPlan(context.Background(), plan, 1)
+	if err != nil { t.Fatalf("uncanceled empty plan error = %v", err) }
+	if len(report.Steps) != 0 || len(report.Results) != 0 {
+		t.Fatalf("empty plan report = %+v, want empty report", report)
+	}
+}
