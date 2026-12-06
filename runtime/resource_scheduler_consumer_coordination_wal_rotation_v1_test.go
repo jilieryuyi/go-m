@@ -49,6 +49,34 @@ func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
 	if !EqualWALManifestBytes(got, persisted) { t.Fatalf("persisted manifest differs: got=%+v want=%+v", persisted, got) }
 }
 
+
+func TestRotateFileWALV1RefusesLiveWriterLock(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-1"
+	manifest.ActiveFileName = "active-1.wal"
+	manifest.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")})
+	if err := os.WriteFile(filepath.Join(dir, "active-1.wal"), data, 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "active-1.wal.lock"), []byte("writer"), 0600); err != nil { t.Fatal(err) }
+
+	if _, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		"active-1", "active-1.wal", "active-2", "active-2.wal"); err == nil {
+		t.Fatal("rotation proceeded while active WAL writer lock existed")
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != manifest.Generation || persisted.ActiveSegmentID != "active-1" {
+		t.Fatalf("writer-lock rejection changed manifest: %+v", persisted)
+	}
+}
+
 func TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
