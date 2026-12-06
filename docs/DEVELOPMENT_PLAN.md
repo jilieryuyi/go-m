@@ -6407,3 +6407,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Record acquire, release, rollback, retry, and shutdown transitions.
 - [x] Add retry ordering, detachment, and retention-bound tests.
 - [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-207 — Manager-wide failed cleanup recovery
+
+- [x] Snapshot managed pools without holding the manager lock during cleanup callbacks.
+- [x] Discover failed-cleanup entries through detached pool lifecycle snapshots.
+- [x] Retry failed entries in deterministic pool/key order.
+- [x] Continue after independent failures and return per-resource outcomes plus an aggregate error.
+- [x] Record retry outcomes in the manager audit stream and honor context cancellation.
+- [ ] Run focused resource-manager tests, full tests, race detection, and vet on a functioning runner.
