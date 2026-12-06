@@ -28,6 +28,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-132 — Cross-process checkpoint locking
+
+- Added an eight-process CAS race against a shared local checkpoint directory; exactly one process may advance revision 1 to revision 2.
+- Verified final revision/history integrity and added malformed lock-metadata inspection coverage.
+- This validates separate processes on the local test filesystem only; it does not prove cross-host or network-filesystem semantics. Stale locks remain operator-managed.
+- Go tests and race checks have not been executed in this session.
+
 ## P10-131 — Cross-instance checkpoint CAS contention
 
 - Added a 16-way contention regression using independent file-store instances sharing one directory; exactly one writer may publish the same expected revision.
