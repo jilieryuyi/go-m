@@ -13560,3 +13560,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 
 
 P10-218 validation note: GitHub Actions run 47676981202 and its retry both failed before any job step executed (zero steps in all five jobs). No source-level validation result is available; see docs/P10-218.md.
+
+
+## P10-219 — Context-aware live task-event consumption (2026-12-07)
+
+- Added `ResourceRecoveryTaskEventSubscription.Next(ctx)` as a context-aware blocking read API while retaining the existing channel API.
+- Returns one event, a clean closed-stream result, or the caller's context error. Nil subscription/context are rejected; pre-canceled context takes precedence over buffered events.
+- Added regressions for normal delivery, close behavior, pre-canceled contexts, and cancellation with buffered events.
+- Commits: d90bc61, 9582427, 2388381. Exact-HEAD formatting, compilation, focused/full tests, race detection, and vet remain unverified. The workflow lookup for the documentation commit returned no runs; this is not a passing validation result. See docs/P10-219.md.
