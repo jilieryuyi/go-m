@@ -13280,3 +13280,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Owner and borrower leases now pass the final holder's Close context through to shared-resource cleanup. Canceled/failed final release remains retryable, with callback execution outside the resource mutex and a single releasing guard.
 - Added regression coverage for owner/borrower accounting, final-close cancellation, pre-canceled retry, in-flight retry cancellation, and eventual success.
 - Validation is unresolved: the GitHub Actions run associated with the test commit reported failure for all jobs, but job logs/artifacts were unavailable through the current integration. Do not treat this batch as validated; inspect/re-run Actions. See docs/P10-186.md.
+
+## P10-187 — Concurrent resource manager and pool
+
+- Added a keyed ResourcePool with single factory execution for concurrent acquisitions, independent keys, reference-counted leases, context-aware final cleanup, aggregate diagnostics, and explicit cleanup retry.
+- Close rejects active leases/in-flight operations, then retries and cleans all idle entries, including previously failed entries. A failed Close leaves the pool closed and the failed entry explicitly retryable.
+- Factory/cleanup callbacks run outside the pool mutex; callback panics become errors. Acquisition waiters may cancel without starting duplicate creation.
+- Added concurrency, cleanup recovery, close, and cancellation regression tests. Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified; inspect GitHub Actions before claiming validation. See docs/P10-187.md.
