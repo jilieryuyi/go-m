@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestOutboxIDIndexLookupResolvesAndRejectsAtomically(t *testing.T) {
@@ -44,7 +45,7 @@ func TestOutboxBatchAckMissingIDDoesNotMutateSnapshot(t *testing.T) {
 	if err == nil || len(claimed) != 0 {
 		t.Fatalf("invalid lease claim = %d, %v", len(claimed), err)
 	}
-	claimed, err = adapter.ClaimOutboxBatch(ctx, "lookup-worker", 1, 1)
+	claimed, err = adapter.ClaimOutboxBatch(ctx, "lookup-worker", time.Minute, 1)
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("claim = %d, %v", len(claimed), err)
 	}
