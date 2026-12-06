@@ -29,6 +29,7 @@ type ResourceManagerStats struct {
 	FailedCleanup int
 	Closed bool
 	Leaks int
+	DependencyEdges int
 }
 
 // ResourceDependency describes a resource required by another pooled resource.
@@ -147,6 +148,9 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	wrappedFactory := func(factoryCtx context.Context) (value any, cleanup func(context.Context) error, err error) {
 		transferred.Store(true)
 		value, underlyingCleanup, factoryErr := callResourceFactory(factoryCtx, factory)
+		if factoryErr == nil && underlyingCleanup == nil {
+			factoryErr = fmt.Errorf("resource factory returned nil cleanup callback")
+		}
 		cleanup = func(cleanupCtx context.Context) error {
 			if underlyingCleanup != nil {
 				if cleanupErr := callResourceCleanup(cleanupCtx, underlyingCleanup); cleanupErr != nil {
@@ -250,6 +254,7 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 		pools = append(pools, pool)
 	}
 	stats := ResourceManagerStats{Pools: len(pools), Closed: m.closed}
+	for _, edges := range m.dependencies { stats.DependencyEdges += len(edges) }
 	m.mu.Unlock()
 	for _, pool := range pools {
 		poolStats := pool.Stats()
