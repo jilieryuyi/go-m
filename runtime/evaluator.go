@@ -416,6 +416,15 @@ type valueEqualityPair struct {
 	rightDone   bool
 	leftValue   Value
 	rightValue  Value
+
+	leftTableIterator  TableRowIterator
+	rightTableIterator TableRowIterator
+	leftTableReady     bool
+	rightTableReady    bool
+	leftTableDone      bool
+	rightTableDone     bool
+	leftTableRow       Value
+	rightTableRow      Value
 }
 
 // valueEqualityPairRetainedBytes conservatively accounts for two Value headers,
@@ -442,6 +451,11 @@ func (state *valueEqualityState) popPending() {
 }
 
 func (state *valueEqualityState) finish(equal bool) {
+	for i := range state.pending {
+		pair := &state.pending[i]
+		if pair.leftTableIterator != nil { _ = invokeTableIteratorClose(pair.leftTableIterator); pair.leftTableIterator = nil }
+		if pair.rightTableIterator != nil { _ = invokeTableIteratorClose(pair.rightTableIterator); pair.rightTableIterator = nil }
+	}
 	clear(state.pending)
 	state.pending = nil
 	state.done = true
@@ -546,6 +560,24 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				pair.initialized = true
 				continue
+			case KindTable:
+				leftTable, leftOK := pair.left.Table()
+				rightTable, rightOK := pair.right.Table()
+				if !leftOK || !rightOK { state.finish(false); return false, nil }
+				leftColumns, rightColumns := leftTable.Columns(), rightTable.Columns()
+				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
+				rightNames := make(map[string]struct{}, len(rightColumns))
+				for _, column := range rightColumns { rightNames[column.Name] = struct{}{} }
+				for _, column := range leftColumns {
+					if _, found := rightNames[column.Name]; !found { state.finish(false); return false, nil }
+				}
+				leftIterator, err := leftTable.Iterate()
+				if err != nil { return false, err }
+				rightIterator, err := rightTable.Iterate()
+				if err != nil { _ = invokeTableIteratorClose(leftIterator); return false, err }
+				pair.leftTableIterator, pair.rightTableIterator = leftIterator, rightIterator
+				pair.initialized = true
+				continue
 			case KindRecord, KindEmbeddedDocument:
 				leftLength, leftOK := pair.left.RecordFieldCount()
 				rightLength, rightOK := pair.right.RecordFieldCount()
@@ -603,6 +635,30 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			state.popPending()
 			continue
 		}
+		if pair.left.Kind() == KindTable {
+			if !pair.leftTableReady && !pair.leftTableDone {
+				row, ok, err := invokeTableIteratorNext(pair.leftTableIterator, context)
+				if err != nil { return false, err }
+				if ok { pair.leftTableRow, pair.leftTableReady = row, true } else { pair.leftTableDone = true }
+			}
+			if !pair.rightTableReady && !pair.rightTableDone {
+				row, ok, err := invokeTableIteratorNext(pair.rightTableIterator, context)
+				if err != nil { return false, err }
+				if ok { pair.rightTableRow, pair.rightTableReady = row, true } else { pair.rightTableDone = true }
+			}
+			if pair.leftTableDone || pair.rightTableDone {
+				if pair.leftTableDone && pair.rightTableDone {
+					if err := invokeTableIteratorClose(pair.leftTableIterator); err != nil { return false, err }
+					pair.leftTableIterator = nil
+					if err := invokeTableIteratorClose(pair.rightTableIterator); err != nil { return false, err }
+					pair.rightTableIterator = nil
+					state.popPending()
+					continue
+				}
+				state.finish(false)
+				return false, nil
+			}
+		}
 		// Reserve one child frame before advancing the parent cursor. If the
 		// reservation fails, the current child and any one-sided dynamic read
 		// remain buffered in the parent frame for retry.
@@ -614,6 +670,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			childLeft, childRight = pair.leftValue, pair.rightValue
 			pair.leftReady, pair.rightReady = false, false
 			pair.leftValue, pair.rightValue = Value{}, Value{}
+		} else if pair.left.Kind() == KindTable {
+			childLeft, childRight = pair.leftTableRow, pair.rightTableRow
+			pair.leftTableRow, pair.rightTableRow = Value{}, Value{}
+			pair.leftTableReady, pair.rightTableReady = false, false
+			pair.index++
 		} else {
 			if err := context.consumeRows(1); err != nil {
 				return false, err
