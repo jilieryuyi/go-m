@@ -64,17 +64,35 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ListOutboxSna
 		lastID = decoded.LastID
 	}
 
-	records := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, len(snapshot.Outbox))
+	// Legacy snapshots without an index are served through a temporary
+	// derived index; the next successful mutation persists it atomically.
+	if snapshot.OutboxIndex == nil {
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&snapshot)
+	}
+	recordsByID := make(map[string]ResourceRecoveryTaskConsumerOutboxRecord, len(snapshot.Outbox))
 	for _, record := range snapshot.Outbox {
-		if state != "" && record.State != state {
-			continue
-		}
-		if lastID != "" && record.ID <= lastID {
-			continue
+		recordsByID[record.ID] = record
+	}
+	ids := snapshot.OutboxIndex.ByID
+	if state != "" {
+		ids = snapshot.OutboxIndex.ByState[state]
+	}
+	start := 0
+	if lastID != "" {
+		start = sort.Search(len(ids), func(i int) bool { return ids[i] > lastID })
+	}
+	end := start + limit + 1
+	if end > len(ids) {
+		end = len(ids)
+	}
+	records := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, end-start)
+	for _, id := range ids[start:end] {
+		record, ok := recordsByID[id]
+		if !ok {
+			return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("outbox index references missing record %q", id)
 		}
 		records = append(records, cloneResourceRecoveryTaskConsumerOutboxRecord(record))
 	}
-	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
 
 	page := ResourceRecoveryTaskConsumerOutboxPage{Records: records, Revision: snapshot.Revision}
 	if len(records) > limit {
