@@ -78,3 +78,52 @@ func TestInferTypesGenericInstantiationDoesNotMutateRegisteredSignature(t *testi
 		t.Fatalf("inference mutated caller-owned signature: %s", signature.String())
 	}
 }
+
+
+func TestInferTypesGenericInvocationInfersCallbackResultFromContextualParameter(t *testing.T) {
+	program, diagnostics := parser.Parse(`Transform({1, 2}, (item) => item + 1)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericTransformSignature()
+	registry, err := NewBuiltinRegistry("generic-contextual-callback-result-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
+		t.Fatalf("contextual callback result type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("contextual callback diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesGenericInvocationRejectsCallbackParameterVarianceMismatch(t *testing.T) {
+	program, diagnostics := parser.Parse(`Transform({1, 2}, (item as text) => item)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	signature := genericTransformSignature()
+	registry, err := NewBuiltinRegistry("generic-callback-variance-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("callback accepting text must not satisfy a callback parameterized by number")
+	}
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "not assignable to parameter type") ||
+			strings.Contains(diagnostic.Message, "callback type") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("missing callback compatibility diagnostic: %#v", inferred.Diagnostics)
+	}
+}
