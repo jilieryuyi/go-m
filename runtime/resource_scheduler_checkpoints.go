@@ -144,7 +144,7 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync event checkpoints: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close event checkpoints: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
-	if err := os.Rename(tmpName, s.path); err != nil { return fmt.Errorf("install event checkpoints: %w", err) }
+	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil { return fmt.Errorf("install event checkpoints: %w", err) }
 	if directory, err := os.Open(dir); err == nil { _ = directory.Sync(); _ = directory.Close() }
 	s.checkpoints = next
 	return nil
