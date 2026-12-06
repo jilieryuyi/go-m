@@ -786,3 +786,126 @@ func TestHostRegistryReplaceExecutorContextHonorsPreCanceledContext(t *testing.T
 		t.Fatal(err)
 	}
 }
+
+
+func TestHostRegistryCloseContextCancelsCallsAndClosesAfterDrain(t *testing.T) {
+	started := make(chan struct{})
+	callReturned := atomic.Bool{}
+	closed := make(chan struct{})
+	executor := &testHostExecutor{
+		execute: func(ctx context.Context, _ HostCall) (Value, error) {
+			close(started)
+			<-ctx.Done()
+			callReturned.Store(true)
+			return Value{}, ctx.Err()
+		},
+		closeFunc: func() error {
+			if !callReturned.Load() {
+				t.Error("executor closed before in-flight Execute returned")
+			}
+			close(closed)
+			return nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remoteWait", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "remoteWait()", function)
+		callDone <- callErr
+	}()
+	<-started
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := hosts.CloseContext(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("CloseContext error = %v, want context.DeadlineExceeded", err)
+	}
+	if !callReturned.Load() {
+		t.Fatal("in-flight executor did not observe cancellation")
+	}
+	if err := <-callDone; err == nil {
+		t.Fatal("canceled host call unexpectedly succeeded")
+	}
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("executor was not closed after the in-flight call drained")
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+	if statuses := hosts.ExecutorStatuses(); len(statuses) != 0 {
+		t.Fatalf("statuses after completed shutdown = %#v, want empty", statuses)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatalf("Close after completed CloseContext = %v", err)
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count after repeated close = %d, want 1", executor.closed.Load())
+	}
+}
+
+func TestHostRegistryCloseContextWithoutTimeoutWaitsForDrain(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	executor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			close(started)
+			<-release
+			return NumberFromInt64(1), nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("node", executor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remoteValue", "node", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "remoteValue()", function)
+		callDone <- callErr
+	}()
+	<-started
+
+	closeDone := make(chan error, 1)
+	go func() {
+		closeDone <- hosts.CloseContext(context.Background())
+	}()
+	deadline := time.After(2 * time.Second)
+	for {
+		if _, err := hosts.ExecutorGeneration("node"); !errors.Is(err, ErrHostRegistryClosed) {
+			select {
+			case <-deadline:
+				t.Fatal("registry did not stop accepting new calls")
+			case <-time.After(time.Millisecond):
+			}
+			continue
+		}
+		break
+	}
+	select {
+	case err := <-closeDone:
+		t.Fatalf("CloseContext returned before in-flight call drained: %v", err)
+	default:
+	}
+	close(release)
+	if err := <-callDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatal(err)
+	}
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+}
