@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// BenchmarkListValueSetCompositeLookupPositions characterizes the linear
-// structural fallback at representative hit positions and for a complete miss.
+// BenchmarkListValueSetCompositeLookupPositions characterizes exact fingerprint lookup at representative hit positions and for a complete miss.
 // The comparison metric excludes setup and is intentionally deterministic.
 func BenchmarkListValueSetCompositeLookupPositions(b *testing.B) {
 	for _, size := range []int{100, 1000, 10000} {
@@ -42,6 +41,7 @@ func BenchmarkListValueSetCompositeLookupPositions(b *testing.B) {
 				b.ReportAllocs()
 				b.ResetTimer()
 				startComparisons := set.stats.CompositeComparisons
+				startFingerprintHits := set.stats.FingerprintHits
 				for i := 0; i < b.N; i++ {
 					cursor := 0
 					found, err := set.contains(position.query, NewEvaluationContext(), &cursor)
@@ -55,7 +55,7 @@ func BenchmarkListValueSetCompositeLookupPositions(b *testing.B) {
 				}
 				b.StopTimer()
 				comparisons := set.stats.CompositeComparisons - startComparisons
-				fingerprintHits := set.stats.FingerprintHits
+				fingerprintHits := set.stats.FingerprintHits - startFingerprintHits
 				b.ReportMetric(float64(comparisons)/float64(b.N), "cmp/op")
 				b.ReportMetric(float64(fingerprintHits)/float64(b.N), "fp-hit/op")
 			})
