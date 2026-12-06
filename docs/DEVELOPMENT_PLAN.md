@@ -5993,3 +5993,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Sort actual fields before selecting unexpected closed-Record field diagnostics.
 - [x] Add declaration-order permutation regressions for both mismatch classes.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
+
+
+## P9-192 — Structured generic diagnostics
+
+- [x] Add stable machine-readable generic diagnostic codes.
+- [x] Add structured path metadata to GenericSignatureError.
+- [x] Populate shape mismatch code/path for callable and dependent-bound failures.
+- [x] Add public API regression tests for structured diagnostics.
+- [ ] Populate codes consistently across all inference, bound, validation, and propagation failures.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
