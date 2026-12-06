@@ -1725,3 +1725,61 @@ func TestGenericInferenceCacheReturnsDetachedNestedTypes(t *testing.T) {
 		t.Fatalf("cache entry was mutated through returned substitution: %#v", second["T"])
 	}
 }
+
+
+func TestGenericSubtypeRelationRetainsAllDeclarationLocations(t *testing.T) {
+	first := SourceSpan{File: "z.m", Start: 40, End: 45, StartLine: 4, StartColumn: 1, EndLine: 4, EndColumn: 6}
+	second := SourceSpan{File: "a.m", Start: 10, End: 15, StartLine: 1, StartColumn: 2, EndLine: 1, EndColumn: 7}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if len(constraints.relations) != 1 { t.Fatalf("logical relation count = %d, want 1", len(constraints.relations)) }
+	relation := constraints.relations[0]
+	if relation.Location == nil || *relation.Location != first {
+		t.Fatalf("primary relation location = %+v, want first declaration %+v", relation.Location, first)
+	}
+	if len(relation.Locations) != 2 || relation.Locations[0] != second || relation.Locations[1] != first {
+		t.Fatalf("relation locations = %+v, want sorted unique spans [%+v %+v]", relation.Locations, second, first)
+	}
+}
+
+func TestGenericSubtypeRelationMergeCloneAndFingerprintRetainLocations(t *testing.T) {
+	first := SourceSpan{File: "first.m", Start: 1, End: 3}
+	second := SourceSpan{File: "second.m", Start: 5, End: 8}
+	left := NewGenericConstraintSet()
+	right := NewGenericConstraintSet()
+	if err := left.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if err := right.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	before := left.Fingerprint()
+	if err := left.Merge(right); err != nil { t.Fatalf("Merge() error = %v", err) }
+	if left.Fingerprint() == before { t.Fatal("fingerprint did not change after adding relation declaration provenance") }
+	if got := left.relations[0].Locations; len(got) != 2 || got[0] != first || got[1] != second {
+		t.Fatalf("merged relation locations = %+v, want both declarations", got)
+	}
+	clone := left.Clone()
+	if len(clone.relations[0].Locations) != 2 { t.Fatalf("cloned relation locations = %+v", clone.relations[0].Locations) }
+	clone.relations[0].Locations[0].File = "mutated.m"
+	if left.relations[0].Locations[0].File != "first.m" {
+		t.Fatal("mutating cloned relation locations changed original")
+	}
+}
+
+func TestGenericConstraintEvidenceCarriesAllRelationDeclarationLocations(t *testing.T) {
+	first := SourceSpan{File: "one.m", Start: 1, End: 2}
+	second := SourceSpan{File: "two.m", Start: 3, End: 4}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	evidence := genericConstraintEvidence(primitive("number"), "argument.value", "T -> U", "lower", constraints.relations...)
+	if len(evidence.PropagationEdges) != 1 { t.Fatalf("propagation edges = %+v", evidence.PropagationEdges) }
+	edge := evidence.PropagationEdges[0]
+	if len(edge.RelationLocations) != 2 || edge.RelationLocations[0] != first || edge.RelationLocations[1] != second {
+		t.Fatalf("evidence relation locations = %+v, want both declaration spans", edge.RelationLocations)
+	}
+	diagnostic := (&GenericConstraintError{Evidence: []GenericConstraintEvidence{evidence}}).Diagnostic()
+	diagnostic.Evidence[0].PropagationEdges[0].RelationLocations[0].File = "diagnostic.m"
+	if evidence.PropagationEdges[0].RelationLocations[0].File != "one.m" {
+		t.Fatal("Diagnostic() returned aliased relation declaration locations")
+	}
+}
