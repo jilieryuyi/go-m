@@ -268,3 +268,40 @@ func BenchmarkListValueSetCompositeLookup100(b *testing.B) {
 		}
 	}
 }
+
+
+func TestListValueSetStatsSeparateScalarAndStructuralWork(t *testing.T) {
+	set := &listValueSet{}
+	first := ListValue(NumberFromInt64(1))
+	second := ListValue(NumberFromInt64(2))
+	set.add(first)
+	set.add(second)
+
+	for _, candidate := range []Value{NumberFromInt64(7), NumberFromInt64(7)} {
+		cursor := 0
+		if found, err := set.contains(candidate, NewEvaluationContext(), &cursor); err != nil || found {
+			t.Fatalf("scalar miss = %t, err=%v; want false", found, err)
+		}
+	}
+	cursor := 0
+	if found, err := set.contains(NumberFromInt64(1), NewEvaluationContext(), &cursor); err != nil || !found {
+		t.Fatalf("scalar hit = %t, err=%v; want true", found, err)
+	}
+
+	cursor = 0
+	if found, err := set.contains(ListValue(NumberFromInt64(2)), NewEvaluationContext(), &cursor); err != nil || !found {
+		t.Fatalf("composite hit = %t, err=%v; want true", found, err)
+	}
+	if got := set.stats.ScalarLookups; got != 3 {
+		t.Fatalf("scalar lookups = %d, want 3", got)
+	}
+	if got := set.stats.ScalarHits; got != 1 {
+		t.Fatalf("scalar hits = %d, want 1", got)
+	}
+	if got := set.stats.CompositeComparisons; got != 2 {
+		t.Fatalf("composite comparisons = %d, want 2 (one miss then one hit)", got)
+	}
+	if got := set.stats.CompositeHits; got != 1 {
+		t.Fatalf("composite hits = %d, want 1", got)
+	}
+}
