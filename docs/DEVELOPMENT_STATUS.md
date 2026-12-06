@@ -12928,3 +12928,14 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The run-state aggregator still scans task statuses after transitions, and expired-lease discovery still scans Running tasks. Therefore this change optimizes Ready-candidate selection, not the full end-to-end claim complexity; state counters and an expiry index remain follow-up work.
 - Implementation: 8ac744bf01bbddd121f55192e6e92ce18884a0b2; recovery/checkpoint integration: 0f2c7f0c073d335f95436bedbf3babb171953115 and d93aba07ba4f39b3008aea0569cb1dc40b6b6eea; overflow correction: 094862a8b935c36f7c9e804cb2e1ce5ee883ead1; tests: 9e6de12362aae2516a2b425ac006b713cc9b17fa.
 - Go tests, race checks, and benchmarks have not been run in this environment. CI must be checked at the exact latest HEAD before making validation claims.
+
+
+## P10-136 — Incremental task-state counters (2026-12-06)
+
+- Added per-state task counters to the run controller. The authoritative snapshot remains unchanged; the counters are a derived in-memory aggregate protected by the scheduler mutex.
+- `setTaskStateLocked` now updates the old/new state counters together with the Ready index and task snapshot. `updateRunStateLocked` derives Pending/Running/Succeeded/Failed from counters in O(1), rather than scanning all task records after every transition.
+- Constructor initialization rebuilds counters before dependency readiness propagation. Checkpoint restoration rebuilds counters after importing snapshot task states and before recomputing readiness, so subsequent transitions remain balanced.
+- Added lifecycle and deterministic randomized-transition consistency tests that compare every counter against a fresh count of the authoritative snapshot. Added allocation-reporting microbenchmarks for 256/4096/16384 tasks; no benchmark results are claimed until executed.
+- The Ready index remains maintained alongside counters. Expired lease discovery still scans Running tasks; an expiry index is a separate follow-up and must account for lease renewal, reclamation, cancellation, and recovery.
+- Implementation: ff57cb6bfd45a13fada107e2e461df5b9f5af78b. Restore integration: e66492ac71ce5c3c44e1d2421f46431999e5ab90. Tests/benchmarks: 7cc1404ff3dedea74257951653ca68ea567c972a.
+- Go tests, race checks, and benchmarks have not been executed in this environment. CI status must be checked at the latest source revision; zero-step runner failures are not test results.
