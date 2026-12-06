@@ -419,18 +419,17 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	if index, exists := s.relationIndex[genericConstraintRelationKey{sub: sub, super: super}]; exists {
 		relation := &s.relations[index]
 			if location != nil {
-				before := len(relation.Locations)
-				relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
-				relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, *location), Location: *location})
-				if relation.Location == nil { relation.Location = cloneSourceSpan(location) }
-				if len(relation.Locations) != before {
-					sortGenericSourceSpans(relation.Locations)
-					s.relationVersion++
-					s.advanceCachedComponentGraphVersion()
-				}
+			before := len(relation.Locations)
+			relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
+			relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, *location), Location: *location})
+			if relation.Location == nil { relation.Location = cloneSourceSpan(location) }
+			if len(relation.Locations) != before {
+				sortGenericSourceSpans(relation.Locations)
+				s.relationVersion++
+				s.advanceCachedComponentGraphVersion()
 			}
-			return nil
 		}
+		return nil
 	}
 	locations := []SourceSpan(nil)
 	if location != nil { locations = []SourceSpan{*cloneSourceSpan(location)} }
