@@ -119,7 +119,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Reworked `NullableType` to flatten nested nullable wrappers with an iterative loop instead of recursive calls.
 - Preserved canonical handling for Any, Unknown, Null, Never, and malformed nullable nodes with a nil item.
 - Added deep-chain regressions at 50,000 and 20,000 levels, including terminal Any/Unknown/Null/Never cases.
-- This closes a stack-safety gap in the result-normalization path used by P9-148; exact-HEAD Go execution and CI validation remain pending.
+- This closes a stack-safety gap in the result-normalization path used by P9-148. Exact-HEAD Actions run #11008 failed all five jobs but exposed no runner step metadata or logs; the cause is undetermined. Local Go execution is unavailable, so no test pass is claimed.
 
 ## Active work
 
