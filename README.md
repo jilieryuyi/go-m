@@ -1285,3 +1285,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-252 — Persist lease generations during atomic recovery handoff](docs/P10-252.md)
 - [P10-253 — Concurrent expired-lease takeover fencing](docs/P10-253.md)
 - [P10-254 — Deterministic handoff time boundary](docs/P10-254.md)
+- [P10-255 — Cross-instance file-store CAS fencing](docs/P10-255.md)
