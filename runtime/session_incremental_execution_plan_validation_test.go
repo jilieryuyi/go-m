@@ -357,3 +357,72 @@ func TestValidateIncrementalExecutionPlanChecksChangeDiffMetadata(t *testing.T) 
 		}
 	})
 }
+
+
+func TestValidateIncrementalExecutionPlanChecksModificationAndEdgeMetadata(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main;
+		A = B;
+		B = 1;
+		Stable = 9;
+	`)
+	currentProgram := parseSessionProgram(t, `section Main;
+		A = C + 1;
+		B = 1;
+		C = 2;
+		Stable = 9;
+	`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 34)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 35)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
+		t.Fatalf("valid plan rejected: %v", err)
+	}
+
+	t.Run("modified entry without reason", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Modified[0].ModificationKinds = 0
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "invalid modification kinds") {
+			t.Fatalf("error = %v, want missing modification reason rejection", err)
+		}
+	})
+	t.Run("modified entry with unknown reason", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Modified[0].ModificationKinds = ^semantic.MemberModificationKind(0)
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "invalid modification kinds") {
+			t.Fatalf("error = %v, want unknown modification reason rejection", err)
+		}
+	})
+	t.Run("added entry carries modification reason", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Added[0].ModificationKinds = semantic.MemberValueChanged
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "has modification kinds") {
+			t.Fatalf("error = %v, want added modification reason rejection", err)
+		}
+	})
+	t.Run("edge both added and removed", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.RemovedEdges = append(mutated.Diff.RemovedEdges, mutated.Diff.AddedEdges[0])
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "both added and removed") {
+			t.Fatalf("error = %v, want contradictory edge rejection", err)
+		}
+	})
+	t.Run("dependency change without edge", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.AddedEdges = nil
+		mutated.Diff.RemovedEdges = nil
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "has no added or removed dependency edge") {
+			t.Fatalf("error = %v, want missing edge evidence rejection", err)
+		}
+	})
+}
