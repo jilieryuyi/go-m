@@ -1,6 +1,13 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-277 — Concurrent Outbox dispatch stress coverage
+
+- Added a multi-worker stress regression with 96 Outbox records, eight independent Dispatcher instances, bounded per-dispatcher worker pools, and exactly-once-per-record assertions for the no-failure in-process run.
+- Hardened Dispatcher nil-context validation and feeder cancellation when the heartbeat cancels dispatch.
+- This exercises the in-memory CAS implementation only; cross-process storage, process crashes, network partitions, and crash-after-side-effect recovery remain untested. See docs/P10-277.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. No passing CI result is claimed.
+
 ## P10-276 — Outbox lease renewal and Dispatcher heartbeat
 
 - Added atomic `RenewOutboxBatch`; it validates all IDs, owners, active leases, and delivery generations before extending any lease.
