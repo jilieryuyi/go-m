@@ -1248,3 +1248,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-221 — Durable event consumer checkpoints and resume sessions](docs/P10-221.md)
+
+- [P10-222 — Consumer Group leases and fencing generations](docs/P10-222.md)
