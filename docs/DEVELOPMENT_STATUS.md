@@ -13106,3 +13106,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added snapshot namespace tests: fresh graph builds receive distinct versions, while `CloneSnapshot` retains the source version and cache namespace.
 - Existing concurrent lifecycle test remains the race-detector target for overlapping Get, Store, ApplyPlan, InvalidateSnapshot, Stats, and Clear.
 - Added `docs/P10-146.md`. CI/test execution remains unverified until runners are allocated.
+
+## P10-147 — Explicit member type cache snapshot retention (2026-12-06)
+
+- Added an opt-in atomic retention API that removes cached member types outside a caller-supplied set of live dependency-graph snapshot versions.
+- Empty retention sets clear all entries; duplicate versions are harmless; cloned snapshots share their source version and are retained together.
+- Retention updates the existing invalidation counter and reports removed entries. It does not infer reachability or prune automatically.
+- Added tests for current/clone retention, old and future snapshot pruning, empty-set clearing, and statistics.
+- Added `docs/P10-147.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
