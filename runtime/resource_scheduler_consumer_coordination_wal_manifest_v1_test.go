@@ -104,3 +104,46 @@ func TestWALManifestV1RejectsSymlinkSegment(t *testing.T) {
 		t.Fatal("symlink segment was accepted")
 	}
 }
+
+func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer:committer,
+		Resolver:func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"segment-proof-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")},
+	)
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "segment-stream", data); err != nil { t.Fatal(err) }
+	dir := t.TempDir()
+	segmentPath := filepath.Join(dir, "segment-0001.wal")
+	if err := os.WriteFile(segmentPath, data, 0600); err != nil { t.Fatal(err) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(segmentPath)
+	if err != nil { t.Fatal(err) }
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	manifestStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	manifest, err := manifestStore.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{{
+		ID:"segment-0001", FileName:filepath.Base(segmentPath), FirstSequence:1, LastSequence:2,
+		FrameCount:2, ByteSize:size, SHA256:digest, SealedAt:time.Now().UTC(),
+	}}
+	if err := manifestStore.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+	proof, err := recovery.BuildSegmentRetentionProof(ctx, "segment-stream", manifestStore, dir, "segment-0001")
+	if err != nil { t.Fatal(err) }
+	if proof.SegmentID != "segment-0001" || proof.ManifestGeneration != 1 || proof.FirstSequence != 1 ||
+		proof.LastSequence != 2 || proof.FrameCount != 2 || proof.ProofHash == ([32]byte{}) {
+		t.Fatalf("invalid segment retention proof: %+v", proof)
+	}
+}
