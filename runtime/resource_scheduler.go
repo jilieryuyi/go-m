@@ -99,6 +99,8 @@ func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceR
 }
 
 // ResourceRecoverySchedulerConfig controls bounded retry execution.
+// LeaseDuration controls how long a Running task is owned before its lease must
+// be renewed. TaskTimeout bounds each cleanup attempt; zero disables that bound.
 type ResourceRecoverySchedulerConfig struct {
 	Workers int
 	QueueCapacity int
@@ -135,7 +137,9 @@ type resourceRecoveryTaskKey struct {
 }
 
 // ResourceRecoveryScheduler retries failed resource cleanups with bounded
-// concurrency, a bounded queue, durable task-state abstraction, and deduplication.
+// concurrency, a bounded queue, durable task-state abstraction, lease renewal,
+// per-attempt timeouts, and deduplication. Only one active scheduler may own a
+// given task store; startup rejects records that still carry an unexpired lease.
 type ResourceRecoveryScheduler struct {
 	manager *ResourceManager
 	config ResourceRecoverySchedulerConfig
