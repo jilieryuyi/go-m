@@ -252,6 +252,12 @@ func (s *ResourceRecoveryScheduler) Schedule(pool, key string) error {
 // ScheduleContext enqueues a cleanup retry bound to ctx. Canceling ctx stops
 // further attempts and interrupts an exponential-backoff wait.
 func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, key string) error {
+	return s.ScheduleWithOptions(ctx, pool, key, ResourceRecoveryTaskOptions{})
+}
+
+// ScheduleWithOptions schedules cleanup with descending priority and optional
+// success dependencies. A task is eligible only after every dependency succeeds.
+func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, pool, key string, options ResourceRecoveryTaskOptions) error {
 	if s == nil { return fmt.Errorf("nil resource recovery scheduler") }
 	if ctx == nil { return fmt.Errorf("nil recovery task context") }
 	if err := ctx.Err(); err != nil { return err }
@@ -261,11 +267,12 @@ func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, k
 	defer s.mu.Unlock()
 	if s.closing { return ErrResourceRecoverySchedulerClosed }
 	if _, exists := s.pending[taskKey]; exists { return nil }
-	if len(s.queue) >= cap(s.queue) { return ErrResourceRecoveryQueueFull }
+	if len(s.queue) >= s.queueCapacity { return ErrResourceRecoveryQueueFull }
 	now := time.Now()
 	record := ResourceRecoveryTaskRecord{
 		ID: recoveryTaskID(pool, key), Pool: pool, Key: key,
 		State: ResourceRecoveryTaskPending, CreatedAt: now, UpdatedAt: now,
+		Priority: options.Priority, DependsOn: append([]string(nil), options.DependsOn...),
 	}
 	if existing, ok, err := s.store.Get(ctx, record.ID); err != nil {
 		return fmt.Errorf("read recovery task before scheduling: %w", err)
@@ -276,46 +283,109 @@ func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, k
 			record.Attempts = existing.Attempts
 		}
 	}
+	seen := make(map[string]struct{}, len(record.DependsOn))
+	for _, dependencyID := range record.DependsOn {
+		if dependencyID == "" || dependencyID == record.ID { return fmt.Errorf("invalid recovery task dependency %q", dependencyID) }
+		if _, duplicate := seen[dependencyID]; duplicate { return fmt.Errorf("duplicate recovery task dependency %q", dependencyID) }
+		seen[dependencyID] = struct{}{}
+		if _, exists, err := s.store.Get(ctx, dependencyID); err != nil {
+			return fmt.Errorf("read recovery dependency %q: %w", dependencyID, err)
+		} else if !exists {
+			return fmt.Errorf("recovery dependency %q does not exist", dependencyID)
+		}
+	}
 	if err := s.store.Save(ctx, record); err != nil {
 		return fmt.Errorf("persist recovery task before scheduling: %w", err)
 	}
 	task := resourceRecoveryTask{pool: pool, key: key, ctx: ctx, record: record}
-	select {
-	case s.queue <- task:
-		s.pending[taskKey] = struct{}{}
-		return nil
-	default:
-		record.State = ResourceRecoveryTaskFailed
-		record.LastError = ErrResourceRecoveryQueueFull.Error()
-		record.UpdatedAt = time.Now()
-		_ = s.store.Save(context.Background(), record)
-		return ErrResourceRecoveryQueueFull
+	s.queueSequence++
+	task.sequence = s.queueSequence
+	s.queue = append(s.queue, task)
+	s.pending[taskKey] = struct{}{}
+	s.queueChanged.Signal()
+	return nil
+}
+
+func (s *ResourceRecoveryScheduler) dependenciesReady(task resourceRecoveryTask) (bool, error) {
+	for _, id := range task.record.DependsOn {
+		record, exists, err := s.store.Get(context.Background(), id)
+		if err != nil { return false, fmt.Errorf("read dependency %q: %w", id, err) }
+		if !exists { return false, fmt.Errorf("dependency %q disappeared", id) }
+		switch record.State {
+		case ResourceRecoveryTaskSucceeded:
+			continue
+		case ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
+			return false, fmt.Errorf("dependency %q ended in state %q", id, record.State)
+		default:
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		best := -1
+		for i := 0; i < len(s.queue); i++ {
+			task := s.queue[i]
+			ready, dependencyErr := s.dependenciesReady(task)
+			if dependencyErr != nil {
+				task.record.State = ResourceRecoveryTaskFailed
+				task.record.LastError = dependencyErr.Error()
+				task.record.UpdatedAt = time.Now()
+				_ = s.store.Save(context.Background(), task.record)
+				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
+				s.queue = append(s.queue[:i], s.queue[i+1:]...)
+				i--
+				continue
+			}
+			if !ready { continue }
+			if best < 0 || task.record.Priority > s.queue[best].record.Priority ||
+				(task.record.Priority == s.queue[best].record.Priority && task.sequence < s.queue[best].sequence) {
+				best = i
+			}
+		}
+		if best >= 0 {
+			task := s.queue[best]
+			s.queue = append(s.queue[:best], s.queue[best+1:]...)
+			s.running++
+			return task, true
+		}
+		if s.closing && len(s.queue) == 0 { return resourceRecoveryTask{}, false }
+		if s.closing {
+			for _, task := range s.queue {
+				task.record.State = ResourceRecoveryTaskFailed
+				task.record.LastError = "recovery dependency cannot complete during scheduler shutdown"
+				task.record.UpdatedAt = time.Now()
+				_ = s.store.Save(context.Background(), task.record)
+				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
+			}
+			s.queue = nil
+			return resourceRecoveryTask{}, false
+		}
+		s.queueChanged.Wait()
 	}
 }
 
 func (s *ResourceRecoveryScheduler) worker() {
 	defer s.workers.Done()
-	for task := range s.queue {
-		s.mu.Lock()
-		s.running++
-		s.mu.Unlock()
+	for {
+		task, ok := s.nextTask()
+		if !ok { return }
 		err := s.retry(task)
 		s.mu.Lock()
 		s.running--
 		delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
-		if err == nil {
-			s.succeeded++
-		} else if errors.Is(err, ErrResourceRecoveryTaskTimeout) {
-			s.timedOut++
-		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			s.canceled++
-		} else {
-			s.failed++
-		}
+		if err == nil { s.succeeded++
+		} else if errors.Is(err, ErrResourceRecoveryTaskTimeout) { s.timedOut++
+		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) { s.canceled++
+		} else { s.failed++ }
+		s.queueChanged.Broadcast()
 		s.mu.Unlock()
 	}
 }
-
 
 func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, pool, key string, record ResourceRecoveryTaskRecord) error {
 	taskCtx := ctx
