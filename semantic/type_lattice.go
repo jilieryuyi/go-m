@@ -58,8 +58,10 @@ func greatestLowerBoundAcyclic(left, right Type) Type {
 		return NeverType()
 	case TypeList:
 		if left.Item == nil || right.Item == nil { return NeverType() }
+		// The intersection of two list domains may still contain the empty
+		// list even when their element domains are disjoint. list<never> is
+		// therefore a valid and more precise lower bound than never.
 		item := greatestLowerBoundAcyclic(*left.Item, *right.Item)
-		if item.Kind == TypeNever { return NeverType() }
 		return Type{Kind:TypeList, Item:typePointer(item)}
 	case TypeRecord:
 		return greatestLowerBoundRecords(left, right)
@@ -90,8 +92,14 @@ func unwrapNullable(value Type) (Type, bool) {
 func greatestLowerBoundRecords(left, right Type) Type {
 	leftByName := make(map[string]TypeField, len(left.Fields))
 	rightByName := make(map[string]TypeField, len(right.Fields))
-	for _, field := range left.Fields { leftByName[field.Name] = field }
-	for _, field := range right.Fields { rightByName[field.Name] = field }
+	for _, field := range left.Fields {
+		if _, duplicate := leftByName[field.Name]; duplicate { return NeverType() }
+		leftByName[field.Name] = field
+	}
+	for _, field := range right.Fields {
+		if _, duplicate := rightByName[field.Name]; duplicate { return NeverType() }
+		rightByName[field.Name] = field
+	}
 
 	// Closed records require an exact field set. An open operand can add
 	// constraints, but it cannot force a required field absent from a closed
