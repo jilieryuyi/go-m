@@ -12361,3 +12361,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added validation of actual callable types before generic constraint collection.
 - Added regression tests for recursive declared types, dependent bounds, and actual callable types.
 - See [P9-181](P9-181.md). Local Go validation was not available in the editing environment; exact-HEAD CI remains the acceptance gate.
+
+
+## P9-182 — Multi-binder generic inference regression coverage
+
+- Added direct public-API coverage for independent T/U inference across nested List and Table/Record parameters.
+- Verified substitution of both binders through a nested Record return type.
+- Verified that an unused declared binder is reported as uninferred, with a binder-specific diagnostic.
+- The batch tests existing solver functionality; it does not claim new syntax or solver capabilities.
+- See [P9-182](P9-182.md). Local Go validation has not been run; GitHub Actions currently fails without step-level diagnostics.
