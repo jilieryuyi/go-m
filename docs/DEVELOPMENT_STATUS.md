@@ -13279,4 +13279,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `RegisterSharedResourceContext` and `SessionSharedResource.RetryCleanupContext`; existing APIs remain compatible.
 - Owner and borrower leases now pass the final holder's Close context through to shared-resource cleanup. Canceled/failed final release remains retryable, with callback execution outside the resource mutex and a single releasing guard.
 - Added regression coverage for owner/borrower accounting, final-close cancellation, pre-canceled retry, in-flight retry cancellation, and eventual success.
-- Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-186.md.
+- Validation is unresolved: the GitHub Actions run associated with the test commit reported failure for all jobs, but job logs/artifacts were unavailable through the current integration. Do not treat this batch as validated; inspect/re-run Actions. See docs/P10-186.md.
