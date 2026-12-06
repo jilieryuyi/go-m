@@ -116,6 +116,7 @@ func RestoreTableIncrementalExecutionRun(
 		run.snapshot.State=TableIncrementalRunPending
 		run.updateRunStateLocked()
 	}
+	run.rebuildReadyIndexLocked()
 	return run,nil
 }
 
