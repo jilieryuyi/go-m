@@ -1,0 +1,147 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// ResourceRecoveryTaskEventConsumerLeaseSession maintains one consumer-group
+// lease by renewing it periodically until Close or lease loss.
+type ResourceRecoveryTaskEventConsumerLeaseSession struct {
+	store ResourceRecoveryTaskEventConsumerLeaseStore
+	ttl time.Duration
+	cancel context.CancelFunc
+	done chan struct{}
+	lost chan error
+	mu sync.RWMutex
+	lease ResourceRecoveryTaskEventConsumerLease
+	closeOnce sync.Once
+	closeErr error
+}
+
+// StartResourceRecoveryTaskEventConsumerLeaseSession acquires a lease and
+// starts its heartbeat loop. A zero heartbeat interval defaults to ttl/3.
+func StartResourceRecoveryTaskEventConsumerLeaseSession(
+	ctx context.Context,
+	store ResourceRecoveryTaskEventConsumerLeaseStore,
+	groupID, consumerID string,
+	ttl, heartbeatInterval time.Duration,
+) (*ResourceRecoveryTaskEventConsumerLeaseSession, error) {
+	if store == nil {
+		return nil, fmt.Errorf("nil consumer lease store")
+	}
+	if err := validateResourceRecoveryConsumerLeaseRequest(ctx, groupID, consumerID, ttl); err != nil {
+		return nil, err
+	}
+	if heartbeatInterval == 0 {
+		heartbeatInterval = ttl / 3
+		if heartbeatInterval <= 0 {
+			heartbeatInterval = time.Nanosecond
+		}
+	}
+	if heartbeatInterval <= 0 || heartbeatInterval >= ttl {
+		return nil, fmt.Errorf("heartbeat interval must be positive and shorter than lease TTL")
+	}
+	lease, err := store.Acquire(ctx, groupID, consumerID, ttl)
+	if err != nil {
+		return nil, err
+	}
+	sessionCtx, cancel := context.WithCancel(ctx)
+	session := &ResourceRecoveryTaskEventConsumerLeaseSession{
+		store: store, ttl: ttl, cancel: cancel, done: make(chan struct{}),
+		lost: make(chan error, 1), lease: lease,
+	}
+	go session.run(sessionCtx, heartbeatInterval)
+	return session, nil
+}
+
+func (s *ResourceRecoveryTaskEventConsumerLeaseSession) run(ctx context.Context, interval time.Duration) {
+	defer close(s.done)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.mu.RLock()
+			current := s.lease
+			s.mu.RUnlock()
+			renewed, err := s.store.Renew(ctx, current, s.ttl)
+			if err != nil {
+				select {
+				case s.lost <- err:
+				default:
+				}
+				s.cancel()
+				return
+			}
+			s.mu.Lock()
+			s.lease = renewed
+			s.mu.Unlock()
+		}
+	}
+}
+
+// Lease returns the most recently renewed lease snapshot.
+func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Lease() ResourceRecoveryTaskEventConsumerLease {
+	if s == nil {
+		return ResourceRecoveryTaskEventConsumerLease{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lease
+}
+
+// Lost is closed when the session ends. It yields one error if renewal failed.
+func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Lost() <-chan error {
+	if s == nil {
+		ch := make(chan error)
+		close(ch)
+		return ch
+	}
+	return s.lost
+}
+
+// Done is closed when the heartbeat loop exits.
+func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Done() <-chan struct{} {
+	if s == nil {
+		ch := make(chan struct{})
+		close(ch)
+		return ch
+	}
+	return s.done
+}
+
+// Close stops heartbeats, waits for the loop, then releases the last lease.
+// A lease already lost is not released using its stale fencing token.
+func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Close(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	s.closeOnce.Do(func() {
+		s.cancel()
+		<-s.done
+		select {
+		case err := <-s.lost:
+			s.closeErr = err
+			return
+		default:
+		}
+		if ctx == nil {
+			s.closeErr = fmt.Errorf("nil consumer lease close context")
+			return
+		}
+		if err := ctx.Err(); err != nil {
+			s.closeErr = err
+			return
+		}
+		s.mu.RLock()
+		lease := s.lease
+		s.mu.RUnlock()
+		s.closeErr = s.store.Release(ctx, lease)
+	})
+	return s.closeErr
+}
