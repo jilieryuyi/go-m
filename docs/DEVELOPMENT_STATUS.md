@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-156 — Worklist execution guard and queue efficiency
+
+- Changed the SCC worklist to use a head index instead of removing the first slice element on every dequeue, avoiding repeated queue-slice shifting.
+- Added a component-size-scaled work-item budget with a minimum floor. If candidate churn exceeds the budget, propagation returns a structured diagnostic naming the SCC instead of consuming unbounded work.
+- The guard is a last-resort termination boundary; ordinary convergence is still determined by candidate fingerprints and constraint-state changes.
+- No change to inference selection or bound semantics. Full CI confirmation remains blocked by Actions runs failing before job steps start.
+
 ## P9-155 — Candidate-driven structural bound worklists
 
 - Replaced repeated full-component scans with a deterministic worklist. Each binder is initially queued once; after a constraint update and cached solve, only binders whose inferred candidate fingerprint differs from their last processed candidate are queued again.
