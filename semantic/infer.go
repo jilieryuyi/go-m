@@ -200,8 +200,10 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 			if value.CanInterface() {
 				if node, ok := value.Interface().(ast.Expr); ok { delete(in.result.Types, node) }
 				if node, ok := value.Interface().(ast.Node); ok {
-					if _, isBinding := node.(*ast.LetBinding); isBinding { delete(in.declarations, node) }
-					if _, isParameter := node.(*ast.Parameter); isParameter { delete(in.declarations, node) }
+					delete(in.declarations, node)
+					delete(in.narrowedTypes, node)
+					delete(in.eachParameterTypes, node)
+					delete(in.parameterTypes, node)
 				}
 			}
 			visit(value.Elem())
