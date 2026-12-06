@@ -116,6 +116,7 @@ func (s *MemoryResourceRecoveryTaskConsumerGroupStateStore) CompareAndSwap(ctx c
 	actual := uint64(0)
 	if exists { actual = current.Revision }
 	if actual != expectedRevision { return fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, actual) }
+	if expectedRevision == ^uint64(0) { return fmt.Errorf("consumer group revision overflow: cannot advance beyond %d", expectedRevision) }
 	if next.Revision != expectedRevision+1 { return fmt.Errorf("next revision must equal expected revision plus one") }
 	if exists && next.Epoch < current.Epoch { return fmt.Errorf("consumer group epoch cannot move backwards") }
 	s.groups[next.GroupID] = cloneResourceRecoveryTaskConsumerGroupState(next)
@@ -182,6 +183,7 @@ func (s *FileResourceRecoveryTaskConsumerGroupStateStore) CompareAndSwap(ctx con
 	actual := uint64(0)
 	if exists { actual = current.Revision }
 	if actual != expectedRevision { return fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, actual) }
+	if expectedRevision == ^uint64(0) { return fmt.Errorf("consumer group revision overflow: cannot advance beyond %d", expectedRevision) }
 	if next.Revision != expectedRevision+1 { return fmt.Errorf("next revision must equal expected revision plus one") }
 	if exists && next.Epoch < current.Epoch { return fmt.Errorf("consumer group epoch cannot move backwards") }
 	groups := make(map[string]ResourceRecoveryTaskConsumerGroupState, len(s.groups)+1)
