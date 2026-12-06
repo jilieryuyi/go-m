@@ -440,3 +440,42 @@ func TestFileResourceRecoveryTaskStorePublishesOnlyCommittedEvents(t *testing.T)
 		}
 	}
 }
+
+func TestFileResourceRecoveryTaskStoreAtomicReplaySubscription(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "replay.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	ctx := context.Background()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("file-replay", "task"), Pool: "file-replay", Key: "task",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+
+	replay, sub, err := store.SubscribeTaskEventsFrom(ctx, ResourceRecoveryTaskEventFilter{TaskID: record.ID}, 0, 4)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	if len(replay) != 2 || replay[0].Sequence != 1 || replay[1].Sequence != 2 {
+		t.Fatalf("file replay = %+v, want sequences 1 and 2", replay)
+	}
+	record.State = ResourceRecoveryTaskSucceeded
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	select {
+	case event := <-sub.Events:
+		if event.Sequence != 3 || event.To != ResourceRecoveryTaskSucceeded {
+			t.Fatalf("file live event = %+v, want sequence 3 succeeded", event)
+		}
+	default:
+		t.Fatal("expected committed file event after replay handoff")
+	}
+
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	events, err := reopened.ListEvents(ctx, "")
+	if err != nil { t.Fatal(err) }
+	if len(events) != 3 || events[2].Sequence != 3 {
+		t.Fatalf("persisted event history = %+v, want continuous sequence 1..3", events)
+	}
+}
