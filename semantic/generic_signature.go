@@ -137,10 +137,6 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 	// even though its evidence was introduced by another binder's structural
 	// bound (for example T's List<U>). Recover those declaration sites from
 	// canonical evidence paths instead of reporting only the conflicting binder.
-	parameterByName := make(map[string]GenericParameter, len(parameters))
-	for _, parameter := range parameters {
-		parameterByName[parameter.Name] = parameter
-	}
 	for evidenceIndex := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[evidenceIndex]
 		for _, source := range evidence.SourceSegments {
