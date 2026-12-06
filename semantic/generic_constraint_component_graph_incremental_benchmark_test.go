@@ -49,7 +49,7 @@ func BenchmarkGenericConstraintIncrementalBackwardNarrowInterval(b *testing.B) {
 				_ = constraints.RelationComponentGraph()
 				// Each pair is an independent edge. This backward insertion
 				// affects only the first two pairs, regardless of graph size.
-				if err := constraints.AddSubtypeRelation("N000003", "N000000"); err != nil {
+				if err := constraints.AddSubtypeRelation("N000004", "N000000"); err != nil {
 					b.Fatal(err)
 				}
 				_ = constraints.RelationComponentGraph()
@@ -60,7 +60,18 @@ func BenchmarkGenericConstraintIncrementalBackwardNarrowInterval(b *testing.B) {
 
 func benchmarkGenericConstraintDisjointPairs(count int) *GenericConstraintSet {
 	constraints := NewGenericConstraintSet()
-	for index := 0; index+1 < count; index += 2 {
+	// A four-node chain occupies the first four topological positions.
+	for index := 0; index < 3; index++ {
+		if err := constraints.AddSubtypeRelation(
+			fmt.Sprintf("N%06d", index), fmt.Sprintf("N%06d", index+1),
+		); err != nil {
+			panic(err)
+		}
+	}
+	// The remaining disjoint pairs are ordered after the chain. Inserting
+	// N000004 -> N000000 is backward but acyclic and affects a five-node
+	// interval independent of the total graph size.
+	for index := 4; index+1 < count; index += 2 {
 		if err := constraints.AddSubtypeRelation(
 			fmt.Sprintf("N%06d", index), fmt.Sprintf("N%06d", index+1),
 		); err != nil {
