@@ -1491,3 +1491,26 @@ func TestValueMatchesTableTypeRejectsDuplicateActualColumns(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if matches { t.Fatal("table with duplicate actual columns unexpectedly matched an open row type") }
 }
+
+func TestTypeForValueRejectsDuplicateRecordFields(t *testing.T) {
+	value, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "id", Value: NumberFromInt64(2)},
+	)
+	if err != nil { t.Fatal(err) }
+	if _, err := inferRuntimeValueType(value, NewEvaluationContext(), 0); err == nil || !strings.Contains(err.Error(), "duplicate field") {
+		t.Fatalf("expected duplicate record field error, got %v", err)
+	}
+}
+
+func TestTypeForValueRejectsDuplicateTableColumns(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	// Simulate malformed internal schema bypassing NewTable validation.
+	table.columns = append(table.columns, TableColumn{Name: "id", TypeName: "number"})
+	if _, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0); err == nil || !strings.Contains(err.Error(), "duplicate column") {
+		t.Fatalf("expected duplicate table column error, got %v", err)
+	}
+}
