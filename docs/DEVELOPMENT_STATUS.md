@@ -12341,3 +12341,13 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 ### P9-179 follow-up
 
 Graph snapshots now expose lower/upper evidence provenance in index-aligned arrays. Evidence is structurally sorted while preserving source alignment, making the view independent of insertion order. Cyclic SCCs are derived from the existing SCC result to avoid duplicate graph traversal. Added provenance-ordering and 1,200-node chain regressions.
+
+
+## P9-180 — Unified variance-aware generic instantiation
+
+- Routed `GenericSignature.Instantiate` through structural constraint collection and `GenericConstraintSet.SolveCached`.
+- Added `InstantiateCached` so callers can share the bounded, fingerprint-keyed inference cache.
+- Constraint collection respects nested function parameter contravariance and return covariance; structural unification completes variables that have no lower-bound solution.
+- Declared dependent bounds are still substituted and checked after inference.
+- Added regressions for opposing nested callback variance and cache reuse.
+- Local Go execution has not been run; exact-HEAD CI status remains to be checked.
