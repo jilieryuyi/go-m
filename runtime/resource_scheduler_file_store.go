@@ -72,7 +72,7 @@ func (s *FileResourceRecoveryTaskStore) load() error {
 		if _, exists := s.records[record.ID]; exists {
 			return fmt.Errorf("duplicate recovery task ID %q", record.ID)
 		}
-		s.records[record.ID] = record
+		s.records[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	}
 	// A backup may remain if the process stopped after installing the new
 	// snapshot but before deleting the previous snapshot. Remove it only after
@@ -107,8 +107,8 @@ func (s *FileResourceRecoveryTaskStore) Save(ctx context.Context, record Resourc
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil { return err }
 	next := make(map[string]ResourceRecoveryTaskRecord, len(s.records)+1)
-	for id, existing := range s.records { next[id] = existing }
-	next[record.ID] = record
+	for id, existing := range s.records { next[id] = cloneResourceRecoveryTaskRecord(existing) }
+	next[record.ID] = cloneResourceRecoveryTaskRecord(record)
 	if err := s.writeSnapshot(ctx, next); err != nil { return err }
 	s.records = next
 	return nil
@@ -142,7 +142,7 @@ func replaceRecoveryTaskStoreFile(tempPath, targetPath string) error {
 
 func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, records map[string]ResourceRecoveryTaskRecord) error {
 	items := make([]ResourceRecoveryTaskRecord, 0, len(records))
-	for _, record := range records { items = append(items, record) }
+	for _, record := range records { items = append(items, cloneResourceRecoveryTaskRecord(record)) }
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	data, err := json.MarshalIndent(resourceRecoveryStoreFile{
 		Version: resourceRecoveryStoreFormatVersion, Records: items,
@@ -184,7 +184,7 @@ func (s *FileResourceRecoveryTaskStore) Delete(ctx context.Context, id string) e
 	if _, exists := s.records[id]; !exists { return nil }
 	next := make(map[string]ResourceRecoveryTaskRecord, len(s.records)-1)
 	for key, record := range s.records {
-		if key != id { next[key] = record }
+		if key != id { next[key] = cloneResourceRecoveryTaskRecord(record) }
 	}
 	if err := s.writeSnapshot(ctx, next); err != nil {
 		return fmt.Errorf("persist recovery task deletion: %w", err)
@@ -200,7 +200,7 @@ func (s *FileResourceRecoveryTaskStore) Get(ctx context.Context, id string) (Res
 	s.mu.RLock()
 	record, ok := s.records[id]
 	s.mu.RUnlock()
-	return record, ok, nil
+	return cloneResourceRecoveryTaskRecord(record), ok, nil
 }
 
 func (s *FileResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
@@ -209,7 +209,7 @@ func (s *FileResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRec
 	if err := ctx.Err(); err != nil { return nil, err }
 	s.mu.RLock()
 	records := make([]ResourceRecoveryTaskRecord, 0, len(s.records))
-	for _, record := range s.records { records = append(records, record) }
+	for _, record := range s.records { records = append(records, cloneResourceRecoveryTaskRecord(record)) }
 	s.mu.RUnlock()
 	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
 	return records, nil
