@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // ErrCyclicThunk indicates that forcing a thunk already active in the current
@@ -310,6 +312,7 @@ type Thunk struct {
 	evaluator ThunkEvaluator
 	value     Value
 	err       error
+	staticType *semantic.Type
 }
 
 // NewThunk creates a pending delayed computation.
@@ -317,6 +320,29 @@ func NewThunk(evaluator ThunkEvaluator) *Thunk {
 	t := &Thunk{evaluator: evaluator}
 	t.cond = sync.NewCond(&t.mu)
 	return t
+}
+
+// NewTypedThunk creates a lazy computation with a statically inferred type.
+// The annotation is metadata only: creating or inspecting the thunk never
+// evaluates its expression.
+func NewTypedThunk(evaluator ThunkEvaluator, staticType semantic.Type) *Thunk {
+	thunk := NewThunk(evaluator)
+	copied := semantic.CloneType(staticType)
+	thunk.staticType = &copied
+	return thunk
+}
+
+// StaticType returns a detached static type annotation without forcing the thunk.
+func (t *Thunk) StaticType() (semantic.Type, bool) {
+	if t == nil {
+		return semantic.Type{}, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.staticType == nil {
+		return semantic.Type{}, false
+	}
+	return semantic.CloneType(*t.staticType), true
 }
 
 // CompletedValue returns a snapshot only after successful evaluation. It never
