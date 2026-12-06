@@ -584,6 +584,7 @@ func (r *HostRegistry) Close() error {
 	}
 	closeErr := errors.Join(closeErrors...)
 	r.mu.Lock()
+	clear(r.generations)
 	r.closeErr = closeErr
 	close(done)
 	r.mu.Unlock()
