@@ -79,17 +79,34 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 		typeValue := field.Value
 		optional := false
 		if field.Value.IsRecordLike() {
-			if descriptorType, found, fieldErr := field.Value.FieldWithContext("Type", ctx); fieldErr != nil {
-				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, fieldErr)
-			} else if found {
-				typeValue = descriptorType
-				if optionalValue, hasOptional, optionalErr := field.Value.FieldWithContext("Optional", ctx); optionalErr != nil {
-					return nil, fmt.Errorf("%s field %q: %w", function, field.Name, optionalErr)
-				} else if hasOptional {
-					var ok bool
-					optional, ok = optionalValue.Logical()
-					if !ok { return nil, fmt.Errorf("%s field %q: Optional must be logical", function, field.Name) }
+			descriptorFields, descriptorErr := field.Value.FieldsWithContext(ctx)
+			if descriptorErr != nil {
+				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, descriptorErr)
+			}
+			descriptorNames := make(map[string]struct{}, len(descriptorFields))
+			for _, descriptorField := range descriptorFields {
+				if _, duplicate := descriptorNames[descriptorField.Name]; duplicate {
+					return nil, fmt.Errorf("%s field %q: duplicate descriptor field %q", function, field.Name, descriptorField.Name)
 				}
+				descriptorNames[descriptorField.Name] = struct{}{}
+				if descriptorField.Name != "Type" && descriptorField.Name != "Optional" {
+					return nil, fmt.Errorf("%s field %q: unknown descriptor field %q", function, field.Name, descriptorField.Name)
+				}
+			}
+			descriptorType, found, fieldErr := field.Value.FieldWithContext("Type", ctx)
+			if fieldErr != nil {
+				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, fieldErr)
+			}
+			if !found {
+				return nil, fmt.Errorf("%s field %q: descriptor is missing Type", function, field.Name)
+			}
+			typeValue = descriptorType
+			if optionalValue, hasOptional, optionalErr := field.Value.FieldWithContext("Optional", ctx); optionalErr != nil {
+				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, optionalErr)
+			} else if hasOptional {
+				var ok bool
+				optional, ok = optionalValue.Logical()
+				if !ok { return nil, fmt.Errorf("%s field %q: Optional must be logical", function, field.Name) }
 			}
 		}
 		typeInfo, ok := typeValue.TypeInfo()
