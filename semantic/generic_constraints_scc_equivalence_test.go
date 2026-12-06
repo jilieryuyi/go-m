@@ -142,3 +142,76 @@ func TestGenericConstraintSolvePropagatesUpperBoundsAgainstSubtypeDirection(t *t
 		t.Fatalf("upper-bound conflict is missing propagation route: %#v", constraintError)
 	}
 }
+
+
+func TestGenericConstraintSolveCyclicSCCWithMultipleEvidenceEntries(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{
+		{"A", "B"}, {"B", "C"}, {"C", "A"},
+	} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, evidence := range []struct{name, path string}{
+		{"A", "lower.A"}, {"C", "lower.C"},
+	} {
+		if err := constraints.AddLowerBoundAt(evidence.name, primitive("number"), evidence.path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, evidence := range []struct{name, path string}{
+		{"B", "upper.B"}, {"C", "upper.C"},
+	} {
+		if err := constraints.AddUpperBoundAt(evidence.name, primitive("number"), evidence.path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := constraints.Solve()
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	for _, name := range []string{"A", "B", "C"} {
+		if typ, ok := got[name]; !ok || typ.String() != "number" {
+			t.Fatalf("substitution[%s] = %v, present=%v; want number", name, typ, ok)
+		}
+	}
+}
+
+func TestGenericConstraintCyclicConflictDiagnosticIsIndependentOfEvidenceAndRelationOrder(t *testing.T) {
+	type evidence struct { name, path, typ string }
+	build := func(relations [][2]string, lower, upper []evidence) string {
+		constraints := NewGenericConstraintSet()
+		for _, relation := range relations {
+			if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, item := range lower {
+			if err := constraints.AddLowerBoundAt(item.name, primitive(item.typ), item.path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, item := range upper {
+			if err := constraints.AddUpperBoundAt(item.name, primitive(item.typ), item.path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := constraints.Solve()
+		var constraintErr *GenericConstraintError
+		if !errors.As(err, &constraintErr) {
+			t.Fatalf("Solve() error = %v, want *GenericConstraintError", err)
+		}
+		return constraintErr.Error()
+	}
+	relationsForward := [][2]string{{"A", "B"}, {"B", "C"}, {"C", "A"}}
+	relationsReverse := [][2]string{{"C", "A"}, {"B", "C"}, {"A", "B"}}
+	lowerForward := []evidence{{"A", "lower.number", "number"}, {"B", "lower.text", "text"}}
+	lowerReverse := []evidence{{"B", "lower.text", "text"}, {"A", "lower.number", "number"}}
+	upper := []evidence{{"C", "upper.any", "any"}}
+	first := build(relationsForward, lowerForward, upper)
+	second := build(relationsReverse, lowerReverse, upper)
+	if first != second {
+		t.Fatalf("cyclic diagnostic depends on insertion order:\nfirst:  %s\nsecond: %s", first, second)
+	}
+}
