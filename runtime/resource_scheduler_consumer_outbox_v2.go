@@ -49,7 +49,7 @@ func cloneResourceRecoveryTaskConsumerOutboxRecord(in ResourceRecoveryTaskConsum
 func validateResourceRecoveryTaskConsumerOutboxRecord(record ResourceRecoveryTaskConsumerOutboxRecord) error {
 	if record.ID == "" || record.GroupID == "" || record.TaskID == "" || record.EffectID == "" ||
 		record.ConsumerID == "" || record.AssignmentEpoch == 0 || record.MemberGeneration == 0 ||
-		record.LeaseGeneration == 0 || record.Attempts == 0 {
+		record.LeaseGeneration == 0 {
 		return fmt.Errorf("outbox identity and attempt count must be complete")
 	}
 	if sha256.Sum256(record.Payload) != record.PayloadHash {
@@ -122,7 +122,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitFencedO
 			AssignmentEpoch:token.AssignmentEpoch, ConsumerID:token.ConsumerID,
 			MemberGeneration:token.MemberGeneration, LeaseGeneration:token.LeaseGeneration,
 			Payload:append([]byte(nil), payload...), PayloadHash:hash,
-			State:ResourceRecoveryTaskConsumerOutboxPending, Attempts:1,
+			State:ResourceRecoveryTaskConsumerOutboxPending, Attempts:0,
 			AvailableAt:now, CreatedAt:now, UpdatedAt:now,
 		})
 		return true, nil
