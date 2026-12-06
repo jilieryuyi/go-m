@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -355,4 +356,36 @@ func TestGenericConstraintEvidenceMergePreservesRecordShape(t *testing.T) {
 			if !field.Optional || field.Type.Kind != TypeList { t.Fatalf("shared field = %#v", field) }
 		}
 	}
+}
+
+
+func TestGenericVariableCollectionPreservesDepthFirstOrder(t *testing.T) {
+	item := Type{Kind: TypeVariable, Name: "item"}
+	row := Type{Kind: TypeVariable, Name: "row"}
+	returned := Type{Kind: TypeVariable, Name: "return"}
+	field := Type{Kind: TypeVariable, Name: "field"}
+	parameter := Type{Kind: TypeVariable, Name: "parameter"}
+	root := Type{Kind: TypeRecord, Item: &item, Row: &row, Return: &returned,
+		Fields: []TypeField{{Name: "f", Type: field}},
+		Parameters: []FunctionTypeParameter{{Name: "p", Type: parameter}},
+	}
+	got := genericTypeVariableNames(root)
+	want := []string{"item", "row", "return", "field", "parameter"}
+	if !reflect.DeepEqual(got, want) { t.Fatalf("variable order = %v, want %v", got, want) }
+}
+
+func TestGenericCallbackEvidenceCollectionPreservesResultOrder(t *testing.T) {
+	item := Type{Kind: TypeVariable, Name: "item"}
+	row := Type{Kind: TypeVariable, Name: "row"}
+	nestedReturn := Type{Kind: TypeVariable, Name: "return"}
+	field := Type{Kind: TypeVariable, Name: "field"}
+	parameter := Type{Kind: TypeVariable, Name: "parameter"}
+	result := Type{Kind: TypeRecord, Item: &item, Row: &row, Return: &nestedReturn,
+		Fields: []TypeField{{Name: "f", Type: field}},
+		Parameters: []FunctionTypeParameter{{Name: "p", Type: parameter}},
+	}
+	callback := Type{Kind: TypeFunction, Return: &result}
+	got := genericCallbackEvidenceVariableNames(callback)
+	want := []string{"item", "row", "return", "field"}
+	if !reflect.DeepEqual(got, want) { t.Fatalf("callback evidence order = %v, want %v", got, want) }
 }
