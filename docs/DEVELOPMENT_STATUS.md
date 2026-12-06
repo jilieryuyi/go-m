@@ -27868,3 +27868,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added deep-copy isolation, whole-snapshot reopen, invalid cross-domain effect rejection, private file permissions, and two-instance CAS contention tests.
 - This establishes the unified transaction primitive, but existing GroupCoordinator, LeaseStore, and FencedEffectStore are not yet automatically adapted to it; callers must currently transact through the aggregate snapshot API. P10-239 will integrate the existing coordinators and ownership/effect operations with this shared boundary.
 - Local gofmt/build/test/race/vet have not been executed; GitHub Actions results must be checked separately. See docs/P10-238.md.
+
+
+## P10-313 — Verify committed WAL active-file identity during recovery
+
+- Hardened target-generation recovery by opening the committed active segment after Lstat and verifying the opened file is the same regular file inspected; this rejects symlinks and path replacement during the check.
+- Added directory- and symlink-backed active-path regressions and asserted that failures preserve the committed manifest and intent.
+- Go formatting, focused tests, full tests, race detector, and vet have not been run in this environment. See docs/P10-313.md; no passing test result is claimed.
