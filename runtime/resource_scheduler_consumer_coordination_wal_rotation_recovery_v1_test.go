@@ -546,3 +546,79 @@ func TestRecoverFileWALRotationV1CancellationAfterActiveCreatedIsRetryable(t *te
 		t.Fatalf("retry did not finalize the intent: %s", committed.Phase)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1SerializesIndependentRecoveryInstances(t *testing.T) {
+	ctx, dir, firstStore, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	secondStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	enteredFinalization := make(chan struct{})
+	allowFinalization := make(chan struct{})
+	firstOps := defaultWALRotationRecoveryOpsV1()
+	firstOps.saveIntent = func(saveCtx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		if next.Phase == ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+			close(enteredFinalization)
+			<-allowFinalization
+		}
+		return SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(saveCtx, directory, next)
+	}
+
+	type recoveryResult struct {
+		manifest ResourceRecoveryTaskConsumerWALManifestV1
+		err error
+	}
+	firstDone := make(chan recoveryResult, 1)
+	go func() {
+		got, recoverErr := recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(ctx, firstStore, dir, firstOps)
+		firstDone <- recoveryResult{manifest: got, err: recoverErr}
+	}()
+
+	select {
+	case <-enteredFinalization:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first recovery did not reach the committed-intent checkpoint")
+	}
+
+	// A second independently opened store must not enter recovery while the
+	// first instance owns the durable rotation lock.
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, secondStore, dir); err == nil {
+		t.Fatal("concurrent recovery unexpectedly passed the rotation lock")
+	} else if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("concurrent recovery failed for an unexpected reason: %v", err)
+	}
+
+	close(allowFinalization)
+	var first recoveryResult
+	select {
+	case first = <-firstDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first recovery did not finish after finalization was released")
+	}
+	if first.err != nil {
+		t.Fatalf("first recovery failed: %v", first.err)
+	}
+	if !walManifestMatchesRotationIntentTargetV1(first.manifest, intent) {
+		t.Fatalf("first recovery did not publish the intended manifest: %+v", first.manifest)
+	}
+
+	// Once the first owner releases its lock, the second store can retry. The
+	// committed branch must reconcile without advancing the generation.
+	retried, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, secondStore, dir)
+	if err != nil {
+		t.Fatalf("second recovery could not retry after lock release: %v", err)
+	}
+	if !EqualWALManifestBytes(first.manifest, retried) {
+		t.Fatal("retry changed the already committed manifest")
+	}
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("retry did not preserve committed intent: %s", committed.Phase)
+	}
+}
