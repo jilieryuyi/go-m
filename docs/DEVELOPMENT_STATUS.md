@@ -13502,4 +13502,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added PruneTerminalTasks(ctx, maxRecords, maxAge), supporting count- and age-based retention with deterministic newest-first ordering.
 - Pruning removes only Succeeded, Failed, Canceled, and TimedOut records; Pending and Running work is preserved.
 - Added tests for count/age pruning, protected active states, invalid limits, canceled contexts, custom stores without deletion, and file deletion persistence.
-- GitHub Actions validation is pending. The last observed run before this implementation failed and did not expose usable logs; no passing test, race, or vet result is claimed. See docs/P10-212.md.
+- GitHub Actions run 47673396963 for this implementation ended with all five jobs failing at runner_id 0 and no steps, including unit tests, race/static analysis, fuzz, and runner smoke. Jobs did not reach their execution steps, so this is not evidence of a source-level test failure. No passing compile, test, race, or vet result is claimed. See docs/P10-212.md.
