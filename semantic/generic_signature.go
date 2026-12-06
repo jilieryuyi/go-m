@@ -314,6 +314,15 @@ func (s GenericSignature) Instantiate(actual Type) (Type, map[string]Type, error
 // uses structural unification only to fill variables that have no lower-bound
 // solution, such as variables occurring exclusively in contravariant positions.
 func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInferenceCache) (Type, map[string]Type, error) {
+	return s.InstantiateWithCaches(actual, cache, nil)
+}
+
+// InstantiateWithCaches performs generic inference and final type instantiation
+// with independently reusable caches. The inference cache stores solved
+// constraint substitutions; the instantiation cache stores detached concrete
+// function types keyed by the generic function type and solved substitution.
+// Either cache may be nil.
+func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *GenericInferenceCache, instantiationCache *GenericInstantiationCache) (Type, map[string]Type, error) {
 	if err := s.Validate(); err != nil { return Type{}, nil, err }
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
 		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types"}
@@ -354,7 +363,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 			}
 		}
 	}
-	inferred, err := constraints.SolveCached(cache)
+	inferred, err := constraints.SolveCached(inferenceCache)
 	if err != nil {
 		attachGenericConstraintDeclarationLocations(err, s.Parameters)
 		return Type{}, nil, err
@@ -478,7 +487,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 			}
 		}
 	}
-	return InstantiateGenericType(s.Function, substitution), cloneTypeSubstitution(substitution), nil
+	return InstantiateGenericTypeCached(s.Function, substitution, instantiationCache), cloneTypeSubstitution(substitution), nil
 }
 
 // InstantiateFromAST performs ordinary generic instantiation and enriches
