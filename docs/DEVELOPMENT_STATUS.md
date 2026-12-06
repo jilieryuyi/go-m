@@ -13755,3 +13755,15 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added tests for old-owner rejection after fenced commit, successful current-owner commits, invalid token set rejection, and activation failure preventing assignment publication.
 - The fence store in this milestone is still process-local. Its state is not reconstructed from the durable group JSON after restart; production must use a durable shared fence authority and transactional publication/commit protocol. A restarted process must not expose grants until fence state has been reconciled.
 - Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-235.md.
+
+
+## P10-236 — Durable file-backed fencing authority (2026-12-07)
+
+- Added `FileResourceRecoveryTaskConsumerFencedEffectStore`, implementing both ownership activation and fenced effect commit.
+- Ownership tokens and immutable effect records are persisted in a versioned JSON snapshot; structured group/task/effect keys avoid delimiter collisions.
+- Each mutation writes a same-directory temporary file with mode 0600, fsyncs it, atomically replaces the target, and attempts a directory sync before publishing the in-memory snapshot.
+- Startup validates schema version, owner/effect identities, duplicate records, token shape, and payload hashes. Historical effects remain readable after a later assignment epoch has taken ownership.
+- Reopening the store restores the current owner and effect idempotency state; stale tokens and generation regressions remain rejected after restart.
+- This implementation is safe for one store instance in one process. It does not provide cross-process locking/CAS, multi-file transactionality with the group-state or lease stores, or a distributed consensus guarantee.
+- Added restart, stale-owner, idempotency, generation-regression, historical-effect, detached-payload, and file-permission tests.
+- Exact-HEAD gofmt/build/test/race/vet are not claimed; no successful CI run is yet confirmed. See docs/P10-236.md.
