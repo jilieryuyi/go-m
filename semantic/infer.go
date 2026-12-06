@@ -253,8 +253,40 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 // bindings, so lexical shadowing and section identity remain authoritative.
 func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[ast.Expr]bool) Type {
 	result := in.resolveStaticTypeValue(expression, active)
+	if result.Status == StaticTypeValueCycle {
+		in.addStaticTypeValueCycleDiagnostic(result.Path)
+	}
 	if result.Status != StaticTypeValueResolved { return UnknownType() }
 	return result.Type
+}
+
+func (in *typeInferencer) addStaticTypeValueCycleDiagnostic(path []ast.Expr) {
+	if in == nil || in.result == nil || len(path) == 0 { return }
+	span := path[0].GetSpan()
+	for _, existing := range in.result.Diagnostics {
+		if existing.Code == DiagnosticStaticTypeValueCycle &&
+			existing.Span.Start.Offset == span.Start.Offset &&
+			existing.Span.End.Offset == span.End.Offset {
+			return
+		}
+	}
+	diagnostic := Diagnostic{
+		Code: DiagnosticStaticTypeValueCycle,
+		Severity: SeverityError,
+		Message: "cyclic static type value alias",
+		Span: span,
+	}
+	seen := make(map[ast.Expr]bool, len(path))
+	for index, expression := range path {
+		if expression == nil || seen[expression] { continue }
+		seen[expression] = true
+		if index == 0 { continue }
+		diagnostic.Related = append(diagnostic.Related, RelatedInformation{
+			Message: "type value alias participates in this cycle",
+			Span: expression.GetSpan(),
+		})
+	}
+	in.result.Diagnostics = append(in.result.Diagnostics, diagnostic)
 }
 
 func (in *typeInferencer) inferTypeExpression(source ast.TypeExpr) Type {
