@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-121 — Stack-safe generic diagnostics and evidence scans
+
+- Converted generic type-variable and callback-result evidence collection to iterative worklists with pointer deduplication.
+- Converted structural unification mismatch-path and constraint-evidence mismatch-path discovery to iterative traversal with linked path segments.
+- Preserved callback parameter-domain evidence exclusion, recursive graph diagnostics, record shape checks, nullable handling, and stable traversal semantics.
+- Added 20,000-level tests for variable collection and both mismatch-path routines.
+- Exact-HEAD gofmt and Go tests remain unverified; recent Actions jobs expose no executed steps or logs.
+
+
 ### P9-120 — Stack-safe generic structural unification
 
 - Replaced recursive structural generic unification and callback-result evidence traversal with a depth-first work stack and explicit exit frames.
