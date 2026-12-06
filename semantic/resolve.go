@@ -48,6 +48,7 @@ type Scope struct {
 	Parent  *Scope
 	Kind    ScopeKind
 	OwnerSection *ast.Section
+	Owner ast.Node
 	Symbols map[string]*Symbol
 }
 
@@ -80,12 +81,16 @@ func (s *Scope) Define(symbol *Symbol) bool {
 
 // Lookup resolves a name from this scope through its parents.
 func (s *Scope) Lookup(name string) (*Symbol, bool) {
+	symbol, _, ok := s.LookupScope(name)
+	return symbol, ok
+}
+
+// LookupScope returns the nearest symbol and the lexical scope that owns it.
+func (s *Scope) LookupScope(name string) (*Symbol, *Scope, bool) {
 	for current := s; current != nil; current = current.Parent {
-		if symbol, ok := current.Symbols[name]; ok {
-			return symbol, true
-		}
+		if symbol, ok := current.Symbols[name]; ok { return symbol, current, true }
 	}
-	return nil, false
+	return nil, nil, false
 }
 
 // BindingKind identifies the syntactic role of a resolved AST node.
@@ -150,6 +155,7 @@ type Resolution struct {
 	DeclarationSymbols map[ast.Node]*Symbol
 	// References maps declaration AST nodes to the identifier/access nodes bound to them.
 	References map[ast.Node][]ast.Node
+	Captures map[*ast.FunctionExpr][]*Symbol
 	// SectionDependencies and SectionDependents preserve first-seen source order.
 	SectionDependencies map[*ast.Section][]*ast.Section
 	SectionDependents map[*ast.Section][]*ast.Section
@@ -189,6 +195,7 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		NodeBindings: make(map[ast.Node]*Binding),
 		DeclarationSymbols: make(map[ast.Node]*Symbol),
 		References: make(map[ast.Node][]ast.Node),
+		Captures: make(map[*ast.FunctionExpr][]*Symbol),
 		SectionDependencies: make(map[*ast.Section][]*ast.Section),
 		SectionDependents: make(map[*ast.Section][]*ast.Section),
 		dependencyReferences: make(map[*ast.Section]map[*ast.Section][]ast.Node),
@@ -285,12 +292,36 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 	return result
 }
 
+
+// recordCapture records outer lexical variables referenced by a function.
+func (r *Resolution) recordCapture(referenceScope, declarationScope *Scope, symbol *Symbol) {
+	if r == nil || symbol == nil || declarationScope == nil { return }
+	if symbol.Kind != SymbolLetBinding && symbol.Kind != SymbolParameter && symbol.Kind != SymbolEach { return }
+	var functionScope *Scope
+	for current := referenceScope; current != nil; current = current.Parent { if current.Kind == ScopeFunction { functionScope = current; break } }
+	if functionScope == nil { return }
+	isOuter := false
+	for current := functionScope.Parent; current != nil; current = current.Parent { if current == declarationScope { isOuter = true; break } }
+	if !isOuter { return }
+	function, ok := functionScope.Owner.(*ast.FunctionExpr)
+	if !ok || function == nil { return }
+	for _, existing := range r.Captures[function] { if existing == symbol { return } }
+	r.Captures[function] = append(r.Captures[function], symbol)
+}
+
+// CapturedSymbols returns captured symbols in first-reference order.
+func (r *Resolution) CapturedSymbols(function *ast.FunctionExpr) []*Symbol {
+	if r == nil || function == nil { return nil }
+	return append([]*Symbol(nil), r.Captures[function]...)
+}
+
 func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolution, shared map[string][]*Symbol) {
 	if identifier == nil || scope == nil {
 		return
 	}
-	if symbol, ok := scope.Lookup(identifier.Name); ok {
+	if symbol, declarationScope, ok := scope.LookupScope(identifier.Name); ok {
 		result.bindReference(identifier, symbol, BindingIdentifier, scope)
+		result.recordCapture(scope, declarationScope, symbol)
 		if _, ok := symbol.Declaration.(*ast.SectionMember); ok {
 			result.recordSectionDependency(scope, symbol.Section, identifier)
 		}
@@ -359,7 +390,7 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		result.bindDeclaration(node, child.Symbols["_"], BindingEach, child)
 		resolveExpr(node.Expression, child, result, shared, sections)
 	case *ast.FunctionExpr:
-		child := &Scope{Parent: scope, Kind: ScopeFunction, Symbols: make(map[string]*Symbol)}
+		child := &Scope{Parent: scope, Kind: ScopeFunction, Owner: node, Symbols: make(map[string]*Symbol)}
 		for _, parameter := range node.Parameters {
 			if parameter != nil && parameter.Name != nil {
 				symbol := &Symbol{Name: parameter.Name.Name, Kind: SymbolParameter, Declaration: parameter}
