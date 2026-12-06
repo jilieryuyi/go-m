@@ -6417,3 +6417,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Continue after independent failures and return per-resource outcomes plus an aggregate error.
 - [x] Record retry outcomes in the manager audit stream and honor context cancellation.
 - [ ] Run focused resource-manager tests, full tests, race detection, and vet on a functioning runner.
+
+ 
+## P10-208 — Bounded resource recovery scheduler
+
+- [x] Add fixed-size worker pool and bounded task queue.
+- [x] Deduplicate queued/running recovery tasks by pool and resource key.
+- [x] Implement configurable maximum attempts and capped exponential backoff.
+- [x] Support per-task context cancellation and interruptible backoff.
+- [x] Expose queue, worker, attempt, success, and failure statistics.
+- [x] Stop accepting work and drain accepted tasks during Close.
+- [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
