@@ -37,8 +37,7 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseReportV1 struct {
 // an entry. A PID and timestamp are diagnostic hints, not proof of liveness.
 func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 	directory string,
-) (ResourceRecoveryTaskConsumerWALReaderLeaseReportV1, error) {
-	var report ResourceRecoveryTaskConsumerWALReaderLeaseReportV1
+) (report ResourceRecoveryTaskConsumerWALReaderLeaseReportV1, retErr error) {
 	if directory == "" {
 		return report, fmt.Errorf("empty WAL reader lease inspection directory")
 	}
@@ -50,12 +49,17 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 	if err != nil {
 		return report, fmt.Errorf("acquire WAL reader gate for inspection: %w", err)
 	}
+	defer func() {
+		if releaseErr := gate.Release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL reader gate after inspection: %w", releaseErr))
+		}
+	}()
 	entries, err := os.ReadDir(filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderDirectoryV1))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
 	if err != nil {
-		return report, errors.Join(err, gate.Release())
+		return report, fmt.Errorf("read WAL reader lease directory: %w", err)
 	}
 	report.Directory = absolute
 	for _, entry := range entries {
@@ -115,9 +119,6 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 			diagnostic.CreatedAt = createdAt
 		}
 		report.Entries = append(report.Entries, diagnostic)
-	}
-	if releaseErr := gate.Release(); releaseErr != nil {
-		return report, fmt.Errorf("release WAL reader gate after inspection: %w", releaseErr)
 	}
 	return report, nil
 }
