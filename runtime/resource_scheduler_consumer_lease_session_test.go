@@ -96,3 +96,32 @@ func TestConsumerLeaseSessionRetriesReleaseAfterCanceledCloseContext(t *testing.
 	}
 	if err:=session.Close(ctx); err!=nil { t.Fatalf("idempotent Close: %v",err) }
 }
+
+
+type cancelAfterLeaseAcquireStore struct {
+	ResourceRecoveryTaskEventConsumerLeaseStore
+	cancel context.CancelFunc
+}
+
+func (s cancelAfterLeaseAcquireStore) Acquire(ctx context.Context, groupID, consumerID string, ttl time.Duration) (ResourceRecoveryTaskEventConsumerLease, error) {
+	lease, err := s.ResourceRecoveryTaskEventConsumerLeaseStore.Acquire(ctx, groupID, consumerID, ttl)
+	if err == nil { s.cancel() }
+	return lease, err
+}
+
+func TestConsumerLeaseSessionStartupCancellationReleasesAcquiredLease(t *testing.T) {
+	base := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	ctx, cancel := context.WithCancel(context.Background())
+	store := cancelAfterLeaseAcquireStore{ResourceRecoveryTaskEventConsumerLeaseStore: base, cancel: cancel}
+
+	if _, err := StartResourceRecoveryTaskEventConsumerLeaseSession(ctx, store, "startup-cancel", "worker-a", time.Minute, time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatalf("session startup error = %v, want context.Canceled", err)
+	}
+	lease, err := base.Acquire(context.Background(), "startup-cancel", "worker-b", time.Minute)
+	if err != nil {
+		t.Fatalf("startup cancellation stranded the acquired lease: %v", err)
+	}
+	if lease.Generation != 2 {
+		t.Fatalf("replacement generation = %d, want 2", lease.Generation)
+	}
+}
