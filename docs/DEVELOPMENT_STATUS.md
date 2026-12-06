@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-112 — Make type fingerprint traversal stack-safe
+
+- Replaced recursive fingerprint descent with an explicit work stack to avoid Go call-stack growth on deeply nested types.
+- Preserved active-path cycle IDs, shared acyclic subtree semantics, canonical field sorting, and the established byte ordering.
+- Added a 20,000-level nested-list determinism regression.
+- This hardens fingerprint/cache-key construction only; other recursive graph operations remain separate audit targets.
+- Source re-read is complete; exact-HEAD gofmt and Go tests remain unverified.
+
+
 ### P9-111 — Harden structural type equality against malformed kinds
 
 - Structural equality now rejects out-of-range exported TypeKind values rather than treating identical invalid enum values as equal.
