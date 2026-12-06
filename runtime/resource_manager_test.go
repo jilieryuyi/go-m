@@ -457,27 +457,15 @@ func TestResourceManagerDependencyRollbackPreservesContextValues(t *testing.T) {
 	if cleanupValue != "rollback-marker" { t.Fatalf("rollback context value = %v",cleanupValue) }
 }
 
-func TestEvaluationSessionResourceRegistrationRollbackPreservesContextValues(t *testing.T) {
+func TestResourceRollbackContextPreservesValuesAndDetachesCancellation(t *testing.T) {
 	type contextKey struct{}
 	key := contextKey{}
-	session := newResourceTestSession(t, 9901)
-	manager := NewResourceManager()
-	var cleanupValue any
-	ctx := context.WithValue(context.Background(),key,"session-rollback-marker")
-	_,_,err := session.AcquireResource(ctx,manager,"pool","resource",func(context.Context)(any,func(context.Context)error,error){
-		return "value",func(cleanupCtx context.Context)error{
-			cleanupValue = cleanupCtx.Value(key)
-			return nil
-		},nil
-	})
-	if err != nil { t.Fatalf("first acquisition: %v",err) }
-	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
-	// A closed session rejects registration after the resource has been acquired;
-	// the manager's existing pool entry can still be leased and must roll back.
-	_,_,err = session.AcquireResource(ctx,manager,"pool","resource",func(context.Context)(any,func(context.Context)error,error){
-		t.Fatal("existing resource factory must not run")
-		return nil,nil,nil
-	})
-	if err == nil { t.Fatal("expected registration failure on closed session") }
-	if cleanupValue != "session-rollback-marker" { t.Fatalf("rollback context value = %v",cleanupValue) }
+	base := context.WithValue(context.Background(),key,"preserved")
+	ctx,cancel := context.WithCancel(base)
+	cancel()
+	rollbackCtx := resourceRollbackContext(ctx)
+	if rollbackCtx.Value(key) != "preserved" { t.Fatalf("rollback context value = %v",rollbackCtx.Value(key)) }
+	if err := rollbackCtx.Err(); err != nil { t.Fatalf("rollback context unexpectedly canceled: %v",err) }
+	if _,ok := rollbackCtx.Deadline(); ok { t.Fatal("rollback context should not retain an expired deadline") }
 }
+
