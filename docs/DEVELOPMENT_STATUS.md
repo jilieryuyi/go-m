@@ -13665,3 +13665,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Rejects malformed member/task inputs, stale epochs, and corrupt prior ownership snapshots.
 - This is a planner only. The existing lease model still has one active owner per group; durable multi-member membership and safe cooperative handoff are not implemented.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-227.md.
+
+
+## P10-228 — Consumer crash recovery and overflow safety (2026-12-07)
+
+- Bounded live event subscriptions now signal overflow. The durable consumer atomically re-subscribes from its last delivered sequence and replays events missed by the notification buffer.
+- Added crash-window coverage: delivered-but-unacknowledged events are replayed after restart (at-least-once semantics).
+- Lease-session Close now permits release retries after canceled contexts/transient errors, caches successful cleanup, and retains lease-loss errors even if Lost() was consumed.
+- Overflow recovery requires an atomic replay-capable store. Application side effects still require idempotency/generation fencing. File stores remain single-process/single-writer.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-228.md.
