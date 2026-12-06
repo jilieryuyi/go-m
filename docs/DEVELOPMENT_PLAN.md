@@ -6146,3 +6146,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Include all relation spans in constraint fingerprints and graph snapshots.
 - [x] Cover merge, clone, duplicate suppression, evidence, diagnostic output, and snapshot detachment.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
+
+
+## P9-216 — Stable identities for generic relation origins
+
+- [x] Derive stable per-declaration origin IDs from logical relation identity and complete source span.
+- [x] Preserve origin IDs in relation state, propagation evidence, diagnostic cloning, fingerprints, and graph snapshots.
+- [x] Remove one declaration origin without deleting the logical subtype edge.
+- [x] Invalidate graph snapshots after origin removal and test insertion-order independence.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
