@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestGenericSignatureValidateReportsEmptyBinderLocation(t *testing.T) {
 	location := &SourceSpan{File:"signature.m", Start:3, End:7, StartLine:1, StartColumn:4, EndLine:1, EndColumn:8}
