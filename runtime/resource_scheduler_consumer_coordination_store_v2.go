@@ -153,8 +153,23 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 		outboxIDs[record.ID] = struct{}{}
 		owner, exists := owners[resourceRecoveryTaskConsumerTaskKey{groupID: record.GroupID, taskID: record.TaskID}]
-		if !exists || owner.AssignmentEpoch < record.AssignmentEpoch {
+		if !exists || owner.AssignmentEpoch < record.AssignmentEpoch ||
+			(owner.AssignmentEpoch == record.AssignmentEpoch &&
+				(owner.ConsumerID != record.ConsumerID || owner.MemberGeneration < record.MemberGeneration || owner.LeaseGeneration < record.LeaseGeneration)) {
 			return fmt.Errorf("v2 outbox record has no compatible owner history")
+		}
+		effectFound := false
+		for _, effect := range snapshot.Effects {
+			if effect.GroupID == record.GroupID && effect.TaskID == record.TaskID && effect.EffectID == record.EffectID &&
+				effect.PayloadHash == record.PayloadHash && effect.ConsumerID == record.ConsumerID &&
+				effect.AssignmentEpoch == record.AssignmentEpoch && effect.MemberGeneration == record.MemberGeneration &&
+				effect.LeaseGeneration == record.LeaseGeneration {
+				effectFound = true
+				break
+			}
+		}
+		if !effectFound {
+			return fmt.Errorf("v2 outbox record has no matching fenced effect")
 		}
 	}
 	return nil
