@@ -14,6 +14,7 @@ type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
 	Leases map[string]map[string]ResourceRecoveryTaskEventConsumerLease `json:"leases"`
 	Owners []ResourceRecoveryTaskConsumerOwnershipToken `json:"owners"`
 	Effects []ResourceRecoveryTaskConsumerFencedEffect `json:"effects"`
+	Outbox []ResourceRecoveryTaskConsumerOutboxRecord `json:"outbox,omitempty"`
 }
 
 // MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
@@ -30,6 +31,7 @@ func MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(
 		Leases: make(map[string]map[string]ResourceRecoveryTaskEventConsumerLease, len(in.Leases)),
 		Owners: append([]ResourceRecoveryTaskConsumerOwnershipToken(nil), in.Owners...),
 		Effects: make([]ResourceRecoveryTaskConsumerFencedEffect, len(in.Effects)),
+		Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
 	}
 	for id, group := range in.Groups {
 		out.Groups[id] = cloneResourceRecoveryTaskConsumerGroupState(group)
@@ -140,6 +142,21 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 effect has no compatible owner history")
 		}
 	}
+
+	outboxIDs := make(map[string]struct{}, len(snapshot.Outbox))
+	for _, record := range snapshot.Outbox {
+		if err := validateResourceRecoveryTaskConsumerOutboxRecord(record); err != nil {
+			return fmt.Errorf("invalid v2 outbox record: %w", err)
+		}
+		if _, exists := outboxIDs[record.ID]; exists {
+			return fmt.Errorf("duplicate v2 outbox record %q", record.ID)
+		}
+		outboxIDs[record.ID] = struct{}{}
+		owner, exists := owners[resourceRecoveryTaskConsumerTaskKey{groupID: record.GroupID, taskID: record.TaskID}]
+		if !exists || owner.AssignmentEpoch < record.AssignmentEpoch {
+			return fmt.Errorf("v2 outbox record has no compatible owner history")
+		}
+	}
 	return nil
 }
 
@@ -164,6 +181,10 @@ func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 	out.Effects = make([]ResourceRecoveryTaskConsumerFencedEffect, len(in.Effects))
 	for i, effect := range in.Effects {
 		out.Effects[i] = cloneResourceRecoveryTaskConsumerFencedEffect(effect)
+	}
+	out.Outbox = make([]ResourceRecoveryTaskConsumerOutboxRecord, len(in.Outbox))
+	for i, record := range in.Outbox {
+		out.Outbox[i] = cloneResourceRecoveryTaskConsumerOutboxRecord(record)
 	}
 	return out
 }
