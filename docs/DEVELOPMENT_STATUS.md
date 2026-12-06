@@ -13656,3 +13656,12 @@ P10-224 CI note: no workflow run was returned for the milestone status commit. B
 P10-225 lifecycle correction: a managed session now uses the manager's lifetime context rather than the Start call's acquisition context. This prevents a caller canceling its short-lived Start context from unintentionally stopping the managed heartbeat. A regression test covers this behavior.
 
 P10-226 implementation note: atomic fenced checkpoints are supported by combined in-memory and file-backed consumer state stores; separate lease/checkpoint stores do not provide this atomic guarantee.
+
+
+## P10-227 — Cooperative task assignment planner (2026-12-07)
+
+- Added deterministic, pure-Go task assignment planning with balanced quotas and retention of prior ownership where possible.
+- Emits revoke/grant deltas for moved tasks, departed members, and tasks removed from the desired set.
+- Rejects malformed member/task inputs, stale epochs, and corrupt prior ownership snapshots.
+- This is a planner only. The existing lease model still has one active owner per group; durable multi-member membership and safe cooperative handoff are not implemented.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-227.md.
