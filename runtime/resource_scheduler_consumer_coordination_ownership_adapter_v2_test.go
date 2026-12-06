@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func newV2OwnershipFixture(t *testing.T) (*MemoryResourceRecoveryTaskConsumerCoordinationStoreV2, ResourceRecoveryTaskConsumerOwnershipToken) {
+func newV2OwnershipFixture(t testing.TB) (*MemoryResourceRecoveryTaskConsumerCoordinationStoreV2, ResourceRecoveryTaskConsumerOwnershipToken) {
 	t.Helper()
 	now := time.Now()
 	token := ResourceRecoveryTaskConsumerOwnershipToken{
