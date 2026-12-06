@@ -107,7 +107,7 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 		for _, record := range records {
 			select {
 			case jobs <- record:
-			case <-ctx.Done():
+			case <-dispatchCtx.Done():
 				return
 			}
 		}
@@ -120,7 +120,9 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 	successes := make(map[string]uint64, len(records))
 	failures := make(map[string]uint64, len(records))
 	failureReasons := make([]string, 0)
+	processed := make(map[string]struct{}, len(records))
 	for item := range outcomes {
+		processed[item.record.ID] = struct{}{}
 		if item.err == nil {
 			successes[item.record.ID] = item.record.DeliveryGeneration
 		} else {
@@ -128,8 +130,18 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 			failureReasons = append(failureReasons, item.record.ID+": "+item.err.Error())
 		}
 	}
+	// Release claims that the feeder did not hand to a worker before shutdown.
+	for _, record := range records {
+		if _, ok := processed[record.ID]; !ok {
+			failures[record.ID] = record.DeliveryGeneration
+			failureReasons = append(failureReasons, record.ID+": dispatch canceled before start")
+		}
+	}
 	delay := time.Second
-	if len(failures) > 0 {
+	if ctx.Err() != nil {
+		delay = 0
+	}
+	if len(failures) > 0 && ctx.Err() == nil {
 		for _, record := range records {
 			if _, failed := failures[record.ID]; !failed {
 				continue
@@ -150,15 +162,21 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 		return result, err
 	default:
 	}
+	finalizeCtx := ctx
+	var finalizeCancel context.CancelFunc
+	if ctx.Err() != nil {
+		finalizeCtx, finalizeCancel = context.WithTimeout(context.Background(), 5*time.Second)
+		defer finalizeCancel()
+	}
 	if len(successes) > 0 {
-		if err := d.Store.AckOutboxBatch(ctx, d.WorkerID, successes); err != nil {
+		if err := d.Store.AckOutboxBatch(finalizeCtx, d.WorkerID, successes); err != nil {
 			return result, fmt.Errorf("acknowledge dispatched outbox batch: %w", err)
 		}
 		result.Delivered = len(successes)
 	}
 	if len(failures) > 0 {
 		state, retryErr := d.Store.RetryOutboxBatch(
-			ctx, d.WorkerID, failures, strings.Join(failureReasons, "; "),
+			finalizeCtx, d.WorkerID, failures, strings.Join(failureReasons, "; "),
 			time.Now().Add(delay), d.MaxAttempts,
 		)
 		if retryErr != nil {
@@ -175,6 +193,45 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 		return result, err
 	}
 	return result, nil
+}
+
+// Run repeatedly dispatches batches until the caller cancels the context.
+// Cancellation stops new claims, cancels in-flight callbacks, and lets
+// DispatchOnce release unstarted/failed claims before Run returns. Dispatch
+// callbacks must honor their context for shutdown to complete promptly.
+func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) Run(
+	ctx context.Context, pollInterval time.Duration,
+) error {
+	if ctx == nil {
+		return fmt.Errorf("outbox dispatcher requires a non-nil context")
+	}
+	if pollInterval <= 0 {
+		return fmt.Errorf("outbox dispatcher poll interval must be positive")
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		result, err := d.DispatchOnce(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return err
+		}
+		if result.Claimed > 0 {
+			continue
+		}
+		timer := time.NewTimer(pollInterval)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func dispatchOutboxSafely(
