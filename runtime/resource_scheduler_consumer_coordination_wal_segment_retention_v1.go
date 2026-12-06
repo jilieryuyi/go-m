@@ -12,6 +12,13 @@ type resourceRecoveryTaskConsumerWALManifestReaderV1 interface {
 	Load(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 }
 
+// resourceRecoveryTaskConsumerWALSegmentEffectKeyV1 identifies the one
+// authoritative effect that may account for a frame in a sealed segment.
+type resourceRecoveryTaskConsumerWALSegmentEffectKeyV1 struct {
+	GroupID string
+	TaskID string
+	Sequence uint64
+}
 // ResourceRecoveryTaskConsumerWALSegmentRetentionProofV1 binds one sealed
 // segment to an immutable manifest generation and one authoritative snapshot.
 type ResourceRecoveryTaskConsumerWALSegmentRetentionProofV1 struct {
@@ -80,6 +87,22 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 	if frames[0].Sequence != segment.FirstSequence || frames[len(frames)-1].Sequence != segment.LastSequence {
 		return proof, fmt.Errorf("sealed WAL segment sequence range mismatch")
 	}
+	// Build the authoritative lookup once. The previous nested scan performed
+	// O(frames*effects) comparisons for large sealed segments; this index keeps
+	// the proof pass linear while retaining duplicate-claim detection.
+	effectsByKey := make(map[resourceRecoveryTaskConsumerWALSegmentEffectKeyV1]*ResourceRecoveryTaskConsumerFencedEffect, len(snapshot.Effects))
+	for i := range snapshot.Effects {
+		effect := &snapshot.Effects[i]
+		key := resourceRecoveryTaskConsumerWALSegmentEffectKeyV1{
+			GroupID: effect.GroupID, TaskID: effect.TaskID, Sequence: effect.WALSequence,
+		}
+		if _, exists := effectsByKey[key]; exists {
+			effectsByKey[key] = nil // nil marks an ambiguous duplicate claim.
+			continue
+		}
+		effectsByKey[key] = effect
+	}
+
 	for i, frame := range frames {
 		if err := ctx.Err(); err != nil { return proof, err }
 		if i > 0 && frame.Sequence <= frames[i-1].Sequence {
@@ -91,15 +114,12 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 			return proof, fmt.Errorf("invalid owner for sealed WAL sequence %d: %w", frame.Sequence, err)
 		}
 		if target.EffectID == "" { return proof, fmt.Errorf("empty effect ID for sealed WAL sequence %d", frame.Sequence) }
-		var committed *ResourceRecoveryTaskConsumerFencedEffect
-		for j := range snapshot.Effects {
-			effect := &snapshot.Effects[j]
-			if effect.GroupID == target.Token.GroupID && effect.TaskID == target.Token.TaskID && effect.WALSequence == frame.Sequence {
-				if committed != nil { return proof, fmt.Errorf("multiple effects claim sealed WAL sequence %d", frame.Sequence) }
-				committed = effect
-			}
+		key := resourceRecoveryTaskConsumerWALSegmentEffectKeyV1{
+			GroupID: target.Token.GroupID, TaskID: target.Token.TaskID, Sequence: frame.Sequence,
 		}
-		if committed == nil { return proof, fmt.Errorf("sealed WAL sequence %d has no authoritative effect", frame.Sequence) }
+		committed, exists := effectsByKey[key]
+		if !exists { return proof, fmt.Errorf("sealed WAL sequence %d has no authoritative effect", frame.Sequence) }
+		if committed == nil { return proof, fmt.Errorf("multiple effects claim sealed WAL sequence %d", frame.Sequence) }
 		if committed.ConsumerID != target.Token.ConsumerID ||
 			committed.AssignmentEpoch != target.Token.AssignmentEpoch ||
 			committed.MemberGeneration != target.Token.MemberGeneration ||
