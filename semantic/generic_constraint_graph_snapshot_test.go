@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestGenericConstraintGraphSnapshotIsDeterministicAndTopological(t *testing.T) {
 	constraints := NewGenericConstraintSet()
@@ -58,5 +61,57 @@ func TestGenericConstraintGraphSnapshotIncludesIsolatedVariables(t *testing.T) {
 	}
 	if len(snapshot.TopologicalOrder)!=1 || snapshot.TopologicalOrder[0]!=0 {
 		t.Fatalf("isolated component order = %v, want [0]",snapshot.TopologicalOrder)
+	}
+}
+
+
+func TestGenericConstraintGraphSnapshotPreservesSortedEvidenceProvenance(t *testing.T) {
+	build := func(reverse bool) *GenericConstraintSet {
+		constraints := NewGenericConstraintSet()
+		if reverse {
+			if err := constraints.AddLowerBoundAt("T", primitive("text"), "source.text"); err != nil { t.Fatal(err) }
+			if err := constraints.AddLowerBoundAt("T", primitive("number"), "source.number"); err != nil { t.Fatal(err) }
+		} else {
+			if err := constraints.AddLowerBoundAt("T", primitive("number"), "source.number"); err != nil { t.Fatal(err) }
+			if err := constraints.AddLowerBoundAt("T", primitive("text"), "source.text"); err != nil { t.Fatal(err) }
+		}
+		if err := constraints.AddUpperBoundAt("T", primitive("any"), "declared.upper"); err != nil { t.Fatal(err) }
+		return constraints
+	}
+	first, second := build(false).GraphSnapshot(), build(true).GraphSnapshot()
+	if len(first.Nodes) != 1 || len(second.Nodes) != 1 { t.Fatalf("unexpected node count: %d / %d",len(first.Nodes),len(second.Nodes)) }
+	a,b := first.Nodes[0],second.Nodes[0]
+	if len(a.LowerBounds)!=2 || len(a.LowerBoundSources)!=2 { t.Fatalf("lower evidence/provenance = %#v / %#v",a.LowerBounds,a.LowerBoundSources) }
+	for index:=range a.LowerBounds {
+		if a.LowerBounds[index].String()!=b.LowerBounds[index].String() || a.LowerBoundSources[index]!=b.LowerBoundSources[index] {
+			t.Fatalf("snapshot evidence depends on insertion order: %#v vs %#v",a,b)
+		}
+	}
+	if a.LowerBoundSources[0]!="source.number" || a.LowerBoundSources[1]!="source.text" {
+		t.Fatalf("lower sources = %v, want [source.number source.text]",a.LowerBoundSources)
+	}
+	if len(a.UpperBoundSources)!=1 || a.UpperBoundSources[0]!="declared.upper" {
+		t.Fatalf("upper sources = %v",a.UpperBoundSources)
+	}
+	a.LowerBoundSources[0]="mutated"
+	if first.Nodes[0].LowerBoundSources[0]!="mutated" || second.Nodes[0].LowerBoundSources[0]=="mutated" {
+		t.Fatal("snapshot provenance unexpectedly aliases another snapshot")
+	}
+}
+
+func TestGenericConstraintGraphSnapshotLargeChain(t *testing.T) {
+	const count=1200
+	constraints:=NewGenericConstraintSet()
+	for index:=0;index<count-1;index++ {
+		if err:=constraints.AddSubtypeRelation(fmt.Sprintf("T%04d",index),fmt.Sprintf("T%04d",index+1)); err!=nil { t.Fatal(err) }
+	}
+	snapshot:=constraints.GraphSnapshot()
+	if len(snapshot.Nodes)!=count || len(snapshot.Edges)!=count-1 ||
+		len(snapshot.Components)!=count || len(snapshot.TopologicalOrder)!=count {
+		t.Fatalf("large graph dimensions = nodes:%d edges:%d components:%d order:%d",
+			len(snapshot.Nodes),len(snapshot.Edges),len(snapshot.Components),len(snapshot.TopologicalOrder))
+	}
+	for index,component:=range snapshot.TopologicalOrder {
+		if component!=index { t.Fatalf("chain topological order[%d] = %d, want %d",index,component,index) }
 	}
 }
