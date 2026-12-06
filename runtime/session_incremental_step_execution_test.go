@@ -11,7 +11,7 @@ func TestEvaluateIncrementalStepUsesSessionMemberThunksAndPublishesScalars(t *te
 	newProgram := parseSessionProgram(t, `section Main; A = 2; B = A + 1; C = B + 1;`)
 	previous, err := NewEvaluationSession(nil, oldProgram, NewEnvironment(nil), 10)
 	if err != nil { t.Fatal(err) }
-	current, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 11)
+	current, _, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 11)
 	if err != nil { t.Fatal(err) }
 	plan := current.IncrementalExecutionPlanFrom(previous)
 	if len(plan.Steps) != 1 { t.Fatalf("steps = %#v; want one dependency closure", plan.Steps) }
@@ -48,7 +48,7 @@ func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testi
 	program := parseSessionProgram(t, `section Main; A = try B otherwise 1; B = A / 0;`)
 	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 30)
 	if err != nil { t.Fatal(err) }
-	session, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 31)
+	session, _, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 31)
 	if err != nil { t.Fatal(err) }
 	plan := session.IncrementalExecutionPlanFrom(previous)
 	if len(plan.Steps) != 1 || len(plan.Steps[0].Members) != 2 {
@@ -71,7 +71,7 @@ func TestEvaluateIncrementalStepKeepsPartialSCCValuesOutOfExportedCache(t *testi
 	if got := session.Stats().CompletedMembers; got != 0 {
 		t.Fatalf("completed member count = %d; uncommitted SCC must contribute zero", got)
 	}
-	child, err := NewIncrementalEvaluationSession(session, program, NewEnvironment(nil), 32)
+	child, _, err := NewIncrementalEvaluationSession(session, program, NewEnvironment(nil), 32)
 	if err != nil { t.Fatal(err) }
 	if got := child.Stats().ReusedMembers; got != 0 {
 		t.Fatalf("child reused %d values from failed SCC; want zero", got)
@@ -83,7 +83,7 @@ func TestEvaluateIncrementalStepStagesCacheUntilExplicitCommit(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
 	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 31)
 	if err != nil { t.Fatal(err) }
-	session, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 32)
+	session, _, err := NewIncrementalEvaluationSession(previous, program, NewEnvironment(nil), 32)
 	if err != nil { t.Fatal(err) }
 	plan := session.IncrementalExecutionPlanFrom(previous)
 	if len(plan.Steps) != 2 { t.Fatalf("steps = %d, want two", len(plan.Steps)) }
