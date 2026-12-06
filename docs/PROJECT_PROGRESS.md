@@ -3723,3 +3723,6 @@ Extended graph snapshots with sorted, detached lower/upper bound evidence and al
 Unified generic function instantiation with the constraint collector/solver. Added a cache-aware entry point, retained structural unification as completion for upper-only variables, and preserved post-inference dependent-bound validation. Added nested callback variance-conflict and cache-reuse regressions. Local tests were not run; CI status is not yet confirmed.
 
 - Follow-up regression: verify structural completion of variables with upper-only evidence, while keeping lower-bound solver results authoritative.
+
+
+- P9-181 generic signature input safety: `GenericSignature.Validate` now rejects recursive pointer graphs in the declared function type and each lower/upper bound before free-variable analysis or bound checking. `InstantiateCached` independently rejects recursive actual function types before constraint collection. Regression tests cover recursive declared function types, recursive dependent bounds, and recursive actual callable types. This closes a stack-safety gap at the public generic-instantiation boundary; it does not change the overall project estimate or imply broader M conformance. Exact-HEAD CI and local Go validation remain to be checked.
