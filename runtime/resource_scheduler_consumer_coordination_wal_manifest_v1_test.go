@@ -147,3 +147,32 @@ func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
 		t.Fatalf("invalid segment retention proof: %+v", proof)
 	}
 }
+
+func TestWriteSealedWALSegmentV1ValidatesAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:4, Payload:[]byte("four")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:5, Payload:[]byte("five")},
+	)
+	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data)
+	if err != nil { t.Fatal(err) }
+	if segment.FirstSequence != 4 || segment.LastSequence != 5 || segment.FrameCount != 2 || segment.ByteSize != uint64(len(data)) {
+		t.Fatalf("unexpected sealed metadata: %+v", segment)
+	}
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err != nil { t.Fatal(err) }
+	if _, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data); err == nil {
+		t.Fatal("O_EXCL segment creation unexpectedly replaced existing segment")
+	}
+}
+
+func TestWriteSealedWALSegmentV1RejectsCorruptAndEmptyData(t *testing.T) {
+	dir := t.TempDir()
+	for _, data := range [][]byte{nil, []byte("torn")} {
+		if _, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "invalid", "invalid.wal", data); err == nil {
+			t.Fatalf("invalid segment data %q was accepted", data)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "invalid.wal")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid segment left a file behind: %v", err)
+	}
+}
