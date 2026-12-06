@@ -5976,3 +5976,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Apply callback path diagnostics to structural dependent bounds.
 - [ ] Extend diagnostics to missing record fields and incompatible nested primitive/container kinds.
 - [ ] Execute semantic tests and CI with retrievable logs.
+
+
+## P9-190 — Nested structural mismatch diagnostics
+
+- [x] Report missing required Record fields with structural paths.
+- [x] Report unexpected fields for closed Records and required/optional field mismatches.
+- [x] Report concrete primitive and nested container-kind mismatches.
+- [x] Preserve inference behavior for type variables, Any, and Unknown.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
