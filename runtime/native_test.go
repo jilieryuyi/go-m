@@ -1257,3 +1257,158 @@ func TestNativeRegistryInstallPublishesCompleteCallableSet(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeRegistryRegisterBatchIsAtomic(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "Existing",
+		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	makeFunction := func(name string) *NativeFunction {
+		return &NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) { return TextValue(name), nil },
+		}
+	}
+	if err := registry.RegisterBatch([]*NativeFunction{makeFunction("New"), makeFunction("Existing")}); !errors.Is(err, ErrDuplicateNative) {
+		t.Fatalf("batch conflict = %v, want ErrDuplicateNative", err)
+	}
+	if _, err := registry.Get("New"); !errors.Is(err, ErrUnknownNative) {
+		t.Fatalf("partial registration found New: %v", err)
+	}
+	if err := registry.RegisterBatch([]*NativeFunction{makeFunction("A"), makeFunction("B")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(registry.Names(), ","); got != "A,B,Existing" {
+		t.Fatalf("registered names = %q", got)
+	}
+}
+
+func TestNativeRegistryRegisterBatchRejectsDuplicatesAndInvalidEntries(t *testing.T) {
+	registry := NewNativeRegistry()
+	valid := func(name string) *NativeFunction {
+		return &NativeFunction{Name: name, Implementation: func([]Value) (Value, error) {
+			return NullValue(), nil
+		}}
+	}
+	cases := []struct {
+		name string
+		batch []*NativeFunction
+		want error
+	}{
+		{name: "duplicate within batch", batch: []*NativeFunction{valid("A"), valid("A")}, want: ErrDuplicateNative},
+		{name: "nil entry", batch: []*NativeFunction{valid("A"), nil}, want: ErrInvalidNativeFunction},
+		{name: "invalid signature", batch: []*NativeFunction{{Name: "Bad"}}, want: ErrInvalidNativeFunction},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if err := registry.RegisterBatch(test.batch); !errors.Is(err, test.want) {
+				t.Fatalf("RegisterBatch error = %v, want %v", err, test.want)
+			}
+			if len(registry.Names()) != 0 {
+				t.Fatalf("failed batch modified registry: %v", registry.Names())
+			}
+		})
+	}
+}
+
+func TestNativeRegistryUnregisterDoesNotMutateInstalledEnvironment(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "Stable",
+		Implementation: func([]Value) (Value, error) { return NumberFromInt64(42), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	env := NewEnvironment(nil)
+	if err := registry.Install(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Unregister("Stable"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Get("Stable"); !errors.Is(err, ErrUnknownNative) {
+		t.Fatalf("unregistered lookup error = %v", err)
+	}
+	value, err := env.Get("Stable")
+	if err != nil {
+		t.Fatalf("installed environment lost its callable: %v", err)
+	}
+	callable, ok := value.Function()
+	if !ok {
+		t.Fatalf("installed value kind = %v, want function", value.Kind())
+	}
+	if got := callable.Call(nil).String(); got != "42" {
+		t.Fatalf("installed callable result = %s, want 42", got)
+	}
+	if err := registry.Unregister("Stable"); !errors.Is(err, ErrUnknownNative) {
+		t.Fatalf("repeated unregister error = %v, want ErrUnknownNative", err)
+	}
+}
+
+func TestNativeRegistrySnapshotIsDetachedAndSorted(t *testing.T) {
+	registry := NewNativeRegistry()
+	typeInfo := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	for _, name := range []string{"Zulu", "Alpha"} {
+		if err := registry.Register(&NativeFunction{
+			Name: name,
+			Parameters: []NativeParameter{{Name: "value", Type: &typeInfo}},
+			Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot := registry.Snapshot()
+	if len(snapshot) != 2 || snapshot[0].Name != "Alpha" || snapshot[1].Name != "Zulu" {
+		t.Fatalf("snapshot order = %#v", snapshot)
+	}
+	snapshot[0].Parameters[0].Type.Name = "text"
+	snapshot[0].Name = "Mutated"
+	got, err := registry.Get("Alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Alpha" || got.Parameters[0].Type.String() != "number" {
+		t.Fatalf("snapshot mutation leaked into registry: %#v", got)
+	}
+}
+
+func TestNativeRegistryConcurrentBatchRegisterSnapshotAndUnregister(t *testing.T) {
+	registry := NewNativeRegistry()
+	var workers sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		workers.Add(1)
+		go func(worker int) {
+			defer workers.Done()
+			for index := 0; index < 100; index++ {
+				name := fmt.Sprintf("worker_%d_%d", worker, index)
+				function := &NativeFunction{
+					Name: name,
+					Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+				}
+				if err := registry.RegisterBatch([]*NativeFunction{function}); err != nil {
+					t.Errorf("register %s: %v", name, err)
+					return
+				}
+				if _, err := registry.Get(name); err != nil {
+					t.Errorf("get %s: %v", name, err)
+					return
+				}
+				if len(registry.Snapshot()) == 0 {
+					t.Error("snapshot unexpectedly empty after registration")
+					return
+				}
+				if err := registry.Unregister(name); err != nil {
+					t.Errorf("unregister %s: %v", name, err)
+					return
+				}
+			}
+		}(worker)
+	}
+	workers.Wait()
+	if names := registry.Names(); len(names) != 0 {
+		t.Fatalf("registry retained names after concurrent lifecycle: %v", names[:min(len(names), 5)])
+	}
+}
