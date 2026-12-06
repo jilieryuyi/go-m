@@ -83,3 +83,37 @@ func TestOutboxMaterializedIndexCloneIsDetached(t *testing.T) {
 		t.Fatal("cloned outbox index aliases source snapshot")
 	}
 }
+
+func TestOutboxPageReadsLegacySnapshotWithoutPersistedIndex(t *testing.T) {
+	ctx := context.Background()
+	store, adapter, token := newOutboxFixture(t)
+	for _, id := range []string{"legacy-b", "legacy-a"} {
+		if err := adapter.CommitFencedOutbox(ctx, token, "effect-"+id, id, []byte(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(before)
+	legacy.OutboxIndex = nil
+	legacy.Revision++
+	if err := store.CompareAndSwap(ctx, before.Revision, legacy); err != nil {
+		t.Fatal(err)
+	}
+	page, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Records) != 1 || page.Records[0].ID != "legacy-a" || !page.HasMore {
+		t.Fatalf("legacy page = %+v", page)
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.OutboxIndex != nil {
+		t.Fatal("read-only legacy query unexpectedly mutated persisted snapshot")
+	}
+}
