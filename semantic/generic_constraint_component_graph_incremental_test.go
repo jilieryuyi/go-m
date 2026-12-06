@@ -156,3 +156,46 @@ func TestCachedTopologicalPositionsRefreshAfterRelationRemoval(t *testing.T) {
 		}
 	}
 }
+
+
+func TestCachedComponentAdjacencyTracksIncrementalMutations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{{"A", "B"}, {"C", "D"}} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertAdjacency := func(stage string) {
+		t.Helper()
+		want := genericComponentAdjacency(
+			len(constraints.componentGraphCache.Components),
+			constraints.componentGraphCache.Edges,
+		)
+		if !reflect.DeepEqual(constraints.componentGraphAdjacency, want) {
+			t.Fatalf("%s adjacency = %v, want %v", stage, constraints.componentGraphAdjacency, want)
+		}
+	}
+	_ = constraints.RelationComponentGraph()
+	assertAdjacency("initial build")
+
+	if err := constraints.AddSubtypeRelation("B", "C"); err != nil {
+		t.Fatal(err)
+	}
+	assertAdjacency("forward insertion")
+
+	if err := constraints.AddSubtypeRelation("D", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("backward acyclic insertion should retain the cache")
+	}
+	assertAdjacency("backward insertion")
+
+	if !constraints.RemoveSubtypeRelation("D", "A") {
+		t.Fatal("expected to remove D <: A")
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("removing the inter-component edge should retain the cache")
+	}
+	assertAdjacency("edge removal")
+}
