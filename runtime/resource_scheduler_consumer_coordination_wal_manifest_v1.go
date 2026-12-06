@@ -108,11 +108,17 @@ type resourceRecoveryTaskConsumerWALManifestTempFileV1 interface {
 	Close() error
 }
 
+type resourceRecoveryTaskConsumerWALManifestDirectoryV1 interface {
+	Sync() error
+	Close() error
+}
+
 type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	mu sync.Mutex
 	path string
 	persist func(ResourceRecoveryTaskConsumerWALManifestV1) error
 	syncDirectory func(string) error
+	openDirectory func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error)
 	createTemp func(string, string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error)
 	renameFile func(string, string) error
 	removeFile func(string) error
@@ -126,6 +132,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
 	store.persist = store.writeAtomic
 	store.syncDirectory = store.syncDirectoryDurably
+	store.openDirectory = func(dir string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return os.Open(dir) }
 	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(dir, pattern) }
 	store.renameFile = os.Rename
 	store.removeFile = os.Remove
@@ -289,14 +296,14 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 // deliberately separate from writeAtomic so tests can inject the post-rename
 // failure window without process-global filesystem hooks.
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) syncDirectoryDurably(dir string) error {
-	directory, err := os.Open(dir)
+	if s.openDirectory == nil { return fmt.Errorf("WAL manifest directory open operation is not configured") }
+	directory, err := s.openDirectory(dir)
 	if err != nil { return fmt.Errorf("open WAL manifest directory: %w", err) }
-	if err := directory.Sync(); err != nil {
-		_ = directory.Close()
-		return fmt.Errorf("sync WAL manifest directory: %w", err)
-	}
-	if err := directory.Close(); err != nil { return fmt.Errorf("close WAL manifest directory: %w", err) }
-	return nil
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	if syncErr != nil { syncErr = fmt.Errorf("sync WAL manifest directory: %w", syncErr) }
+	if closeErr != nil { closeErr = fmt.Errorf("close WAL manifest directory: %w", closeErr) }
+	return errors.Join(syncErr, closeErr)
 }
 
 // ResourceRecoveryTaskConsumerWALSegmentDigestV1 returns the digest and size
