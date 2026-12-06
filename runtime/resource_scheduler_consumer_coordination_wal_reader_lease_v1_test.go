@@ -383,3 +383,44 @@ func TestWALReaderGateV1SymlinkLeaseEntryStillBlocksLifecycle(t *testing.T) {
 	if count != 1 { t.Fatalf("symlink lease entry count = %d, want 1", count) }
 	if _, err := os.Lstat(leasePath); err != nil { t.Fatalf("symlink entry was modified: %v", err) }
 }
+
+func TestWALReaderLeaseV1ReleaseRetriesDirectorySync(t *testing.T) {
+	dir := t.TempDir()
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalSync := lease.syncDirectory
+	injected := errors.New("injected reader lease directory sync failure")
+	calls := 0
+	lease.syncDirectory = func(path string) error {
+		calls++
+		if calls == 1 {
+			return injected
+		}
+		return originalSync(path)
+	}
+
+	if err := lease.Release(); !errors.Is(err, injected) {
+		t.Fatalf("first release error = %v, want injected directory sync failure", err)
+	}
+	if lease.file == nil || !lease.removed || lease.directorySynced {
+		t.Fatalf("failed directory sync lost retry state: %+v", lease)
+	}
+	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease path after unlink = %v, want not-exist", err)
+	}
+
+	if err := lease.Release(); err != nil {
+		t.Fatalf("retry release: %v", err)
+	}
+	if lease.file != nil || !lease.removed || !lease.directorySynced {
+		t.Fatalf("lease did not reach released state: %+v", lease)
+	}
+	if calls != 2 {
+		t.Fatalf("directory sync calls = %d, want 2", calls)
+	}
+	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease path after retry = %v, want not-exist", err)
+	}
+}
