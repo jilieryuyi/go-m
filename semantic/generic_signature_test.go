@@ -810,3 +810,36 @@ func TestCollectGenericBoundsRejectsNestedCallbackOptionalMismatchAtomically(t *
 		t.Fatalf("failed optional callback collection mutated constraints: before %s, after %s", before, got)
 	}
 }
+
+
+func TestGenericSignatureReportsNestedCallbackOptionalMismatchPath(t *testing.T) {
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	patternCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: uVar, Optional: true}},
+		Return: typePointer(primitive("text")),
+	}
+	actualCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "U"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "handler", Type: patternCallback}},
+			Return: typePointer(primitive("boolean")),
+		},
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "handler", Type: actualCallback}},
+		Return: typePointer(primitive("boolean")),
+	}
+	_, _, err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err)
+	}
+	wantPath := "function.callback.handler.callback.value.optional"
+	if !strings.Contains(signatureErr.Reason, wantPath) {
+		t.Fatalf("error reason = %q, want nested path %q", signatureErr.Reason, wantPath)
+	}
+}
