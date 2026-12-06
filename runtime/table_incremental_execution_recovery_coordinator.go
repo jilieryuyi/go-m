@@ -80,18 +80,9 @@ func validateCommittedResultLease(reader TableIncrementalTaskLeaseRecordReader, 
 		if record.CompletedWorkerID == "" || record.CompletedWorkerID != result.WorkerID {
 			return fmt.Errorf("%w: completed shared lease has no matching worker identity for task %q", ErrTableIncrementalTaskLeaseFenced, result.PlanNodeID)
 		}
-		if !record.CompletedLeaseExpiresAt.Equal(resultLeaseExpiryForValidation(result, record)) {
-			// A committed journal may have been produced by the same token but
-			// the result record intentionally stores no expiry. Worker+token is
-			// the durable fencing identity; expiry is checked by the lease store.
-		}
 	default:
 		return fmt.Errorf("task %q has committed output but shared lease is unclaimed", result.PlanNodeID)
 	}
 	return nil
-}
-
-func resultLeaseExpiryForValidation(_ TableIncrementalTaskExecutionResult, record TableIncrementalTaskLeaseRecord) time.Time {
-	return record.CompletedLeaseExpiresAt
 }
 
