@@ -79,3 +79,105 @@ func TestGenericConstraintDiagnosticClonesStructuredProvenance(t *testing.T) {
 		t.Fatal("diagnostic propagation edges alias solver evidence")
 	}
 }
+
+
+func TestGenericConstraintRelationIdentityAndLocationReachDiagnostics(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("B", primitive("text"), "declared.result"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatal(err)
+	}
+	beforeLocation := constraints.Fingerprint()
+	location := &SourceSpan{
+		File: "query.m", Start: 12, End: 24,
+		StartLine: 2, StartColumn: 3, EndLine: 2, EndColumn: 15,
+	}
+	if err := constraints.AddSubtypeRelationAt("A", "B", location); err != nil {
+		t.Fatal(err)
+	}
+	if got := constraints.Fingerprint(); got == beforeLocation {
+		t.Fatal("adding relation source location must change the constraint fingerprint")
+	}
+
+	snapshot := constraints.GraphSnapshot()
+	if len(snapshot.Edges) != 1 {
+		t.Fatalf("graph edges = %d, want 1", len(snapshot.Edges))
+	}
+	edge := snapshot.Edges[0]
+	if edge.ID == "" || edge.Location == nil || *edge.Location != *location {
+		t.Fatalf("graph edge did not retain relation identity/location: %+v", edge)
+	}
+	snapshot.Edges[0].Location.File = "mutated.m"
+	if got := constraints.GraphSnapshot().Edges[0].Location.File; got != "query.m" {
+		t.Fatalf("graph snapshot location mutation leaked into constraint set: %q", got)
+	}
+
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("Solve error = %v, want *GenericConstraintError", err)
+	}
+	var lower, upper *GenericConstraintPropagationStep
+	for evidenceIndex := range constraintErr.Evidence {
+		evidence := &constraintErr.Evidence[evidenceIndex]
+		if evidence.BoundKind == "lower" && len(evidence.PropagationEdges) != 0 {
+			lower = &evidence.PropagationEdges[0]
+		}
+		if evidence.BoundKind == "upper" && len(evidence.PropagationEdges) != 0 {
+			upper = &evidence.PropagationEdges[0]
+		}
+	}
+	if lower == nil || upper == nil {
+		t.Fatalf("expected propagated lower and upper evidence, got %+v", constraintErr.Evidence)
+	}
+	if lower.RelationID != edge.ID || lower.From != "A" || lower.To != "B" {
+		t.Fatalf("lower propagation edge = %+v", *lower)
+	}
+	if upper.RelationID != edge.ID || upper.From != "B" || upper.To != "A" ||
+		upper.RelationSub != "A" || upper.RelationSuper != "B" {
+		t.Fatalf("upper propagation edge = %+v", *upper)
+	}
+	if lower.RelationLocation == nil || *lower.RelationLocation != *location ||
+		upper.RelationLocation == nil || *upper.RelationLocation != *location {
+		t.Fatalf("propagation edges lost relation location: lower=%+v upper=%+v", *lower, *upper)
+	}
+
+	diagnostic := constraintErr.Diagnostic()
+	diagnostic.Evidence[0].PropagationEdges[0].RelationLocation.File = "diagnostic-mutated.m"
+	for _, evidence := range constraintErr.Evidence {
+		for _, propagation := range evidence.PropagationEdges {
+			if propagation.RelationLocation != nil && propagation.RelationLocation.File != "query.m" {
+				t.Fatalf("diagnostic snapshot aliases solver relation location: %+v", propagation)
+			}
+		}
+	}
+}
+
+func TestGenericConstraintRelationIdentityIsStableAcrossLocationEnrichment(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatal(err)
+	}
+	first := constraints.GraphSnapshot().Edges[0]
+	location := &SourceSpan{File: "query.m", Start: 1, End: 2}
+	if err := constraints.AddSubtypeRelationAt("A", "B", location); err != nil {
+		t.Fatal(err)
+	}
+	second := constraints.GraphSnapshot().Edges[0]
+	if first.ID == "" || first.ID != second.ID {
+		t.Fatalf("relation identity changed after location enrichment: %q -> %q", first.ID, second.ID)
+	}
+	if second.Location == nil || *second.Location != *location {
+		t.Fatalf("enriched relation location = %+v, want %+v", second.Location, location)
+	}
+	clone := constraints.Clone()
+	clone.relations[0].Location.File = "clone.m"
+	if got := constraints.relations[0].Location.File; got != "query.m" {
+		t.Fatalf("cloned relation location aliases original: %q", got)
+	}
+}
