@@ -667,3 +667,122 @@ func TestHostRegistryRejectsExecutorInstanceSharedAcrossNames(t *testing.T) {
 		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
 }
+
+
+func TestHostRegistryReplaceExecutorContextCancelsWaitButKeepsCleanup(t *testing.T) {
+	oldStarted := make(chan struct{})
+	releaseOld := make(chan struct{})
+	oldClosed := make(chan struct{})
+	oldExecutor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			close(oldStarted)
+			<-releaseOld
+			return NumberFromInt64(1), nil
+		},
+		closeFunc: func() error {
+			close(oldClosed)
+			return nil
+		},
+	}
+	newExecutor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", oldExecutor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remoteValue", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "remoteValue()", function)
+		callDone <- callErr
+	}()
+	<-oldStarted
+
+	ctx, cancel := context.WithCancel(context.Background())
+	replaceDone := make(chan error, 1)
+	go func() {
+		replaceDone <- hosts.ReplaceExecutorContext(ctx, "python", newExecutor)
+	}()
+	deadline := time.After(2 * time.Second)
+	for {
+		statuses := hosts.ExecutorStatuses()
+		activeNew := false
+		for _, status := range statuses {
+			if status.Name == "python" && status.State == "active" && status.Generation > 1 {
+				activeNew = true
+			}
+		}
+		if activeNew {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("replacement generation was not published")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-replaceDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("ReplaceExecutorContext error = %v, want context.Canceled", err)
+	}
+	statuses := hosts.ExecutorStatuses()
+	if len(statuses) != 2 {
+		t.Fatalf("statuses after canceled wait = %#v, want active and draining generations", statuses)
+	}
+	if oldExecutor.closed.Load() != 0 {
+		t.Fatal("old executor closed before its in-flight call returned")
+	}
+
+	close(releaseOld)
+	if err := <-callDone; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-oldClosed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background cleanup did not close drained executor")
+	}
+	statuses = hosts.ExecutorStatuses()
+	if len(statuses) != 1 || statuses[0].State != "active" {
+		t.Fatalf("statuses after cleanup = %#v, want only active generation", statuses)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if oldExecutor.closed.Load() != 1 || newExecutor.closed.Load() != 1 {
+		t.Fatalf("close counts old=%d new=%d, want 1 each", oldExecutor.closed.Load(), newExecutor.closed.Load())
+	}
+}
+
+func TestHostRegistryReplaceExecutorContextHonorsPreCanceledContext(t *testing.T) {
+	oldExecutor := &testHostExecutor{}
+	newExecutor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("node", oldExecutor); err != nil {
+		t.Fatal(err)
+	}
+	before, err := hosts.ExecutorGeneration("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := hosts.ReplaceExecutorContext(ctx, "node", newExecutor); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-canceled replacement error = %v, want context.Canceled", err)
+	}
+	after, err := hosts.ExecutorGeneration("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("generation changed after pre-canceled replacement: %d -> %d", before, after)
+	}
+	if newExecutor.closed.Load() != 0 {
+		t.Fatal("pre-canceled replacement unexpectedly closed candidate executor")
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
