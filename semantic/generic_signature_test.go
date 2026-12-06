@@ -1216,7 +1216,7 @@ func TestGenericSignatureCarriesBinderAndBoundLocationsIntoDiagnostics(t *testin
 		t.Fatalf("primary bound location missing: %+v", signatureErr)
 	}
 	if len(signatureErr.Related) != 1 ||
-		signatureErr.Related[0].Message != "upper bound declared here" ||
+		signatureErr.Related[0].Message != "generic parameter declared here" ||
 		signatureErr.Related[0].Location != *binderSpan {
 		t.Fatalf("binder related location missing: %+v", signatureErr.Related)
 	}
