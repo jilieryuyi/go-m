@@ -44,7 +44,7 @@ func TestGenericInstantiationCacheStillCanonicalizesRecordFieldOrder(t *testing.
 		{Name: "z", Type: primitive("text")},
 		{Name: "a", Type: primitive("number")},
 	})
-		second := makeSignature([]TypeField{
+	second := makeSignature([]TypeField{
 		{Name: "a", Type: primitive("number")},
 		{Name: "z", Type: primitive("text")},
 	})
