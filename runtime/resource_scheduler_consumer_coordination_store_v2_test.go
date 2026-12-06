@@ -125,3 +125,23 @@ func TestCoordinationSnapshotV2RejectsDuplicateWALSequencePerTask(t *testing.T) 
 		t.Fatal("snapshot with duplicate WAL sequence for one task was accepted")
 	}
 }
+
+func TestCoordinationSnapshotV2RejectsCheckpointBeyondSnapshotRevision(t *testing.T) {
+	now := time.Now()
+	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 4,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+		WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{
+			"stream": {
+				StreamID:"stream", ThroughSequence:8, WALPrefixHash:sha256.Sum256([]byte("prefix")),
+				CoordinationRevision:5, CreatedAt:now,
+			},
+		},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
+		t.Fatal("checkpoint from a future coordination revision was accepted")
+	}
+}
