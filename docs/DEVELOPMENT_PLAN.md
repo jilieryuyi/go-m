@@ -6770,3 +6770,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Update coordination snapshot validation, cloning, file and memory stores with backward-compatible legacy checkpoint migration.
 - [ ] Commit checkpoint and chain identity atomically under one coordination revision.
 - [ ] Implement anchor-aware proof verification and integrate anchor publication/recovery into retention transaction.
+
+
+## P10-343 — Versioned WAL checkpoint identity
+
+- [x] Define versioned checkpoint metadata with algorithm, base Anchor identity and chain digest.
+- [x] Preserve legacy full-prefix SHA-256 meaning through explicit adapter.
+- [x] Validate anchored base sequence, Anchor hash, algorithm and coordination revision.
+- [x] Add legacy/anchored/invalid metadata tests.
+- [ ] Wire versioned checkpoint map into Coordination Snapshot V2 without dropping legacy map/data.
+- [ ] Update deep clone, validation, JSON file store and memory store CAS.
+- [ ] Update checkpoint writer to commit chain identity with matching coordination revision.
+- [ ] Add anchor-aware proof verifier and integrate transaction recovery.
