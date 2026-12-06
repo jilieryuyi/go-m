@@ -37,3 +37,42 @@ func TestLazyRecordMaterialization(t *testing.T) {
 		t.Fatalf("materialized fields = %#v, %v", fields, err)
 	}
 }
+
+func TestEvaluatorRecordEqualityIgnoresFieldOrder(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{"[a = 1, b = 2] = [b = 2, a = 1]", "true"},
+		{"[a = 1, b = 2] <> [b = 2, a = 1]", "false"},
+		{"[a = {1, 2}, b = [x = 3]] = [b = [x = 3], a = {1, 2}]", "true"},
+		{"[a = 1, b = 2] = [a = 1, c = 2]", "false"},
+	}
+	for _, test := range tests {
+		got, err := evaluateSource(t, test.source)
+		if err != nil || got.String() != test.want {
+			t.Errorf("Evaluate(%q) = %v, %v; want %s", test.source, got, err, test.want)
+		}
+	}
+}
+
+func TestRecordEqualityMatchesFieldsByNameForEagerValues(t *testing.T) {
+	left, err := RecordValue(
+		RecordField{Name: "z", Value: ListValue(NumberFromInt64(1))},
+		RecordField{Name: "a", Value: NumberFromInt64(2)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := RecordValue(
+		RecordField{Name: "a", Value: NumberFromInt64(2)},
+		RecordField{Name: "z", Value: ListValue(NumberFromInt64(1))},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("reordered eager Record equality = (%t, %v), want (true, nil)", equal, err)
+	}
+}
