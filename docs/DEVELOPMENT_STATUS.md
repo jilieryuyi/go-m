@@ -13130,3 +13130,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Clarified that Stats is race-safe but not a globally linearizable multi-field snapshot: Entries is sampled under the map read lock and cumulative counters are independently loaded.
 - Added serial Get, parallel Get, Store, and 256-member RetainSnapshots benchmarks.
 - Added `docs/P10-149.md`. Exact-HEAD Go tests, race checks, benchmark measurements, and vet remain unverified; no performance gain is claimed without measurements.
+
+## P10-150 — Snapshot-partitioned member type cache (2026-12-06)
+
+- Replaced the flat composite-key cache map with a two-level map partitioned by graph snapshot version and member identity.
+- Snapshot invalidation now deletes the target partition directly; incremental migration touches only the previous snapshot partition; retention iterates snapshot partitions rather than every member entry.
+- Added a mutex-protected total entry count, keeping Stats O(1) without scanning all partitions.
+- Added partition-isolation and entry-accounting regressions, plus a benchmark invalidating one partition among 128 retained snapshots.
+- Complexity is documented in `docs/P10-150.md`. Exact-HEAD Go tests, race checks, benchmarks, and vet remain unverified; no measured performance gain is claimed.
