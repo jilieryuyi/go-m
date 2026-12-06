@@ -28065,3 +28065,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Publication requires a Prepared intent; a later intent phase cannot be replayed to initiate another Manifest transition.
 - Added positive and negative tests for exact-prefix retention, middle-segment selection, forged prefix metadata, generation mismatch, suffix reorder/drop, and Active identity mutation.
 - This is not a deletion executor: callers must still hold the retention fence, reload authoritative state, recompute the proof, compare immutable proof identity, publish with generation CAS, and implement crash-recoverable unlink. Exact-HEAD gofmt/build/test/race/vet remain unverified; no passing CI is claimed. See docs/P10-337.md.
+
+
+## P10-338 — Proof-bound WAL retention Manifest CAS
+
+- Added a dedicated `CompareAndSwapRetention` path; ordinary append-only Manifest CAS remains unchanged.
+- Requires the durable retention fence marker, a Prepared intent, exact agreement between proof and intent (stream/checkpoint/revisions/proof hash), sufficient verified-frame coverage, and matching source/target generations.
+- Reloads current Manifest under the existing cross-instance manifest lock, validates the exact-prefix transition, and atomically publishes via generation CAS. It never unlinks files.
+- Added tests for valid fenced CAS, missing fence, proof mismatch, stale generation, advanced intent, cancellation, and no mutation on rejected operations.
+- The proof is caller-supplied and identity-checked, not freshly recomputed inside this CAS method. A full executor must hold the retention fence across fresh proof construction, intent save, CAS, unlink, and recovery. Exact-HEAD gofmt/build/test/race/vet remain unverified; no passing CI is claimed. See docs/P10-338.md.
