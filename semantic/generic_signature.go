@@ -21,23 +21,55 @@ type GenericSignature struct {
 	Function Type
 }
 
-// GenericSignatureError describes an invalid binder declaration or failed
-// instantiation while retaining the offending variable and bound direction.
-// GenericDiagnosticCode classifies machine-readable generic-signature failures.
-// Codes are stable API values; Reason remains human-readable and may evolve.
-// GenericDiagnostic is the common, immutable-by-convention diagnostic view
-// shared by signature validation and constraint solving. Evidence is copied
-// when the view is produced so callers can safely retain it.
+// SourceSpan identifies a half-open source range. Offsets are zero-based byte
+// offsets; line and column values are one-based. End marks the first byte after
+// the range. A zero value means that source information is unavailable.
+type SourceSpan struct {
+	File string
+	Start int
+	End int
+	StartLine int
+	StartColumn int
+	EndLine int
+	EndColumn int
+}
+
+// GenericRelatedInformation points to another source location that explains a
+// diagnostic, such as the declaration that introduced a conflicting bound.
+type GenericRelatedInformation struct {
+	Message string
+	Location SourceSpan
+}
+
+// GenericDiagnostic is the common structured view shared by generic signature
+// validation and constraint solving.
 type GenericDiagnostic struct {
 	Code GenericDiagnosticCode
 	Path string
 	Message string
+	Location *SourceSpan
+	Related []GenericRelatedInformation
 	Evidence []GenericConstraintEvidence
+}
+
+func cloneSourceSpan(span *SourceSpan) *SourceSpan {
+	if span == nil { return nil }
+	copy := *span
+	return &copy
+}
+
+func cloneRelatedInformation(items []GenericRelatedInformation) []GenericRelatedInformation {
+	if len(items) == 0 { return nil }
+	return append([]GenericRelatedInformation(nil), items...)
 }
 
 func (e *GenericSignatureError) Diagnostic() GenericDiagnostic {
 	if e == nil { return GenericDiagnostic{} }
-	return GenericDiagnostic{Code:e.Code, Path:e.Path, Message:e.Error()}
+	return GenericDiagnostic{
+		Code:e.Code, Path:e.Path, Message:e.Error(),
+		Location:cloneSourceSpan(e.Location),
+		Related:cloneRelatedInformation(e.Related),
+	}
 }
 
 type GenericDiagnosticCode string
@@ -58,6 +90,8 @@ type GenericSignatureError struct {
 	Reason string
 	Code GenericDiagnosticCode
 	Path string
+	Location *SourceSpan
+	Related []GenericRelatedInformation
 }
 
 func (e *GenericSignatureError) Error() string {
