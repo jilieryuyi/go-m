@@ -1,0 +1,156 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2 atomically publishes
+// a new group assignment and its complete task-owner fence set. Per-consumer
+// leases are acquired independently before this transaction and are verified,
+// not rewritten, during handoff.
+type ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2 struct {
+	store ResourceRecoveryTaskConsumerCoordinationStoreV2
+}
+
+func NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(
+	store ResourceRecoveryTaskConsumerCoordinationStoreV2,
+) (*ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2, error) {
+	if store == nil {
+		return nil, fmt.Errorf("nil v2 consumer coordination store")
+	}
+	return &ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2{store: store}, nil
+}
+
+// CommitHandoff replaces one group's assignment and owner set in one global
+// CAS. nextLeases must contain the live leases for every consumer receiving
+// tasks; supplied lease values must exactly match the current persisted leases.
+func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
+	ctx context.Context,
+	expectedSnapshotRevision uint64,
+	nextGroup ResourceRecoveryTaskConsumerGroupState,
+	nextLeases map[string]ResourceRecoveryTaskEventConsumerLease,
+	nextOwners []ResourceRecoveryTaskConsumerOwnershipToken,
+) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("nil v2 coordination handoff store")
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil v2 coordination handoff context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := validateResourceRecoveryTaskConsumerGroupState(nextGroup); err != nil {
+		return fmt.Errorf("invalid v2 handoff group: %w", err)
+	}
+	if nextGroup.Rebalance == nil || nextGroup.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted {
+		return fmt.Errorf("v2 handoff assignment must be committed")
+	}
+	if nextGroup.Assignment.GroupID != nextGroup.GroupID || nextGroup.Assignment.Epoch != nextGroup.Epoch ||
+		nextGroup.Rebalance.Assignment.GroupID != nextGroup.GroupID || nextGroup.Rebalance.Assignment.Epoch != nextGroup.Epoch {
+		return fmt.Errorf("v2 handoff assignment must match committed group epoch")
+	}
+	if nextLeases == nil {
+		return fmt.Errorf("v2 handoff leases map must not be nil")
+	}
+	current, err := s.store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if current.Revision != expectedSnapshotRevision {
+		return fmt.Errorf("coordination revision conflict: expected %d, actual %d", expectedSnapshotRevision, current.Revision)
+	}
+	if expectedSnapshotRevision == ^uint64(0) {
+		return fmt.Errorf("consumer coordination revision overflow")
+	}
+	oldGroup, exists := current.Groups[nextGroup.GroupID]
+	if !exists {
+		return fmt.Errorf("consumer group %q does not exist", nextGroup.GroupID)
+	}
+	if oldGroup.Revision == ^uint64(0) || nextGroup.Revision != oldGroup.Revision+1 {
+		return fmt.Errorf("v2 handoff group revision must advance exactly once")
+	}
+	if oldGroup.Epoch == ^uint64(0) || nextGroup.Epoch != oldGroup.Epoch+1 {
+		return fmt.Errorf("v2 handoff assignment epoch must advance exactly once")
+	}
+
+	assignedTasks := make(map[string]string)
+	for consumerID, tasks := range nextGroup.Assignment.TasksByConsumer {
+		for _, taskID := range tasks {
+			if consumerID == "" || taskID == "" {
+				return fmt.Errorf("v2 handoff assignment contains empty consumer or task ID")
+			}
+			if previous, duplicate := assignedTasks[taskID]; duplicate {
+				return fmt.Errorf("v2 handoff task %q assigned to both %q and %q", taskID, previous, consumerID)
+			}
+			assignedTasks[taskID] = consumerID
+		}
+	}
+	if len(assignedTasks) != len(nextOwners) {
+		return fmt.Errorf("v2 handoff owner count %d does not match assigned task count %d", len(nextOwners), len(assignedTasks))
+	}
+	for consumerID, lease := range nextLeases {
+		if consumerID == "" || lease.GroupID != nextGroup.GroupID || lease.ConsumerID != consumerID || lease.Generation == 0 {
+			return fmt.Errorf("invalid v2 handoff lease identity for consumer %q", consumerID)
+		}
+		persisted, ok := current.Leases[nextGroup.GroupID][consumerID]
+		if !ok || persisted != lease {
+			return fmt.Errorf("v2 handoff lease for consumer %q is not the current persisted lease", consumerID)
+		}
+		if !lease.ExpiresAt.After(time.Now()) {
+			return fmt.Errorf("v2 handoff lease for consumer %q is expired", consumerID)
+		}
+	}
+	for _, consumerID := range assignedTasks {
+		if _, ok := nextLeases[consumerID]; !ok {
+			return fmt.Errorf("v2 handoff has no lease for assigned consumer %q", consumerID)
+		}
+		member, ok := nextGroup.Members[consumerID]
+		if !ok || member.ConsumerID != consumerID || !member.ExpiresAt.After(time.Now()) {
+			return fmt.Errorf("v2 handoff assigned consumer %q is not a live group member", consumerID)
+		}
+	}
+
+	seen := make(map[string]struct{}, len(nextOwners))
+	for _, token := range nextOwners {
+		if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil {
+			return fmt.Errorf("invalid v2 handoff owner: %w", err)
+		}
+		if token.GroupID != nextGroup.GroupID || token.AssignmentEpoch != nextGroup.Epoch {
+			return fmt.Errorf("v2 handoff owner does not match group and assignment epoch")
+		}
+		consumerID, ok := assignedTasks[token.TaskID]
+		if !ok || consumerID != token.ConsumerID {
+			return fmt.Errorf("v2 handoff owner does not match task assignment")
+		}
+		member := nextGroup.Members[token.ConsumerID]
+		lease := nextLeases[token.ConsumerID]
+		if token.MemberGeneration != member.Generation || token.LeaseGeneration != lease.Generation {
+			return fmt.Errorf("v2 handoff owner generation does not match member and lease")
+		}
+		if _, duplicate := seen[token.TaskID]; duplicate {
+			return fmt.Errorf("duplicate v2 handoff owner for task %q", token.TaskID)
+		}
+		seen[token.TaskID] = struct{}{}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	next := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(current)
+	next.Groups[nextGroup.GroupID] = cloneResourceRecoveryTaskConsumerGroupState(nextGroup)
+	owners := make([]ResourceRecoveryTaskConsumerOwnershipToken, 0, len(current.Owners)+len(nextOwners))
+	for _, owner := range current.Owners {
+		if owner.GroupID != nextGroup.GroupID {
+			owners = append(owners, owner)
+		}
+	}
+	owners = append(owners, nextOwners...)
+	next.Owners = owners
+	next.Revision = expectedSnapshotRevision + 1
+	return s.store.CompareAndSwap(ctx, expectedSnapshotRevision, next)
+}
+
+var _ = (*ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2)(nil)
