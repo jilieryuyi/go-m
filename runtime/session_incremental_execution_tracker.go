@@ -49,6 +49,7 @@ type IncrementalStepStatus struct {
 type IncrementalExecutionTracker struct {
 	mu sync.Mutex
 	steps []IncrementalStepStatus
+	remainingPrerequisites []int
 }
 
 // NewIncrementalExecutionTracker creates a dependency-aware state tracker.
@@ -79,7 +80,9 @@ func NewIncrementalExecutionTracker(plan IncrementalExecutionPlan) *IncrementalE
 			}
 		}
 	}
+	tracker.remainingPrerequisites = make([]int, len(tracker.steps))
 	for index := range tracker.steps {
+		tracker.remainingPrerequisites[index] = len(prerequisiteSets[index])
 		for prerequisite := range prerequisiteSets[index] {
 			tracker.steps[index].Prerequisites = append(tracker.steps[index].Prerequisites, prerequisite)
 		}
@@ -89,7 +92,11 @@ func NewIncrementalExecutionTracker(plan IncrementalExecutionPlan) *IncrementalE
 		sort.Ints(tracker.steps[index].Prerequisites)
 		sort.Ints(tracker.steps[index].Dependents)
 	}
-	tracker.refreshReadyLocked()
+	for index := range tracker.steps {
+		if tracker.remainingPrerequisites[index] == 0 {
+			tracker.steps[index].State = IncrementalStepReady
+		}
+	}
 	return tracker
 }
 
@@ -144,7 +151,18 @@ func (t *IncrementalExecutionTracker) Complete(index int) error {
 		return fmt.Errorf("incremental step %d cannot complete from %s", index, step.State)
 	}
 	step.State = IncrementalStepCompleted
-	t.refreshReadyLocked()
+	// Release only direct dependents; scanning the whole graph after each
+	// completion makes long chains quadratic in the number of plan steps.
+	for _, dependentIndex := range step.Dependents {
+		dependent := &t.steps[dependentIndex]
+		if dependent.State != IncrementalStepPending {
+			continue
+		}
+		t.remainingPrerequisites[dependentIndex]--
+		if t.remainingPrerequisites[dependentIndex] == 0 {
+			dependent.State = IncrementalStepReady
+		}
+	}
 	return nil
 }
 
@@ -211,17 +229,3 @@ func (t *IncrementalExecutionTracker) stepLocked(index int) (*IncrementalStepSta
 	return &t.steps[index], nil
 }
 
-func (t *IncrementalExecutionTracker) refreshReadyLocked() {
-	for index := range t.steps {
-		step := &t.steps[index]
-		if step.State != IncrementalStepPending { continue }
-		ready := true
-		for _, prerequisite := range step.Prerequisites {
-			if t.steps[prerequisite].State != IncrementalStepCompleted {
-				ready = false
-				break
-			}
-		}
-		if ready { step.State = IncrementalStepReady }
-	}
-}
