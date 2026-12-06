@@ -28,10 +28,9 @@ func TestBindInvocationArgumentsReportsInvalidBindings(t *testing.T) {
 	bindings, supplied, diagnostics := bindInvocationArguments(
 		[]*ast.Argument{
 			firstNamed,
-			invocationTestArgument(""),
+			secondNamed,
 			duplicateFirst,
 			unknown,
-			secondNamed,
 			excess,
 			nil,
 		},
@@ -50,7 +49,7 @@ func TestBindInvocationArgumentsReportsInvalidBindings(t *testing.T) {
 		t.Fatalf("supplied = %v, want [true true]", supplied)
 	}
 	if len(diagnostics) != 4 {
-		t.Fatalf("diagnostic count = %d, want two duplicates, unknown, and excess-argument diagnostics: %+v", len(diagnostics), diagnostics)
+		t.Fatalf("diagnostic count = %d, want duplicate, unknown, positional-after-named, and malformed-node diagnostics: %+v", len(diagnostics), diagnostics)
 	}
 	for index, diagnostic := range diagnostics {
 		if diagnostic.Code != DiagnosticInvalidInvocation || diagnostic.Severity != SeverityError {
