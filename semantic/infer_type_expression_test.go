@@ -83,3 +83,18 @@ func TestInferTypeExpressionFollowsSectionQualifiedTypeAlias(t *testing.T) {
 		t.Fatalf("section-qualified alias function type = %s, %v; want number parameter", got.String(), ok)
 	}
 }
+
+func TestInferTypeExpressionFollowsChainedTypeValueAliases(t *testing.T) {
+	program, diagnostics := parser.Parse("let base = type number, middle = (base), final = middle, f = (x as type (final)) => x in f")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	result := InferTypes(program, Resolve(program))
+	let, ok := program.Expression.(*ast.LetExpr)
+	if !ok { t.Fatalf("program expression = %T, want let", program.Expression) }
+	function, ok := let.Bindings[3].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("binding value = %T, want function", let.Bindings[3].Value) }
+	got, ok := result.TypeFor(function)
+	if !ok || got.Kind != TypeFunction || len(got.Parameters) != 1 ||
+		got.Parameters[0].Type.Kind != TypePrimitive || got.Parameters[0].Type.Name != "number" {
+		t.Fatalf("chained type alias function type = %s, %v; want number parameter", got.String(), ok)
+	}
+}
