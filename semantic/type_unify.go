@@ -452,50 +452,61 @@ func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
 // widening incompatible nested positions. Explicit any and unknown evidence
 // remain permissive; concrete conflicts do not.
 func genericConstraintEvidenceCompatible(left, right Type) bool {
-	left = normalizeGenericConstraintEvidence(left)
-	right = normalizeGenericConstraintEvidence(right)
-	if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny {
-		return true
-	}
-	if left.Kind == TypeNever || right.Kind == TypeNever { return true }
-	if left.Kind == TypeNullable && left.Item != nil {
-		if right.Kind == TypeNull { return true }
-		if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
-		left = *left.Item
-	}
-	if right.Kind == TypeNullable && right.Item != nil {
-		if left.Kind == TypeNull { return true }
-		right = *right.Item
-	}
-	if left.Kind == TypeNull || right.Kind == TypeNull { return true }
-	if left.Kind != right.Kind { return false }
-	switch left.Kind {
-	case TypePrimitive, TypeVariable:
-		return left.Name == right.Name
-	case TypeList:
-		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
-	case TypeTable:
-		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
-	case TypeRecord:
-		rightFields := make(map[string]TypeField, len(right.Fields))
-		for _, field := range right.Fields { rightFields[field.Name] = field }
-		for _, field := range left.Fields {
-			if other, ok := rightFields[field.Name]; ok && !genericConstraintEvidenceCompatible(field.Type, other.Type) { return false }
+	leftRoot, rightRoot := left, right
+	type task struct { left, right Type; leftID, rightID *Type }
+	stack := []task{{left:leftRoot,right:rightRoot,leftID:&leftRoot,rightID:&rightRoot}}
+	type pair struct { left,right *Type }
+	seen := make(map[pair]bool)
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		l,r:=current.left,current.right
+		if current.leftID!=nil&&current.rightID!=nil {
+			key:=pair{current.leftID,current.rightID}
+			if seen[key] { continue }
+			seen[key]=true
 		}
-		return true
-	case TypeFunction:
-		if len(left.Parameters) != len(right.Parameters) { return false }
-		for index := range left.Parameters {
-			if _, ok := intersectParameterDomains(effectiveFunctionParameterType(left.Parameters[index]), effectiveFunctionParameterType(right.Parameters[index])); !ok { return false }
+		if l.Kind==TypeUnknown||r.Kind==TypeUnknown||l.Kind==TypeAny||r.Kind==TypeAny||l.Kind==TypeNever||r.Kind==TypeNever { continue }
+		for l.Kind==TypeNullable&&l.Item!=nil { l=*l.Item; current.leftID=lPointer(current.leftID,l) }
+		for r.Kind==TypeNullable&&r.Item!=nil { r=*r.Item; current.rightID=lPointer(current.rightID,r) }
+		if l.Kind==TypeNull||r.Kind==TypeNull { continue }
+		if l.Kind!=r.Kind { return false }
+		push := func(a,b Type,aid,bid *Type) { stack=append(stack,task{left:a,right:b,leftID:aid,rightID:bid}) }
+		switch l.Kind {
+		case TypePrimitive,TypeVariable:
+			if l.Name!=r.Name { return false }
+		case TypeList:
+			li,ri:=typeOrUnknown(l.Item),typeOrUnknown(r.Item);push(li,ri,l.Item,r.Item)
+		case TypeTable:
+			lr,rr:=typeOrUnknown(l.Row),typeOrUnknown(r.Row);push(lr,rr,l.Row,r.Row)
+		case TypeRecord:
+			rightFields:=make(map[string]*TypeField,len(r.Fields))
+			for i:=range r.Fields { rightFields[r.Fields[i].Name]=&r.Fields[i] }
+			for i:=len(l.Fields)-1;i>=0;i-- {
+				field:=&l.Fields[i]
+				if other,ok:=rightFields[field.Name];ok { push(field.Type,other.Type,&field.Type,&other.Type) }
+			}
+		case TypeFunction:
+			if len(l.Parameters)!=len(r.Parameters) { return false }
+			for i:=range l.Parameters {
+				_,ok:=intersectParameterDomains(effectiveFunctionParameterType(l.Parameters[i]),effectiveFunctionParameterType(r.Parameters[i]))
+				if !ok { return false }
+			}
+			if (l.Return==nil)!=(r.Return==nil) { return false }
+			if l.Return!=nil { push(*l.Return,*r.Return,l.Return,r.Return) }
+		default:
+			if l.Kind!=r.Kind { return false }
 		}
-		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
-	default:
-		return left.Kind == right.Kind
 	}
+	return true
 }
 
-// recordUnificationShapeCompatible applies record width, openness, and
-// optional-field rules before recursively unifying field types.
+// lPointer retains the graph identity when nullable wrappers are peeled.
+func lPointer(original *Type, value Type) *Type {
+	if original==nil { return nil }
+	for original.Kind==TypeNullable&&original.Item!=nil { original=original.Item }
+	return original
+}
+
 func recordUnificationShapeCompatible(pattern, actual Type, actualFields map[string]TypeField) bool {
 	if actual.Open && !pattern.Open { return false }
 	patternNames := make(map[string]struct{}, len(pattern.Fields))
