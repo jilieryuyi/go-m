@@ -1,10 +1,17 @@
 package semantic
 
+import "bytes"
+
 // TypesEqual reports structural type identity. Record field order and function
 // parameter names are ignored, matching M's structural conformance rules.
 // Unlike assignability, equality does not apply Any/Unknown widening rules.
 func TypesEqual(left, right Type) bool {
-	return typesEqualGraph(&left, &right, make(map[typePair]bool))
+	if !typesEqualGraph(&left, &right, make(map[typePair]bool)) {
+		return false
+	}
+	// Recursive pointer topology is part of the canonical identity used by
+	// generic-instantiation cache keys. Keep equality and fingerprints aligned.
+	return bytes.Equal(encodeTypeFingerprint(left), encodeTypeFingerprint(right))
 }
 
 func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
