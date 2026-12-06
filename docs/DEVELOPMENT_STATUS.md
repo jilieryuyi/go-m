@@ -13493,3 +13493,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added configurable LeaseDuration and TaskTimeout for cleanup callback execution. A timeout is persisted as a distinct TimedOut terminal state and stops automatic retries; it is counted separately from caller cancellation.
 - Added tests for expired-lease reclamation, active-lease rejection, long-running cleanup lease renewal, timeout cancellation, timeout metrics, and persistence of TimedOut records.
 - Cleanup callbacks must honor their context for TaskTimeout to bound execution. The store contract does not provide cross-process compare-and-swap; only one active scheduler may use a task store. Build, tests, race detection, and vet remain unverified.
+
+
+## P10-212 — Bounded terminal recovery task history (2026-12-07)
+
+- Added optional ResourceRecoveryTaskDeleter so existing ResourceRecoveryTaskStore implementations remain source-compatible.
+- Added idempotent deletion to the in-memory store and atomic persisted deletion to the JSON file store.
+- Added PruneTerminalTasks(ctx, maxRecords, maxAge), supporting count- and age-based retention with deterministic newest-first ordering.
+- Pruning removes only Succeeded, Failed, Canceled, and TimedOut records; Pending and Running work is preserved.
+- Added tests for count/age pruning, protected active states, invalid limits, canceled contexts, custom stores without deletion, and file deletion persistence.
+- GitHub Actions validation is pending. The last observed run before this implementation failed and did not expose usable logs; no passing test, race, or vet result is claimed. See docs/P10-212.md.
