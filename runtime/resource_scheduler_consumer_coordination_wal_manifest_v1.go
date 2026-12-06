@@ -21,6 +21,7 @@ const resourceRecoveryTaskConsumerWALManifestVersionV1 = 1
 var (
 	ErrResourceRecoveryTaskConsumerWALManifestConflict = errors.New("WAL manifest generation conflict")
 	ErrResourceRecoveryTaskConsumerWALManifestLocked = errors.New("WAL manifest is locked")
+	ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain = errors.New("WAL manifest installed but directory durability is uncertain")
 )
 
 // ResourceRecoveryTaskConsumerWALSegmentV1 describes one immutable, sealed
@@ -103,6 +104,7 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	mu sync.Mutex
 	path string
 	persist func(ResourceRecoveryTaskConsumerWALManifestV1) error
+	syncDirectory func(string) error
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, error) {
@@ -112,6 +114,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create WAL manifest directory: %w", err) }
 	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
 	store.persist = store.writeAtomic
+	store.syncDirectory = store.syncDirectoryDurably
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
@@ -249,9 +252,25 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL manifest temp file: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
 	if err := os.Rename(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
+	if s.syncDirectory == nil {
+		return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
+	}
+	if err := s.syncDirectory(dir); err != nil {
+		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, err)
+	}
+	return nil
+}
+
+// syncDirectoryDurably persists the rename in the containing directory. It is
+// deliberately separate from writeAtomic so tests can inject the post-rename
+// failure window without process-global filesystem hooks.
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) syncDirectoryDurably(dir string) error {
 	directory, err := os.Open(dir)
 	if err != nil { return fmt.Errorf("open WAL manifest directory: %w", err) }
-	if err := directory.Sync(); err != nil { _ = directory.Close(); return fmt.Errorf("sync WAL manifest directory: %w", err) }
+	if err := directory.Sync(); err != nil {
+		_ = directory.Close()
+		return fmt.Errorf("sync WAL manifest directory: %w", err)
+	}
 	if err := directory.Close(); err != nil { return fmt.Errorf("close WAL manifest directory: %w", err) }
 	return nil
 }
