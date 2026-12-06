@@ -467,3 +467,56 @@ func TestGenericSignatureReportsBinderMissingAcrossAllArguments(t *testing.T) {
 		t.Fatalf("error variable = %q, want U", signatureErr.Variable)
 	}
 }
+
+
+// Declared binder-to-binder bounds participate in solving, rather than
+// waiting until after inference when one side may have no direct evidence.
+func TestGenericSignatureUsesDependentVariableBoundsDuringInference(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	unknown := Type{Kind: TypeUnknown}
+
+	t.Run("lower bound propagates U into T", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T", LowerBound: typePointer(uVar)},
+				{Name: "U"},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: unknown}, {Name: "u", Type: primitive("number")},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		for _, name := range []string{"T", "U"} {
+			if got := substitution[name].String(); got != "number" {
+				t.Fatalf("substitution[%s] = %s, want number", name, got)
+			}
+		}
+	})
+
+	t.Run("upper bound propagates T into U", func(t *testing.T) {
+		signature := GenericSignature{
+			Parameters: []GenericParameter{
+				{Name: "T"},
+				{Name: "U", UpperBound: typePointer(tVar)},
+			},
+			Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+				{Name: "t", Type: tVar}, {Name: "u", Type: uVar},
+			}, Return: typePointer(primitive("boolean"))},
+		}
+		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: primitive("number")}, {Name: "u", Type: unknown},
+		}, Return: typePointer(primitive("boolean"))}
+		_, substitution, err := signature.Instantiate(actual)
+		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+		for _, name := range []string{"T", "U"} {
+			if got := substitution[name].String(); got != "number" {
+				t.Fatalf("substitution[%s] = %s, want number", name, got)
+			}
+		}
+	})
+}
