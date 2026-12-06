@@ -82,6 +82,12 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) applyCommittedResultToSin
 	if receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result) {
 		return TableIncrementalSinkReceipt{}, fmt.Errorf("sink returned a receipt inconsistent with committed task result")
 	}
+	// A successful Apply must identify exactly one outcome. Accepting an empty
+	// or contradictory receipt would let recovery checkpoint success without
+	// proof that the sink either applied or deduplicated this operation.
+	if receipt.Applied == receipt.Duplicate {
+		return TableIncrementalSinkReceipt{}, fmt.Errorf("sink receipt must report exactly one of applied or duplicate")
+	}
 	return receipt, nil
 }
 
