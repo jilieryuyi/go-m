@@ -2,11 +2,6 @@ package semantic
 
 import "sort"
 
-type glbPair struct {
-	left  Type
-	right Type
-}
-
 type glbRecordFieldPlan struct {
 	name     string
 	fixed    Type
@@ -17,63 +12,14 @@ type glbRecordFieldPlan struct {
 // glbFrame is a post-order work frame. Child intersections are evaluated
 // before build is called, so arbitrarily deep container/record nesting does
 // not consume the Go call stack.
-type glbFrame struct {
-	pair       glbPair
-	initialized bool
-	children   []glbPair
-	results    []Type
-	nextChild  int
-	build      func([]Type) Type
-}
-
-// greatestLowerBoundIterative evaluates structural intersections with an
-// explicit work stack. It assumes the public entry point has handled cycles.
+// greatestLowerBoundIterative evaluates structural intersections with the
+// shared post-order worklist. The public entry point handles cyclic graphs.
 func greatestLowerBoundIterative(left, right Type) Type {
-	stack := []glbFrame{{pair: glbPair{left: left, right: right}}}
-	var completed Type
-	hasCompleted := false
-
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		frame := &stack[last]
-		if !frame.initialized {
-			immediate, children, build := prepareGLBFrame(frame.pair.left, frame.pair.right)
-			frame.initialized = true
-			if immediate != nil {
-				completed = *immediate
-				stack = stack[:last]
-				hasCompleted = true
-			} else {
-				frame.children = children
-				frame.results = make([]Type, 0, len(children))
-				frame.build = build
-			}
-		} else if frame.nextChild < len(frame.children) {
-			child := frame.children[frame.nextChild]
-			frame.nextChild++
-			stack = append(stack, glbFrame{pair: child})
-			hasCompleted = false
-			continue
-		} else {
-			completed = frame.build(frame.results)
-			stack = stack[:last]
-			hasCompleted = true
-		}
-
-		if hasCompleted {
-			if len(stack) == 0 {
-				return completed
-			}
-			parent := &stack[len(stack)-1]
-			parent.results = append(parent.results, completed)
-			hasCompleted = false
-		}
-	}
-	return NeverType()
+	return runTypeComposition(left, right, prepareGLBFrame, NeverType())
 }
 
-func prepareGLBFrame(left, right Type) (*Type, []glbPair, func([]Type) Type) {
-	immediate := func(value Type) (*Type, []glbPair, func([]Type) Type) {
+func prepareGLBFrame(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
+	immediate := func(value Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 		return &value, nil, nil
 	}
 	if left.Kind == TypeNever || right.Kind == TypeNever {
@@ -101,7 +47,7 @@ func prepareGLBFrame(left, right Type) (*Type, []glbPair, func([]Type) Type) {
 	if left.Kind == TypeNullable || right.Kind == TypeNullable {
 		leftInner, leftNullable := unwrapNullable(left)
 		rightInner, rightNullable := unwrapNullable(right)
-		return nil, []glbPair{{left: leftInner, right: rightInner}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: leftInner, right: rightInner}}, func(results []Type) Type {
 			inner := results[0]
 			if inner.Kind == TypeNever {
 				if leftNullable && rightNullable {
