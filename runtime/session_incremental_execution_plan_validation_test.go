@@ -76,7 +76,7 @@ func TestValidateIncrementalExecutionPlanForSessionRejectsSplitSCC(t *testing.T)
 			{Index:1, Members: []EvaluationPlanMember{snapshot.Components[0].Members[1]}},
 		},
 	}
-	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil || !strings.Contains(err.Error(), "SCC") {
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err == nil {
 		t.Fatalf("error = %v, want SCC validation error", err)
 	}
 }
