@@ -12154,3 +12154,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a multi-component regression test covering lower-forward and upper-reverse propagation through cyclic SCCs.
 - Production commits: 3c02c9762b3187de20627f3db91f3f5117517745 and 15ba42b7d28557041b0d82e798ba06c8e17282d6; regression test: 09c294eb71616618394487476b6d48a0a4a2bc5f; task record docs/P9-159.md.
 - Tests and benchmarks have not been executed in this environment. No measured performance improvement is claimed.
+
+
+### P9-160 — Validate flat SCC arc storage boundaries (2026-12-06)
+
+- Added explicit regression coverage for isolated variables with evidence, disconnected SCCs, lower-only propagation ranges, empty incoming ranges, and a constraint set with no subtype relations.
+- These tests exercise components whose internal or incoming arc ranges are empty and the default Lower/Upper split boundary.
+- Regression test commit: 050403fc40a239974b1fe3f1012424fd7aee1788; task record docs/P9-160.md.
+- The existing randomized SCC/reference-equivalence suites remain the broader differential safety net. Tests and benchmarks have not been executed in this environment; no performance result is claimed.
+- P9-160 closes this focused storage-layout series. Next development should resume end-to-end M generic inference and evaluator integration rather than adding more local adjacency micro-optimizations.
