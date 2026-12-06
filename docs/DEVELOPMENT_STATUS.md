@@ -12452,3 +12452,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Callable shape mismatch and dependent structural-bound mismatch now expose stable machine-readable categories and exact structural paths.
 - Added public API regressions for both diagnostic paths.
 - Other error branches still need systematic code classification; tests have not been run locally and exact-HEAD CI remains the acceptance gate.
+
+
+## P9-193 — Generic constraint evidence chains
+
+- Added exported GenericConstraintEvidence containing bound type, bound polarity, original source path, and propagation route.
+- GenericConstraintError now exposes a stable bound-violation code and both sides of the conflicting evidence.
+- Added a multi-variable regression: lower evidence flows A -> B while upper evidence flows B -> A; the final conflict retains both original origins and routes.
+- Changes are committed; local Go validation has not been run. Exact-HEAD CI remains the acceptance gate.
