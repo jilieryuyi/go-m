@@ -9,6 +9,7 @@ func eagerCompositeFingerprint(value Value) (string,bool) {
 	encoded:=make([]byte,0,128)
 	var appendValue func(Value,int) bool
 	var fingerprintErr error
+	var visitedRows int64
 	appendLength:=func(n int) { encoded=strconv.AppendInt(encoded,int64(n),10); encoded=append(encoded,':') }
 	appendString:=func(s string) { appendLength(len(s)); encoded=append(encoded,s...) }
 	appendValue=func(v Value,depth int) bool {
