@@ -24,7 +24,7 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 	if s == nil || s.result == nil {
 		return nil, fmt.Errorf("nil M evaluation session")
 	}
-	if err := ValidateIncrementalExecutionPlan(plan, s.revision); err != nil {
+	if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
 		return nil, err
 	}
 	if stepIndex < 0 || stepIndex >= len(plan.Steps) {
