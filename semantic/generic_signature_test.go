@@ -1451,10 +1451,11 @@ func TestGenericSignaturePropagatesDeclaredUpperRelationSourceLocations(t *testi
 		File: "signature.m", Start: 50, End: 55,
 		StartLine: 5, StartColumn: 5, EndLine: 5, EndColumn: 10,
 	}
+	number := primitive("number")
 	signature := GenericSignature{
 		Parameters: []GenericParameter{
 			{Name: "A", UpperBound: &b, UpperBoundLocation: upperLocation},
-			{Name: "B"},
+			{Name: "B", UpperBound: &number},
 		},
 		Function: Type{
 			Kind: TypeFunction,
