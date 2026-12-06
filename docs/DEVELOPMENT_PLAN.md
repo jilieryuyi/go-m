@@ -5966,3 +5966,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Include precise nested callback paths in structural shape-mismatch diagnostics.
 - [ ] Cover three-level callback nesting and mixed callback return/parameter positions.
 - [ ] Run semantic tests and CI with retrievable logs.
+
+
+### P9-189 — Nested callback mismatch diagnostics
+
+- [x] Report nested callback parameter-count mismatch paths.
+- [x] Report callback return-presence mismatch paths.
+- [x] Report nested optionality mismatch paths.
+- [x] Apply callback path diagnostics to structural dependent bounds.
+- [ ] Extend diagnostics to missing record fields and incompatible nested primitive/container kinds.
+- [ ] Execute semantic tests and CI with retrievable logs.
