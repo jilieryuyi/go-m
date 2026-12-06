@@ -19,12 +19,13 @@ func TestClaimReadyTasksWithLeasePrioritizesExpiredAndSortsEachClass(t *testing.
 	run.mu.Lock()
 	for _, id := range []string{"expired-a", "expired-b"} {
 		status := &run.snapshot.Tasks[run.taskIndex[id]]
-		status.State = TableIncrementalTaskRunning
+		run.setTaskStateLocked(run.taskIndex[id], TableIncrementalTaskRunning)
 		status.Attempt = 1
 		status.LeaseOwner = "old-worker"
 		status.LeaseToken = 1
 		expiredAt := now.Add(-time.Minute)
 		status.LeaseExpiresAt = &expiredAt
+		run.pushLeaseExpiryLocked(status)
 	}
 	run.mu.Unlock()
 
