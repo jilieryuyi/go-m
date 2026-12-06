@@ -596,3 +596,43 @@ func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
 		t.Fatalf("valid release/retry states rejected: %v", err)
 	}
 }
+
+
+func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
+	pool := NewResourcePool()
+	cleanup := func(context.Context) error { return nil }
+	pool.entries = map[string]*resourcePoolEntry{
+		"creating": {key: "creating", refs: 1, creating: true, changed: make(chan struct{})},
+		"active": {key: "active", refs: 1, leases: map[uint64]resourceLeaseInfo{1: {}}, cleanup: cleanup},
+		"releasing": {key: "releasing", releasing: true, cleanup: cleanup},
+		"failed": {key: "failed", failed: errors.New("cleanup failed"), cleanup: cleanup},
+		"retrying": {key: "retrying", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
+		"invalid": {key: "invalid", cleanup: cleanup},
+	}
+	pool.nextLeaseID = 1
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 6 {
+		t.Fatalf("status count = %d, want 6", len(statuses))
+	}
+	want := map[string]ResourcePoolEntryState{
+		"active": ResourcePoolEntryActive,
+		"creating": ResourcePoolEntryCreating,
+		"failed": ResourcePoolEntryCleanupFailed,
+		"invalid": ResourcePoolEntryInvalid,
+		"releasing": ResourcePoolEntryReleasing,
+		"retrying": ResourcePoolEntryCleanupRetrying,
+	}
+	for i, status := range statuses {
+		if i > 0 && statuses[i-1].Key > status.Key {
+			t.Fatalf("statuses are not sorted: %q before %q", statuses[i-1].Key, status.Key)
+		}
+		if expected := want[status.Key]; status.State != expected {
+			t.Errorf("%s state = %q, want %q", status.Key, status.State, expected)
+		}
+	}
+	statuses[0].Failure = "mutated"
+	if got := pool.ResourceStatuses()[0].Failure; got == "mutated" {
+		t.Fatal("returned status snapshot aliases pool state")
+	}
+}
