@@ -12095,3 +12095,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added an upper-bound polarity regression for `Sub <: Super`, verifying upper evidence flows from `Super` back to `Sub` and reports the incompatible constraint at the subtype variable.
 - Commit: f3ccf3b9602a437e810459f0febbea1ac0aec575; task record docs/P9-152.md.
 - Exact-HEAD tests are unverified. Previous Actions runs failed before runner allocation (runner_id=0, zero steps); no Go test, race, vet, or fuzz pass is claimed.
+
+
+### P9-153 — Multi-entry cyclic SCC fixed points and deterministic diagnostics (2026-12-06)
+
+- Added a cyclic SCC regression with multiple lower-bound and upper-bound entry points; all SCC members must resolve to the compatible number substitution.
+- Added a conflicting multi-entry SCC regression that reverses relation and lower-evidence insertion order and requires identical diagnostic text.
+- Commit: 29dba7bbccb69ed0b174b7e8cacadae7f22c9b60; task record docs/P9-153.md.
+- Exact-HEAD tests remain unverified. The Actions environment has repeatedly failed before runner allocation; no test, race, vet, or fuzz pass is claimed.
