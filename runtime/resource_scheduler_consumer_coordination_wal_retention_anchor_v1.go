@@ -1,0 +1,165 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+const resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 = 1
+
+// ResourceRecoveryTaskConsumerWALRetentionAnchorV1 is the durable trust
+// boundary left behind when a verified WAL prefix is physically removed.
+// It preserves the checkpoint's original full-prefix digest and links each
+// subsequent retention epoch to the previous anchor.
+type ResourceRecoveryTaskConsumerWALRetentionAnchorV1 struct {
+	Version int `json:"version"`
+	StreamID string `json:"stream_id"`
+	ThroughSequence uint64 `json:"through_sequence"`
+	WALPrefixHash [32]byte `json:"wal_prefix_hash"`
+	CheckpointRevision uint64 `json:"checkpoint_revision"`
+	SnapshotRevision uint64 `json:"snapshot_revision"`
+	ManifestGeneration uint64 `json:"manifest_generation"`
+	PreviousAnchorHash [32]byte `json:"previous_anchor_hash"`
+	AnchorHash [32]byte `json:"anchor_hash"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func canonicalWALRetentionAnchorHashV1(anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1) [32]byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.BigEndian, uint64(len(anchor.StreamID)))
+	b.WriteString(anchor.StreamID)
+	_ = binary.Write(&b, binary.BigEndian, anchor.ThroughSequence)
+	b.Write(anchor.WALPrefixHash[:])
+	_ = binary.Write(&b, binary.BigEndian, anchor.CheckpointRevision)
+	_ = binary.Write(&b, binary.BigEndian, anchor.SnapshotRevision)
+	_ = binary.Write(&b, binary.BigEndian, anchor.ManifestGeneration)
+	b.Write(anchor.PreviousAnchorHash[:])
+	_ = binary.Write(&b, binary.BigEndian, anchor.CreatedAt.UTC().UnixNano())
+	return sha256.Sum256(b.Bytes())
+}
+
+// New...Anchor creates an immutable anchor from an already verified proof.
+// It does not independently verify the proof; callers must do so under the
+// retention fence before publishing the anchor.
+func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+	proof ResourceRecoveryTaskConsumerWALRetentionProofV1,
+	manifestGeneration uint64,
+	previous *ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+	now time.Time,
+) (ResourceRecoveryTaskConsumerWALRetentionAnchorV1, error) {
+	var anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1
+	if proof.StreamID == "" || proof.ThroughSequence == 0 || proof.WALPrefixHash == ([32]byte{}) ||
+		proof.CheckpointRevision == 0 || proof.SnapshotRevision < proof.CheckpointRevision ||
+		proof.ProofHash == ([32]byte{}) || manifestGeneration == 0 || now.IsZero() {
+		return anchor, fmt.Errorf("incomplete checkpoint proof for WAL retention anchor")
+	}
+	anchor = ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: proof.StreamID, ThroughSequence: proof.ThroughSequence,
+		WALPrefixHash: proof.WALPrefixHash, CheckpointRevision: proof.CheckpointRevision,
+		SnapshotRevision: proof.SnapshotRevision, ManifestGeneration: manifestGeneration,
+		CreatedAt: now.UTC(),
+	}
+	if previous != nil {
+		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(*previous); err != nil {
+			return ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}, fmt.Errorf("invalid previous WAL retention anchor: %w", err)
+		}
+		if previous.StreamID != proof.StreamID || proof.ThroughSequence <= previous.ThroughSequence ||
+			proof.CheckpointRevision < previous.CheckpointRevision || manifestGeneration <= previous.ManifestGeneration {
+			return ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}, fmt.Errorf("new WAL retention anchor does not advance its predecessor")
+		}
+		anchor.PreviousAnchorHash = previous.AnchorHash
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	return anchor, ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor)
+}
+
+func ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1) error {
+	if anchor.Version != resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 { return fmt.Errorf("unsupported WAL retention anchor version %d", anchor.Version) }
+	if anchor.StreamID == "" || anchor.ThroughSequence == 0 || anchor.WALPrefixHash == ([32]byte{}) ||
+		anchor.CheckpointRevision == 0 || anchor.SnapshotRevision < anchor.CheckpointRevision ||
+		anchor.ManifestGeneration == 0 || anchor.CreatedAt.IsZero() {
+		return fmt.Errorf("incomplete WAL retention anchor")
+	}
+	if anchor.AnchorHash == ([32]byte{}) || anchor.AnchorHash != canonicalWALRetentionAnchorHashV1(anchor) {
+		return fmt.Errorf("WAL retention anchor digest mismatch")
+	}
+	return nil
+}
+
+func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRetentionAnchorV1, error) {
+	var zero ResourceRecoveryTaskConsumerWALRetentionAnchorV1
+	if ctx == nil { return zero, fmt.Errorf("nil WAL retention anchor context") }
+	if err := ctx.Err(); err != nil { return zero, err }
+	if directory == "" { return zero, fmt.Errorf("empty WAL retention anchor directory") }
+	data, err := os.ReadFile(filepath.Join(directory, ".wal-retention.anchor.json"))
+	if err != nil { return zero, err }
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1
+	if err := decoder.Decode(&anchor); err != nil { return zero, fmt.Errorf("decode WAL retention anchor: %w", err) }
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF { return zero, fmt.Errorf("WAL retention anchor contains trailing JSON data") }
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil { return zero, err }
+	return anchor, nil
+}
+
+// SaveFile...Anchor atomically advances the anchor chain. The caller must hold
+// the retention fence across proof verification, Manifest publication, anchor
+// publication, and segment deletion.
+func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+) (retErr error) {
+	if ctx == nil { return fmt.Errorf("nil WAL retention anchor context") }
+	if err := ctx.Err(); err != nil { return err }
+	if directory == "" { return fmt.Errorf("empty WAL retention anchor directory") }
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(next); err != nil { return err }
+	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL retention anchor directory: %w", err) }
+	current, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, directory)
+	if err == nil {
+		if current == next { return nil }
+		if next.StreamID != current.StreamID || next.PreviousAnchorHash != current.AnchorHash ||
+			next.ThroughSequence <= current.ThroughSequence ||
+			next.CheckpointRevision < current.CheckpointRevision ||
+			next.ManifestGeneration <= current.ManifestGeneration {
+			return fmt.Errorf("WAL retention anchor chain does not advance current anchor")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	} else if next.PreviousAnchorHash != ([32]byte{}) {
+		return fmt.Errorf("initial WAL retention anchor must not reference a missing predecessor")
+	}
+	if err := ctx.Err(); err != nil { return err }
+	data, err := json.Marshal(next)
+	if err != nil { return fmt.Errorf("encode WAL retention anchor: %w", err) }
+	temp, err := os.CreateTemp(directory, ".wal-retention.anchor-*.tmp")
+	if err != nil { return fmt.Errorf("create WAL retention anchor temp file: %w", err) }
+	tempPath := temp.Name()
+	renamed := false
+	defer func() {
+		if !renamed {
+			if cleanupErr := os.Remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL retention anchor temp file: %w", cleanupErr)) }
+		}
+	}()
+	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL retention anchor: %w", err) }
+	n, writeErr := temp.Write(data)
+	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL retention anchor: %w", writeErr) }
+	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL retention anchor: %w", io.ErrShortWrite) }
+	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL retention anchor: %w", err) }
+	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL retention anchor: %w", err) }
+	if err := os.Rename(tempPath, filepath.Join(directory, ".wal-retention.anchor.json")); err != nil { return fmt.Errorf("publish WAL retention anchor: %w", err) }
+	renamed = true
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+		return fmt.Errorf("WAL retention anchor installed but directory durability is uncertain: %w", err)
+	}
+	return nil
+}

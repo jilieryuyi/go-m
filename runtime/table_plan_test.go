@@ -1,0 +1,298 @@
+package runtime
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "name", Value: TextValue("one")},
+	)
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{Name: "Keep", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
+		return LogicalValue(true), nil
+	}})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtered, err = filtered.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan := filtered.Plan()
+	if plan.Operation != "Filter" || plan.Details != "predicates=2" {
+		t.Fatalf("filter plan = %#v", plan)
+	}
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "Project" {
+		t.Fatalf("filter child = %#v", plan.Children)
+	}
+	projectNode := plan.Children[0]
+	if projectNode.Details != "columns=id" {
+		t.Fatalf("projection details = %q", projectNode.Details)
+	}
+	if len(projectNode.OutputColumns) != 1 || projectNode.OutputColumns[0] != "id" {
+		t.Fatalf("projection output schema = %#v", projectNode.OutputColumns)
+	}
+	if len(projectNode.Children) != 1 || projectNode.Children[0].Operation != "LazySource" {
+		t.Fatalf("source child = %#v", projectNode.Children)
+	}
+	// The source node describes the source's own schema. It is expected to
+	// retain "name"; only the Project node describes the narrowed row shape.
+	sourceNode := projectNode.Children[0]
+	if len(sourceNode.OutputColumns) != 2 || sourceNode.OutputColumns[0] != "id" || sourceNode.OutputColumns[1] != "name" {
+		t.Fatalf("source schema = %#v", sourceNode.OutputColumns)
+	}
+	if got := filtered.Explain(); got != "Filter (predicates=2) [id]\n  Project (columns=id) [id]\n    LazySource (repeatable iterator factory) [id, name]" {
+		t.Fatalf("unexpected Explain output:\n%s", got)
+	}
+}
+
+func TestTablePlanIsDetachedAndHandlesMaterializedTables(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "x"}}, []Value{mustRecord(t, RecordField{Name: "x", Value: NumberFromInt64(7)})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := table.Plan()
+	if plan.Operation != "Materialized" || plan.Details != "rows=1" {
+		t.Fatalf("plan=%#v", plan)
+	}
+	plan.OutputColumns[0] = "mutated"
+	if table.Plan().OutputColumns[0] != "x" {
+		t.Fatal("Plan returned aliased column storage")
+	}
+	if got := table.Explain(); got != "Materialized (rows=1) [x]" {
+		t.Fatalf("Explain=%q", got)
+	}
+}
+
+func TestTablePlanNodeIDsAreStableAndExplainAnalyzeIncludesObservedTotals(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepEven", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			value, _ := args[0].Field("id")
+			number, _ := value.Number()
+			return LogicalValue(number.Num().Int64()%2 == 0), nil
+		},
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	windowed, err := filtered.SliceRowsLazy(0, 1)
+	if err != nil { t.Fatal(err) }
+
+	firstPlan := windowed.Plan()
+	secondPlan := windowed.Plan()
+	if firstPlan.ID != "n0" || firstPlan.Children[0].ID != "n0.0" ||
+		firstPlan.Children[0].Children[0].ID != "n0.0.0" {
+		t.Fatalf("unexpected node IDs: %#v", firstPlan)
+	}
+	if firstPlan.Children[0].ID != secondPlan.Children[0].ID {
+		t.Fatal("plan node IDs changed between equivalent plan snapshots")
+	}
+
+	iterator, stats, err := windowed.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("first row: ok=%v err=%v", ok, nextErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("end: ok=%v err=%v", ok, nextErr)
+	}
+	explain := windowed.ExplainAnalyze(stats)
+	for _, expected := range []string{
+		"Execution plan:",
+		"n0 Window",
+		"n0.0 Filter",
+		"n0.0.0 Materialized",
+		"Observed operator totals (aggregated by kind):",
+		"Observed plan-node totals (unambiguous mappings):",
+		"n0 Window: in=1 out=1",
+		"n0.0 Filter: in=2 out=1",
+		"Filter: in=2 out=1 rejected=1 skipped=0 predicates=2",
+		"Window: in=1 out=1 rejected=0 skipped=0",
+		"Traversal: calls=2 rows=1 errors=0",
+	} {
+		if !strings.Contains(explain, expected) {
+			t.Fatalf("ExplainAnalyze missing %q:\n%s", expected, explain)
+		}
+	}
+}
+
+func TestTableExplainAnalyzeJSONContainsDetachedPlanAndStats(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(9)}),
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := table.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("row: ok=%v err=%v", ok, nextErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("EOF: ok=%v err=%v", ok, nextErr)
+	}
+	report, err := table.ExplainAnalyzeJSON(stats)
+	if err != nil { t.Fatal(err) }
+	if !json.Valid(report) { t.Fatalf("invalid JSON: %s", report) }
+	for _, expected := range []string{ `"schemaVersion": 1`, `"id": "n0"`, `"operation": "Materialized"`, `"rowsReturned": 1`, `"closed": true` } {
+		if !strings.Contains(string(report), expected) {
+			t.Fatalf("JSON report missing %s: %s", expected, report)
+		}
+	}
+}
+
+func TestExplainAnalyzeTextIncludesResourceAndTimingCounters(t *testing.T) {
+	table,err:=NewTable([]TableColumn{{Name:"id"}},nil)
+	if err!=nil { t.Fatal(err) }
+	stats:=newTableExecutionStats()
+	stats.addOperator("Distinct",TableOperatorStats{
+		RowsIn:3,RowsOut:2,DistinctHashIndexBytes:264,
+		DistinctFallbackBytes:72,ElapsedNanoseconds:1234,
+	})
+	report:=table.ExplainAnalyze(stats)
+	for _,want:=range []string{"Distinct: in=3 out=2","distinct_hash_bytes=264","distinct_fallback_bytes=72","elapsed_ns=1234"} {
+		if !strings.Contains(report,want) { t.Fatalf("ExplainAnalyze missing %q:\n%s",want,report) }
+	}
+}
+
+func TestTableExplainAnalyzeJSONIncludesNodeStatsAndUnattributedKinds(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	report, err := distinct.ExplainAnalyzeJSON(stats)
+	if err != nil { t.Fatal(err) }
+	var decoded TableExplainAnalyzeReport
+	if err := json.Unmarshal(report, &decoded); err != nil { t.Fatal(err) }
+	if decoded.SchemaVersion != 1 { t.Fatalf("schema version = %d", decoded.SchemaVersion) }
+	if decoded.Stats.NodeOperations["n0"] != "Distinct" {
+		t.Fatalf("node operation metadata = %#v", decoded.Stats.NodeOperations)
+	}
+	node := decoded.Stats.Nodes["n0"]
+	if node.RowsIn != 3 || node.RowsOut != 2 {
+		t.Fatalf("Distinct node stats = %#v", node)
+	}
+	if decoded.Stats.Operators["Distinct"].RowsIn != 3 {
+		t.Fatalf("aggregate stats missing: %#v", decoded.Stats.Operators)
+	}
+
+	ambiguous := newTableExecutionStats(TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "Filter"}},
+	})
+	ambiguous.addOperator("Filter", TableOperatorStats{RowsIn: 9, RowsOut: 7})
+	snapshot := ambiguous.Snapshot()
+	if len(snapshot.Nodes) != 0 || len(snapshot.UnattributedOperators) != 1 {
+		t.Fatalf("ambiguous attribution = %#v", snapshot)
+	}
+}
+
+
+func TestJoinAndGroupPlansExposeSemanticOptions(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "region"}})
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "zone"}})
+	joined, err := left.JoinLazy(right, []string{"id", "region"}, []string{"key", "zone"}, JoinKindFullOuter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinPlan := joined.Plan()
+	if joinPlan.Operation != "Join" || joinPlan.Details != "kind=full-outer, leftKeys=[id,region], rightKeys=[key,zone]" {
+		t.Fatalf("Join plan details = %q", joinPlan.Details)
+	}
+	if len(joinPlan.Children) != 2 || joinPlan.Children[0].Operation != "Materialized" || joinPlan.Children[1].Operation != "Materialized" {
+		t.Fatalf("Join plan inputs = %#v", joinPlan.Children)
+	}
+
+	grouped, err := left.GroupLazy([]string{"id"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupPlan := grouped.Plan()
+	if groupPlan.Operation != "Group" || groupPlan.Details != "kind=global, keys=[id], aggregations=0" {
+		t.Fatalf("Group plan details = %q", groupPlan.Details)
+	}
+	if len(groupPlan.Children) != 1 || groupPlan.Children[0].Operation != "Materialized" {
+		t.Fatalf("Group plan input = %#v", groupPlan.Children)
+	}
+}
+
+func TestJoinKindPlanLabelsAreStable(t *testing.T) {
+	cases := []struct {
+		kind JoinKind
+		want string
+	}{
+		{JoinKindInner, "inner"},
+		{JoinKindLeftOuter, "left-outer"},
+		{JoinKindRightOuter, "right-outer"},
+		{JoinKindFullOuter, "full-outer"},
+		{JoinKindLeftAnti, "left-anti"},
+		{JoinKindRightAnti, "right-anti"},
+	}
+	for _, tc := range cases {
+		if got := joinKindName(tc.kind); got != tc.want {
+			t.Errorf("joinKindName(%d) = %q, want %q", tc.kind, got, tc.want)
+		}
+	}
+}
+
+
+func TestTableValueSnapshotPreservesDistinctPlanSource(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := source.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := distinct.Plan().Operation; got != "Distinct" {
+		t.Fatalf("source plan operation = %q, want Distinct", got)
+	}
+
+	wrapped := TableValue(distinct)
+	snapshot, ok := wrapped.Table()
+	if !ok {
+		t.Fatal("TableValue snapshot could not be read back")
+	}
+	plan := snapshot.Plan()
+	if plan.Operation != "Distinct" {
+		t.Fatalf("snapshot plan operation = %q, want Distinct", plan.Operation)
+	}
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "Materialized" {
+		t.Fatalf("snapshot distinct source = %#v, want one materialized child", plan.Children)
+	}
+}

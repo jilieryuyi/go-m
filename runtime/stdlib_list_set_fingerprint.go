@@ -1,0 +1,117 @@
+package runtime
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// eagerCompositeFingerprint encodes only eager containers and scalar values.
+// It is exact (not a probabilistic hash), canonicalizes Records according to
+// M equality, and never forces lazy members. Unsupported values use structural equality.
+func eagerCompositeFingerprint(value Value) (string, bool) {
+	fingerprint, ok, _ := eagerCompositeFingerprintWithContext(value, nil)
+	return fingerprint, ok
+}
+
+// eagerCompositeFingerprintWithContext builds the same exact encoding while
+// checking cancellation during traversal and reserving its row cost atomically.
+// Unsupported lazy values do not consume rows because they use structural equality.
+func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContext) (string, bool, error) {
+	var encoded strings.Builder
+	encoded.Grow(128)
+	var appendValue func(Value, int) bool
+	var fingerprintErr error
+	var visitedRows int64
+
+	appendLength := func(n int) {
+		var digits [20]byte
+		encoded.Write(strconv.AppendInt(digits[:0], int64(n), 10))
+		encoded.WriteByte(':')
+	}
+	appendString := func(value string) {
+		appendLength(len(value))
+		encoded.WriteString(value)
+	}
+
+	appendValue = func(current Value, depth int) bool {
+		if depth > maxValueEqualityDepth {
+			return false
+		}
+		visitedRows++
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				fingerprintErr = err
+				return false
+			}
+		}
+
+		encoded.WriteByte(byte(current.Kind()))
+		switch current.Kind() {
+		case KindInvalid, KindNull:
+			return true
+		case KindLogical:
+			if current.logical {
+				encoded.WriteByte('1')
+			} else {
+				encoded.WriteByte('0')
+			}
+			return true
+		case KindNumber:
+			if current.number == nil {
+				return false
+			}
+			appendString(current.number.RatString())
+			return true
+		case KindText:
+			appendString(current.text)
+			return true
+		case KindList:
+			if current.lazyList != nil || current.listRange != nil || current.listView != nil ||
+				current.listConcat != nil || current.listZip != nil || current.listGenerator != nil {
+				return false
+			}
+			appendLength(len(current.list))
+			for _, item := range current.list {
+				if !appendValue(item, depth+1) {
+					return false
+				}
+			}
+			return true
+		case KindRecord:
+			if current.lazyFields != nil {
+				return false
+			}
+			// M record equality is field-name based and ignores declaration
+			// order. Canonicalize a shallow copy so equal records share keys
+			// without mutating the immutable-by-convention Value.
+			fields := append([]RecordField(nil), current.record...)
+			sort.Slice(fields, func(i, j int) bool {
+				return fields[i].Name < fields[j].Name
+			})
+			appendLength(len(fields))
+			for _, field := range fields {
+				appendString(field.Name)
+				if !appendValue(field.Value, depth+1) {
+					return false
+				}
+			}
+			return true
+		default:
+			return false
+		}
+	}
+
+	if !appendValue(value, 0) {
+		if fingerprintErr != nil {
+			return "", false, fingerprintErr
+		}
+		return "", false, nil
+	}
+	if context != nil {
+		if err := context.consumeRows(visitedRows); err != nil {
+			return "", false, err
+		}
+	}
+	return encoded.String(), true, nil
+}

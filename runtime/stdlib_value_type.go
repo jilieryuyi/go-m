@@ -1,0 +1,332 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func valueTypeStandardLibraryFunctions() []*NativeFunction {
+	return []*NativeFunction{
+		stdlibFunctionWithOptional("Value.FromText", []string{"text", "culture"}, []int{1}, func(args []Value, context *EvaluationContext) (Value, error) { return valueFromText(args, context) }),
+		stdlibFunction("Value.Compare", []string{"value1", "value2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparison, err := compareSortableValues(args[0], args[1])
+			if err != nil { return Value{}, fmt.Errorf("Value.Compare: %w", err) }
+			return NumberFromInt64(int64(comparison)), nil
+		}),
+		stdlibFunction("Value.Is", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.Is: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			return LogicalValue(matches), nil
+		}),
+		stdlibFunction("Value.As", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.As: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			if !matches { return Value{}, fmt.Errorf("Value.As: value does not conform to %s", typeInfo.String()) }
+			return args[0], nil
+		}),
+
+		stdlibFunction("Value.Metadata", []string{"value"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			metadata, found := args[0].Metadata()
+			if found { return metadata, nil }
+			return RecordValue()
+		}),
+		stdlibFunction("Value.RemoveMetadata", []string{"value"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0].WithoutMetadata(), nil
+		}),
+		stdlibFunction("Value.ReplaceMetadata", []string{"value", "metadata"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0].WithMetadata(args[1])
+		}),
+		stdlibFunction("Value.ReplaceType", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.ReplaceType: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			if !matches { return Value{}, fmt.Errorf("Value.ReplaceType: value does not conform to %s", typeInfo.String()) }
+			return args[0].WithDeclaredType(typeInfo), nil
+		}),
+	}
+}
+
+var ErrValueTypeCheckDepthLimit = errors.New("M value type-check depth limit exceeded")
+
+const maxValueTypeCheckDepth = 512
+
+func valueMatchesType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	return valueMatchesTypeAtDepth(value, expected, context, 0)
+}
+
+func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int) (bool, error) {
+	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
+	if err := context.HostContext().Err(); err != nil { return false, err }
+	switch expected.Kind {
+	case semantic.TypeVariable:
+		// An unresolved generic variable has no concrete runtime contract yet.
+		// Eager evaluator calls specialize native signatures before validation;
+		// lazy calls must remain permissive rather than rejecting every value.
+		return value.IsValid(), nil
+	case semantic.TypeUnknown, semantic.TypeAny:
+		return value.IsValid(), nil
+	case semantic.TypeNull:
+		return value.Kind() == KindNull, nil
+	case semantic.TypeNullable:
+		if value.Kind() == KindNull { return true, nil }
+		if expected.Item == nil { return true, nil }
+		return valueMatchesTypeAtDepth(value, *expected.Item, context, depth+1)
+	case semantic.TypePrimitive:
+		switch expected.Name {
+		case "any": return value.IsValid(), nil
+		case "null": return value.Kind() == KindNull, nil
+		case "logical": return value.Kind() == KindLogical, nil
+		case "number": return value.Kind() == KindNumber, nil
+		case "text": return value.Kind() == KindText, nil
+		case "function": return value.Kind() == KindFunction, nil
+		case "type": return value.Kind() == KindType, nil
+		case "table": return value.Kind() == KindTable, nil
+		case "record": return value.IsRecordLike(), nil
+		case "list": return value.Kind() == KindList, nil
+		default: return false, nil
+		}
+	case semantic.TypeList:
+		if value.Kind() != KindList { return false, nil }
+		if expected.Item == nil { return true, nil }
+		length, lengthErr := value.ListLengthWithContext(context)
+		if lengthErr != nil { return false, lengthErr }
+		for i := int64(0); i < length; i++ {
+			if err := context.HostContext().Err(); err != nil { return false, err }
+			item, err := value.ListItem(context, i)
+			if err != nil { return false, err }
+			matches, err := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1)
+			if err != nil || !matches { return matches, err }
+		}
+		return true, nil
+	case semantic.TypeRecord:
+		recordValue, recordOK := value.recordBackingValue()
+		if !recordOK { return false, nil }
+		actualNames := make(map[string]struct{})
+		if recordValue.lazyFields != nil {
+			for _, field := range recordValue.lazyFields {
+				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
+				actualNames[field.Name] = struct{}{}
+			}
+		} else {
+			for _, field := range recordValue.record {
+				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
+				actualNames[field.Name] = struct{}{}
+			}
+		}
+		seenFields := make(map[string]struct{}, len(expected.Fields))
+		for _, field := range expected.Fields {
+			if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
+			seenFields[field.Name] = struct{}{}
+		}
+		for _, field := range expected.Fields {
+			if err := context.HostContext().Err(); err != nil { return false, err }
+			actual, found, err := value.FieldWithContext(field.Name, context)
+			if err != nil { return false, err }
+			if !found {
+				if field.Optional { continue }
+				return false, nil
+			}
+			matches, err := valueMatchesTypeAtDepth(actual, field.Type, context, depth+1)
+			if err != nil || !matches { return matches, err }
+		}
+		if !expected.Open {
+			var names []string
+			if recordValue.lazyFields != nil {
+				names = make([]string, len(recordValue.lazyFields))
+				for i, field := range recordValue.lazyFields { names[i] = field.Name }
+			} else {
+				names = make([]string, len(recordValue.record))
+				for i, field := range recordValue.record { names[i] = field.Name }
+			}
+			allowed := make(map[string]struct{}, len(expected.Fields))
+			for _, field := range expected.Fields { allowed[field.Name] = struct{}{} }
+			for _, name := range names { if _, ok := allowed[name]; !ok { return false, nil } }
+		}
+		return true, nil
+	case semantic.TypeTable:
+		if value.Kind() != KindTable { return false, nil }
+		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
+		return valueMatchesTableTypeAtDepth(value, *expected.Row, context, depth+1)
+	case semantic.TypeFunction:
+		if value.Kind() != KindFunction { return false, nil }
+		callable, ok := value.function.(interface{ FunctionType() semantic.Type })
+		if !ok { return true, nil }
+		return semantic.IsAssignable(callable.FunctionType(), expected), nil
+	default:
+		return false, nil
+	}
+}
+
+
+// valueMatchesTableType validates the declared row shape and then checks rows
+// incrementally. The iterator is always closed, and cleanup failures are
+// preserved rather than silently turning a failed traversal into a true type
+// predicate.
+func valueMatchesTableType(value Value, expectedRow semantic.Type, context *EvaluationContext) (bool, error) {
+	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0)
+}
+
+func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int) (matches bool, resultErr error) {
+	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
+	table, ok := value.Table()
+	if !ok || table == nil { return false, nil }
+	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
+	for _, field := range expectedRow.Fields {
+		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
+		seenFields[field.Name] = struct{}{}
+	}
+	columns := table.Columns()
+	seenColumns := make(map[string]struct{}, len(columns))
+	for _, column := range columns {
+		if _, duplicate := seenColumns[column.Name]; duplicate { return false, nil }
+		seenColumns[column.Name] = struct{}{}
+	}
+	for _, field := range expectedRow.Fields {
+		index := tableColumnIndex(columns, field.Name)
+		if index < 0 {
+			if !field.Optional { return false, nil }
+			continue
+		}
+		columnType := semanticTypeFromName(columns[index].TypeName)
+		if columns[index].Type != nil { columnType = *columns[index].Type }
+		if !semantic.IsAssignable(columnType, field.Type) { return false, nil }
+	}
+	for _, column := range columns {
+		known := false
+		for _, field := range expectedRow.Fields { if field.Name == column.Name { known = true; break } }
+		if !known && !expectedRow.Open { return false, nil }
+	}
+	iterator, err := table.Iterate()
+	if err != nil { return false, err }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Value.Is table iterator close: %w", closeErr))
+		}
+	}()
+	rowIndex := 0
+	for {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		row, ok, nextErr := iterator.Next(context)
+		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
+		if !ok { return true, nil }
+		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth)
+		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
+		if !rowMatches { return false, nil }
+		rowIndex++
+	}
+}
+
+func typeOnlyStandardLibraryFunctions() []*NativeFunction {
+	return []*NativeFunction{
+		stdlibFunction("Type.Is", []string{"type1", "type2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			first, ok1 := args[0].TypeInfo()
+			second, ok2 := args[1].TypeInfo()
+			if !ok1 || !ok2 { return Value{}, fmt.Errorf("Type.Is: arguments must be type values") }
+			return LogicalValue(semantic.IsAssignable(first, second)), nil
+		}),
+		stdlibFunction("Type.IsNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.IsNullable: argument must be a type value") }
+			return LogicalValue(typeInfo.Kind == semantic.TypeNullable), nil
+		}),
+		stdlibFunction("Type.NonNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.NonNullable: argument must be a type value") }
+			if typeInfo.Kind == semantic.TypeNullable {
+				if typeInfo.Item == nil { return TypeValue(semantic.UnknownType()), nil }
+				return TypeValue(*typeInfo.Item), nil
+			}
+			return TypeValue(typeInfo), nil
+		}),
+		stdlibFunction("Type.ListItem", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeList { return Value{}, fmt.Errorf("Type.ListItem: argument must be a list type") }
+			return TypeValue(typeOrUnknown(typeInfo.Item)), nil
+		}),
+		stdlibFunction("Type.TableRow", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeTable { return Value{}, fmt.Errorf("Type.TableRow: argument must be a table type") }
+			return TypeValue(typeOrUnknown(typeInfo.Row)), nil
+		}),
+		stdlibFunction("Type.FunctionReturn", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeFunction { return Value{}, fmt.Errorf("Type.FunctionReturn: argument must be a function type") }
+			return TypeValue(typeOrUnknown(typeInfo.Return)), nil
+		}),
+		stdlibFunction("Type.RecordFields", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeRecord { return Value{}, fmt.Errorf("Type.RecordFields: argument must be a record type") }
+			if err := validateUniqueTypeFieldNames(typeInfo.Fields, "Type.RecordFields"); err != nil { return Value{}, err }
+			fields := make([]RecordField, 0, len(typeInfo.Fields))
+			for _, field := range typeInfo.Fields {
+				descriptor, err := RecordValue(
+					RecordField{Name: "Type", Value: TypeValue(field.Type)},
+					RecordField{Name: "Optional", Value: LogicalValue(field.Optional)},
+				)
+				if err != nil { return Value{}, err }
+				fields = append(fields, RecordField{Name: field.Name, Value: descriptor})
+			}
+			return RecordValue(fields...)
+		}),
+		stdlibFunction("Type.FunctionParameters", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeFunction { return Value{}, fmt.Errorf("Type.FunctionParameters: argument must be a function type") }
+			parameterNames, err := functionParameterNames(typeInfo.Parameters)
+			if err != nil { return Value{}, fmt.Errorf("Type.FunctionParameters: %w", err) }
+			fields := make([]RecordField, 0, len(typeInfo.Parameters))
+			for i, parameter := range typeInfo.Parameters {
+				name := parameterNames[i]
+				descriptor, err := RecordValue(
+					RecordField{Name: "Type", Value: TypeValue(parameter.Type)},
+					RecordField{Name: "Optional", Value: LogicalValue(parameter.Optional)},
+				)
+				if err != nil { return Value{}, err }
+				fields = append(fields, RecordField{Name: name, Value: descriptor})
+			}
+			return RecordValue(fields...)
+		}),
+	}
+}
+
+
+// typeOrUnknown normalizes absent nested semantic descriptors to Unknown.
+func typeOrUnknown(value *semantic.Type) semantic.Type {
+	if value == nil {
+		return semantic.UnknownType()
+	}
+	return *value
+}
+
+func validateUniqueTypeFieldNames(fields []semantic.TypeField, function string) error {
+	seen := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		if _, duplicate := seen[field.Name]; duplicate {
+			return fmt.Errorf("%s: duplicate field name %q", function, field.Name)
+		}
+		seen[field.Name] = struct{}{}
+	}
+	return nil
+}
+
+func functionParameterNames(parameters []semantic.FunctionTypeParameter) ([]string, error) {
+	names := make([]string, len(parameters))
+	seen := make(map[string]struct{}, len(parameters))
+	for i, parameter := range parameters {
+		name := parameter.Name
+		if name == "" { name = fmt.Sprintf("arg%d", i+1) }
+		if _, duplicate := seen[name]; duplicate {
+			return nil, fmt.Errorf("duplicate parameter name %q", name)
+		}
+		seen[name] = struct{}{}
+		names[i] = name
+	}
+	return names, nil
+}

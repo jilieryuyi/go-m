@@ -1,0 +1,762 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"reflect"
+	"strings"
+	"sync"
+	"time"
+)
+
+func TestResourceManagerSharesResourcesAcrossSessions(t *testing.T) {
+	manager := NewResourceManager()
+	first := newResourceTestSession(t, 801)
+	second := newResourceTestSession(t, 802)
+	var creates, cleanups atomic.Int32
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		creates.Add(1)
+		return "shared", func(context.Context) error { cleanups.Add(1); return nil }, nil
+	}
+	lease1, value1, err := first.AcquireResource(context.Background(), manager, "connections", "primary", factory)
+	if err != nil { t.Fatal(err) }
+	lease2, value2, err := second.AcquireResource(context.Background(), manager, "connections", "primary", factory)
+	if err != nil { t.Fatal(err) }
+	if value1 != value2 || creates.Load() != 1 { t.Fatalf("values=%v/%v creates=%d", value1, value2, creates.Load()) }
+	if err := first.Close(context.Background()); err != nil { t.Fatal(err) }
+	if cleanups.Load() != 0 { t.Fatalf("cleanup before final session close = %d", cleanups.Load()) }
+	if err := second.Close(context.Background()); err != nil { t.Fatal(err) }
+	if cleanups.Load() != 1 { t.Fatalf("cleanup calls = %d, want 1", cleanups.Load()) }
+	if err := lease1.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease2.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestResourceManagerCloseRetriesBusyAndFailedPools(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "files", "document", func(context.Context) (any, func(context.Context) error, error) {
+		return "file", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) { t.Fatalf("Close error = %v", err) }
+	if _, err := manager.Pool("late"); !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Pool after close = %v", err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); !stats.Closed || stats.Pools != 1 || stats.Entries != 0 { t.Fatalf("stats = %+v", stats) }
+}
+
+func TestEvaluationSessionAcquireResourceRegistrationFailureRollsBack(t *testing.T) {
+	session := newResourceTestSession(t, 803)
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	manager := NewResourceManager()
+	var cleaned atomic.Int32
+	_, _, err := session.AcquireResource(context.Background(), manager, "pool", "key", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error { cleaned.Add(1); return nil }, nil
+	})
+	if !errors.Is(err, ErrEvaluationSessionClosed) { t.Fatalf("AcquireResource error = %v", err) }
+	if cleaned.Load() != 1 { t.Fatalf("rollback cleanup calls = %d, want 1", cleaned.Load()) }
+}
+
+func TestResourceManagerStatsAggregate(t *testing.T) {
+	manager := NewResourceManager()
+	leaseA, _, err := manager.Acquire(context.Background(), "a", "one", func(context.Context) (any, func(context.Context) error, error) {
+		return 1, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaseB, _, err := manager.Acquire(context.Background(), "b", "two", func(context.Context) (any, func(context.Context) error, error) {
+		return 2, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	stats := manager.Stats()
+	if stats.Pools != 2 || stats.Entries != 2 || stats.ActiveLeases != 2 { t.Fatalf("stats = %+v", stats) }
+	_ = leaseA.Release(context.Background())
+	_ = leaseB.Release(context.Background())
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestResourceManagerRetryCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "temp", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("transient cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if err := manager.RetryCleanup(context.Background(), "temp", "resource"); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.FailedCleanup != 0 || stats.Entries != 0 { t.Fatalf("stats after recovery = %+v", stats) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestEvaluationSessionCloseContextReachesPooledResourceCleanup(t *testing.T) {
+	session := newResourceTestSession(t, 804)
+	manager := NewResourceManager()
+	entered := make(chan struct{})
+	var calls atomic.Int32
+	_, _, err := session.AcquireResource(context.Background(), manager, "network", "socket", func(context.Context) (any, func(context.Context) error, error) {
+		return "socket", func(ctx context.Context) error {
+			if calls.Add(1) == 1 {
+				close(entered)
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- session.Close(ctx) }()
+	<-entered
+	cancel()
+	if err := <-closeDone; !errors.Is(err, context.Canceled) { t.Fatalf("session Close error = %v, want context.Canceled", err) }
+	if stats := manager.Stats(); stats.FailedCleanup != 1 { t.Fatalf("manager stats after canceled cleanup = %+v", stats) }
+	if err := manager.RetryCleanup(context.Background(), "network", "socket"); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("manager stats after retry = %+v", stats) }
+}
+
+func TestResourceManagerLeakDiagnosticsIncludePoolAndSessionOwner(t *testing.T) {
+	manager := NewResourceManager()
+	session := newResourceTestSession(t, 805)
+	lease, _, err := session.AcquireResource(context.Background(), manager, "sockets", "primary", func(context.Context) (any, func(context.Context) error, error) {
+		return "socket", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaks := manager.Leaks(0)
+	if len(leaks) != 1 { t.Fatalf("leaks = %d, want 1", len(leaks)) }
+	if leaks[0].Pool != "sockets" || leaks[0].Key != "primary" || leaks[0].References != 1 {
+		t.Fatalf("unexpected manager leak: %+v", leaks[0])
+	}
+	if len(leaks[0].Leases) != 1 || !strings.HasPrefix(leaks[0].Leases[0].Owner, "evaluation-session@") {
+		t.Fatalf("unexpected lease owner: %+v", leaks[0].Leases)
+	}
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if got := manager.Leaks(0); len(got) != 0 { t.Fatalf("leaks after close = %d, want 0", len(got)) }
+}
+
+
+func TestResourceManagerAcquireWithDependenciesReleasesInReverseOrder(t *testing.T) {
+	manager := NewResourceManager()
+	var mu sync.Mutex
+	var order []string
+	record := func(name string) func(context.Context) error {
+		return func(context.Context) error { mu.Lock(); order = append(order, name); mu.Unlock(); return nil }
+	}
+	lease, value, err := manager.AcquireWithDependencies(context.Background(), "app", "server", "test-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "network", Owner: "network-owner", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "network", record("network"), nil
+		}},
+		{PoolName: "infra", Key: "database", Owner: "db-owner", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "database", record("database"), nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "server", record("server"), nil
+	})
+	if err != nil { t.Fatal(err) }
+	if value != "server" || lease == nil { t.Fatalf("unexpected primary resource: %v", value) }
+	if stats := manager.Stats(); stats.ActiveLeases != 3 || stats.DependencyEdges != 2 {
+		t.Fatalf("manager stats = %+v; want 3 leases and 2 dependency edges", stats)
+	}
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	want := []string{"server", "database", "network"}
+	if !reflect.DeepEqual(order, want) { t.Fatalf("cleanup order = %v; want %v", order, want) }
+	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("stats after release = %+v", stats) }
+}
+
+func TestResourceManagerDependencyCycleRejected(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "pool", "A", "", []ResourceDependency{
+		{PoolName: "pool", Key: "B", Factory: factory},
+	}, factory)
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	_, _, err = manager.AcquireWithDependencies(context.Background(), "pool", "B", "", []ResourceDependency{
+		{PoolName: "pool", Key: "A", Factory: factory},
+	}, factory)
+	if err == nil || !strings.Contains(err.Error(), "cycle") { t.Fatalf("cycle error = %v; want cycle rejection", err) }
+	if stats := manager.Stats(); stats.ActiveLeases != 0 { t.Fatalf("cycle rejection leaked leases: %+v", stats) }
+}
+
+func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanup atomic.Int32
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "main", "", []ResourceDependency{
+		{PoolName: "infra", Key: "first", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "first", func(context.Context) error { cleanup.Add(1); return nil }, nil
+		}},
+		{PoolName: "infra", Key: "second", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return nil, nil, errors.New("dependency unavailable")
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		t.Fatal("primary factory must not run")
+		return nil, nil, nil
+	})
+	if err == nil { t.Fatal("expected dependency acquisition failure") }
+	if cleanup.Load() != 1 { t.Fatalf("dependency cleanup calls = %d; want 1", cleanup.Load()) }
+	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("rollback stats = %+v", stats) }
+}
+
+func TestResourceManagerExistingPrimaryDoesNotRetainExtraDependencyLeases(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(), "app", "primary", "", []ResourceDependency{
+		{PoolName: "infra", Key: "dependency", Factory: factory},
+	}, factory)
+	if err != nil { t.Fatal(err) }
+	second, _, err := manager.AcquireWithDependencies(context.Background(), "app", "primary", "", []ResourceDependency{
+		{PoolName: "infra", Key: "dependency", Factory: factory},
+	}, factory)
+	if err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.ActiveLeases != 3 { t.Fatalf("shared acquire stats = %+v; want primary x2 + dependency x1", stats) }
+	if err := second.Release(context.Background()); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.ActiveLeases != 2 { t.Fatalf("after second release = %+v; want primary + dependency", stats) }
+	if err := first.Release(context.Background()); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); stats.ActiveLeases != 0 { t.Fatalf("after final release = %+v", stats) }
+}
+
+
+func TestResourceManagerDependencyCleanupFailureCanBeRetried(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCalls, dependencyCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				if dependencyCalls.Add(1) == 1 { return errors.New("database close failed") }
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { primaryCalls.Add(1); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if dependencyCalls.Load() != 2 || primaryCalls.Load() != 1 {
+		t.Fatalf("cleanup calls primary=%d dependency=%d; want 1 and retry 2", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("stats after dependency recovery = %+v", stats)
+	}
+}
+
+func TestEvaluationSessionAcquireResourceWithDependencies(t *testing.T) {
+	manager := NewResourceManager()
+	session := newResourceTestSession(t, 806)
+	var order []string
+	lease, _, err := session.AcquireResourceWithDependencies(context.Background(), manager, "app", "service", []ResourceDependency{
+		{PoolName: "infra", Key: "db", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error { order = append(order, "db"); return nil }, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { order = append(order, "service"); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(order, []string{"service", "db"}) { t.Fatalf("cleanup order = %v", order) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+
+func TestResourceManagerDependencyRetryDoesNotRepeatSuccessfulPrimaryCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCalls, dependencyCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				if dependencyCalls.Add(1) < 3 { return errors.New("database close still failing") }
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { primaryCalls.Add(1); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected dependency cleanup failure") }
+	if primaryCalls.Load() != 1 || dependencyCalls.Load() != 2 {
+		t.Fatalf("initial cleanup calls primary=%d dependency=%d", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if err := manager.RetryCleanup(context.Background(), "app", "service"); err != nil { t.Fatal(err) }
+	if primaryCalls.Load() != 1 || dependencyCalls.Load() != 3 {
+		t.Fatalf("retry repeated primary cleanup: primary=%d dependency=%d", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after retry = %+v", stats)
+	}
+}
+
+
+func TestResourceManagerDependencyGraphSnapshotIsStableAndTopological(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	for _, spec := range []struct{ key string; deps []ResourceDependency }{
+		{"application", []ResourceDependency{{PoolName:"infra",Key:"database",Factory:factory},{PoolName:"infra",Key:"network",Factory:factory}}},
+		{"database", []ResourceDependency{{PoolName:"infra",Key:"network",Factory:factory}}},
+	} {
+		lease, _, err := manager.AcquireWithDependencies(context.Background(),"app",spec.key,"graph-test",spec.deps,factory)
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	}
+	graph := manager.DependencyGraph()
+	wantNodes := []ResourceGraphNode{{Pool:"app",Key:"application"},{Pool:"app",Key:"database"},{Pool:"infra",Key:"network"},{Pool:"infra",Key:"database"}}
+	if len(graph.Nodes) != 4 || len(graph.Edges) != 3 || len(graph.TopologicalOrder) != 4 {
+		t.Fatalf("unexpected graph shape: %+v", graph)
+	}
+	position := make(map[ResourceGraphNode]int)
+	for i,node := range graph.TopologicalOrder { position[node] = i }
+	for _, edge := range graph.Edges {
+		if position[edge.From] >= position[edge.To] { t.Fatalf("dependent must precede dependency in cleanup order: %+v / %+v", graph, edge) }
+	}
+	first := manager.DependencyGraph()
+	second := manager.DependencyGraph()
+	if !reflect.DeepEqual(first,second) { t.Fatalf("graph snapshot is not stable: %+v vs %+v",first,second) }
+	graph.Nodes[0].Key = "mutated"
+	if manager.DependencyGraph().Nodes[0].Key == "mutated" { t.Fatal("graph snapshot aliases manager state") }
+	_ = wantNodes
+}
+
+func TestResourceManagerAuditEventsAreOrderedDetachedAndFilterable(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	lease, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","audit-owner",[]ResourceDependency{
+		{PoolName:"infra",Key:"db",Owner:"db-owner",Factory:factory},
+	},factory)
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	events := manager.AuditEvents(0)
+	if len(events) < 6 { t.Fatalf("audit events = %d, want dependency/acquire/cleanup events",len(events)) }
+	for i:=1;i<len(events);i++ {
+		if events[i].Sequence <= events[i-1].Sequence { t.Fatalf("audit sequence not increasing: %+v",events) }
+	}
+	filtered := manager.AuditEvents(events[len(events)-2].Sequence)
+	if len(filtered) != 2 { t.Fatalf("filtered events = %d, want 2",len(filtered)) }
+	events[0].Action = "tampered"
+	if manager.AuditEvents(0)[0].Action == "tampered" { t.Fatal("audit snapshot aliases manager state") }
+	if got := manager.Stats().AuditEvents; got != len(manager.AuditEvents(0)) { t.Fatalf("audit stat = %d",got) }
+}
+
+func TestResourceManagerAuditBufferIsBounded(t *testing.T) {
+	manager := NewResourceManager()
+	manager.mu.Lock()
+	manager.auditLimit = 3
+	manager.mu.Unlock()
+	for i:=0;i<8;i++ { manager.recordAudit("test","","","",nil) }
+	events := manager.AuditEvents(0)
+	if len(events) != 3 { t.Fatalf("audit buffer length = %d, want 3",len(events)) }
+	if events[0].Sequence != 6 || events[2].Sequence != 8 { t.Fatalf("bounded audit sequence = %+v",events) }
+}
+
+
+func TestResourceManagerRejectsConflictingDependencyDeclarations(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:factory},
+	},factory)
+	if err != nil { t.Fatal(err) }
+	if err := first.Release(context.Background()); err != nil { t.Fatal(err) }
+	_, _, err = manager.AcquireWithDependencies(context.Background(),"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"network",Factory:factory},
+	},factory)
+	if err == nil || !strings.Contains(err.Error(),"different dependency set") {
+		t.Fatalf("conflicting dependency declaration error = %v",err)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].To.Key != "database" {
+		t.Fatalf("conflicting declaration changed graph: %+v",graph)
+	}
+}
+
+func TestResourceManagerAllowsRepeatedIdenticalDependencyDeclarations(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	deps := []ResourceDependency{{PoolName:"infra",Key:"database",Factory:factory}}
+	for i:=0;i<2;i++ {
+		lease, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","",deps,factory)
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	}
+	if got := len(manager.DependencyGraph().Edges); got != 1 { t.Fatalf("edge count = %d, want 1",got) }
+}
+
+
+func TestResourceManagerCloseUsesDependencyAwareDeterministicPoolOrder(t *testing.T) {
+	manager := NewResourceManager()
+	for _, name := range []string{"z-unused","infra","app","cache"} {
+		if _, err := manager.Pool(name); err != nil { t.Fatal(err) }
+	}
+	if err := manager.addDependencyEdges(resourceNode{pool:"app",key:"service"}, []ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:func(context.Context)(any,func(context.Context)error,error){return nil,func(context.Context)error{return nil},nil}},
+		{PoolName:"cache",Key:"redis",Factory:func(context.Context)(any,func(context.Context)error,error){return nil,func(context.Context)error{return nil},nil}},
+	}); err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	var got []string
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "pool-close-start" { got = append(got,event.Pool) }
+	}
+	want := []string{"app","cache","infra","z-unused"}
+	if !reflect.DeepEqual(got,want) { t.Fatalf("pool close order = %v, want %v",got,want) }
+}
+
+func TestResourceManagerCloseRetriesFailedPoolAndAuditsOutcome(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(),"pool","item",func(context.Context)(any,func(context.Context)error,error){
+		return "value",func(context.Context)error{
+			if calls.Add(1)==1 { return errors.New("first cleanup fails") }
+			return nil
+		},nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected first cleanup failure") }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	actions := make(map[string]int)
+	for _, event := range manager.AuditEvents(0) { actions[event.Action]++ }
+	if actions["pool-close-start"] != 1 || actions["pool-close-finished"] != 1 {
+		t.Fatalf("missing close audit transitions: %+v",actions)
+	}
+}
+
+
+func TestResourceManagerDependencyRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx := context.WithValue(context.Background(),key,"rollback-marker")
+	manager := NewResourceManager()
+	var cleanupValue any
+	dependencyFactory := func(context.Context)(any,func(context.Context)error,error){
+		return "dependency",func(cleanupCtx context.Context)error{
+			cleanupValue = cleanupCtx.Value(key)
+			return nil
+		},nil
+	}
+	_,_,err := manager.AcquireWithDependencies(ctx,"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:dependencyFactory},
+		{PoolName:"infra",Key:"network",Factory:func(context.Context)(any,func(context.Context)error,error){
+			return nil,nil,errors.New("dependency creation failed")
+		}},
+	},func(context.Context)(any,func(context.Context)error,error){
+		t.Fatal("primary factory must not run")
+		return nil,nil,nil
+	})
+	if err == nil { t.Fatal("expected dependency acquisition failure") }
+	if cleanupValue != "rollback-marker" { t.Fatalf("rollback context value = %v",cleanupValue) }
+}
+
+func TestResourceRollbackContextPreservesValuesAndDetachesCancellation(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	base := context.WithValue(context.Background(),key,"preserved")
+	ctx,cancel := context.WithCancel(base)
+	cancel()
+	rollbackCtx := resourceRollbackContext(ctx)
+	if rollbackCtx.Value(key) != "preserved" { t.Fatalf("rollback context value = %v",rollbackCtx.Value(key)) }
+	if err := rollbackCtx.Err(); err != nil { t.Fatalf("rollback context unexpectedly canceled: %v",err) }
+	if _,ok := rollbackCtx.Deadline(); ok { t.Fatal("rollback context should not retain an expired deadline") }
+}
+
+
+
+func TestEvaluationSessionRegistrationFailureUsesRollbackContext(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	session := newResourceTestSession(t, 9902)
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	ctx := context.WithValue(context.Background(),key,"session-rollback-marker")
+	var cleanupValue any
+	_,_,err := session.AcquireResource(ctx,NewResourceManager(),"pool","resource",func(context.Context)(any,func(context.Context)error,error){
+		return "value",func(cleanupCtx context.Context)error{
+			cleanupValue = cleanupCtx.Value(key)
+			if cleanupCtx.Err() != nil { return cleanupCtx.Err() }
+			return nil
+		},nil
+	})
+	if err == nil { t.Fatal("expected registration failure on closed session") }
+	if cleanupValue != "session-rollback-marker" {
+		t.Fatalf("rollback cleanup context value = %v",cleanupValue)
+	}
+}
+
+// P10-195: a cache-hit primary does not invoke its wrapped factory, so the
+// temporary dependency leases must be released with the caller's rollback context.
+func TestAcquireWithDependenciesCacheHitPreservesDependencyReleaseContext(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	manager := NewResourceManager()
+	primaryLease, _, err := manager.AcquireOwned(context.Background(), "app", "cached-primary", "existing-owner", func(context.Context) (any, func(context.Context) error, error) {
+		return "cached", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := primaryLease.Release(context.Background()); err != nil { t.Errorf("release primary: %v", err) } }()
+	ctx := context.WithValue(context.Background(), key, "cache-hit-request")
+	var cleanupValue any
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "temporary-dependency", func(cleanupCtx context.Context) error {
+			cleanupValue = cleanupCtx.Value(key)
+			if cleanupCtx.Err() != nil { return cleanupCtx.Err() }
+			return nil
+		}, nil
+	}
+	lease, value, err := manager.AcquireWithDependencies(ctx, "app", "cached-primary", "second-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "temporary", Owner: "second-owner", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		t.Fatal("primary factory must not run for a cache hit")
+		return nil, nil, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if value != "cached" { t.Fatalf("cached primary value = %v, want cached", value) }
+	if cleanupValue != "cache-hit-request" { t.Fatalf("dependency cleanup context value = %v", cleanupValue) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	stats := manager.Stats()
+	if stats.ActiveLeases != 1 { t.Fatalf("active leases = %d, want only original primary lease", stats.ActiveLeases) }
+}
+
+// P10-196: dependency chains release transitively in dependent-first order.
+func TestResourceManagerNestedDependencyChainReleasesTransitively(t *testing.T) {
+	manager := NewResourceManager()
+	var order []string
+	cleanup := func(name string) func(context.Context) error {
+		return func(context.Context) error { order = append(order, name); return nil }
+	}
+	leafFactory := func(context.Context) (any, func(context.Context) error, error) { return "leaf", cleanup("leaf"), nil }
+	middleFactory := func(context.Context) (any, func(context.Context) error, error) { return "middle", cleanup("middle"), nil }
+	rootFactory := func(context.Context) (any, func(context.Context) error, error) { return "root", cleanup("root"), nil }
+	middleLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "middle", "middle-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "leaf", Owner: "middle-owner", Factory: leafFactory},
+	}, middleFactory)
+	if err != nil { t.Fatal(err) }
+	rootLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "root", "root-owner", []ResourceDependency{
+		{PoolName: "services", Key: "middle", Owner: "root-owner", Factory: middleFactory},
+	}, rootFactory)
+	if err != nil { t.Fatal(err) }
+	if err := middleLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if len(order) != 0 { t.Fatalf("middle cleaned while root still holds it: %v", order) }
+	if err := rootLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	want := []string{"root", "middle", "leaf"}
+	if !reflect.DeepEqual(order, want) { t.Fatalf("cleanup order = %v, want %v", order, want) }
+	stats := manager.Stats()
+	if stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("resources remain after transitive release: %+v", stats) }
+}
+
+func TestResourceManagerMultiHopCycleRejectionIsAtomic(t *testing.T) {
+	manager := NewResourceManager()
+	if err := manager.addDependencyEdges(resourceNode{pool: "app", key: "root"}, []ResourceDependency{{PoolName: "services", Key: "middle", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}}); err != nil { t.Fatal(err) }
+	if err := manager.addDependencyEdges(resourceNode{pool: "services", key: "middle"}, []ResourceDependency{{PoolName: "infra", Key: "leaf", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}}); err != nil { t.Fatal(err) }
+	err := manager.addDependencyEdges(resourceNode{pool: "infra", key: "leaf"}, []ResourceDependency{{PoolName: "app", Key: "root", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}})
+	if err == nil || !strings.Contains(err.Error(), "creates a cycle") { t.Fatalf("multi-hop cycle error = %v", err) }
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 2 { t.Fatalf("cycle rejection left %d edges, want 2: %+v", len(graph.Edges), graph.Edges) }
+	if len(graph.TopologicalOrder) != 3 { t.Fatalf("topological order after rejection = %+v", graph.TopologicalOrder) }
+}
+
+// Concurrent manager shutdown calls must serialize around pool cleanup. The
+// second caller should observe the completed close, not a transient busy pool.
+func TestResourceManagerConcurrentCloseSerializesPoolCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	allowCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-allowCleanup
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.Close(context.Background()) }()
+	select { case <-entered: case <-time.After(5 * time.Second): t.Fatal("first Close did not enter retry cleanup") }
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() { close(secondStarted); secondDone <- manager.Close(context.Background()) }()
+	<-secondStarted
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second Close returned while first cleanup was in flight: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(allowCleanup)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second Close: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
+
+func TestResourceManagerCloseWaitCanBeCanceled(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	allowCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "blocked", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-allowCleanup
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.Close(context.Background()) }()
+	select { case <-entered: case <-time.After(5 * time.Second): t.Fatal("first Close did not enter retry cleanup") }
+	waitCtx, cancel := context.WithCancel(context.Background())
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() { close(secondStarted); secondDone <- manager.Close(waitCtx) }()
+	<-secondStarted
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting Close error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting Close did not honor context cancellation")
+	}
+	close(allowCleanup)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+}
+
+// Resource-pool aggregation can turn an acyclic resource graph into a
+// cyclic pool graph. Closing pools must still make progress by cleaning idle
+// entries independently, then revisit pools whose dependency leases drained.
+func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
+	manager := NewResourceManager()
+	var cleaned []string
+	cleanup := func(name string) func(context.Context) error {
+		return func(context.Context) error { cleaned = append(cleaned, name); return nil }
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "root", "owner-a", []ResourceDependency{
+		{PoolName: "beta", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "beta-dependency", cleanup("beta-dependency"), nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "alpha-root", cleanup("alpha-root"), nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, _, err = manager.AcquireWithDependencies(context.Background(), "beta", "root", "owner-b", []ResourceDependency{
+		{PoolName: "alpha", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "alpha-dependency", cleanup("alpha-dependency"), nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "beta-root", cleanup("beta-root"), nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close should drain cross-pool dependency leases in one call: %v", err)
+	}
+	if !reflect.DeepEqual(cleaned, []string{"alpha-root", "beta-dependency", "beta-root", "alpha-dependency"}) &&
+		!reflect.DeepEqual(cleaned, []string{"beta-root", "alpha-dependency", "alpha-root", "beta-dependency"}) {
+		t.Fatalf("cleanup order = %v; expected each dependent before its dependency", cleaned)
+	}
+	stats := manager.Stats()
+	if stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("resources remain after manager close: %+v", stats)
+	}
+}
+
+
+func TestResourceManagerValidateChecksPoolsAndDependencyGraph(t *testing.T) {
+	manager := NewResourceManager()
+	if _, err := manager.Pool("alpha"); err != nil { t.Fatal(err) }
+	if _, err := manager.Pool("beta"); err != nil { t.Fatal(err) }
+	manager.mu.Lock()
+	manager.dependencies[resourceNode{pool: "alpha", key: "a"}] = map[resourceNode]struct{}{{pool: "beta", key: "b"}: {}}
+	manager.dependencyDeclared[resourceNode{pool: "alpha", key: "a"}] = true
+	manager.mu.Unlock()
+	if err := manager.Validate(); err != nil { t.Fatalf("valid manager: %v", err) }
+
+	manager.mu.Lock()
+	manager.dependencies[resourceNode{pool: "beta", key: "b"}] = map[resourceNode]struct{}{{pool: "alpha", key: "a"}: {}}
+	manager.dependencyDeclared[resourceNode{pool: "beta", key: "b"}] = true
+	manager.mu.Unlock()
+	if err := manager.Validate(); err == nil { t.Fatal("Validate accepted cyclic dependency graph") }
+}
+
+func TestResourceManagerValidateDetectsPoolLeaseMismatch(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := manager.Validate(); err != nil { t.Fatalf("valid manager: %v", err) }
+	lease.entry.refs++
+	if err := manager.Validate(); err == nil { t.Fatal("Validate accepted pool lease mismatch") }
+	lease.entry.refs--
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+
+func TestResourceManagerRetryFailedCleanupsContinuesAndSorts(t *testing.T) {
+	manager := NewResourceManager()
+	var recoveredCalls atomic.Int32
+	for _, item := range []struct {
+		pool string
+		key string
+		cleanup func(context.Context) error
+	}{
+		{pool: "z-pool", key: "z-resource", cleanup: func(context.Context) error {
+			if recoveredCalls.Add(1) == 1 { return errors.New("temporary failure") }
+			return nil
+		}},
+		{pool: "a-pool", key: "a-resource", cleanup: func(context.Context) error {
+			return errors.New("persistent failure")
+		}},
+	} {
+		lease, _, err := manager.Acquire(context.Background(), item.pool, item.key, func(context.Context) (any, func(context.Context) error, error) {
+			return item.key, item.cleanup, nil
+		})
+		if err != nil { t.Fatalf("Acquire %s/%s: %v", item.pool, item.key, err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatalf("Release %s/%s: expected cleanup failure", item.pool, item.key) }
+	}
+
+	results, err := manager.RetryFailedCleanups(context.Background())
+	if err == nil { t.Fatal("expected aggregate recovery error for persistent failure") }
+	if len(results) != 2 { t.Fatalf("results = %+v, want two attempted resources", results) }
+	if results[0].Pool != "a-pool" || results[0].Key != "a-resource" || results[0].Error == "" {
+		t.Errorf("first result = %+v, want failed a-pool resource", results[0])
+	}
+	if results[1].Pool != "z-pool" || results[1].Key != "z-resource" || results[1].Error != "" {
+		t.Errorf("second result = %+v, want recovered z-pool resource", results[1])
+	}
+	stats := manager.Stats()
+	if stats.FailedCleanup != 1 || stats.Entries != 1 {
+		t.Fatalf("stats after recovery = %+v, want one retained failed entry", stats)
+	}
+	if err := manager.RetryCleanup(context.Background(), "a-pool", "a-resource"); err == nil {
+		t.Fatal("persistent cleanup failure unexpectedly recovered")
+	}
+}
+
+func TestResourceManagerRetryFailedCleanupsHonorsCanceledContext(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	results, err := manager.RetryFailedCleanups(ctx)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled", err) }
+	if len(results) != 0 { t.Fatalf("results = %+v, want none", results) }
+}

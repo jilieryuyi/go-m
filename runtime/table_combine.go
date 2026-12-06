@@ -1,0 +1,266 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 1 || args[0].Kind() != KindList {
+		return Value{}, fmt.Errorf("Table.Combine tables: %w", ErrTypeMismatch)
+	}
+	values, err := args[0].ListWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("Table.Combine tables: %w", err) }
+	tables := make([]*Table, len(values))
+	for i, value := range values {
+		table, ok := value.Table()
+		if !ok || table == nil { return Value{}, fmt.Errorf("Table.Combine item %d: expected table", i) }
+		tables[i] = table
+	}
+
+	var names []string
+	var declaredSchema []TableColumn
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		switch args[1].Kind() {
+		case KindList:
+			names, err = textList(args[1], context)
+			if err != nil { return Value{}, fmt.Errorf("Table.Combine columns: %w", err) }
+		case KindType:
+			declaredSchema, err = tableColumnsFromTypeValue(args[1])
+			if err != nil { return Value{}, fmt.Errorf("Table.Combine schema: %w", err) }
+			for _, column := range declaredSchema { names = append(names, column.Name) }
+		default:
+			return Value{}, fmt.Errorf("Table.Combine columns must be a list of column names or a table type")
+		}
+		if len(names) == 0 { return Value{}, fmt.Errorf("Table.Combine columns must not be empty") }
+		seen := make(map[string]struct{}, len(names))
+		for _, name := range names {
+			if name == "" { return Value{}, fmt.Errorf("Table.Combine column name must not be empty") }
+			if _, exists := seen[name]; exists { return Value{}, fmt.Errorf("Table.Combine duplicate column %q", name) }
+			seen[name] = struct{}{}
+		}
+	} else {
+		seen := make(map[string]struct{})
+		for _, table := range tables {
+			for _, column := range table.columns {
+				if _, exists := seen[column.Name]; exists { continue }
+				seen[column.Name] = struct{}{}
+				names = append(names, column.Name)
+			}
+		}
+	}
+	columns := make([]TableColumn, len(names))
+	for i, name := range names {
+		columns[i] = TableColumn{Name:name, TypeName:"any", Type:&semantic.Type{Kind:semantic.TypeAny}, Optional:true}
+		if len(declaredSchema) > 0 {
+			columns[i] = declaredSchema[i]
+			continue
+		}
+		var merged semantic.Type
+		hasType := false
+		allPresent := len(tables) > 0
+		optional := false
+		for _, table := range tables {
+			index := tableColumnIndex(table.columns, name)
+			if index < 0 {
+				allPresent = false
+				continue
+			}
+			candidate := table.columns[index]
+			optional = optional || candidate.Optional
+			candidateType := semanticTypeFromName(candidate.TypeName)
+			if candidate.Type != nil { candidateType = *candidate.Type }
+			if !hasType {
+				merged = candidateType
+				hasType = true
+			} else {
+				merged = mergeSemanticTypes(merged, candidateType)
+			}
+		}
+		if hasType {
+			columns[i].Type = &merged
+			columns[i].TypeName = merged.String()
+		}
+		columns[i].Optional = optional || !allPresent
+	}
+	if len(tables) == 0 {
+		empty, err := NewTable(columns, nil)
+		if err != nil { return Value{}, err }
+		return TableValue(empty), nil
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		return &tableCombineIterator{tables:tables, columns:columns}, nil
+	})
+	if err != nil { return Value{}, err }
+	result.planOperation = "Combine"
+	result.planDetails = fmt.Sprintf("tables=%d, columns=%s", len(tables), strings.Join(names, ","))
+	result.planSources = append([]*Table(nil), tables...)
+	for _, column := range columns {
+		mapping := ColumnLineage{OutputName: column.Name}
+		for inputIndex, source := range tables {
+			if tableColumnIndex(source.columns, column.Name) < 0 { continue }
+			mapping.Sources = append(mapping.Sources, ColumnLineageSource{
+				InputIndex: inputIndex, ColumnName: column.Name,
+				Operation: source.planNode().Operation,
+			})
+		}
+		if len(mapping.Sources) == 1 {
+			mapping.SourceName = mapping.Sources[0].ColumnName
+			mapping.SourceInputIndex = mapping.Sources[0].InputIndex
+			mapping.SourceOperation = mapping.Sources[0].Operation
+		}
+		result.columnLineage = append(result.columnLineage, mapping)
+	}
+	return TableValue(result), nil
+}
+
+func sameSemanticType(left, right *semantic.Type) bool {
+	if left == nil || right == nil { return left == nil && right == nil }
+	return left.String() == right.String()
+}
+
+type tableCombineIterator struct {
+	tables []*Table
+	columns []TableColumn
+	index int
+	current TableRowIterator
+	closed bool
+	closeErr error
+	terminalErr error
+	pendingRow Value
+	hasPendingRow bool
+}
+
+func (it *tableCombineIterator) finish(err error) error {
+	if it.closed {
+		if it.terminalErr != nil { return it.terminalErr }
+		return err
+	}
+	closeErr := it.Close()
+	if closeErr != nil {
+		if err == nil { err = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr) } else {
+			err = errors.Join(err, fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr))
+		}
+	}
+	it.terminalErr = err
+	return err
+}
+
+func (it *tableCombineIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
+}
+
+func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
+	for it.index < len(it.tables) {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
+		}
+		if it.current == nil {
+			iterator, err := it.tables[it.index].Iterate()
+			if err != nil {
+				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				return Value{}, false, it.finish(wrapped)
+			}
+			it.current = iterator
+		}
+		var row Value
+		if it.hasPendingRow {
+			row = it.pendingRow
+		} else {
+			var ok bool
+			var err error
+			row, ok, err = it.current.Next(context)
+			if err != nil {
+				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				return Value{}, false, it.finish(wrapped)
+			}
+			if !ok {
+				current := it.current
+				it.current = nil
+				closeErr := current.Close()
+				inputIndex := it.index
+				it.index++
+				if closeErr != nil {
+					return Value{}, false, it.finish(fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr))
+				}
+				continue
+			}
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+		if err := workingSet.Reserve(48); err != nil {
+			return Value{}, false, it.fail(fmt.Errorf("Table.Combine row working set: %w", err))
+		}
+		if err := workingSet.ReserveItems(len(it.columns), 24); err != nil {
+			return Value{}, false, it.fail(fmt.Errorf("Table.Combine schema working set: %w", err))
+		}
+		fields, err := row.FieldsWithContext(context)
+		if err != nil {
+			wrapped := fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err)
+			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			return Value{}, false, it.finish(wrapped)
+		}
+		if len(fields) > len(it.columns) {
+			if err := workingSet.ReserveItems(len(fields)-len(it.columns), 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.Combine dynamic field working set: %w", err))
+			}
+		}
+		if err := workingSet.ReserveItems(len(fields), 32); err != nil {
+			return Value{}, false, it.fail(fmt.Errorf("Table.Combine projection working set: %w", err))
+		}
+		if err := workingSet.Reserve(32); err != nil {
+			return Value{}, false, it.fail(fmt.Errorf("Table.Combine projection overhead: %w", err))
+		}
+		if err := workingSet.ReserveItems(len(it.columns), 24); err != nil {
+			return Value{}, false, it.fail(fmt.Errorf("Table.Combine output fields working set: %w", err))
+		}
+		byName := make(map[string]Value, len(fields))
+		for _, field := range fields { byName[field.Name] = field.Value }
+		ordered := make([]RecordField, 0, len(it.columns))
+		for _, column := range it.columns {
+			value, exists := byName[column.Name]
+			if !exists { continue }
+			ordered = append(ordered, RecordField{Name:column.Name, Value:value})
+		}
+		result, err := RecordValue(ordered...)
+		if err != nil { return Value{}, false, it.finish(err) }
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		return result, true, nil
+	}
+	if err := it.Close(); err != nil {
+		it.terminalErr = err
+		return Value{}, false, err
+	}
+	return Value{}, false, nil
+}
+
+func (it *tableCombineIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.current != nil {
+		current := it.current
+		it.current = nil
+		it.closeErr = current.Close()
+	}
+	it.tables = nil
+	it.columns = nil
+	return it.closeErr
+}

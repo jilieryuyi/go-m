@@ -1,0 +1,91 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type closeMatrixAccumulator struct {
+	addCalls int
+	resultCalls int
+	closeCalls int
+	closeErr error
+}
+func (a *closeMatrixAccumulator) Add(Value,*EvaluationContext) error {
+	a.addCalls++
+	return nil
+}
+func (a *closeMatrixAccumulator) Result(*EvaluationContext)(Value,error) {
+	a.resultCalls++
+	return NumberFromInt64(1),nil
+}
+func (a *closeMatrixAccumulator) Close() error {
+	a.closeCalls++
+	return a.closeErr
+}
+
+func TestGroupIncrementalAggregatesEveryAccumulatorAndSourceCloseFailure(t *testing.T) {
+	row:=mustRecord(t,RecordField{Name:"key",Value:TextValue("group")})
+	sourceCloseErr:=errors.New("source iterator cleanup failed")
+	firstCloseErr:=errors.New("first accumulator cleanup failed")
+	secondCloseErr:=errors.New("second accumulator cleanup failed")
+	sourceIterator:=&lifecycleGroupIterator{rows:[]Value{row},closeErr:sourceCloseErr}
+	source,err:=NewLazyTable([]TableColumn{{Name:"key",TypeName:"text"}},func()(TableRowIterator,error){
+		return sourceIterator,nil
+	})
+	if err!=nil { t.Fatal(err) }
+
+	first:=&closeMatrixAccumulator{closeErr:firstCloseErr}
+	second:=&closeMatrixAccumulator{closeErr:secondCloseErr}
+	result,gotErr:=source.GroupIncremental(NewEvaluationContext(),[]string{"key"},[]IncrementalTableAggregation{
+		{Name:"first",NewAccumulator:func()TableAccumulator{return first}},
+		{Name:"second",NewAccumulator:func()TableAccumulator{return second}},
+	},GroupKindLocal)
+
+	if result!=nil { t.Fatalf("result=%#v, want nil after cleanup failures",result) }
+	for name,want:=range map[string]error{
+		"source":sourceCloseErr,
+		"first accumulator":firstCloseErr,
+		"second accumulator":secondCloseErr,
+	} {
+		if !errors.Is(gotErr,want) { t.Errorf("error %s (%v) missing from aggregate error: %v",name,want,gotErr) }
+	}
+	for name,acc:=range map[string]*closeMatrixAccumulator{"first":first,"second":second} {
+		if acc.addCalls!=1||acc.resultCalls!=1||acc.closeCalls!=1 {
+			t.Errorf("%s lifecycle Add=%d Result=%d Close=%d, want 1/1/1",name,acc.addCalls,acc.resultCalls,acc.closeCalls)
+		}
+	}
+	if sourceIterator.closeCalls!=1 {
+		t.Fatalf("source Close calls=%d, want exactly once",sourceIterator.closeCalls)
+	}
+}
+
+func TestGroupIncrementalContinuesClosingAccumulatorsAfterEarlierCloseFailure(t *testing.T) {
+	row:=mustRecord(t,RecordField{Name:"key",Value:TextValue("group")})
+	firstCloseErr:=errors.New("first reverse-order close failed")
+	sourceIterator:=&lifecycleGroupIterator{rows:[]Value{row}}
+	source,err:=NewLazyTable([]TableColumn{{Name:"key"}},func()(TableRowIterator,error){return sourceIterator,nil})
+	if err!=nil { t.Fatal(err) }
+
+	created:=make([]*closeMatrixAccumulator,0,3)
+	aggregations:=make([]IncrementalTableAggregation,0,3)
+	for i:=0;i<3;i++ {
+		index:=i
+		aggregations=append(aggregations,IncrementalTableAggregation{
+			Name:[]string{"a","b","c"}[i],
+			NewAccumulator:func()TableAccumulator{
+				acc:=&closeMatrixAccumulator{}
+				if index==2 { acc.closeErr=firstCloseErr }
+				created=append(created,acc)
+				return acc
+			},
+		})
+	}
+	result,gotErr:=source.GroupIncremental(NewEvaluationContext(),[]string{"key"},aggregations,GroupKindLocal)
+	if result!=nil { t.Fatalf("result=%#v, want nil after accumulator close failure",result) }
+	if !errors.Is(gotErr,firstCloseErr) { t.Fatalf("error=%v, want %v",gotErr,firstCloseErr) }
+	if len(created)!=3 { t.Fatalf("created accumulators=%d, want 3",len(created)) }
+	for i,acc:=range created {
+		if acc.closeCalls!=1 { t.Errorf("accumulator %d Close calls=%d, want exactly once",i,acc.closeCalls) }
+	}
+}

@@ -1,0 +1,308 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// reserveTableConversionBytes accounts for the output row/field storage
+// allocated by eager table/list conversion functions.
+func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, function string) error {
+	if rows <= 0 || columns < 0 { return nil }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	const rowOverhead int64 = 64
+	const valueSize int64 = 24
+	if columns > (int64(^uint64(0)>>1)-rowOverhead)/valueSize {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	perRow := rowOverhead + columns*valueSize
+	if rows > int64(^uint64(0)>>1)/perRow {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	if err := ctx.consumeBytes(rows*perRow); err != nil { return fmt.Errorf("%s output allocation: %w", function, err) }
+	return nil
+}
+
+
+func reserveTableFromListSplitScratch(ctx *EvaluationContext, text string) error {
+	const fixedBytes int64 = 64
+	const perPartBytes int64 = 40 // string-slice header plus Value slot
+	partCount := int64(strings.Count(text, ",") + 1)
+	textBytes := int64(len(text))
+	maxInt64 := int64(^uint64(0) >> 1)
+	if textBytes > maxInt64-fixedBytes || partCount > (maxInt64-fixedBytes-textBytes)/perPartBytes {
+		return fmt.Errorf("Table.FromList splitter scratch size overflow")
+	}
+	return ctx.consumeBytes(fixedBytes + textBytes + partCount*perPartBytes)
+}
+
+func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) == 0 || args[0].Kind() != KindList {
+		return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
+	}
+	if ctx == nil { ctx = NewEvaluationContext() }
+	// Empty known-length inputs never enter the item loop, so check host
+	// cancellation before inspecting or constructing any output.
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
+	var splitter Value
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.FromList splitter: %w", ErrTypeMismatch) }
+		splitter = args[1]
+	}
+	var columnNames []string
+	columnCount := 0
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		if count, ok := args[2].Number(); ok {
+			if !count.IsInt() || !count.Num().IsInt64() || count.Sign() <= 0 || count.Num().Int64() > int64(int(^uint(0)>>1)) {
+				return Value{}, fmt.Errorf("Table.FromList columns must be a positive integer or list of names")
+			}
+			columnCount = int(count.Num().Int64())
+			columnNames = make([]string, columnCount)
+			for i := range columnNames { columnNames[i] = fmt.Sprintf("Column%d", i+1) }
+		} else if args[2].Kind() == KindList {
+			var err error
+			columnNames, err = textList(args[2], ctx)
+			if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
+			if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList columns must not be empty") }
+			columnCount = len(columnNames)
+		} else {
+			return Value{}, fmt.Errorf("Table.FromList columns must be a positive integer or list of names")
+		}
+	}
+	defaultValue := NullValue()
+	if len(args) > 3 { defaultValue = args[3] }
+	extraMode := int64(1) // ExtraValues.Error
+	if len(args) > 4 && args[4].Kind() != KindNull {
+		n, ok := args[4].Number()
+		if !ok || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Table.FromList extraValues must be an ExtraValues value") }
+		extraMode = n.Num().Int64()
+	}
+	if extraMode < 0 || extraMode > 2 { return Value{}, fmt.Errorf("Table.FromList extraValues must be ExtraValues.List, Error or Ignore") }
+
+	source := args[0]
+	itemCount, sourceKnown := source.ListLength()
+	if !sourceKnown {
+		var err error
+		itemCount, err = source.ListLengthWithContext(ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
+	}
+	if itemCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	rows := make([]Value, 0)
+	for index := int64(0); index < itemCount; index++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
+			if sourceKnown {
+				if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
+			}
+		}
+		item, itemErr := source.ListItem(ctx, index)
+		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, itemErr) }
+		var split Value
+		if splitter.Kind() == KindFunction {
+			split, itemErr = invokeHostFunction(splitter, []Value{item}, ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
+		} else if text, ok := item.Text(); ok {
+			// The default CSV splitter retains a string slice and materializes
+			// one Value per part. A comma-count upper bound is safe even when
+			// quoted commas are present, and lets us reserve before either
+			// temporary allocation is created.
+			if err := reserveTableFromListSplitScratch(ctx, text); err != nil {
+				return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, err)
+			}
+			parts, splitErr := splitDelimitedCSV(text, ",")
+			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
+			values := make([]Value, len(parts))
+			for i, part := range parts { values[i] = TextValue(part) }
+			// The slice is newly owned here; constructing the Value directly
+			// avoids ListValue's defensive copy of the complete split result.
+			split = Value{kind: KindList, list: values}
+		} else {
+			split = Value{kind: KindList, list: []Value{item}}
+		}
+		if split.Kind() != KindList {
+			return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, ErrTypeMismatch)
+		}
+		splitLength, splitKnown := split.ListLength()
+		if !splitKnown {
+			splitLength, itemErr = split.ListLengthWithContext(ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
+		}
+		if splitLength > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+		if splitKnown && ctx != nil {
+			// Match ListWithContext's row accounting even when ExtraValues.Ignore
+			// discards trailing split values.
+			if err := ctx.consumeRows(splitLength); err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
+		}
+		if columnCount == 0 {
+			columnCount = int(splitLength)
+			if columnCount == 0 { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned no columns", index) }
+			columnNames = make([]string, columnCount)
+			for i := range columnNames { columnNames[i] = fmt.Sprintf("Column%d", i+1) }
+		}
+		if splitLength > int64(columnCount) {
+			switch extraMode {
+			case 1:
+				return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, splitLength, columnCount)
+			case 2:
+				// Ignore values beyond the declared column count.
+			case 0:
+				// The final output field contains a list of all remaining values.
+			}
+		}
+		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil {
+			return Value{}, fmt.Errorf("item %d: %w", index, err)
+		}
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.FromList item %d result slot: %w", index, err)
+		}
+		fields := make([]RecordField, columnCount)
+		for columnIndex := 0; columnIndex < columnCount; columnIndex++ {
+			value := defaultValue
+			if int64(columnIndex) < splitLength {
+				if extraMode == 0 && columnIndex == columnCount-1 && splitLength > int64(columnCount) {
+					// ExtraValues.List retains every overflow item in a nested
+					// output list. Account for that storage before allocating it,
+					// and build the Value directly to avoid ListValue's defensive
+					// second slice copy.
+					remainingCount := splitLength - int64(columnIndex)
+					if err := reserveTableConversionBytes(ctx, 1, remainingCount, "Table.FromList ExtraValues.List"); err != nil {
+						return Value{}, fmt.Errorf("item %d: %w", index, err)
+					}
+					remaining := make([]Value, int(remainingCount))
+					for offset := int64(0); offset < remainingCount; offset++ {
+						if ctx != nil {
+							if err := ctx.HostContext().Err(); err != nil {
+								return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, int64(columnIndex)+offset, err)
+							}
+						}
+						part, partErr := split.ListItem(ctx, int64(columnIndex)+offset)
+						if partErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, int64(columnIndex)+offset, partErr) }
+						remaining[offset] = part
+					}
+					value = Value{kind: KindList, list: remaining}
+				} else {
+					value, itemErr = split.ListItem(ctx, int64(columnIndex))
+					if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, columnIndex, itemErr) }
+				}
+			}
+			fields[columnIndex] = RecordField{Name: columnNames[columnIndex], Value: value}
+		}
+		row, rowErr := RecordValue(fields...)
+		if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
+		rows = append(rows, row)
+	}
+	if columnCount == 0 { columnCount = 1; columnNames = []string{"Column1"} }
+	columns := make([]TableColumn, columnCount)
+	for i, name := range columnNames { columns[i] = TableColumn{Name: name, TypeName: "any"} }
+	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
+	return TableValue(table), nil
+}
+
+func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
+	if len(args) == 0 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ToList table: %w", ErrTypeMismatch) }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	table, _ := args[0].Table()
+	var combiner Value
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
+		combiner = args[1]
+	}
+	iterator, err := table.Iterate()
+	if err != nil { return Value{}, err }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			closeErr = fmt.Errorf("Table.ToList iterator close: %w", closeErr)
+			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+		}
+	}()
+	out := make([]Value, 0)
+	columns := table.Columns()
+	for rowIndex := 0; ; rowIndex++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+		}
+		row, ok, nextErr := iterator.Next(ctx)
+		if nextErr != nil { return Value{}, nextErr }
+		if !ok { break }
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		// Resolve only schema-selected fields. Building FieldsWithContext plus
+		// a name map duplicated the row's field storage and allocated an
+		// unbudgeted hash table for every converted row.
+		values := make([]Value, len(columns))
+		for i, column := range columns {
+			value, exists, fieldErr := row.FieldWithContext(column.Name, ctx)
+			if fieldErr != nil {
+				return Value{}, fmt.Errorf("Table.ToList row %d column %q: %w", rowIndex, column.Name, fieldErr)
+			}
+			if !exists {
+				if column.Optional {
+					value = NullValue()
+				} else {
+					return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name)
+				}
+			}
+			values[i] = value
+		}
+		var output Value
+		if combiner.Kind() == KindFunction {
+			// values is newly allocated for this row and is not mutated after
+			// invocation. Transfer ownership directly instead of making the
+			// defensive second copy performed by ListValue.
+			rowValues := Value{kind: KindList, list: values}
+			value, callErr := invokeHostFunction(combiner, []Value{rowValues}, ctx)
+			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
+			output = value
+		} else {
+			// combineTextValues allocates a temporary []string alongside the
+			// already-budgeted Value slice. Charge that scratch before creating it.
+			if err := reserveTableConversionBytes(ctx, 1, int64(len(values)), "Table.ToList text combiner scratch"); err != nil {
+				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+			}
+			combined, combineErr := combineTextValues(values, ",", 1)
+			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
+			output = TextValue(combined)
+		}
+		// Account for the retained result-list slot before growing its backing
+		// storage. A rejected reservation leaves the output prefix unchanged.
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.ToList result row %d: %w", rowIndex, err)
+		}
+		out = append(out, output)
+	}
+	// out is a newly owned slice; transfer it without ListValue's extra copy.
+	return Value{kind: KindList, list: out}, nil
+}
+
+func combinerTextByDelimiter(args []Value, _ *EvaluationContext) (Value, error) {
+	delimiter, ok := args[0].Text()
+	if !ok { return Value{}, fmt.Errorf("Combiner.CombineTextByDelimiter delimiter: %w", ErrTypeMismatch) }
+	quoteStyle := int64(1)
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		n, valid := args[1].Number()
+		if !valid || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Combiner quoteStyle must be QuoteStyle.Csv or QuoteStyle.None") }
+		quoteStyle = n.Num().Int64()
+	}
+	if quoteStyle != 0 && quoteStyle != 1 { return Value{}, fmt.Errorf("Combiner quoteStyle must be QuoteStyle.Csv or QuoteStyle.None") }
+	return FunctionValue(stdlibFunction("Combiner.CombineTextByDelimiter.result", []string{"values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		values, err := a[0].ListWithContext(ctx)
+		if err != nil { return Value{}, err }
+		combined, err := combineTextValues(values, delimiter, quoteStyle)
+		if err != nil { return Value{}, err }
+		return TextValue(combined), nil
+	})), nil
+}
+
+func combineTextValues(values []Value, delimiter string, quoteStyle int64) (string, error) {
+	parts := make([]string, len(values))
+	for i, value := range values {
+		text, ok := value.Text()
+		if !ok { return "", fmt.Errorf("cannot convert row value at index %d to text: %w", i, ErrTypeMismatch) }
+		if quoteStyle == 1 && (strings.Contains(text, delimiter) || strings.ContainsAny(text, "\"\r\n")) {
+			text = "\"" + strings.ReplaceAll(text, "\"", "\"\"") + "\""
+		}
+		parts[i] = text
+	}
+	return strings.Join(parts, delimiter), nil
+}

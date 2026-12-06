@@ -1,0 +1,116 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+)
+
+// ReverseRows returns a table with rows in reverse source order. The Go API
+// remains eager for compatibility; M's standard-library wrapper uses the
+// lazy variant so source consumption is deferred until the result is read.
+func (t *Table) ReverseRows(context *EvaluationContext) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("Table.ReverseRows requires a table") }
+	lazy, err := t.ReverseRowsLazy()
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "ReverseRows"
+	result.planDetails = "blocking; reverses source row order"
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+type reverseRowsTableIterator struct {
+	inner TableRowIterator
+	rows []Value
+	loaded bool
+	emit int
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
+	if it.loaded { return it.terminalErr }
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return err }
+			it.terminalErr = err
+			break
+		}
+		if !ok { break }
+		it.rows = append(it.rows, row)
+	}
+	if it.inner != nil {
+		closeErr := it.inner.Close()
+		it.inner = nil
+		if it.terminalErr != nil && closeErr != nil {
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.ReverseRows source close: %w", closeErr))
+		} else if it.terminalErr == nil { it.terminalErr = closeErr }
+	}
+	it.loaded = true
+	if it.terminalErr != nil { it.rows = nil }
+	return it.terminalErr
+}
+
+func (it *reverseRowsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if err := it.load(context); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
+	index := len(it.rows)-1-it.emit
+	row := it.rows[index]
+	it.emit++
+	return row, true, nil
+}
+
+func (it *reverseRowsTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	it.closeErr = it.Close()
+	if err != nil && it.closeErr != nil { return errors.Join(err, fmt.Errorf("Table.ReverseRows iterator close: %w", it.closeErr)) }
+	if err != nil { return err }
+	return it.closeErr
+}
+
+func (it *reverseRowsTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.rows = nil
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+// ReverseRowsLazy defers its blocking source scan until the first Next call.
+// It retains rows across transient failures and emits them in reverse order.
+func (t *Table) ReverseRowsLazy() (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("Table.ReverseRows requires a table") }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &reverseRowsTableIterator{inner: inner}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = "ReverseRows"
+	result.planDetails = "blocking; deferred source scan; reverse output"
+	result.planSources = []*Table{source}
+	return result, nil
+}
+
+func tableReverseRows(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) != 1 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ReverseRows: %w", ErrTypeMismatch) }
+	table, _ := args[0].Table()
+	result, err := table.ReverseRowsLazy()
+	if err != nil { return Value{}, err }
+	return TableValue(result), nil
+}

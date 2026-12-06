@@ -1,0 +1,747 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestResourcePoolConcurrentAcquireSharesOneValue(t *testing.T) {
+	pool := NewResourcePool()
+	var creates, cleanups atomic.Int32
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	leases := make([]*ResourceLease, 16)
+	for i := range leases {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			lease, value, err := pool.Acquire(context.Background(), "database", func(context.Context) (any, func(context.Context) error, error) {
+				creates.Add(1)
+				return "shared-connection", func(context.Context) error { cleanups.Add(1); return nil }, nil
+			})
+			if err != nil { t.Errorf("Acquire: %v", err); return }
+			if value != "shared-connection" { t.Errorf("value = %v", value) }
+			leases[i] = lease
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	if got := creates.Load(); got != 1 { t.Fatalf("factory calls = %d, want 1", got) }
+	for _, lease := range leases {
+		if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	}
+	if got := cleanups.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
+	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
+}
+
+func TestResourcePoolFailedCleanupCanBeRetried(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "cache", func(context.Context) (any, func(context.Context) error, error) {
+		return 42, func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("temporary cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if stats := pool.Stats(); stats.FailedCleanup != 1 || stats.Entries != 1 { t.Fatalf("stats = %+v", stats) }
+	if _, _, err := pool.Acquire(context.Background(), "cache", func(context.Context) (any, func(context.Context) error, error) { t.Fatal("factory must not run"); return nil,nil,nil }); err == nil {
+		t.Fatal("acquire must not hide failed cleanup")
+	}
+	if err := pool.RetryCleanup(context.Background(), "cache"); err != nil { t.Fatal(err) }
+	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
+}
+
+func TestResourcePoolCloseRejectsActiveLeasesAndClosesPool(t *testing.T) {
+	pool := NewResourcePool()
+	var cleaned atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "idle-on-close", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error { cleaned.Add(1); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) { t.Fatalf("Close error = %v", err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	// Re-acquire creates a live entry; release it only after verifying the
+	// normal final-release path, then Close remains idempotent.
+	if err := pool.Close(context.Background()); err != nil { t.Fatal(err) }
+	if _, _, err := pool.Acquire(context.Background(), "late", func(context.Context) (any, func(context.Context) error, error) { return nil,nil,nil }); !errors.Is(err, ErrResourcePoolClosed) {
+		t.Fatalf("Acquire after Close = %v", err)
+	}
+	if cleaned.Load() != 1 { t.Fatalf("cleanup calls = %d, want 1", cleaned.Load()) }
+}
+
+func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
+	pool := NewResourcePool()
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		lease, _, err := pool.Acquire(context.Background(), "slow", func(context.Context) (any, func(context.Context) error, error) {
+			close(entered); <-unblock
+			return "ok", func(context.Context) error { return nil }, nil
+		})
+		if err == nil { _ = lease.Release(context.Background()) }
+		firstDone <- err
+	}()
+	<-entered
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := pool.Acquire(ctx, "slow", func(context.Context) (any, func(context.Context) error, error) { t.Fatal("duplicate factory"); return nil,nil,nil }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Acquire error = %v, want context.Canceled", err)
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatal(err) }
+}
+
+func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "close-retry", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("first cleanup fails") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected first cleanup failure") }
+	if err := pool.Close(context.Background()); err != nil { t.Fatalf("Close should retry and clean failed entry: %v", err) }
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after close: %+v", stats) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
+
+func TestResourcePoolCloseCanBeRetriedAfterCleanupFailure(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "close-failure", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) < 3 { return errors.New("cleanup still failing") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected release cleanup failure") }
+	if err := pool.Close(context.Background()); err == nil { t.Fatal("expected first Close cleanup failure") }
+	if stats := pool.Stats(); !stats.Closed || stats.FailedCleanup != 1 { t.Fatalf("stats after failed Close: %+v", stats) }
+	if err := pool.Close(context.Background()); err != nil { t.Fatalf("second Close should retry failed cleanup: %v", err) }
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after successful retry: %+v", stats) }
+	if calls.Load() != 3 { t.Fatalf("cleanup calls = %d, want 3", calls.Load()) }
+}
+
+func TestResourcePoolCanceledFactoryRetainsFailedRollback(t *testing.T) {
+	pool := NewResourcePool()
+	ctx, cancel := context.WithCancel(context.Background())
+	var cleanupCalls atomic.Int32
+	_, _, err := pool.Acquire(ctx, "cancel-create", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 { return errors.New("rollback failed") }
+			return nil
+		}, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("failed rollback not retained: %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "cancel-create"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after rollback retry = %d, want 0", stats.Entries) }
+}
+
+func TestResourcePoolFactoryErrorRollsBackPartialResource(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanups atomic.Int32
+	_, _, err := pool.Acquire(context.Background(), "partial", func(context.Context) (any, func(context.Context) error, error) {
+		return "partially-created", func(context.Context) error { cleanups.Add(1); return nil }, errors.New("factory failed")
+	})
+	if err == nil { t.Fatal("expected factory error") }
+	if cleanups.Load() != 1 { t.Fatalf("rollback cleanup calls = %d, want 1", cleanups.Load()) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after successful rollback = %d, want 0", stats.Entries) }
+}
+
+func TestResourcePoolFactoryRollbackFailureCanBeRetried(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanups atomic.Int32
+	_, _, err := pool.Acquire(context.Background(), "partial-failure", func(context.Context) (any, func(context.Context) error, error) {
+		return "partial", func(context.Context) error {
+			if cleanups.Add(1) == 1 { return errors.New("rollback failed") }
+			return nil
+		}, errors.New("factory failed")
+	})
+	if err == nil { t.Fatal("expected joined factory and rollback error") }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("stats = %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "partial-failure"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after retry = %d, want 0", stats.Entries) }
+}
+
+func TestResourcePoolLeaksReportOwnersAndAge(t *testing.T) {
+	pool := NewResourcePool()
+	leaseA, _, err := pool.AcquireOwned(context.Background(), "shared", "session-A", func(context.Context) (any, func(context.Context) error, error) {
+		return struct{ Name string }{"db"}, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaseB, _, err := pool.AcquireOwned(context.Background(), "shared", "session-B", func(context.Context) (any, func(context.Context) error, error) {
+		t.Fatal("shared resource factory must run once")
+		return nil, nil, nil
+	})
+	if err != nil { t.Fatal(err) }
+	time.Sleep(2 * time.Millisecond)
+	leaks := pool.Leaks(time.Millisecond)
+	if len(leaks) != 1 { t.Fatalf("leaks = %d, want 1", len(leaks)) }
+	leak := leaks[0]
+	if leak.Key != "shared" || leak.References != 2 || leak.ValueType != "struct { Name string }" {
+		t.Fatalf("unexpected leak diagnostic: %+v", leak)
+	}
+	if len(leak.Leases) != 2 { t.Fatalf("lease diagnostics = %d, want 2", len(leak.Leases)) }
+	owners := map[string]bool{}
+	for _, item := range leak.Leases { owners[item.Owner] = true }
+	if !owners["session-A"] || !owners["session-B"] { t.Fatalf("owners = %+v", owners) }
+	if got := pool.Leaks(time.Hour); len(got) != 0 { t.Fatalf("young leak query returned %d entries", len(got)) }
+	if err := leaseA.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := leaseB.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestResourceLeaseConcurrentReleaseReturnsSameFailure(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "once", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return errors.New("cleanup failure") }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	const callers = 12
+	results := make(chan error, callers)
+	var wg sync.WaitGroup
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); results <- lease.Release(context.Background()) }()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err == nil || err.Error() != "cleanup failure" { t.Fatalf("concurrent Release returned %v, want cleanup failure", err) }
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("stats after concurrent release = %+v", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "once"); err == nil { t.Fatal("retry should retain cleanup failure") }
+}
+
+func TestResourcePoolLeaksExcludeInFlightFactory(t *testing.T) {
+	pool := NewResourcePool()
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		lease, _, err := pool.AcquireOwned(context.Background(), "creating", "factory-owner", func(context.Context) (any, func(context.Context) error, error) {
+			close(entered)
+			<-unblock
+			return "ready", func(context.Context) error { return nil }, nil
+		})
+		if err == nil { err = lease.Release(context.Background()) }
+		done <- err
+	}()
+	<-entered
+	if leaks := pool.Leaks(0); len(leaks) != 0 { t.Fatalf("in-flight factory reported as leak: %+v", leaks) }
+	if stats := pool.Stats(); stats.Creating != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("in-flight factory stats = %+v", stats)
+	}
+	close(unblock)
+	if err := <-done; err != nil { t.Fatal(err) }
+}
+
+// P10-194: ResourcePool rollback preserves caller values while detaching cancellation.
+func TestResourcePoolCanceledFactoryRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	base := context.WithValue(context.Background(), key, "pool-cancel-rollback")
+	ctx, cancel := context.WithCancel(base)
+	var cleanupValue any
+	var cleanupErr error
+	_, _, err := NewResourcePool().Acquire(ctx, "cancel-context", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(cleanupCtx context.Context) error { cleanupValue = cleanupCtx.Value(key); cleanupErr = cleanupCtx.Err(); return nil }, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if cleanupValue != "pool-cancel-rollback" { t.Fatalf("rollback context value = %v", cleanupValue) }
+	if cleanupErr != nil { t.Fatalf("rollback context error = %v, want nil", cleanupErr) }
+}
+
+func TestResourcePoolFactoryErrorRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx := context.WithValue(context.Background(), key, "pool-factory-rollback")
+	var cleanupValue any
+	var cleanupErr error
+	_, _, err := NewResourcePool().Acquire(ctx, "factory-context", func(context.Context) (any, func(context.Context) error, error) {
+		return "partially-allocated", func(cleanupCtx context.Context) error { cleanupValue = cleanupCtx.Value(key); cleanupErr = cleanupCtx.Err(); return nil }, errors.New("factory failed after partial allocation")
+	})
+	if err == nil || err.Error() != "factory failed after partial allocation" { t.Fatalf("Acquire error = %v, want factory error", err) }
+	if cleanupValue != "pool-factory-rollback" { t.Fatalf("rollback context value = %v", cleanupValue) }
+	if cleanupErr != nil { t.Fatalf("rollback context error = %v, want nil", cleanupErr) }
+}
+
+func TestResourcePoolCanceledFactoryRollbackRetainsRetryableCleanupFailure(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), key, "retry-context"))
+	var calls atomic.Int32
+	pool := NewResourcePool()
+	_, _, err := pool.Acquire(ctx, "cancel-retry-context", func(context.Context) (any, func(context.Context) error, error) {
+		cancel()
+		return "allocated", func(cleanupCtx context.Context) error {
+			if cleanupCtx.Value(key) != "retry-context" { t.Errorf("rollback context lost value: %v", cleanupCtx.Value(key)) }
+			if cleanupCtx.Err() != nil { t.Errorf("rollback context unexpectedly canceled: %v", cleanupCtx.Err()) }
+			if calls.Add(1) == 1 { return errors.New("first rollback attempt failed") }; return nil
+		}, nil
+	})
+	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("failed rollback was not retained: %+v", stats) }
+	if err := pool.RetryCleanup(context.Background(), "cancel-retry-context"); err != nil { t.Fatal(err) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("stats after retry = %+v", stats) }
+}
+
+func TestResourcePoolConcurrentRetryWaitsForSuccessfulCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "retry-shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-unblock
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "retry-shared") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(context.Background(), "retry-shared") }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("concurrent retry returned before cleanup completed: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second retry should observe completed cleanup: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
+
+func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "retry-cancel", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "retry-cancel") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(ctx, "retry-cancel") }()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting retry error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting retry did not honor context cancellation")
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
+}
+
+
+func TestResourcePoolConcurrentCloseWaitsForActiveCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "close-shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.Close(context.Background()) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first Close did not enter cleanup")
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.Close(context.Background()) }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second Close returned while first cleanup was active: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second Close: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed { t.Fatalf("final pool stats = %+v", stats) }
+}
+
+func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "close-cancel", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.Close(context.Background()) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first Close did not enter cleanup")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.Close(ctx) }()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting Close error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting Close did not honor context cancellation")
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+}
+
+
+func TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	var cleanupCalls atomic.Int32
+	acquireDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "close-factory-race", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			return "created", func(context.Context) error {
+				cleanupCalls.Add(1)
+				return nil
+			}, nil
+		})
+		acquireDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("factory did not start")
+	}
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close during factory = %v, want ErrResourcePoolBusy", err)
+	}
+	close(finishFactory)
+	select {
+	case err := <-acquireDone:
+		if !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Acquire error = %v, want ErrResourcePoolClosed", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("Acquire did not finish after factory")
+	}
+	if got := cleanupCalls.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 {
+		t.Fatalf("pool retained a published resource after close race: %+v", stats)
+	}
+}
+
+func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	var cleanupCalls atomic.Int32
+	acquireDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "close-factory-rollback", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			return "created", func(context.Context) error {
+				if cleanupCalls.Add(1) == 1 { return errors.New("rollback failed") }
+				return nil
+			}, nil
+		})
+		acquireDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("factory did not start")
+	}
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close during factory = %v, want ErrResourcePoolBusy", err)
+	}
+	close(finishFactory)
+	select {
+	case err := <-acquireDone:
+		if !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Acquire error = %v, want ErrResourcePoolClosed", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("Acquire did not finish after factory")
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("rollback failure was not retained for retry: %+v", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "close-factory-rollback"); err != nil { t.Fatalf("RetryCleanup: %v", err) }
+	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entry remains after retry: %+v", stats) }
+	if got := cleanupCalls.Load(); got != 2 { t.Fatalf("cleanup calls = %d, want 2", got) }
+}
+
+
+func TestResourcePoolValidateDetectsReferenceAndCleanupInvariants(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "valid", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := pool.Validate(); err != nil { t.Fatalf("valid pool: %v", err) }
+	pool.mu.Lock()
+	lease.entry.refs++
+	pool.mu.Unlock()
+	if err := pool.Validate(); err == nil { t.Fatal("Validate accepted mismatched reference and lease counts") }
+	pool.mu.Lock()
+	lease.entry.refs--
+	lease.entry.cleanup = nil
+	pool.mu.Unlock()
+	if err := pool.Validate(); err == nil { t.Fatal("Validate accepted active lease without cleanup callback") }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup callback panic/error to be contained") }
+	// Restore a valid terminal state for deterministic test teardown.
+	pool.mu.Lock()
+	delete(pool.entries, "valid")
+	pool.mu.Unlock()
+	if err := pool.Validate(); err != nil { t.Fatalf("empty pool: %v", err) }
+}
+
+func TestResourcePoolValidateAcceptsCreatingAndFailedCleanupStates(t *testing.T) {
+	pool := NewResourcePool()
+	creating := &resourcePoolEntry{key: "creating", refs: 1, creating: true, changed: make(chan struct{})}
+	failed := &resourcePoolEntry{key: "failed", failed: errors.New("cleanup failed"), cleanup: func(context.Context) error { return nil }, changed: make(chan struct{})}
+	pool.entries[creating.key] = creating
+	pool.entries[failed.key] = failed
+	if err := pool.Validate(); err != nil { t.Fatalf("valid transitional states: %v", err) }
+}
+
+
+func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
+	pool := NewResourcePool()
+	cleanup := func(context.Context) error { return nil }
+	cases := []struct {
+		name string
+		entry *resourcePoolEntry
+	}{
+		{name: "releasing with lease", entry: &resourcePoolEntry{key: "bad-release-lease", refs: 1, releasing: true, cleanup: cleanup, leases: map[uint64]resourceLeaseInfo{1: {}}}},
+		{name: "releasing without cleanup", entry: &resourcePoolEntry{key: "bad-release-cleanup", releasing: true}},
+		{name: "failed while creating", entry: &resourcePoolEntry{key: "bad-failed-create", creating: true, refs: 1, failed: errors.New("cleanup failed"), cleanup: cleanup}},
+		{name: "orphaned zero-reference entry", entry: &resourcePoolEntry{key: "bad-orphan", cleanup: cleanup}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool.entries = map[string]*resourcePoolEntry{tc.entry.key: tc.entry}
+			if err := pool.Validate(); err == nil {
+				t.Fatalf("Validate accepted invalid lifecycle state: %+v", tc.entry)
+			}
+		})
+	}
+	pool.entries = map[string]*resourcePoolEntry{
+		"valid-release": {key: "valid-release", releasing: true, cleanup: cleanup},
+		"valid-retry": {key: "valid-retry", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("valid release/retry states rejected: %v", err)
+	}
+}
+
+
+func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
+	pool := NewResourcePool()
+	cleanup := func(context.Context) error { return nil }
+	pool.entries = map[string]*resourcePoolEntry{
+		"creating": {key: "creating", refs: 1, creating: true, changed: make(chan struct{})},
+		"active": {key: "active", refs: 1, leases: map[uint64]resourceLeaseInfo{1: {}}, cleanup: cleanup},
+		"releasing": {key: "releasing", releasing: true, cleanup: cleanup},
+		"failed": {key: "failed", failed: errors.New("cleanup failed"), cleanup: cleanup},
+		"retrying": {key: "retrying", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
+		"invalid": {key: "invalid", cleanup: cleanup},
+	}
+	pool.nextLeaseID = 1
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 6 {
+		t.Fatalf("status count = %d, want 6", len(statuses))
+	}
+	want := map[string]ResourcePoolEntryState{
+		"active": ResourcePoolEntryActive,
+		"creating": ResourcePoolEntryCreating,
+		"failed": ResourcePoolEntryCleanupFailed,
+		"invalid": ResourcePoolEntryInvalid,
+		"releasing": ResourcePoolEntryReleasing,
+		"retrying": ResourcePoolEntryCleanupRetrying,
+	}
+	for i, status := range statuses {
+		if i > 0 && statuses[i-1].Key > status.Key {
+			t.Fatalf("statuses are not sorted: %q before %q", statuses[i-1].Key, status.Key)
+		}
+		if expected := want[status.Key]; status.State != expected {
+			t.Errorf("%s state = %q, want %q", status.Key, status.State, expected)
+		}
+	}
+	statuses[0].State = ResourcePoolEntryInvalid
+	if got := pool.ResourceStatuses()[0].State; got == ResourcePoolEntryInvalid {
+		t.Fatal("returned status snapshot aliases pool state")
+	}
+}
+
+
+func TestResourcePoolResourceStatusesFollowCleanupRetryTransitions(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "transition", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-unblock
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	assertState := func(want ResourcePoolEntryState) {
+		t.Helper()
+		statuses := pool.ResourceStatuses()
+		if len(statuses) != 1 || statuses[0].State != want {
+			t.Fatalf("statuses = %+v, want state %q", statuses, want)
+		}
+	}
+	assertState(ResourcePoolEntryActive)
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+	assertState(ResourcePoolEntryCleanupFailed)
+
+	retryDone := make(chan error, 1)
+	go func() { retryDone <- pool.RetryCleanup(context.Background(), "transition") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("retry cleanup did not start")
+	}
+	assertState(ResourcePoolEntryCleanupRetrying)
+	close(unblock)
+	if err := <-retryDone; err != nil { t.Fatalf("RetryCleanup: %v", err) }
+	if statuses := pool.ResourceStatuses(); len(statuses) != 0 {
+		t.Fatalf("statuses after successful retry = %+v, want empty", statuses)
+	}
+}
+
+
+func TestResourcePoolLifecycleEventsRecordCleanupRetry(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "events", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 {
+				return errors.New("first cleanup failed")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if err := pool.RetryCleanup(context.Background(), "events"); err != nil { t.Fatalf("RetryCleanup: %v", err) }
+
+	events := pool.LifecycleEvents()
+	want := []struct { from, to ResourcePoolEntryState }{
+		{ResourcePoolEntryInvalid, ResourcePoolEntryCreating},
+		{ResourcePoolEntryCreating, ResourcePoolEntryActive},
+		{ResourcePoolEntryActive, ResourcePoolEntryReleasing},
+		{ResourcePoolEntryReleasing, ResourcePoolEntryCleanupFailed},
+		{ResourcePoolEntryCleanupFailed, ResourcePoolEntryCleanupRetrying},
+		{ResourcePoolEntryCleanupRetrying, ResourcePoolEntryInvalid},
+	}
+	if len(events) != len(want) { t.Fatalf("event count = %d, want %d: %+v", len(events), len(want), events) }
+	for i, expected := range want {
+		if events[i].Key != "events" || events[i].From != expected.from || events[i].To != expected.to {
+			t.Errorf("event[%d] = %+v, want %s -> %s", i, events[i], expected.from, expected.to)
+		}
+		if events[i].Sequence != uint64(i+1) { t.Errorf("event[%d] sequence = %d", i, events[i].Sequence) }
+	}
+	if events[3].Error == "" { t.Fatal("failed cleanup event must retain its error") }
+	events[0].Key = "mutated"
+	if got := pool.LifecycleEvents()[0].Key; got != "events" { t.Fatal("event snapshot aliases internal history") }
+}
+
+func TestResourcePoolLifecycleEventsAreBounded(t *testing.T) {
+	pool := NewResourcePool()
+	for i := 0; i < defaultResourcePoolEventLimit; i++ {
+		pool.mu.Lock()
+		pool.recordLifecycleEventLocked("bounded", ResourcePoolEntryInvalid, ResourcePoolEntryCreating, nil)
+		pool.mu.Unlock()
+	}
+	events := pool.LifecycleEvents()
+	if len(events) != defaultResourcePoolEventLimit {
+		t.Fatalf("event history length = %d, want %d", len(events), defaultResourcePoolEventLimit)
+	}
+	if events[0].Sequence != 1 || events[len(events)-1].Sequence != defaultResourcePoolEventLimit {
+		t.Fatalf("unexpected retained event sequence range: first=%d last=%d", events[0].Sequence, events[len(events)-1].Sequence)
+	}
+	pool.mu.Lock()
+	pool.recordLifecycleEventLocked("bounded", ResourcePoolEntryCreating, ResourcePoolEntryActive, nil)
+	pool.mu.Unlock()
+	events = pool.LifecycleEvents()
+	if len(events) != defaultResourcePoolEventLimit || events[0].Sequence != 2 || events[len(events)-1].Sequence != defaultResourcePoolEventLimit+1 {
+		t.Fatalf("history did not evict oldest event: first=%d last=%d len=%d", events[0].Sequence, events[len(events)-1].Sequence, len(events))
+	}
+}

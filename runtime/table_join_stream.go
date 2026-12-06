@@ -1,0 +1,640 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// JoinLazy buffers the right/build side and streams the left/probe side.
+// The build side is initialized on first Next, not when this plan is created.
+func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
+	if t == nil || right == nil { return nil, fmt.Errorf("Table.JoinLazy requires two tables") }
+	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) { return nil, fmt.Errorf("Table.JoinLazy requires equally sized, non-empty key lists") }
+	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	for _, col := range t.columns { if tableColumnIndex(right.columns, col.Name) >= 0 { return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name) } }
+	for i := range leftKeys {
+		if tableColumnIndex(t.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
+		if tableColumnIndex(right.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+	}
+	leftColumns := t.Columns()
+	rightColumns := right.Columns()
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter {
+		leftColumns = nullableJoinColumns(leftColumns)
+	}
+	if kind == JoinKindLeftOuter || kind == JoinKindFullOuter {
+		rightColumns = nullableJoinColumns(rightColumns)
+	}
+	var columns []TableColumn
+	switch kind {
+	case JoinKindLeftAnti:
+		columns = leftColumns
+	case JoinKindRightAnti:
+		columns = rightColumns
+	default:
+		columns = append(leftColumns, rightColumns...)
+	}
+	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		left, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:leftColumns}, nil
+	})
+	if err != nil { return nil, err }
+	joined.planOperation = "Join"
+	joined.planDetails = fmt.Sprintf("kind=%s, leftKeys=[%s], rightKeys=[%s]", joinKindName(kind), strings.Join(leftKeys, ","), strings.Join(rightKeys, ","))
+	joined.planSources = []*Table{t, right}
+	leftOperation := t.planNode().Operation
+	rightOperation := right.planNode().Operation
+	appendLineage := func(outputName, sourceName, sourceOperation string, sourceInput int) {
+		joined.columnLineage = append(joined.columnLineage, ColumnLineage{
+			OutputName: outputName, SourceName: sourceName,
+			SourceOperation: sourceOperation, SourceInputIndex: sourceInput,
+			Sources: []ColumnLineageSource{{InputIndex:sourceInput, ColumnName:sourceName, Operation:sourceOperation}},
+		})
+	}
+	switch kind {
+	case JoinKindLeftAnti:
+		for _, column := range columns {
+			appendLineage(column.Name, column.Name, leftOperation, 0)
+		}
+	case JoinKindRightAnti:
+		for _, column := range columns {
+			appendLineage(column.Name, column.Name, rightOperation, 1)
+		}
+	default:
+		for _, column := range leftColumns {
+			appendLineage(column.Name, column.Name, leftOperation, 0)
+		}
+		for _, column := range rightColumns {
+			appendLineage(column.Name, column.Name, rightOperation, 1)
+		}
+	}
+	return joined, nil
+}
+
+func joinKindName(kind JoinKind) string {
+	switch kind {
+	case JoinKindInner:
+		return "inner"
+	case JoinKindLeftOuter:
+		return "left-outer"
+	case JoinKindRightOuter:
+		return "right-outer"
+	case JoinKindFullOuter:
+		return "full-outer"
+	case JoinKindLeftAnti:
+		return "left-anti"
+	case JoinKindRightAnti:
+		return "right-anti"
+	default:
+		return fmt.Sprintf("unknown(%d)", kind)
+	}
+}
+
+type streamJoinIterator struct {
+	left TableRowIterator
+	right *Table
+	leftKeys, rightKeys []string
+	kind JoinKind
+	leftColumns []TableColumn
+	initialized bool
+	initErr error
+	rightRows *Table
+	// materializedRight survives transient index-build failures: the source
+	// iterator has already been consumed and closed by Materialize.
+	materializedRight *Table
+	materializedRightReservation *retainedByteReservation
+	buckets map[string][]int
+	hashable bool
+	fallbackRows []int
+	rightMatched []bool
+	trackRight bool
+	leftIndex int
+	leftDone bool
+	rightTailIndex int
+	currentLeft Value
+	leftKeyPending bool
+	candidates []int
+	candidateIndex int
+	matched, haveLeft bool
+	closed bool
+	closeErr error
+	terminalErr error
+	replayTerminalErr bool
+	stats *TableExecutionStats
+	nodeID string
+	// outputReservedContext makes output construction retries idempotent
+	// within one evaluation context after the byte reservation succeeds.
+	outputReservedContext *EvaluationContext
+	outputReservedBytes int64
+	// Keep a fully constructed output row until the candidate cursor and
+	// match bitmap can be committed under a live consumer context.
+	pendingOutput Value
+	hasPendingOutput bool
+	// Published index reservations belong to the context that admitted them.
+	// They remain charged while this iterator retains the index and are
+	// returned exactly once when Close drops that state.
+	indexReservation *retainedByteReservation
+}
+
+func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
+	if it.initialized {
+		return it.initErr
+	}
+
+	// Build into local state and publish it only after every resource charge
+	// and key evaluation succeeds. A transient budget/cancellation error can
+	// then be retried with a fresh EvaluationContext without retaining a
+	// partially-built hash index or duplicating operator statistics.
+	right := it.materializedRight
+	if right == nil {
+		var err error
+		right, it.materializedRightReservation, err = it.right.materializeWithReservation(ctx, 0)
+		if err != nil {
+			if !isTransientEvaluationError(err) {
+				it.initialized = true
+				it.initErr = err
+			}
+			return err
+		}
+		// Retain the completed snapshot before index construction. If a later
+		// index reservation fails, retry must not reopen an exhausted source.
+		it.materializedRight = right
+	}
+
+	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
+	var rightMatched []bool
+	var buckets map[string][]int
+	var fallbackRows []int
+	hashable := true
+	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
+	indexReservation := newRetainedByteReservation(ctx)
+	published := false
+	defer func() {
+		if !published { indexReservation.Release() }
+	}()
+
+	if trackRight {
+		var sizeErr error
+		matchTrackingBytes, sizeErr = tableJoinMatchTrackingBytes(len(right.rows))
+		if sizeErr != nil { return sizeErr }
+		if err := indexReservation.Reserve(matchTrackingBytes); err != nil {
+			return err
+		}
+				rightMatched = make([]bool, len(right.rows))
+	}
+	if err := indexReservation.Reserve(tableHashIndexBaseBytes); err != nil {
+		return err
+	}
+	hashIndexBytes = 64
+		buckets = make(map[string][]int)
+	for i, row := range right.rows {
+		if err := ctx.HostContext().Err(); err != nil {
+			return err
+		}
+		key, ok, err := tableRowKey(row, it.rightKeys, ctx)
+		if err != nil {
+			wrapped := fmt.Errorf("Table.Join right row %d: %w", i, err)
+			if isTransientEvaluationError(err) {
+				return wrapped
+			}
+			it.initialized = true
+			it.initErr = wrapped
+			return wrapped
+		}
+		// A lazy build-key thunk can cancel the consumer and still return a
+		// valid key. Do not mutate or publish the local index in that turn;
+		// the deferred reservation rollback leaves the snapshot retryable.
+		if err := ctx.HostContext().Err(); err != nil {
+			return err
+		}
+		if !ok {
+			nextCapacity := cap(fallbackRows)
+			var slackBytes int64
+			if len(fallbackRows) == cap(fallbackRows) {
+				nextCapacity, slackBytes = tableSliceGrowthSlack(cap(fallbackRows), len(fallbackRows)+1, tableHashIndexRowSlotBytes)
+			}
+			// Reserve the logical row and any growth slack together. No slice
+			// mutation or allocation occurs until the complete charge succeeds.
+			chargeBytes := tableHashIndexRowSlotBytes + slackBytes
+			if err := indexReservation.Reserve(chargeBytes); err != nil {
+				return err
+			}
+			fallbackIndexBytes += chargeBytes
+						if len(fallbackRows) == cap(fallbackRows) {
+				grown := make([]int, len(fallbackRows), nextCapacity)
+				copy(grown, fallbackRows)
+				fallbackRows = grown
+			}
+			fallbackRows = append(fallbackRows, i)
+			continue
+		}
+		_, exists := buckets[key]
+		bucket := buckets[key]
+		nextCapacity := cap(bucket)
+		var slackBytes int64
+		if len(bucket) == cap(bucket) {
+			nextCapacity, slackBytes = tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+		}
+		var entryBytes int64
+		if !exists {
+			entryBytes = tableHashIndexKeyEntryBytes(key)
+		}
+		// The key directory entry, row slot, and bucket growth are one
+		// reservation. The local index is mutated only after admission.
+		chargeBytes := entryBytes + tableHashIndexRowSlotBytes + slackBytes
+		if err := indexReservation.Reserve(chargeBytes); err != nil {
+			return err
+		}
+		hashIndexBytes += chargeBytes
+				if len(bucket) == cap(bucket) {
+			grown := make([]int, len(bucket), nextCapacity)
+			copy(grown, bucket)
+			bucket = grown
+		}
+		buckets[key] = append(bucket, i)
+	}
+
+	it.rightRows = right
+	it.trackRight = trackRight
+	it.rightMatched = rightMatched
+	it.buckets = buckets
+	it.fallbackRows = fallbackRows
+	it.hashable = hashable
+	it.initialized = true
+	it.indexReservation = indexReservation
+	published = true
+	if it.stats != nil {
+		delta := TableOperatorStats{
+			BuildRows: uint64(len(right.rows)),
+			JoinMatchTrackingBytes: uint64(matchTrackingBytes),
+			JoinHashIndexBytes: uint64(hashIndexBytes),
+			JoinFallbackIndexBytes: uint64(fallbackIndexBytes),
+		}
+		it.stats.addOperatorAtNode("Join", it.nodeID, delta)
+	}
+	return nil
+}
+
+func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
+	if !it.leftKeyPending {
+		return nil
+	}
+	key, canHash, err := tableRowKey(it.currentLeft, it.leftKeys, ctx)
+	if err != nil {
+		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
+	}
+	// Key extraction may force a lazy field that cancels this consumer while
+	// still returning a value. Publish the candidate slice only on a live turn.
+	if err := ctx.HostContext().Err(); err != nil {
+		return err
+	}
+	if canHash {
+		it.candidates = it.buckets[key]
+	} else {
+		// A composite probe key can only match build rows with the same
+		// composite key shape, which are retained in this fallback index.
+		it.candidates = it.fallbackRows
+	}
+	it.leftKeyPending = false
+	return nil
+}
+
+func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
+	if it.leftDone { return false, nil }
+	row, ok, err := it.left.Next(ctx)
+	if err != nil { return false, err }
+	if !ok {
+		// EOF is durable: if the source cancels in the same call, retry must
+		// continue with the right-side tail rather than polling the left source
+		// again or publishing unmatched build rows in the canceled turn.
+		it.leftDone = true
+		if err := ctx.HostContext().Err(); err != nil { return false, err }
+		return false, nil
+	}
+	it.currentLeft = row
+	it.leftIndex++
+	it.candidateIndex = 0
+	it.matched = false
+	it.haveLeft = true
+	it.leftKeyPending = true
+	if it.stats != nil {
+		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
+	}
+	// Retain the fetched probe row before checking cancellation. A retry can
+	// resume key preparation without advancing the upstream iterator again.
+	if err := ctx.HostContext().Err(); err != nil {
+		return false, err
+	}
+	if err := it.prepareLeftKey(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
+	if stats := it.stats; stats != nil {
+		nodeID := it.nodeID
+		started := time.Now()
+		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
+	}
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if ctx==nil {ctx=NewEvaluationContext()}
+	// Every terminal failure closes the probe source and drops retained build
+	// state. The public validating iterator also caches the terminal error.
+	defer func() {
+		if resultErr == nil { return }
+		// Context-scoped failures are retryable throughout the join, not just
+		// while building the right-side index. Probe-key evaluation and
+		// candidate comparison retain their cursors until the operation commits.
+		// Keep the iterator alive so callers can retry with a fresh context.
+		if isTransientEvaluationError(resultErr) { return }
+		if closeErr := it.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
+		}
+		// Every permanent failure is terminal, not only build initialization
+		// failures. Preserve the primary cause after Close releases state.
+		it.terminalErr = resultErr
+	}()
+	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+	if err:=it.initialize(ctx);err!=nil{it.replayTerminalErr = true; return Value{},false,err}
+	for {
+		if it.haveLeft {
+			if err := it.prepareLeftKey(ctx); err != nil {
+				return Value{}, false, err
+			}
+			for it.nextCandidate() {
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+				ri:=it.candidates[it.candidateIndex]
+				right:=it.rightRows.rows[ri]
+				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
+				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				// Key comparison can force lazy fields. Do not advance the candidate
+				// cursor or publish match state if that work canceled this consumer.
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+				if !equal {
+					it.candidateIndex++
+					if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
+					continue
+				}
+				// Construct the output before committing the candidate cursor.
+				// Lazy record fields can fail transiently while being forced; on
+				// retry the same candidate must still be available for emission.
+				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
+					if rowErr := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
+					if !it.hasPendingOutput {
+						row, rowErr := joinRecord(it.currentLeft,right,ctx)
+						if rowErr != nil { return Value{}, false, rowErr }
+						it.pendingOutput = row
+						it.hasPendingOutput = true
+					}
+					// A lazy field may cancel the consumer while constructing the
+					// record. Retain it so a healthy retry does not force fields again.
+					if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+					row := it.pendingOutput
+					it.pendingOutput = Value{}
+					it.hasPendingOutput = false
+					it.candidateIndex++
+					it.commitOutputReservation()
+					it.matched=true
+					if it.trackRight {it.rightMatched[ri]=true}
+					if it.stats != nil {
+						it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+					}
+					return row, true, nil
+				}
+				it.candidateIndex++
+				it.matched=true
+				if it.trackRight {it.rightMatched[ri]=true}
+				if it.stats != nil {
+					it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+				}
+			}
+			left,matched:=it.currentLeft,it.matched
+			if !matched && it.kind == JoinKindLeftAnti {
+				it.haveLeft=false
+				it.commitOutputReservation()
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+				return left, true, nil
+			}
+			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
+				if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
+				if !it.hasPendingOutput {
+					row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
+					if err != nil { return Value{}, false, err }
+					it.pendingOutput = row
+					it.hasPendingOutput = true
+				}
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+				row := it.pendingOutput
+				it.pendingOutput = Value{}
+				it.hasPendingOutput = false
+				it.haveLeft=false
+				it.commitOutputReservation()
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+				return row,true,nil
+			}
+			it.haveLeft=false
+			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+		}
+		ok,err:=it.loadLeft(ctx)
+		if err!=nil{return Value{},false,err}
+		if ok {continue}
+		if !it.trackRight {
+			// Even joins without a right-side tail must close the probe source
+			// when EOF is observed. Close is idempotent, and its error is
+			// replayed by subsequent Next calls.
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
+		for it.rightTailIndex<len(it.rightRows.rows) {
+			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+			i:=it.rightTailIndex
+			if it.rightMatched[i] { it.rightTailIndex++; continue }
+			if it.kind == JoinKindRightAnti {
+				it.rightTailIndex++
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+				return it.rightRows.rows[i], true, nil
+			}
+			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
+			if !it.hasPendingOutput {
+				row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
+				if err != nil { return Value{}, false, err }
+				it.pendingOutput = row
+				it.hasPendingOutput = true
+			}
+			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+			row := it.pendingOutput
+			it.pendingOutput = Value{}
+			it.hasPendingOutput = false
+			it.rightTailIndex++
+			it.commitOutputReservation()
+			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+			return row,true,nil
+		}
+		// Exhaustion is terminal for this iterator. Release the probe cursor
+		// and retained build/index state now, and surface a close failure.
+		if closeErr := it.Close(); closeErr != nil {
+			it.terminalErr = closeErr
+			return Value{}, false, closeErr
+		}
+		return Value{}, false, nil
+	}
+}
+
+// chargeJoinOutputRecord reserves the owned Record/field-vector allocation
+// before a streaming join constructs an emitted row.
+func chargeJoinOutputRecord(context *EvaluationContext, fieldCount int) error {
+	if context == nil { return ErrEvaluationByteLimit }
+	if fieldCount < 0 || int64(fieldCount) > (int64(^uint64(0)>>1)-24)/24 {
+		return fmt.Errorf("Table.Join output row size overflow")
+	}
+	return context.consumeBytes(24 + int64(fieldCount)*24)
+}
+
+func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount int) error {
+	if it.outputReservedContext == ctx { return nil }
+	// A reservation belongs to one not-yet-published output row. If the caller
+	// retries with a different context, return the old provisional charge before
+	// acquiring the replacement so abandoned contexts do not leak budget.
+	it.releaseOutputReservation()
+	if err := chargeJoinOutputRecord(ctx, fieldCount); err != nil { return err }
+	// chargeJoinOutputRecord validated the multiplication before this estimate.
+	bytes := int64(24) + int64(fieldCount)*24
+	it.outputReservedContext = ctx
+	it.outputReservedBytes = bytes
+	return nil
+}
+
+// commitOutputReservation keeps the successful output charge in its context:
+// the emitted record now owns that logical allocation.
+func (it *streamJoinIterator) commitOutputReservation() {
+	it.outputReservedContext = nil
+	it.outputReservedBytes = 0
+}
+
+// releaseOutputReservation refunds a provisional charge for an output row
+// that was never emitted (for example after Close or a context switch).
+func (it *streamJoinIterator) releaseOutputReservation() {
+	if it.outputReservedContext != nil && it.outputReservedBytes > 0 {
+		it.outputReservedContext.releaseBytes(it.outputReservedBytes)
+	}
+	it.outputReservedContext = nil
+	it.outputReservedBytes = 0
+}
+
+func joinRecord(left,right Value,ctx *EvaluationContext)(Value,error) {
+	lf,err:=left.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+	rf,err:=right.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+	fields:=append(append(make([]RecordField,0,len(lf)+len(rf)),lf...),rf...)
+	return RecordValue(fields...)
+}
+func joinRecordWithNullRight(left Value,columns []TableColumn,ctx *EvaluationContext)(Value,error) {
+	fields,err:=left.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+	fields=append([]RecordField(nil),fields...)
+	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
+	return RecordValue(fields...)
+}
+func joinRecordWithNullLeft(columns []TableColumn,right Value,ctx *EvaluationContext)(Value,error) {
+	fields:=make([]RecordField,0,len(columns))
+	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
+	rf,err:=right.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+	fields=append(fields,rf...)
+	return RecordValue(fields...)
+}
+// Close releases the probe iterator. It is idempotent so callers may close
+// after exhaustion, cancellation, or an earlier error without double-closing
+// the underlying source.
+func (it *streamJoinIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.left != nil {
+		it.closeErr = it.left.Close()
+		it.left = nil
+	}
+	// Release all retained build/probe references on close, including source
+	// tables, key/schema metadata, diagnostics and the materialized build side.
+	it.right = nil
+	it.leftKeys = nil
+	it.rightKeys = nil
+	it.leftColumns = nil
+	it.rightRows = nil
+	it.materializedRight = nil
+	if it.materializedRightReservation != nil {
+		it.materializedRightReservation.Release()
+		it.materializedRightReservation = nil
+	}
+	it.buckets = nil
+	it.fallbackRows = nil
+	it.rightMatched = nil
+	it.candidates = nil
+	it.currentLeft = Value{}
+	it.pendingOutput = Value{}
+	it.hasPendingOutput = false
+	it.releaseOutputReservation()
+	it.leftKeyPending = false
+	it.haveLeft = false
+	it.leftDone = false
+	it.matched = false
+	it.trackRight = false
+	it.stats = nil
+	it.nodeID = ""
+	it.rightTailIndex = 0
+	it.candidateIndex = 0
+	it.outputReservedContext = nil
+	it.outputReservedBytes = 0
+	if it.indexReservation != nil {
+		it.indexReservation.Release()
+		it.indexReservation = nil
+	}
+	return it.closeErr
+}
+
+
+// nextCandidate reports whether the current left row has another right-side
+// candidate. Hashed joins traverse the bucket; semantic fallback scans the
+// already-buffered right rows by index without allocating candidate storage.
+func (it *streamJoinIterator) nextCandidate() bool {
+	return it.candidateIndex < len(it.candidates)
+}
+
+
+// nullableJoinColumns adjusts declared types for columns that may be null
+// because an outer/anti join synthesizes the missing side of a result row.
+func nullableJoinColumns(columns []TableColumn) []TableColumn {
+	result := cloneTableColumns(columns)
+	for i := range result {
+		column := &result[i]
+		// Outer joins materialize every output field, synthesizing null for
+		// rows whose source side is absent. The output field is therefore
+		// Required even when the input-side field was Optional.
+		column.Optional = false
+		if column.Type != nil {
+			if column.Type.Kind != semantic.TypeNullable {
+				inner := cloneType(*column.Type)
+				wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
+				column.Type = &wrapped
+			}
+			// Structural metadata is authoritative when present. This also
+			// repairs stale legacy names on already-nullable columns.
+			column.TypeName = column.Type.String()
+			continue
+		}
+		// Tables created by older APIs may only carry TypeName. Preserve that
+		// information instead of silently claiming the outer-join column is
+		// non-nullable. The suffix operation is idempotent.
+		if column.TypeName != "" && !strings.HasSuffix(column.TypeName, "?") {
+			column.TypeName += "?"
+		}
+	}
+	return result
+}

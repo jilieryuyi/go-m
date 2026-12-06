@@ -1,0 +1,168 @@
+package runtime
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// RotateFileResourceRecoveryTaskConsumerWALV1 seals the manifest's current
+// active segment and publishes a new empty active segment. The caller MUST
+// stop and join every writer of the active file before calling this function.
+// The rotation lock serializes rotators; it cannot stop an independently
+// opened WAL writer from appending during the read/seal window.
+func RotateFileResourceRecoveryTaskConsumerWALV1(
+	ctx context.Context,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	directory, sealedID, sealedFileName, nextActiveID, nextActiveFileName string,
+) (result ResourceRecoveryTaskConsumerWALManifestV1, retErr error) {
+	var zero ResourceRecoveryTaskConsumerWALManifestV1
+	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation context") }
+	if err := ctx.Err(); err != nil { return zero, err }
+	if store == nil { return zero, fmt.Errorf("nil WAL manifest store") }
+	if directory == "" || sealedID == "" || sealedFileName == "" || nextActiveID == "" || nextActiveFileName == "" {
+		return zero, fmt.Errorf("WAL rotation directory and segment identities must not be empty")
+	}
+	for _, name := range []string{sealedFileName, nextActiveFileName} {
+		if filepath.Base(name) != name || strings.ContainsAny(name, "/\\\\") || name == "." || name == ".." {
+			return zero, fmt.Errorf("invalid WAL rotation filename %q", name)
+		}
+	}
+	if sealedID == nextActiveID || sealedFileName == nextActiveFileName {
+		return zero, fmt.Errorf("sealed and next active WAL identities must differ")
+	}
+
+	if err := os.MkdirAll(directory, 0700); err != nil { return zero, fmt.Errorf("create WAL rotation directory: %w", err) }
+	absoluteDirectory, err := filepath.Abs(directory)
+	if err != nil { return zero, fmt.Errorf("resolve WAL rotation directory: %w", err) }
+	if filepath.Clean(absoluteDirectory) != filepath.Clean(filepath.Dir(store.path)) {
+		return zero, fmt.Errorf("WAL rotation directory must match manifest directory")
+	}
+	directory = absoluteDirectory
+	// Share a filesystem fence with retention so a future GC transaction
+	// cannot race rotation's active-to-sealed publication window.
+	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL retention is in progress; rotation refused: %w", err) }
+		return zero, fmt.Errorf("acquire WAL retention fence for rotation: %w", err)
+	}
+	defer func() { if releaseErr := retentionFence.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after rotation: %w", releaseErr)); result = zero } }()
+	lockPath := filepath.Join(directory, ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(lockPath)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation already in progress: %w", err) }
+		return zero, fmt.Errorf("acquire durable WAL rotation lock: %w", err)
+	}
+	defer func() { if releaseErr := lock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL rotation lock: %w", releaseErr)); result = zero } }()
+
+	current, err := store.Load(ctx)
+	if err != nil { return zero, fmt.Errorf("load WAL manifest before rotation: %w", err) }
+	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
+		return zero, fmt.Errorf("retire previous committed WAL rotation intent: %w", err)
+	}
+	if current.ActiveSegmentID == "" { return zero, fmt.Errorf("WAL manifest has no active segment to rotate") }
+	if sealedID != current.ActiveSegmentID {
+		return zero, fmt.Errorf("sealed segment ID %q must match current active ID %q", sealedID, current.ActiveSegmentID)
+	}
+	if sealedFileName != current.ActiveFileName {
+		return zero, fmt.Errorf("sealed filename %q must preserve current active filename %q", sealedFileName, current.ActiveFileName)
+	}
+	if nextActiveFileName == current.ActiveFileName {
+		return zero, fmt.Errorf("replacement active filename must differ from current active filename")
+	}
+	if nextActiveID == current.ActiveSegmentID {
+		return zero, fmt.Errorf("replacement active segment ID must differ from current active ID")
+	}
+	if current.Generation == ^uint64(0) { return zero, fmt.Errorf("WAL manifest generation exhausted") }
+
+	activePath := filepath.Join(directory, current.ActiveFileName)
+	// Claim the exact sibling lock used by FileResourceRecoveryTaskConsumerWALV1.
+	// This both rejects an existing writer and prevents a new writer opening
+	// between the quiescence check and manifest publication.
+	writerLockPath := activePath + ".lock"
+	writerLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(writerLockPath)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("active WAL writer is still present: %w", err) }
+		return zero, fmt.Errorf("acquire durable active WAL rotation fence: %w", err)
+	}
+	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release active WAL rotation fence: %w", releaseErr)); result = zero } }()
+	info, err := os.Lstat(activePath)
+	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
+	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
+	activeFile, err := os.OpenFile(activePath, os.O_RDWR, 0600)
+	if err != nil { return zero, fmt.Errorf("open active WAL segment for sealing: %w", err) }
+	defer activeFile.Close()
+	openedInfo, statErr := activeFile.Stat()
+	if statErr != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
+		_ = activeFile.Close()
+		if statErr != nil { return zero, fmt.Errorf("stat active WAL segment before sealing: %w", statErr) }
+		return zero, fmt.Errorf("active WAL segment identity changed before sealing")
+	}
+	data, err := io.ReadAll(activeFile)
+	if err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("read active WAL segment: %w", err) }
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+	if err != nil { return zero, fmt.Errorf("validate active WAL frames: %w", err) }
+	if consumed != len(data) || len(frames) == 0 { return zero, fmt.Errorf("active WAL segment must contain a complete non-empty frame stream") }
+	if frames[0].Sequence != current.ActiveFirstSequence {
+		return zero, fmt.Errorf("active WAL first sequence %d does not match manifest %d", frames[0].Sequence, current.ActiveFirstSequence)
+	}
+	last := frames[len(frames)-1].Sequence
+	if last == ^uint64(0) { return zero, fmt.Errorf("WAL sequence exhausted; cannot create replacement active segment") }
+	if err := ctx.Err(); err != nil { _ = activeFile.Close(); return zero, err }
+
+	if err := activeFile.Sync(); err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("sync active WAL segment before sealing: %w", err) }
+	if err := activeFile.Close(); err != nil { return zero, fmt.Errorf("close active WAL segment after sealing: %w", err) }
+	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: sealedID, FileName: sealedFileName, FirstSequence: frames[0].Sequence,
+		LastSequence: last, FrameCount: uint64(len(frames)), ByteSize: uint64(len(data)),
+		SHA256: sha256.Sum256(data), SealedAt: time.Now().UTC(),
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{sealed},
+	}); err != nil { return zero, fmt.Errorf("validate sealed WAL metadata: %w", err) }
+	intentNow := time.Now().UTC()
+	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
+		RotationID: fmt.Sprintf("rotation-%020d", current.Generation),
+		Phase: ResourceRecoveryTaskConsumerWALRotationPreparedV1,
+		SourceGeneration: current.Generation, TargetGeneration: current.Generation + 1,
+		Sealed: sealed, NextActiveSegmentID: nextActiveID, NextActiveFileName: nextActiveFileName,
+		CreatedAt: intentNow, UpdatedAt: intentNow,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("persist prepared WAL rotation intent: %w", err)
+	}
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, nextActiveID, nextActiveFileName); err != nil {
+		return zero, fmt.Errorf("create replacement active WAL segment: %w", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("persist active-created WAL rotation intent: %w", err)
+	}
+	next := current
+	next.Generation++
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments...), sealed)
+	next.ActiveSegmentID = nextActiveID
+	next.ActiveFileName = nextActiveFileName
+	next.ActiveFirstSequence = last + 1
+	if err := store.CompareAndSwap(ctx, current.Generation, next); err != nil {
+		return zero, fmt.Errorf("publish WAL rotation manifest (intent and files retained for reconciliation): %w", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("manifest committed but WAL rotation intent finalization failed: %w", err)
+	}
+
+	// The former active file is now the sealed file at the same path. The
+	// manifest CAS is the publication point; do not rename or delete it.
+	return next, nil
+}

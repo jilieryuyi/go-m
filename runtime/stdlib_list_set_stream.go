@@ -1,0 +1,144 @@
+package runtime
+
+import "fmt"
+
+// listSetFilterValue streams the first input for Intersect and Difference.
+// Remaining inputs are indexed once because membership in every later list
+// must be known before a first-input item can be emitted.
+func listSetFilterValue(first Value, remaining []Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	builders := make([]listSetMembershipBuilder, len(remaining))
+	for listIndex, list := range remaining {
+		if list.Kind() != KindList {
+			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
+		}
+		builder, err := newListSetMembershipBuilder(list, context)
+		if err != nil {
+			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
+		}
+		builders[listIndex] = builder
+	}
+	membership := make([]listValueSet, len(builders))
+	for listIndex := range builders {
+		done, err := builders[listIndex].advance(context, operation, listIndex+1)
+		if err != nil {
+			return Value{}, err
+		}
+		if !done {
+			return Value{}, fmt.Errorf("List.%s input %d: membership index did not complete", operation, listIndex+1)
+		}
+		membership[listIndex] = builders[listIndex].set
+	}
+	return listSetFilterValueWithMembership(first, membership, context, operation)
+}
+
+// listSetFilterValueWithMembership creates the streaming first-input filter
+// after all later-input membership indexes have been prepared.
+func listSetFilterValueWithMembership(first Value, membership []listValueSet, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
+	iterator, err := NewListIterator(first, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.%s first input: %w", operation, err)
+	}
+	seen := &listValueSet{}
+	var sourceIndex int64
+	var pending Value
+	var hasPending bool
+	var pendingSnapshot Value
+	var hasPendingSnapshot bool
+	var snapshotState *distinctSnapshotState
+	var seenIndex int
+	var seenAddCursor int
+	var listIndex int
+	var itemIndex int
+	var foundInList bool
+
+	generator := &listGeneratorData{}
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		for {
+			if !hasPending {
+				item, ok, nextErr := iterator.NextWithContext(callContext)
+				if nextErr != nil {
+					return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex, nextErr)
+				}
+				if !ok {
+					return Value{}, false, nil
+				}
+				pending = item
+				hasPending = true
+				hasPendingSnapshot = false
+				snapshotState = nil
+				pendingSnapshot = Value{}
+				seenIndex = 0
+				seenAddCursor = 0
+				listIndex = 0
+				itemIndex = 0
+				foundInList = false
+				sourceIndex++
+			}
+
+			duplicate, compareErr := seen.contains(pending, callContext, &seenIndex)
+			if compareErr != nil {
+				return Value{}, false, fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
+			}
+			if duplicate {
+				pending = Value{}
+				hasPending = false
+				continue
+			}
+
+			keep := true
+			for listIndex < len(membership) {
+				if !foundInList {
+					var compareErr error
+					foundInList, compareErr = membership[listIndex].contains(pending, callContext, &itemIndex)
+					if compareErr != nil {
+						return Value{}, false, fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
+					}
+				}
+				if operation == "intersect" && !foundInList {
+					keep = false
+					break
+				}
+				if operation == "difference" && foundInList {
+					keep = false
+					break
+				}
+				listIndex++
+				itemIndex = 0
+				foundInList = false
+			}
+
+			if !keep {
+				pending = Value{}
+				hasPending = false
+				continue
+			}
+			if !hasPendingSnapshot {
+				if snapshotState == nil {
+					snapshotState = newDistinctSnapshotState(pending)
+				}
+				snapshot, snapshotErr := snapshotState.snapshot(callContext)
+				if snapshotErr != nil {
+					return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
+				}
+				pendingSnapshot = snapshot
+				hasPendingSnapshot = true
+			}
+			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
+				return Value{}, false, err
+			}
+			result := pendingSnapshot
+			pending = Value{}
+			pendingSnapshot = Value{}
+			snapshotState = nil
+			hasPending = false
+			hasPendingSnapshot = false
+			seenAddCursor = 0
+			return result, true, nil
+		}
+	}
+	return Value{kind: KindList, listGenerator: generator}, nil
+}

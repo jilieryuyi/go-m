@@ -1,0 +1,262 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); err != nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v); want clean exhaustion", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("Join did not retain its build snapshot/index reservations before Close")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d; want all Join-owned snapshot/index reservations released", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d; want 0", got)
+	}
+}
+
+func TestStreamJoinPermanentBuildKeyFailureReleasesSnapshotReservation(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildFailure := errors.New("build key evaluation failed")
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return Value{}, buildFailure
+		})},
+	})
+	right, err := TableFromRecords([]Value{rightRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, got := iterator.Next(ctx); ok || !errors.Is(got, buildFailure) {
+		t.Fatalf("Next = (ok=%v, err=%v); want permanent build-key error", ok, got)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after terminal build failure = %d; want snapshot/index reservations released", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after terminal failure: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated cleanup = %d; want 0", got)
+	}
+}
+
+
+func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
+	closeFailure := errors.New("join probe source close failed")
+	left, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return &lifecycleGroupIterator{closeErr: closeFailure}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); err != nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want clean exhaustion before explicit Close", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("Join did not retain build snapshot/index reservations before Close")
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("Close attempt %d = %v, want original probe-source close error", attempt, err)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("bytes after Close attempt %d = %d, want all build/index reservations released", attempt, got)
+		}
+	}
+}
+
+
+func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, hasRow, err := iterator.Next(ctx); err != nil || hasRow {
+		t.Fatalf("Next = (hasRow=%v, err=%v), want exhausted join", hasRow, err)
+	}
+	if got := ctx.BytesConsumed(); got <= 0 {
+		t.Fatal("Join did not retain its index reservation before Close")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d, want 0", got)
+	}
+}
+
+
+func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *testing.T) {
+	leftRows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	join := &streamJoinIterator{
+		left: &sliceTableIterator{rows: leftRows},
+		right: right,
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		kind: JoinKindInner,
+		leftColumns: []TableColumn{{Name: "id"}},
+	}
+	iterator := &distinctTableIterator{
+		inner: join,
+		keyNames: []string{"id"},
+	}
+	first := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, err := iterator.Next(first); err != nil || !ok {
+		t.Fatalf("first composed Next=(ok=%v, err=%v), want first joined row", ok, err)
+	}
+	firstTotal := first.BytesConsumed()
+	if firstTotal == 0 { t.Fatal("first context has no retained join/distinct charges") }
+	joinOwned := int64(0)
+	if join.materializedRightReservation != nil { joinOwned += join.materializedRightReservation.Bytes() }
+	if join.indexReservation != nil { joinOwned += join.indexReservation.Bytes() }
+	distinctOwned := iterator.resourceReservation.Bytes()
+	if joinOwned <= 0 || distinctOwned <= 0 {
+		t.Fatalf("reservation ownership not established: join=%d distinct=%d", joinOwned, distinctOwned)
+	}
+	const outputBytes int64 = 24 + 2*24
+	if firstTotal != joinOwned+distinctOwned+outputBytes {
+		t.Fatalf("first context bytes=%d, want join %d + distinct %d + emitted output %d", firstTotal, joinOwned, distinctOwned, outputBytes)
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	row, ok, err := iterator.Next(second)
+	if err != nil || !ok {
+		t.Fatalf("second composed Next=(ok=%v, err=%v), want second distinct row", ok, err)
+	}
+	value, found, err := row.FieldWithContext("id", second)
+	if err != nil || !found || value.String() != "2" {
+		t.Fatalf("second joined id=(%v, found=%v, err=%v), want 2", value, found, err)
+	}
+	if got := first.BytesConsumed(); got != joinOwned {
+		t.Fatalf("first context retained %d bytes, want only join-owned %d", got, joinOwned)
+	}
+	if got := second.BytesConsumed(); got != distinctOwned+outputBytes {
+		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d + emitted output %d", got, distinctOwned, outputBytes)
+	}
+
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	// The two output records have escaped to the caller, so their logical
+	// output charges remain. Only iterator-owned snapshot/index reservations
+	// are refunded by Close.
+	if got := first.BytesConsumed(); got != outputBytes {
+		t.Fatalf("first context bytes after composed Close=%d, want emitted output charge %d", got, outputBytes)
+	}
+	if got := second.BytesConsumed(); got != outputBytes {
+		t.Fatalf("second context bytes after composed Close=%d, want emitted output charge %d", got, outputBytes)
+	}
+}
+
+
+func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	// The build snapshot (88 bytes) fits, but the first 64-byte index
+	// reservation does not. The transient failure must leave the iterator
+	// retryable while retaining only the completed snapshot.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, got := iterator.Next(ctx); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("Next = (ok=%v, err=%v), want transient index-admission failure", ok, got)
+	}
+	if got := ctx.BytesConsumed(); got != 88 {
+		t.Fatalf("bytes after failed index admission = %d, want retained 88-byte build snapshot", got)
+	}
+
+	// Closing instead of retrying must release the snapshot's original owner
+	// and must not leave a partially built index reservation behind.
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d, want all Join-owned reservations released", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d, want 0", got)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 100, 4096)); err != nil || ok {
+		t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed iterator", ok, err)
+	}
+}

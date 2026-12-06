@@ -1,0 +1,562 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// recordAdvancedFunctions contains record operations whose behavior is shared
+// by the M standard library and the table runtime.
+func recordAdvancedFunctions() []*NativeFunction {
+	functions := []*NativeFunction{
+		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
+		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
+		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
+		stdlibFunction("Record.FromList", []string{"list", "fields"}, nil, recordFromList),
+		stdlibFunctionWithOptional("Record.ReorderFields", []string{"record", "fieldOrder", "missingField"}, []int{2}, reorderRecordFields),
+		stdlibFunctionWithOptional("Record.TransformFields", []string{"record", "transformOperations", "missingField"}, []int{2}, transformRecordFields),
+		stdlibFunction("Record.ToTable", []string{"record"}, nil, recordToTable),
+		stdlibFunction("Record.FromTable", []string{"table"}, tableUnary, recordFromTable),
+	}
+	for index, function := range functions {
+		switch function.Name {
+		case "Record.FieldCount": functions[index] = typedNativeNames(function, []string{"record"}, "number")
+		case "Record.FieldValues", "Record.ToList": functions[index] = typedNativeNames(function, []string{"record"}, "list")
+		case "Record.FromList": functions[index] = typedNativeNames(function, []string{"list", "any"}, "record")
+		case "Record.ReorderFields", "Record.TransformFields": functions[index] = typedNativeNames(function, []string{"record", "list", "any"}, "record")
+		case "Record.ToTable": functions[index] = typedNativeNames(function, []string{"record"}, "table")
+		case "Record.FromTable": functions[index] = typedNativeNames(function, []string{"table"}, "record")
+		}
+	}
+	return functions
+}
+
+func recordFieldThunks(record Value, context *EvaluationContext) ([]LazyRecordField, error) {
+	backing, ok := record.recordBackingValue()
+	if !ok { return nil, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if backing.lazyFields != nil {
+		if err := reserveRecordThunkStorage(context, int64(len(backing.lazyFields)), 32, "Record field thunk snapshot"); err != nil { return nil, err }
+		fields := make([]LazyRecordField, len(backing.lazyFields))
+		copy(fields, backing.lazyFields)
+		return fields, nil
+	}
+	// Eager fields need both a retained LazyRecordField slot and a thunk
+	// wrapper. Reserve the complete conservative amount before allocating.
+	if err := reserveRecordThunkStorage(context, int64(len(backing.record)), 96, "Record field thunk creation"); err != nil { return nil, err }
+	fields := make([]LazyRecordField, len(backing.record))
+	for i, field := range backing.record {
+		value := field.Value
+		fields[i] = LazyRecordField{Name:field.Name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })}
+	}
+	return fields, nil
+}
+
+// reserveRecordThunkStorage charges an owned LazyRecordField slice. Eager
+// records additionally pay for one thunk wrapper per field. The reservation
+// is atomic so a rejected operation never leaves a partially charged prefix.
+func reserveRecordThunkStorage(context *EvaluationContext, count, bytesPerField int64, operation string) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if count < 0 || bytesPerField < 0 || (bytesPerField != 0 && count > maxInt64/bytesPerField) {
+		return fmt.Errorf("%s size overflow", operation)
+	}
+	if err := context.consumeBytes(count * bytesPerField); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
+// reserveRecordOperationStorage atomically reserves several count/size pairs.
+// Each pair is (element count, conservative bytes per retained element).
+func recordOperationStorageBytes(operation string, pairs ...int64) (int64, error) {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	var total int64
+	for i := 0; i+1 < len(pairs); i += 2 {
+		count, size := pairs[i], pairs[i+1]
+		if count < 0 || size < 0 || (size != 0 && count > maxInt64/size) {
+			return 0, fmt.Errorf("%s size overflow", operation)
+		}
+		amount := count * size
+		if total > maxInt64-amount { return 0, fmt.Errorf("%s size overflow", operation) }
+		total += amount
+	}
+	if len(pairs)%2 != 0 { return 0, fmt.Errorf("%s invalid reservation", operation) }
+	return total, nil
+}
+
+func reserveRecordOperationStorage(context *EvaluationContext, operation string, pairs ...int64) error {
+	if context == nil { context = NewEvaluationContext() }
+	total, err := recordOperationStorageBytes(operation, pairs...)
+	if err != nil { return err }
+	if err := context.consumeBytes(total); err != nil { return fmt.Errorf("%s: %w", operation, err) }
+	return nil
+}
+
+func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0], context)
+	if err != nil { return Value{}, err }
+	names, err := textList(args[1], context)
+	if err != nil { return Value{}, err }
+	policy := "Error"
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		policy, err = missingFieldPolicy(args[2])
+		if err != nil { return Value{}, err }
+	}
+	// Reserve all index, duplicate-detection, ordering, and output buffers
+	// together before constructing any of them.
+	if err := reserveRecordOperationStorage(context, "Record.ReorderFields",
+		int64(len(fields)), 64,
+		int64(len(names)), 72,
+		int64(len(fields)+len(names)), 32); err != nil {
+		return Value{}, err
+	}
+	index := make(map[string]int, len(fields))
+	for i, field := range fields { index[field.Name] = i }
+	seen := make(map[string]struct{}, len(names))
+	positions := make([]int, 0, len(names))
+	ordered := make([]LazyRecordField, 0, len(names))
+	for _, name := range names {
+		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
+		seen[name] = struct{}{}
+		position, found := index[name]
+		if !found {
+			switch policy {
+			case "Ignore": continue
+			case "UseNull":
+				positions = append(positions, len(fields)+len(positions))
+				ordered = append(ordered, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+				continue
+			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
+			}
+		}
+		positions = append(positions, position)
+		ordered = append(ordered, fields[position])
+	}
+	for i := 1; i < len(positions); i++ {
+		for j := i; j > 0 && positions[j] < positions[j-1]; j-- {
+			positions[j], positions[j-1] = positions[j-1], positions[j]
+		}
+	}
+	out := make([]LazyRecordField, len(fields), len(fields)+len(ordered))
+	copy(out, fields)
+	for i, position := range positions {
+		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
+	}
+	return lazyRecordValue(out), nil
+}
+func missingFieldPolicy(value Value) (string, error) {
+	if number, ok := value.Number(); ok && number.IsInt() && number.Num().IsInt64() {
+		switch number.Num().Int64() {
+		case 0: return "Error", nil
+		case 1: return "Ignore", nil
+		case 2: return "UseNull", nil
+		}
+	}
+	name, ok := value.Text()
+	if !ok { return "", fmt.Errorf("%w: missingField must be a MissingField constant", ErrTypeMismatch) }
+	switch name {
+	case "Error", "MissingField.Error": return "Error", nil
+	case "Ignore", "MissingField.Ignore": return "Ignore", nil
+	case "UseNull", "MissingField.UseNull": return "UseNull", nil
+	default: return "", fmt.Errorf("unknown missing-field policy %q", name)
+	}
+}
+
+type recordTransformOperation struct {
+	fieldName string
+	transform Value
+}
+
+func transformRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0], context)
+	if err != nil { return Value{}, err }
+	operations, err := args[1].ListWithContext(context)
+	if err != nil { return Value{}, err }
+	// The two-element shorthand is the same single operation without
+	// materializing an intermediate []Value/ListValue wrapper.
+	shorthand := len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction
+	operationCount := len(operations)
+	if shorthand { operationCount = 1 }
+	// parsed, orderedOperations, byName, and the output thunk slice are
+	// independent retained allocations. Reserve their combined upper bound
+	// before creating the first map or closure.
+	if err := reserveRecordOperationStorage(context, "Record.TransformFields",
+		int64(operationCount), 112,
+		int64(len(fields)), 48,
+		int64(len(fields)+operationCount), 96); err != nil {
+		return Value{}, err
+	}
+	parsed := make(map[string]Value, operationCount)
+	orderedOperations := make([]recordTransformOperation, 0, operationCount)
+	for i := 0; i < operationCount; i++ {
+		var items []Value
+		if shorthand {
+			items = operations
+		} else {
+			var itemErr error
+			items, itemErr = operations[i].ListWithContext(context)
+			if itemErr != nil || len(items) != 2 { return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i) }
+		}
+		name, ok := items[0].Text()
+		if !ok { return Value{}, fmt.Errorf("Record.TransformFields operation %d field name must be text", i) }
+		if _, exists := parsed[name]; exists { return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name) }
+		if items[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Record.TransformFields operation %d transformation must be a function", i) }
+		parsed[name] = items[1]
+		orderedOperations = append(orderedOperations, recordTransformOperation{fieldName:name, transform:items[1]})
+	}
+	policy := "Error"
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		policy, err = missingFieldPolicy(args[2])
+		if err != nil { return Value{}, err }
+	}
+	byName := make(map[string]struct{}, len(fields))
+	for _, field := range fields { byName[field.Name] = struct{}{} }
+	for name := range parsed {
+		if _, found := byName[name]; !found && policy == "Error" { return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", name) }
+	}
+	out := make([]LazyRecordField, 0, len(fields)+len(parsed))
+	for _, field := range fields {
+		transform, selected := parsed[field.Name]
+		if !selected { out = append(out, field); continue }
+		sourceThunk := field.Thunk
+		fieldName := field.Name
+		transformFn := transform
+		out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			value, forceErr := sourceThunk.Force(ctx)
+			if forceErr != nil { return Value{}, forceErr }
+			result, callErr := invokeMFunction(transformFn, []Value{value}, ctx)
+			if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", fieldName, callErr) }
+			return result, nil
+		})})
+	}
+	if policy == "UseNull" {
+		for _, operation := range orderedOperations {
+			if _, found := byName[operation.fieldName]; found { continue }
+			transformFn := operation.transform
+			fieldName := operation.fieldName
+			out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
+				result, callErr := invokeMFunction(transformFn, []Value{NullValue()}, ctx)
+				if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", fieldName, callErr) }
+				return result, nil
+			})})
+		}
+	}
+	return lazyRecordValue(out), nil
+}
+func invokeMFunction(function Value, arguments []Value, context *EvaluationContext) (Value, error) {
+	callable, ok := function.Function()
+	if !ok { return Value{}, ErrTypeMismatch }
+	if closure, ok := callable.(*Closure); ok {
+		result, callErr := closure.InvokeWithContext(arguments, context)
+		if callErr != nil {
+			return Value{}, callErr
+		}
+		return validateMFunctionResult(result)
+	}
+	if native, ok := callable.(*NativeFunction); ok {
+		return native.Invoke(arguments, context)
+	}
+	result, callErr := invokeLegacyCallableWithContext(callable, arguments, context)
+	if callErr != nil {
+		return Value{}, callErr
+	}
+	return validateMFunctionResult(result)
+}
+
+// validateMFunctionResult gives Closure and legacy callback results the same
+// error-value and invalid-value contract. NativeFunction performs this check
+// as part of validateNativeResult, including its declared return-type check.
+func validateMFunctionResult(result Value) (Value, error) {
+	if result.Kind() == KindError {
+		return Value{}, mErrorFromValue(result)
+	}
+	if !result.IsValid() {
+		return Value{}, fmt.Errorf("function returned an invalid value")
+	}
+	return result, nil
+}
+
+type recordTableIterator struct {
+	record Value
+	index int
+	closed bool
+}
+
+func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	backing, ok := it.record.recordBackingValue()
+	if !ok { return Value{}, false, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	if it.index >= count { return Value{}, false, nil }
+	var name string
+	if backing.lazyFields != nil {
+		name = backing.lazyFields[it.index].Name
+	} else {
+		name = backing.record[it.index].Name
+	}
+	// A ToTable row retains two RecordField slots and a two-entry name
+	// index. Reserve the complete row before forcing the source field: a
+	// budget rejection must not execute a lazy field that cannot be retained.
+	if err := reserveRecordOperationStorage(context, "Record.ToTable row", 2, 176); err != nil {
+		return Value{}, false, err
+	}
+	value, found, err := it.record.FieldWithContext(name, context)
+	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
+	if !found { return Value{}, false, fmt.Errorf("Record.ToTable field %q disappeared", name) }
+	fields := make([]RecordField, 2)
+	fields[0] = RecordField{Name:"Name", Value:TextValue(name)}
+	fields[1] = RecordField{Name:"Value", Value:value}
+	row, err := recordValueOwned(fields)
+	if err != nil { return Value{}, false, err }
+	it.index++
+	return row, true, nil
+}
+
+func (it *recordTableIterator) Close() error { it.closed = true; return nil }
+
+func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
+	record := args[0]
+	if !record.IsRecordLike() { return Value{}, ErrTypeMismatch }
+	table, err := NewLazyTable(
+		[]TableColumn{{Name:"Name", TypeName:"text"}, {Name:"Value", TypeName:"any"}},
+		func() (TableRowIterator, error) { return &recordTableIterator{record:record}, nil },
+	)
+	if err != nil { return Value{}, err }
+	return TableValue(table), nil
+}
+
+func recordFromTable(args []Value, context *EvaluationContext) (result Value, resultErr error) {
+	table, ok := args[0].Table()
+	if !ok { return Value{}, ErrTypeMismatch }
+	if table == nil { return Value{}, fmt.Errorf("Record.FromTable: nil table") }
+	if tableColumnIndex(table.columns, "Name") < 0 || tableColumnIndex(table.columns, "Value") < 0 {
+		return Value{}, fmt.Errorf("Record.FromTable requires Name and Value columns")
+	}
+	if context == nil { context = NewEvaluationContext() }
+	iterator, err := table.Iterate()
+	if err != nil { return Value{}, fmt.Errorf("Record.FromTable iterator: %w", err) }
+	reservedBytes := int64(0)
+	published := false
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Record.FromTable iterator close: %w", closeErr))
+		}
+		// Close failure also prevents the result from being returned. Decide
+		// whether to retain the reservation only after cleanup has completed.
+		if !published || resultErr != nil { context.releaseBytes(reservedBytes) }
+	}()
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
+	fields := make([]RecordField, 0)
+	seen := make(map[string]struct{})
+	if materialized && len(table.rows) > 0 {
+		// The output field count is exact for a plain materialized table.
+		const recordFieldStorageBytes int64 = 112
+		rowCount := int64(len(table.rows))
+		if rowCount > int64(^uint64(0)>>1)/recordFieldStorageBytes {
+			return Value{}, fmt.Errorf("Record.FromTable field capacity size overflow")
+		}
+		reservation := rowCount * recordFieldStorageBytes
+		if err := context.consumeBytes(reservation); err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable field capacity: %w", err)
+		}
+		reservedBytes += reservation
+		fields = make([]RecordField, 0, len(table.rows))
+		seen = make(map[string]struct{}, len(table.rows))
+	}
+	for rowIndex := 0; ; rowIndex++ {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		row, more, nextErr := iterator.Next(context)
+		if nextErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d: %w", rowIndex, nextErr) }
+		if !more { break }
+		nameValue, found, fieldErr := row.FieldWithContext("Name", context)
+		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Name: %w", rowIndex, fieldErr) }
+		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Name", rowIndex) }
+		name, ok := nameValue.Text()
+		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex) }
+		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name) }
+		// Reserve retained field/name storage before forcing Value. Keep a
+		// transaction total so any later failure releases all unpublished
+		// output storage, including earlier rows.
+		var reservation int64
+		if materialized {
+			reservation = int64(len(name))
+		} else {
+			reservation, err = recordOperationStorageBytes("Record.FromTable field", 1, 112, 1, int64(len(name)))
+			if err != nil { return Value{}, err }
+		}
+		if err := context.consumeBytes(reservation); err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable row %d field %q allocation: %w", rowIndex, name, err)
+		}
+		reservedBytes += reservation
+		value, found, fieldErr := row.FieldWithContext("Value", context)
+		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
+		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
+		seen[name] = struct{}{}
+		fields = append(fields, RecordField{Name:name, Value:value})
+	}
+	result, resultErr = recordValueOwned(fields)
+	if resultErr == nil { published = true }
+	return result, resultErr
+}
+
+// reserveRecordFieldStorage accounts for the retained field slot, map/index
+// overhead, and field-name bytes as one atomic reservation.
+func reserveRecordFieldStorage(context *EvaluationContext, name, operation string) error {
+	if context == nil { context = NewEvaluationContext() }
+	const slotAndIndexBytes int64 = 112
+	nameBytes := int64(len(name))
+	if nameBytes > int64(^uint64(0)>>1)-slotAndIndexBytes {
+		return fmt.Errorf("%s field allocation size overflow", operation)
+	}
+	if err := context.consumeBytes(slotAndIndexBytes + nameBytes); err != nil {
+		return fmt.Errorf("%s field allocation: %w", operation, err)
+	}
+	return nil
+}
+
+func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
+	record := args[0]
+	backing, ok := record.recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	return NumberFromInt64(int64(count)), nil
+}
+
+func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
+	backing, ok := args[0].recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	names := make([]Value, count)
+	for i := 0; i < count; i++ {
+		if backing.lazyFields != nil {
+			names[i] = TextValue(backing.lazyFields[i].Name)
+		} else {
+			names[i] = TextValue(backing.record[i].Name)
+		}
+	}
+	return ListValue(names...), nil
+}
+
+// recordHasFields checks field existence without allocating replacement
+// thunks or forcing any field value. M accepts one name or a list of names.
+func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, error) {
+	backing, ok := args[0].recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+
+	fieldCount := len(backing.record)
+	if backing.lazyFields != nil { fieldCount = len(backing.lazyFields) }
+	nameCount := int64(1)
+	if args[1].Kind() == KindList {
+		length, err := args[1].ListLengthWithContext(context)
+		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
+		nameCount = length
+	} else if _, ok := args[1].Text(); !ok {
+		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
+	}
+	// Reserve both the textList copy and membership index before either
+	// allocation. A scalar field name still uses a one-slot name slice.
+	if err := reserveRecordOperationStorage(context, "Record.HasFields",
+		int64(fieldCount), 64,
+		nameCount, 16); err != nil {
+		return Value{}, err
+	}
+	var names []string
+	if name, ok := args[1].Text(); ok {
+		names = []string{name}
+	} else {
+		var err error
+		names, err = textList(args[1], context)
+		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
+	}
+	available := make(map[string]struct{}, fieldCount)
+	if backing.lazyFields != nil {
+		for _, field := range backing.lazyFields { available[field.Name] = struct{}{} }
+	} else {
+		for _, field := range backing.record { available[field.Name] = struct{}{} }
+	}
+	for _, name := range names {
+		if _, found := available[name]; !found {
+			return LogicalValue(false), nil
+		}
+	}
+	return LogicalValue(true), nil
+}
+
+func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0], context)
+	if err != nil { return Value{}, err }
+	if context == nil { context = NewEvaluationContext() }
+	if err := reserveRecordThunkStorage(context, int64(len(fields)), 8, "Record.FieldValues output"); err != nil { return Value{}, err }
+	values := make([]*Thunk, len(fields))
+	for i, field := range fields {
+		values[i] = field.Thunk
+	}
+	return Value{kind:KindList, lazyList:values}, nil
+}
+
+func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
+	list := args[0]
+	if list.Kind() != KindList { return Value{}, fmt.Errorf("Record.FromList list: %w", ErrTypeMismatch) }
+	if context == nil { context = NewEvaluationContext() }
+
+	var nameCount int64
+	switch args[1].Kind() {
+	case KindList:
+		count, err := args[1].ListLengthWithContext(context)
+		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
+		nameCount = count
+	case KindType:
+		typeInfo, ok := args[1].TypeInfo()
+		if !ok || typeInfo.Kind != semantic.TypeRecord {
+			return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
+		}
+		nameCount = int64(len(typeInfo.Fields))
+	default:
+		return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
+	}
+
+	length, err := list.ListLengthWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("Record.FromList list length: %w", err) }
+	if length != nameCount {
+		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", length, nameCount)
+	}
+	// Reserve the temporary name copy, duplicate-name index, and retained
+	// field/thunk wrappers in one operation before materializing any of them.
+	if err := reserveRecordOperationStorage(context, "Record.FromList",
+		nameCount, 144); err != nil {
+		return Value{}, err
+	}
+
+	var names []string
+	if args[1].Kind() == KindList {
+		names, err = textList(args[1], context)
+		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
+	} else {
+		typeInfo, _ := args[1].TypeInfo()
+		names = make([]string, len(typeInfo.Fields))
+		for i, field := range typeInfo.Fields { names[i] = field.Name }
+	}
+	seen := make(map[string]struct{}, len(names))
+	fields := make([]LazyRecordField, len(names))
+	for i, name := range names {
+		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromList duplicate field name %q", name) }
+		seen[name] = struct{}{}
+		index := int64(i)
+		source := list
+		fields[i] = LazyRecordField{Name:name, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			return source.ListItem(ctx, index)
+		})}
+	}
+	return lazyRecordValue(fields), nil
+}

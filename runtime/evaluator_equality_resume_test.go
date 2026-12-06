@@ -1,0 +1,575 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestValueEqualityStateResumesAfterNestedListCancellation(t *testing.T) {
+	firstCalls := 0
+	secondCalls := 0
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	first := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(1), nil
+		}),
+	})
+	second := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(2), nil
+		}),
+	})
+	left := ListValue(first, second)
+	right := ListValue(
+		ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(2)),
+	)
+	state := newValueEqualityState(left, right)
+
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelContext)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("calls after cancellation: first=%d second=%d, want 1 and 1", firstCalls, secondCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("calls after retry: first=%d second=%d, want completed first child retained", firstCalls, secondCalls)
+	}
+
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("completed Next = (%t, %v), want memoized equality", equal, err)
+	}
+}
+
+func TestDistinctFallbackResumesNestedEqualityAfterCancellation(t *testing.T) {
+	firstCalls := 0
+	secondCalls := 0
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	first := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(1), nil
+		}),
+	})
+	second := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(2), nil
+		}),
+	})
+	existing := equalityRecord(t, RecordField{Name: "key", Value: ListValue(
+		ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(2)),
+	)})
+	incoming := equalityRecord(t, RecordField{Name: "key", Value: ListValue(first, second)})
+	iterator := &distinctTableIterator{
+		keyNames: []string{"key"},
+		seen:     make(map[string]struct{}),
+		fallback: []Value{existing},
+	}
+
+	if keep, err := iterator.accept(incoming, NewEvaluationContextWithContext(cancelContext)); !errors.Is(err, context.Canceled) || keep {
+		t.Fatalf("first accept = (%t, %v), want cancellation", keep, err)
+	}
+	if iterator.fallbackCursor != 0 || iterator.pendingEquality == nil {
+		t.Fatalf("comparison checkpoint lost: cursor=%d pending=%t", iterator.fallbackCursor, iterator.pendingEquality != nil)
+	}
+
+	keep, err := iterator.accept(incoming, NewEvaluationContext())
+	if err != nil || keep {
+		t.Fatalf("retry accept = (%t, %v), want duplicate rejection", keep, err)
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("nested thunk calls after retry: first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
+	}
+	if iterator.index != 1 || iterator.fallbackCursor != 0 || iterator.pendingEquality != nil {
+		t.Fatalf("committed duplicate state: index=%d cursor=%d pending=%t", iterator.index, iterator.fallbackCursor, iterator.pendingEquality != nil)
+	}
+}
+
+
+func TestValueEqualityStateEnforcesDepthLimitWithoutGoRecursion(t *testing.T) {
+	left := NumberFromInt64(1)
+	right := NumberFromInt64(1)
+	for i := 0; i < maxValueEqualityDepth+2; i++ {
+		left = ListValue(left)
+		right = ListValue(right)
+	}
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("deep equality = (%t, %v), want depth-limit error", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("repeated deep equality = (%t, %v), want stable depth-limit error", equal, err)
+	}
+}
+
+func TestValueEqualityStateStopsCyclicLazyList(t *testing.T) {
+	var cyclic Value
+	cyclic = lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return cyclic, nil }),
+	})
+	state := newValueEqualityState(cyclic, cyclic)
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("cyclic equality = (%t, %v), want depth-limit error", equal, err)
+	}
+}
+
+
+
+func equalityRecord(t *testing.T, fields ...RecordField) Value {
+	t.Helper()
+	value, err := RecordValue(fields...)
+	if err != nil {
+		t.Fatalf("RecordValue() error = %v", err)
+	}
+	return value
+}
+
+func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
+	left := equalityRecord(t, RecordField{Name: "nested", Value: equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
+	right := equalityRecord(t, RecordField{Name: "nested", Value: equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want traversal budget error", equal, err)
+	}
+
+	// The root record pair was committed before the nested pair reservation
+	// failed. A fresh context resumes at that nested pair.
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("completed Next = (%t, %v), want memoized equality", equal, err)
+	}
+}
+
+func TestValueEqualityStateChargesRecordAndScalarPairs(t *testing.T) {
+	left := equalityRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	right := equalityRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	state := newValueEqualityState(left, right)
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(ctx); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("Next = (%t, %v), want budget error before third pair", equal, err)
+	}
+	if got := ctx.RowsConsumed(); got != 2 {
+		t.Fatalf("RowsConsumed = %d, want 2", got)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}
+
+
+func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.T) {
+	left := equalityRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	right := equalityRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want work-stack byte budget error", equal, err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("failed reservation consumed %d bytes, want atomic zero", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(context.Background(), 100, 4096)
+	if equal, err := state.Next(retry); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if got, want := retry.BytesConsumed(), int64(2)*valueEqualityPairRetainedBytes; got < want {
+		t.Fatalf("retry byte accounting = %d, want at least %d", got, want)
+	}
+}
+
+func TestValueEqualityStateDoesNotCommitContainerBeforeStackReservation(t *testing.T) {
+	left := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	right := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if _, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want byte budget error", err)
+	}
+	if len(state.pending) != 1 || state.pending[0].left.Kind() != KindRecord {
+		t.Fatalf("container checkpoint changed on failed reservation: %#v", state.pending)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}
+
+
+func TestValueEqualityStateProcessesWideListsIncrementally(t *testing.T) {
+	leftCalls := []int{0, 0, 0}
+	rightCalls := []int{0, 0, 0}
+	makeList := func(calls []int) Value {
+		thunks := make([]*Thunk, len(calls))
+		for i := range calls {
+			index := i
+			thunks[i] = NewThunk(func(*EvaluationContext) (Value, error) {
+				calls[index]++
+				return NumberFromInt64(int64(index + 1)), nil
+			})
+		}
+		return lazyListValue(thunks)
+	}
+	state := newValueEqualityState(makeList(leftCalls), makeList(rightCalls))
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 3)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if leftCalls[0] != 1 || rightCalls[0] != 1 {
+		t.Fatalf("first item calls = (%v, %v), want first pair forced once", leftCalls, rightCalls)
+	}
+	if leftCalls[1] != 0 || rightCalls[1] != 0 {
+		t.Fatalf("second item was eagerly forced: (%v, %v)", leftCalls, rightCalls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	for i := range leftCalls {
+		if leftCalls[i] != 1 || rightCalls[i] != 1 {
+			t.Fatalf("item %d calls = (%v, %v), want exactly once", i, leftCalls, rightCalls)
+		}
+	}
+}
+
+func TestValueEqualityStateProcessesWideRecordsIncrementally(t *testing.T) {
+	leftCalls := []int{0, 0, 0}
+	rightCalls := []int{0, 0, 0}
+	makeRecord := func(calls []int) Value {
+		fields := make([]LazyRecordField, len(calls))
+		for i := range calls {
+			index := i
+			fields[i] = LazyRecordField{
+				Name: string(rune('a' + i)),
+				Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					calls[index]++
+					return NumberFromInt64(int64(index + 1)), nil
+				}),
+			}
+		}
+		return lazyRecordValue(fields)
+	}
+	state := newValueEqualityState(makeRecord(leftCalls), makeRecord(rightCalls))
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if leftCalls[0] != 1 || rightCalls[0] != 1 {
+		t.Fatalf("first field calls = (%v, %v), want first pair forced once", leftCalls, rightCalls)
+	}
+	if leftCalls[1] != 0 || rightCalls[1] != 0 {
+		t.Fatalf("second field was eagerly forced: (%v, %v)", leftCalls, rightCalls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	for i := range leftCalls {
+		if leftCalls[i] != 1 || rightCalls[i] != 1 {
+			t.Fatalf("field %d calls = (%v, %v), want exactly once", i, leftCalls, rightCalls)
+		}
+	}
+}
+
+
+func equalityGenerator(values []Value, nextError func(int64) error) Value {
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if nextError != nil {
+			if err := nextError(index); err != nil {
+				return Value{}, false, err
+			}
+		}
+		if index >= int64(len(values)) {
+			return Value{}, false, nil
+		}
+		return values[index], true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}
+}
+
+func TestValueEqualityStateStreamsDynamicLists(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}, nil)
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("dynamic equality = (%t, %v), want equal", equal, err)
+	}
+}
+
+func TestValueEqualityStateDetectsDynamicListLengthMismatch(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1)}, nil)
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("dynamic length mismatch = (%t, %v), want unequal", equal, err)
+	}
+}
+
+func TestValueEqualityStateResumesAfterOneSidedDynamicRead(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCalls := 0
+	rightCalls := 0
+	left := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, func(index int64) error {
+		rightCalls++
+		if index == 0 && rightCalls == 1 {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	})
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation after left read", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if rightCalls != 3 {
+		t.Fatalf("right generator calls = %d, want 3 (transient failure, retry first item, second item)", rightCalls)
+	}
+	if left.listGenerator == nil || len(left.listGenerator.items) != 2 {
+		t.Fatalf("left generator produced %d items, want exactly 2", len(left.listGenerator.items))
+	}
+}
+
+
+func TestValueEqualityStateResumesDynamicListAfterRowBudget(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	state := newValueEqualityState(left, right)
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if got := len(left.listGenerator.items); got != 1 {
+		t.Fatalf("left generated items = %d, want one buffered item", got)
+	}
+	if got := len(right.listGenerator.items); got != 0 {
+		t.Fatalf("right generated items = %d, want no item before budget retry", got)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if len(left.listGenerator.items) != 2 || len(right.listGenerator.items) != 2 {
+		t.Fatalf("generated item counts = (%d, %d), want (2, 2)", len(left.listGenerator.items), len(right.listGenerator.items))
+	}
+}
+
+
+func TestDistinctFallbackStreamsDynamicListEqualityAcrossRetry(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rightCalls := 0
+	existing := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
+		NumberFromInt64(1), NumberFromInt64(2),
+	}, nil)})
+	incoming := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
+		NumberFromInt64(1), NumberFromInt64(2),
+	}, func(index int64) error {
+		rightCalls++
+		if index == 0 && rightCalls == 1 {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	})})
+	iterator := &distinctTableIterator{
+		keyNames: []string{"key"},
+		seen:     make(map[string]struct{}),
+		fallback: []Value{existing},
+	}
+	if keep, err := iterator.accept(incoming, NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) || keep {
+		t.Fatalf("first accept = (%t, %v), want cancellation", keep, err)
+	}
+	if iterator.pendingEquality == nil || iterator.fallbackCursor != 0 {
+		t.Fatalf("dynamic comparison checkpoint lost: pending=%t cursor=%d", iterator.pendingEquality != nil, iterator.fallbackCursor)
+	}
+	if keep, err := iterator.accept(incoming, NewEvaluationContext()); err != nil || keep {
+		t.Fatalf("retry accept = (%t, %v), want duplicate rejection", keep, err)
+	}
+	if iterator.pendingEquality != nil || iterator.fallbackCursor != 0 || iterator.index != 1 {
+		t.Fatalf("committed duplicate state: pending=%t cursor=%d index=%d", iterator.pendingEquality != nil, iterator.fallbackCursor, iterator.index)
+	}
+	if rightCalls != 4 {
+		t.Fatalf("right generator calls = %d, want 4 (transient error, two values, EOF)", rightCalls)
+	}
+}
+
+
+func TestValueEqualityStateClearsRetainedFramesOnCompletion(t *testing.T) {
+	state := newValueEqualityState(
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+	)
+	state.pending = make([]valueEqualityPair, 1, 16)
+	state.pending[0] = valueEqualityPair{left: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}), right: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)})}
+	backing := state.pending[:cap(state.pending)]
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("Next = (%t, %v), want equal", equal, err)
+	}
+	if state.pending != nil {
+		t.Fatalf("pending stack = %#v, want nil after completion", state.pending)
+	}
+	for i, frame := range backing {
+		if frame.left.Kind() != KindInvalid || frame.right.Kind() != KindInvalid {
+			t.Fatalf("retained frame %d still references values: %#v", i, frame)
+		}
+	}
+}
+
+func TestValueEqualityStateClearsRetainedFramesOnMismatch(t *testing.T) {
+	state := newValueEqualityState(
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+		ListValue([]Value{NumberFromInt64(9), NumberFromInt64(2)}),
+	)
+	state.pending = make([]valueEqualityPair, 1, 16)
+	state.pending[0] = valueEqualityPair{left: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}), right: ListValue([]Value{NumberFromInt64(9), NumberFromInt64(2)})}
+	backing := state.pending[:cap(state.pending)]
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("Next = (%t, %v), want unequal", equal, err)
+	}
+	if state.pending != nil {
+		t.Fatalf("pending stack = %#v, want nil after mismatch", state.pending)
+	}
+	for i, frame := range backing {
+		if frame.left.Kind() != KindInvalid || frame.right.Kind() != KindInvalid {
+			t.Fatalf("retained frame %d still references values: %#v", i, frame)
+		}
+	}
+}
+
+
+func TestValueEqualityStateComparesDynamicAndKnownLengthLists(t *testing.T) {
+	cases := []struct {
+		name string
+		left func() Value
+		right func() Value
+		want bool
+	}{
+		{
+			name: "dynamic left equals known right",
+			left: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			right: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			want: true,
+		},
+		{
+			name: "known left equals dynamic right",
+			left: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			right: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			want: true,
+		},
+		{
+			name: "dynamic left is shorter",
+			left: func() Value { return equalityGenerator([]Value{NumberFromInt64(1)}, nil) },
+			right: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			want: false,
+		},
+		{
+			name: "known left is shorter",
+			left: func() Value { return ListValue(NumberFromInt64(1)) },
+			right: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			want: false,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			state := newValueEqualityState(test.left(), test.right())
+			got, err := state.Next(NewEvaluationContext())
+			if err != nil || got != test.want {
+				t.Fatalf("Next = (%t, %v), want (%t, nil)", got, err, test.want)
+			}
+			if !state.done || state.pending != nil {
+				t.Fatalf("terminal state: done=%t pending=%d, want done and released stack", state.done, len(state.pending))
+			}
+		})
+	}
+}
+
+func TestValueEqualityResumesInsideStructuredErrorReason(t *testing.T) {
+	calls := 0
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftReason := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(42), nil
+		}),
+	})
+	rightReason := ListValue(NumberFromInt64(42))
+	left := ErrorValue("calculation failed", leftReason)
+	right := ErrorValue("calculation failed", rightReason)
+	state := newValueEqualityState(left, right)
+
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelContext)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if calls != 1 {
+		t.Fatalf("reason thunk calls after cancellation = %d, want 1", calls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if calls != 1 {
+		t.Fatalf("reason thunk calls after retry = %d, want cached value reused", calls)
+	}
+}
+
+func TestValueEqualityResumesStructuredErrorAfterStackBudgetExhaustion(t *testing.T) {
+	left := ErrorValue("failed", TextValue("reason"))
+	right := ErrorValue("failed", TextValue("reason"))
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want byte budget error", equal, err)
+	}
+	if len(state.pending) != 1 || state.pending[0].left.Kind() != KindError {
+		t.Fatalf("error pair checkpoint changed on failed reservation: %#v", state.pending)
+	}
+
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}

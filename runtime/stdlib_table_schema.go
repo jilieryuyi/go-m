@@ -1,0 +1,155 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// tableHasColumns implements the schema-only Table.HasColumns operation.
+// It never opens or consumes the table's row iterator.
+func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 2 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.HasColumns: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	names, err := textListOrSingle(args[1], ctx)
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.HasColumns columns: %w", err)
+	}
+	available := make(map[string]struct{}, len(table.columns))
+	for _, column := range table.columns {
+		available[column.Name] = struct{}{}
+	}
+	for _, name := range names {
+		if _, ok := available[name]; !ok {
+			return LogicalValue(false), nil
+		}
+	}
+	return LogicalValue(true), nil
+}
+
+// tableColumnsOfType returns columns whose declared schema type exactly matches
+// one of the requested M types. It deliberately does not infer types by reading
+// rows: an untyped/unknown column is not treated as any concrete type.
+func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 2 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ColumnsOfType: %w", ErrTypeMismatch)
+	}
+	requested, err := args[1].ListWithContext(ctx)
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.ColumnsOfType types: %w", err)
+	}
+	targets := make(map[string]struct{}, len(requested))
+	for i, value := range requested {
+		typeInfo, ok := value.TypeInfo()
+		if !ok {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType type %d must be a type value", i)
+		}
+		targets[typeInfo.String()] = struct{}{}
+	}
+	table, _ := args[0].Table()
+	result := make([]Value, 0)
+	for _, column := range table.columns {
+		columnType := semanticTypeFromName(column.TypeName)
+		if column.Type != nil {
+			columnType = *column.Type
+		}
+		if _, ok := targets[columnType.String()]; ok {
+			result = append(result, TextValue(column.Name))
+		}
+	}
+	return ListValue(result...), nil
+}
+
+// tableSchema exposes stable schema metadata. All values are derived from the
+// declared table schema; no source rows are read to guess missing metadata.
+func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) == 0 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	columns := table.Columns()
+	schemaColumns := []TableColumn{
+		{Name: "Name", TypeName: "text"},
+		{Name: "Position", TypeName: "number"},
+		{Name: "TypeName", TypeName: "text"},
+		{Name: "Kind", TypeName: "text"},
+		{Name: "IsNullable", TypeName: "logical"},
+		{Name: "NumericPrecisionBase", TypeName: "number", Optional: true},
+		{Name: "NumericPrecision", TypeName: "number", Optional: true},
+		{Name: "NumericScale", TypeName: "number", Optional: true},
+		{Name: "DateTimePrecision", TypeName: "number", Optional: true},
+		{Name: "MaxLength", TypeName: "number", Optional: true},
+		{Name: "IsVariableLength", TypeName: "logical", Optional: true},
+		{Name: "NativeTypeName", TypeName: "text", Optional: true},
+	}
+	rows := make([]Value, len(columns))
+	for i, column := range columns {
+		typeInfo := semanticTypeFromName(column.TypeName)
+		if column.Type != nil {
+			typeInfo = *column.Type
+		}
+		typeName := column.TypeName
+		if typeName == "" || typeInfo.Kind != semantic.TypeUnknown {
+			typeName = typeInfo.String()
+		}
+		kind, nullable := schemaKind(typeInfo)
+		fields := []RecordField{
+			{Name: "Name", Value: TextValue(column.Name)},
+			{Name: "Position", Value: NumberFromInt64(int64(i))},
+			{Name: "TypeName", Value: TextValue(typeName)},
+			{Name: "Kind", Value: TextValue(kind)},
+			{Name: "IsNullable", Value: LogicalValue(nullable)},
+			{Name: "NumericPrecisionBase", Value: NullValue()},
+			{Name: "NumericPrecision", Value: NullValue()},
+			{Name: "NumericScale", Value: NullValue()},
+			{Name: "DateTimePrecision", Value: NullValue()},
+			{Name: "MaxLength", Value: NullValue()},
+			{Name: "IsVariableLength", Value: NullValue()},
+			{Name: "NativeTypeName", Value: NullValue()},
+		}
+		rows[i], _ = RecordValue(fields...)
+	}
+	result, err := newTableWithContext(schemaColumns, rows, ctx)
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.Schema: %w", err)
+	}
+	return TableValue(result), nil
+}
+
+func schemaKind(valueType semantic.Type) (string, bool) {
+	nullable := valueType.Kind == semantic.TypeNullable
+	if nullable && valueType.Item != nil {
+		valueType = *valueType.Item
+	}
+	if valueType.Kind == semantic.TypeAny || valueType.Kind == semantic.TypeUnknown || valueType.Kind == semantic.TypeNull {
+		return "Any", true
+	}
+	if valueType.Kind != semantic.TypePrimitive {
+		return "Any", nullable
+	}
+	switch strings.ToLower(valueType.Name) {
+	case "number":
+		return "Number", nullable
+	case "text":
+		return "Text", nullable
+	case "logical":
+		return "Logical", nullable
+	case "date":
+		return "Date", nullable
+	case "time":
+		return "Time", nullable
+	case "datetime":
+		return "DateTime", nullable
+	case "datetimezone":
+		return "DateTimeZone", nullable
+	case "duration":
+		return "Duration", nullable
+	case "binary":
+		return "Binary", nullable
+	default:
+		return "Any", nullable
+	}
+}

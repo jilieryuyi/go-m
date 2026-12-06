@@ -1,0 +1,184 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// TableColumnTypeTransform declares the target M type for one table column.
+type TableColumnTypeTransform struct {
+	Column string
+	Type semantic.Type
+}
+
+// TransformColumnTypesLazy converts selected columns while preserving lazy row
+// consumption. The resulting schema carries the requested structured types.
+func (t *Table) TransformColumnTypesLazy(operations []TableColumnTypeTransform) (*Table, error) {
+	return t.TransformColumnTypesWithCultureLazy(operations, "")
+}
+
+// TransformColumnTypesWithCultureLazy applies the requested culture when parsing
+// textual numeric values. Culture is validated before any source iterator opens.
+func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnTypeTransform, culture string) (*Table, error) {
+	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
+	if err != nil { return nil, err }
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	columns := t.Columns()
+	targets := make(map[string]semantic.Type, len(operations))
+	for _, operation := range operations {
+		if operation.Column == "" { return nil, fmt.Errorf("Table.TransformColumnTypes column name must not be empty") }
+		if _, exists := targets[operation.Column]; exists { return nil, fmt.Errorf("Table.TransformColumnTypes duplicate column %q", operation.Column) }
+		index := tableColumnIndex(columns, operation.Column)
+		if index < 0 { return nil, fmt.Errorf("Table.TransformColumnTypes unknown column %q", operation.Column) }
+		if !supportedColumnConversionType(operation.Type) { return nil, fmt.Errorf("Table.TransformColumnTypes column %q: unsupported target type %s", operation.Column, operation.Type.String()) }
+		target := cloneType(operation.Type)
+		targets[operation.Column] = target
+		columns[index].Type = &target
+		columns[index].TypeName = target.String()
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &transformTableIterator{inner: source, label: "Table.TransformColumnTypes", transform: func(row Value, context *EvaluationContext) (Value, error) {
+			fields, err := row.FieldsWithContext(context)
+			if err != nil { return Value{}, err }
+			for i := range fields {
+				target, selected := targets[fields[i].Name]
+				if !selected { continue }
+				converted, convertErr := convertColumnValueWithCulture(fields[i].Value, target, decimalSeparator, groupingSeparator)
+				if convertErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, convertErr) }
+				fields[i].Value = converted
+			}
+			return RecordValue(fields...)
+		}}, nil
+	})
+	if err != nil { return nil, err }
+	// Type conversion preserves column identity and order. Expose that fact
+	// in the same inspectable plan/lineage model used by other table operators.
+	result.planOperation = "TransformColumnTypes"
+	result.planDetails = fmt.Sprintf("%v", operations)
+	result.planSources = []*Table{t}
+	sourceOperation := t.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, len(columns))
+	for i, column := range columns {
+		result.columnLineage[i] = ColumnLineage{
+			OutputName: column.Name,
+			SourceName: column.Name,
+			SourceOperation: sourceOperation,
+		}
+	}
+	return result, nil
+}
+
+func supportedColumnConversionType(target semantic.Type) bool {
+	if target.Kind == semantic.TypeNullable {
+		return target.Item != nil && supportedColumnConversionType(*target.Item)
+	}
+	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical")
+}
+
+func convertColumnValue(value Value, target semantic.Type) (Value, error) {
+	return convertColumnValueWithCulture(value, target, '.', ',')
+}
+
+func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSeparator, groupingSeparator rune) (Value, error) {
+	if target.Kind == semantic.TypeNullable {
+		if target.Item == nil {
+			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
+		}
+		if value.Kind() == KindNull { return value, nil }
+		return convertColumnValueWithCulture(value, *target.Item, decimalSeparator, groupingSeparator)
+	}
+	if value.Kind() == KindNull {
+		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
+	}
+	switch target.Name {
+	case "number":
+		if value.Kind() == KindNumber { return value, nil }
+		if value.Kind() != KindText { return Value{}, fmt.Errorf("cannot convert %v to number: %w", value.Kind(), ErrTypeMismatch) }
+		text, _ := value.Text()
+		parsed, parseErr := parseCultureNumber(text, decimalSeparator, groupingSeparator)
+		if parseErr != nil { return Value{}, parseErr }
+		return NumberValue(parsed), nil
+	case "text":
+		if value.Kind() == KindText { return value, nil }
+		return TextValue(value.String()), nil
+	case "logical":
+		if value.Kind() == KindLogical { return value, nil }
+		if value.Kind() == KindNumber {
+			n, _ := value.Number()
+			if n.Cmp(new(big.Rat)) == 0 { return LogicalValue(false), nil }
+			if n.Cmp(new(big.Rat).SetInt64(1)) == 0 { return LogicalValue(true), nil }
+			return Value{}, fmt.Errorf("numeric logical conversion accepts only 0 or 1")
+		}
+		if value.Kind() == KindText {
+			text, _ := value.Text()
+			switch strings.ToLower(strings.TrimSpace(text)) {
+			case "true": return LogicalValue(true), nil
+			case "false": return LogicalValue(false), nil
+			}
+		}
+		return Value{}, fmt.Errorf("cannot convert %q to logical: %w", value.String(), ErrTypeMismatch)
+	default:
+		return Value{}, fmt.Errorf("unsupported target type %s", target.String())
+	}
+}
+
+
+// numberCultureSeparators maps a deliberately supported subset of common
+// cultures to their decimal and grouping separators. Unknown cultures fail
+// explicitly rather than silently parsing with the wrong locale.
+func numberCultureSeparators(culture string) (rune, rune, error) {
+	culture = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(culture, "_", "-")))
+	if culture == "" || culture == "iv" || culture == "invariant" || culture == "en-us" || culture == "en-gb" || culture == "en-au" || culture == "en-ca" || culture == "en-ie" || culture == "en-za" || culture == "zh-cn" || culture == "zh-tw" || culture == "ja-jp" || culture == "ko-kr" {
+		return '.', ',', nil
+	}
+	switch culture {
+	case "de", "de-de", "es", "es-es", "it", "it-it", "pt", "pt-pt", "pt-br", "nl", "nl-nl", "tr", "tr-tr", "da", "da-dk", "pl", "pl-pl", "cs", "cs-cz":
+		return ',', '.', nil
+	case "ru", "ru-ru", "fi", "fi-fi", "sv", "sv-se", "fr", "fr-fr", "fr-ca":
+		return ',', '\u202f', nil
+	default:
+		return 0, 0, fmt.Errorf("Table.TransformColumnTypes: unsupported culture %q", culture)
+	}
+}
+
+func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) (*big.Rat, error) {
+	text := strings.TrimSpace(input)
+	if groupingSeparator == '\u202f' { text = strings.ReplaceAll(text, "\u00a0", "\u202f") }
+	if text == "" { return nil, fmt.Errorf("cannot parse an empty string as number") }
+	// Accept a leading sign, but do not accept signs embedded in the magnitude.
+	sign := ""
+	if text[0] == '+' || text[0] == '-' { sign, text = text[:1], text[1:] }
+	if text == "" { return nil, fmt.Errorf("invalid numeric value %q", input) }
+	parts := strings.Split(text, string(decimalSeparator))
+	if len(parts) > 2 { return nil, fmt.Errorf("invalid decimal separator placement in %q", input) }
+	integerPart := parts[0]
+	fractionPart := ""
+	if len(parts) == 2 { fractionPart = parts[1] }
+	if integerPart == "" { integerPart = "0" }
+	if strings.ContainsRune(integerPart, groupingSeparator) {
+		groups := strings.Split(integerPart, string(groupingSeparator))
+		if len(groups) < 2 || len(groups[0]) < 1 || len(groups[0]) > 3 {
+			return nil, fmt.Errorf("invalid digit grouping in %q", input)
+		}
+		for i := 1; i < len(groups); i++ {
+			if len(groups[i]) != 3 { return nil, fmt.Errorf("invalid digit grouping in %q", input) }
+		}
+		integerPart = strings.Join(groups, "")
+	}
+	if strings.ContainsAny(integerPart, " +-") || strings.ContainsAny(fractionPart, " +-") {
+		return nil, fmt.Errorf("invalid numeric value %q", input)
+	}
+	for _, r := range integerPart + fractionPart {
+		if r < '0' || r > '9' { return nil, fmt.Errorf("invalid numeric value %q", input) }
+	}
+	normalized := sign + integerPart
+	if len(parts) == 2 { normalized += "." + fractionPart }
+	parsed, ok := new(big.Rat).SetString(normalized)
+	if !ok { return nil, fmt.Errorf("cannot parse %q as number", input) }
+	return parsed, nil
+}

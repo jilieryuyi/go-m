@@ -1,0 +1,135 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func validWALRetentionIntentForTestV1() ResourceRecoveryTaskConsumerWALRetentionIntentV1 {
+	now := time.Now().UTC()
+	return ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "retention-001",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
+		StreamID: "stream-001",
+		SourceManifestGeneration: 7,
+		TargetManifestGeneration: 8,
+		CheckpointThroughSequence: 6,
+		CheckpointRevision: 11,
+		SnapshotRevision: 13,
+		ProofHash: [32]byte{1},
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{
+			{ID:"segment-001", FileName:"segment-001.wal", FirstSequence:1, LastSequence:2, FrameCount:2, ByteSize:128, SHA256:[32]byte{2}, SealedAt:now},
+			{ID:"segment-002", FileName:"segment-002.wal", FirstSequence:3, LastSequence:4, FrameCount:2, ByteSize:128, SHA256:[32]byte{3}, SealedAt:now},
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+}
+
+func TestWALRetentionIntentV1DurablePhaseProgression(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := validWALRetentionIntentForTestV1()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.RetentionID != intent.RetentionID || got.Phase != ResourceRecoveryTaskConsumerWALRetentionPreparedV1 || len(got.Segments) != 2 {
+		t.Fatalf("unexpected persisted intent: %+v", got)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	got, err = LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 { t.Fatalf("phase not persisted: %s", got.Phase) }
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatalf("idempotent phase save failed: %v", err) }
+}
+
+func TestWALRetentionIntentV1RejectsUnsafeTransitions(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	initial := validWALRetentionIntentForTestV1()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, initial); err != nil { t.Fatal(err) }
+
+	skipped := initial
+	skipped.Phase = ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1
+	skipped.UpdatedAt = initial.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, skipped); err == nil {
+		t.Fatal("retention intent skipped ManifestPublished phase")
+	}
+
+	changed := initial
+	changed.ProofHash[0] ^= 0xff
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, changed); err == nil {
+		t.Fatal("retention intent proof identity was mutable")
+	}
+
+	regressed := initial
+	regressed.Phase = ResourceRecoveryTaskConsumerWALRetentionPreparedV1
+	regressed.UpdatedAt = initial.CreatedAt.Add(time.Second)
+	published := initial
+	published.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
+	published.UpdatedAt = initial.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, published); err != nil { t.Fatal(err) }
+	staleTimestamp := published
+	staleTimestamp.UpdatedAt = published.CreatedAt.Add(time.Millisecond)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, staleTimestamp); err == nil {
+		t.Fatal("retention intent update timestamp moved backwards")
+	}
+	regressed.UpdatedAt = published.UpdatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, regressed); err == nil {
+		t.Fatal("retention intent phase regressed")
+	}
+}
+
+func TestWALRetentionIntentV1RejectsNonPrefixEvidence(t *testing.T) {
+	intent := validWALRetentionIntentForTestV1()
+	intent.Segments[1].FirstSequence = 4
+	intent.Segments[1].LastSequence = 5
+	intent.Segments[1].FrameCount = 2
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil {
+		t.Fatal("retention intent accepted a sequence gap in selected prefix")
+	}
+	intent = validWALRetentionIntentForTestV1()
+	intent.CheckpointThroughSequence = 3
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil {
+		t.Fatal("retention intent accepted checkpoint that does not cover selected prefix")
+	}
+	intent = validWALRetentionIntentForTestV1()
+	intent.Segments[0].FileName = "../outside.wal"
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil {
+		t.Fatal("retention intent accepted a path traversal filename")
+	}
+}
+
+func TestWALRetentionFenceV1SerializesIndependentCallers(t *testing.T) {
+	dir := t.TempDir()
+	first, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	if _, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("second retention fence error=%v, want os.ErrExist", err)
+	}
+	if err := first.release(); err != nil { t.Fatal(err) }
+	second, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatalf("fence could not be reacquired after release: %v", err) }
+	if err := second.release(); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(filepath.Join(dir, ".wal-retention.lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retention fence remained after release: %v", err)
+	}
+}
+
+func TestWALRetentionIntentV1HonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, t.TempDir()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled load error=%v", err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, t.TempDir(), validWALRetentionIntentForTestV1()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled save error=%v", err)
+	}
+}

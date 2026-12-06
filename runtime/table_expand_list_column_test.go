@@ -1,0 +1,154 @@
+package runtime
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestStandardLibraryTableExpandListColumn(t *testing.T) {
+	source := `Table.ToRows(Table.ExpandListColumn(Table.FromRecords({[id=1, tags={"a", "b"}], [id=2, tags={}], [id=3, tags=null]}), "tags"))`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{1, "a"}, {1, "b"}, {3, null}}`
+	if got != want { t.Fatalf("Table.ExpandListColumn = %s, want %s", got, want) }
+}
+
+func TestTableExpandListColumnIsLazyAndRepeatable(t *testing.T) {
+	opens := 0
+	row, err := RecordValue(RecordField{Name:"id", Value:NumberFromInt64(7)}, RecordField{Name:"items", Value:ListValue(TextValue("x"), TextValue("y"))})
+	if err != nil { t.Fatal(err) }
+	source, err := NewLazyTable([]TableColumn{{Name:"id", TypeName:"number"}, {Name:"items", TypeName:"list"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows:[]Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok { t.Fatal("result is not a table") }
+	if opens != 0 { t.Fatalf("source opened during planning: %d", opens) }
+	if table.Plan().Operation != "ExpandListColumn" { t.Fatalf("plan = %q", table.Plan().Operation) }
+	for pass := 0; pass < 2; pass++ {
+		materialized, readErr := table.Materialize(NewEvaluationContext(), 0)
+		if readErr != nil { t.Fatalf("pass %d: %v", pass, readErr) }
+		if materialized.RowCount() != 2 { t.Fatalf("pass %d row count = %d", pass, materialized.RowCount()) }
+		if got := materialized.Rows()[1].String(); got != `[id = 7, items = "y"]` { t.Fatalf("pass %d second row = %s", pass, got) }
+	}
+	if opens != 2 { t.Fatalf("source opens = %d, want 2", opens) }
+}
+
+func TestTableExpandListColumnRejectsInvalidInputs(t *testing.T) {
+	row, err := RecordValue(RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"items", Value:TextValue("not a list")})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	if _, err := tableExpandListColumn([]Value{TableValue(table), TextValue("missing")}, NewEvaluationContext()); err == nil {
+		t.Fatal("expected missing-column validation error")
+	}
+	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	if _, err := expanded.Materialize(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected non-list cell error")
+	}
+}
+
+
+func TestTableExpandListColumnInfersItemType(t *testing.T) {
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	listType := semantic.Type{Kind:semantic.TypeList, Item:&textType}
+	table, err := NewTable([]TableColumn{{Name:"items", TypeName:listType.String(), Type:&listType}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	column := expanded.Columns()[0]
+	if column.Type == nil || column.Type.String() != "text" || column.TypeName != "text" {
+		t.Fatalf("expanded list item type = %#v", column)
+	}
+}
+
+func TestTableExpandListColumnNullableListMakesItemNullable(t *testing.T) {
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	listType := semantic.Type{Kind:semantic.TypeList, Item:&textType}
+	nullableList := semantic.Type{Kind:semantic.TypeNullable, Item:&listType}
+	table, err := NewTable([]TableColumn{{Name:"items", TypeName:nullableList.String(), Type:&nullableList}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	column := expanded.Columns()[0]
+	if column.Type == nil || column.Type.String() != "text?" {
+		t.Fatalf("nullable expanded item type = %#v", column)
+	}
+}
+
+func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name:"id", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name:"items", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return ListValue(TextValue("a"), TextValue("b")), nil
+		})},
+	})
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after failed row=%d, want 0", got) }
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first expanded row", ok, err) }
+	if got, found, fieldErr := first.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"a\"" {
+		t.Fatalf("first expanded item=%v found=%v err=%v, want a", got, found, fieldErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after first emitted row=%d, want 0 temporary bytes", got) }
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second expanded row", ok, err) }
+	if got, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"b\"" {
+		t.Fatalf("second expanded item=%v found=%v err=%v, want b", got, found, fieldErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got) }
+	if fieldCalls != 2 { t.Fatalf("list field evaluations=%d, want 2", fieldCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+
+func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, ok := result.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	want := []ColumnLineage{
+		{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
+		{OutputName:"items", SourceName:"items", SourceOperation:"Materialized"},
+	}
+	if got := expanded.Plan().ColumnLineage; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ExpandListColumn lineage = %#v, want %#v", got, want)
+	}
+	for _, name := range []string{"id", "items"} {
+		trace, traceErr := expanded.TraceColumnLineage(name)
+		if traceErr != nil { t.Fatalf("trace %q: %v", name, traceErr) }
+		if len(trace) != 1 || trace[0].SourceName != name {
+			t.Fatalf("trace %q = %#v", name, trace)
+		}
+	}
+	graph, err := expanded.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("ExpandListColumn graph invalid: %v", err) }
+	if matrix := graph.DependencyMatrix(); len(matrix) != 2 {
+		t.Fatalf("ExpandListColumn dependency matrix = %#v", matrix)
+	}
+}

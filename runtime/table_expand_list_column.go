@@ -1,0 +1,185 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+type expandListColumnIterator struct {
+	inner TableRowIterator
+	column string
+	outerColumnCount int
+	pendingRow Value
+	hasPendingRow bool
+	listInitialized bool
+	items *ListIterator
+	itemIndex int64
+	pendingItem Value
+	hasPendingItem bool
+	nullPending bool
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	workingSet := newTableWorkingSet(ctx)
+	defer workingSet.Release()
+	for {
+		if it.hasPendingRow {
+			if err := workingSet.Reserve(48); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err))
+			}
+			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err))
+			}
+			if !it.listInitialized {
+				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
+				if err != nil { return Value{}, false, it.fail(err) }
+				if !found { return Value{}, false, it.fail(fmt.Errorf("source row is missing column %q", it.column)) }
+				if value.Kind() == KindNull {
+					it.nullPending = true
+				} else {
+					if value.Kind() != KindList { return Value{}, false, it.fail(fmt.Errorf("column %q must contain lists or null", it.column)) }
+					it.items, err = NewListIterator(value, ctx)
+					if err != nil { return Value{}, false, it.fail(fmt.Errorf("column %q: %w", it.column, err)) }
+				}
+				it.listInitialized = true
+			}
+			if it.nullPending {
+				row, err := it.withValue(NullValue(), ctx, workingSet)
+				if err != nil { return Value{}, false, it.fail(err) }
+				it.clearPending()
+				return row, true, nil
+			}
+			if it.hasPendingItem {
+				row, err := it.withValue(it.pendingItem, ctx, workingSet)
+				if err != nil { return Value{}, false, it.fail(err) }
+				it.pendingItem = Value{}
+				it.hasPendingItem = false
+				it.itemIndex++
+				return row, true, nil
+			}
+			if it.items != nil {
+				item, ok, err := it.items.NextWithContext(ctx)
+				if err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err)) }
+				if ok {
+					it.pendingItem = item
+					it.hasPendingItem = true
+					continue
+				}
+				it.clearPending()
+				continue
+			}
+			it.clearPending()
+			continue
+		}
+		row, ok, err := it.inner.Next(ctx)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok {
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
+}
+
+func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
+	fields, err := it.pendingRow.FieldsWithContext(ctx)
+	if err != nil { return Value{}, err }
+	if len(fields) > it.outerColumnCount {
+		if err := workingSet.ReserveItems(len(fields)-it.outerColumnCount, 24); err != nil { return Value{}, fmt.Errorf("Table.ExpandListColumn dynamic field working set: %w", err) }
+	}
+	for i := range fields {
+		if fields[i].Name == it.column { fields[i].Value = value; return RecordValue(fields...) }
+	}
+	return Value{}, fmt.Errorf("source row is missing column %q", it.column)
+}
+
+func (it *expandListColumnIterator) clearPending() {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.listInitialized = false
+	it.items = nil
+	it.itemIndex = 0
+	it.pendingItem = Value{}
+	it.hasPendingItem = false
+	it.nullPending = false
+}
+
+func (it *expandListColumnIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
+}
+
+func (it *expandListColumnIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("Table.ExpandListColumn iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
+}
+
+func (it *expandListColumnIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.clearPending()
+	if it.inner != nil {
+		inner := it.inner
+		it.inner = nil
+		it.closeErr = inner.Close()
+	}
+	return it.closeErr
+}
+
+func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) != 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ExpandListColumn: %w", ErrTypeMismatch) }
+	table, _ := args[0].Table()
+	column, ok := args[1].Text()
+	if !ok || column == "" { return Value{}, fmt.Errorf("Table.ExpandListColumn column must be non-empty text") }
+	if tableColumnIndex(table.columns, column) < 0 { return Value{}, fmt.Errorf("Table.ExpandListColumn: column %q not found", column) }
+	columns := table.Columns()
+	columnIndex := tableColumnIndex(columns, column)
+	if columnIndex >= 0 {
+		itemType := semantic.AnyType()
+		declared := columns[columnIndex].Type
+		outerNullable := columns[columnIndex].Optional
+		if declared != nil {
+			listType := cloneType(*declared)
+			if listType.Kind == semantic.TypeNullable && listType.Item != nil {
+				outerNullable = true
+				listType = *listType.Item
+			}
+			if listType.Kind == semantic.TypeList && listType.Item != nil {
+				itemType = cloneType(*listType.Item)
+			}
+		}
+		if outerNullable && itemType.Kind != semantic.TypeNullable {
+			itemType = semantic.Type{Kind:semantic.TypeNullable, Item:typePointer(itemType)}
+		}
+		columns[columnIndex].Type = typePointer(itemType)
+		columns[columnIndex].TypeName = itemType.String()
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		inner, openErr := table.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &expandListColumnIterator{inner:inner, column:column, outerColumnCount:len(table.columns)}, nil
+	})
+	if err != nil { return Value{}, err }
+	result.planOperation = "ExpandListColumn"
+	result.planDetails = fmt.Sprintf("column=%s", column)
+	result.planSources = []*Table{table}
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
+	return TableValue(result), nil
+}
