@@ -28,6 +28,27 @@ func (in *typeInferencer) resolveStaticTypeValue(expression ast.Expr, active map
 		expression = parenthesized.Expression
 	}
 	if expression == nil { return StaticTypeValueResult{Status: StaticTypeValueUnresolved} }
+	if in.staticTypeValueCache != nil {
+		if cached, ok := in.staticTypeValueCache[expression]; ok {
+			return cloneStaticTypeValueResult(cached)
+		}
+	}
+	result := in.resolveStaticTypeValueUncached(expression, active)
+	if result.Status != StaticTypeValueCycle {
+		if in.staticTypeValueCache == nil { in.staticTypeValueCache = make(map[ast.Expr]StaticTypeValueResult) }
+		in.staticTypeValueCache[expression] = cloneStaticTypeValueResult(result)
+	}
+	return result
+}
+
+func cloneStaticTypeValueResult(source StaticTypeValueResult) StaticTypeValueResult {
+	result := source
+	result.Type = CloneType(source.Type)
+	result.Path = append([]ast.Expr(nil), source.Path...)
+	return result
+}
+
+func (in *typeInferencer) resolveStaticTypeValueUncached(expression ast.Expr, active map[ast.Expr]bool) StaticTypeValueResult {
 	if active[expression] { return StaticTypeValueResult{Status: StaticTypeValueCycle, Path: []ast.Expr{expression}} }
 	active[expression] = true
 	defer delete(active, expression)
