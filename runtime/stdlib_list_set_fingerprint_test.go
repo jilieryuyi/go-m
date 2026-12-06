@@ -1,0 +1,60 @@
+package runtime
+
+import "testing"
+
+func TestEagerCompositeFingerprintPreservesMEquality(t *testing.T) {
+	one,err:=NumberFromString("1.00"); if err!=nil { t.Fatal(err) }
+	left,err:=RecordValue(RecordField{Name:"a",Value:ListValue(one,TextValue("x"))},RecordField{Name:"b",Value:LogicalValue(true)}); if err!=nil { t.Fatal(err) }
+	right,err:=RecordValue(RecordField{Name:"a",Value:ListValue(NumberFromInt64(1),TextValue("x"))},RecordField{Name:"b",Value:LogicalValue(true)}); if err!=nil { t.Fatal(err) }
+	metadata,err:=RecordValue(RecordField{Name:"tag",Value:TextValue("ignored")}); if err!=nil { t.Fatal(err) }
+	left,err=left.WithMetadata(metadata); if err!=nil { t.Fatal(err) }
+	a,aok:=eagerCompositeFingerprint(left); b,bok:=eagerCompositeFingerprint(right)
+	if !aok || !bok || a!=b { t.Fatalf("equal values have different fingerprints: %t %t",aok,bok) }
+}
+
+func TestEagerCompositeFingerprintPreservesRecordFieldOrder(t *testing.T) {
+	a,_:=RecordValue(RecordField{Name:"a",Value:NumberFromInt64(1)},RecordField{Name:"b",Value:NumberFromInt64(2)})
+	b,_:=RecordValue(RecordField{Name:"b",Value:NumberFromInt64(2)},RecordField{Name:"a",Value:NumberFromInt64(1)})
+	af,aok:=eagerCompositeFingerprint(a); bf,bok:=eagerCompositeFingerprint(b)
+	if !aok || !bok || af==bf { t.Fatal("fingerprint did not preserve Record field order") }
+}
+
+func TestEagerCompositeFingerprintDoesNotForceLazyValues(t *testing.T) {
+	calls:=0
+	lazy:=lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext)(Value,error){ calls++; return NumberFromInt64(1),nil })})
+	if _,ok:=eagerCompositeFingerprint(lazy); ok { t.Fatal("lazy list received fingerprint") }
+	record:=lazyRecordValue([]LazyRecordField{{Name:"x",Thunk:NewThunk(func(*EvaluationContext)(Value,error){ calls++; return NumberFromInt64(1),nil })}})
+	if _,ok:=eagerCompositeFingerprint(record); ok { t.Fatal("lazy record received fingerprint") }
+	if calls!=0 { t.Fatalf("fingerprint forced lazy values %d times",calls) }
+}
+
+func TestListValueSetFingerprintFastPathAndLazyFallback(t *testing.T) {
+	set:=&listValueSet{}
+	set.add(ListValue(NumberFromInt64(1),ListValue(TextValue("x"))))
+	cursor:=0
+	found,err:=set.contains(ListValue(NumberFromInt64(1),ListValue(TextValue("x"))),NewEvaluationContext(),&cursor)
+	if err!=nil || !found || cursor!=0 { t.Fatalf("fingerprint hit=(%t,%v), cursor=%d",found,err,cursor) }
+	calls:=0
+	lazy:=lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext)(Value,error){ calls++; return NumberFromInt64(1),nil })})
+	set.add(lazy)
+	cursor=0
+	found,err=set.contains(ListValue(NumberFromInt64(1)),NewEvaluationContext(),&cursor)
+	if err!=nil || !found || calls!=1 { t.Fatalf("eager-to-lazy fallback=(%t,%v), calls=%d",found,err,calls) }
+}
+
+func TestListValueSetFingerprintFallbackResumesAfterTransientFailure(t *testing.T) {
+	failed:=false
+	generator:=&listGeneratorData{}
+	generator.next=func(_ *EvaluationContext,index int64)(Value,bool,error) {
+		if index==0 && !failed { failed=true; return Value{},false,ErrEvaluationRowLimit }
+		if index==0 { return NumberFromInt64(9),true,nil }; return Value{},false,nil
+	}
+	set:=&listValueSet{}
+	set.add(ListValue(NumberFromInt64(1)))
+	set.add(ListValue(Value{kind:KindList,listGenerator:generator}))
+	cursor:=0
+	candidate:=ListValue(ListValue(NumberFromInt64(9)))
+	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=ErrEvaluationRowLimit || found { t.Fatalf("first lookup=(%t,%v)",found,err) }
+	if cursor!=1 { t.Fatalf("cursor=%d, want 1",cursor) }
+	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=nil || !found { t.Fatalf("retry=(%t,%v)",found,err) }
+}
