@@ -385,6 +385,10 @@ func (s *GenericConstraintSet) RemoveSubtypeRelationOrigin(originID string) bool
 					if genericRelationOriginID(relation.ID, location) != originID { locations = append(locations, location) }
 				}
 				relation.Locations = locations
+				relation.Origins = nil
+				for _, location := range locations {
+					relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
+				}
 				if len(locations) == 0 { relation.Location = nil } else { primary := locations[0]; relation.Location = &primary }
 				s.relationVersion++
 				s.componentGraphCached = false
