@@ -165,7 +165,7 @@ func (t *IncrementalExecutionTracker) Fail(index int, cause error) error {
 		next := queue[0]
 		queue = queue[1:]
 		dependent := &t.steps[next]
-		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepBlocked {
+		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepCanceled || dependent.State == IncrementalStepBlocked {
 			continue
 		}
 		dependent.State = IncrementalStepBlocked
