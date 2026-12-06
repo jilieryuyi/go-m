@@ -12906,3 +12906,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added tests for expired-lease priority, deterministic ordering, untouched unselected tasks, argument validation, atomic overflow rejection, and concurrent multi-worker uniqueness across 256 tasks.
 - Implementation: 93af80918a4134955e5d2c54faa2dd5adf81f083. Tests: f4ad436fd6a2c713f28a009f4e9d0549aafab76f, deff4d109b91f3ebd02aa53ed60cf636313a5352, 92368390b5dbd578c414b037d36460ddbc809ade.
 - Go tests and race checks have not been executed in this environment. The latest workflow result must be checked independently; do not infer source correctness from runner startup failures.
+
+
+## P10-134 — Bounded batch-claim candidate selection (2026-12-06)
+
+- Reworked `ClaimReadyTasksWithLease` to retain only the lexically smallest candidates needed for the requested batch, using bounded max-heaps for expired leases and Ready tasks.
+- Candidate selection is now O(n log k) for n task records and batch limit k, followed by sorting at most 2k retained candidates; it no longer sorts every eligible task. Auxiliary candidate storage is bounded by 2 × min(k, task count), and a caller-supplied huge limit cannot trigger an allocation proportional to that arbitrary value.
+- Expired leases remain the first priority class; lexical order is preserved within each class. All selected Attempt counters are validated before any task mutation.
+- Added regressions for selecting the lexical minimum from 1,000 reverse-ordered tasks and for a MaxInt claim limit on a two-task run. Added allocation-reporting benchmarks for 256/4096/16384 tasks with batch limit 8; benchmark measurements are not yet available.
+- Runtime implementation: f057c9fc37f22c1c25183a21f2017a57c62b28f2. Tests/benchmarks: 6b07ea740ffac69d20b8b7df85969464de2322f0.
+- Tests, race checks, and benchmark execution remain unverified in this environment. Do not treat GitHub Actions jobs that fail with zero steps as code-test results.
