@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-272 — Revision-bound Outbox snapshot pagination
+
+- Added `ListOutboxSnapshotPage`, returning a page with its coordination revision and an opaque versioned cursor containing revision, state filter, and last ID.
+- Continuations reject stale revisions and query-filter mismatches; legacy live pagination remains available.
+- Added regressions for continuation, revision invalidation, filter mismatch, and malformed cursors.
+- This is optimistic consistency only: every coordination write invalidates the cursor, and the implementation still loads/sorts a complete snapshot. Indexed storage pagination remains future work.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run in this environment. See docs/P10-272.md.
+
 
 ## P10-271 — Stable paginated Outbox queries
 
