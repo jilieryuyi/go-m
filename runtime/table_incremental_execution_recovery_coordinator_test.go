@@ -160,3 +160,52 @@ func TestRecoveryCoordinatorHoldsLeaseGuardAcrossSinkPublication(t *testing.T) {
 	if err:=<-reconcileDone;err!=nil{t.Fatal(err)}
 	if err:=<-acquireDone;err!=nil{t.Fatalf("replacement Acquire after publication: %v",err)}
 }
+
+
+// ambiguousApplySink simulates a lost response: the durable write succeeds,
+// but the caller receives an error before it can observe the receipt.
+type ambiguousApplySink struct {
+	inner TableIncrementalTransactionalSink
+	failAfterApply bool
+}
+func (s *ambiguousApplySink) Apply(key string, token uint64, payload []byte)(TableIncrementalSinkReceipt,error){
+	receipt,err:=s.inner.Apply(key,token,payload)
+	if err!=nil{return receipt,err}
+	if s.failAfterApply { s.failAfterApply=false; return TableIncrementalSinkReceipt{},errors.New("simulated lost sink response") }
+	return receipt,nil
+}
+func (s *ambiguousApplySink) Load(key string)(TableIncrementalSinkReceipt,[]byte,error){return s.inner.Load(key)}
+
+func TestRecoveryCoordinatorRetriesAmbiguousSinkCommitWithSameKey(t *testing.T) {
+	factories:=[]struct{
+		name string
+		new func(*testing.T) TableIncrementalTransactionalSink
+	}{
+		{name:"memory",new:func(t *testing.T)TableIncrementalTransactionalSink{return NewMemoryTableIncrementalTransactionalSink()}},
+		{name:"file",new:func(t *testing.T)TableIncrementalTransactionalSink{
+			sink,err:=NewFileTableIncrementalTransactionalSink(t.TempDir());if err!=nil{t.Fatal(err)};return sink
+		}},
+	}
+	for _,factory:=range factories { t.Run(factory.name,func(t *testing.T){
+		run,results,lease,now:=prepareCommittedRecovery(t,"ambiguous-sink-"+factory.name)
+		inner:=factory.new(t)
+		sink:=&ambiguousApplySink{inner:inner,failAfterApply:true}
+		checkpoints:=NewTableIncrementalExecutionMemoryStore()
+		coordinator:=&TableIncrementalExecutionRecoveryCoordinator{Run:run,Results:results,Sink:sink,Checkpoints:checkpoints}
+		key:=TableIncrementalTaskIdempotencyKeyMustForTest(t,lease,"write-output")
+		first,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(2*time.Second))
+		if err==nil||first.CheckpointSaved{t.Fatalf("first=%#v err=%v; want ambiguous sink error before checkpoint",first,err)}
+		persisted,payload,loadErr:=inner.Load(key)
+		if loadErr!=nil||persisted.FencingToken!=lease.Token||string(payload)!="durable-output"{
+			t.Fatalf("sink did not retain ambiguous committed output: receipt=%#v payload=%q err=%v",persisted,payload,loadErr)
+		}
+		second,err:=coordinator.ReconcileCommittedTask(lease.PlanNodeID,"write-output",now.Add(3*time.Second))
+		if err!=nil{t.Fatal(err)}
+		if !second.Sink.Duplicate||!second.TaskMarkedSucceeded||!second.CheckpointSaved{
+			t.Fatalf("retry did not reconcile duplicate commit: %#v",second)
+		}
+		if second.Sink.IdempotencyKey!=key{t.Fatalf("retry changed idempotency key %q; want %q",second.Sink.IdempotencyKey,key)}
+		snapshot,err:=checkpoints.Load(lease.RunID);if err!=nil{t.Fatal(err)}
+		for _,task:=range snapshot.Tasks{if task.PlanNodeID==lease.PlanNodeID&&task.State!=TableIncrementalTaskSucceeded{t.Fatalf("checkpoint task state=%q",task.State)}}
+	})}
+}
