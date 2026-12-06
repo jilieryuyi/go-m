@@ -170,6 +170,53 @@ func (in *typeInferencer) typeOfCapturedDeclaration(declaration ast.Node, kind S
 	return UnknownType()
 }
 
+func unwrapFunctionExpression(expression ast.Expr) (*ast.FunctionExpr, bool) {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	function, ok := expression.(*ast.FunctionExpr)
+	return function, ok && function != nil
+}
+
+// invalidateInferenceTree removes cached expression/declaration facts below
+// a let binding before another fixed-point pass. Reflection is deliberately
+// limited to AST-owned pointer graphs; scalar token/span data is ignored.
+func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
+	if root == nil { return }
+	visited := make(map[uintptr]bool)
+	var visit func(reflect.Value)
+	visit = func(value reflect.Value) {
+		if !value.IsValid() { return }
+		switch value.Kind() {
+		case reflect.Interface:
+			if !value.IsNil() { visit(value.Elem()) }
+		case reflect.Ptr:
+			if value.IsNil() { return }
+			pointer := value.Pointer()
+			if visited[pointer] { return }
+			visited[pointer] = true
+			if value.CanInterface() {
+				if node, ok := value.Interface().(ast.Expr); ok { delete(in.result.Types, node) }
+				if node, ok := value.Interface().(ast.Node); ok {
+					if _, isBinding := node.(*ast.LetBinding); isBinding { delete(in.declarations, node) }
+					if _, isParameter := node.(*ast.Parameter); isParameter { delete(in.declarations, node) }
+				}
+			}
+			visit(value.Elem())
+		case reflect.Struct:
+			for index := 0; index < value.NumField(); index++ {
+				field := value.Field(index)
+				if field.CanInterface() { visit(field) }
+			}
+		case reflect.Slice, reflect.Array:
+			for index := 0; index < value.Len(); index++ { visit(value.Index(index)) }
+		}
+	}
+	visit(reflect.ValueOf(root))
+}
+
 func (in *typeInferencer) infer(expr ast.Expr) Type {
 	if expr == nil || isNilExpression(expr) { return UnknownType() }
 	if typ, ok := in.result.Types[expr]; ok { return typ }
@@ -191,23 +238,49 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	case *ast.ParenthesizedExpr:
 		typ = in.infer(n.Expression)
 	case *ast.LetExpr:
-		// Publish provisional signatures for every function binding before
-		// visiting any body. M let bindings are mutually recursive, so a
-		// function may refer to a later binding in the same let expression.
-		// Non-function values remain lazily inferred by typeOfBinding.
+		functionCount := 0
 		for _, binding := range n.Bindings {
 			if binding == nil { continue }
-			if function, ok := binding.Value.(*ast.FunctionExpr); ok {
+			if function, ok := unwrapFunctionExpression(binding.Value); ok {
 				in.declarations[binding] = provisionalFunctionExpressionType(function)
+				functionCount++
 			}
 		}
-		for _, binding := range n.Bindings {
-			if binding != nil {
-				bindingType := in.infer(binding.Value)
-				// Let bindings are mutually recursive in M. Publish the completed
-				// value type after inference so later bindings and the let body
-				// reuse the resolved signature rather than re-entering the AST.
-				in.declarations[binding] = CloneType(bindingType)
+		if functionCount == 0 {
+			for _, binding := range n.Bindings {
+				if binding == nil { continue }
+				in.declarations[binding] = in.infer(binding.Value)
+			}
+		} else {
+			// Function signatures in a recursive let form a small type
+			// fixed-point problem. Revisit every binding after publishing the
+			// previous pass so forward references and mutually recursive
+			// functions can acquire return information from their peers.
+			baseDiagnostics := len(in.result.Diagnostics)
+			limit := len(n.Bindings)*2 + 2
+			for pass := 0; pass < limit; pass++ {
+				previous := make(map[*ast.LetBinding]Type, functionCount)
+				for _, binding := range n.Bindings {
+					if binding == nil { continue }
+					if _, ok := unwrapFunctionExpression(binding.Value); ok {
+						previous[binding] = CloneType(in.declarations[binding])
+					}
+					in.invalidateInferenceTree(binding.Value)
+					if _, ok := previous[binding]; !ok { delete(in.declarations, binding) }
+				}
+				in.result.Diagnostics = in.result.Diagnostics[:baseDiagnostics]
+				for _, binding := range n.Bindings {
+					if binding == nil { continue }
+					in.declarations[binding] = CloneType(in.infer(binding.Value))
+				}
+				stable := true
+				for binding, before := range previous {
+					if after, ok := in.declarations[binding]; !ok || !TypesEqual(before, after) {
+						stable = false
+						break
+					}
+				}
+				if stable { break }
 			}
 		}
 		typ = in.infer(n.In)
