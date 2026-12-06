@@ -128,3 +128,40 @@ func TestInferTypesGenericInvocationRejectsCallbackParameterVarianceMismatch(t *
 		t.Fatalf("missing callback compatibility diagnostic: %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesGenericInvocationInfersNestedRecordCallbackResult(t *testing.T) {
+	tValue := Type{Kind: TypeVariable, Name: "T"}
+	uValue := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(tValue)}
+	resultRecord := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: uValue}}}
+	mapper := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: tValue}},
+		Return: typePointer(resultRecord),
+	}
+	signature := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "values", Type: listT},
+			{Name: "mapper", Type: mapper},
+		},
+		Return: typePointer(Type{Kind: TypeList, Item: typePointer(resultRecord)}),
+	}
+	program, diagnostics := parser.Parse(`Transform({1, 2}, (item) => [Value = item])`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	registry, err := NewBuiltinRegistry("generic-nested-record-callback-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &signature}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got, want := inferred.Types[program.Expression].String(), "list<record{Value: number}>"; got != want {
+		t.Fatalf("nested callback result type = %s, want %s; diagnostics=%#v", got, want, inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("nested callback diagnostics = %#v", inferred.Diagnostics)
+	}
+}
