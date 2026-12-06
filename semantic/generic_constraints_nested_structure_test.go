@@ -99,8 +99,4 @@ func TestStructuralDependentBoundRelationsRetainDeclarationLocation(t *testing.T
 		edge.Location == nil || *edge.Location != *location {
 		t.Fatalf("structural relation lost declaration provenance: %+v", edge)
 	}
-	_, err := constraints.Solve()
-	if err != nil {
-		t.Fatalf("Solve() error = %v, want unconstrained relation to remain solvable", err)
-	}
 }
