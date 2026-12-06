@@ -1126,3 +1126,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P9-191 — Deterministic structural diagnostics](docs/P9-191.md)
+
+
+- [P9-192 — Structured generic diagnostics](docs/P9-192.md)
