@@ -37,6 +37,8 @@ See:
 - [P10-131 — Cross-instance checkpoint CAS contention](docs/P10-131.md)
 - [P10-132 — Cross-process checkpoint locking](docs/P10-132.md)
 - [P10-133 — Strict checkpoint lock metadata validation](docs/P10-133.md)
+- [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
+- [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)

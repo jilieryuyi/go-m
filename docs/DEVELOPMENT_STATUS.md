@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-157 — Reconcile versioned native registry bindings
+
+- Added owner-scoped, atomic native binding reconciliation to Environment and a versioned NativeRegistry API.
+- Reconciliation replaces updated native callables, removes stale names owned by the same registry, and preserves unrelated host/parent bindings.
+- Name collisions with host bindings or another registry fail atomically. Registry ownership is process-local; already-copied callable snapshots are not revoked.
+- Added regression tests for replacement, stale-name removal, collision rollback, registry isolation, and empty-snapshot cleanup.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet have not been executed in this environment. See docs/P10-157.md.
+
 ## P10-134 — Atomic lock-path claim during release
 
 - Changed unlock to atomically rename the canonical lock path to an owner-specific release path before checking LockID.

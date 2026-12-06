@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -277,11 +278,16 @@ func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, c
 	return nil
 }
 
+var nextNativeRegistryIdentity atomic.Uint64
+
 // NativeRegistry is a concurrency-safe registry of named native functions.
+// Its identity is process-local and is used only to track bindings it installs
+// into individual Environment instances.
 type NativeRegistry struct {
 	mu        sync.RWMutex
 	functions map[string]*NativeFunction
 	revision  uint64
+	identity  uint64
 }
 
 // NativeRegistrySnapshot is an immutable-by-convention view of one registry
@@ -292,7 +298,25 @@ type NativeRegistrySnapshot struct {
 }
 
 func NewNativeRegistry() *NativeRegistry {
-	return &NativeRegistry{functions: make(map[string]*NativeFunction)}
+	return &NativeRegistry{
+		functions: make(map[string]*NativeFunction),
+		identity:  nextNativeRegistryIdentity.Add(1),
+	}
+}
+
+// registryIdentity returns a stable process-local owner token. It also
+// initializes the token for registries created through their zero value.
+func (r *NativeRegistry) registryIdentity() uint64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	if r.identity == 0 {
+		r.identity = nextNativeRegistryIdentity.Add(1)
+	}
+	identity := r.identity
+	r.mu.Unlock()
+	return identity
 }
 
 func (r *NativeRegistry) Register(function *NativeFunction) error {
@@ -531,6 +555,29 @@ func (r *NativeRegistry) InstallVersioned(environment *Environment) (uint64, err
 		values[index] = FunctionValue(function)
 	}
 	if err := environment.DefineValues(names, values); err != nil {
+		return 0, err
+	}
+	return snapshot.Revision, nil
+}
+
+
+// ReconcileVersioned atomically makes the environment's local bindings owned
+// by this registry match one consistent registry snapshot. It replaces updated
+// callables, removes names unregistered since the previous reconciliation, and
+// preserves unrelated host bindings. A name owned by another registry or by
+// the host causes the whole operation to fail without changing the environment.
+func (r *NativeRegistry) ReconcileVersioned(environment *Environment) (uint64, error) {
+	if r == nil || environment == nil {
+		return 0, ErrInvalidNativeFunction
+	}
+	snapshot := r.VersionedSnapshot()
+	names := make([]string, len(snapshot.Functions))
+	values := make([]Value, len(snapshot.Functions))
+	for index, function := range snapshot.Functions {
+		names[index] = function.Name
+		values[index] = FunctionValue(function)
+	}
+	if err := environment.ReplaceNativeValues(r.registryIdentity(), names, values); err != nil {
 		return 0, err
 	}
 	return snapshot.Revision, nil
