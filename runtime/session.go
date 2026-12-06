@@ -154,6 +154,7 @@ func (h *SessionResourceHandle) ID() uint64 {
 }
 
 var ErrSessionResourceReleased = fmt.Errorf("M session resource has been released")
+var ErrSessionSharedResourceReleasing = fmt.Errorf("M shared resource release is already in progress")
 
 // SessionSharedResource is a reference-counted resource whose lifetime may
 // span multiple EvaluationSessions. The creating session owns the initial
@@ -168,6 +169,25 @@ type SessionSharedResource struct {
 	failed   bool
 	cleanup  func() error
 }
+type SessionSharedResourceStats struct {
+	References int
+	Holders int
+	Released bool
+	Releasing bool
+	Failed bool
+}
+
+// Stats returns a point-in-time snapshot of shared-resource ownership.
+func (r *SessionSharedResource) Stats() SessionSharedResourceStats {
+	if r == nil { return SessionSharedResourceStats{} }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return SessionSharedResourceStats{
+		References: r.refs, Holders: len(r.holders), Released: r.released,
+		Releasing: r.releasing, Failed: r.failed,
+	}
+}
+
 
 // RetryCleanup retries the underlying release after the final holder's
 // cleanup failed. It never repeats a successful release.
@@ -229,7 +249,7 @@ func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
 	}
 	if r.releasing {
 		r.mu.Unlock()
-		return nil
+		return ErrSessionSharedResourceReleasing
 	}
 	r.releasing = true
 	cleanup := r.cleanup
