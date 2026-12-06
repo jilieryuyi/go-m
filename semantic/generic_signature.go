@@ -387,27 +387,21 @@ func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.Invoke
 		return instantiated, substitution, err
 	}
 
-	argumentLocations := make(map[string]*SourceSpan, len(invocation.Arguments))
-	nextPositional := 0
-	for _, argument := range invocation.Arguments {
-		if argument == nil { continue }
-		parameterName := ""
-		if argument.Name != nil {
-			parameterName = argument.Name.Name
-		} else {
-			for nextPositional < len(s.Function.Parameters) {
-				candidate := s.Function.Parameters[nextPositional].Name
-				nextPositional++
-				if _, exists := argumentLocations[candidate]; !exists {
-					parameterName = candidate
-					break
-				}
-			}
+	bindings, _, _ := bindInvocationArguments(invocation.Arguments, s.Function.Parameters)
+	argumentLocations := make(map[string]*SourceSpan, len(bindings))
+	for _, binding := range bindings {
+		if binding.argument == nil || binding.parameter < 0 ||
+			binding.parameter >= len(s.Function.Parameters) || binding.argument.Value == nil {
+			continue
 		}
-		if parameterName == "" || argument.Value == nil { continue }
-		if _, exists := argumentLocations[parameterName]; !exists {
-			argumentLocations[parameterName] = SourceSpanFromAST(argument.Value, file)
+		parameterName := s.Function.Parameters[binding.parameter].Name
+		if parameterName == "" {
+			continue
 		}
+		if _, exists := argumentLocations[parameterName]; exists {
+			continue
+		}
+		argumentLocations[parameterName] = SourceSpanFromAST(binding.argument.Value, file)
 	}
 	for index := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[index]
