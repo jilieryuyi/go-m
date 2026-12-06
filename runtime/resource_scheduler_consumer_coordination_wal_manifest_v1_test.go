@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -455,4 +456,31 @@ func TestWALManifestV1AtomicWriterPreRenameFaultsPreserveCommittedSnapshot(t *te
 			if string(after) != string(before) { t.Fatal("pre-rename failure changed committed manifest") }
 		})
 	}
+}
+
+func TestWALManifestV1CleanupFailurePreservesPrimaryAndCleanupErrors(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	primaryErr := errors.New("injected file sync failure")
+	cleanupErr := errors.New("injected temp cleanup failure")
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, createErr := os.CreateTemp(dir, pattern)
+		if createErr != nil { return nil, createErr }
+		return failingWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, stage:"sync", failure:primaryErr}, nil
+	}
+	store.removeFile = func(string) error { return cleanupErr }
+	next := initial
+	next.Generation++
+	writeErr := store.CompareAndSwap(ctx, initial.Generation, next)
+	if !errors.Is(writeErr, primaryErr) { t.Fatalf("primary failure lost: %v", writeErr) }
+	if !errors.Is(writeErr, cleanupErr) { t.Fatalf("cleanup failure lost: %v", writeErr) }
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(after, before) { t.Fatal("cleanup failure changed committed manifest") }
 }
