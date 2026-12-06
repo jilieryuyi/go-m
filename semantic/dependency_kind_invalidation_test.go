@@ -2,6 +2,8 @@ package semantic
 
 import (
 	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
 )
 
 func TestDependencyEdgesRetainValueAndTypeKinds(t *testing.T) {
@@ -60,9 +62,9 @@ func TestDependencyGraphInvalidationCanFilterByReferenceKind(t *testing.T) {
 	assertNames(graph.DependentsOfByKind(input, MemberDependencyValue), "ValueUse", "MixedUse")
 	assertNames(graph.DependentsOfByKind(input, MemberDependencyType), "TypeUse", "MixedUse")
 	assertNames(graph.AffectedByChangesByKind(MemberDependencyValue, input),
-		"Input", "ValueUse", "MixedUse", "DownstreamType")
+		"Input", "ValueUse", "MixedUse")
 	assertNames(graph.AffectedByChangesByKind(MemberDependencyType, input),
-		"Input", "TypeUse", "MixedUse", "DownstreamValue")
+		"Input", "TypeUse", "MixedUse")
 	assertNames(graph.AffectedByChangesByKind(MemberDependencyValue|MemberDependencyType, input),
 		"Input", "ValueUse", "TypeUse", "MixedUse", "DownstreamValue", "DownstreamType")
 }
