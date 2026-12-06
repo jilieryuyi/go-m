@@ -685,3 +685,63 @@ func TestResourcePoolResourceStatusesFollowCleanupRetryTransitions(t *testing.T)
 		t.Fatalf("statuses after successful retry = %+v, want empty", statuses)
 	}
 }
+
+
+func TestResourcePoolLifecycleEventsRecordCleanupRetry(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "events", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 {
+				return errors.New("first cleanup failed")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if err := pool.RetryCleanup(context.Background(), "events"); err != nil { t.Fatalf("RetryCleanup: %v", err) }
+
+	events := pool.LifecycleEvents()
+	want := []struct { from, to ResourcePoolEntryState }{
+		{ResourcePoolEntryInvalid, ResourcePoolEntryCreating},
+		{ResourcePoolEntryCreating, ResourcePoolEntryActive},
+		{ResourcePoolEntryActive, ResourcePoolEntryReleasing},
+		{ResourcePoolEntryReleasing, ResourcePoolEntryCleanupFailed},
+		{ResourcePoolEntryCleanupFailed, ResourcePoolEntryCleanupRetrying},
+		{ResourcePoolEntryCleanupRetrying, ResourcePoolEntryInvalid},
+	}
+	if len(events) != len(want) { t.Fatalf("event count = %d, want %d: %+v", len(events), len(want), events) }
+	for i, expected := range want {
+		if events[i].Key != "events" || events[i].From != expected.from || events[i].To != expected.to {
+			t.Errorf("event[%d] = %+v, want %s -> %s", i, events[i], expected.from, expected.to)
+		}
+		if events[i].Sequence != uint64(i+1) { t.Errorf("event[%d] sequence = %d", i, events[i].Sequence) }
+	}
+	if events[3].Error == "" { t.Fatal("failed cleanup event must retain its error") }
+	events[0].Key = "mutated"
+	if got := pool.LifecycleEvents()[0].Key; got != "events" { t.Fatal("event snapshot aliases internal history") }
+}
+
+func TestResourcePoolLifecycleEventsAreBounded(t *testing.T) {
+	pool := NewResourcePool()
+	for i := 0; i < defaultResourcePoolEventLimit; i++ {
+		pool.mu.Lock()
+		pool.recordLifecycleEventLocked("bounded", ResourcePoolEntryInvalid, ResourcePoolEntryCreating, nil)
+		pool.mu.Unlock()
+	}
+	events := pool.LifecycleEvents()
+	if len(events) != defaultResourcePoolEventLimit {
+		t.Fatalf("event history length = %d, want %d", len(events), defaultResourcePoolEventLimit)
+	}
+	if events[0].Sequence != 1 || events[len(events)-1].Sequence != defaultResourcePoolEventLimit {
+		t.Fatalf("unexpected retained event sequence range: first=%d last=%d", events[0].Sequence, events[len(events)-1].Sequence)
+	}
+	pool.mu.Lock()
+	pool.recordLifecycleEventLocked("bounded", ResourcePoolEntryCreating, ResourcePoolEntryActive, nil)
+	pool.mu.Unlock()
+	events = pool.LifecycleEvents()
+	if len(events) != defaultResourcePoolEventLimit || events[0].Sequence != 2 || events[len(events)-1].Sequence != defaultResourcePoolEventLimit+1 {
+		t.Fatalf("history did not evict oldest event: first=%d last=%d len=%d", events[0].Sequence, events[len(events)-1].Sequence, len(events))
+	}
+}
