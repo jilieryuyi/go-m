@@ -186,22 +186,6 @@ func edgeChangeSignature(changes []DependencyEdgeChange) []string {
 	return result
 }
 
-func memberChangeSignature(changes []MemberChange) []string {
-	result := make([]string, 0, len(changes))
-	for _, change := range changes {
-		result = append(result, fmt.Sprintf("%s:%s:%d", change.Identity.String(), change.Kind, change.ModificationKinds))
-	}
-	return result
-}
-
-func edgeChangeSignature(changes []DependencyEdgeChange) []string {
-	result := make([]string, 0, len(changes))
-	for _, change := range changes {
-		result = append(result, change.Consumer.String()+"->"+change.Dependency.String())
-	}
-	return result
-}
-
 func TestDependencyGraphDiffEdgeChangesAreStableAcrossBuilds(t *testing.T) {
 	first := parseDependencyProgram(t, "section Main; A = 1; B = A + A; C = B;")
 	second := parseDependencyProgram(t, "section Main; A = 2; B = A + A; C = B;")
