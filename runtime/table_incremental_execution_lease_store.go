@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"time"
 )
@@ -253,17 +252,20 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLeaseStore(store TableI
 		return TableIncrementalTaskLease{}, false, nil
 	}
 	now := time.Now().UTC()
-	expired, ready := make([]string, 0), make([]string, 0)
-	for _, status := range r.snapshot.Tasks {
-		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			expired = append(expired, status.PlanNodeID)
-		} else if status.State == TableIncrementalTaskReady {
-			ready = append(ready, status.PlanNodeID)
+	// Reuse the run's scheduler indexes rather than scanning and sorting the
+	// complete task snapshot on every shared-store claim. Expired leases retain
+	// priority, and both candidate classes remain deterministic by task ID.
+	expiredIndices := r.expiredLeaseTaskIndicesLocked(now, len(r.snapshot.Tasks))
+	candidates := make([]string, 0, len(expiredIndices)+len(r.readyTaskIDs))
+	for _, index := range expiredIndices {
+		candidates = append(candidates, r.snapshot.Tasks[index].PlanNodeID)
+	}
+	for _, id := range r.readyTaskIDs {
+		index, ok := r.taskIndex[id]
+		if ok && r.snapshot.Tasks[index].State == TableIncrementalTaskReady {
+			candidates = append(candidates, id)
 		}
 	}
-	sort.Strings(expired)
-	sort.Strings(ready)
-	candidates := append(expired, ready...)
 	for _, id := range candidates {
 		status := &r.snapshot.Tasks[r.taskIndex[id]]
 		if status.Attempt == int(^uint(0)>>1) { return TableIncrementalTaskLease{}, false, fmt.Errorf("task %q attempt counter exhausted", id) }
