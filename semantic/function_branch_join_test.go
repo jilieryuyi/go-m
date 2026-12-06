@@ -47,3 +47,34 @@ func TestJoinFunctionBranchTypesRecursivelyPreservesNestedNullability(t *testing
 	if got.Parameters[0].Type.String() != "number" { t.Fatalf("parameter intersection = %s, want number", got.Parameters[0].Type.String()) }
 	if got.Return == nil || got.Return.String() != "list<number?>" { t.Fatalf("return join = %v, want list<number?>", got.Return) }
 }
+
+
+func TestJoinNestedBranchTypesHandlesDeepLists(t *testing.T) {
+	const depth = 20000
+	left,right:=primitive("number"),primitive("number")
+	for i:=0;i<depth;i++ { l,r:=left,right;left=Type{Kind:TypeList,Item:&l};right=Type{Kind:TypeList,Item:&r} }
+	got,ok:=joinNestedBranchTypes(left,right)
+	if !ok { t.Fatal("deep list branches should join") }
+	for i:=0;i<depth;i++ { if got.Kind!=TypeList||got.Item==nil { t.Fatalf("join stopped at depth %d",i) };got=*got.Item }
+	if got.Kind!=TypePrimitive||got.Name!="number" { t.Fatalf("joined leaf = %#v, want number",got) }
+}
+
+func TestJoinNestedBranchTypesHandlesDeepRecords(t *testing.T) {
+	const depth = 12000
+	left,right:=primitive("logical"),primitive("logical")
+	for i:=0;i<depth;i++ { l,r:=left,right;left=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:l}}};right=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:r}}} }
+	got,ok:=joinNestedBranchTypes(left,right)
+	if !ok { t.Fatal("deep record branches should join") }
+	for i:=0;i<depth;i++ { if got.Kind!=TypeRecord||len(got.Fields)!=1 { t.Fatalf("join stopped at depth %d",i) };got=got.Fields[0].Type }
+	if got.Kind!=TypePrimitive||got.Name!="logical" { t.Fatalf("joined leaf = %#v, want logical",got) }
+}
+
+func TestJoinNestedBranchTypesHandlesDeepNullableChains(t *testing.T) {
+	const depth = 20000
+	left,right:=primitive("text"),primitive("text")
+	for i:=0;i<depth;i++ { l,r:=left,right;left=Type{Kind:TypeNullable,Item:&l};right=Type{Kind:TypeNullable,Item:&r} }
+	got,ok:=joinNestedBranchTypes(left,right)
+	if !ok { t.Fatal("deep nullable branches should join") }
+	for i:=0;i<depth;i++ { if got.Kind!=TypeNullable||got.Item==nil { t.Fatalf("join stopped at depth %d",i) };got=*got.Item }
+	if got.Kind!=TypePrimitive||got.Name!="text" { t.Fatalf("joined leaf = %#v, want text",got) }
+}
