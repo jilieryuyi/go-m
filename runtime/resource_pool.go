@@ -36,6 +36,18 @@ type ResourcePoolEntryStatus struct {
 	CreatedAt time.Time
 }
 
+// ResourcePoolEvent records one resource lifecycle transition.
+type ResourcePoolEvent struct {
+	Sequence uint64
+	Time time.Time
+	Key string
+	From ResourcePoolEntryState
+	To ResourcePoolEntryState
+	Error string
+}
+
+const defaultResourcePoolEventLimit = 256
+
 // ResourcePoolStats is a point-in-time snapshot of a ResourcePool.
 type ResourcePoolStats struct {
 	Entries       int
@@ -95,6 +107,8 @@ type ResourcePool struct {
 	entries map[string]*resourcePoolEntry
 	closed  bool
 	nextLeaseID uint64
+	eventSeq uint64
+	events []ResourcePoolEvent
 }
 
 // ResourceLease is one independently releasable reference to a pooled value.
@@ -175,6 +189,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 		}
 		entry = &resourcePoolEntry{key: key, refs: 1, creating: true, changed: make(chan struct{}), createdAt: time.Now(), leases: make(map[uint64]resourceLeaseInfo)}
 		p.entries[key] = entry
+		p.recordLifecycleEventLocked(key, ResourcePoolEntryInvalid, ResourcePoolEntryCreating, nil)
 		p.mu.Unlock()
 
 		value, cleanup, err := callResourceFactory(ctx, factory)
@@ -248,6 +263,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 		entry.creating = false
 		entry.value = value
 		entry.cleanup = cleanup
+		p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryActive, nil)
 		signalResourcePoolEntry(entry)
 		lease := p.newLeaseLocked(entry, owner)
 		p.mu.Unlock()
@@ -262,6 +278,31 @@ func callResourceFactory(ctx context.Context, factory ResourceFactory) (value an
 		}
 	}()
 	return factory(ctx)
+}
+
+func (p *ResourcePool) recordLifecycleEventLocked(key string, from, to ResourcePoolEntryState, err error) {
+	p.eventSeq++
+	event := ResourcePoolEvent{Sequence: p.eventSeq, Time: time.Now(), Key: key, From: from, To: to}
+	if err != nil {
+		event.Error = err.Error()
+	}
+	p.events = append(p.events, event)
+	if len(p.events) > defaultResourcePoolEventLimit {
+		copy(p.events, p.events[len(p.events)-defaultResourcePoolEventLimit:])
+		p.events = p.events[:defaultResourcePoolEventLimit]
+	}
+}
+
+// LifecycleEvents returns a detached, chronological snapshot of recent transitions.
+func (p *ResourcePool) LifecycleEvents() []ResourcePoolEvent {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	events := make([]ResourcePoolEvent, len(p.events))
+	copy(events, p.events)
+	return events
 }
 
 func signalResourcePoolEntry(entry *resourcePoolEntry) {
@@ -319,6 +360,7 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 		return nil
 	}
 	entry.releasing = true
+	p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryActive, ResourcePoolEntryReleasing, nil)
 	signalResourcePoolEntry(entry)
 	cleanup := entry.cleanup
 	p.mu.Unlock()
@@ -328,8 +370,10 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 	entry.releasing = false
 	if err != nil {
 		entry.failed = err
+		p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryCleanupFailed, err)
 	} else if p.entries[entry.key] == entry {
 		delete(p.entries, entry.key)
+		p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryInvalid, nil)
 	}
 	signalResourcePoolEntry(entry)
 	p.mu.Unlock()
@@ -387,6 +431,7 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 			return fmt.Errorf("resource %q is not in a retryable failed state", key)
 		}
 		entry.releasing = true
+		p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupFailed, ResourcePoolEntryCleanupRetrying, nil)
 		signalResourcePoolEntry(entry)
 		cleanup := entry.cleanup
 		p.mu.Unlock()
@@ -396,10 +441,12 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 		entry.releasing = false
 		if err != nil {
 			entry.failed = err
+			p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed, err)
 		} else {
 			entry.failed = nil
 			if p.entries[key] == entry {
 				delete(p.entries, key)
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryInvalid, nil)
 			}
 		}
 		signalResourcePoolEntry(entry)
