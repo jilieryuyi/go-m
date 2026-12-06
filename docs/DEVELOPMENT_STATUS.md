@@ -28074,3 +28074,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Reloads current Manifest under the existing cross-instance manifest lock, validates the exact-prefix transition, and atomically publishes via generation CAS. It never unlinks files.
 - Added tests for valid fenced CAS, missing fence, proof mismatch, stale generation, advanced intent, cancellation, and no mutation on rejected operations.
 - The proof is caller-supplied and identity-checked, not freshly recomputed inside this CAS method. A full executor must hold the retention fence across fresh proof construction, intent save, CAS, unlink, and recovery. Exact-HEAD gofmt/build/test/race/vet remain unverified; no passing CI is claimed. See docs/P10-338.md.
+
+
+## P10-339 — Crash-retryable WAL retained-prefix file finalization
+
+- Added `FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1`. It acquires the durable retention fence, verifies intent phase and target Manifest generation, and refuses unlink while any selected segment ID or filename remains referenced.
+- Each existing target must be a regular file with exact sealed size/SHA-256; inode identity is rechecked before unlink. The directory is synced before FilesRemoved and Committed phases are persisted.
+- Missing files are accepted only in the post-publication phase, enabling retry after crash between unlink and intent update. Committed retries are idempotent.
+- Tests cover successful cleanup, committed retry, still-referenced rejection, and digest tampering. CI/local gofmt, compile, tests, race, and vet are not verified; no passing result is claimed. See docs/P10-339.md.
+- Safety gap remains: all sealed-segment readers and other lifecycle operations must participate in compatible fencing before enabling production GC; the end-to-end planner must freshly build proof and persist Prepared -> CAS -> ManifestPublished before calling finalization.
