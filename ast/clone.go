@@ -218,6 +218,9 @@ func CloneTypeExpr(expression TypeExpr) TypeExpr {
 	switch node := expression.(type) {
 	case nil:
 		return nil
+	case *TypeVariable:
+		copy := *node
+		return &copy
 	case *PrimitiveType:
 		copy := *node
 		return &copy
