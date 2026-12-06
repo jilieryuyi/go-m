@@ -161,7 +161,11 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		deps = append(deps, dep)
 	}
 	if err := m.addDependencyEdges(resourceNode{pool: poolName, key: key}, deps); err != nil {
+		m.recordAudit("dependency-rejected", poolName, key, owner, err)
 		return nil, nil, err
+	}
+	for _, dep := range deps {
+		m.recordAudit("dependency-added", poolName, key, dep.PoolName+"/"+dep.Key, nil)
 	}
 
 	leases := make([]*ResourceLease, 0, len(deps))
