@@ -282,6 +282,16 @@ func (*TryExpr) expr() {}
 
 // PrimitiveType represents any primitive or intrinsic type name, such as
 // number, text, logical, date, table, or function.
+// TypeVariable is an explicit generic type-variable reference, written as
+// `typevar T` in a type annotation. Its name is scoped by the enclosing
+// generic function signature during semantic analysis.
+type TypeVariable struct {
+	Base
+	Name string
+}
+
+func (*TypeVariable) typeExpr() {}
+
 type PrimitiveType struct {
 	Base
 	Name string
