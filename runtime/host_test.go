@@ -909,3 +909,97 @@ func TestHostRegistryCloseContextWithoutTimeoutWaitsForDrain(t *testing.T) {
 		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
 }
+
+
+func TestHostRegistryExecutorMetricsCountOutcomesAndDuration(t *testing.T) {
+	executor := &testHostExecutor{
+		execute: func(_ context.Context, call HostCall) (Value, error) {
+			if call.Function == "failRemote" {
+				return Value{}, errors.New("remote failure")
+			}
+			return NumberFromInt64(42), nil
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	success, err := hosts.Function("successRemote", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure, err := hosts.Function("failRemote", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalHostSource(t, "successRemote()", success); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalHostSource(t, "failRemote()", failure); err == nil {
+		t.Fatal("expected host failure")
+	}
+
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 1 {
+		t.Fatalf("metrics count = %d, want 1: %#v", len(metrics), metrics)
+	}
+	got := metrics[0]
+	if got.TotalCalls != 2 || got.ActiveCalls != 0 || got.Successes != 1 || got.Failures != 1 || got.Cancellations != 0 {
+		t.Fatalf("unexpected metrics counters: %#v", got)
+	}
+	if got.TotalDuration <= 0 || got.AverageDuration <= 0 {
+		t.Fatalf("duration metrics were not recorded: %#v", got)
+	}
+	if got.TotalDuration < got.AverageDuration {
+		t.Fatalf("total duration %s is below average %s", got.TotalDuration, got.AverageDuration)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	metrics = hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].State != "closed" {
+		t.Fatalf("closed generation metrics were not retained: %#v", metrics)
+	}
+}
+
+func TestHostRegistryExecutorMetricsRetainRetiredGeneration(t *testing.T) {
+	oldExecutor := &testHostExecutor{}
+	newExecutor := &testHostExecutor{}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("node", oldExecutor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("remoteValue", "node", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalHostSource(t, "remoteValue()", function); err != nil {
+		t.Fatal(err)
+	}
+	oldGeneration, err := hosts.ExecutorGeneration("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hosts.ReplaceExecutor("node", newExecutor); err != nil {
+		t.Fatal(err)
+	}
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 2 {
+		t.Fatalf("metrics count after replacement = %d, want 2: %#v", len(metrics), metrics)
+	}
+	var foundRetired bool
+	for _, metric := range metrics {
+		if metric.Generation == oldGeneration {
+			foundRetired = true
+			if metric.State != "closed" || metric.TotalCalls != 1 || metric.Successes != 1 {
+				t.Fatalf("unexpected retired generation metrics: %#v", metric)
+			}
+		}
+	}
+	if !foundRetired {
+		t.Fatalf("retired generation %d missing from metrics: %#v", oldGeneration, metrics)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
