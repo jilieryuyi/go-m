@@ -277,9 +277,7 @@ func TestIncrementalCondensationGraphMatchesFullRebuildRandomized(t *testing.T) 
 			got := incremental.RelationComponentGraph()
 			full := incremental.Clone().RelationComponentGraph()
 			if !reflect.DeepEqual(got, full) {
-				t.Fatalf("seed %d step %d incremental graph differs from full rebuild
- got: %#v
-want: %#v",
+				t.Fatalf("seed %d step %d incremental graph differs from full rebuild\n got: %#v\nwant: %#v",
 					seed, step, got, full)
 			}
 			assertGenericComponentGraphTopologicalOrder(t, got)
