@@ -1592,3 +1592,47 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 		}
 	}
 }
+
+
+func TestGenericBuiltinConflictRetainsBothArgumentLocations(t *testing.T) {
+	source := "HostCombine(1, \"text\")"
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	generic := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "left", Type: variable},
+				{Name: "right", Type: variable},
+			},
+			Return: typePointer(variable),
+		},
+	}
+	registry, err := NewBuiltinRegistry("generic-combine-conflict-v1", []BuiltinDescriptor{{
+		Name: "HostCombine", GenericSignature: &generic,
+	}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if len(inferred.GenericDiagnostics) != 1 {
+		t.Fatalf("generic diagnostics = %#v, want one conflict", inferred.GenericDiagnostics)
+	}
+	invocation, ok := program.Expression.(*ast.InvokeExpr)
+	if !ok || len(invocation.Arguments) != 2 {
+		t.Fatalf("unexpected invocation AST: %#v", program.Expression)
+	}
+	secondArgumentSpan := invocation.Arguments[1].Value.GetSpan()
+	foundSecond := false
+	for _, related := range inferred.GenericDiagnostics[0].Related {
+		if related.Location.Start == secondArgumentSpan.Start.Offset &&
+			related.Location.End == secondArgumentSpan.End.Offset {
+			foundSecond = true
+			if !strings.Contains(related.Message, "parameter.right") {
+				t.Fatalf("second argument related message = %q, want right parameter provenance", related.Message)
+			}
+		}
+	}
+	if !foundSecond {
+		t.Fatalf("second conflicting argument location missing from structured diagnostic: %#v", inferred.GenericDiagnostics[0])
+	}
+}
