@@ -344,19 +344,19 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 		p.mu.Unlock()
 
 		err := callResourceCleanup(ctx, cleanup)
-	p.mu.Lock()
-	entry.releasing = false
-	if err != nil {
-		entry.failed = err
-	} else {
-		entry.failed = nil
-		if p.entries[key] == entry {
-			delete(p.entries, key)
+		p.mu.Lock()
+		entry.releasing = false
+		if err != nil {
+			entry.failed = err
+		} else {
+			entry.failed = nil
+			if p.entries[key] == entry {
+				delete(p.entries, key)
+			}
 		}
-	}
-	signalResourcePoolEntry(entry)
-	p.mu.Unlock()
-	return err
+		signalResourcePoolEntry(entry)
+		p.mu.Unlock()
+		return err
 	}
 }
 
