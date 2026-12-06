@@ -12103,3 +12103,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a conflicting multi-entry SCC regression that reverses relation and lower-evidence insertion order and requires identical diagnostic text.
 - Commit: 29dba7bbccb69ed0b174b7e8cacadae7f22c9b60; task record docs/P9-153.md.
 - Exact-HEAD tests remain unverified. The Actions environment has repeatedly failed before runner allocation; no test, race, vet, or fuzz pass is claimed.
+
+
+### P9-154 — Multi-seed SCC differential validation (2026-12-06)
+
+- Added an independent full-scan fixed-point oracle supporting multiple lower and upper evidence seeds.
+- Added 60 deterministic generated condensation-DAG cases, each with multiple cyclic SCCs, multiple lower/upper entry points, and forward/reverse insertion permutations.
+- Assertions compare conflict existence, earliest conflicting variable, and presence of source provenance against the reference reachability intersection.
+- Commit: b34a85cc121e31e2d45a62f00bb44eaf98b4be4a; task record docs/P9-154.md.
+- Tests are committed but not yet executed in this environment; CI runner allocation remains the validation blocker.
