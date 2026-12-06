@@ -88,7 +88,7 @@ func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
 }
 
 func TestWALManifestV1RejectsSymlinkSegment(t *testing.T) {
-	if os.PathSeparator == '\\\\' { t.Skip("symlink behavior is platform-dependent") }
+	if os.PathSeparator == '\\' { t.Skip("symlink behavior is platform-dependent") }
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.wal")
 	link := filepath.Join(dir, "link.wal")
