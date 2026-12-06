@@ -331,7 +331,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		cleanup()
 		t.Fatalf("retention did not reject %d live cross-process readers: %v", workers, err)
 	}
-	cleanup()
+	_ = os.WriteFile(release, []byte("release"), 0600)
 	for i, ch := range waitErrors {
 		if err := <-ch; err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
 	}
