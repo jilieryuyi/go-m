@@ -71,3 +71,45 @@ func TestListSetFilterListsValueRetriesMembershipPreparation(t *testing.T) {
 		t.Fatalf("retry bytes consumed = %d, want remaining membership entry plus output index (128)", got)
 	}
 }
+
+func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing.T) {
+	failed := false
+	nested := &listGeneratorData{}
+	nested.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 && !failed {
+			failed = true
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		if index == 0 {
+			return NumberFromInt64(9), true, nil
+		}
+		return Value{}, false, nil
+	}
+	source := ListValue(
+		Value{kind: KindList, listGenerator: nested},
+		ListValue(ListValue(NumberFromInt64(9))),
+	)
+	builder, err := newListSetMembershipBuilder(source, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
+		t.Fatalf("first advance = done:%t err:%v; want retryable structural comparison error", done, err)
+	}
+	if len(builder.set.composites) != 1 || builder.duplicateCursor != 0 {
+		t.Fatalf("partial builder state = composites:%d cursor:%d; want one indexed value and comparison cursor 0",
+			len(builder.set.composites), builder.duplicateCursor)
+	}
+
+	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
+	if err != nil || !done {
+		t.Fatalf("retry advance = done:%t err:%v; want completed index", done, err)
+	}
+	if len(builder.set.composites) != 1 {
+		t.Fatalf("composite entries after retry = %d, want duplicate suppressed", len(builder.set.composites))
+	}
+	if builder.itemIndex != 2 {
+		t.Fatalf("builder item index = %d, want 2", builder.itemIndex)
+	}
+}
