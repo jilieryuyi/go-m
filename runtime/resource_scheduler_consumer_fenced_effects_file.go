@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -88,7 +89,10 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(ct
 	nextOwners := make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken, len(s.owners)+1)
 	for k, v := range s.owners { nextOwners[k] = v }
 	nextOwners[key] = token
-	if err := s.persist(ctx, nextOwners, s.effects); err != nil { return err }
+	if err := s.persist(ctx, nextOwners, s.effects); err != nil {
+		if refreshErr := s.refreshFromDisk(); refreshErr != nil { return fmt.Errorf("%w; refresh after ambiguous persistence: %v", err, refreshErr) }
+		return err
+	}
 	s.owners = nextOwners
 	s.revision++
 	return nil
@@ -123,19 +127,36 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) CommitFenced(ctx con
 		MemberGeneration:token.MemberGeneration, LeaseGeneration:token.LeaseGeneration,
 		Payload:append([]byte(nil), payload...), PayloadHash:hash, CommittedAt:time.Now(),
 	}
-	if err := s.persist(ctx, s.owners, nextEffects); err != nil { return err }
+	if err := s.persist(ctx, s.owners, nextEffects); err != nil {
+		if refreshErr := s.refreshFromDisk(); refreshErr != nil { return fmt.Errorf("%w; refresh after ambiguous persistence: %v", err, refreshErr) }
+		return err
+	}
 	s.effects = nextEffects
 	s.revision++
 	return nil
 }
 
-func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) GetEffect(groupID, taskID, effectID string) (ResourceRecoveryTaskConsumerFencedEffect, bool) {
-	if s == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false }
+func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) GetEffectContext(ctx context.Context, groupID, taskID, effectID string) (ResourceRecoveryTaskConsumerFencedEffect, bool, error) {
+	if s == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil fenced effect store") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil fenced effect context") }
+	if err:=ctx.Err(); err!=nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	if groupID=="" || taskID=="" || effectID=="" { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("effect lookup identity must not be empty") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	effect, ok := s.effects[resourceRecoveryTaskConsumerEffectKey{groupID:groupID, taskID:taskID, effectID:effectID}]
-	if !ok { return ResourceRecoveryTaskConsumerFencedEffect{}, false }
-	return cloneResourceRecoveryTaskConsumerFencedEffect(effect), true
+	lock,err:=acquireResourceRecoveryTaskConsumerFenceFileLock(ctx,s.path+".lock")
+	if err!=nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	defer lock.release()
+	if err:=s.refreshFromDisk(); err!=nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	effect,ok:=s.effects[resourceRecoveryTaskConsumerEffectKey{groupID:groupID,taskID:taskID,effectID:effectID}]
+	if !ok { return ResourceRecoveryTaskConsumerFencedEffect{}, false, nil }
+	return cloneResourceRecoveryTaskConsumerFencedEffect(effect),true,nil
+}
+
+// GetEffect preserves the legacy no-error lookup API. Call GetEffectContext
+// when callers need to distinguish a missing record from a failed disk refresh.
+func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) GetEffect(groupID, taskID, effectID string) (ResourceRecoveryTaskConsumerFencedEffect, bool) {
+	effect,ok,_:=s.GetEffectContext(context.Background(),groupID,taskID,effectID)
+	return effect,ok
 }
 
 func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) persist(
@@ -149,6 +170,9 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) persist(
 		if ownerKeys[i].groupID != ownerKeys[j].groupID { return ownerKeys[i].groupID < ownerKeys[j].groupID }
 		return ownerKeys[i].taskID < ownerKeys[j].taskID
 	})
+	if s.revision == ^uint64(0) {
+		return fmt.Errorf("fenced effect store revision overflow")
+	}
 	snapshot := resourceRecoveryTaskConsumerFenceFile{Version:2, Revision:s.revision+1, Owners:make([]resourceRecoveryTaskConsumerFenceOwnerRecord,0,len(owners)), Effects:make([]ResourceRecoveryTaskConsumerFencedEffect,0,len(effects))}
 	for _, key := range ownerKeys { snapshot.Owners = append(snapshot.Owners, resourceRecoveryTaskConsumerFenceOwnerRecord{Token:owners[key]}) }
 	effectKeys := make([]resourceRecoveryTaskConsumerEffectKey,0,len(effects))
@@ -169,12 +193,19 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) persist(
 	tmpName:=tmp.Name()
 	defer os.Remove(tmpName)
 	if err:=tmp.Chmod(0600); err!=nil { _=tmp.Close(); return fmt.Errorf("secure fenced effect temporary file: %w",err) }
-	if _,err:=tmp.Write(data); err!=nil { _=tmp.Close(); return fmt.Errorf("write fenced effect store: %w",err) }
+	n,err:=tmp.Write(data)
+	if err!=nil { _=tmp.Close(); return fmt.Errorf("write fenced effect store: %w",err) }
+	if n!=len(data) { _=tmp.Close(); return fmt.Errorf("write fenced effect store: %w",io.ErrShortWrite) }
 	if err:=tmp.Sync(); err!=nil { _=tmp.Close(); return fmt.Errorf("sync fenced effect store: %w",err) }
 	if err:=tmp.Close(); err!=nil { return fmt.Errorf("close fenced effect store: %w",err) }
 	if err:=ctx.Err(); err!=nil { return err }
 	if err:=replaceRecoveryTaskStoreFile(tmpName,s.path); err!=nil { return fmt.Errorf("install fenced effect store: %w",err) }
-	if directory,err:=os.Open(dir); err==nil { _=directory.Sync(); _=directory.Close() }
+	directory,err:=os.Open(dir)
+	if err!=nil { return fmt.Errorf("open fenced effect directory for sync: %w",err) }
+	syncErr:=directory.Sync()
+	closeErr:=directory.Close()
+	if syncErr!=nil { return fmt.Errorf("sync fenced effect directory: %w",syncErr) }
+	if closeErr!=nil { return fmt.Errorf("close fenced effect directory: %w",closeErr) }
 	return nil
 }
 
@@ -290,7 +321,10 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnershipIfR
 	next:=make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken,len(s.owners)+1)
 	for k,v:=range s.owners { next[k]=v }
 	next[key]=token
-	if err:=s.persist(ctx,next,s.effects); err!=nil { return s.revision,err }
+	if err:=s.persist(ctx,next,s.effects); err!=nil {
+		if refreshErr:=s.refreshFromDisk(); refreshErr!=nil { return s.revision,fmt.Errorf("%w; refresh after ambiguous persistence: %v",err,refreshErr) }
+		return s.revision,err
+	}
 	s.owners=next
 	s.revision++
 	return s.revision,nil
