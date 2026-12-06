@@ -13267,3 +13267,9 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `EvaluationSession.ExecuteIncrementalPlanBetweenSessions`: validates the plan against both the previous and current session snapshots before delegating to the existing bounded-parallel executor. Invalid/stale previous-side diff metadata is rejected before any worker starts or cache value is published. Added valid-execution and forged-diff/no-side-effect regression cases.
 - Added a per-session execution mutex shared by the public plan executor and single-step API. Concurrent incremental runs on one session now serialize across validation, thunk forcing, SCC publication, and report assembly; independent sessions remain parallel. Added a blocking-host-thunk regression proving a second run cannot overlap the first.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-174.md.
+## P10-185 — Context-aware failed cleanup retries
+
+- Added `RetryFailedCleanupContext(ctx, id)`; the existing retry API remains compatible and delegates with a background context.
+- Pre-canceled or nil contexts are rejected before claiming the failed resource. Context-aware cleanup callbacks receive the caller context; legacy callbacks remain non-interruptible.
+- Cancellation/failure restores retry eligibility and is recorded in the cleanup report and lifecycle events. Regression tests cover pre-cancellation, in-flight cancellation, and subsequent successful retry.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-185.md.
