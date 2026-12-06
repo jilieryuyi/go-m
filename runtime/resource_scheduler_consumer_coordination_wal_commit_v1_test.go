@@ -1,0 +1,107 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestWALCommitterV1AppendAndCommit(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(t.TempDir(), "events.wal"))
+	if err != nil { t.Fatal(err) }
+	defer wal.Close()
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
+	if err != nil { t.Fatal(err) }
+
+	sequence, err := committer.AppendAndCommit(ctx, token, "effect-1", []byte("payload-1"))
+	if err != nil { t.Fatal(err) }
+	if sequence != 1 { t.Fatalf("sequence=%d want 1", sequence) }
+	effect, ok, err := coordination.GetEffect(ctx, token.GroupID, token.TaskID, "effect-1")
+	if err != nil || !ok { t.Fatalf("committed effect missing: ok=%v err=%v", ok, err) }
+	if effect.WALSequence != sequence || string(effect.Payload) != "payload-1" {
+		t.Fatalf("effect does not match WAL frame: %+v", effect)
+	}
+}
+
+func TestWALCommitterV1ReplaysDurableFrameAfterCoordinationFailure(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
+	if err != nil { t.Fatal(err) }
+
+	sequence, err := committer.AppendAndCommit(ctx, token, "recover-me", []byte("durable-before-cas"))
+	if err == nil || sequence != 1 {
+		t.Fatalf("expected durable frame plus failed coordination commit, sequence=%d err=%v", sequence, err)
+	}
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+	if err != nil || consumed != len(data) || len(frames) != 1 {
+		t.Fatalf("WAL recovery frames=%d consumed=%d size=%d err=%v", len(frames), consumed, len(data), err)
+	}
+	if err := committer.ReplayFrame(ctx, token, frames[0], "recover-me"); err != nil {
+		t.Fatalf("replay durable frame: %v", err)
+	}
+	if err := committer.ReplayFrame(ctx, token, frames[0], "recover-me"); err != nil {
+		t.Fatalf("idempotent replay: %v", err)
+	}
+	effect, ok, err := coordination.GetEffect(ctx, token.GroupID, token.TaskID, "recover-me")
+	if err != nil || !ok || effect.WALSequence != 1 || string(effect.Payload) != "durable-before-cas" {
+		t.Fatalf("replayed effect=%+v ok=%v err=%v", effect, ok, err)
+	}
+}
+
+func TestWALCommitterV1RejectsStaleOwnerDuringReplay(t *testing.T) {
+	ctx := context.Background()
+	store, old := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, old); err != nil { t.Fatal(err) }
+	if err := coordination.CommitWALFenced(ctx, old, 1, "before-handoff", []byte("accepted")); err != nil { t.Fatal(err) }
+
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	group := snapshot.Groups["g"]
+	group.Revision++
+	group.Epoch++
+	group.Assignment = ResourceRecoveryTaskConsumerAssignment{GroupID:"g", Epoch:group.Epoch, TasksByConsumer:map[string][]string{"b":{"task"}}}
+	group.Rebalance = &ResourceRecoveryTaskConsumerRebalanceSnapshot{
+		GroupID:"g", Epoch:group.Epoch, Phase:ResourceRecoveryTaskConsumerRebalanceCommitted,
+		PendingRevocations:map[string][]string{}, AcknowledgedRevocations:map[string][]string{},
+		GrantsByConsumer:map[string][]string{}, Assignment:cloneResourceRecoveryTaskConsumerAssignment(group.Assignment),
+	}
+	snapshot.Groups["g"] = group
+	next := old
+	next.ConsumerID = "b"
+	next.AssignmentEpoch = group.Epoch
+	next.MemberGeneration = 1
+	next.LeaseGeneration = 2
+	snapshot.Leases["g"]["b"] = ResourceRecoveryTaskEventConsumerLease{GroupID:"g", ConsumerID:"b", Generation:2, ExpiresAt:group.Members["b"].ExpiresAt, UpdatedAt:group.UpdatedAt}
+	snapshot.Owners[0] = next
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
+
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(t.TempDir(), "events.wal"))
+	if err != nil { t.Fatal(err) }
+	defer wal.Close()
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
+	if err != nil { t.Fatal(err) }
+	err = committer.ReplayFrame(ctx, old, ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("late")}, "late")
+	if err == nil { t.Fatal("stale owner replay was accepted") }
+	if errors.Is(err, context.Canceled) { t.Fatalf("unexpected cancellation: %v", err) }
+}
