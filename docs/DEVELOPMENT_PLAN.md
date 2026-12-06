@@ -6397,3 +6397,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Expose deterministic detached ResourcePool.ResourceStatuses() snapshots.
 - [x] Add classification, ordering, detachment, and end-to-end cleanup retry transition regressions.
 - [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-206 — Bounded resource lifecycle event history
+
+- [x] Add immutable event values for resource state transitions.
+- [x] Expose detached chronological event snapshots.
+- [x] Bound per-pool event retention and preserve monotonic sequence numbers across eviction.
+- [x] Record acquire, release, rollback, retry, and shutdown transitions.
+- [x] Add retry ordering, detachment, and retention-bound tests.
+- [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
