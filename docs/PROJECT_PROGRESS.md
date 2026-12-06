@@ -3747,3 +3747,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-187 nested callback variance: reject incompatible nested callback arity/result shapes atomically; add end-to-end inference coverage through Table/Record/List nesting, checking callback input upper-bound and result lower-bound inference. See [P9-187](P9-187.md). Tests committed, not locally executed.
+
+
+- P9-188 double callback variance: added coverage proving two nested callback-parameter reversals restore lower-bound inference, plus an atomic rejection test for nested optional-parameter incompatibility. See [P9-188](P9-188.md). Tests committed, not locally executed.
