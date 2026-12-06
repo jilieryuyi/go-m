@@ -290,3 +290,68 @@ func TestResourceManagerDependencyRetryDoesNotRepeatSuccessfulPrimaryCleanup(t *
 		t.Fatalf("stats after retry = %+v", stats)
 	}
 }
+
+
+func TestResourceManagerDependencyGraphSnapshotIsStableAndTopological(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	for _, spec := range []struct{ key string; deps []ResourceDependency }{
+		{"application", []ResourceDependency{{PoolName:"infra",Key:"database",Factory:factory},{PoolName:"infra",Key:"network",Factory:factory}}},
+		{"database", []ResourceDependency{{PoolName:"infra",Key:"network",Factory:factory}}},
+	} {
+		lease, _, err := manager.AcquireWithDependencies(context.Background(),"app",spec.key,"graph-test",spec.deps,factory)
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	}
+	graph := manager.DependencyGraph()
+	wantNodes := []ResourceGraphNode{{Pool:"app",Key:"application"},{Pool:"app",Key:"database"},{Pool:"infra",Key:"network"},{Pool:"infra",Key:"database"}}
+	if len(graph.Nodes) != 4 || len(graph.Edges) != 3 || len(graph.TopologicalOrder) != 4 {
+		t.Fatalf("unexpected graph shape: %+v", graph)
+	}
+	position := make(map[ResourceGraphNode]int)
+	for i,node := range graph.TopologicalOrder { position[node] = i }
+	for _, edge := range graph.Edges {
+		if position[edge.From] >= position[edge.To] { t.Fatalf("dependent must precede dependency in cleanup order: %+v / %+v", graph, edge) }
+	}
+	first := manager.DependencyGraph()
+	second := manager.DependencyGraph()
+	if !reflect.DeepEqual(first,second) { t.Fatalf("graph snapshot is not stable: %+v vs %+v",first,second) }
+	graph.Nodes[0].Key = "mutated"
+	if manager.DependencyGraph().Nodes[0].Key == "mutated" { t.Fatal("graph snapshot aliases manager state") }
+	_ = wantNodes
+}
+
+func TestResourceManagerAuditEventsAreOrderedDetachedAndFilterable(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	lease, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","audit-owner",[]ResourceDependency{
+		{PoolName:"infra",Key:"db",Owner:"db-owner",Factory:factory},
+	},factory)
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	events := manager.AuditEvents(0)
+	if len(events) < 6 { t.Fatalf("audit events = %d, want dependency/acquire/cleanup events",len(events)) }
+	for i:=1;i<len(events);i++ {
+		if events[i].Sequence <= events[i-1].Sequence { t.Fatalf("audit sequence not increasing: %+v",events) }
+	}
+	filtered := manager.AuditEvents(events[len(events)-2].Sequence)
+	if len(filtered) != 2 { t.Fatalf("filtered events = %d, want 2",len(filtered)) }
+	events[0].Action = "tampered"
+	if manager.AuditEvents(0)[0].Action == "tampered" { t.Fatal("audit snapshot aliases manager state") }
+	if got := manager.Stats().AuditEvents; got != len(manager.AuditEvents(0)) { t.Fatalf("audit stat = %d",got) }
+}
+
+func TestResourceManagerAuditBufferIsBounded(t *testing.T) {
+	manager := NewResourceManager()
+	manager.mu.Lock()
+	manager.auditLimit = 3
+	manager.mu.Unlock()
+	for i:=0;i<8;i++ { manager.recordAudit("test","","","",nil) }
+	events := manager.AuditEvents(0)
+	if len(events) != 3 { t.Fatalf("audit buffer length = %d, want 3",len(events)) }
+	if events[0].Sequence != 6 || events[2].Sequence != 8 { t.Fatalf("bounded audit sequence = %+v",events) }
+}
