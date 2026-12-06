@@ -6023,3 +6023,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add unified-envelope, defensive-copy, and nil-receiver regressions.
 - [ ] Extend source spans and related-information collections through AST/type-checker integration.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns.
+
+
+## P9-195 — Source locations and related information
+
+- [x] Add source spans with explicit offset and coordinate conventions.
+- [x] Add related-information locations for declarations and contributing arguments.
+- [x] Carry primary and evidence locations through both generic diagnostic adapters.
+- [x] Add defensive-copy regressions for primary, related, and evidence locations.
+- [ ] Populate these fields from parser and type-checker AST source spans.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns.
