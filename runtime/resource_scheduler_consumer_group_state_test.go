@@ -2,8 +2,11 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,4 +67,71 @@ func TestConsumerGroupStateConcurrentCASHasSingleWinner(t *testing.T) {
 	}
 	wg.Wait()
 	if wins != 1 { t.Fatalf("CAS winners=%d, want exactly one", wins) }
+}
+
+
+func TestConsumerGroupStateStoresRejectRevisionOverflow(t *testing.T) {
+	maxRevision := ^uint64(0)
+	next := ResourceRecoveryTaskConsumerGroupState{
+		GroupID: "overflow",
+		Revision: 0,
+		Epoch: 1,
+		Members: map[string]ResourceRecoveryTaskConsumerGroupMember{},
+	}
+
+	t.Run("memory", func(t *testing.T) {
+		store := NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+		current := cloneResourceRecoveryTaskConsumerGroupState(next)
+		current.Revision = maxRevision
+		store.groups[current.GroupID] = current
+
+		err := store.CompareAndSwap(context.Background(), maxRevision, next)
+		if err == nil || !strings.Contains(err.Error(), "revision overflow") {
+			t.Fatalf("CompareAndSwap error = %v, want revision overflow", err)
+		}
+		got, ok, err := store.Load(context.Background(), current.GroupID)
+		if err != nil || !ok {
+			t.Fatalf("Load = (%v, %v, %v)", got, ok, err)
+		}
+		if got.Revision != maxRevision {
+			t.Fatalf("revision = %d, want %d", got.Revision, maxRevision)
+		}
+	})
+
+	t.Run("file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "groups.json")
+		current := cloneResourceRecoveryTaskConsumerGroupState(next)
+		current.Revision = maxRevision
+		data, err := json.Marshal(resourceRecoveryTaskConsumerGroupStateFile{
+			Version: 1,
+			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{
+				current.GroupID: current,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		store, err := NewFileResourceRecoveryTaskConsumerGroupStateStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = store.CompareAndSwap(context.Background(), maxRevision, next)
+		if err == nil || !strings.Contains(err.Error(), "revision overflow") {
+			t.Fatalf("CompareAndSwap error = %v, want revision overflow", err)
+		}
+		reopened, err := NewFileResourceRecoveryTaskConsumerGroupStateStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := reopened.Load(context.Background(), current.GroupID)
+		if err != nil || !ok {
+			t.Fatalf("reopened Load = (%v, %v, %v)", got, ok, err)
+		}
+		if got.Revision != maxRevision {
+			t.Fatalf("persisted revision = %d, want %d", got.Revision, maxRevision)
+		}
+	})
 }
