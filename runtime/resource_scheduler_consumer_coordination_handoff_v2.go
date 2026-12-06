@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 )
 
@@ -49,7 +50,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
 		return fmt.Errorf("v2 handoff assignment must be committed")
 	}
 	if nextGroup.Assignment.GroupID != nextGroup.GroupID || nextGroup.Assignment.Epoch != nextGroup.Epoch ||
-		nextGroup.Rebalance.Assignment.GroupID != nextGroup.GroupID || nextGroup.Rebalance.Assignment.Epoch != nextGroup.Epoch {
+		nextGroup.Rebalance.Epoch != nextGroup.Epoch || nextGroup.Rebalance.Assignment.GroupID != nextGroup.GroupID || nextGroup.Rebalance.Assignment.Epoch != nextGroup.Epoch || !reflect.DeepEqual(nextGroup.Rebalance.Assignment, nextGroup.Assignment) {
 		return fmt.Errorf("v2 handoff assignment must match committed group epoch")
 	}
 	if nextLeases == nil {
