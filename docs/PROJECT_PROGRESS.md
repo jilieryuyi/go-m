@@ -3651,3 +3651,8 @@ Added end-to-end M source coverage for empty and singleton outer lists, duplicat
 ## P9-90 (2026-12-06)
 
 Structural duplicate checks during membership-index construction now retain their comparison cursor across transient failures. The builder preserves both the pending value and the completed comparison prefix. Added nested generated-list retry tests at index and builder levels, verifying duplicate suppression without double storage charge. Next: exercise nested List/Record comparisons through public M expressions and output-filter retries.
+
+
+## P9-91 (2026-12-06)
+
+Completed cursor preservation in the output filter's seen-set insertion path, closing the second structural duplicate scan that could restart after a transient failure. Added a nested Record containing a generated List to the membership-builder retry tests and a 100-entry composite lookup benchmark baseline. Next: add public M-expression coverage for nested composite membership and profile before considering structural indexing.
