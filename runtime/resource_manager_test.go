@@ -355,3 +355,40 @@ func TestResourceManagerAuditBufferIsBounded(t *testing.T) {
 	if len(events) != 3 { t.Fatalf("audit buffer length = %d, want 3",len(events)) }
 	if events[0].Sequence != 6 || events[2].Sequence != 8 { t.Fatalf("bounded audit sequence = %+v",events) }
 }
+
+
+func TestResourceManagerRejectsConflictingDependencyDeclarations(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:factory},
+	},factory)
+	if err != nil { t.Fatal(err) }
+	if err := first.Release(context.Background()); err != nil { t.Fatal(err) }
+	_, _, err = manager.AcquireWithDependencies(context.Background(),"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"network",Factory:factory},
+	},factory)
+	if err == nil || !strings.Contains(err.Error(),"different dependency set") {
+		t.Fatalf("conflicting dependency declaration error = %v",err)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].To.Key != "database" {
+		t.Fatalf("conflicting declaration changed graph: %+v",graph)
+	}
+}
+
+func TestResourceManagerAllowsRepeatedIdenticalDependencyDeclarations(t *testing.T) {
+	manager := NewResourceManager()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	}
+	deps := []ResourceDependency{{PoolName:"infra",Key:"database",Factory:factory}}
+	for i:=0;i<2;i++ {
+		lease, _, err := manager.AcquireWithDependencies(context.Background(),"app","service","",deps,factory)
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	}
+	if got := len(manager.DependencyGraph().Edges); got != 1 { t.Fatalf("edge count = %d, want 1",got) }
+}
