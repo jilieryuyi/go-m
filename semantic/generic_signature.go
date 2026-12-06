@@ -432,12 +432,32 @@ func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.Invoke
 			evidence.Location = cloneSourceSpan(location)
 		}
 	}
+	// Surface both sides of a call-site conflict to diagnostic consumers.
+	// The primary location is the first evidence span; distinct remaining
+	// spans become related information so editors can highlight both arguments.
 	if constraintErr.Location == nil {
 		for _, evidence := range constraintErr.Evidence {
 			if evidence.Location != nil {
 				constraintErr.Location = cloneSourceSpan(evidence.Location)
 				break
 			}
+		}
+	}
+	if constraintErr.Location != nil {
+		seen := map[SourceSpan]struct{}{*constraintErr.Location: {}}
+		for _, evidence := range constraintErr.Evidence {
+			if evidence.Location == nil {
+				continue
+			}
+			location := *evidence.Location
+			if _, exists := seen[location]; exists {
+				continue
+			}
+			seen[location] = struct{}{}
+			constraintErr.Related = append(constraintErr.Related, GenericRelatedInformation{
+				Message: "conflicting generic constraint evidence from " + evidence.SourcePath,
+				Location: location,
+			})
 		}
 	}
 	return instantiated, substitution, err
