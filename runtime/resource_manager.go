@@ -234,7 +234,7 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	}
 	lease, value, err := m.AcquireOwned(ctx, poolName, key, owner, wrappedFactory)
 	if !transferred.Load() {
-		dependencyErr := releaseDependencies(context.Background())
+		dependencyErr := releaseDependencies(resourceRollbackContext(ctx))
 		if err != nil { return nil, nil, errors.Join(err, dependencyErr) }
 		if dependencyErr != nil {
 			primaryErr := lease.Release(resourceRollbackContext(ctx))

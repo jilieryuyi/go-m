@@ -13343,3 +13343,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Rollback now uses the shared resourceRollbackContext(ctx) policy: caller values survive while cancellation and deadlines are detached so cleanup still runs.
 - Added regressions for both rollback paths and for retaining/retrying a failed cancellation rollback.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified until CI jobs are inspected. See docs/P10-194.md.
+
+## P10-195 — Cache-hit dependency release context (2026-12-06)
+
+- Fixed the ResourceManager cache-hit path: when the primary resource already exists, its wrapped factory is not invoked and the newly acquired dependency leases are immediately released.
+- That compensating release now uses resourceRollbackContext(ctx), preserving request/trace values while detaching cancellation and deadlines, instead of context.Background().
+- Added regression coverage proving the primary factory is skipped, the cached value is reused, dependency cleanup receives caller context values, and the temporary dependency lease is not leaked.
+- Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified; the previous CI run failed all jobs without retrievable job logs. See docs/P10-195.md.

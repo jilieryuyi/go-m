@@ -490,3 +490,37 @@ func TestEvaluationSessionRegistrationFailureUsesRollbackContext(t *testing.T) {
 		t.Fatalf("rollback cleanup context value = %v",cleanupValue)
 	}
 }
+
+// P10-195: a cache-hit primary does not invoke its wrapped factory, so the
+// temporary dependency leases must be released with the caller's rollback context.
+func TestAcquireWithDependenciesCacheHitPreservesDependencyReleaseContext(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	manager := NewResourceManager()
+	primaryLease, _, err := manager.AcquireOwned(context.Background(), "app", "cached-primary", "existing-owner", func(context.Context) (any, func(context.Context) error, error) {
+		return "cached", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := primaryLease.Release(context.Background()); err != nil { t.Errorf("release primary: %v", err) } }()
+	ctx := context.WithValue(context.Background(), key, "cache-hit-request")
+	var cleanupValue any
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "temporary-dependency", func(cleanupCtx context.Context) error {
+			cleanupValue = cleanupCtx.Value(key)
+			if cleanupCtx.Err() != nil { return cleanupCtx.Err() }
+			return nil
+		}, nil
+	}
+	lease, value, err := manager.AcquireWithDependencies(ctx, "app", "cached-primary", "second-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "temporary", Owner: "second-owner", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		t.Fatal("primary factory must not run for a cache hit")
+		return nil, nil, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if value != "cached" { t.Fatalf("cached primary value = %v, want cached", value) }
+	if cleanupValue != "cache-hit-request" { t.Fatalf("dependency cleanup context value = %v", cleanupValue) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	stats := manager.Stats()
+	if stats.ActiveLeases != 1 { t.Fatalf("active leases = %d, want only original primary lease", stats.ActiveLeases) }
+}
