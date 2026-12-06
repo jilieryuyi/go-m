@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 )
 
@@ -29,6 +30,7 @@ type ResourceRecoveryTaskConsumerWALRecoveryReportV1 struct {
 	Replayed int
 	AlreadyCommitted int
 	LastSequence uint64
+	Checkpoint *ResourceRecoveryTaskConsumerWALCheckpointV1
 }
 
 // ResourceRecoveryTaskConsumerWALRecoveryV1 scans and reconciles a WAL against
@@ -84,6 +86,47 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 		}
 		report.LastSequence = frame.Sequence
 	}
+	return report, nil
+}
+
+// RecoverAndCheckpoint performs a complete idempotent reconciliation first,
+// then commits the exact WAL byte-prefix digest and last sequence in the same
+// authoritative coordination snapshot. It never truncates the WAL.
+func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
+	ctx context.Context, streamID string, data []byte,
+) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
+	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
+	if streamID == "" { return report, fmt.Errorf("WAL checkpoint stream ID must not be empty") }
+	report, err := r.RecoverBytes(ctx, data)
+	if err != nil { return report, err }
+	if report.Frames == 0 || report.LastSequence == 0 {
+		return report, fmt.Errorf("cannot checkpoint an empty WAL stream")
+	}
+	checkpointer, ok := r.Committer.Coordination.(interface {
+		CommitWALCheckpoint(context.Context, string, uint64, [32]byte) error
+		GetWALCheckpoint(context.Context, string) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error)
+	})
+	if !ok { return report, fmt.Errorf("coordination committer does not support WAL checkpoints") }
+	prefixHash := sha256.Sum256(data)
+	if previous, found, err := checkpointer.GetWALCheckpoint(ctx, streamID); err != nil {
+		return report, err
+	} else if found {
+		if report.LastSequence < previous.ThroughSequence {
+			return report, fmt.Errorf("WAL scan ends at sequence %d before checkpoint %d", report.LastSequence, previous.ThroughSequence)
+		}
+		if report.LastSequence == previous.ThroughSequence && prefixHash != previous.WALPrefixHash {
+			return report, fmt.Errorf("WAL prefix hash conflicts with existing checkpoint at sequence %d", report.LastSequence)
+		}
+	}
+	if err := checkpointer.CommitWALCheckpoint(ctx, streamID, report.LastSequence, prefixHash); err != nil {
+		return report, fmt.Errorf("commit WAL checkpoint through sequence %d: %w", report.LastSequence, err)
+	}
+	checkpoint, found, err := checkpointer.GetWALCheckpoint(ctx, streamID)
+	if err != nil { return report, err }
+	if !found || checkpoint.ThroughSequence != report.LastSequence || checkpoint.WALPrefixHash != prefixHash {
+		return report, fmt.Errorf("WAL checkpoint verification failed after commit")
+	}
+	report.Checkpoint = &checkpoint
 	return report, nil
 }
 
