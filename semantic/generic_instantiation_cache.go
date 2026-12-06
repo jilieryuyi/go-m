@@ -163,7 +163,7 @@ func genericInstantiationKey(signature Type, substitution map[string]Type) strin
 		fmt.Fprintf(&builder, "%d:", len(value))
 		builder.WriteString(value)
 	}
-	write("generic-instantiation-v3")
+	write("generic-instantiation-v4")
 	writeTypeKey(&builder, signature)
 	names := make([]string, 0, len(substitution))
 	for name := range substitution {
