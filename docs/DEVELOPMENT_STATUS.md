@@ -27895,3 +27895,9 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 
 - Rotation and recovery now join lock-release failures with the primary operation error; a cleanup failure clears the returned manifest result. Lock release also preserves descriptor-close errors when ownership is missing or replaced.
 - Added the P10-316 development record. Go formatting, compilation, tests, race detector, and vet have not been run. Operation-level release fault injection remains pending pending an injectable filesystem seam.
+
+
+## P10-317 — WAL coordination lock concurrency regressions
+
+- Added 32-way simultaneous acquisition coverage: exactly one goroutine can own the O_EXCL lock, losing attempts must receive `os.ErrExist`, and the winner remains intact until release. Verified subsequent reacquisition and rejected empty/directory lock paths.
+- Tests are committed but not executed here. No format, compile, unit, race, or vet pass is claimed. Subprocess crash testing and injectable filesystem fault testing remain outstanding. See docs/P10-317.md.
