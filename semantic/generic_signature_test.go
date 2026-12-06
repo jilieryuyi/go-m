@@ -1442,3 +1442,60 @@ func TestGenericSignaturePropagatesDeclaredRelationSourceLocations(t *testing.T)
 		t.Fatalf("lower-bound declaration location missing from related diagnostics: %+v", conflict.Related)
 	}
 }
+
+
+func TestGenericSignaturePropagatesDeclaredUpperRelationSourceLocations(t *testing.T) {
+	a := Type{Kind: TypeVariable, Name: "A"}
+	b := Type{Kind: TypeVariable, Name: "B"}
+	upperLocation := &SourceSpan{
+		File: "signature.m", Start: 50, End: 55,
+		StartLine: 5, StartColumn: 5, EndLine: 5, EndColumn: 10,
+	}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "A", UpperBound: &b, UpperBoundLocation: upperLocation},
+			{Name: "B"},
+		},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "first", Type: a},
+				{Name: "second", Type: b},
+			},
+			Return: typePointer(a),
+		},
+	}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "first", Type: primitive("text")},
+			{Name: "second", Type: primitive("number")},
+		},
+		Return: typePointer(primitive("text")),
+	}
+	_, _, err := signature.Instantiate(actual)
+	conflict, ok := err.(*GenericConstraintError)
+	if !ok {
+		t.Fatalf("Instantiate() error = %T %v, want propagated GenericConstraintError", err, err)
+	}
+	if conflict.Variable != "A" {
+		t.Fatalf("conflict variable = %q, want A", conflict.Variable)
+	}
+	foundRelation := false
+	for _, evidence := range conflict.Evidence {
+		for _, edge := range evidence.PropagationEdges {
+			if edge.RelationID == "" {
+				continue
+			}
+			foundRelation = true
+			if edge.RelationSub != "A" || edge.RelationSuper != "B" ||
+				edge.From != "B" || edge.To != "A" || edge.BoundKind != "upper" ||
+				edge.RelationLocation == nil || *edge.RelationLocation != *upperLocation {
+				t.Fatalf("declared upper-bound relation provenance = %+v", edge)
+			}
+		}
+	}
+	if !foundRelation {
+		t.Fatalf("propagated evidence omitted declared upper relation provenance: %+v", conflict.Evidence)
+	}
+}
