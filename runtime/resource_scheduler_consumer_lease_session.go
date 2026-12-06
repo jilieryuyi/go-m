@@ -17,8 +17,10 @@ type ResourceRecoveryTaskEventConsumerLeaseSession struct {
 	lost chan error
 	mu sync.RWMutex
 	lease ResourceRecoveryTaskEventConsumerLease
-	closeOnce sync.Once
-	closeErr error
+	lostErr error
+	stopOnce sync.Once
+	releaseMu sync.Mutex
+	releaseDone bool
 }
 
 // StartResourceRecoveryTaskEventConsumerLeaseSession acquires a lease and
@@ -94,6 +96,9 @@ func (s *ResourceRecoveryTaskEventConsumerLeaseSession) run(ctx context.Context,
 				if ctx.Err() != nil {
 					return
 				}
+				s.mu.Lock()
+				s.lostErr = err
+				s.mu.Unlock()
 				select {
 				case s.lost <- err:
 				default:
@@ -141,32 +146,23 @@ func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Done() <-chan struct{} {
 // Close stops heartbeats, waits for the loop, then releases the last lease.
 // A lease already lost is not released using its stale fencing token.
 func (s *ResourceRecoveryTaskEventConsumerLeaseSession) Close(ctx context.Context) error {
-	if s == nil {
-		return nil
-	}
-	s.closeOnce.Do(func() {
+	if s == nil { return nil }
+	s.stopOnce.Do(func() {
 		s.cancel()
 		<-s.done
-		select {
-		case err, ok := <-s.lost:
-			if ok && err != nil {
-				s.closeErr = err
-				return
-			}
-		default:
-		}
-		if ctx == nil {
-			s.closeErr = fmt.Errorf("nil consumer lease close context")
-			return
-		}
-		if err := ctx.Err(); err != nil {
-			s.closeErr = err
-			return
-		}
-		s.mu.RLock()
-		lease := s.lease
-		s.mu.RUnlock()
-		s.closeErr = s.store.Release(ctx, lease)
 	})
-	return s.closeErr
+	s.releaseMu.Lock()
+	defer s.releaseMu.Unlock()
+	if s.releaseDone { return nil }
+
+	s.mu.RLock()
+	lostErr := s.lostErr
+	lease := s.lease
+	s.mu.RUnlock()
+	if lostErr != nil { return lostErr }
+	if ctx == nil { return fmt.Errorf("nil consumer lease close context") }
+	if err := ctx.Err(); err != nil { return err }
+	if err := s.store.Release(ctx, lease); err != nil { return err }
+	s.releaseDone = true
+	return nil
 }
