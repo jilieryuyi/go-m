@@ -12579,3 +12579,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a permutation regression that reverses evidence and generic-parameter order and verifies byte-for-byte equivalent Related entries.
 - Solver evidence ordering and primary diagnostic location selection are intentionally unchanged.
 - Local Go validation was not run; CI must allocate a runner before formatting/tests can be verified.
+
+
+## P9-214 — Constraint merge provenance and cache isolation (2026-12-06)
+
+- Added regression coverage for merging duplicate structural bounds from independent sources; all distinct source paths must remain available in canonical order.
+- Added clone-isolation coverage for lower-bound provenance maps.
+- Added cache-read isolation coverage for nested type substitutions returned by `GenericInferenceCache.Get`.
+- Confirmed the current relation representation retains one primary declaration span per logical subtype edge; multiple declaration spans require a compatible model extension and remain open work.
+- The inference cache stores successful substitutions only; failed diagnostics are not cache entries.
+- Local Go validation was not run; recent Actions runs failed before runner allocation.
