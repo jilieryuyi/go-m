@@ -276,30 +276,48 @@ func unifyCovariantTypeVariablesGraph(pattern, actual *Type, variables map[strin
 
 // genericTypeVariableNames collects distinct generic variables in a type tree.
 func genericTypeVariableNames(typ Type) []string {
-	seenNames:=make(map[string]bool); seenPointers:=make(map[*Type]bool)
-	values:=[]Type{typ}; var names []string
-	push:=func(p *Type){if p!=nil&&!seenPointers[p]{seenPointers[p]=true;values=append(values,*p)}}
-	for len(values)>0 {i:=len(values)-1;v:=values[i];values=values[:i]
-		if v.Kind==TypeVariable {if v.Name!=""&&!seenNames[v.Name]{seenNames[v.Name]=true;names=append(names,v.Name)};continue}
-		push(v.Item);push(v.Row);push(v.Return)
-		for i:=len(v.Fields)-1;i>=0;i--{values=append(values,v.Fields[i].Type)}
-		for i:=len(v.Parameters)-1;i>=0;i--{values=append(values,v.Parameters[i].Type)}
+	seenNames:=make(map[string]bool)
+	seenPointers:=make(map[*Type]bool)
+	values:=[]Type{typ}
+	var names []string
+	push:=func(pointer *Type){
+		if pointer!=nil&&!seenPointers[pointer] { seenPointers[pointer]=true;values=append(values,*pointer) }
+	}
+	for len(values)>0 {
+		index:=len(values)-1;current:=values[index];values=values[:index]
+		if current.Kind==TypeVariable {
+			if current.Name!=""&&!seenNames[current.Name] { seenNames[current.Name]=true;names=append(names,current.Name) }
+			continue
+		}
+		for i:=len(current.Parameters)-1;i>=0;i-- { values=append(values,current.Parameters[i].Type) }
+		for i:=len(current.Fields)-1;i>=0;i-- { values=append(values,current.Fields[i].Type) }
+		push(current.Return);push(current.Row);push(current.Item)
 	}
 	return names
 }
+
 func genericCallbackEvidenceVariableNames(callback Type) []string {
-	if callback.Kind!=TypeFunction||callback.Return==nil{return nil}
-	seenNames:=make(map[string]bool);seenPointers:=make(map[*Type]bool)
-	values:=[]Type{*callback.Return};var names []string
-	push:=func(p *Type){if p!=nil&&!seenPointers[p]{seenPointers[p]=true;values=append(values,*p)}}
-	for len(values)>0{i:=len(values)-1;v:=values[i];values=values[:i]
-		if v.Kind==TypeVariable{if v.Name!=""&&!seenNames[v.Name]{seenNames[v.Name]=true;names=append(names,v.Name)};continue}
-		push(v.Item);push(v.Row);push(v.Return)
-		for i:=len(v.Fields)-1;i>=0;i--{values=append(values,v.Fields[i].Type)}
-		// Callback parameter domains are contravariant and provide no evidence.
+	if callback.Kind!=TypeFunction||callback.Return==nil { return nil }
+	seenNames:=make(map[string]bool)
+	seenPointers:=make(map[*Type]bool)
+	values:=[]Type{*callback.Return}
+	var names []string
+	push:=func(pointer *Type){
+		if pointer!=nil&&!seenPointers[pointer] { seenPointers[pointer]=true;values=append(values,*pointer) }
+	}
+	for len(values)>0 {
+		index:=len(values)-1;current:=values[index];values=values[:index]
+		if current.Kind==TypeVariable {
+			if current.Name!=""&&!seenNames[current.Name] { seenNames[current.Name]=true;names=append(names,current.Name) }
+			continue
+		}
+		for i:=len(current.Fields)-1;i>=0;i-- { values=append(values,current.Fields[i].Type) }
+		push(current.Return);push(current.Row);push(current.Item)
+		// Nested function parameter domains reverse variance and provide no evidence.
 	}
 	return names
 }
+
 func genericConstraintMismatchPath(left, right Type) string {
 	if typeGraphHasCycle(left) || typeGraphHasCycle(right) { return "recursive" }
 	return genericConstraintMismatchPathAt(left, right, "")
