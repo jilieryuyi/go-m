@@ -13513,4 +13513,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Shutdown drains runnable work and waits for active prerequisites before failing unresolved dependents.
 - Memory and file stores deep-copy dependency slices. JSON format version remains compatible because new metadata fields are optional.
 - Terminal-history pruning now retains prerequisites referenced by unfinished tasks.
-- Added tests for priority order, dependency order, unknown/cyclic dependencies, snapshot isolation, file persistence, and pruning safety. CI validation remains required; no compile, unit, race, or vet pass is claimed. See docs/P10-213.md.
+- Added tests for priority order, dependency order, failed-prerequisite propagation, unknown/cyclic dependencies, snapshot isolation, file persistence, startup dependency validation, and pruning safety. Latest Actions run for commit 742d260 failed all five jobs before any step ran (zero steps); this is not evidence of source-level test failure, but no compile/test/race/vet pass is established. See docs/P10-213.md.
