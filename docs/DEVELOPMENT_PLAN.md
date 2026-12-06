@@ -5820,3 +5820,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep deterministic arc ordering, component traversal order, and per-node compact outgoing adjacency unchanged.
 - Add a multi-component regression test that exercises both propagation polarities across cyclic components.
 - Validate against SCC reference/equivalence tests and measure allocation changes on an available CI runner; make no unmeasured performance claims.
+
+
+## P9-160 — Validate flat SCC arc storage boundaries
+
+- Add focused coverage for isolated evidence-bearing variables, disconnected SCCs, lower-only component ranges, empty incoming ranges, and the no-relation case.
+- Recheck that component-relative Lower/Upper offsets are valid for empty ranges and for components with no Upper arcs.
+- Keep the P9-158/P9-159 contiguous storage layout stable while running the existing randomized SCC/reference equivalence suite on a functioning runner.
+- Close the storage-only optimization series after this validation and return to M language generic inference/runtime integration.
