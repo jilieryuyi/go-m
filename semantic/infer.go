@@ -760,11 +760,17 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	}
 	declaration := binding.Symbol.Declaration
 	if binding.Symbol.Kind == SymbolEach {
-		if contextual, ok := in.eachParameterTypes[declaration]; ok { return contextual }
+		if contextual, ok := in.eachParameterTypes[declaration]; ok {
+			in.declarations[declaration] = CloneType(contextual)
+			return CloneType(contextual)
+		}
 		return UnknownType()
 	}
 	if binding.Symbol.Kind == SymbolParameter {
-		if contextual, ok := in.parameterTypes[declaration]; ok { return contextual }
+		if contextual, ok := in.parameterTypes[declaration]; ok {
+			in.declarations[declaration] = CloneType(contextual)
+			return CloneType(contextual)
+		}
 	}
 	if narrowed, ok := in.narrowedTypes[declaration]; ok { return narrowed }
 	if typ, ok := in.declarations[declaration]; ok { return CloneType(typ) }
