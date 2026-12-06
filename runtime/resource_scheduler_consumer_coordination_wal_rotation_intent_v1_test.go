@@ -94,7 +94,7 @@ func (d walRotationIntentFaultDirV1) Sync() error { return d.syncErr }
 func (d walRotationIntentFaultDirV1) Close() error { return d.closeErr }
 
 func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
-	for _, stage := range []string{"create","chmod","write","short-write","sync","close","rename","remove"} {
+	for _, stage := range []string{"create","chmod","write","short-write","sync","close","rename"} {
 		t.Run(stage,func(t *testing.T) {
 			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
 			if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
@@ -105,8 +105,7 @@ func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
 				f,e:=os.CreateTemp(d,p); if e!=nil{return nil,e}; return walRotationIntentFaultTempV1{walRotationIntentTempFileV1:f,stage:stage,failure:failure},nil
 			}
 			if stage=="rename" { ops.rename=func(string,string)error{return failure} }
-			if stage=="remove" { ops.remove=func(string)error{return failure} }
-			next:=intent; next.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1; next.UpdatedAt=next.CreatedAt.Add(time.Second)
+						next:=intent; next.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1; next.UpdatedAt=next.CreatedAt.Add(time.Second)
 			got:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,next,ops)
 			if !errors.Is(got,failure) { t.Fatalf("injected cause not preserved: %v",got) }
 			after,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; if !bytes.Equal(before,after) { t.Fatal("pre-rename failure changed committed intent") }
@@ -137,4 +136,21 @@ func TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain(t *testing.T
 			if _,err:=LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir); err!=nil { t.Fatalf("renamed intent not visible after uncertain result: %v",err) }
 		})
 	}
+}
+
+func TestWALRotationIntentV1CleanupFailureJoinsPrimaryError(t *testing.T) {
+	ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
+	if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+	path:=filepath.Join(dir,".wal-rotation.intent.json"); before,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }
+	primaryErr:=fmt.Errorf("primary sync failure"); cleanupErr:=fmt.Errorf("temp cleanup failure")
+	ops:=defaultWALRotationIntentFileOpsV1()
+	ops.createTemp=func(d,p string)(walRotationIntentTempFileV1,error) {
+		f,e:=os.CreateTemp(d,p); if e!=nil{return nil,e}
+		return walRotationIntentFaultTempV1{walRotationIntentTempFileV1:f,stage:"sync",failure:primaryErr},nil
+	}
+	ops.remove=func(string)error{return cleanupErr}
+	next:=intent; next.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1; next.UpdatedAt=next.CreatedAt.Add(time.Second)
+	got:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,next,ops)
+	if !errors.Is(got,primaryErr)||!errors.Is(got,cleanupErr) { t.Fatalf("primary and cleanup causes must both survive: %v",got) }
+	after,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; if !bytes.Equal(before,after) { t.Fatal("cleanup failure changed committed intent") }
 }
