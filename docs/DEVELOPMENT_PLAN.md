@@ -5948,3 +5948,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Cover callback variance nested in List/Record/Table dependent bounds.
 - [ ] Assert source provenance on cycle-induced failures.
 - [ ] Run full tests, race detector, vet, and fuzz campaigns with retrievable CI logs.
+
+
+### P9-187 — Nested callback variance
+
+- [x] Reject nested callback arity and return-presence shape mismatches during structural constraint collection.
+- [x] Verify callback input upper-bound and callback result lower-bound inference through Table/Record/List nesting.
+- [x] Verify failed callback collection is atomic.
+- [ ] Cover optional-parameter mismatch and nested callback double-variance reversal.
+- [ ] Run full semantic tests and CI with retrievable logs.
