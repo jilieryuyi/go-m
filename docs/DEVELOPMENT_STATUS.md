@@ -28130,3 +28130,6 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added an explicit legacy-map migration helper that preserves digest, sequence, timestamp and coordination revision. Migration helper does not write state; persistence still requires snapshot CAS.
 - Compatibility boundary: legacy-only snapshots remain valid and readable. Anchored-chain checkpoint persistence remains rejected until its proof verifier and checkpoint writer are integrated; no retention deletion authority is added.
 - Added tests for representation divergence, clone isolation, migration preservation, atomic revision equality and file/memory store round-trip. Exact-HEAD CI/build/test/race/vet result must be checked before claiming validation.
+
+- Follow-up hardening: an idempotent retry against a legacy-only checkpoint now backfills its versioned identity while preserving the original checkpoint's coordination revision and timestamp; the enclosing snapshot CAS advances separately. Added a regression test.
+- Latest workflow for this batch: run 47715163547 (13477), all five jobs reported failure. Job-log retrieval returned BlobNotFound, so the failure cause is unknown; do not treat this as a confirmed code/test failure or as a pass.
