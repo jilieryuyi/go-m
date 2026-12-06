@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,7 +78,8 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&intent); err != nil { return zero, fmt.Errorf("decode WAL rotation intent: %w", err) }
-	if decoder.More() { return zero, fmt.Errorf("WAL rotation intent contains trailing JSON values") }
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF { return zero, fmt.Errorf("WAL rotation intent contains trailing JSON data") }
 	if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent); err != nil { return zero, fmt.Errorf("validate WAL rotation intent: %w", err) }
 	return intent, nil
 }
@@ -120,4 +122,31 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory: %w", err) }
 	if err := dir.Close(); err != nil { return fmt.Errorf("close WAL rotation intent directory: %w", err) }
 	return nil
+}
+
+
+// ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1 removes
+// a prior intent only when the authoritative manifest proves that exact
+// rotation was committed. It must be called while holding .wal-rotation.lock.
+func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context, directory string, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1) error {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation intent context") }
+	if err := ctx.Err(); err != nil { return err }
+	if store == nil { return fmt.Errorf("nil WAL manifest store") }
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+	if os.IsNotExist(err) { return nil }
+	if err != nil { return err }
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { return fmt.Errorf("cannot clear an uncommitted WAL rotation intent") }
+	manifest, err := store.Load(ctx)
+	if err != nil { return err }
+	if manifest.Generation != intent.TargetGeneration || manifest.ActiveSegmentID != intent.NextActiveSegmentID ||
+		manifest.ActiveFileName != intent.NextActiveFileName || len(manifest.Segments) == 0 ||
+		manifest.Segments[len(manifest.Segments)-1] != intent.Sealed {
+		return fmt.Errorf("authoritative WAL manifest does not prove the recorded rotation committed")
+	}
+	path := filepath.Join(directory, ".wal-rotation.intent.json")
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
+	dir, err := os.Open(directory)
+	if err != nil { return fmt.Errorf("open WAL rotation intent directory: %w", err) }
+	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory after clear: %w", err) }
+	return dir.Close()
 }
