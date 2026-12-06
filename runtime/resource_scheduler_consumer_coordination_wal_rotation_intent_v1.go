@@ -1,0 +1,123 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const resourceRecoveryTaskConsumerWALRotationIntentVersionV1 = 1
+
+type ResourceRecoveryTaskConsumerWALRotationPhaseV1 string
+
+const (
+	ResourceRecoveryTaskConsumerWALRotationPreparedV1 ResourceRecoveryTaskConsumerWALRotationPhaseV1 = "prepared"
+	ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 ResourceRecoveryTaskConsumerWALRotationPhaseV1 = "active_created"
+	ResourceRecoveryTaskConsumerWALRotationCommittedV1 ResourceRecoveryTaskConsumerWALRotationPhaseV1 = "committed"
+)
+
+// ResourceRecoveryTaskConsumerWALRotationIntentV1 is durable provenance for
+// one rotation attempt. The manifest remains authoritative; this record only
+// describes the exact transition the coordinator intended to perform.
+type ResourceRecoveryTaskConsumerWALRotationIntentV1 struct {
+	Version int `json:"version"`
+	RotationID string `json:"rotation_id"`
+	Phase ResourceRecoveryTaskConsumerWALRotationPhaseV1 `json:"phase"`
+	SourceGeneration uint64 `json:"source_generation"`
+	TargetGeneration uint64 `json:"target_generation"`
+	Sealed ResourceRecoveryTaskConsumerWALSegmentV1 `json:"sealed_segment"`
+	NextActiveSegmentID string `json:"next_active_segment_id"`
+	NextActiveFileName string `json:"next_active_file_name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+	if intent.Version != resourceRecoveryTaskConsumerWALRotationIntentVersionV1 { return fmt.Errorf("unsupported WAL rotation intent version %d", intent.Version) }
+	if intent.RotationID == "" || strings.ContainsAny(intent.RotationID, "/\\\\") || intent.RotationID == "." || intent.RotationID == ".." { return fmt.Errorf("invalid WAL rotation ID") }
+	if intent.SourceGeneration == ^uint64(0) || intent.TargetGeneration != intent.SourceGeneration+1 { return fmt.Errorf("WAL rotation intent generations must be consecutive") }
+	if intent.NextActiveSegmentID == "" || strings.ContainsAny(intent.NextActiveSegmentID, "/\\\\") || intent.NextActiveSegmentID == "." || intent.NextActiveSegmentID == ".." { return fmt.Errorf("invalid next active WAL segment ID") }
+	if intent.NextActiveFileName == "" || filepath.Base(intent.NextActiveFileName) != intent.NextActiveFileName || strings.ContainsAny(intent.NextActiveFileName, "/\\\\") || intent.NextActiveFileName == "." || intent.NextActiveFileName == ".." { return fmt.Errorf("invalid next active WAL filename") }
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{intent.Sealed}}); err != nil { return fmt.Errorf("invalid sealed WAL intent metadata: %w", err) }
+	if intent.Sealed.ID == intent.NextActiveSegmentID || intent.Sealed.FileName == intent.NextActiveFileName { return fmt.Errorf("sealed and replacement active WAL identities must differ") }
+	if intent.Sealed.LastSequence == ^uint64(0) { return fmt.Errorf("sealed WAL sequence is exhausted") }
+	if intent.CreatedAt.IsZero() || intent.UpdatedAt.IsZero() || intent.UpdatedAt.Before(intent.CreatedAt) { return fmt.Errorf("invalid WAL rotation intent timestamps") }
+	switch intent.Phase {
+	case ResourceRecoveryTaskConsumerWALRotationPreparedV1, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, ResourceRecoveryTaskConsumerWALRotationCommittedV1:
+	default: return fmt.Errorf("invalid WAL rotation intent phase %q", intent.Phase)
+	}
+	return nil
+}
+
+func walRotationIntentPhaseRankV1(phase ResourceRecoveryTaskConsumerWALRotationPhaseV1) int {
+	switch phase {
+	case ResourceRecoveryTaskConsumerWALRotationPreparedV1: return 1
+	case ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1: return 2
+	case ResourceRecoveryTaskConsumerWALRotationCommittedV1: return 3
+	default: return 0
+	}
+}
+
+// LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1 reads and validates
+// the durable rotation intent. os.ErrNotExist means no interrupted rotation.
+func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error) {
+	var zero ResourceRecoveryTaskConsumerWALRotationIntentV1
+	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation intent context") }
+	if err := ctx.Err(); err != nil { return zero, err }
+	if directory == "" { return zero, fmt.Errorf("empty WAL rotation intent directory") }
+	path := filepath.Join(directory, ".wal-rotation.intent.json")
+	data, err := os.ReadFile(path)
+	if err != nil { return zero, err }
+	var intent ResourceRecoveryTaskConsumerWALRotationIntentV1
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&intent); err != nil { return zero, fmt.Errorf("decode WAL rotation intent: %w", err) }
+	if decoder.More() { return zero, fmt.Errorf("WAL rotation intent contains trailing JSON values") }
+	if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent); err != nil { return zero, fmt.Errorf("validate WAL rotation intent: %w", err) }
+	return intent, nil
+}
+
+// SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1 durably advances a
+// single intent. Callers must hold .wal-rotation.lock for the entire
+// read/modify/write transaction; phase regression and identity changes fail.
+func SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation intent context") }
+	if err := ctx.Err(); err != nil { return err }
+	if directory == "" { return fmt.Errorf("empty WAL rotation intent directory") }
+	if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(next); err != nil { return err }
+	path := filepath.Join(directory, ".wal-rotation.intent.json")
+	current, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+	if err == nil {
+		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
+			current.Sealed != next.Sealed || current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
+			return fmt.Errorf("WAL rotation intent identity is immutable")
+		}
+		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
+		if walRotationIntentPhaseRankV1(next.Phase) > walRotationIntentPhaseRankV1(current.Phase)+1 { return fmt.Errorf("WAL rotation intent phase cannot skip a durable stage") }
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := ctx.Err(); err != nil { return err }
+	data, err := json.Marshal(next)
+	if err != nil { return fmt.Errorf("encode WAL rotation intent: %w", err) }
+	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL rotation intent directory: %w", err) }
+	temp, err := os.CreateTemp(directory, ".wal-rotation.intent-*.tmp")
+	if err != nil { return fmt.Errorf("create WAL rotation intent temp file: %w", err) }
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL rotation intent: %w", err) }
+	if _, err := temp.Write(data); err != nil { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", err) }
+	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL rotation intent: %w", err) }
+	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation intent: %w", err) }
+	if err := os.Rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL rotation intent: %w", err) }
+	dir, err := os.Open(directory)
+	if err != nil { return fmt.Errorf("open WAL rotation intent directory: %w", err) }
+	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory: %w", err) }
+	if err := dir.Close(); err != nil { return fmt.Errorf("close WAL rotation intent directory: %w", err) }
+	return nil
+}
