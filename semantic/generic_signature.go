@@ -23,9 +23,26 @@ type GenericSignature struct {
 
 // GenericSignatureError describes an invalid binder declaration or failed
 // instantiation while retaining the offending variable and bound direction.
+// GenericDiagnosticCode classifies machine-readable generic-signature failures.
+// Codes are stable API values; Reason remains human-readable and may evolve.
+type GenericDiagnosticCode string
+
+const (
+	GenericDiagnosticInvalidSignature GenericDiagnosticCode = "generic.invalid_signature"
+	GenericDiagnosticInferenceFailure GenericDiagnosticCode = "generic.inference_failure"
+	GenericDiagnosticShapeMismatch GenericDiagnosticCode = "generic.shape_mismatch"
+	GenericDiagnosticBoundViolation GenericDiagnosticCode = "generic.bound_violation"
+	GenericDiagnosticPropagationFailure GenericDiagnosticCode = "generic.propagation_failure"
+)
+
+// GenericSignatureError describes an invalid binder declaration or failed
+// instantiation. Code and Path allow callers to inspect failures without
+// parsing the human-readable Reason string.
 type GenericSignatureError struct {
 	Variable string
 	Reason string
+	Code GenericDiagnosticCode
+	Path string
 }
 
 func (e *GenericSignatureError) Error() string {
@@ -108,7 +125,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 
 	constraints := NewGenericConstraintSet()
 	if mismatchPath := genericCallbackShapeMismatchPath(s.Function, actual, "function"); mismatchPath != "" {
-		return Type{}, nil, &GenericSignatureError{Reason:"actual callback shape is incompatible at "+mismatchPath}
+		return Type{}, nil, &GenericSignatureError{Reason:"actual callback shape is incompatible at "+mismatchPath, Code:GenericDiagnosticShapeMismatch, Path:mismatchPath}
 	}
 	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
 		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature"}
@@ -177,7 +194,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 					staged := NewGenericConstraintSet()
 					boundPath := "declared."+parameter.Name+"."+bound.label
 					if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
-						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath}
+						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath, Code:GenericDiagnosticShapeMismatch, Path:mismatchPath}
 					}
 					if !collectGenericBoundsAtPolarity(*bound.typ, candidate, bound.polarity, staged, boundPath) {
 						return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String()}
