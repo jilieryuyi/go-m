@@ -13164,3 +13164,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `CacheMaintenanceResult` and cumulative `HitRate` reporting.
 - Added tests for snapshot-cap eviction, partial entry trimming, newly enabled expiration, hit-rate calculation, normalization, and concurrent read/store/reconfiguration.
 - See `docs/P10-153.md`. Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified.
+
+## P10-154 — Atomic native registry installation (2026-12-06)
+
+- Added `Environment.DefineValues` for atomic publication of initialized value bindings. It validates the complete batch before mutation and advances the environment revision once per successful non-empty batch.
+- Changed `NativeRegistry.Install` to publish its complete sorted callable snapshot atomically. A local binding conflict no longer leaves a partially installed registry; parent-scope shadowing remains supported.
+- Added regressions for batch validation, all-or-nothing conflict behavior, complete native callable installation, and parent shadowing.
+- See `docs/P10-154.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
