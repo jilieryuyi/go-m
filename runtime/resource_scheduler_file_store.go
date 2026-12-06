@@ -58,9 +58,6 @@ func (s *FileResourceRecoveryTaskStore) load() error {
 		if os.IsNotExist(err) { return nil }
 		return fmt.Errorf("read recovery task store: %w", err)
 	}
-	// A backup may remain if the process stopped after installing the new
-	// snapshot but before deleting the previous snapshot.
-	_ = os.Remove(backupPath)
 	var snapshot resourceRecoveryStoreFile
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		return fmt.Errorf("decode recovery task store %q: %w", s.path, err)
@@ -77,6 +74,10 @@ func (s *FileResourceRecoveryTaskStore) load() error {
 		}
 		s.records[record.ID] = record
 	}
+	// A backup may remain if the process stopped after installing the new
+	// snapshot but before deleting the previous snapshot. Remove it only after
+	// the primary snapshot has been fully decoded and validated.
+	_ = os.Remove(backupPath)
 	return nil
 }
 
