@@ -12272,3 +12272,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Semantic type conversion preserves the variable identity; source-level generic invocation inference now has a path from parsed M syntax into the existing generic unifier.
 - Added tests for generic identity return inference and conflicting evidence across parameters. See [P9-172](P9-172.md).
 - This is an explicit variable reference form; a separate declaration/constraint syntax and full generic scope diagnostics remain future work.
+
+
+## P9-173 — Structural evidence for explicit generic type variables
+
+- Added source-level inference tests proving `typevar T` can be inferred through a list parameter (`{typevar T}`).
+- Added a multi-parameter case where one variable receives evidence from both a nested list item and a scalar parameter.
+- Added a negative case requiring a diagnostic when those two evidence sources conflict.
+- This increment strengthens the semantic test contract; it does not add runtime specialization or establish complete generic conformance.
+- Exact-HEAD formatting, compilation, tests, race, and vet remain unverified until CI provides an executable runner.
