@@ -212,6 +212,10 @@ type GenericConstraintSet struct {
 	componentGraphVersion uint64
 	componentGraphCached bool
 	componentGraphCache GenericConstraintComponentGraph
+	// componentGraphPosition maps each cached component index to its topological
+	// position, allowing constant-time forward-edge checks during incremental
+	// relation insertion.
+	componentGraphPosition []int
 }
 
 type genericVariableBounds struct {
