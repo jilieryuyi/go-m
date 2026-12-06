@@ -36,6 +36,8 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 	graph := GenericConstraintComponentGraph{Components: components}
 	if len(components) == 0 {
 		s.componentGraphCache = graph
+		s.componentGraphAdjacency = nil
+		s.componentGraphPosition = nil
 		s.componentGraphVersion = s.relationVersion
 		s.componentGraphCached = true
 		return graph
@@ -111,6 +113,9 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		return
 	}
 	graph := &s.componentGraphCache
+	if len(s.componentGraphAdjacency) != len(graph.Components) {
+		s.componentGraphAdjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
+	}
 	componentOf := make(map[string]int)
 	for index, component := range graph.Components {
 		for _, name := range component {
@@ -158,10 +163,6 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	// A backward edge may still be acyclic. Search only in that case; finding
 	// from from the target proves that the new edge would merge SCCs.
 	adjacency := s.componentGraphAdjacency
-	if len(adjacency) != len(graph.Components) {
-		adjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
-		s.componentGraphAdjacency = adjacency
-	}
 	seen := make([]bool, len(graph.Components))
 	stack := []int{to}
 	seen[to] = true
