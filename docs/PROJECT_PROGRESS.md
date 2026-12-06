@@ -3899,3 +3899,12 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Regression coverage includes A-to-B handoff, old-owner fencing, new-owner acceptance, historical effect retention, stale revision, token mismatch, and multi-holder rejection.
 - Important schema limitation: the current aggregate snapshot stores one lease per group. P10-242 explicitly rejects assignments requiring multiple simultaneous lease holders. A future schema version must introduce per-consumer leases before claiming support for multi-consumer group ownership.
 - Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI are not yet verified. Overall completion estimate remains approximately 38% (33–43%, low confidence).
+
+## 2026-12-07 P10-243 multi-consumer schema foundation
+
+- Added an explicit v2 coordination snapshot with leases keyed by group and consumer, allowing the schema to represent multiple lease holders in one group.
+- Added v2 validation for group/member/lease/owner identity, duplicate task owners/effects, payload hashes, and effect-owner history.
+- Added deep cloning for nested lease maps and effect payloads.
+- Added a validated v1-to-v2 migration helper preserving revision, groups, lease generation, owner tokens, and committed effect history.
+- This milestone does not switch the v1 file store or adapters to v2; persisted format and runtime integration remain a follow-up. No compatibility cutover is claimed.
+- Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI remain unverified. Overall project estimate remains approximately 38% (33–43%, low confidence).
