@@ -8,7 +8,7 @@ import (
 
 func ownershipTestState(consumer string, memberGeneration, epoch uint64) ResourceRecoveryTaskConsumerGroupState {
 	return ResourceRecoveryTaskConsumerGroupState{
-		GroupID:"fenced", Revision:4, Epoch:epoch,
+		GroupID:"fenced", Revision:1, Epoch:epoch,
 		Members:map[string]ResourceRecoveryTaskConsumerGroupMember{
 			consumer:{ConsumerID:consumer, Generation:memberGeneration, JoinedAt:time.Now(), HeartbeatAt:time.Now(), ExpiresAt:time.Now().Add(time.Minute)},
 		},
@@ -43,8 +43,8 @@ func TestOwnershipTokenRejectsStaleEpochMemberAndLeaseGeneration(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 
 	staleEpoch:=ownershipTestState("worker",3,9)
-	staleEpoch.Revision=5
-	if err:=groups.CompareAndSwap(ctx,4,staleEpoch); err!=nil { t.Fatal(err) }
+	staleEpoch.Revision=2
+	if err:=groups.CompareAndSwap(ctx,1,staleEpoch); err!=nil { t.Fatal(err) }
 	if err:=ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx,groups,leases,token); err==nil { t.Fatal("stale epoch accepted") }
 
 	memberGroups:=NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
