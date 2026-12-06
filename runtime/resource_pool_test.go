@@ -97,3 +97,19 @@ func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	close(unblock)
 	if err := <-firstDone; err != nil { t.Fatal(err) }
 }
+
+func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "close-retry", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("first cleanup fails") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected first cleanup failure") }
+	if err := pool.Close(context.Background()); err != nil { t.Fatalf("Close should retry and clean failed entry: %v", err) }
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after close: %+v", stats) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+}
