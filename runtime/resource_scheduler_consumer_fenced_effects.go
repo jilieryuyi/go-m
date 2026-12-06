@@ -23,19 +23,30 @@ type ResourceRecoveryTaskConsumerFencedEffect struct {
 	CommittedAt time.Time
 }
 
+type resourceRecoveryTaskConsumerEffectKey struct {
+	groupID string
+	taskID string
+	effectID string
+}
+
+type resourceRecoveryTaskConsumerTaskKey struct {
+	groupID string
+	taskID string
+}
+
 // MemoryResourceRecoveryTaskConsumerFencedEffectStore is a process-local
 // fencing authority and idempotent result sink. Ownership activation and
 // effect commit are serialized by the same mutex.
 type MemoryResourceRecoveryTaskConsumerFencedEffectStore struct {
 	mu sync.Mutex
-	owners map[string]ResourceRecoveryTaskConsumerOwnershipToken
-	effects map[string]ResourceRecoveryTaskConsumerFencedEffect
+	owners map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken
+	effects map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect
 }
 
 func NewMemoryResourceRecoveryTaskConsumerFencedEffectStore() *MemoryResourceRecoveryTaskConsumerFencedEffectStore {
 	return &MemoryResourceRecoveryTaskConsumerFencedEffectStore{
-		owners: make(map[string]ResourceRecoveryTaskConsumerOwnershipToken),
-		effects: make(map[string]ResourceRecoveryTaskConsumerFencedEffect),
+		owners: make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken),
+		effects: make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect),
 	}
 }
 
@@ -50,8 +61,9 @@ func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil { return err }
-	if s.owners == nil { s.owners = make(map[string]ResourceRecoveryTaskConsumerOwnershipToken) }
-	current, exists := s.owners[token.TaskID]
+	if s.owners == nil { s.owners = make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken) }
+	key := resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID, taskID:token.TaskID}
+	current, exists := s.owners[key]
 	if exists {
 		if token.AssignmentEpoch < current.AssignmentEpoch { return fmt.Errorf("ownership assignment epoch cannot move backwards") }
 		if token.AssignmentEpoch == current.AssignmentEpoch {
@@ -61,7 +73,7 @@ func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(
 			if token.MemberGeneration == current.MemberGeneration && token.LeaseGeneration == current.LeaseGeneration { return nil }
 		}
 	}
-	s.owners[token.TaskID] = token
+	s.owners[key] = token
 	return nil
 }
 
@@ -78,10 +90,10 @@ func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) CommitFenced(ctx c
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil { return err }
-	current, ok := s.owners[token.TaskID]
+	current, ok := s.owners[resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID, taskID:token.TaskID}]
 	if !ok || current != token { return fmt.Errorf("stale task ownership token") }
-	if s.effects == nil { s.effects = make(map[string]ResourceRecoveryTaskConsumerFencedEffect) }
-	key := token.TaskID + "\x00" + effectID
+	if s.effects == nil { s.effects = make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect) }
+	key := resourceRecoveryTaskConsumerEffectKey{groupID:token.GroupID, taskID:token.TaskID, effectID:effectID}
 	if previous, exists := s.effects[key]; exists {
 		if previous.PayloadHash != hash || !bytes.Equal(previous.Payload, effect) { return fmt.Errorf("effect ID %q was already committed with different payload", effectID) }
 		return nil
@@ -96,11 +108,11 @@ func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) CommitFenced(ctx c
 }
 
 // GetEffect returns a detached copy of a committed effect.
-func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) GetEffect(taskID, effectID string) (ResourceRecoveryTaskConsumerFencedEffect, bool) {
+func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) GetEffect(groupID, taskID, effectID string) (ResourceRecoveryTaskConsumerFencedEffect, bool) {
 	if s == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	effect, ok := s.effects[taskID+"\x00"+effectID]
+	effect, ok := s.effects[resourceRecoveryTaskConsumerEffectKey{groupID:groupID, taskID:taskID, effectID:effectID}]
 	if !ok { return ResourceRecoveryTaskConsumerFencedEffect{}, false }
 	effect.Payload = append([]byte(nil), effect.Payload...)
 	return effect, true
