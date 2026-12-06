@@ -161,14 +161,16 @@ var ErrSessionSharedResourceReleasing = fmt.Errorf("M shared resource release is
 // reference; each successful ShareTo call adds one independently released
 // reference to the target session.
 type SessionSharedResource struct {
-	mu       sync.Mutex
-	refs     int
-	holders  map[*EvaluationSession]int
+	mu sync.Mutex
+	refs int
+	holders map[*EvaluationSession]int
 	released bool
 	releasing bool
-	failed   bool
-	cleanup  func() error
+	failed bool
+	cleanup func() error
+	cleanupWithContext func(context.Context) error
 }
+
 type SessionSharedResourceStats struct {
 	References int
 	Holders int
@@ -179,7 +181,9 @@ type SessionSharedResourceStats struct {
 
 // Stats returns a point-in-time snapshot of shared-resource ownership.
 func (r *SessionSharedResource) Stats() SessionSharedResourceStats {
-	if r == nil { return SessionSharedResourceStats{} }
+	if r == nil {
+		return SessionSharedResourceStats{}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return SessionSharedResourceStats{
@@ -188,12 +192,24 @@ func (r *SessionSharedResource) Stats() SessionSharedResourceStats {
 	}
 }
 
-
 // RetryCleanup retries the underlying release after the final holder's
 // cleanup failed. It never repeats a successful release.
 func (r *SessionSharedResource) RetryCleanup() error {
+	return r.RetryCleanupContext(context.Background())
+}
+
+// RetryCleanupContext retries a failed final release with caller-controlled
+// cancellation and deadlines. A nil or canceled context is rejected before
+// the resource enters the releasing state.
+func (r *SessionSharedResource) RetryCleanupContext(ctx context.Context) error {
 	if r == nil {
 		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil shared resource cleanup context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	r.mu.Lock()
 	if r.released {
@@ -205,9 +221,15 @@ func (r *SessionSharedResource) RetryCleanup() error {
 		return fmt.Errorf("shared resource is not in a retryable failed state")
 	}
 	r.releasing = true
-	cleanup := r.cleanup
+	cleanup, cleanupWithContext := r.cleanup, r.cleanupWithContext
 	r.mu.Unlock()
-	err := runSessionCleanup(cleanup)
+
+	var err error
+	if cleanupWithContext != nil {
+		err = runSessionContextCleanup(ctx, cleanupWithContext)
+	} else {
+		err = runSessionCleanup(cleanup)
+	}
 	r.mu.Lock()
 	r.releasing = false
 	if err != nil {
@@ -221,8 +243,15 @@ func (r *SessionSharedResource) RetryCleanup() error {
 }
 
 func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
+	return r.releaseForContext(context.Background(), holder)
+}
+
+func (r *SessionSharedResource) releaseForContext(ctx context.Context, holder *EvaluationSession) error {
 	if r == nil || holder == nil {
 		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("nil shared resource cleanup context")
 	}
 	r.mu.Lock()
 	if r.released {
@@ -233,7 +262,7 @@ func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
 		retryable := r.refs == 0 && r.failed
 		r.mu.Unlock()
 		if retryable {
-			return r.RetryCleanup()
+			return r.RetryCleanupContext(ctx)
 		}
 		return nil
 	}
@@ -252,9 +281,15 @@ func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
 		return ErrSessionSharedResourceReleasing
 	}
 	r.releasing = true
-	cleanup := r.cleanup
+	cleanup, cleanupWithContext := r.cleanup, r.cleanupWithContext
 	r.mu.Unlock()
-	err := runSessionCleanup(cleanup)
+
+	var err error
+	if cleanupWithContext != nil {
+		err = runSessionContextCleanup(ctx, cleanupWithContext)
+	} else {
+		err = runSessionCleanup(cleanup)
+	}
 	r.mu.Lock()
 	r.releasing = false
 	if err != nil {
@@ -302,18 +337,20 @@ func (s *EvaluationSession) ShareTo(target *EvaluationSession, resource *Session
 	s.resourceMu.Unlock()
 
 	var once sync.Once
-	release := func() (releaseErr error) {
-		once.Do(func() { releaseErr = resource.releaseFor(target) })
+	release := func(ctx context.Context) (releaseErr error) {
+		once.Do(func() { releaseErr = resource.releaseForContext(ctx, target) })
 		return releaseErr
 	}
-	unregister, err := target.RegisterCleanup(name, release)
+	_, unregister, err := target.RegisterCleanupContextResource(name, func(ctx context.Context) error {
+		return release(ctx)
+	})
 	if err != nil {
-		_ = release()
+		_ = release(context.Background())
 		return nil, err
 	}
 	return func() {
 		unregister()
-		_ = release()
+		_ = release(context.Background())
 	}, nil
 }
 
@@ -321,14 +358,33 @@ func (s *EvaluationSession) ShareTo(target *EvaluationSession, resource *Session
 // returns a lease that may be explicitly shared with descendant sessions.
 // The underlying cleanup runs only after the owner and all borrowers release.
 func (s *EvaluationSession) RegisterSharedResource(name string, cleanup func() error) (*SessionSharedResource, error) {
-	if s == nil {
-		return nil, fmt.Errorf("nil M evaluation session")
-	}
 	if cleanup == nil {
 		return nil, fmt.Errorf("nil session cleanup callback")
 	}
-	resource := &SessionSharedResource{refs: 1, holders: map[*EvaluationSession]int{s: 1}, cleanup: cleanup}
-	if _, err := s.RegisterCleanup(name, func() error { return resource.releaseFor(s) }); err != nil {
+	return s.registerSharedResource(name, cleanup, nil)
+}
+
+// RegisterSharedResourceContext registers a shared resource whose final
+// cleanup callback receives the session's Close context and can honor its
+// cancellation or deadline.
+func (s *EvaluationSession) RegisterSharedResourceContext(name string, cleanup func(context.Context) error) (*SessionSharedResource, error) {
+	if cleanup == nil {
+		return nil, fmt.Errorf("nil session cleanup callback")
+	}
+	return s.registerSharedResource(name, nil, cleanup)
+}
+
+func (s *EvaluationSession) registerSharedResource(name string, cleanup func() error, cleanupWithContext func(context.Context) error) (*SessionSharedResource, error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil M evaluation session")
+	}
+	resource := &SessionSharedResource{
+		refs: 1, holders: map[*EvaluationSession]int{s: 1},
+		cleanup: cleanup, cleanupWithContext: cleanupWithContext,
+	}
+	if _, _, err := s.RegisterCleanupContextResource(name, func(ctx context.Context) error {
+		return resource.releaseForContext(ctx, s)
+	}); err != nil {
 		return nil, err
 	}
 	return resource, nil
