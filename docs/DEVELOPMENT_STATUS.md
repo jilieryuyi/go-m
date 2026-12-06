@@ -13935,7 +13935,7 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Local gofmt/build/test/race/vet have not been executed; GitHub Actions results must be checked separately. See docs/P10-238.md.
  -bench 'BenchmarkOutbox' -benchmem`.
 - Replaced the per-Outbox full Effects scan in v2 snapshot validation with identity-map lookup, eliminating a quadratic matching loop.
-- Benchmarks intentionally isolate in-memory clone/index costs; JSON serialization, filesystem I/O/fsync, file-lock contention, and CAS write amplification remain unmeasured. No numerical claims until executed on a known environment. See docs/P10-281.md.
+- In-memory benchmarks isolate clone/index costs; file-backed benchmarks additionally measure JSON decode, snapshot validation, local file locking, and clone costs. JSON write/fsync and CAS write amplification are not included in these read benchmarks. No numerical claims until executed on a known environment. See docs/P10-281.md.
 - Local formatting, compilation, tests, race checks, vet, and benchmark execution have not been run; no passing test result is claimed.
 
 ## P10-280 — Graceful Outbox Dispatcher shutdown
