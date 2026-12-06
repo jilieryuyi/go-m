@@ -41,7 +41,7 @@ func TestInspectWALReaderLeasesV1ReportsValidMalformedAndNonRegularEntries(t *te
 		switch {
 		case entry.Name == filepath.Base(lease.path):
 			valid++
-			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() {
+			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessStartTicks == 0 {
 				t.Fatalf("live lease metadata was not parsed: %+v", entry)
 			}
 		case entry.Name == "reader-malformed.lease":
@@ -78,7 +78,7 @@ func TestParseWALReaderLeaseMetadataV1RejectsAmbiguousMetadata(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, _, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data)); err == nil {
+			if _, _, _, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data)); err == nil {
 				t.Fatal("ambiguous metadata unexpectedly accepted")
 			}
 		})
@@ -139,4 +139,17 @@ func TestWALReaderLeaseV1SurvivesOwnerProcessExit(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("crashed owner lease must remain fail-closed and count as active, got %d", count)
 	}
+}
+
+func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testing.T) {
+ when := "2026-12-07T00:00:00Z"
+ cases := []struct{name,data string; want uint64}{
+  {"legacy", "pid=42\\ncreated_at="+when+"\\n", 0},
+  {"identity", "pid=42\\ncreated_at="+when+"\\nprocess_start_ticks=12345\\n", 12345},
+ }
+ for _, tc := range cases { t.Run(tc.name,func(t *testing.T) {
+  pid, created, ticks, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
+  if err != nil { t.Fatal(err) }
+  if pid != 42 || created.IsZero() || ticks != tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
+ }) }
 }
