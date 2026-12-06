@@ -1447,3 +1447,114 @@ func TestNativeRegistryUnregisterBatchIsAtomic(t *testing.T) {
 		t.Fatalf("duplicate batch removal changed registry: %s", got)
 	}
 }
+
+func TestNativeRegistryRevisionTracksSuccessfulMutations(t *testing.T) {
+	registry := NewNativeRegistry()
+	if got := registry.Revision(); got != 0 {
+		t.Fatalf("initial revision = %d, want 0", got)
+	}
+	makeFunction := func(name string, result int64) *NativeFunction {
+		return &NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) { return NumberFromInt64(result), nil },
+		}
+	}
+	if err := registry.RegisterBatch([]*NativeFunction{makeFunction("A", 1), makeFunction("B", 2)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := registry.Revision(); got != 1 {
+		t.Fatalf("batch registration revision = %d, want 1", got)
+	}
+	if err := registry.Register(makeFunction("A", 3)); !errors.Is(err, ErrDuplicateNative) {
+		t.Fatalf("duplicate registration error = %v", err)
+	}
+	if got := registry.Revision(); got != 1 {
+		t.Fatalf("failed registration advanced revision to %d", got)
+	}
+	if err := registry.ReplaceBatch([]*NativeFunction{makeFunction("A", 10), makeFunction("C", 30)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := registry.Revision(); got != 2 {
+		t.Fatalf("replacement revision = %d, want 2", got)
+	}
+	if err := registry.UnregisterBatch([]string{"B", "C"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := registry.Revision(); got != 3 {
+		t.Fatalf("batch removal revision = %d, want 3", got)
+	}
+	if err := registry.Unregister("A"); err != nil {
+		t.Fatal(err)
+	}
+	if got := registry.Revision(); got != 4 {
+		t.Fatalf("single removal revision = %d, want 4", got)
+	}
+}
+
+func TestNativeRegistryReplaceBatchIsAtomicAndReplacesImplementation(t *testing.T) {
+	registry := NewNativeRegistry()
+	makeFunction := func(name string, result int64) *NativeFunction {
+		return &NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) { return NumberFromInt64(result), nil },
+		}
+	}
+	if err := registry.RegisterBatch([]*NativeFunction{makeFunction("A", 1), makeFunction("B", 2)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.ReplaceBatch([]*NativeFunction{makeFunction("A", 10), {Name: "Invalid"}}); !errors.Is(err, ErrInvalidNativeFunction) {
+		t.Fatalf("invalid replacement error = %v, want ErrInvalidNativeFunction", err)
+	}
+	if got := registry.Revision(); got != 1 {
+		t.Fatalf("failed replacement revision = %d, want 1", got)
+	}
+	a, err := registry.Get("A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.Call(nil).String(); got != "1" {
+		t.Fatalf("failed replacement changed A result to %s", got)
+	}
+	if err := registry.ReplaceBatch([]*NativeFunction{makeFunction("A", 10), makeFunction("C", 30)}); err != nil {
+		t.Fatal(err)
+	}
+	a, err = registry.Get("A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.Call(nil).String(); got != "10" {
+		t.Fatalf("replacement A result = %s, want 10", got)
+	}
+	if _, err := registry.Get("B"); err != nil {
+		t.Fatalf("replacement unexpectedly removed unrelated B: %v", err)
+	}
+}
+
+func TestNativeRegistryVersionedSnapshotKeepsRevisionAndDescriptorsConsistent(t *testing.T) {
+	registry := NewNativeRegistry()
+	makeFunction := func(name string, result int64) *NativeFunction {
+		return &NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) { return NumberFromInt64(result), nil },
+		}
+	}
+	if err := registry.RegisterBatch([]*NativeFunction{makeFunction("Z", 1), makeFunction("A", 2)}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := registry.VersionedSnapshot()
+	if snapshot.Revision != 1 || len(snapshot.Functions) != 2 {
+		t.Fatalf("snapshot revision/functions = %d/%d", snapshot.Revision, len(snapshot.Functions))
+	}
+	if snapshot.Functions[0].Name != "A" || snapshot.Functions[1].Name != "Z" {
+		t.Fatalf("snapshot order = %s, %s", snapshot.Functions[0].Name, snapshot.Functions[1].Name)
+	}
+	if err := registry.ReplaceBatch([]*NativeFunction{makeFunction("A", 20)}); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Revision != 1 || snapshot.Functions[0].Call(nil).String() != "2" {
+		t.Fatal("previous snapshot changed after registry replacement")
+	}
+	if got := registry.Revision(); got != 2 {
+		t.Fatalf("live registry revision = %d, want 2", got)
+	}
+}
