@@ -466,9 +466,15 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 			seen[key]=true
 		}
 		if l.Kind==TypeUnknown||r.Kind==TypeUnknown||l.Kind==TypeAny||r.Kind==TypeAny||l.Kind==TypeNever||r.Kind==TypeNever { continue }
-		for l.Kind==TypeNullable&&l.Item!=nil { l=*l.Item; current.leftID=lPointer(current.leftID,l) }
-		for r.Kind==TypeNullable&&r.Item!=nil { r=*r.Item; current.rightID=lPointer(current.rightID,r) }
-		if l.Kind==TypeNull||r.Kind==TypeNull { continue }
+		for l.Kind==TypeNullable {
+			if l.Item==nil { l=UnknownType(); current.leftID=nil; break }
+			current.leftID=lPointer(current.leftID); l=*l.Item
+		}
+		for r.Kind==TypeNullable {
+			if r.Item==nil { r=UnknownType(); current.rightID=nil; break }
+			current.rightID=lPointer(current.rightID); r=*r.Item
+		}
+		if l.Kind==TypeUnknown||r.Kind==TypeUnknown||l.Kind==TypeAny||r.Kind==TypeAny||l.Kind==TypeNever||r.Kind==TypeNever||l.Kind==TypeNull||r.Kind==TypeNull { continue }
 		if l.Kind!=r.Kind { return false }
 		push := func(a,b Type,aid,bid *Type) { stack=append(stack,task{left:a,right:b,leftID:aid,rightID:bid}) }
 		switch l.Kind {
@@ -501,7 +507,7 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 }
 
 // lPointer retains the graph identity when nullable wrappers are peeled.
-func lPointer(original *Type, value Type) *Type {
+func lPointer(original *Type) *Type {
 	if original==nil { return nil }
 	for original.Kind==TypeNullable&&original.Item!=nil { original=original.Item }
 	return original
