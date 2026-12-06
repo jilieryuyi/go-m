@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-130 — Cycle and shared-subgraph contracts
+
+- Unified type meet/join now validates both operands using iterative `ValidateAcyclicType`.
+- Recursive pointer graphs are rejected deterministically; shared acyclic subgraphs remain supported.
+- Added recursive List/Function Return rejection tests and shared Record-subgraph tests for both meet and join.
+- `IsAssignable` remains coinductive; composition's finite-output contract is intentionally distinct.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful runner execution.
+
+
 ### P9-129 — Unified iterative function-type composition
 
 - Unified parameter-domain meet and branch-result join in one explicit worklist, including variance-driven operation switching at nested function types.
