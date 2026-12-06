@@ -1139,3 +1139,60 @@ func TestLazyNativeFunctionUsesInferredReturnContract(t *testing.T) {
 		t.Fatalf("lazy inferred return contract error = %v, want ErrNativeReturnType", err)
 	}
 }
+
+
+func TestLazyNativeGenericInferenceUsesStaticArgumentTypeWithoutForcing(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyStatic",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Lazy: func([]*Thunk, *EvaluationContext) (Value, error) {
+			// Deliberately ignore the argument. Its expression must not run
+			// merely because generic inference needs its type.
+			return NumberFromInt64(7), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "lazyStatic(1 / 0)", registry)
+	if err != nil || got.String() != "7" {
+		t.Fatalf("static lazy generic inference = %v, %v; want 7 without forcing division", got, err)
+	}
+}
+
+func TestLazyNativeGenericStaticTypeControlsReturnContract(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyStaticMismatch",
+		Parameters: []NativeParameter{{Name: "value", Type: &variable}},
+		ReturnType: &variable,
+		Lazy: func([]*Thunk, *EvaluationContext) (Value, error) {
+			return NumberFromInt64(7), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalWithNative(t, `lazyStaticMismatch("text")`, registry); !errors.Is(err, ErrNativeReturnType) {
+		t.Fatalf("static generic return contract error = %v, want ErrNativeReturnType", err)
+	}
+}
+
+func TestThunkStaticTypeIsDetachedAndDoesNotForce(t *testing.T) {
+	typeInfo := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	calls := 0
+	thunk := NewTypedThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(1), nil
+	}, typeInfo)
+	typeInfo.Name = "text"
+	got, ok := thunk.StaticType()
+	if !ok || got.String() != "number" {
+		t.Fatalf("static type = %v, %v; want detached number type", got, ok)
+	}
+	if calls != 0 || thunk.State() != ThunkPending {
+		t.Fatalf("static type inspection forced thunk: calls=%d state=%v", calls, thunk.State())
+	}
+}
