@@ -12769,3 +12769,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Executes fresh sessions with 1, 2, 4, and 8 workers and compares per-member terminal states, published results, and reusable cache contents.
 - Asserts failed/blocked members never publish or enter reusable cache, while independent successful values remain available.
 - Test-only; no runtime API changes. Local execution is unavailable; exact-HEAD CI must be inspected before claiming validation.
+### P10-130 — Finalize unstarted work after in-flight cancellation (2026-12-06)
+
+- Fixed an execution-report lifecycle gap: after at least one step has started, cancellation now marks every still-queued or dependency-pending step as Canceled once active workers have drained.
+- Existing dependent-blocking behavior is preserved: descendants of canceled running prerequisites remain Blocked.
+- A pre-canceled invocation still leaves the untouched plan in Ready state, preserving its existing contract.
+- Added an executor regression with one gated running root, two independent unstarted roots, and a dependent; expects three Canceled, one Blocked, and no non-terminal steps.
+- Runtime behavior changed; local Go tests and exact-HEAD CI validation remain pending.

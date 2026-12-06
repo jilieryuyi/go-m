@@ -245,6 +245,23 @@ func (t *IncrementalExecutionTracker) Cancel(index int, cause error) error {
 }
 
 
+// CancelUnstarted marks every queued or dependency-pending step canceled.
+// It is used only after an execution has started and its context is canceled;
+// a pre-canceled invocation deliberately leaves the untouched plan snapshot intact.
+func (t *IncrementalExecutionTracker) CancelUnstarted(cause error) {
+	if t == nil { return }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	reason := "execution canceled before step start"
+	if cause != nil { reason = cause.Error() }
+	for index := range t.steps {
+		step := &t.steps[index]
+		if step.State != IncrementalStepPending && step.State != IncrementalStepReady { continue }
+		step.State = IncrementalStepCanceled
+		step.Error = reason
+	}
+}
+
 // blockDependentsLocked marks the transitive dependent closure as blocked.
 // Nodes are marked when enqueued, rather than when dequeued, so a diamond or
 // other converging DAG frontier cannot enqueue the same node more than once.

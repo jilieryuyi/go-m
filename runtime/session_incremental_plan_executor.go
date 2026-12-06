@@ -55,10 +55,12 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	}
 	outcomes := make(chan outcome, len(plan.Steps))
 	running := 0
+	startedAny := false
 	var firstErr error
 
 	launch := func(index int) {
 		running++
+		startedAny = true
 		go func() {
 			// EvaluationContext is intentionally per-step, not shared by workers.
 			evalContext := NewEvaluationContextWithContext(ctx)
@@ -112,6 +114,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			}
 		}
 		if ctx.Err() != nil && firstErr == nil { firstErr = ctx.Err() }
+	}
+	if startedAny && ctx.Err() != nil {
+		tracker.CancelUnstarted(ctx.Err())
 	}
 	report.Steps = tracker.Snapshot()
 	for _, step := range report.Steps {

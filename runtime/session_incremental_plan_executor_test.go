@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
@@ -152,4 +153,51 @@ func TestExecuteIncrementalPlanDoesNotPublishPartialSCCWithConcurrentIndependent
 	if _, ok := session.ExportCompletedMemberValues().Lookup(semantic.MemberIdentity{Section:"Main",Member:"D"}); !ok {
 		t.Fatal("successful independent D missing from reusable cache")
 	}
+}
+
+func TestExecuteIncrementalPlanCancelsUnstartedStepsAfterInFlightCancellation(t *testing.T) {
+	started := make(chan struct{}, 1)
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("Gate", NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		started <- struct{}{}
+		<-ctx.HostContext().Done()
+		return Value{}, ctx.HostContext().Err()
+	})); err != nil { t.Fatal(err) }
+	program := parseSessionProgram(t, `section Main; Gate = Gate; B = 2; C = 3; D = Gate + 1;`)
+	session, err := NewEvaluationSession(nil, program, environment, 81)
+	if err != nil { t.Fatal(err) }
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{CurrentRevision: 81, CurrentSnapshotVersion: session.dependencyGraph.SnapshotVersion()}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index: i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{Identity: member.Identity, Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...)})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	gateIndex := -1
+	for i, step := range plan.Steps { for _, member := range step.Members { if member.Identity.Member == "Gate" { gateIndex = i } } }
+	if gateIndex < 0 { t.Fatal("Gate step missing from plan") }
+	plan.Steps[0], plan.Steps[gateIndex] = plan.Steps[gateIndex], plan.Steps[0]
+	for i := range plan.Steps { plan.Steps[i].Index = i }
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err != nil { t.Fatal(err) }
+
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan IncrementalExecutionReport, 1)
+	errChannel := make(chan error, 1)
+	go func() { report, runErr := session.ExecuteIncrementalPlan(ctx, plan, 1); finished <- report; errChannel <- runErr }()
+	select { case <-started: case <-time.After(5 * time.Second): t.Fatal("Gate did not start") }
+	cancel()
+	report := <-finished
+	runErr := <-errChannel
+	if !errors.Is(runErr, context.Canceled) { t.Fatalf("error = %v, want context.Canceled", runErr) }
+	if report.Canceled != 3 || report.Blocked != 1 || report.Completed != 0 || report.Failed != 0 {
+		t.Fatalf("states canceled/blocked/completed/failed=%d/%d/%d/%d; want 3/1/0/0: %+v", report.Canceled, report.Blocked, report.Completed, report.Failed, report.Steps)
+	}
+	for _, step := range report.Steps {
+		if step.State == IncrementalStepReady || step.State == IncrementalStepPending || step.State == IncrementalStepRunning {
+			t.Fatalf("execution returned with non-terminal step: %+v", step)
+		}
+	}
+	if len(report.Results) != 0 { t.Fatalf("canceled plan published results: %+v", report.Results) }
 }
