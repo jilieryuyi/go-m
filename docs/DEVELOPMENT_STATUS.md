@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-138 — Table intersection lattice laws
+
+- Added a table-shape matrix for GLB idempotence, commutativity modulo mutual assignability, and lower-bound validity.
+- Added a triple-product associativity matrix spanning closed/open row records, compatible and conflicting field types, and unconstrained open rows.
+- Included `table<never>` cases to verify that empty-table intersections remain stable under further constraints.
+- Validation remains pending: no local Go execution; GitHub Actions still fails all jobs without step summaries or retrievable logs.
+
 ### P9-137 — Empty-table intersections
 
 - Corrected table GLB so disjoint row-record schemas yield `table<never>`, preserving the shared empty-table value rather than incorrectly returning `never`.
