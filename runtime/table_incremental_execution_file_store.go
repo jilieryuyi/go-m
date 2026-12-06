@@ -367,6 +367,10 @@ type TableIncrementalExecutionCheckpointAudit struct {
 	LatestRevision uint64
 	HistoryRevisions []uint64
 	HistoryCount int
+	// UnpublishedRevisions are valid history files newer than the latest
+	// snapshot pointer. They can remain after a crash between history and
+	// latest-snapshot publication.
+	UnpublishedRevisions []uint64
 }
 
 // Audit validates the latest checkpoint and every retained historical snapshot.
@@ -388,7 +392,47 @@ func (s *TableIncrementalExecutionFileStore) Audit(runID string) (TableIncrement
 		for _, revision := range revisions { if revision == latest.Revision { found = true; break } }
 		if !found { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("latest revision %d is missing from checkpoint history", latest.Revision) }
 	}
-	return TableIncrementalExecutionCheckpointAudit{LatestRevision: latest.Revision, HistoryRevisions: revisions, HistoryCount: len(revisions)}, nil
+	unpublished := make([]uint64, 0)
+	for _, revision := range revisions {
+		if revision > latest.Revision { unpublished = append(unpublished, revision) }
+	}
+	return TableIncrementalExecutionCheckpointAudit{
+		LatestRevision: latest.Revision,
+		HistoryRevisions: revisions,
+		HistoryCount: len(revisions),
+		UnpublishedRevisions: unpublished,
+	}, nil
+}
+
+// RepairUnpublishedHistory removes only validated history revisions newer than
+// the latest published snapshot. Such files can be left by a crash after the
+// immutable history write but before the latest snapshot was atomically
+// replaced. The latest revision and all published history are preserved.
+func (s *TableIncrementalExecutionFileStore) RepairUnpublishedHistory(runID string) ([]uint64, error) {
+	if s == nil { return nil, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return nil, err }
+	defer unlock()
+	latest, err := s.loadEnvelopeLocked(runID)
+	if err != nil { return nil, err }
+	revisions, err := s.listRevisionsLocked(runID)
+	if err != nil { return nil, err }
+	unpublished := make([]uint64, 0)
+	for _, revision := range revisions {
+		if revision > latest.Revision { unpublished = append(unpublished, revision) }
+	}
+	for _, revision := range unpublished {
+		if err := os.Remove(s.historyPath(runID, revision)); err != nil {
+			return unpublished, fmt.Errorf("remove unpublished checkpoint revision %d: %w", revision, err)
+		}
+	}
+	if len(unpublished) > 0 {
+		if err := syncDirectory(s.historyDirectory(runID)); err != nil { return unpublished, err }
+	}
+	return unpublished, nil
 }
 
 // PruneHistory retains the newest keepLatest revisions and always protects the
