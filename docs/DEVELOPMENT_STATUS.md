@@ -13579,3 +13579,13 @@ P10-218 validation note: GitHub Actions run 47676981202 and its retry both faile
 
 
 GitHub Actions run 47677766117 was created for the implementation commit, but all five jobs ended in failure with empty step lists (zero steps). This does not establish a source-level failure or a passing result; exact-HEAD build, tests, race detection, and vet remain unverified.
+
+
+## P10-221 — Durable event consumer checkpoints and resume sessions (2026-12-07)
+
+- Added monotonic memory and JSON-file checkpoint stores keyed by logical consumer ID.
+- Added resumable consumer sessions that load the acknowledged cursor, atomically join replay to live events, emit replay first, and persist acknowledgements only up to the highest delivered sequence.
+- Reopening resumes after the last durable acknowledgement; failed checkpoint writes do not advance the in-memory cursor.
+- Added tests for monotonicity, concurrent advances, file persistence, cancellation, delivery/ack bounds, and resume behavior.
+- Limitations: one active session per consumer ID; bounded live streams can drop and require reopening from checkpoint; exactly-once side effects require application-level idempotency/transactions.
+- Commits: 472a884, 38f81be, f2b4dcb, 524a845, 23850a4, 74ca89a, 3cbded2, f0af2be. Exact-HEAD formatting/build/tests/race/vet remain unverified. See docs/P10-221.md.
