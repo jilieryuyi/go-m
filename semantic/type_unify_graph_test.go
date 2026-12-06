@@ -210,3 +210,44 @@ func TestKnownGenericSubstitutionHandlesDeepNestedTypes(t *testing.T) {
 		t.Fatal("deep known-type substitution changed the type")
 	}
 }
+
+
+func TestGenericVariableCollectionHandlesDeepTypes(t *testing.T) {
+	const depth = 20000
+	typ := Type{Kind: TypeVariable, Name: "T"}
+	for i := 0; i < depth; i++ {
+		child := typ
+		typ = Type{Kind: TypeList, Item: &child}
+	}
+	names := genericTypeVariableNames(typ)
+	if len(names) != 1 || names[0] != "T" {
+		t.Fatalf("generic variable names = %v, want [T]", names)
+	}
+}
+
+func TestGenericMismatchPathHandlesDeepTypes(t *testing.T) {
+	const depth = 20000
+	left, right := primitive("number"), primitive("text")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeList, Item: &l}
+		right = Type{Kind: TypeList, Item: &r}
+	}
+	path := genericUnificationTypeMismatchPath(left, right, "type")
+	want := "type"
+	for i := 0; i < depth; i++ { want += ".item" }
+	if path != want {
+		t.Fatalf("mismatch path length = %d, want %d", len(path), len(want))
+	}
+}
+
+func TestGenericCallbackEvidenceCollectionSkipsParameterDomains(t *testing.T) {
+	callback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: Type{Kind: TypeVariable, Name: "P"}}},
+		Return: typePointer(Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "R"})}),
+	}
+	names := genericCallbackEvidenceVariableNames(callback)
+	if len(names) != 1 || names[0] != "R" {
+		t.Fatalf("callback evidence variables = %v, want [R]", names)
+	}
+}
