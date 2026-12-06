@@ -3695,4 +3695,4 @@ Introduced an explicit semantic generic-signature model: ordered binders, option
 
 ## P9-176 (2026-12-06)
 
-Added dependent generic-bound validation. Bounds may reference other binders; compatibility is checked after the full substitution environment is inferred and applied. Regression tests cover both valid cross-binder bounds and violations. This removes declaration-order dependence from dependent bound checking, but does not add fixed-point solving for cyclic constraints or source-level generic quantifier syntax. Local Go validation remains unexecuted.
+Added dependent generic-bound validation. Bounds may reference other binders; compatibility is checked after the full substitution environment is inferred and applied. Regression tests cover valid cross-binder bounds, violations, and stable diagnostics under reversed binder declaration order. This removes declaration-order dependence from dependent bound checking, but does not add fixed-point solving for cyclic constraints or source-level generic quantifier syntax. Local Go validation remains unexecuted.
