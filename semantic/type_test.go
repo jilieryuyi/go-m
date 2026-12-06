@@ -671,3 +671,58 @@ func TestIsAssignableRejectsDuplicateRecordFields(t *testing.T) {
 		t.Fatal("records with duplicate fields on both sides must not be assignable")
 	}
 }
+
+
+func TestCloneTypePreservesSharedAndRecursivePointerGraph(t *testing.T) {
+	shared := &Type{Kind: TypeList}
+	shared.Item = shared
+	original := Type{
+		Kind: TypeTable,
+		Item: shared,
+		Row: shared,
+		Fields: []TypeField{{Name: "items", Type: Type{Kind: TypeList, Item: shared}}},
+	}
+
+	cloned := cloneType(original)
+	if cloned.Item == nil || cloned.Row == nil {
+		t.Fatal("clone lost shared pointer edges")
+	}
+	if cloned.Item != cloned.Row {
+		t.Fatal("clone did not preserve shared pointer identity")
+	}
+	if cloned.Item == shared {
+		t.Fatal("clone retained a pointer into the original graph")
+	}
+	if cloned.Item.Item != cloned.Item {
+		t.Fatal("clone did not preserve the recursive self-edge")
+	}
+	if cloned.Fields[0].Type.Item != cloned.Item {
+		t.Fatal("clone did not reuse the memoized node from a value field")
+	}
+
+	cloned.Item.Name = "mutated"
+	if shared.Name != "" {
+		t.Fatal("mutating clone changed the original graph")
+	}
+}
+
+func TestCloneTypeCopiesIndependentAcyclicSubgraphs(t *testing.T) {
+	original := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "left", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+			{Name: "right", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		},
+		Return: typePointer(primitive("logical")),
+	}
+	cloned := cloneType(original)
+	if cloned.String() != original.String() {
+		t.Fatalf("clone = %s, want %s", cloned, original)
+	}
+	if cloned.Parameters[0].Type.Item == original.Parameters[0].Type.Item {
+		t.Fatal("clone retained original first parameter item pointer")
+	}
+	if cloned.Parameters[0].Type.Item == cloned.Parameters[1].Type.Item {
+		t.Fatal("independent original subgraphs were unexpectedly merged")
+	}
+}
