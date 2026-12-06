@@ -6560,3 +6560,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify the writer can continue appending after a rejected rotation and that rotation succeeds after writer close.
 - [x] Verify a writer cannot open the active segment while the rotation-owned sibling fence exists, and can open after fence release.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet on a functioning runner.
+
+
+## P10-315 — Durable WAL coordination lock lifecycle
+
+- [x] Add O_EXCL coordination lock acquisition with owner metadata, file sync, and parent-directory sync.
+- [x] Verify inode ownership before lock release; never unlink a replacement path.
+- [x] Apply durable locks to rotation serialization, active writer fencing, recovery serialization, and recovery writer fencing.
+- [x] Add lock exclusivity, permissions, release/reacquisition, and replacement-path regressions.
+- [ ] Propagate deferred lock-release errors through rotation/recovery return paths.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet on a functioning runner.
