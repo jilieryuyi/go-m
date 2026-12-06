@@ -72,3 +72,21 @@ func TestEqualTypesHandlesRecursiveTypes(t *testing.T) {
 		t.Fatal("different recursive type graphs must not compare equal")
 	}
 }
+
+func TestEqualTypesRejectsDuplicateRecordFields(t *testing.T) {
+	number := Type{Kind: TypePrimitive, Name: "number"}
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "id", Type: number},
+	}}
+	valid := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "other", Type: number},
+	}}
+	if EqualTypes(left, valid) {
+		t.Fatal("record types with duplicate left-side fields must not compare equal")
+	}
+	if EqualTypes(valid, left) {
+		t.Fatal("record types with duplicate right-side fields must not compare equal")
+	}
+}
