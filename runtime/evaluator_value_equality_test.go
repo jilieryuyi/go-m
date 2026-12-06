@@ -58,3 +58,47 @@ func TestValueEqualityComparesFunctionValuesByIdentity(t *testing.T) {
 		t.Fatal("distinct callable objects must not compare equal")
 	}
 }
+
+func TestValueEqualityComparesStructuredErrors(t *testing.T) {
+	reasonA, err := RecordValue(
+		RecordField{Name: "code", Value: NumberFromInt64(7)},
+		RecordField{Name: "detail", Value: TextValue("invalid input")},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasonB, err := RecordValue(
+		RecordField{Name: "detail", Value: TextValue("invalid input")},
+		RecordField{Name: "code", Value: NumberFromInt64(7)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := ErrorValue("request failed", reasonA)
+	right := ErrorValue("request failed", reasonB)
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equal {
+		t.Fatal("errors with equal messages and structurally equal reasons must compare equal")
+	}
+
+	differentMessage := ErrorValue("different message", reasonB)
+	equal, err = valuesEqualWithContext(left, differentMessage, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equal {
+		t.Fatal("error messages must participate in equality")
+	}
+
+	differentReason := ErrorValue("request failed", TextValue("different reason"))
+	equal, err = valuesEqualWithContext(left, differentReason, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equal {
+		t.Fatal("error reasons must participate in equality")
+	}
+}
