@@ -100,8 +100,9 @@ type HostRegistry struct {
 	entries        map[string]hostEntry
 	installations  map[uint64]map[string]struct{}
 	generations    map[uint64]*hostGeneration
-	metricHistory  map[uint64]HostExecutorMetrics
-	nextGeneration uint64
+	metricHistory       map[uint64]HostExecutorMetrics
+	metricsHistoryLimit int
+	nextGeneration      uint64
 	closed         bool
 	shutdownOnce   sync.Once
 	inflight       sync.WaitGroup
@@ -114,6 +115,7 @@ func NewHostRegistry() *HostRegistry {
 		entries:     make(map[string]hostEntry),
 		generations: make(map[uint64]*hostGeneration),
 		metricHistory: make(map[uint64]HostExecutorMetrics),
+		metricsHistoryLimit: 128,
 		closeDone:   make(chan struct{}),
 	}
 }
@@ -262,6 +264,51 @@ func (r *HostRegistry) finalizeGeneration(generation *hostGeneration) error {
 	return err
 }
 
+// SetMetricsHistoryLimit configures how many closed-generation snapshots
+// are retained. The default is 128. A limit of zero disables history retention;
+// active and draining generation metrics remain available regardless.
+func (r *HostRegistry) SetMetricsHistoryLimit(limit int) error {
+	if r == nil || limit < 0 {
+		return fmt.Errorf("%w: metrics history limit must be non-negative", ErrInvalidHostExecutor)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return ErrHostRegistryClosed
+	}
+	r.metricsHistoryLimit = limit
+	r.pruneMetricHistoryLocked()
+	return nil
+}
+
+// MetricsHistoryLimit returns the configured closed-generation retention limit.
+func (r *HostRegistry) MetricsHistoryLimit() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.metricsHistoryLimit
+}
+
+func (r *HostRegistry) pruneMetricHistoryLocked() {
+	if r.metricsHistoryLimit <= 0 {
+		clear(r.metricHistory)
+		return
+	}
+	if len(r.metricHistory) <= r.metricsHistoryLimit {
+		return
+	}
+	ids := make([]uint64, 0, len(r.metricHistory))
+	for id := range r.metricHistory {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids[:len(ids)-r.metricsHistoryLimit] {
+		delete(r.metricHistory, id)
+	}
+}
+
 // ExecutorMetrics returns active, draining, and retained closed-generation
 // metrics. Results are immutable snapshots sorted by executor name and ID.
 func (r *HostRegistry) ExecutorMetrics() []HostExecutorMetrics {
@@ -309,7 +356,10 @@ func (r *HostRegistry) recordGenerationMetricsLocked(generation *hostGeneration,
 	if r.metricHistory == nil {
 		r.metricHistory = make(map[uint64]HostExecutorMetrics)
 	}
-	r.metricHistory[generation.id] = generationMetrics(generation, state)
+	if r.metricsHistoryLimit > 0 {
+		r.metricHistory[generation.id] = generationMetrics(generation, state)
+		r.pruneMetricHistoryLocked()
+	}
 }
 
 // ExecutorStatuses returns a stable snapshot of active and draining generations.
