@@ -12336,3 +12336,8 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Relation-only and isolated variables are retained.
 - Added tests for edge/topological consistency, determinism, isolated nodes, and deep detachment.
 - Local Go validation has not been run.
+
+
+### P9-179 follow-up
+
+Graph snapshots now expose lower/upper evidence provenance in index-aligned arrays. Evidence is structurally sorted while preserving source alignment, making the view independent of insertion order. Cyclic SCCs are derived from the existing SCC result to avoid duplicate graph traversal. Added provenance-ordering and 1,200-node chain regressions.
