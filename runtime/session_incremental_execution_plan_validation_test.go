@@ -109,3 +109,39 @@ func TestValidateIncrementalExecutionPlanForSessionRejectsOmittedMember(t *testi
 		t.Fatalf("error = %v, want omitted member error", err)
 	}
 }
+
+
+func TestValidateIncrementalExecutionPlanForSessionHandlesWideIndependentGraph(t *testing.T) {
+	const memberCount = 256
+	var source strings.Builder
+	source.WriteString("section Main;\n")
+	for i := 0; i < memberCount; i++ {
+		fmt.Fprintf(&source, "M%03d = %d;\n", i, i)
+	}
+	program := parseSessionProgram(t, source.String())
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 26)
+	if err != nil { t.Fatal(err) }
+
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{
+		CurrentRevision: 26,
+		CurrentSnapshotVersion: session.dependencyGraph.SnapshotVersion(),
+		Steps: make([]IncrementalExecutionStep, 0, len(snapshot.Components)),
+	}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index: i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{
+				Identity: member.Identity,
+				Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...),
+			})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	if len(plan.Steps) != memberCount {
+		t.Fatalf("steps = %d, want %d independent SCCs", len(plan.Steps), memberCount)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, session); err != nil {
+		t.Fatalf("validate wide independent graph: %v", err)
+	}
+}
