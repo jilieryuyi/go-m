@@ -782,7 +782,7 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 	if ValidateAcyclicType(a) != nil || ValidateAcyclicType(b) != nil {
 		return Type{}, false
 	}
-	type task struct { left,right Type; destination *Type; meet bool; validateRecord bool }
+	type task struct { left,right Type; destination *Type; meet bool; validateRecord bool; normalizeNullable bool }
 	var result Type
 	stack:=[]task{{left:a,right:b,destination:&result,meet:meet}}
 	for len(stack)>0 {
@@ -790,6 +790,10 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 		left,right,d,intersect:=current.left,current.right,current.destination,current.meet
 		if current.validateRecord {
 			for _,field:=range d.Fields { if !field.Optional&&field.Type.Kind==TypeNever { *d=NeverType();break } }
+			continue
+		}
+		if current.normalizeNullable {
+			if d.Item != nil { *d = NullableType(*d.Item) }
 			continue
 		}
 		if intersect {
@@ -841,6 +845,9 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 			if left.Kind==TypeNullable { leftInner=typeOrUnknown(left.Item) }
 			if right.Kind==TypeNullable { rightInner=typeOrUnknown(right.Item) }
 			child:=new(Type);*d=Type{Kind:TypeNullable,Item:child}
+			// Normalize after the child has been composed. In particular,
+			// nullable<any> is represented canonically as any.
+			stack=append(stack,task{destination:d,normalizeNullable:true})
 			stack=append(stack,task{left:leftInner,right:rightInner,destination:child,meet:false})
 			continue
 		}
