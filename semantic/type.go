@@ -67,16 +67,21 @@ func NeverType() Type { return Type{Kind: TypeNever} }
 // unknown already include every value in their respective domains; null and
 // never both canonicalize to null when widened. Nested nullable wrappers are flattened.
 func NullableType(inner Type) Type {
+	// Flatten nested nullable wrappers iteratively. Type graphs can be deeply
+	// nested (for example, after composing generated or externally supplied
+	// signatures), so normalization must not consume the Go call stack.
+	for inner.Kind == TypeNullable {
+		if inner.Item == nil {
+			return UnknownType()
+		}
+		inner = *inner.Item
+	}
+
 	switch inner.Kind {
 	case TypeAny, TypeUnknown:
 		return inner
 	case TypeNull, TypeNever:
 		return Type{Kind: TypeNull}
-	case TypeNullable:
-		if inner.Item == nil {
-			return UnknownType()
-		}
-		return NullableType(*inner.Item)
 	default:
 		return Type{Kind: TypeNullable, Item: typePointer(inner)}
 	}
