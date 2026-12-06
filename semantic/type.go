@@ -166,54 +166,64 @@ func effectiveFunctionParameterType(parameter FunctionTypeParameter) Type {
 // The operation is simultaneous: a replacement type is cloned as supplied
 // and is not recursively rewritten by other entries in the same substitution.
 func SubstituteType(source Type, substitution map[string]Type) Type {
-	return substituteTypeGraphValue(source, substitution, make(map[*Type]*Type))
-}
+	var result Type
+	pointers := make(map[*Type]*Type)
+	stack := []typeCloneTask{{source: source, target: &result}}
 
-// substituteTypeGraphPointer memoizes pointer nodes before descending. This
-// preserves shared subgraphs and terminates on recursive structural types.
-func substituteTypeGraphPointer(source *Type, substitution map[string]Type, pointers map[*Type]*Type) *Type {
-	if source == nil {
-		return nil
-	}
-	if existing, ok := pointers[source]; ok {
-		return existing
-	}
-	clone := new(Type)
-	pointers[source] = clone
-	*clone = substituteTypeGraphValue(*source, substitution, pointers)
-	return clone
-}
-
-func substituteTypeGraphValue(source Type, substitution map[string]Type, pointers map[*Type]*Type) Type {
-	if source.Kind == TypeVariable {
-		if replacement, exists := substitution[source.Name]; exists {
-			// Substitution is simultaneous: replacement graphs are copied as-is
-			// and are not rewritten by other entries in the substitution map.
-			return cloneTypeGraph(replacement)
+	substitutePointer := func(source *Type, tasks *[]typeCloneTask) *Type {
+		if source == nil {
+			return nil
 		}
-		return cloneTypeGraph(source)
+		if existing, ok := pointers[source]; ok {
+			return existing
+		}
+		clone := new(Type)
+		pointers[source] = clone
+		*tasks = append(*tasks, typeCloneTask{source: *source, target: clone})
+		return clone
 	}
-	result := source
-	result.Item = substituteTypeGraphPointer(source.Item, substitution, pointers)
-	result.Row = substituteTypeGraphPointer(source.Row, substitution, pointers)
-	result.Return = substituteTypeGraphPointer(source.Return, substitution, pointers)
-	if source.Fields != nil {
-		result.Fields = make([]TypeField, len(source.Fields))
-		for index, field := range source.Fields {
-			result.Fields[index] = TypeField{
-				Name: field.Name,
-				Type: substituteTypeGraphValue(field.Type, substitution, pointers),
-				Optional: field.Optional,
+
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		task := stack[last]
+		stack = stack[:last]
+
+		if task.source.Kind == TypeVariable {
+			if replacement, exists := substitution[task.source.Name]; exists {
+				*task.target = cloneTypeGraph(replacement)
+			} else {
+				*task.target = cloneTypeGraph(task.source)
+			}
+			continue
+		}
+
+		*task.target = task.source
+		task.target.Item = substitutePointer(task.source.Item, &stack)
+		task.target.Row = substitutePointer(task.source.Row, &stack)
+		task.target.Return = substitutePointer(task.source.Return, &stack)
+
+		if task.source.Fields == nil {
+			task.target.Fields = nil
+		} else {
+			task.target.Fields = make([]TypeField, len(task.source.Fields))
+			for index, field := range task.source.Fields {
+				task.target.Fields[index] = TypeField{Name: field.Name, Optional: field.Optional}
+				stack = append(stack, typeCloneTask{
+					source: field.Type,
+					target: &task.target.Fields[index].Type,
+				})
 			}
 		}
-	}
-	if source.Parameters != nil {
-		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
-		for index, parameter := range source.Parameters {
-			result.Parameters[index] = FunctionTypeParameter{
-				Name: parameter.Name,
-				Type: substituteTypeGraphValue(parameter.Type, substitution, pointers),
-				Optional: parameter.Optional,
+		if task.source.Parameters == nil {
+			task.target.Parameters = nil
+		} else {
+			task.target.Parameters = make([]FunctionTypeParameter, len(task.source.Parameters))
+			for index, parameter := range task.source.Parameters {
+				task.target.Parameters[index] = FunctionTypeParameter{Name: parameter.Name, Optional: parameter.Optional}
+				stack = append(stack, typeCloneTask{
+					source: parameter.Type,
+					target: &task.target.Parameters[index].Type,
+				})
 			}
 		}
 	}
