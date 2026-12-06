@@ -260,8 +260,9 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			len(plan.Diff.Ambiguous) != 0 {
 			return fmt.Errorf("incremental plan contains members or diff metadata but session has no dependency graph")
 		}
-		if plan.CurrentSnapshotVersion != 0 {
-			return fmt.Errorf("incremental plan graph snapshot %d is set but session has no dependency graph", plan.CurrentSnapshotVersion)
+		if plan.PreviousSnapshotVersion != 0 || plan.CurrentSnapshotVersion != 0 {
+			return fmt.Errorf("incremental plan graph snapshot versions %d -> %d are set but session has no dependency graph",
+				plan.PreviousSnapshotVersion, plan.CurrentSnapshotVersion)
 		}
 		return nil
 	}
