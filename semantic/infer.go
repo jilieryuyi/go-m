@@ -188,7 +188,7 @@ func (in *typeInferencer) typeOfCapturedDeclaration(declaration ast.Node, kind S
 	if kind == SymbolParameter {
 		if typ, ok := in.parameterTypes[declaration]; ok { return CloneType(typ) }
 		if parameter, ok := declaration.(*ast.Parameter); ok && parameter != nil {
-			return TypeFromAST(parameter.Type)
+			return in.inferTypeExpression(parameter.Type)
 		}
 	}
 	if kind == SymbolEach {
@@ -244,6 +244,61 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 		}
 	}
 	visit(reflect.ValueOf(root))
+}
+
+// inferTypeExpression resolves type expressions that depend on a value expression.
+ // TypeFromExpression is intentionally conservative: only an explicit type value
+ // can currently be reduced without executing M code. Other expressions remain
+ // unknown rather than being guessed from their ordinary value type.
+func (in *typeInferencer) inferTypeExpression(source ast.TypeExpr) Type {
+	switch node := source.(type) {
+	case *ast.TypeFromExpression:
+		if node == nil { return UnknownType() }
+		expression := node.Expression
+		for {
+			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+			if !ok || parenthesized == nil { break }
+			expression = parenthesized.Expression
+		}
+		if typeValue, ok := expression.(*ast.TypeValueExpr); ok && typeValue != nil {
+			return in.inferTypeExpression(typeValue.Type)
+		}
+		return UnknownType()
+	case *ast.NullableType:
+		if node == nil { return UnknownType() }
+		return NullableType(in.inferTypeExpression(node.Inner))
+	case *ast.ListType:
+		if node == nil { return UnknownType() }
+		item := in.inferTypeExpression(node.Item)
+		return Type{Kind: TypeList, Item: typePointer(item)}
+	case *ast.RecordType:
+		if node == nil { return UnknownType() }
+		fields := make([]TypeField, 0, len(node.Fields))
+		for _, field := range node.Fields {
+			if field == nil || field.Name == nil { continue }
+			fields = append(fields, TypeField{Name: field.Name.Name, Type: in.inferTypeExpression(field.Type), Optional: field.Optional})
+		}
+		return Type{Kind: TypeRecord, Fields: fields, Open: node.Open}
+	case *ast.FunctionType:
+		if node == nil { return UnknownType() }
+		parameters := make([]FunctionTypeParameter, 0, len(node.Parameters))
+		for _, parameter := range node.Parameters {
+			if parameter == nil { continue }
+			name := ""
+			if parameter.Name != nil { name = parameter.Name.Name }
+			parameterType := in.inferTypeExpression(parameter.Type)
+			if parameter.Optional { parameterType = NullableType(parameterType) }
+			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:parameterType, Optional:parameter.Optional})
+		}
+		result := in.inferTypeExpression(node.Return)
+		return Type{Kind:TypeFunction, Parameters:parameters, Return:typePointer(result)}
+	case *ast.TableType:
+		if node == nil { return UnknownType() }
+		row := in.inferTypeExpression(node.Row)
+		return Type{Kind:TypeTable, Row:typePointer(row)}
+	default:
+		return TypeFromAST(source)
+	}
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
@@ -368,13 +423,13 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					seenParameters[name] = struct{}{}
 				}
 			}
-			parameterType := TypeFromAST(p.Type)
+			parameterType := in.inferTypeExpression(p.Type)
 			if contextual, ok := in.parameterTypes[p]; ok && parameterType.Kind == TypeUnknown { parameterType = contextual }
 			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:parameterType, Optional:p.Optional})
 		}
 		body := in.infer(n.Body)
 		if n.ReturnType != nil {
-			declared := TypeFromAST(n.ReturnType)
+			declared := in.inferTypeExpression(n.ReturnType)
 			if body.Kind != TypeUnknown && !IsAssignable(body, declared) {
 				in.addDiagnostic("function body type "+body.String()+" is not assignable to declared return type "+declared.String(), n.Body.GetSpan())
 			}
@@ -577,7 +632,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		}
 	case *ast.AsExpr:
 		source := in.infer(n.Expression)
-		target := TypeFromAST(n.Type)
+		target := in.inferTypeExpression(n.Type)
 		if source.Kind != TypeUnknown && target.Kind != TypeUnknown && !IsAssignable(source, target) {
 			in.addDiagnostic("value of type "+source.String()+" is not assignable to asserted type "+target.String(), n.GetSpan())
 		}
