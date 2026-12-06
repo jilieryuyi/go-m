@@ -6441,3 +6441,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add task timeout/expiry and stale-running lease recovery.
 - [ ] Add priority scheduling and dependency-aware recovery ordering.
 - [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-210 — File-backed resource recovery task store
+
+- [x] Add a standard-library JSON file store implementing ResourceRecoveryTaskStore.
+- [x] Use atomic temporary-file replacement and sync the file before rename.
+- [x] Restrict data-file permissions to owner read/write where supported.
+- [x] Validate file version, task identity, state, attempt count, and duplicate IDs.
+- [x] Restore scheduler work from a reopened file store.
+- [x] Add concurrent-save, canceled-context, and corrupt-file tests.
+- [ ] Add stale-running leases, task expiry, and priority/dependency scheduling.
+- [ ] Run focused tests, full tests, race detection, and vet on a functioning runner.
