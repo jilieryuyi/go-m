@@ -30,6 +30,7 @@ type ResourceRecoveryTaskConsumerGroupState struct {
 	UpdatedAt  time.Time                                   `json:"updated_at"`
 	Members    map[string]ResourceRecoveryTaskConsumerGroupMember `json:"members"`
 	Assignment ResourceRecoveryTaskConsumerAssignment     `json:"assignment"`
+	Rebalance *ResourceRecoveryTaskConsumerRebalanceSnapshot `json:"rebalance,omitempty"`
 }
 
 // ResourceRecoveryTaskConsumerGroupStateStore exposes optimistic concurrency.
@@ -53,6 +54,10 @@ func cloneResourceRecoveryTaskConsumerGroupState(in ResourceRecoveryTaskConsumer
 	out.Members = make(map[string]ResourceRecoveryTaskConsumerGroupMember, len(in.Members))
 	for id, member := range in.Members { out.Members[id] = member }
 	out.Assignment = cloneResourceRecoveryTaskConsumerAssignment(in.Assignment)
+	if in.Rebalance != nil {
+		snapshot := cloneResourceRecoveryTaskConsumerRebalanceSnapshot(*in.Rebalance)
+		out.Rebalance = &snapshot
+	}
 	return out
 }
 
@@ -64,6 +69,21 @@ func validateResourceRecoveryTaskConsumerGroupState(state ResourceRecoveryTaskCo
 		return fmt.Errorf("assignment group %q does not match state group %q", state.Assignment.GroupID, state.GroupID)
 	}
 	if state.Assignment.Epoch > state.Epoch { return fmt.Errorf("assignment epoch exceeds group epoch") }
+	if state.Rebalance != nil {
+		if state.Rebalance.GroupID != state.GroupID || state.Rebalance.Epoch == 0 || state.Rebalance.Epoch > state.Epoch {
+			return fmt.Errorf("invalid persisted rebalance identity or epoch")
+		}
+		if state.Rebalance.Phase < ResourceRecoveryTaskConsumerRebalancePreparing || state.Rebalance.Phase > ResourceRecoveryTaskConsumerRebalanceAborted {
+			return fmt.Errorf("invalid persisted rebalance phase")
+		}
+		if state.Rebalance.Assignment.GroupID != state.GroupID || state.Rebalance.Assignment.Epoch != state.Rebalance.Epoch {
+			return fmt.Errorf("persisted rebalance assignment identity mismatch")
+		}
+		for member, tasks := range state.Rebalance.PendingRevocations {
+			if member == "" { return fmt.Errorf("persisted rebalance contains empty member ID") }
+			for _, task := range tasks { if task == "" { return fmt.Errorf("persisted rebalance contains empty task ID") } }
+		}
+	}
 	for id, member := range state.Members {
 		if id == "" || member.ConsumerID != id || member.Generation == 0 {
 			return fmt.Errorf("invalid consumer group member %q", id)
