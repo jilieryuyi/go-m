@@ -19,6 +19,10 @@ type EvaluationSession struct {
 	mu                        sync.RWMutex
 	executionGate             chan struct{}
 	lifecycle                 atomic.Uint32
+	resourceMu                sync.Mutex
+	resources                 map[uint64]sessionResource
+	resourceOrder             []uint64
+	nextResourceID            uint64
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
@@ -55,6 +59,83 @@ type memberValueCacheVersion struct {
 	graph    *semantic.DependencyGraph
 	cache    *MemberValueCache
 	stats    MemberValueCacheStats
+}
+
+
+type sessionResource struct {
+	name    string
+	cleanup func() error
+}
+
+type SessionCleanupError struct {
+	Failures []error
+}
+
+func (e *SessionCleanupError) Error() string {
+	if e == nil || len(e.Failures) == 0 {
+		return "M evaluation session cleanup failed"
+	}
+	return fmt.Sprintf("M evaluation session cleanup failed (%d resource(s)): %v", len(e.Failures), e.Failures[0])
+}
+
+func (e *SessionCleanupError) Unwrap() []error {
+	if e == nil {
+		return nil
+	}
+	return e.Failures
+}
+
+// RegisterCleanup registers a resource release callback. Callbacks execute
+// once in reverse registration order when the session closes. The returned
+// unregister function is safe to call repeatedly and has no effect after
+// close has detached the resource registry.
+func (s *EvaluationSession) RegisterCleanup(name string, cleanup func() error) (func(), error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil M evaluation session")
+	}
+	if cleanup == nil {
+		return nil, fmt.Errorf("nil session cleanup callback")
+	}
+	s.resourceMu.Lock()
+	if state := s.State(); state != EvaluationSessionOpen {
+		s.resourceMu.Unlock()
+		if state == EvaluationSessionClosed {
+			return nil, ErrEvaluationSessionClosed
+		}
+		return nil, ErrEvaluationSessionClosing
+	}
+	s.nextResourceID++
+	id := s.nextResourceID
+	if s.resources == nil {
+		s.resources = make(map[uint64]sessionResource)
+	}
+	s.resources[id] = sessionResource{name: name, cleanup: cleanup}
+	s.resourceOrder = append(s.resourceOrder, id)
+	s.resourceMu.Unlock()
+
+	var once sync.Once
+	unregister := func() {
+		once.Do(func() {
+			s.resourceMu.Lock()
+			delete(s.resources, id)
+			s.resourceMu.Unlock()
+		})
+	}
+	return unregister, nil
+}
+
+func (s *EvaluationSession) takeCleanupCallbacks() []sessionResource {
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	callbacks := make([]sessionResource, 0, len(s.resourceOrder))
+	for i := len(s.resourceOrder) - 1; i >= 0; i-- {
+		if resource, ok := s.resources[s.resourceOrder[i]]; ok {
+			callbacks = append(callbacks, resource)
+		}
+	}
+	s.resources = nil
+	s.resourceOrder = nil
+	return callbacks
 }
 
 const maxMemberValueCacheHistory = 8
@@ -125,8 +206,22 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 	}
 	// We own the execution gate, so no execution can still be mutating the
 	// session. Publish Closed before returning the token to queued callers.
+	callbacks := s.takeCleanupCallbacks()
+	failures := make([]error, 0)
+	for _, resource := range callbacks {
+		if err := resource.cleanup(); err != nil {
+			if resource.name != "" {
+				failures = append(failures, fmt.Errorf("%s: %w", resource.name, err))
+			} else {
+				failures = append(failures, err)
+			}
+		}
+	}
 	s.lifecycle.Store(uint32(EvaluationSessionClosed))
 	s.executionGate <- struct{}{}
+	if len(failures) != 0 {
+		return &SessionCleanupError{Failures: failures}
+	}
 	return nil
 }
 
@@ -535,6 +630,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 	}
 	session := &EvaluationSession{
 		executionGate: make(chan struct{}, 1),
+		resources: make(map[uint64]sessionResource),
 		revision:    revision,
 		evaluator:   evaluator,
 		program:     programSnapshot,
