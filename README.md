@@ -44,6 +44,7 @@ See:
 - [P10-178 — EvaluationSession lifecycle and graceful close](docs/P10-178.md)
 - [P10-179 — Session resource registry and deterministic cleanup](docs/P10-179.md)
 - [P10-180 — Reference-counted resources across sessions](docs/P10-180.md)
+- [P10-181 — Dependency-aware session resource teardown](docs/P10-181.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
