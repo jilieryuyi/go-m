@@ -40,7 +40,11 @@ func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
 	for index := range l.Parameters {
 		lp, rp := l.Parameters[index], r.Parameters[index]
 		if lp.Optional != rp.Optional { return false }
-		if !typesEqualGraph(&l.Parameters[index].Type, &r.Parameters[index].Type, active) { return false }
+		// Optional parameters implicitly admit null. Compare their effective
+		// argument domains, matching the canonical fingerprint encoder.
+		leftParameterType := effectiveFunctionParameterType(lp)
+		rightParameterType := effectiveFunctionParameterType(rp)
+		if !typesEqualGraph(&leftParameterType, &rightParameterType, active) { return false }
 	}
 	return true
 }
