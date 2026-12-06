@@ -771,34 +771,9 @@ func joinStructuralBranchTypes(a, b Type) (Type, bool) {
  // Parameter domains are contravariant: the resulting callable contract may
  // accept only values accepted by both branch functions. Return types are
  // covariant and therefore use the ordinary recursive common-type join.
-func joinFunctionBranchTypes(a, b Type) (Type, bool) {
-	if len(a.Parameters) != len(b.Parameters) { return Type{}, false }
-	joined := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
-	for index, left := range a.Parameters {
-		right := b.Parameters[index]
-		// Formal names are not part of function type compatibility.
-		// Keep the left-hand name only as stable display metadata.
-		parameterType, ok := narrowerFunctionParameterType(left.Type, right.Type)
-		if !ok { return Type{}, false }
-		joined.Parameters[index] = FunctionTypeParameter{
-			Name: left.Name,
-			Type: parameterType,
-			// A common callable contract can promise omission only when
-			// both implementations accept omission.
-			Optional: left.Optional && right.Optional,
-		}
-	}
-	result, ok := joinNestedBranchTypes(typeOrUnknown(a.Return), typeOrUnknown(b.Return))
-	if !ok { return Type{}, false }
-	joined.Return = typePointer(result)
-	return joined, true
+func joinFunctionBranchTypes(a,b Type) (Type,bool) {
+	return combineNestedTypes(a,b,false)
 }
-
-// narrowerFunctionParameterType finds a parameter domain accepted by both
-// functions. It deliberately avoids inventing an intersection type.
-// combineNestedTypes evaluates both the parameter-domain meet and branch-result
-// join in one worklist. Function variance switches the operation for child
-// parameter and return types, avoiding mutual recursion between the two paths.
 func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 	type task struct { left,right Type; destination *Type; meet bool }
 	var result Type
@@ -1042,29 +1017,6 @@ func narrowerRecordParameterType(a, b Type) (Type, bool) {
 // callable-value types. A value satisfying both contracts must accept the
 // union of their argument domains (parameter types are contravariant), while
 // its result must satisfy both return contracts (covariant intersection).
-func narrowerFunctionValueType(a, b Type) (Type, bool) {
-	if len(a.Parameters) != len(b.Parameters) { return Type{}, false }
-	result := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
-	for index, left := range a.Parameters {
-		right := b.Parameters[index]
-		// Formal parameter names are not part of M function-type
-		// conformance. Preserve a name only when both declarations agree;
-			// otherwise use the unnamed structural slot.
-		name := left.Name
-		if name != right.Name { name = "" }
-		parameter, ok := joinNestedBranchTypes(
-			effectiveFunctionParameterType(left),
-			effectiveFunctionParameterType(right),
-		)
-		if !ok { return Type{}, false }
-		result.Parameters[index] = FunctionTypeParameter{
-			Name: name,
-			Type: parameter,
-			Optional: left.Optional || right.Optional,
-		}
-	}
-	returnType, ok := narrowerFunctionParameterType(typeOrUnknown(a.Return), typeOrUnknown(b.Return))
-	if !ok { return Type{}, false }
-	result.Return = typePointer(returnType)
-	return result, true
+func narrowerFunctionValueType(a,b Type) (Type,bool) {
+	return combineNestedTypes(a,b,true)
 }
