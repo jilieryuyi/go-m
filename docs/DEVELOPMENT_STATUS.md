@@ -28133,3 +28133,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 
 - Follow-up hardening: an idempotent retry against a legacy-only checkpoint now backfills its versioned identity while preserving the original checkpoint's coordination revision and timestamp; the enclosing snapshot CAS advances separately. Added a regression test.
 - Latest workflow for this batch: run 47715163547 (13477), all five jobs reported failure. Job-log retrieval returned BlobNotFound, so the failure cause is unknown; do not treat this as a confirmed code/test failure or as a pass.
+
+## P10-352 — Retry WAL reader lease release after directory-sync failure
+
+- Added a deterministic fault-injection regression for the post-unlink directory-sync boundary.
+- The first Release must return the injected sync error while retaining the open descriptor and recording that unlink already succeeded.
+- A second Release must retry only the directory sync, avoid treating the absent pathname as lost ownership, and finish cleanup idempotently.
+- This complements P10-351 unlink-retry coverage; it does not claim crash/power-loss validation.
+- Exact-HEAD gofmt, focused tests, full tests, race detector, and vet remain unverified. No passing CI is claimed.
+- See docs/P10-352.md.
