@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-110 — Verify type identity and generic cache key parity
+
+- Added differential coverage for recursive multi-branch records under field reordering.
+- Verified the intended distinction between shared versus duplicated acyclic pointer targets and differing recursive back-reference topology.
+- Added an end-to-end generic-instantiation cache hit for canonical recursive signatures.
+- Added a common assertion that TypesEqual, fingerprint equality, and generic cache key equality agree for the fixture pairs.
+- GitHub source re-read is complete; test execution and formatting remain unverified.
+
+
 ### P9-109 — Align recursive type equality with fingerprint identity
 
 - Public TypesEqual now requires both structural contract equality and canonical fingerprint equality, aligning recursive pointer back-reference topology with generic cache identity.
