@@ -210,7 +210,8 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			seen := make(map[semantic.MemberIdentity]struct{}, len(member.Dependencies))
 			for _, dependency := range member.Dependencies {
 				if _, duplicate := seen[dependency]; duplicate {
-					continue
+					return fmt.Errorf("dependency %s!%s of %s!%s occurs more than once",
+						dependency.Section, dependency.Member, member.Identity.Section, member.Identity.Member)
 				}
 				seen[dependency] = struct{}{}
 				dependencyStep, scheduled := stepOf[dependency]

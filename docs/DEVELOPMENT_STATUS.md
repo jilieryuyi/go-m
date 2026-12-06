@@ -12708,3 +12708,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Internal-SCC relation removal still invalidates the cache because it may split the SCC; new variables and cycle-forming insertions still use the safe full-rebuild path.
 - Added `TestCachedCondensationEdgeReferencesTrackParallelRelations` for parallel-edge refcounts, final-edge removal, membership-index cleanup, and resulting graph validity.
 - CI/test execution remains unverified; no passing test result is claimed.
+
+
+## P10-121 — Duplicate dependency identity validation (2026-12-06)
+
+- Incremental execution-plan validation now rejects duplicate dependency identities within one scheduled member instead of silently collapsing them while checking dependency order.
+- The check remains per-member, so the same dependency may legitimately be shared by multiple members.
+- Added a regression test for a duplicated dependency and verified the expected diagnostic contract in the test fixture.
+- No public API or evaluation semantics changed. GitHub Actions execution remains unverified; no passing test result is claimed.

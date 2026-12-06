@@ -426,3 +426,23 @@ func TestValidateIncrementalExecutionPlanChecksModificationAndEdgeMetadata(t *te
 		}
 	})
 }
+
+
+func TestValidateIncrementalExecutionPlanRejectsDuplicateMemberDependencies(t *testing.T) {
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	plan := IncrementalExecutionPlan{
+		CurrentRevision: 1,
+		Steps: []IncrementalExecutionStep{{
+			Index: 0,
+			Members: []EvaluationPlanMember{{
+				Identity: a,
+				Dependencies: []semantic.MemberIdentity{b, b},
+			}},
+		}},
+		Unaffected: []semantic.MemberIdentity{b},
+	}
+	if err := ValidateIncrementalExecutionPlan(plan, 1); err == nil || !strings.Contains(err.Error(), "occurs more than once") {
+		t.Fatalf("error = %v, want duplicate dependency rejection", err)
+	}
+}
