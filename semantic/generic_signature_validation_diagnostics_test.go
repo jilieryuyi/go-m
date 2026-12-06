@@ -184,3 +184,45 @@ func TestGenericSignatureAllowsDistinctDottedFormalNames(t *testing.T) {
 		t.Fatalf("distinct dotted formal names should be valid: %v", err)
 	}
 }
+
+func TestGenericSignatureValidateRejectsEmptyAndDuplicateFormalNames(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	cases := []struct {
+		name       string
+		parameters []FunctionTypeParameter
+		wantPath   string
+		wantReason string
+	}{
+		{
+			name:       "empty formal name",
+			parameters: []FunctionTypeParameter{{Name: "", Type: variable}},
+			wantPath:   "function.parameters[0].name",
+			wantReason: "empty function parameter name",
+		},
+		{
+			name: "duplicate formal name",
+			parameters: []FunctionTypeParameter{
+				{Name: "value", Type: variable},
+				{Name: "value", Type: variable},
+			},
+			wantPath:   "function.parameters[1].name",
+			wantReason: "duplicate function parameter",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			signature := GenericSignature{
+				Parameters: []GenericParameter{{Name: "T"}},
+				Function: Type{Kind: TypeFunction, Parameters: test.parameters, Return: typePointer(variable)},
+			}
+			err := signature.Validate()
+			got, ok := err.(*GenericSignatureError)
+			if !ok {
+				t.Fatalf("Validate() error = %T %v, want *GenericSignatureError", err, err)
+			}
+			if got.Code != GenericDiagnosticInvalidSignature || got.Path != test.wantPath || !strings.Contains(got.Reason, test.wantReason) {
+				t.Fatalf("diagnostic = %#v, want invalid signature at %q containing %q", got, test.wantPath, test.wantReason)
+			}
+		})
+	}
+}
