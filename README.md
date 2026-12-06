@@ -1229,3 +1229,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-207 — Manager-wide failed cleanup recovery](docs/P10-207.md)
+
+ 
+- [P10-208 — Bounded resource recovery scheduler](docs/P10-208.md)
