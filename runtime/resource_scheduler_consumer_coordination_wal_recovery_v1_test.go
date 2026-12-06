@@ -286,3 +286,30 @@ func TestWALRecoveryV1RetentionProofRejectsMissingCoordinationEffect(t *testing.
 		t.Fatal("retention proof accepted a checkpoint whose authoritative effect was missing")
 	}
 }
+
+
+func TestWALRecoveryV1RetentionProofRejectsSequenceGap(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "gap-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 3, Payload: []byte("three")},
+	)
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "gap-stream", data); err != nil {
+		t.Fatalf("checkpoint setup failed: %v", err)
+	}
+	if _, err := recovery.BuildRetentionProof(ctx, "gap-stream", data); err == nil {
+		t.Fatal("retention proof accepted a WAL prefix with a sequence gap")
+	}
+}
