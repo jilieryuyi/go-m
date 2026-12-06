@@ -64,7 +64,7 @@ func ApplyMissingFieldPolicy(policy string) (ignore, useNull bool, err error) {
 	}
 }
 
-func staticTypeChanges(expression ast.Expr) ([]TableColumnTypeChange, bool) {
+func (in *typeInferencer) staticTypeChanges(expression ast.Expr) ([]TableColumnTypeChange, bool) {
 	items, ok := staticListItems(expression)
 	if !ok { return nil, false }
 	changes := make([]TableColumnTypeChange, 0, len(items))
