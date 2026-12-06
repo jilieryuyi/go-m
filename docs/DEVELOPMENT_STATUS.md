@@ -13730,3 +13730,16 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Important boundary: the standalone validator is not an atomic side-effect transaction. Calling it and then writing to an unrelated sink has a TOCTOU race. Strict production fencing requires the effect store itself to serialize token validation with the effect; the file stores are still single-process-instance only.
 - Added tests for valid token issuance, unowned tasks, stale epochs, stale member generations, expired membership, and lease-generation replacement.
 - Exact-HEAD gofmt/build/test/race/vet remain unverified. See docs/P10-233.md.
+
+
+## P10-234 — Atomic in-process fenced task effects (2026-12-07)
+
+- Extended the fenced-effect contract with a stable effect ID so result writes can be idempotent.
+- Added `MemoryResourceRecoveryTaskConsumerFencedEffectStore`, which serializes ownership activation and effect commits under one mutex.
+- Ownership activation is monotonic across assignment epoch, member generation, and lease generation. A different consumer cannot replace the current owner inside the same assignment epoch.
+- A commit is accepted only when its complete token exactly matches the active task owner. Old consumers are rejected after the new token is activated.
+- Effect IDs are idempotent per (Group ID, Task ID). Retrying the same ID and payload succeeds; reusing the ID with different payload is rejected. Stored payloads are detached, and group/task/effect identities are independently scoped.
+- Added concurrent old/new consumer tests, monotonic activation tests, idempotency/payload conflict tests, detached result tests, and cross-group isolation tests.
+- Safe publication order: activate the planned next owner in the fenced-effect authority before publishing the new assignment/grants; do not let the new consumer execute until assignment commit. This fences the old owner early. If the later group-state commit fails, the system may pause that task until reconciliation; this is a safety-over-availability choice.
+- This implementation is process-local. It does not atomically update the JSON group state, lease file, and effect store across processes. Production multi-process fencing requires a shared transactional authority that owns assignment publication, lease generation, and effect commit.
+- Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-234.md.
