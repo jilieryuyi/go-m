@@ -58,6 +58,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-120 — Stack-safe generic structural unification
+
+- Replaced recursive structural generic unification and callback-result evidence traversal with a depth-first work stack and explicit exit frames.
+- Preserved path-local active pair handling, callback result covariance, parameter-domain evidence exclusion, variable binding/merge behavior, and atomic publication.
+- Converted occurs-check traversal across nested types and aliases to an iterative worklist.
+- Converted known-variable substitution to an iterative graph clone preserving shared pointers, recursive graphs, alias-cycle behavior, and nil/empty slices.
+- Added 20,000-level tests for generic unification, covariant callback results, and known-variable substitution.
+- Exact-HEAD gofmt and Go tests remain unverified; GitHub Actions has previously failed to allocate a runner (runner_id=0, no executed steps).
+
+
 ### P9-119 — Stack-safe structural type equality
 
 - Converted structural equality to an explicit work stack while preserving canonical fingerprint comparison for pointer topology.
