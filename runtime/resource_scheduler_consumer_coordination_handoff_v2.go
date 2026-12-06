@@ -34,6 +34,32 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
 	nextLeases map[string]ResourceRecoveryTaskEventConsumerLease,
 	nextOwners []ResourceRecoveryTaskConsumerOwnershipToken,
 ) error {
+	return s.commitHandoff(ctx, expectedSnapshotRevision, nextGroup, nextLeases, nextOwners, false)
+}
+
+// CommitRecoveryHandoff atomically replaces expired lease generations together
+// with the assignment and owner set. A lease may advance exactly one generation
+// only when its persisted predecessor is expired. This closes the deadlock
+// where Acquire correctly refuses to orphan old owner history, while ordinary
+// handoff correctly requires live leases.
+func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitRecoveryHandoff(
+	ctx context.Context,
+	expectedSnapshotRevision uint64,
+	nextGroup ResourceRecoveryTaskConsumerGroupState,
+	nextLeases map[string]ResourceRecoveryTaskEventConsumerLease,
+	nextOwners []ResourceRecoveryTaskConsumerOwnershipToken,
+) error {
+	return s.commitHandoff(ctx, expectedSnapshotRevision, nextGroup, nextLeases, nextOwners, true)
+}
+
+func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
+	ctx context.Context,
+	expectedSnapshotRevision uint64,
+	nextGroup ResourceRecoveryTaskConsumerGroupState,
+	nextLeases map[string]ResourceRecoveryTaskEventConsumerLease,
+	nextOwners []ResourceRecoveryTaskConsumerOwnershipToken,
+	allowExpiredLeaseTakeover bool,
+) error {
 	if s == nil || s.store == nil {
 		return fmt.Errorf("nil v2 coordination handoff store")
 	}
@@ -105,8 +131,18 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
 			return fmt.Errorf("invalid v2 handoff lease identity for consumer %q", consumerID)
 		}
 		persisted, ok := current.Leases[nextGroup.GroupID][consumerID]
-		if !ok || persisted != lease {
-			return fmt.Errorf("v2 handoff lease for consumer %q is not the current persisted lease", consumerID)
+		if !ok {
+			return fmt.Errorf("v2 handoff lease for consumer %q has no persisted predecessor", consumerID)
+		}
+		if persisted != lease {
+			validTakeover := allowExpiredLeaseTakeover &&
+				!persisted.ExpiresAt.After(time.Now()) &&
+				persisted.Generation < ^uint64(0) &&
+				lease.Generation == persisted.Generation+1 &&
+				lease.UpdatedAt.After(persisted.UpdatedAt)
+			if !validTakeover {
+				return fmt.Errorf("v2 handoff lease for consumer %q is not the current persisted lease or a valid expired-lease takeover", consumerID)
+			}
 		}
 		if !lease.ExpiresAt.After(time.Now()) {
 			return fmt.Errorf("v2 handoff lease for consumer %q is expired", consumerID)
