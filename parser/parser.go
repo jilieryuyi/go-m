@@ -780,6 +780,17 @@ func (p *Parser) parseType() ast.TypeExpr {
 	p.depth++
 	defer func() { p.depth-- }()
 	t := p.current()
+	if p.isIdentifierWord(t, "typevar") {
+		start := p.advance()
+		name := p.current()
+		if name.Kind != token.Identifier {
+			p.report(name, "expected generic type-variable name after 'typevar'")
+			if name.Kind != token.EOF && !isParserRecoveryBoundary(name.Kind) { p.advance() }
+			return &ast.TypeVariable{Base: ast.Base{Range: spanOf(start)}, Name: ""}
+		}
+		p.advance()
+		return &ast.TypeVariable{Base: ast.Base{Range: ast.Span{Start: start.Start, End: name.End}}, Name: name.Literal}
+	}
 	if t.Kind == token.Type {
 		p.advance()
 		return p.parsePrimaryType()
