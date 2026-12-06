@@ -21,7 +21,7 @@ func TestOutboxMaterializedIndexTracksAtomicStateTransitions(t *testing.T) {
 	if snapshot.OutboxIndex == nil || snapshot.OutboxIndex.Version != 1 {
 		t.Fatalf("missing materialized index: %+v", snapshot.OutboxIndex)
 	}
-	if got := snapshot.OutboxIndex.ByID; len(got) != 3 || got[0] != "index-a" || got[1] != "index-b" || got[2] != "index-c" {
+	if got := snapshot.OutboxIndex.ByID; len(got) != 3 || got[0].ID != "index-a" || got[1].ID != "index-b" || got[2].ID != "index-c" {
 		t.Fatalf("sorted ID index = %v", got)
 	}
 	if got := snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending]; len(got) != 3 {
@@ -53,7 +53,7 @@ func TestOutboxMaterializedIndexValidationDetectsCorruption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot.OutboxIndex.ByID[0] = "wrong-id"
+	snapshot.OutboxIndex.ByID[0].ID = "wrong-id"
 	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
 		t.Fatal("accepted corrupt Outbox ID index")
 	}
@@ -70,9 +70,9 @@ func TestOutboxMaterializedIndexCloneIsDetached(t *testing.T) {
 		t.Fatal(err)
 	}
 	cloned := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot)
-	cloned.OutboxIndex.ByID[0] = "mutated"
+	cloned.OutboxIndex.ByID[0].ID = "mutated"
 	cloned.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0] = "mutated"
-	if snapshot.OutboxIndex.ByID[0] == "mutated" ||
+	if snapshot.OutboxIndex.ByID[0].ID == "mutated" ||
 		snapshot.OutboxIndex.ByState[ResourceRecoveryTaskConsumerOutboxPending][0] == "mutated" {
 		t.Fatal("cloned outbox index aliases source snapshot")
 	}
