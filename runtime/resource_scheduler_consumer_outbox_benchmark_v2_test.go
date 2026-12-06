@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"crypto/sha256"
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
