@@ -234,25 +234,46 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 // mismatch with its structural path. Constraint collection remains responsible
 // for gathering bounds; this preflight only enriches shape diagnostics.
 func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string {
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return "" }
+	// Variables and unknown/Any types are inference or compatibility
+	// wildcards. Shape diagnostics must not pre-empt their normal solver path.
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown ||
+		pattern.Kind == TypeVariable || actual.Kind == TypeVariable ||
+		pattern.Kind == TypeAny || actual.Kind == TypeAny {
+		return ""
+	}
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil && actual.Kind != TypeNull {
 			return genericCallbackShapeMismatchPointer(pattern.Item, &actual, path+".item")
 		}
-		return ""
+		return path+".kind"
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
 		return genericCallbackShapeMismatchPointer(pattern.Item, actual.Item, path+".item")
 	case TypeTable:
 		return genericCallbackShapeMismatchPointer(pattern.Row, actual.Row, path+".row")
+	case TypePrimitive:
+		if pattern.Name != actual.Name { return path+".kind" }
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		patternFields := make(map[string]struct{}, len(pattern.Fields))
 		for _, field := range pattern.Fields {
+			patternFields[field.Name] = struct{}{}
 			other, exists := actualFields[field.Name]
-			if !exists { continue }
+			if !exists {
+				if !field.Optional { return path+".field."+field.Name }
+				continue
+			}
+			if !field.Optional && other.Optional { return path+".field."+field.Name+".optional" }
 			if mismatch := genericCallbackShapeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
+		}
+		if !pattern.Open {
+			for _, field := range actual.Fields {
+				if _, exists := patternFields[field.Name]; !exists {
+					return path+".field."+field.Name+".unexpected"
+				}
+			}
 		}
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) { return path+".callback.parameters" }
