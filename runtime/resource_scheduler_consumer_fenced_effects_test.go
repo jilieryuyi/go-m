@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"sync"
+	"strconv"
 	"sync/atomic"
 	"testing"
 )
@@ -63,8 +64,8 @@ func TestFencedEffectStoreConcurrentOldAndNewConsumer(t *testing.T) {
 	var wg sync.WaitGroup
 	for i:=0;i<100;i++ {
 		wg.Add(2)
-		go func(i int){ defer wg.Done(); if err:=store.CommitFenced(ctx,old,"old-"+string(rune(i+1)),[]byte("stale")); err==nil { oldSuccess.Add(1) } }(i)
-		go func(i int){ defer wg.Done(); if err:=store.CommitFenced(ctx,newer,"new-"+string(rune(i+1)),[]byte("current")); err==nil { newSuccess.Add(1) } }(i)
+		go func(i int){ defer wg.Done(); if err:=store.CommitFenced(ctx,old,"old-"+strconv.Itoa(i),[]byte("stale")); err==nil { oldSuccess.Add(1) } }(i)
+		go func(i int){ defer wg.Done(); if err:=store.CommitFenced(ctx,newer,"new-"+strconv.Itoa(i),[]byte("current")); err==nil { newSuccess.Add(1) } }(i)
 	}
 	wg.Wait()
 	if oldSuccess.Load()!=0 { t.Fatalf("old consumer succeeded %d times",oldSuccess.Load()) }
