@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"os"
+	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"sync"
 	"testing"
@@ -465,5 +467,88 @@ func TestIncrementalExecutionFileStoreRejectsGapsInCheckpointHistory(t *testing.
 				}
 			}
 		})
+	}
+}
+
+
+func TestIncrementalExecutionFileStoreIndependentInstancesRaceCAS(t *testing.T) {
+	directory := t.TempDir()
+	seed, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("independent-store-cas-race", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if err := seed.Save(snapshot); err != nil { t.Fatal(err) }
+
+	const contenders = 16
+	stores := make([]*TableIncrementalExecutionFileStore, contenders)
+	for i := range stores {
+		stores[i], err = NewTableIncrementalExecutionFileStore(directory)
+		if err != nil { t.Fatal(err) }
+	}
+	start := make(chan struct{})
+	type outcome struct { revision uint64; err error }
+	outcomes := make(chan outcome, contenders)
+	var wg sync.WaitGroup
+	for i := range stores {
+		wg.Add(1)
+		go func(store *TableIncrementalExecutionFileStore) {
+			defer wg.Done()
+			<-start
+			revision, err := store.SaveIfRevision(snapshot, 1)
+			outcomes <- outcome{revision: revision, err: err}
+		}(stores[i])
+	}
+	close(start)
+	wg.Wait()
+	close(outcomes)
+
+	successes, conflicts := 0, 0
+	for result := range outcomes {
+		switch {
+		case result.err == nil:
+			successes++
+			if result.revision != 2 { t.Errorf("successful revision = %d, want 2", result.revision) }
+		case errors.Is(result.err, ErrTableIncrementalExecutionSnapshotConflict):
+			conflicts++
+		default:
+			t.Errorf("unexpected CAS error: %v", result.err)
+		}
+	}
+	if successes != 1 || conflicts != contenders-1 {
+		t.Fatalf("successes=%d conflicts=%d; want 1 and %d", successes, conflicts, contenders-1)
+	}
+
+	latest, revision, err := seed.LoadVersioned(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if revision != 2 || latest.RunID != snapshot.RunID {
+		t.Fatalf("persisted revision=%d snapshot=%q; want revision 2 for %q", revision, latest.RunID, snapshot.RunID)
+	}
+	revisions, err := seed.ListRevisions(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if len(revisions) != 2 || revisions[0] != 1 || revisions[1] != 2 {
+		t.Fatalf("history revisions=%v; want [1 2]", revisions)
+	}
+	if _, err := os.Stat(seed.snapshotPath(snapshot.RunID)+".lock"); !os.IsNotExist(err) {
+		t.Fatalf("run lock remains after CAS race: %v", err)
+	}
+}
+
+func TestIncrementalExecutionFileStoreCASConflictReleasesLock(t *testing.T) {
+	directory := t.TempDir()
+	first, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	second, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("cas-conflict-lock-release", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if err := first.Save(snapshot); err != nil { t.Fatal(err) }
+	if _, err := first.SaveIfRevision(snapshot, 1); err != nil { t.Fatal(err) }
+	if _, err := second.SaveIfRevision(snapshot, 1); !errors.Is(err, ErrTableIncrementalExecutionSnapshotConflict) {
+		t.Fatalf("stale CAS error = %v; want snapshot conflict", err)
+	}
+	if _, err := second.SaveIfRevision(snapshot, 2); err != nil {
+		t.Fatalf("fresh CAS after conflict did not acquire released lock: %v", err)
 	}
 }
