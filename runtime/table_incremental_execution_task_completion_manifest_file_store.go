@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -116,6 +117,9 @@ func (s *FileTableIncrementalTaskCompletionManifestStore) LoadTaskCompletionMani
 	defer unlock()
 	data, err := os.ReadFile(s.manifestPath(runID, planNodeID))
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return TableIncrementalTaskCompletionManifest{}, fmt.Errorf("%w: run %q task %q", ErrTableIncrementalTaskCompletionManifestNotFound, runID, planNodeID)
+		}
 		return TableIncrementalTaskCompletionManifest{}, err
 	}
 	return decodeTaskCompletionManifest(data, runID, planNodeID)
