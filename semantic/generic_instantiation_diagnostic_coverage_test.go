@@ -27,12 +27,12 @@ func TestGenericSignatureInstantiateIncompatibleFunctionShapeHasStructuredDiagno
 	signature := GenericSignature{
 		Parameters: []GenericParameter{{Name:"T"}},
 		Function: Type{Kind:TypeFunction,
-			Parameters: []FunctionTypeParameter{{Name:"value", Type:variable}},
+			Parameters: []FunctionTypeParameter{{Name:"value", Type:variable, Optional:true}},
 			Return: typePointer(variable),
 		},
 	}
 	actual := Type{Kind:TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name:"value", Type:primitive("number"), Optional:true}},
+		Parameters: []FunctionTypeParameter{{Name:"value", Type:primitive("number")}},
 		Return: typePointer(primitive("number")),
 	}
 	_, _, err := signature.Instantiate(actual)
