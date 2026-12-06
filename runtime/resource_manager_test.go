@@ -129,7 +129,7 @@ func TestResourceManagerLeakDiagnosticsIncludePoolAndSessionOwner(t *testing.T) 
 	if leaks[0].Pool != "sockets" || leaks[0].Key != "primary" || leaks[0].References != 1 {
 		t.Fatalf("unexpected manager leak: %+v", leaks[0])
 	}
-	if len(leaks[0].Leases) != 1 || leaks[0].Leases[0].Owner != "evaluation-session" {
+	if len(leaks[0].Leases) != 1 || !strings.HasPrefix(leaks[0].Leases[0].Owner, "evaluation-session@") {
 		t.Fatalf("unexpected lease owner: %+v", leaks[0].Leases)
 	}
 	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
@@ -220,4 +220,45 @@ func TestResourceManagerExistingPrimaryDoesNotRetainExtraDependencyLeases(t *tes
 	if stats := manager.Stats(); stats.ActiveLeases != 2 { t.Fatalf("after second release = %+v; want primary + dependency", stats) }
 	if err := first.Release(context.Background()); err != nil { t.Fatal(err) }
 	if stats := manager.Stats(); stats.ActiveLeases != 0 { t.Fatalf("after final release = %+v", stats) }
+}
+
+
+func TestResourceManagerDependencyCleanupFailureCanBeRetried(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCalls, dependencyCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				if dependencyCalls.Add(1) == 1 { return errors.New("database close failed") }
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { primaryCalls.Add(1); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if dependencyCalls.Load() != 2 || primaryCalls.Load() != 1 {
+		t.Fatalf("cleanup calls primary=%d dependency=%d; want 1 and retry 2", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("stats after dependency recovery = %+v", stats)
+	}
+}
+
+func TestEvaluationSessionAcquireResourceWithDependencies(t *testing.T) {
+	manager := NewResourceManager()
+	session := newResourceTestSession(t, 806)
+	var order []string
+	lease, _, err := session.AcquireResourceWithDependencies(context.Background(), manager, "app", "service", []ResourceDependency{
+		{PoolName: "infra", Key: "db", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error { order = append(order, "db"); return nil }, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { order = append(order, "service"); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(order, []string{"service", "db"}) { t.Fatalf("cleanup order = %v", order) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
 }
