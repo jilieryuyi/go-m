@@ -1853,3 +1853,24 @@ func TestInferTypesMutuallyRecursiveFunctionReturnPropagatesAcrossBindings(t *te
 		t.Fatalf("multi-hop function dependency produced diagnostics: %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesFixedPointRetainsDeclaredReturnContract(t *testing.T) {
+	program, inferred := inferSource(t, "let first = () => second(), second = () as number => ExternalName() in first()")
+	if got := inferred.Types[program.Expression].String(); got != "number" {
+		t.Fatalf("forward declared return contract = %s; diagnostics=%#v", got, inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesFixedPointDoesNotDuplicateDiagnostics(t *testing.T) {
+	_, inferred := inferSource(t, "let first = () => second(), second = () => if true then 1 else \"invalid\" in first()")
+	count := 0
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "incompatible expression branch types") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("fixed-point passes emitted %d copies of branch diagnostic: %#v", count, inferred.Diagnostics)
+	}
+}
