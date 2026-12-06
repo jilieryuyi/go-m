@@ -21,7 +21,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	ctx context.Context,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 	directory, sealedID, sealedFileName, nextActiveID, nextActiveFileName string,
-) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+) (result ResourceRecoveryTaskConsumerWALManifestV1, retErr error) {
 	var zero ResourceRecoveryTaskConsumerWALManifestV1
 	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation context") }
 	if err := ctx.Err(); err != nil { return zero, err }
@@ -51,7 +51,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation already in progress: %w", err) }
 		return zero, fmt.Errorf("acquire durable WAL rotation lock: %w", err)
 	}
-	defer func() { _ = lock.release() }()
+	defer func() { if releaseErr := lock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL rotation lock: %w", releaseErr)); result = zero } }()
 
 	current, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest before rotation: %w", err) }
