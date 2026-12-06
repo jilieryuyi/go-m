@@ -100,7 +100,6 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 		}
 	}
 	inferencer.infer(program.Expression)
-	inferencer.infer(program.Expression)
 	if resolution != nil {
 		result.Captures = make(map[*ast.FunctionExpr][]CapturedVariable, len(resolution.Captures))
 		for function, symbols := range resolution.Captures {
