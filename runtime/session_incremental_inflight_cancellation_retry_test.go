@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -57,8 +58,8 @@ func TestExecuteIncrementalPlanInFlightCancellationCanRetry(t *testing.T) {
 	for index := 0; index < 2; index++ {
 		select {
 		case <-started:
-		case <-context.Background().Done():
-			t.Fatal("unreachable")
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for both root evaluators to start")
 		}
 	}
 	cancel()
@@ -69,7 +70,7 @@ func TestExecuteIncrementalPlanInFlightCancellationCanRetry(t *testing.T) {
 		t.Fatalf("canceled report states canceled/blocked/completed/failed=%d/%d/%d/%d: %+v",
 			report.Canceled, report.Blocked, report.Completed, report.Failed, report.Steps)
 	}
-	if len(report.Results) != 0 || len(session.ExportCompletedMemberValues().Values) != 0 {
+	if len(report.Results) != 0 || session.ExportCompletedMemberValues().Len() != 0 {
 		t.Fatalf("canceled execution published results or cache: report=%+v cache=%+v", report.Results, session.ExportCompletedMemberValues())
 	}
 
