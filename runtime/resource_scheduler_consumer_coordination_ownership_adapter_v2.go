@@ -201,6 +201,51 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitFenced(
 	})
 }
 
+// CommitWALFenced commits a WAL-backed effect at the same authoritative
+// snapshot CAS that verifies the current owner token. WALSequence is monotonic
+// per group/task and is persisted with the immutable effect so recovery can
+// distinguish durable frames already reflected in coordination state.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenced(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	walSequence uint64,
+	effectID string,
+	payload []byte,
+) error {
+	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
+	if walSequence == 0 { return fmt.Errorf("WAL sequence must be greater than zero") }
+	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
+	hash := sha256.Sum256(payload)
+	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
+		if err := validateResourceRecoveryTaskConsumerOwnerAgainstSnapshotV2(*snapshot, token, time.Now()); err != nil { return false, err }
+		index, exists := findResourceRecoveryTaskConsumerOwnerV2(snapshot,
+			resourceRecoveryTaskConsumerTaskKey{groupID: token.GroupID, taskID: token.TaskID})
+		if !exists || snapshot.Owners[index] != token { return false, fmt.Errorf("stale task ownership token") }
+		var lastSequence uint64
+		for _, previous := range snapshot.Effects {
+			if previous.GroupID != token.GroupID || previous.TaskID != token.TaskID { continue }
+			if previous.EffectID == effectID {
+				if previous.PayloadHash != hash || !bytes.Equal(previous.Payload, payload) || previous.WALSequence != walSequence {
+					return false, fmt.Errorf("effect ID %q was already committed with different payload or WAL sequence", effectID)
+				}
+				return false, nil
+			}
+			if previous.WALSequence > lastSequence { lastSequence = previous.WALSequence }
+		}
+		if walSequence <= lastSequence {
+			return false, fmt.Errorf("WAL sequence %d is not greater than committed sequence %d for task %q", walSequence, lastSequence, token.TaskID)
+		}
+		snapshot.Effects = append(snapshot.Effects, ResourceRecoveryTaskConsumerFencedEffect{
+			GroupID: token.GroupID, TaskID: token.TaskID, EffectID: effectID,
+			ConsumerID: token.ConsumerID, AssignmentEpoch: token.AssignmentEpoch,
+			MemberGeneration: token.MemberGeneration, LeaseGeneration: token.LeaseGeneration,
+			WALSequence: walSequence, Payload: append([]byte(nil), payload...),
+			PayloadHash: hash, CommittedAt: time.Now(),
+		})
+		return true, nil
+	})
+}
+
 // GetEffect returns a detached copy of an immutable effect record.
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetEffect(
 	ctx context.Context, groupID, taskID, effectID string,
