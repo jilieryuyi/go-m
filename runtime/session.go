@@ -24,6 +24,10 @@ type EvaluationSession struct {
 	result                    *Thunk
 	memberValues              map[semantic.MemberIdentity]Value
 	memberThunks              map[semantic.MemberIdentity]*Thunk
+	// memberCacheExcluded hides values produced by an incremental SCC until
+	// the scheduler commits the whole step. It also prevents partial SCC
+	// successes from leaking into descendant-session cache snapshots.
+	memberCacheExcluded       map[semantic.MemberIdentity]struct{}
 	dependencyGraph           *semantic.DependencyGraph
 	dependencyComponents      int
 	memberStatusOrder         []semantic.MemberIdentity
@@ -88,6 +92,10 @@ func (s *EvaluationSession) MemberStatuses() []MemberEvaluationStatus {
 	defer s.mu.RUnlock()
 	statuses := make([]MemberEvaluationStatus, 0, len(s.memberStatusOrder))
 	for _, identity := range s.memberStatusOrder {
+		if _, excluded := s.memberCacheExcluded[identity]; excluded {
+			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkFailed})
+			continue
+		}
 		if _, reused := s.memberValues[identity]; reused {
 			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkCompleted, Reused: true})
 			continue
@@ -152,6 +160,9 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 		stats.TotalMembers = len(s.memberStatusOrder)
 		stats.DependencyComponents = s.dependencyComponents
 		for _, identity := range s.memberStatusOrder {
+			if _, excluded := s.memberCacheExcluded[identity]; excluded {
+				continue
+			}
 			if _, reused := s.memberValues[identity]; reused {
 				stats.ReusedMembers++
 				stats.CompletedMembers++
@@ -431,6 +442,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 		hostEnvironmentFingerprint: hostEnvironmentFingerprint,
 		memberValues: cache.snapshot(hostEnvironmentFingerprint),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
+		memberCacheExcluded: make(map[semantic.MemberIdentity]struct{}),
 		dependencyGraph: dependencyGraph,
 		cacheHistoryLimit: maxMemberValueCacheHistory,
 	}
@@ -660,9 +672,15 @@ func (s *EvaluationSession) ExportCompletedMemberValues() *MemberValueCache {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for identity, value := range s.memberValues {
+		if _, excluded := s.memberCacheExcluded[identity]; excluded {
+			continue
+		}
 		_ = cache.Store(identity, value)
 	}
 	for identity, thunk := range s.memberThunks {
+		if _, excluded := s.memberCacheExcluded[identity]; excluded {
+			continue
+		}
 		if value, ok := thunk.CompletedValue(); ok {
 			_ = cache.Store(identity, value)
 		}
