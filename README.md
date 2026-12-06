@@ -1268,3 +1268,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-230 — Cooperative revoke-before-grant handoff](docs/P10-230.md)
 
 - [P10-231 — Versioned durable consumer group state](docs/P10-231.md)
+
+- [P10-232 — Durable cooperative rebalance coordinator](docs/P10-232.md)
