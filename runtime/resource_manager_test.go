@@ -709,3 +709,54 @@ func TestResourceManagerValidateDetectsPoolLeaseMismatch(t *testing.T) {
 	lease.entry.refs--
 	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
 }
+
+
+func TestResourceManagerRetryFailedCleanupsContinuesAndSorts(t *testing.T) {
+	manager := NewResourceManager()
+	var recoveredCalls atomic.Int32
+	for _, item := range []struct {
+		pool string
+		key string
+		cleanup func(context.Context) error
+	}{
+		{pool: "z-pool", key: "z-resource", cleanup: func(context.Context) error {
+			if recoveredCalls.Add(1) == 1 { return errors.New("temporary failure") }
+			return nil
+		}},
+		{pool: "a-pool", key: "a-resource", cleanup: func(context.Context) error {
+			return errors.New("persistent failure")
+		}},
+	} {
+		lease, _, err := manager.Acquire(context.Background(), item.pool, item.key, func(context.Context) (any, func(context.Context) error, error) {
+			return item.key, item.cleanup, nil
+		})
+		if err != nil { t.Fatalf("Acquire %s/%s: %v", item.pool, item.key, err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatalf("Release %s/%s: expected cleanup failure", item.pool, item.key) }
+	}
+
+	results, err := manager.RetryFailedCleanups(context.Background())
+	if err == nil { t.Fatal("expected aggregate recovery error for persistent failure") }
+	if len(results) != 2 { t.Fatalf("results = %+v, want two attempted resources", results) }
+	if results[0].Pool != "a-pool" || results[0].Key != "a-resource" || results[0].Error == "" {
+		t.Errorf("first result = %+v, want failed a-pool resource", results[0])
+	}
+	if results[1].Pool != "z-pool" || results[1].Key != "z-resource" || results[1].Error != "" {
+		t.Errorf("second result = %+v, want recovered z-pool resource", results[1])
+	}
+	stats := manager.Stats()
+	if stats.FailedCleanup != 1 || stats.Entries != 1 {
+		t.Fatalf("stats after recovery = %+v, want one retained failed entry", stats)
+	}
+	if err := manager.RetryCleanup(context.Background(), "a-pool", "a-resource"); err == nil {
+		t.Fatal("persistent cleanup failure unexpectedly recovered")
+	}
+}
+
+func TestResourceManagerRetryFailedCleanupsHonorsCanceledContext(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	results, err := manager.RetryFailedCleanups(ctx)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled", err) }
+	if len(results) != 0 { t.Fatalf("results = %+v, want none", results) }
+}
