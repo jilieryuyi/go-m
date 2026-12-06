@@ -293,6 +293,7 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 	defer cancel()
 
 	heartbeatDone := make(chan struct{})
+	heartbeatStop := make(chan struct{})
 	heartbeatErr := make(chan error, 1)
 	interval := s.config.LeaseDuration / 3
 	if interval <= 0 { interval = time.Millisecond }
@@ -303,6 +304,8 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 		for {
 			select {
 			case <-taskCtx.Done():
+				return
+			case <-heartbeatStop:
 				return
 			case <-ticker.C:
 				current, ok, err := s.store.Get(context.Background(), record.ID)
@@ -329,6 +332,7 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 
 	err := s.manager.RetryCleanup(taskCtx, pool, key)
 	timedOut := s.config.TaskTimeout > 0 && ctx.Err() == nil && errors.Is(taskCtx.Err(), context.DeadlineExceeded)
+	close(heartbeatStop)
 	cancel()
 	<-heartbeatDone
 	select {
