@@ -107,6 +107,9 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 	}
 
 	constraints := NewGenericConstraintSet()
+	if mismatchPath := genericCallbackShapeMismatchPath(s.Function, actual, "function"); mismatchPath != "" {
+		return Type{}, nil, &GenericSignatureError{Reason:"actual callback shape is incompatible at "+mismatchPath}
+	}
 	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
 		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature"}
 	}
