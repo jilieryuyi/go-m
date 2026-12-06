@@ -542,12 +542,11 @@ func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
 			}, Return: typePointer(primitive("boolean"))},
 		}
 		actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
-			{Name: "t", Type: list(primitive("number"))}, {Name: "u", Type: unknown},
+			{Name: "t", Type: list(primitive("number"))}, {Name: "u", Type: primitive("text")},
 		}, Return: typePointer(primitive("boolean"))}
-		_, substitution, err := signature.Instantiate(actual)
-		if err != nil { t.Fatalf("Instantiate() error = %v", err) }
-		if got := substitution["U"].String(); got != "number" {
-			t.Fatalf("U = %s, want number", got)
+		_, _, err := signature.Instantiate(actual)
+		if err == nil {
+			t.Fatal("Instantiate() succeeded, want the extracted U <: number constraint to reject text")
 		}
 	})
 
