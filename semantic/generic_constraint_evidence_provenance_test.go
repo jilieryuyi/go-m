@@ -214,3 +214,43 @@ func TestGenericConstraintRelationIndexRetainsCanonicalRelation(t *testing.T) {
 		t.Fatalf("indexed relation origins = %+v", edge.RelationOrigins)
 	}
 }
+
+
+func TestGenericConstraintEvidenceDetachesIndexedRelationMetadata(t *testing.T) {
+	primary := SourceSpan{File: "decl.m", Start: 10, End: 18}
+	secondary := SourceSpan{File: "decl.m", Start: 30, End: 38}
+	relations := []GenericTypeRelation{{
+		Sub: "A", Super: "B", ID: "relation-A-B",
+		Location: &primary,
+		Locations: []SourceSpan{primary, secondary},
+		Origins: []GenericRelationOrigin{{ID: "origin-primary", Location: primary}},
+	}}
+	index := indexGenericConstraintRelations(relations)
+	evidence := genericConstraintEvidenceWithIndex(
+		primitive("number"), "argument.value", "A -> B", "lower", index,
+	)
+
+	// Mutating the source graph after evidence construction must not mutate
+	// the detached diagnostic payload.
+	relations[0].ID = "mutated-relation"
+	relations[0].Location.File = "mutated.m"
+	relations[0].Locations[0].File = "mutated.m"
+	relations[0].Origins[0].ID = "mutated-origin"
+
+	if len(evidence.PropagationEdges) != 1 {
+		t.Fatalf("propagation edges = %d, want 1", len(evidence.PropagationEdges))
+	}
+	edge := evidence.PropagationEdges[0]
+	if edge.RelationID != "relation-A-B" {
+		t.Fatalf("relation identity aliased source graph: %q", edge.RelationID)
+	}
+	if edge.RelationLocation == nil || edge.RelationLocation.File != "decl.m" {
+		t.Fatalf("primary location aliased source graph: %+v", edge.RelationLocation)
+	}
+	if len(edge.RelationLocations) != 2 || edge.RelationLocations[0].File != "decl.m" {
+		t.Fatalf("relation locations aliased source graph: %+v", edge.RelationLocations)
+	}
+	if len(edge.RelationOrigins) != 1 || edge.RelationOrigins[0].ID != "origin-primary" {
+		t.Fatalf("relation origins aliased source graph: %+v", edge.RelationOrigins)
+	}
+}
