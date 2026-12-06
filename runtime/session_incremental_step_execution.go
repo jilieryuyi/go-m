@@ -17,9 +17,9 @@ type IncrementalMemberResult struct {
 // EvaluateIncrementalStep forces the requested step through the session's
 // existing member thunks. It first initializes the section document, then
 // evaluates members in SCC order using the supplied evaluation context.
-// Successful reusable scalars are published into the session cache; failed
-// members are never published. The caller must complete/fail the tracker step
-// only after this method returns.
+// Successful reusable scalars are published only after every member in the SCC
+// succeeds. The plan executor uses a staged internal path so tracker completion
+// remains the publication boundary when steps are run by the scheduler.
 func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPlan, stepIndex int, context *EvaluationContext) ([]IncrementalMemberResult, error) {
 	return s.evaluateIncrementalStep(plan, stepIndex, context, true)
 }
