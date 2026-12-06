@@ -61,6 +61,25 @@ func (m *ResourceManager) Acquire(ctx context.Context, poolName, key string, fac
 	return pool.Acquire(ctx, key, factory)
 }
 
+// RetryCleanup retries a failed resource cleanup in a named pool. It
+// remains available after manager shutdown so callers can recover resources
+// whose final cleanup failed during Close.
+func (m *ResourceManager) RetryCleanup(ctx context.Context, poolName, key string) error {
+	if m == nil {
+		return fmt.Errorf("nil M resource manager")
+	}
+	if poolName == "" {
+		return fmt.Errorf("resource pool name must not be empty")
+	}
+	m.mu.Lock()
+	pool := m.pools[poolName]
+	m.mu.Unlock()
+	if pool == nil {
+		return fmt.Errorf("resource pool %q does not exist", poolName)
+	}
+	return pool.RetryCleanup(ctx, key)
+}
+
 // Stats returns aggregate pool and lease counts.
 func (m *ResourceManager) Stats() ResourceManagerStats {
 	if m == nil {
