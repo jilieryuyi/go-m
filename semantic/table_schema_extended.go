@@ -99,6 +99,9 @@ func staticIdentifier(expression ast.Expr) (string, bool) {
 func (in *typeInferencer) staticMType(expression ast.Expr) (Type, bool) {
 	expression = unwrapParenthesized(expression)
 	result := in.resolveStaticTypeValue(expression, make(map[ast.Expr]bool))
+	if result.Status == StaticTypeValueCycle {
+		in.addStaticTypeValueCycleDiagnostic(result.Path)
+	}
 	if result.Status != StaticTypeValueResolved || result.Type.Kind == TypeUnknown {
 		return Type{}, false
 	}
