@@ -6395,5 +6395,5 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Define a stable exported lifecycle vocabulary for resource entries.
 - [x] Centralize read-only lifecycle classification, including cleanup retry-in-progress.
 - [x] Expose deterministic detached ResourcePool.ResourceStatuses() snapshots.
-- [x] Add classification, ordering, and detachment regressions.
+- [x] Add classification, ordering, detachment, and end-to-end cleanup retry transition regressions.
 - [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
