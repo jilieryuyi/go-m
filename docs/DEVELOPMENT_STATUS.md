@@ -12086,3 +12086,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a benchmark for 100/1,000/10,000 composite Records with nested List payloads.
 - The benchmark probes the final entry, reports allocations and structural comparisons per operation, and excludes setup comparisons from the metric.
 - This is a baseline for the current linear fallback, not evidence of a performance improvement. Benchmark execution and exact-HEAD CI remain unverified.
+
+
+### P9-152 — SCC solver integration across cached topology and fresh evidence (2026-12-06)
+
+- Added an integration regression proving `Solve` reuses an unchanged SCC topology cache across evidence-only updates, while the next solve still observes the newly added lower bound.
+- Verified the downstream conflict identifies the propagated variable and carries both provenance and propagation-route fields.
+- Added an upper-bound polarity regression for `Sub <: Super`, verifying upper evidence flows from `Super` back to `Sub` and reports the incompatible constraint at the subtype variable.
+- Commit: f3ccf3b9602a437e810459f0febbea1ac0aec575; task record docs/P9-152.md.
+- Exact-HEAD tests are unverified. Previous Actions runs failed before runner allocation (runner_id=0, zero steps); no Go test, race, vet, or fuzz pass is claimed.
