@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-148 — Generic callable validation boundary
+
+- Moved empty/duplicate formal-parameter-name checks from `InstantiateWithCaches` into `GenericSignature.Validate`. Signature consumers now receive the same structural validation without having to perform type inference or instantiate a callable.
+- Kept the checks conditional on `TypeFunction`; malformed non-function signatures continue to be reported by the existing function-shape validation path during instantiation.
+- Added direct `Validate()` regression tests for empty and duplicate formal names. Existing instantiation tests remain to protect the inference entry point, and dotted names remain covered as distinct legal names.
+- Exact-HEAD CI remains unavailable: the Actions run for the current commit failed across all five jobs before any steps were emitted. This is not evidence of a source test failure, but the code is not marked as CI-verified.
+
 ## P9-147 — Generic callable formal-name validation
 
 - Generic signature instantiation now rejects empty and duplicate formal parameter names before constraint collection. These names participate in named-argument binding and generic diagnostic source mapping; accepting ambiguous declarations could silently associate evidence with the wrong argument.
