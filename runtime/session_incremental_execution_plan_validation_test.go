@@ -283,3 +283,86 @@ func TestValidateIncrementalExecutionPlanChecksRemovedMetadata(t *testing.T) {
 		}
 	})
 }
+
+
+func TestValidateIncrementalExecutionPlanChecksChangeDiffMetadata(t *testing.T) {
+	previousProgram := parseSessionProgram(t, `section Main;
+		A = B;
+		B = 1;
+		Stable = 9;
+	`)
+	currentProgram := parseSessionProgram(t, `section Main;
+		A = C + 1;
+		B = 1;
+		C = 2;
+		Stable = 9;
+	`)
+	previous, err := NewEvaluationSession(nil, previousProgram, NewEnvironment(nil), 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 33)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := current.IncrementalExecutionPlanFrom(previous)
+	if len(plan.Diff.Added) != 1 || len(plan.Diff.Modified) != 1 || len(plan.Diff.DependenciesChanged) != 1 {
+		t.Fatalf("unexpected change diff: %+v", plan.Diff)
+	}
+	if len(plan.Diff.AddedEdges) != 1 || len(plan.Diff.RemovedEdges) != 1 {
+		t.Fatalf("unexpected edge diff: added=%+v removed=%+v", plan.Diff.AddedEdges, plan.Diff.RemovedEdges)
+	}
+	if err := ValidateIncrementalExecutionPlanForSession(plan, current); err != nil {
+		t.Fatalf("valid mixed change diff rejected: %v", err)
+	}
+
+	t.Run("added metadata has previous declaration", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Added[0].Previous = mutated.Diff.Added[0].Current
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "inconsistent change metadata") {
+			t.Fatalf("error = %v, want added metadata rejection", err)
+		}
+	})
+	t.Run("modified member omitted from schedule", func(t *testing.T) {
+		mutated := plan
+		mutated.Steps = append([]IncrementalExecutionStep(nil), plan.Steps...)
+		for i := range mutated.Steps {
+			members := mutated.Steps[i].Members[:0]
+			for _, member := range mutated.Steps[i].Members {
+				if member.Identity != (semantic.MemberIdentity{Section: "Main", Member: "A"}) {
+					members = append(members, member)
+				}
+			}
+			mutated.Steps[i].Members = members
+		}
+		// This is rejected structurally before session SCC checks.
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "absent from scheduled steps") {
+			t.Fatalf("error = %v, want missing changed member rejection", err)
+		}
+	})
+	t.Run("duplicate added edge", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.AddedEdges = append(mutated.Diff.AddedEdges, mutated.Diff.AddedEdges[0])
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "occurs more than once") {
+			t.Fatalf("error = %v, want duplicate edge rejection", err)
+		}
+	})
+	t.Run("edge consumer missing dependency change", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.DependenciesChanged = nil
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "absent from dependencies-changed") {
+			t.Fatalf("error = %v, want edge consumer mismatch", err)
+		}
+	})
+	t.Run("ambiguous member also modified", func(t *testing.T) {
+		mutated := plan
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Ambiguous = append(mutated.Diff.Ambiguous, mutated.Diff.Modified[0].Identity)
+		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "also modified") {
+			t.Fatalf("error = %v, want ambiguous/modified overlap rejection", err)
+		}
+	})
+}
