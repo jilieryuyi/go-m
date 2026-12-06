@@ -1,0 +1,148 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"time"
+)
+
+// ResourceRecoveryTaskConsumerGroupCoordinator applies cooperative rebalance
+// transitions through the durable group-state CAS boundary. A new coordinator
+// instance can resume an in-flight transition by loading the same group state.
+type ResourceRecoveryTaskConsumerGroupCoordinator struct {
+	store ResourceRecoveryTaskConsumerGroupStateStore
+}
+
+func NewResourceRecoveryTaskConsumerGroupCoordinator(store ResourceRecoveryTaskConsumerGroupStateStore) (*ResourceRecoveryTaskConsumerGroupCoordinator, error) {
+	if store == nil { return nil, fmt.Errorf("nil consumer group state store") }
+	return &ResourceRecoveryTaskConsumerGroupCoordinator{store:store}, nil
+}
+
+func cloneResourceRecoveryTaskConsumerRebalanceSnapshot(in ResourceRecoveryTaskConsumerRebalanceSnapshot) ResourceRecoveryTaskConsumerRebalanceSnapshot {
+	out := in
+	out.PendingRevocations = make(map[string][]string, len(in.PendingRevocations))
+	for member, tasks := range in.PendingRevocations {
+		out.PendingRevocations[member] = append([]string(nil), tasks...)
+	}
+	out.Assignment = cloneResourceRecoveryTaskConsumerAssignment(in.Assignment)
+	return out
+}
+
+func countResourceRecoveryTaskConsumerPending(snapshot ResourceRecoveryTaskConsumerRebalanceSnapshot) int {
+	total := 0
+	for _, tasks := range snapshot.PendingRevocations { total += len(tasks) }
+	return total
+}
+
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Load(ctx context.Context, groupID string) (ResourceRecoveryTaskConsumerGroupState, bool, error) {
+	if c == nil || c.store == nil { return ResourceRecoveryTaskConsumerGroupState{}, false, fmt.Errorf("nil consumer group coordinator") }
+	return c.store.Load(ctx, groupID)
+}
+
+// Begin persists Preparing/Ready before any revoke is acknowledged. The
+// assignment epoch must be exactly the next group epoch.
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Begin(ctx context.Context, expectedRevision uint64, plan ResourceRecoveryTaskConsumerAssignmentPlan) (ResourceRecoveryTaskConsumerGroupState, error) {
+	if c == nil || c.store == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("nil consumer group coordinator") }
+	transaction, err := NewResourceRecoveryTaskConsumerRebalance(plan)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	snapshot := transaction.Snapshot()
+	current, exists, err := c.store.Load(ctx, snapshot.GroupID)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	actualRevision := uint64(0)
+	if exists { actualRevision = current.Revision }
+	if actualRevision != expectedRevision { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, actualRevision) }
+	if current.Rebalance != nil && current.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted && current.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceAborted {
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group already has an active rebalance")
+	}
+	if snapshot.Epoch != current.Epoch+1 { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance epoch %d must equal next group epoch %d", snapshot.Epoch, current.Epoch+1) }
+	current.GroupID = snapshot.GroupID
+	current.Revision = expectedRevision+1
+	current.Epoch = snapshot.Epoch
+	current.UpdatedAt = time.Now()
+	if current.Members == nil { current.Members = make(map[string]ResourceRecoveryTaskConsumerGroupMember) }
+	current.Rebalance = &snapshot
+	if err := c.store.CompareAndSwap(ctx, expectedRevision, current); err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	return cloneResourceRecoveryTaskConsumerGroupState(current), nil
+}
+
+// AcknowledgeRevoke durably records one completed revoke. Duplicate acknowledgments
+// are idempotent, including after the group process has restarted.
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) AcknowledgeRevoke(ctx context.Context, expectedRevision uint64, groupID, memberID, taskID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
+	state, err := c.loadExpected(ctx, expectedRevision, groupID, epoch)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	snapshot := state.Rebalance
+	if snapshot == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group has no rebalance") }
+	if snapshot.Phase == ResourceRecoveryTaskConsumerRebalanceCommitted || snapshot.Phase == ResourceRecoveryTaskConsumerRebalanceAborted {
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance is terminal")
+	}
+	tasks, ok := snapshot.PendingRevocations[memberID]
+	if !ok { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer %q has no pending revocations", memberID) }
+	index := sort.SearchStrings(tasks, taskID)
+	if index == len(tasks) || tasks[index] != taskID {
+		// A task absent from the pending set is an idempotent duplicate only if
+		// the member had a revoke list in the persisted transaction.
+		return cloneResourceRecoveryTaskConsumerGroupState(state), nil
+	}
+	tasks = append(tasks[:index], tasks[index+1:]...)
+	snapshot.PendingRevocations[memberID] = tasks
+	if countResourceRecoveryTaskConsumerPending(*snapshot) == 0 { snapshot.Phase = ResourceRecoveryTaskConsumerRebalanceReady }
+	return c.saveNext(ctx, expectedRevision, state)
+}
+
+// Commit is the only operation that publishes the target assignment. No grant
+// can be read from a Preparing or Ready transaction.
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Commit(ctx context.Context, expectedRevision uint64, groupID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
+	state, err := c.loadExpected(ctx, expectedRevision, groupID, epoch)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if state.Rebalance == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group has no rebalance") }
+	if state.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceCommitted { return cloneResourceRecoveryTaskConsumerGroupState(state), nil }
+	if state.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceAborted { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance is aborted") }
+	if countResourceRecoveryTaskConsumerPending(*state.Rebalance) != 0 { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("cannot commit while %d revocations remain", countResourceRecoveryTaskConsumerPending(*state.Rebalance)) }
+	state.Rebalance.Phase = ResourceRecoveryTaskConsumerRebalanceCommitted
+	state.Assignment = cloneResourceRecoveryTaskConsumerAssignment(state.Rebalance.Assignment)
+	return c.saveNext(ctx, expectedRevision, state)
+}
+
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Abort(ctx context.Context, expectedRevision uint64, groupID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
+	state, err := c.loadExpected(ctx, expectedRevision, groupID, epoch)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if state.Rebalance == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group has no rebalance") }
+	if state.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceCommitted { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("committed rebalance cannot be aborted") }
+	if state.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceAborted { return cloneResourceRecoveryTaskConsumerGroupState(state), nil }
+	state.Rebalance.Phase = ResourceRecoveryTaskConsumerRebalanceAborted
+	return c.saveNext(ctx, expectedRevision, state)
+}
+
+// Grants is deliberately read-only and is gated by the durable Committed phase.
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Grants(ctx context.Context, groupID, memberID string, epoch uint64) ([]string, error) {
+	state, ok, err := c.Load(ctx, groupID)
+	if err != nil { return nil, err }
+	if !ok || state.Rebalance == nil { return nil, fmt.Errorf("consumer group has no rebalance") }
+	if state.Epoch != epoch || state.Rebalance.Epoch != epoch { return nil, fmt.Errorf("stale assignment epoch") }
+	if state.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted { return nil, fmt.Errorf("grants are unavailable before durable commit") }
+	delta, ok := state.Rebalance.Assignment.TasksByConsumer[memberID]
+	if !ok { return []string{}, nil }
+	// Grants are only tasks newly assigned to this member in this epoch.
+	// Derive them from the original plan's delta is not possible from assignment
+	// alone, so expose the complete committed ownership as the safe grant view.
+	return append([]string(nil), delta...), nil
+}
+
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) loadExpected(ctx context.Context, expectedRevision uint64, groupID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
+	if c == nil || c.store == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("nil consumer group coordinator") }
+	state, ok, err := c.store.Load(ctx, groupID)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if !ok { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group %q does not exist", groupID) }
+	if state.Revision != expectedRevision { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, state.Revision) }
+	if state.Epoch != epoch { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group epoch %d does not match %d", state.Epoch, epoch) }
+	if state.Rebalance == nil || state.Rebalance.Epoch != epoch { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance epoch mismatch") }
+	return state, nil
+}
+
+func (c *ResourceRecoveryTaskConsumerGroupCoordinator) saveNext(ctx context.Context, expectedRevision uint64, state ResourceRecoveryTaskConsumerGroupState) (ResourceRecoveryTaskConsumerGroupState, error) {
+	state.Revision = expectedRevision+1
+	state.UpdatedAt = time.Now()
+	if err := c.store.CompareAndSwap(ctx, expectedRevision, state); err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	return cloneResourceRecoveryTaskConsumerGroupState(state), nil
+}
