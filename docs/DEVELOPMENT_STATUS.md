@@ -27882,3 +27882,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added a real-writer lifecycle regression: rotation is rejected while the writer owns the active WAL, the writer remains usable after rejection, and rotation succeeds after close while sealing both acknowledged frames.
 - Added the inverse check that a new writer cannot open while the rotation-owned sibling lock exists and can open after that fence is released.
 - Go formatting, focused tests, full tests, race detector, and vet have not been run in this environment. See docs/P10-314.md; no passing test result is claimed.
+
+
+## P10-315 — Durable WAL coordination lock lifecycle
+
+- Added a shared O_EXCL lock helper that writes owner metadata, syncs the lock file and parent directory, and checks inode identity before unlinking and syncing the directory on release.
+- Applied durable locks to rotation serialization, active-writer fencing, recovery serialization, and old-active recovery fencing. Added tests for exclusivity, permissions, reacquisition, and not deleting a replacement lock path.
+- Deferred lock-release errors are best-effort at current call sites and are explicitly tracked for follow-up. Go formatting, compilation, tests, race detector, and vet have not been run here. See docs/P10-315.md; no passing test result is claimed.
