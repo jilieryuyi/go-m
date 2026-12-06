@@ -724,3 +724,94 @@ func TestGenericConstraintSCCSolverMatchesMultiSeedReferenceAcrossGeneratedDAGs(
 		}
 	}
 }
+
+
+func TestGenericConstraintSCCMultiSeedCompatibleSubstitutionsMatchReference(t *testing.T) {
+	const componentCount = 7
+	const componentWidth = 3
+	const size = componentCount * componentWidth
+	for seed := int64(601); seed <= 640; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		relations := make([]GenericTypeRelation, 0, size*2)
+		for component := 0; component < componentCount; component++ {
+			start := component * componentWidth
+			for offset := 0; offset < componentWidth; offset++ {
+				from := start + offset
+				to := start + (offset+1)%componentWidth
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		for fromComponent := 0; fromComponent < componentCount; fromComponent++ {
+			for toComponent := fromComponent + 1; toComponent < componentCount; toComponent++ {
+				for fromOffset := 0; fromOffset < componentWidth; fromOffset++ {
+					for toOffset := 0; toOffset < componentWidth; toOffset++ {
+						if random.Intn(19) != 0 {
+							continue
+						}
+						from := fromComponent*componentWidth + fromOffset
+						to := toComponent*componentWidth + toOffset
+						relations = append(relations, GenericTypeRelation{
+							Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+						})
+					}
+				}
+			}
+		}
+		lowerSeeds := []string{
+			fmt.Sprintf("V%03d", random.Intn(size)),
+			fmt.Sprintf("V%03d", random.Intn(size)),
+			fmt.Sprintf("V%03d", random.Intn(size)),
+		}
+		upperSeeds := []string{
+			fmt.Sprintf("V%03d", random.Intn(size)),
+			fmt.Sprintf("V%03d", random.Intn(size)),
+		}
+		lowerReachable, _ := referenceGenericConstraintMultiSeedFixedPoint(relations, lowerSeeds, upperSeeds)
+		want := make(map[string]Type)
+		for index := 0; index < size; index++ {
+			name := fmt.Sprintf("V%03d", index)
+			if lowerReachable[name] {
+				want[name] = primitive("number")
+			}
+		}
+
+		for _, reverse := range []bool{false, true} {
+			constraints := NewGenericConstraintSet()
+			for index := range relations {
+				relation := relations[index]
+				if reverse {
+					relation = relations[len(relations)-1-index]
+				}
+				if err := constraints.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for index, name := range lowerSeeds {
+				if reverse {
+					name = lowerSeeds[len(lowerSeeds)-1-index]
+				}
+				if err := constraints.AddLowerBoundAt(name, primitive("number"), "compatible.lower."+name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for index, name := range upperSeeds {
+				if reverse {
+					name = upperSeeds[len(upperSeeds)-1-index]
+				}
+				if err := constraints.AddUpperBoundAt(name, AnyType(), "compatible.upper."+name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := constraints.Solve()
+			if err != nil {
+				t.Fatalf("seed %d reverse=%t: Solve() error = %v, want compatible substitutions", seed, reverse, err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("seed %d reverse=%t: substitutions differ from multi-seed reference\ngot:  %#v\nwant: %#v",
+					seed, reverse, got, want)
+			}
+		}
+	}
+}
