@@ -261,3 +261,81 @@ func TestWALReaderLeaseV1LiveSubprocessBlocksRetention(t *testing.T) {
 	if err := os.WriteFile(release, []byte("release"), 0600); err != nil { cleanupChild(); t.Fatal(err) }
 	if err := <-waitErr; err != nil { t.Fatalf("child reader process failed: %v; output=%s", err, buffer.String()) }
 }
+
+
+func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
+	if os.Getenv("GO_WAL_READER_MULTI_HELPER") == "1" {
+		dir := os.Getenv("GO_WAL_READER_MULTI_DIR")
+		ready := os.Getenv("GO_WAL_READER_MULTI_READY")
+		release := os.Getenv("GO_WAL_READER_MULTI_RELEASE")
+		if dir == "" || ready == "" || release == "" { os.Exit(31) }
+		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+		if err != nil { os.Exit(32) }
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { _ = lease.Release(); os.Exit(33) }
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			if _, err := os.Stat(release); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { _ = lease.Release(); os.Exit(34) }
+			if time.Now().After(deadline) { _ = lease.Release(); os.Exit(35) }
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := lease.Release(); err != nil { os.Exit(36) }
+		os.Exit(0)
+	}
+
+	const workers = 6
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	release := filepath.Join(dir, "release-all")
+	commands := make([]*exec.Cmd, 0, workers)
+	waitErrors := make([]chan error, 0, workers)
+	readyPaths := make([]string, 0, workers)
+	cleanup := func() {
+		_ = os.WriteFile(release, []byte("release"), 0600)
+		for _, ch := range waitErrors {
+			select { case <-ch: case <-time.After(3 * time.Second): }
+		}
+		for _, cmd := range commands {
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		}
+	}
+	for i := 0; i < workers; i++ {
+		ready := filepath.Join(dir, fmt.Sprintf("reader-%d.ready", i))
+		command := exec.Command(os.Args[0], "-test.run=^TestWALReaderLeaseV1MultipleProcessesBlockRetention$")
+		command.Env = append(os.Environ(), "GO_WAL_READER_MULTI_HELPER=1", "GO_WAL_READER_MULTI_DIR="+dir,
+			"GO_WAL_READER_MULTI_READY="+ready, "GO_WAL_READER_MULTI_RELEASE="+release)
+		if err := command.Start(); err != nil { cleanup(); t.Fatalf("start reader process %d: %v", i, err) }
+		waitErr := make(chan error, 1)
+		go func(cmd *exec.Cmd, ch chan error) { ch <- cmd.Wait() }(command, waitErr)
+		commands = append(commands, command)
+		waitErrors = append(waitErrors, waitErr)
+		readyPaths = append(readyPaths, ready)
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for _, ready := range readyPaths {
+		for {
+			if _, err := os.Stat(ready); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { cleanup(); t.Fatalf("inspect reader readiness: %v", err) }
+			if time.Now().After(deadline) { cleanup(); t.Fatalf("not all %d reader processes became ready", workers) }
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil { cleanup(); t.Fatal(err) }
+	count, countErr := gate.ReaderCount()
+	releaseErr := gate.Release()
+	if countErr != nil { cleanup(); t.Fatal(countErr) }
+	if releaseErr != nil { cleanup(); t.Fatal(releaseErr) }
+	if count != workers { cleanup(); t.Fatalf("reader gate counted %d leases, want %d", count, workers) }
+
+	err = RunFileResourceRecoveryTaskConsumerWALRetentionV1(context.Background(), dir, "multi-reader-stream", store, &ResourceRecoveryTaskConsumerWALRecoveryV1{})
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
+		cleanup()
+		t.Fatalf("retention did not reject %d live cross-process readers: %v", workers, err)
+	}
+	cleanup()
+	for i, ch := range waitErrors {
+		if err := <-ch; err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
+	}
+}
