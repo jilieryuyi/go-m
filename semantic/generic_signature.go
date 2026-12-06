@@ -465,9 +465,20 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			queued[index] = true
 		}
 		for index := range component { enqueue(index) }
-		for len(queue) > 0 {
-			index := queue[0]
-			queue = queue[1:]
+		queueHead := 0
+		maxWorkItems := len(component) * len(component) * 64
+		if maxWorkItems < 256 { maxWorkItems = 256 }
+		processedWorkItems := 0
+		for queueHead < len(queue) {
+			processedWorkItems++
+			if processedWorkItems > maxWorkItems {
+				return Type{}, nil, &GenericSignatureError{
+					Reason: fmt.Sprintf("structural dependent-bound worklist for component %s exceeded %d items", genericStructuralComponentName(component), maxWorkItems),
+					Code: GenericDiagnosticPropagationFailure, Path: "bounds",
+				}
+			}
+			index := queue[queueHead]
+			queueHead++
 			queued[index] = false
 			parameter := component[index]
 			candidate, exists := inferred[parameter.Name]
