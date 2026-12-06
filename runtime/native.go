@@ -511,29 +511,29 @@ func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
 // Existing local bindings are not overwritten; on any conflict, no function
 // from this registry is installed. Parent bindings may be shadowed.
 func (r *NativeRegistry) Install(environment *Environment) error {
+	_, err := r.InstallVersioned(environment)
+	return err
+}
+
+// InstallVersioned installs one consistent registry snapshot and returns the
+// exact registry revision represented by the environment's new bindings.
+// The returned revision can be retained by a host to detect later registry
+// changes; installation itself never mutates an already populated environment.
+func (r *NativeRegistry) InstallVersioned(environment *Environment) (uint64, error) {
 	if r == nil || environment == nil {
-		return ErrInvalidNativeFunction
+		return 0, ErrInvalidNativeFunction
 	}
-	r.mu.RLock()
-	functions := make([]*NativeFunction, 0, len(r.functions))
-	for _, function := range r.functions {
-		functions = append(functions, function)
-	}
-	r.mu.RUnlock()
-	sortNativeFunctions(functions)
-	names := make([]string, len(functions))
-	values := make([]Value, len(functions))
-	for index, function := range functions {
+	snapshot := r.VersionedSnapshot()
+	names := make([]string, len(snapshot.Functions))
+	values := make([]Value, len(snapshot.Functions))
+	for index, function := range snapshot.Functions {
 		names[index] = function.Name
-		copyOfFunction := *function
-		copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
-		if function.ReturnType != nil {
-			returnType := cloneType(*function.ReturnType)
-			copyOfFunction.ReturnType = &returnType
-		}
-		values[index] = FunctionValue(&copyOfFunction)
+		values[index] = FunctionValue(function)
 	}
-	return environment.DefineValues(names, values)
+	if err := environment.DefineValues(names, values); err != nil {
+		return 0, err
+	}
+	return snapshot.Revision, nil
 }
 
 func sortNativeFunctions(functions []*NativeFunction) {
