@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -549,5 +550,99 @@ func TestIncrementalExecutionFileStoreCASConflictReleasesLock(t *testing.T) {
 	}
 	if _, err := second.SaveIfRevision(snapshot, 2); err != nil {
 		t.Fatalf("fresh CAS after conflict did not acquire released lock: %v", err)
+	}
+}
+
+
+func TestIncrementalExecutionFileStoreCrossProcessCAS(t *testing.T) {
+	directory := t.TempDir()
+	store, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("cross-process-cas-race", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if err := store.Save(snapshot); err != nil { t.Fatal(err) }
+
+	const contenders = 8
+	gate := filepath.Join(directory, "start-gate")
+	commands := make([]*exec.Cmd, 0, contenders)
+	outputs := make([]*strings.Builder, 0, contenders)
+	for i := 0; i < contenders; i++ {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestIncrementalExecutionFileStoreCASProcessHelper$")
+		cmd.Env = append(os.Environ(),
+			"GO_M_CAS_HELPER_DIR="+directory,
+			"GO_M_CAS_HELPER_RUN="+snapshot.RunID,
+			"GO_M_CAS_HELPER_GATE="+gate,
+		)
+		var output strings.Builder
+		cmd.Stdout, cmd.Stderr = &output, &output
+		if err := cmd.Start(); err != nil {
+			for _, started := range commands { _ = started.Process.Kill(); _, _ = started.Process.Wait() }
+			t.Fatalf("start CAS helper process: %v", err)
+		}
+		commands = append(commands, cmd)
+		outputs = append(outputs, &output)
+	}
+	if err := os.WriteFile(gate, []byte("go"), 0o600); err != nil {
+		for _, started := range commands { _ = started.Process.Kill(); _, _ = started.Process.Wait() }
+		t.Fatal(err)
+	}
+
+	successes, conflicts := 0, 0
+	for i, cmd := range commands {
+		err := cmd.Wait()
+		if err == nil {
+			successes++
+			continue
+		}
+		exitErr, ok := err.(*exec.ExitError)
+		if ok && exitErr.ExitCode() == 10 {
+			conflicts++
+			continue
+		}
+		t.Errorf("helper process %d failed: %v; output: %s", i, err, outputs[i].String())
+	}
+	if successes != 1 || conflicts != contenders-1 {
+		t.Fatalf("cross-process successes=%d conflicts=%d; want 1 and %d", successes, conflicts, contenders-1)
+	}
+	_, revision, err := store.LoadVersioned(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if revision != 2 { t.Fatalf("persisted revision=%d; want 2", revision) }
+	revisions, err := store.ListRevisions(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if len(revisions) != 2 || revisions[0] != 1 || revisions[1] != 2 {
+		t.Fatalf("cross-process history=%v; want [1 2]", revisions)
+	}
+}
+
+func TestIncrementalExecutionFileStoreCASProcessHelper(t *testing.T) {
+	directory := os.Getenv("GO_M_CAS_HELPER_DIR")
+	if directory == "" { return }
+	runID := os.Getenv("GO_M_CAS_HELPER_RUN")
+	gate := os.Getenv("GO_M_CAS_HELPER_GATE")
+	for {
+		if _, err := os.Stat(gate); err == nil { break }
+		if !os.IsNotExist(err) { os.Exit(11) }
+		time.Sleep(time.Millisecond)
+	}
+	store, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { os.Exit(11) }
+	snapshot, _, err := store.LoadVersioned(runID)
+	if err != nil { os.Exit(11) }
+	if _, err := store.SaveIfRevision(snapshot, 1); err != nil {
+		if errors.Is(err, ErrTableIncrementalExecutionSnapshotConflict) { os.Exit(10) }
+		os.Exit(11)
+	}
+	os.Exit(0)
+}
+
+func TestIncrementalExecutionFileStoreInspectRejectsCorruptLockMetadata(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	runID := "corrupt-lock-metadata"
+	if err := os.MkdirAll(store.directory, 0o700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(store.snapshotPath(runID)+".lock", []byte("{not-json"), 0o600); err != nil { t.Fatal(err) }
+	if _, err := store.InspectRunLock(runID); err == nil || !strings.Contains(err.Error(), "decode execution lock metadata") {
+		t.Fatalf("InspectRunLock error = %v; want metadata decode error", err)
 	}
 }
