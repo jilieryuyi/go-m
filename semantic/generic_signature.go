@@ -339,13 +339,23 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 		if parameter.LowerBound != nil {
 			lower := SubstituteType(*parameter.LowerBound, substitution)
 			if !IsAssignable(lower, inferredType) {
-				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates lower bound "+lower.String()}
+				return Type{}, nil, &GenericSignatureError{
+					Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates lower bound "+lower.String(),
+					Code:GenericDiagnosticBoundViolation, Path:"declared."+parameter.Name+".lower",
+					Location:cloneSourceSpan(parameter.LowerBoundLocation),
+					Related:genericParameterRelated(parameter, "generic parameter declared here"),
+				}
 			}
 		}
 		if parameter.UpperBound != nil {
 			upper := SubstituteType(*parameter.UpperBound, substitution)
 			if !IsAssignable(inferredType, upper) {
-				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates upper bound "+upper.String()}
+				return Type{}, nil, &GenericSignatureError{
+					Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates upper bound "+upper.String(),
+					Code:GenericDiagnosticBoundViolation, Path:"declared."+parameter.Name+".upper",
+					Location:cloneSourceSpan(parameter.UpperBoundLocation),
+					Related:genericParameterRelated(parameter, "generic parameter declared here"),
+				}
 			}
 		}
 	}
