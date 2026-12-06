@@ -5884,3 +5884,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Lazy native calls can specialize from already-completed thunk values without evaluating pending arguments. Validators remain lazy and the specialized return contract is checked after execution.
 - Next: attach semantic type metadata to invocation thunks, propagate static substitutions to runtime, and unify NativeFunction/Closure specialization.
+
+
+## P9-170 — Static type metadata on lazy invocation thunks
+
+- Add detached static semantic types to invocation thunks using conservative AST inference. Lazy generic calls can infer from literal/operator/list/record syntax without evaluating arguments.
+- Next: propagate generic substitutions consistently into Closure invocation and enrich binding inference without forcing values.
