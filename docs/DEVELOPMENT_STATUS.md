@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-07
 
+## P10-331 — Audit WAL manifest and rotation-intent phase consistency
+
+- Recovery now rejects impossible durable-state pairs: target-generation Manifest + `Prepared` Intent, and source-generation Manifest + `Committed` Intent.
+- Added regressions proving both inconsistent pairs are rejected without mutating the Manifest or Intent. See [P10-331](P10-331.md).
+- This is protocol-state validation, not a hardware durability guarantee. Formatting, compilation, tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-330 — Serialize independent WAL recovery instances
 
 - Added a contention regression using two independently opened Manifest Store instances sharing one WAL directory.
