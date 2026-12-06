@@ -106,12 +106,7 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 			variables := make([]CapturedVariable, 0, len(symbols))
 			for _, symbol := range symbols {
 				if symbol == nil { continue }
-				typ := UnknownType()
-				if declarationType, ok := inferencer.declarations[symbol.Declaration]; ok {
-					typ = CloneType(declarationType)
-				} else if parameter, ok := symbol.Declaration.(*ast.Parameter); ok && parameter != nil {
-					typ = TypeFromAST(parameter.Type)
-				}
+				typ := inferencer.typeOfCapturedDeclaration(symbol.Declaration, symbol.Kind)
 				variables = append(variables, CapturedVariable{Symbol:symbol, Type:typ})
 			}
 			result.Captures[function] = variables
@@ -153,6 +148,26 @@ type typeInferencer struct {
 	eachParameterTypes map[ast.Node]Type
 	parameterTypes map[ast.Node]Type
 	narrowedTypes map[ast.Node]Type
+}
+
+// typeOfCapturedDeclaration resolves the type visible at the point where
+// closure environments are materialized. Contextual callback parameter types
+// are transient during inference, so they must be consulted before falling
+// back to declaration annotations.
+func (in *typeInferencer) typeOfCapturedDeclaration(declaration ast.Node, kind SymbolKind) Type {
+	if declaration == nil { return UnknownType() }
+	if typ, ok := in.declarations[declaration]; ok { return CloneType(typ) }
+	if typ, ok := in.narrowedTypes[declaration]; ok { return CloneType(typ) }
+	if kind == SymbolParameter {
+		if typ, ok := in.parameterTypes[declaration]; ok { return CloneType(typ) }
+		if parameter, ok := declaration.(*ast.Parameter); ok && parameter != nil {
+			return TypeFromAST(parameter.Type)
+		}
+	}
+	if kind == SymbolEach {
+		if typ, ok := in.eachParameterTypes[declaration]; ok { return CloneType(typ) }
+	}
+	return UnknownType()
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
