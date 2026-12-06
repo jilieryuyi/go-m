@@ -263,3 +263,55 @@ func TestIncrementalPlanGeneratedDAGsMatchFullEvaluation(t *testing.T) {
 		})
 	}
 }
+
+
+func TestIncrementalPlanExecutionMatchesFullEvaluationAcrossRevisions(t *testing.T) {
+	const seed int64 = 73021
+	const revisions = 8
+	environment := NewEnvironment(nil)
+	var previous *EvaluationSession
+	var names []string
+
+	for revision := 0; revision < revisions; revision++ {
+		source, currentNames := generatedDifferentialProgram(seed, revision*3+2)
+		if revision == 0 { names = currentNames }
+		program := parseSessionProgram(t, source)
+		var incremental *EvaluationSession
+		var err error
+		if previous == nil {
+			incremental, err = NewEvaluationSession(nil, program, environment, uint64(revision+1))
+		} else {
+			incremental, _, err = NewIncrementalEvaluationSession(previous, program, environment, uint64(revision+1))
+		}
+		if err != nil { t.Fatalf("revision %d create session: %v", revision, err) }
+
+		if previous != nil {
+			plan := incremental.IncrementalExecutionPlanFrom(previous)
+			if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
+				t.Fatalf("revision %d validate plan: %v", revision, err)
+			}
+			workers := []int{1, 3, 8}[revision%3]
+			report, runErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
+			if runErr != nil {
+				t.Fatalf("revision %d execute plan with %d workers: %v; report=%+v", revision, workers, runErr, report)
+			}
+			if report.Completed != len(plan.Steps) {
+				t.Fatalf("revision %d completed=%d planned=%d; report=%+v", revision, report.Completed, len(plan.Steps), report)
+			}
+		}
+
+		full, err := NewEvaluationSession(nil, program, environment, uint64(revision+100))
+		if err != nil { t.Fatalf("revision %d create full session: %v", revision, err) }
+		want := readDifferentialMembers(t, full, names...)
+		got := readDifferentialMembers(t, incremental, names...)
+		for identity, expected := range want {
+			if actual := got[identity]; actual != expected {
+				t.Errorf("revision %d %s incremental=%s full=%s", revision, identity, actual, expected)
+			}
+		}
+		if revision > 0 && incremental.Stats().ReusedMembers == 0 {
+			t.Errorf("revision %d expected unchanged members to be inherited", revision)
+		}
+		previous = incremental
+	}
+}
