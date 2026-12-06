@@ -5903,3 +5903,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add `typevar T` in function parameter and return type annotations; parser, AST clone, and semantic conversion preserve the variable.
 - Source-level tests exercise identity inference and conflicting argument evidence.
 - Next: formalize generic variable declaration scope, constraints/bounds, and runtime end-to-end invocation tests.
+
+
+## P9-181 — Recursive generic signature type safety
+
+Acceptance: reject recursive pointer graphs in generic function declarations, declared bounds, and actual callable types before inference traversals; preserve shared acyclic subgraphs and existing inference/cache behavior. Regression tests cover all three input locations. See [P9-181](P9-181.md).
