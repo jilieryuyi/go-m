@@ -3735,3 +3735,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-183 declared generic-bound propagation: non-dependent declared lower/upper bounds now enter the generic constraint solver before inference; direct binder-to-binder bounds become subtype relations, allowing SCC/worklist propagation to infer a binder with no direct concrete argument evidence. Added lower- and upper-bound direction regressions. Dependent structural bounds remain post-inference checks pending a dedicated structural dependent-bound solver. See [P9-183](P9-183.md). Local Go validation not run; Actions diagnostics remain unavailable.
+
+
+- P9-184 structural dependent generic-bound propagation: after ordinary argument inference, dependent bounds containing nested variables are matched against concrete inferred candidates using the existing polarity-aware structural collector. Extracted evidence is merged into the shared constraint graph and re-solved until stable, allowing structural dependency chains. Added lower-bound conflict and upper-bound nested-evidence regressions. Scope excludes arbitrary higher-kinded/recursive equation solving and candidate selection from upper bounds alone. See [P9-184](P9-184.md). Local Go validation not run; CI diagnostics remain unavailable.
