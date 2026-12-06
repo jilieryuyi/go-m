@@ -1,0 +1,64 @@
+package runtime
+
+import (
+ "errors"
+ "fmt"
+ "os"
+ "path/filepath"
+ "time"
+)
+
+const (
+ resourceRecoveryTaskConsumerWALReaderDirectoryV1 = ".wal-retention.readers"
+ resourceRecoveryTaskConsumerWALReaderGateV1 = ".wal-retention.readers.gate.lock"
+ resourceRecoveryTaskConsumerWALRetentionFenceNameV1 = ".wal-retention.lock"
+)
+var (
+ ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1 = errors.New("WAL retention transaction is in progress")
+ ErrResourceRecoveryTaskConsumerWALActiveReadersV1 = errors.New("WAL retention is blocked by active reader leases")
+ ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1 = errors.New("WAL reader lease ownership was lost")
+)
+type FileResourceRecoveryTaskConsumerWALReaderGateV1 struct { directory string; lock *fileResourceRecoveryTaskConsumerWALLockV1 }
+func AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string)(*FileResourceRecoveryTaskConsumerWALReaderGateV1,error){
+ if directory==""{return nil,fmt.Errorf("empty WAL reader gate directory")}
+ absolute,err:=filepath.Abs(directory);if err!=nil{return nil,err}
+ if err=os.MkdirAll(absolute,0700);err!=nil{return nil,err}
+ lock,err:=acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(absolute,resourceRecoveryTaskConsumerWALReaderGateV1));if err!=nil{return nil,err}
+ return &FileResourceRecoveryTaskConsumerWALReaderGateV1{absolute,lock},nil
+}
+func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)ReaderCount()(int,error){
+ if g==nil||g.lock==nil{return 0,fmt.Errorf("WAL reader gate is not held")}
+ entries,err:=os.ReadDir(filepath.Join(g.directory,resourceRecoveryTaskConsumerWALReaderDirectoryV1))
+ if errors.Is(err,os.ErrNotExist){return 0,nil};if err!=nil{return 0,err};return len(entries),nil
+}
+func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)Release()error{if g==nil||g.lock==nil{return nil};l:=g.lock;g.lock=nil;return l.release()}
+type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct{path string;file *os.File;info os.FileInfo}
+func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(*FileResourceRecoveryTaskConsumerWALReaderLeaseV1,error){
+ if directory==""{return nil,fmt.Errorf("empty WAL reader lease directory")}
+ absolute,err:=filepath.Abs(directory);if err!=nil{return nil,err}
+ if err=os.MkdirAll(absolute,0700);err!=nil{return nil,err}
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute);if err!=nil{return nil,err};defer gate.Release()
+ if _,err=os.Lstat(filepath.Join(absolute,resourceRecoveryTaskConsumerWALRetentionFenceNameV1));err==nil{return nil,ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1}else if !errors.Is(err,os.ErrNotExist){return nil,err}
+ dir:=filepath.Join(absolute,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
+ if err=syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute);err!=nil{return nil,err}
+ f,err:=os.CreateTemp(dir,"reader-*.lease");if err!=nil{return nil,err}
+ l:=&FileResourceRecoveryTaskConsumerWALReaderLeaseV1{path:f.Name(),file:f}
+ cleanup:=func(cause error)(*FileResourceRecoveryTaskConsumerWALReaderLeaseV1,error){
+  info,se:=f.Stat();ce:=f.Close();var re error
+  if se==nil{if cur,e:=os.Lstat(l.path);e==nil&&os.SameFile(info,cur){re=os.Remove(l.path);if re==nil{re=syncResourceRecoveryTaskConsumerWALDirectoryV1(dir)}}else if e!=nil&&!errors.Is(e,os.ErrNotExist){re=e}else if e==nil{re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}}else{re=se}
+  return nil,errors.Join(cause,ce,re)
+ }
+ if err=f.Chmod(0600);err!=nil{return cleanup(err)}
+ if _,err=fmt.Fprintf(f,"pid=%d\ncreated_at=%s\n",os.Getpid(),time.Now().UTC().Format(time.RFC3339Nano));err!=nil{return cleanup(err)}
+ if err=f.Sync();err!=nil{return cleanup(err)}
+ l.info,err=f.Stat();if err!=nil{return cleanup(err)}
+ if err=syncResourceRecoveryTaskConsumerWALDirectoryV1(dir);err!=nil{return cleanup(err)}
+ return l,nil
+}
+func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
+ if l==nil||l.file==nil{return nil};f:=l.file;l.file=nil
+ cur,err:=os.Lstat(l.path);var re error
+ if errors.Is(err,os.ErrNotExist){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else if err!=nil{re=err}else if !os.SameFile(l.info,cur){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else{re=os.Remove(l.path);if re==nil{re=syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(l.path))}}
+ return errors.Join(re,f.Close())
+}

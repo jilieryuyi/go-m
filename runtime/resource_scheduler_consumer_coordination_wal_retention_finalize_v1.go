@@ -42,9 +42,13 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 		return fmt.Errorf("WAL retention directory must match Manifest directory")
 	}
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
-	if err != nil {
-		return fmt.Errorf("acquire WAL retention finalization fence: %w", err)
-	}
+	if err != nil { return fmt.Errorf("acquire WAL retention finalization fence: %w",err) }
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	if err != nil { _ = fence.release(); return fmt.Errorf("acquire WAL finalization reader gate: %w",err) }
+	defer func(){ if e:=readerGate.Release();e!=nil{retErr=errors.Join(retErr,e)} }()
+	readerCount,err:=readerGate.ReaderCount()
+	if err!=nil{_ = readerGate.Release();_ = fence.release();return err}
+	if readerCount>0{_ = readerGate.Release();_ = fence.release();return fmt.Errorf("%w: %d",ErrResourceRecoveryTaskConsumerWALActiveReadersV1,readerCount)}
 	defer func() {
 		if releaseErr := fence.release(); releaseErr != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("release WAL retention finalization fence: %w", releaseErr))

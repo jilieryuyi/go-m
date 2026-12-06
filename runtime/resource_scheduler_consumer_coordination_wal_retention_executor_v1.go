@@ -36,6 +36,14 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
 	if err != nil { return fmt.Errorf("acquire WAL retention transaction fence: %w", err) }
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	if err != nil { _ = fence.release(); return fmt.Errorf("acquire WAL reader gate: %w", err) }
+	readerGateHeld := true
+	releaseReaderGate := func() error { if !readerGateHeld { return nil }; readerGateHeld=false; return readerGate.Release() }
+	defer func(){ if e:=releaseReaderGate(); e!=nil { retErr=errors.Join(retErr,e) } }()
+	readerCount, err := readerGate.ReaderCount()
+	if err != nil { _ = releaseReaderGate(); _ = fence.release(); return err }
+	if readerCount>0 { _ = releaseReaderGate(); _ = fence.release(); return fmt.Errorf("%w: %d",ErrResourceRecoveryTaskConsumerWALActiveReadersV1,readerCount) }
 	fenceHeld := true
 	releaseFence := func() error {
 		if !fenceHeld { return nil }
@@ -43,7 +51,7 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		return fence.release()
 	}
 	defer func() {
-		if err := releaseFence(); err != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention transaction fence: %w", err)) }
+		if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention transaction fence: %w", err)) }
 	}()
 
 	// Recover an interrupted transaction before planning another one. A
@@ -53,7 +61,7 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		switch intent.Phase {
 		case ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
 			ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1:
-			if err := releaseFence(); err != nil { return fmt.Errorf("release retention fence before idempotent finalization: %w", err) }
+			if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { return fmt.Errorf("release retention fence before idempotent finalization: %w", err) }
 			return FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, absolute, store)
 		case ResourceRecoveryTaskConsumerWALRetentionPreparedV1:
 			manifest, loadErr := store.Load(ctx)
@@ -74,7 +82,7 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 				if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
 					return fmt.Errorf("recover published retention intent: %w", err)
 				}
-				if err := releaseFence(); err != nil { return fmt.Errorf("release retention fence before recovered finalization: %w", err) }
+				if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { return fmt.Errorf("release retention fence before recovered finalization: %w", err) }
 				return FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, absolute, store)
 			}
 			if manifest.Generation != intent.SourceManifestGeneration {
@@ -193,6 +201,6 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	}
 
 	if err := releaseActiveFence(); err != nil { return fmt.Errorf("release active writer proof fence: %w", err) }
-	if err := releaseFence(); err != nil { return fmt.Errorf("release retention transaction fence: %w", err) }
+	if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { return fmt.Errorf("release retention transaction fence: %w", err) }
 	return FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, absolute, store)
 }
