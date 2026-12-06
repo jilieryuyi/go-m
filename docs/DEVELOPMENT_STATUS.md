@@ -12205,3 +12205,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - P9-166: added nested optional Record/List evidence propagation and conflicting evidence across nested List/Record paths, including atomic rollback.
 - Test commits: d8bfd590c57e9751956bde56e68a706c2b224eeb and 19260eb57a02dedff4ad828f9dfc34f8f896fcc9. Task records: docs/P9-165.md and docs/P9-166.md.
 - No Go test, formatting, vet, race, fuzz, or benchmark execution is claimed.
+
+
+### P9-167 — Runtime NativeFunction generic instantiation (2026-12-06)
+
+- Added `(*NativeFunction).Instantiate`, which clones a native callable descriptor and substitutes generic variables throughout parameter and return type metadata using `semantic.SubstituteType`.
+- Preserves host implementation/validator callbacks and leaves the original registered descriptor unchanged; partial substitutions are supported.
+- Added tests for a specialized generic identity callable and nested open Record/List contracts, including positive and negative runtime argument validation.
+- Implementation: b1c2630d187b0f3cf40cda65bc06411b19a5b573; tests: 159cf93fd40cf277212d841609fb6e29b1cf09ef and 14aa333e892cc27150eb17bb3f3548f094f59fd4; task record: docs/P9-167.md.
+- Tests have not been executed in this environment; no passing result is claimed.
