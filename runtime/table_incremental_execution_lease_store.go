@@ -59,6 +59,13 @@ type TableIncrementalTaskLeaseRecordReader interface {
 	Lookup(runID, planNodeID string) (TableIncrementalTaskLeaseRecord, bool, error)
 }
 
+// TableIncrementalTaskLeaseCommitGuard holds the shared ownership lock while
+// the caller publishes an already committed result. Acquire/Renew/Complete
+// cannot cross the callback boundary for this task.
+type TableIncrementalTaskLeaseCommitGuard interface {
+	WithCurrentIdentity(runID, planNodeID, workerID string, token uint64, now time.Time, allowCompleted bool, publish func() error) error
+}
+
 // TableIncrementalTaskLeaseRecordState is the state of a durable lease record
 // at a caller-supplied instant. A missing record is represented by found=false
 // from Lookup, not by a synthetic state.
@@ -140,6 +147,28 @@ func (s *MemoryTableIncrementalTaskLeaseStore) IsCurrent(lease TableIncrementalT
 	defer s.mu.Unlock()
 	record, ok := s.records[taskLeaseKey(lease.RunID, lease.PlanNodeID)]
 	return ok && !record.Completed && taskLeaseRecordMatches(record, lease) && record.ExpiresAt.After(now), nil
+}
+
+// WithCurrentIdentity serializes publication against lease ownership changes.
+func (s *MemoryTableIncrementalTaskLeaseStore) WithCurrentIdentity(runID, planNodeID, workerID string, token uint64, now time.Time, allowCompleted bool, publish func() error) error {
+	if s == nil { return fmt.Errorf("task lease store is nil") }
+	if runID == "" || planNodeID == "" || workerID == "" || token == 0 || publish == nil {
+		return fmt.Errorf("lease identity and publish callback are required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.records[taskLeaseKey(runID, planNodeID)]
+	if !ok || record.RunID != runID || record.PlanNodeID != planNodeID || record.Token != token {
+		return ErrTableIncrementalTaskLeaseFenced
+	}
+	if record.Completed {
+		if !allowCompleted || record.CompletedWorkerID != workerID {
+			return ErrTableIncrementalTaskLeaseFenced
+		}
+	} else if record.WorkerID != workerID || !record.ExpiresAt.After(now) {
+		return ErrTableIncrementalTaskLeaseFenced
+	}
+	return publish()
 }
 
 // Complete atomically finalizes a lease so a later Acquire cannot resurrect a task.
@@ -239,6 +268,26 @@ func (s *FileTableIncrementalTaskLeaseStore) IsCurrent(lease TableIncrementalTas
 		return record, nil
 	})
 	return current, err
+}
+
+// WithCurrentIdentity holds the cross-process lease lock until publication
+// finishes, preventing Acquire/Renew/Complete from crossing the commit.
+func (s *FileTableIncrementalTaskLeaseStore) WithCurrentIdentity(runID, planNodeID, workerID string, token uint64, now time.Time, allowCompleted bool, publish func() error) error {
+	if s == nil { return fmt.Errorf("task lease store is nil") }
+	if runID == "" || planNodeID == "" || workerID == "" || token == 0 || publish == nil {
+		return fmt.Errorf("lease identity and publish callback are required")
+	}
+	return s.withLockedRecord(runID, planNodeID, func(record TableIncrementalTaskLeaseRecord, found bool) (TableIncrementalTaskLeaseRecord, error) {
+		if !found || record.RunID != runID || record.PlanNodeID != planNodeID || record.Token != token {
+			return record, ErrTableIncrementalTaskLeaseFenced
+		}
+		if record.Completed {
+			if !allowCompleted || record.CompletedWorkerID != workerID { return record, ErrTableIncrementalTaskLeaseFenced }
+		} else if record.WorkerID != workerID || !record.ExpiresAt.After(now) {
+			return record, ErrTableIncrementalTaskLeaseFenced
+		}
+		return record, publish()
+	})
 }
 
 func (s *FileTableIncrementalTaskLeaseStore) Complete(lease TableIncrementalTaskLease, now time.Time) error {
