@@ -329,3 +329,74 @@ func TestResourceRecoverySchedulerPropagatesFailedPrerequisite(t *testing.T) {
 		t.Fatalf("failed prerequisite was not propagated: task=%+v childCalls=%d", child, childCalls)
 	}
 }
+
+
+func TestResourceRecoverySchedulerPersistsAttemptHistoryAndTimingStats(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls int
+	lease, _, err := manager.Acquire(context.Background(), "history", "item", func(context.Context) (any, func(context.Context) error, error) {
+		return "item", func(context.Context) error {
+			cleanupCalls++
+			if cleanupCalls == 1 { return errors.New("transient cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected first cleanup to fail") }
+	store := NewMemoryResourceRecoveryTaskStore()
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 2,
+		BaseBackoff: time.Millisecond, MaxBackoff: time.Millisecond, Store: store,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("history", "item"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	record, ok, err := scheduler.Task(context.Background(), "history", "item")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskSucceeded || len(record.History) != 2 {
+		t.Fatalf("task history = state %q, attempts %+v", record.State, record.History)
+	}
+	if record.History[0].State != ResourceRecoveryTaskFailed || record.History[1].State != ResourceRecoveryTaskSucceeded {
+		t.Fatalf("unexpected attempt states: %+v", record.History)
+	}
+	if record.History[0].FinishedAt.Before(record.History[0].StartedAt) || record.History[1].FinishedAt.Before(record.History[1].StartedAt) {
+		t.Fatalf("invalid attempt timestamps: %+v", record.History)
+	}
+	stats := scheduler.Stats()
+	if stats.Attempts != 2 || stats.TotalExecutionTime <= 0 || stats.TotalQueueWait < 0 {
+		t.Fatalf("unexpected scheduler timing stats: %+v", stats)
+	}
+}
+
+func TestResourceRecoveryTaskStoreDeepCopiesAttemptHistory(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("history", "copy"), Pool: "history", Key: "copy",
+		State: ResourceRecoveryTaskSucceeded,
+		History: []ResourceRecoveryAttemptRecord{{Number: 1, State: ResourceRecoveryTaskSucceeded}},
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.History[0].Number = 99
+	got, ok, err := store.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	got.History[0].Number = 77
+	listed, err := store.List(context.Background())
+	if err != nil { t.Fatal(err) }
+	if listed[0].History[0].Number != 1 { t.Fatalf("attempt history was not detached: %+v", listed[0].History) }
+}
+
+func TestResourceRecoverySchedulerRejectsNegativePriorityAgingInterval(t *testing.T) {
+	_, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{PriorityAgingInterval: -time.Second})
+	if err == nil { t.Fatal("expected negative priority aging interval to be rejected") }
+}
+
+func TestResourceRecoverySchedulerAgesWaitingTasks(t *testing.T) {
+	scheduler := &ResourceRecoveryScheduler{config: ResourceRecoverySchedulerConfig{PriorityAgingInterval: time.Millisecond}}
+	old := resourceRecoveryTask{record: ResourceRecoveryTaskRecord{Priority: 0, CreatedAt: time.Now().Add(-10 * time.Millisecond)}}
+	newer := resourceRecoveryTask{record: ResourceRecoveryTaskRecord{Priority: 5, CreatedAt: time.Now()}}
+	if scheduler.effectivePriority(old) <= scheduler.effectivePriority(newer) {
+		t.Fatalf("aged task should overtake newer high-priority task: old=%d new=%d", scheduler.effectivePriority(old), scheduler.effectivePriority(newer))
+	}
+}
