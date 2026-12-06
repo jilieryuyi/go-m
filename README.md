@@ -1131,3 +1131,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-192 — Structured generic diagnostics](docs/P9-192.md)
 
 - [P9-193 — Generic constraint evidence chains](docs/P9-193.md)
+
+- [P9-194 — Unified generic diagnostic envelope](docs/P9-194.md)
