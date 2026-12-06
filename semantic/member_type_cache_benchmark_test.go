@@ -1,0 +1,88 @@
+package semantic
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func benchmarkMemberTypeCacheTarget(b *testing.B) (*DependencyGraph, *ast.SectionMember) {
+	b.Helper()
+	program, diagnostics := parser.Parse(`section Main;
+		Root = 1;
+		Consumer = Root + 1;
+		Independent = 9;`)
+	if len(diagnostics) != 0 {
+		b.Fatalf("parse benchmark program: %v", diagnostics)
+	}
+	graph := BuildDependencyGraph(program, Resolve(program))
+	for member := range graph.Nodes {
+		if member.Name != nil && member.Name.Name == "Independent" {
+			return graph, member
+		}
+	}
+	b.Fatal("benchmark member Independent not found")
+	return nil, nil
+}
+
+func BenchmarkMemberTypeCacheGet(b *testing.B) {
+	graph, member := benchmarkMemberTypeCacheTarget(b)
+	cache := NewMemberTypeCache()
+	if !cache.Store(graph, member, primitive("number")) {
+		b.Fatal("failed to seed cache")
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, ok := cache.Get(graph, member); !ok {
+			b.Fatal("expected cache hit")
+		}
+	}
+}
+
+func BenchmarkMemberTypeCacheGetParallel(b *testing.B) {
+	graph, member := benchmarkMemberTypeCacheTarget(b)
+	cache := NewMemberTypeCache()
+	if !cache.Store(graph, member, primitive("number")) {
+		b.Fatal("failed to seed cache")
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if _, ok := cache.Get(graph, member); !ok {
+				b.Error("expected cache hit")
+			}
+		}
+	})
+}
+
+func BenchmarkMemberTypeCacheStore(b *testing.B) {
+	graph, member := benchmarkMemberTypeCacheTarget(b)
+	cache := NewMemberTypeCache()
+	value := primitive("number")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if !cache.Store(graph, member, value) {
+			b.Fatal("store failed")
+		}
+	}
+}
+
+func BenchmarkMemberTypeCacheRetainSnapshots(b *testing.B) {
+	graph, member := benchmarkMemberTypeCacheTarget(b)
+	cache := NewMemberTypeCache()
+	for i := 0; i < 256; i++ {
+		if !cache.Store(graph, member, primitive("number")) {
+			b.Fatal("store failed")
+		}
+	}
+	version := graph.SnapshotVersion()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		cache.RetainSnapshots(version)
+	}
+}
