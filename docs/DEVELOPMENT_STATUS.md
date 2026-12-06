@@ -24,7 +24,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ## P9-157 — Iterative structural-bound SCC scheduling
 
 - Replaced recursive Tarjan traversal in structural dependent-bound scheduling with iterative Kosaraju passes. User-authored generic-bound dependency depth no longer consumes the Go call stack.
-- Preserved deterministic SCC membership and dependency-first condensation scheduling; a min-heap keeps ready-component selection stable without repeatedly sorting the full ready slice.
+- Preserved deterministic SCC membership and the existing binder-to-bound-variable edge ordering; a min-heap keeps ready-component selection stable without repeatedly sorting the full ready slice.
 - Added a 12,000-binder dependency-chain regression and a cyclic-component ordering regression.
 - Compacted the candidate-driven propagation queue after substantial head advancement so long fixed-point runs do not retain all historical queue entries.
 - Exact-HEAD Actions validation is not yet established. The first workflow after the implementation commit failed before emitting any job steps; the test commit's workflow is queued. Do not interpret the empty-step failure as a source-level test result.
