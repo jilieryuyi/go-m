@@ -73,24 +73,53 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) acquireWriterLock() error {
 	}
 	w.lockFile = file
 	if err := file.Chmod(0600); err != nil {
-		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
-		return fmt.Errorf("secure WAL writer lock: %w", err)
+		cleanupErr := w.cleanupFailedWriterLock(file)
+		return errors.Join(fmt.Errorf("secure WAL writer lock: %w", err), cleanupErr)
 	}
 	if _, err := fmt.Fprintf(file, "pid=%d\n", os.Getpid()); err != nil {
 		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
 		return fmt.Errorf("write WAL writer lock owner: %w", err)
 	}
 	if err := file.Sync(); err != nil {
-		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
-		return fmt.Errorf("sync WAL writer lock: %w", err)
+		cleanupErr := w.cleanupFailedWriterLock(file)
+		return errors.Join(fmt.Errorf("sync WAL writer lock: %w", err), cleanupErr)
 	}
 	syncDirectory := w.syncDirectory
 	if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
 	if err := syncDirectory(filepath.Dir(w.lockPath)); err != nil {
-		_ = file.Close(); w.lockFile = nil; _ = os.Remove(w.lockPath)
-		return fmt.Errorf("sync WAL writer lock directory: %w", err)
+		cleanupErr := w.cleanupFailedWriterLock(file)
+		return errors.Join(fmt.Errorf("sync WAL writer lock directory: %w", err), cleanupErr)
 	}
 	return nil
+}
+
+// cleanupFailedWriterLock removes only the lock inode created by this
+// acquisition attempt and persists the directory entry removal when possible.
+func (w *FileResourceRecoveryTaskConsumerWALV1) cleanupFailedWriterLock(file *os.File) error {
+	if file == nil { return nil }
+	owned, statErr := file.Stat()
+	closeErr := file.Close()
+	if w.lockFile == file { w.lockFile = nil }
+	var removeErr error
+	var syncErr error
+	if statErr != nil {
+		removeErr = fmt.Errorf("stat failed-acquisition lock: %w", statErr)
+	} else if current, err := os.Stat(w.lockPath); err != nil {
+		if !errors.Is(err, os.ErrNotExist) { removeErr = fmt.Errorf("stat failed-acquisition lock path: %w", err) }
+	} else if !os.SameFile(owned, current) {
+		removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+	} else {
+		removeErr = os.Remove(w.lockPath)
+		if removeErr == nil {
+			syncDirectory := w.syncDirectory
+			if syncDirectory == nil { syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+			syncErr = syncDirectory(filepath.Dir(w.lockPath))
+		}
+	}
+	if closeErr != nil { closeErr = fmt.Errorf("close failed-acquisition lock: %w", closeErr) }
+	if removeErr != nil { removeErr = fmt.Errorf("remove failed-acquisition lock: %w", removeErr) }
+	if syncErr != nil { syncErr = fmt.Errorf("sync failed-acquisition lock removal: %w", syncErr) }
+	return errors.Join(closeErr, removeErr, syncErr)
 }
 
 func (w *FileResourceRecoveryTaskConsumerWALV1) verifyWriterLock() error {
@@ -125,7 +154,8 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) releaseWriterLock() error {
 	if statErr != nil {
 		removeErr = fmt.Errorf("%w: stat owned lock before release: %v", ErrResourceRecoveryTaskConsumerWALLockLost, statErr)
 	} else if current, err := os.Stat(w.lockPath); err != nil {
-		if !errors.Is(err, os.ErrNotExist) { removeErr = fmt.Errorf("stat WAL writer lock before release: %w", err) }
+		if errors.Is(err, os.ErrNotExist) { removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+		} else { removeErr = fmt.Errorf("stat WAL writer lock before release: %w", err) }
 	} else if !os.SameFile(owned, current) {
 		removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
 	} else {
