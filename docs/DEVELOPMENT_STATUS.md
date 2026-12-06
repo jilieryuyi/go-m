@@ -12327,3 +12327,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added insertion-order regression coverage for conflicts discovered inside an SCC.
 - This validates the existing SCC condensation and local work-queue fixed-point solver; it does not introduce recursive structural types or source-level generic syntax.
 - Local Go validation has not been run.
+
+
+## P9-179 — Deterministic generic constraint graph snapshots
+
+- Added `GenericConstraintSet.GraphSnapshot()` for tooling and diagnostics.
+- Snapshot includes sorted variable nodes, detached lower/upper evidence, directed subtype edges, SCCs, cyclic SCCs, and deterministic SCC-condensation topological order.
+- Relation-only and isolated variables are retained.
+- Added tests for edge/topological consistency, determinism, isolated nodes, and deep detachment.
+- Local Go validation has not been run.
