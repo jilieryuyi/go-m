@@ -358,10 +358,16 @@ func (r *TableIncrementalExecutionRun) CompleteTaskWithLeaseStore(store TableInc
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now().UTC()
-	status, err := r.validateTaskLeaseLocked(lease, now)
-	if err != nil { return err }
-	// Complete and Acquire serialize on the shared task record. This makes
-	// finalization atomic with respect to ownership transfer.
+	if lease.RunID != r.snapshot.RunID { return fmt.Errorf("task lease run ID mismatch") }
+	index, ok := r.taskIndex[lease.PlanNodeID]
+	if !ok { return fmt.Errorf("unknown task %q", lease.PlanNodeID) }
+	status := &r.snapshot.Tasks[index]
+	if status.State != TableIncrementalTaskRunning || status.LeaseOwner != lease.WorkerID ||
+		status.LeaseToken != lease.Token || status.LeaseExpiresAt == nil {
+		return fmt.Errorf("%w: task %q lease has been superseded", ErrTableIncrementalTaskLeaseFenced, lease.PlanNodeID)
+	}
+	// The shared store performs the authoritative expiry/fencing check and
+	// terminal transition atomically with respect to another executor's Acquire.
 	if err := store.Complete(lease, now); err != nil { return err }
 	status.FinishedAt = &now
 	status.LeaseOwner = ""
