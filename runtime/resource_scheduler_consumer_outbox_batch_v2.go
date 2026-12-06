@@ -112,11 +112,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutboxBatc
 	}
 	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		now := time.Now()
-		indices := make(map[string]int, len(generations))
-		for i := range snapshot.Outbox {
-			if _, wanted := generations[snapshot.Outbox[i].ID]; wanted {
-				indices[snapshot.Outbox[i].ID] = i
-			}
+		indices, lookupErr := findResourceRecoveryTaskConsumerOutboxPositionsV1(snapshot, generations)
+		if lookupErr != nil {
+			return false, lookupErr
 		}
 		for id, generation := range generations {
 			index, ok := indices[id]
@@ -164,11 +162,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 	err := s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		states = make(map[string]ResourceRecoveryTaskConsumerOutboxState, len(generations))
 		now := time.Now()
-		indices := make(map[string]int, len(generations))
-		for i := range snapshot.Outbox {
-			if _, wanted := generations[snapshot.Outbox[i].ID]; wanted {
-				indices[snapshot.Outbox[i].ID] = i
-			}
+		indices, lookupErr := findResourceRecoveryTaskConsumerOutboxPositionsV1(snapshot, generations)
+		if lookupErr != nil {
+			return false, lookupErr
 		}
 		for id, generation := range generations {
 			index, ok := indices[id]
@@ -224,11 +220,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RenewOutboxBa
 	}
 	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		now := time.Now()
-		indices := make(map[string]int, len(generations))
-		for i := range snapshot.Outbox {
-			if _, wanted := generations[snapshot.Outbox[i].ID]; wanted {
-				indices[snapshot.Outbox[i].ID] = i
-			}
+		indices, lookupErr := findResourceRecoveryTaskConsumerOutboxPositionsV1(snapshot, generations)
+		if lookupErr != nil {
+			return false, lookupErr
 		}
 		for id, generation := range generations {
 			index, ok := indices[id]
