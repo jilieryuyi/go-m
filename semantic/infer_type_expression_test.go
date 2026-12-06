@@ -157,3 +157,27 @@ func TestResolveStaticTypeValueDistinguishesUnsupportedExpression(t *testing.T) 
 		t.Fatalf("resolution status = %v, want unsupported", got.Status)
 	}
 }
+
+func TestResolveStaticTypeValueCacheReturnsDetachedResults(t *testing.T) {
+	program, diagnostics := parser.Parse("let t = type number in t")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	resolution := Resolve(program)
+	let := program.Expression.(*ast.LetExpr)
+	identifier := let.In.(*ast.Identifier)
+	inferencer := typeInferencer{
+		result: &TypeInference{Types: make(map[ast.Expr]Type)},
+		resolution: resolution,
+		active: make(map[ast.Node]bool),
+		declarations: make(map[ast.Node]Type),
+	}
+	first := inferencer.resolveStaticTypeValue(identifier, make(map[ast.Expr]bool))
+	if first.Status != StaticTypeValueResolved || first.Type.Kind != TypePrimitive || first.Type.Name != "number" {
+		t.Fatalf("first resolution = %#v, want resolved number", first)
+	}
+	first.Type.Name = "text"
+	first.Path = nil
+	second := inferencer.resolveStaticTypeValue(identifier, make(map[ast.Expr]bool))
+	if second.Status != StaticTypeValueResolved || second.Type.Name != "number" || len(second.Path) == 0 {
+		t.Fatalf("cached resolution was not detached: %#v", second)
+	}
+}
