@@ -195,15 +195,42 @@ type TableIncrementalExecutionFileLockInfo struct {
 
 // InspectRunLock reads lock metadata without acquiring or changing the lock.
 // os.ErrNotExist means no lock is currently present.
+func validateExecutionFileLockInfo(info TableIncrementalExecutionFileLockInfo) error {
+	if info.Version != 1 {
+		return fmt.Errorf("execution lock metadata version is invalid: %d", info.Version)
+	}
+	lockID, err := hex.DecodeString(info.LockID)
+	if err != nil || len(lockID) != 16 {
+		return fmt.Errorf("execution lock metadata ID must be 32 hexadecimal characters")
+	}
+	if info.PID <= 0 {
+		return fmt.Errorf("execution lock metadata process ID must be positive")
+	}
+	if strings.TrimSpace(info.Hostname) != info.Hostname {
+		return fmt.Errorf("execution lock metadata hostname is not normalized")
+	}
+	if info.CreatedAt.IsZero() {
+		return fmt.Errorf("execution lock metadata creation time is missing")
+	}
+	return nil
+}
+
 func (s *TableIncrementalExecutionFileStore) InspectRunLock(runID string) (TableIncrementalExecutionFileLockInfo, error) {
 	if s == nil { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution snapshot store is nil") }
 	if runID == "" { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution run ID must not be empty") }
 	data, err := os.ReadFile(s.snapshotPath(runID) + ".lock")
 	if err != nil { return TableIncrementalExecutionFileLockInfo{}, err }
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
 	var info TableIncrementalExecutionFileLockInfo
-	if err := json.Unmarshal(data, &info); err != nil { return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: %w", err) }
-	if info.Version != 1 || info.LockID == "" || info.PID <= 0 || info.CreatedAt.IsZero() {
-		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("execution lock metadata is invalid")
+	if err := decoder.Decode(&info); err != nil {
+		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: %w", err)
+	}
+	if decoder.InputOffset() != int64(len(bytes.TrimRight(data, " \\t\\r\\n")) ) {
+		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: trailing data")
+	}
+	if err := validateExecutionFileLockInfo(info); err != nil {
+		return TableIncrementalExecutionFileLockInfo{}, err
 	}
 	return info, nil
 }
