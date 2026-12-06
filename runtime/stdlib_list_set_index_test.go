@@ -358,3 +358,30 @@ func BenchmarkListValueSetCompositeLookupScale(b *testing.B) {
 		})
 	}
 }
+
+func TestListValueSetMatchesRecordsRegardlessOfFieldOrder(t *testing.T) {
+	stored, err := RecordValue(
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: ListValue(TextValue("x"), NumberFromInt64(2))},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, err := RecordValue(
+		RecordField{Name: "b", Value: ListValue(TextValue("x"), NumberFromInt64(2))},
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &listValueSet{}
+	set.add(stored)
+	cursor := 0
+	found, err := set.contains(query, NewEvaluationContext(), &cursor)
+	if err != nil || !found {
+		t.Fatalf("reordered Record lookup = (%t, %v), want true", found, err)
+	}
+	if cursor != 0 {
+		t.Fatalf("fingerprint lookup cursor = %d, want 0", cursor)
+	}
+}
