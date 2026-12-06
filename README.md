@@ -1309,3 +1309,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-286 — Outbox batch lookup and index benchmarks](docs/P10-286.md)
 
 - [P10-287 — Batched Outbox state-index transitions](docs/P10-287.md)
+
+- [P10-288 — File coordination store startup recovery I/O](docs/P10-288.md)
