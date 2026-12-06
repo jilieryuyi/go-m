@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math/rand"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -116,5 +117,26 @@ func TestOutboxExpiredLeaseFencesPreviousWorkerAck(t *testing.T) {
 		"fence-record": second[0].DeliveryGeneration,
 	}); err != nil {
 		t.Fatalf("current worker ACK: %v", err)
+	}
+}
+
+
+func TestOutboxStateIndexRejectsDestinationDuplicateWithoutMutation(t *testing.T) {
+	snapshot := newBenchmarkOutboxSnapshotV2(3)
+	record := &snapshot.Outbox[1]
+	from := record.State
+	to := ResourceRecoveryTaskConsumerOutboxDelivered
+	record.State = to
+	entry := ResourceRecoveryTaskConsumerOutboxIndexEntryV1{ID: record.ID, Position: 1}
+	snapshot.OutboxIndex.ByState[to] = append(snapshot.OutboxIndex.ByState[to], entry)
+	before := cloneResourceRecoveryTaskConsumerOutboxIndexV1(snapshot.OutboxIndex)
+	err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(&snapshot, map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1{
+		record.ID: {From: from, To: to},
+	})
+	if err == nil {
+		t.Fatal("accepted a duplicate destination-state entry")
+	}
+	if !reflect.DeepEqual(snapshot.OutboxIndex, before) {
+		t.Fatal("rejected transition mutated the state index")
 	}
 }
