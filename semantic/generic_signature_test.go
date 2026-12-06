@@ -1806,3 +1806,52 @@ func TestGenericConstraintDiagnosticReportsEveryRelationDeclaration(t *testing.T
 		t.Fatalf("related declarations not canonical: %+v", constraintErr.Related)
 	}
 }
+
+
+func TestGenericRelationOriginIDsAreStableAndIndependentlyRemovable(t *testing.T) {
+	first := SourceSpan{File: "origin-a.m", Start: 10, End: 15, StartLine: 2, StartColumn: 1, EndLine: 2, EndColumn: 6}
+	second := SourceSpan{File: "origin-b.m", Start: 20, End: 25, StartLine: 4, StartColumn: 1, EndLine: 4, EndColumn: 6}
+	build := func(reverse bool) *GenericConstraintSet {
+		set := NewGenericConstraintSet()
+		locations := []SourceSpan{first, second}
+		if reverse { locations[0], locations[1] = locations[1], locations[0] }
+		for _, location := range locations {
+			if err := set.AddSubtypeRelationAt("T", "U", &location); err != nil { t.Fatal(err) }
+		}
+		return set
+	}
+	left, right := build(false), build(true)
+	leftOrigins := canonicalGenericRelationOrigins(left.relations[0])
+	rightOrigins := canonicalGenericRelationOrigins(right.relations[0])
+	if len(leftOrigins) != 2 || len(rightOrigins) != 2 { t.Fatalf("origin counts: left=%+v right=%+v", leftOrigins, rightOrigins) }
+	for i := range leftOrigins {
+		if leftOrigins[i] != rightOrigins[i] { t.Fatalf("origin IDs depend on insertion order: left=%+v right=%+v", leftOrigins, rightOrigins) }
+	}
+	if !left.RemoveSubtypeRelationOrigin(leftOrigins[0].ID) { t.Fatal("RemoveSubtypeRelationOrigin() did not remove known origin") }
+	if len(left.relations) != 1 { t.Fatalf("removing one origin removed logical relation: %+v", left.relations) }
+	remaining := canonicalGenericRelationOrigins(left.relations[0])
+	if len(remaining) != 1 || remaining[0].ID != leftOrigins[1].ID { t.Fatalf("remaining origins = %+v, want %+v", remaining, leftOrigins[1]) }
+	if left.RemoveSubtypeRelationOrigin(leftOrigins[0].ID) { t.Fatal("removed origin was removed twice") }
+	if !left.RemoveSubtypeRelationOrigin(leftOrigins[1].ID) { t.Fatal("last origin was not removable") }
+	if len(left.relations[0].Locations) != 0 || left.relations[0].Location != nil { t.Fatalf("last origin removal left stale locations: %+v", left.relations[0]) }
+}
+
+func TestGenericRelationOriginIDsParticipateInFingerprintAndSnapshots(t *testing.T) {
+	first := SourceSpan{File: "one.m", Start: 1, End: 2}
+	second := SourceSpan{File: "two.m", Start: 3, End: 4}
+	set := NewGenericConstraintSet()
+	if err := set.AddSubtypeRelationAt("T", "U", &first); err != nil { t.Fatal(err) }
+	before := set.Fingerprint()
+	if err := set.AddSubtypeRelationAt("T", "U", &second); err != nil { t.Fatal(err) }
+	if set.Fingerprint() == before { t.Fatal("adding origin did not change fingerprint") }
+	snapshot := set.GraphSnapshot()
+	if len(snapshot.Edges) != 1 || len(snapshot.Edges[0].Origins) != 2 { t.Fatalf("snapshot origins = %+v", snapshot.Edges) }
+	for _, origin := range snapshot.Edges[0].Origins {
+		if origin.ID == "" || origin.ID != genericRelationOriginID(snapshot.Edges[0].ID, origin.Location) {
+			t.Fatalf("invalid stable origin identity: %+v", origin)
+		}
+	}
+	snapshot.Edges[0].Origins[0].Location.File = "mutated.m"
+	again := set.GraphSnapshot()
+	if again.Edges[0].Origins[0].Location.File == "mutated.m" { t.Fatal("snapshot origin locations alias constraint set") }
+}
