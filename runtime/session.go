@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -62,10 +63,34 @@ type memberValueCacheVersion struct {
 }
 
 
+type SessionResourceState uint8
+
+const (
+	SessionResourceRegistered SessionResourceState = iota
+	SessionResourceReleasing
+	SessionResourceReleased
+	SessionResourceFailed
+)
+
+type SessionResourceCleanupResult struct {
+	Name     string
+	State    SessionResourceState
+	Duration time.Duration
+	Err      error
+}
+
+type SessionCleanupReport struct {
+	StartedAt time.Time
+	FinishedAt time.Time
+	Resources []SessionResourceCleanupResult
+}
+
 type sessionResource struct {
 	name         string
 	cleanup      func() error
+	cleanupWithContext func(context.Context) error
 	dependencies map[uint64]struct{}
+	state        SessionResourceState
 }
 
 // SessionResourceHandle identifies one cleanup resource within its owning
@@ -228,7 +253,7 @@ func (s *EvaluationSession) RegisterCleanupResource(name string, cleanup func() 
 	if s.resources == nil {
 		s.resources = make(map[uint64]sessionResource)
 	}
-	s.resources[id] = sessionResource{name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{})}
+	s.resources[id] = sessionResource{name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
 	s.resourceOrder = append(s.resourceOrder, id)
 	s.resourceMu.Unlock()
 
@@ -241,6 +266,54 @@ func (s *EvaluationSession) RegisterCleanupResource(name string, cleanup func() 
 		})
 	}
 	return &SessionResourceHandle{session: s, id: id}, unregister, nil
+}
+
+// RegisterCleanupContextResource registers a cooperative, context-aware
+// cleanup callback. Unlike legacy callbacks, it can honor Close's deadline.
+func (s *EvaluationSession) RegisterCleanupContextResource(name string, cleanup func(context.Context) error) (*SessionResourceHandle, func(), error) {
+	if s == nil {
+		return nil, nil, fmt.Errorf("nil M evaluation session")
+	}
+	if cleanup == nil {
+		return nil, nil, fmt.Errorf("nil session cleanup callback")
+	}
+	s.resourceMu.Lock()
+	if state := s.State(); state != EvaluationSessionOpen {
+		s.resourceMu.Unlock()
+		if state == EvaluationSessionClosed {
+			return nil, nil, ErrEvaluationSessionClosed
+		}
+		return nil, nil, ErrEvaluationSessionClosing
+	}
+	s.nextResourceID++
+	id := s.nextResourceID
+	if s.resources == nil {
+		s.resources = make(map[uint64]sessionResource)
+	}
+	s.resources[id] = sessionResource{name: name, cleanupWithContext: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
+	s.resourceOrder = append(s.resourceOrder, id)
+	s.resourceMu.Unlock()
+	var once sync.Once
+	unregister := func() {
+		once.Do(func() {
+			s.resourceMu.Lock()
+			delete(s.resources, id)
+			s.resourceMu.Unlock()
+		})
+	}
+	return &SessionResourceHandle{session: s, id: id}, unregister, nil
+}
+
+// CleanupReport returns a detached snapshot of the most recent close report.
+func (s *EvaluationSession) CleanupReport() SessionCleanupReport {
+	if s == nil {
+		return SessionCleanupReport{}
+	}
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	report := s.cleanupReport
+	report.Resources = append([]SessionResourceCleanupResult(nil), report.Resources...)
+	return report
 }
 
 // AddCleanupDependency declares that resource must be released before
@@ -282,6 +355,15 @@ func (s *EvaluationSession) AddCleanupDependency(resource, dependency *SessionRe
 		return fmt.Errorf("cleanup dependency would create a cycle: %w", cycle)
 	}
 	return nil
+}
+
+func runSessionContextCleanup(ctx context.Context, cleanup func(context.Context) error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("cleanup callback panicked: %v", recovered)
+		}
+	}()
+	return cleanup(ctx)
 }
 
 func runSessionCleanup(cleanup func() error) (err error) {
@@ -430,17 +512,34 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 	// We own the execution gate, so no execution can still be mutating the
 	// session. Publish Closed before returning the token to queued callers.
 	callbacks := s.takeCleanupCallbacks()
+	report := SessionCleanupReport{StartedAt: time.Now(), Resources: make([]SessionResourceCleanupResult, 0, len(callbacks))}
 	failures := make([]error, 0)
 	for _, resource := range callbacks {
-		err := runSessionCleanup(resource.cleanup)
-		if err != nil {
+		started := time.Now()
+		resource.state = SessionResourceReleasing
+		var cleanupErr error
+		if resource.cleanupWithContext != nil {
+			cleanupErr = runSessionContextCleanup(ctx, resource.cleanupWithContext)
+		} else {
+			cleanupErr = runSessionCleanup(resource.cleanup)
+		}
+		state := SessionResourceReleased
+		if cleanupErr != nil {
+			state = SessionResourceFailed
 			if resource.name != "" {
-				failures = append(failures, fmt.Errorf("%s: %w", resource.name, err))
+				failures = append(failures, fmt.Errorf("%s: %w", resource.name, cleanupErr))
 			} else {
-				failures = append(failures, err)
+				failures = append(failures, cleanupErr)
 			}
 		}
+		report.Resources = append(report.Resources, SessionResourceCleanupResult{
+			Name: resource.name, State: state, Duration: time.Since(started), Err: cleanupErr,
+		})
 	}
+	report.FinishedAt = time.Now()
+	s.resourceMu.Lock()
+	s.cleanupReport = report
+	s.resourceMu.Unlock()
 	s.lifecycle.Store(uint32(EvaluationSessionClosed))
 	s.executionGate <- struct{}{}
 	if len(failures) != 0 {
