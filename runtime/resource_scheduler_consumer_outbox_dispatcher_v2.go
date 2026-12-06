@@ -36,6 +36,9 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 	ctx context.Context,
 ) (ResourceRecoveryTaskConsumerOutboxDispatchResultV2, error) {
 	var result ResourceRecoveryTaskConsumerOutboxDispatchResultV2
+	if ctx == nil {
+		return result, fmt.Errorf("outbox dispatcher requires a non-nil context")
+	}
 	if d == nil || d.Store == nil || d.Dispatch == nil {
 		return result, fmt.Errorf("outbox dispatcher requires a store and dispatch function")
 	}
@@ -226,7 +229,10 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) Run(
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
-				<-timer.C
+				select {
+				case <-timer.C:
+				default:
+				}
 			}
 			return ctx.Err()
 		case <-timer.C:
