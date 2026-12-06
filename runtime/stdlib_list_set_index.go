@@ -156,11 +156,7 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		compositeEntryBytes     int64 = 24
 		fingerprintEntryOverhead int64 = 64
 	)
-	var (
-		bytes          int64
-		fingerprint    string
-		fingerprintOK  bool
-	)
+	var bytes int64
 	if key, ok := scalarListValueKey(value); ok {
 		if int64(len(key.text)) > int64(^uint64(0)>>1)-scalarEntryOverhead {
 			return fmt.Errorf("%s index entry size overflow", operation)
