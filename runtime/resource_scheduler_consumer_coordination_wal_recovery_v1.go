@@ -47,6 +47,14 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 	ctx context.Context,
 	data []byte,
 ) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
+	return r.recoverBytes(ctx, data, 0)
+}
+
+func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) recoverBytes(
+	ctx context.Context,
+	data []byte,
+	skipThrough uint64,
+) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
 	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
 	if r == nil || r.Committer == nil || r.Committer.Coordination == nil || r.Resolver == nil {
 		return report, fmt.Errorf("incomplete WAL recovery configuration")
@@ -64,6 +72,11 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 	report.Frames = len(frames)
 	for _, frame := range frames {
 		if err := ctx.Err(); err != nil { return report, err }
+		report.LastSequence = frame.Sequence
+		if frame.Sequence <= skipThrough {
+			report.AlreadyCommitted++
+			continue
+		}
 		target, err := r.Resolver(frame)
 		if err != nil { return report, fmt.Errorf("resolve WAL sequence %d: %w", frame.Sequence, err) }
 		if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(target.Token); err != nil {
@@ -84,7 +97,6 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 			}
 			report.Replayed++
 		}
-		report.LastSequence = frame.Sequence
 	}
 	return report, nil
 }
@@ -97,27 +109,41 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 ) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
 	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
 	if streamID == "" { return report, fmt.Errorf("WAL checkpoint stream ID must not be empty") }
-	report, err := r.RecoverBytes(ctx, data)
-	if err != nil { return report, err }
-	if report.Frames == 0 || report.LastSequence == 0 {
-		return report, fmt.Errorf("cannot checkpoint an empty WAL stream")
-	}
 	checkpointer, ok := r.Committer.Coordination.(interface {
 		commitWALCheckpoint(context.Context, string, uint64, [32]byte) error
 		GetWALCheckpoint(context.Context, string) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error)
 	})
 	if !ok { return report, fmt.Errorf("coordination committer does not support WAL checkpoints") }
-	prefixHash := sha256.Sum256(data)
+	var skipThrough uint64
 	if previous, found, err := checkpointer.GetWALCheckpoint(ctx, streamID); err != nil {
 		return report, err
 	} else if found {
-		if report.LastSequence < previous.ThroughSequence {
-			return report, fmt.Errorf("WAL scan ends at sequence %d before checkpoint %d", report.LastSequence, previous.ThroughSequence)
+		frames, consumed, decodeErr := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+		if decodeErr != nil || consumed != len(data) {
+			if decodeErr != nil { return report, fmt.Errorf("validate WAL against checkpoint: %w", decodeErr) }
+			return report, fmt.Errorf("validate WAL against checkpoint: consumed %d of %d bytes", consumed, len(data))
 		}
-		if report.LastSequence == previous.ThroughSequence && prefixHash != previous.WALPrefixHash {
-			return report, fmt.Errorf("WAL prefix hash conflicts with existing checkpoint at sequence %d", report.LastSequence)
+		offset := 0
+		matched := false
+		for _, frame := range frames {
+			offset += resourceRecoveryTaskConsumerWALHeaderSizeV1 + len(frame.Payload)
+			if frame.Sequence == previous.ThroughSequence {
+				matched = true
+				if sha256.Sum256(data[:offset]) != previous.WALPrefixHash {
+					return report, fmt.Errorf("WAL prefix digest does not match checkpoint at sequence %d", previous.ThroughSequence)
+				}
+				break
+			}
 		}
+		if !matched { return report, fmt.Errorf("WAL stream does not contain checkpoint sequence %d", previous.ThroughSequence) }
+		skipThrough = previous.ThroughSequence
 	}
+	report, err := r.recoverBytes(ctx, data, skipThrough)
+	if err != nil { return report, err }
+	if report.Frames == 0 || report.LastSequence == 0 {
+		return report, fmt.Errorf("cannot checkpoint an empty WAL stream")
+	}
+	prefixHash := sha256.Sum256(data)
 	if err := checkpointer.commitWALCheckpoint(ctx, streamID, report.LastSequence, prefixHash); err != nil {
 		return report, fmt.Errorf("commit WAL checkpoint through sequence %d: %w", report.LastSequence, err)
 	}
