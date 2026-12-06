@@ -1,0 +1,163 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// RecoverFileResourceRecoveryTaskConsumerWALRotationV1 resumes one interrupted
+// rotation from its durable intent. It never deletes files. Ambiguous
+// Prepared-phase replacement files are rejected rather than adopted.
+func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
+	ctx context.Context,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	directory string,
+) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+	var zero ResourceRecoveryTaskConsumerWALManifestV1
+	if ctx == nil { return zero, fmt.Errorf("nil WAL rotation recovery context") }
+	if err := ctx.Err(); err != nil { return zero, err }
+	if store == nil { return zero, fmt.Errorf("nil WAL manifest store") }
+	if directory == "" { return zero, fmt.Errorf("empty WAL rotation recovery directory") }
+	absolute, err := filepath.Abs(directory)
+	if err != nil { return zero, fmt.Errorf("resolve WAL rotation recovery directory: %w", err) }
+	if filepath.Clean(absolute) != filepath.Clean(filepath.Dir(store.path)) {
+		return zero, fmt.Errorf("WAL rotation recovery directory must match manifest directory")
+	}
+	directory = absolute
+
+	// A leftover lock is intentionally not stolen: its owner may still be
+	// alive. Operators must establish that it is stale before removing it.
+	rotationLockPath := filepath.Join(directory, ".wal-rotation.lock")
+	rotationLock, err := os.OpenFile(rotationLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL rotation lock exists; recovery will not steal it: %w", err) }
+		return zero, fmt.Errorf("acquire WAL rotation recovery lock: %w", err)
+	}
+	if err := rotationLock.Sync(); err != nil { _ = rotationLock.Close(); _ = os.Remove(rotationLockPath); return zero, fmt.Errorf("sync WAL rotation recovery lock: %w", err) }
+	if err := rotationLock.Close(); err != nil { _ = os.Remove(rotationLockPath); return zero, fmt.Errorf("close WAL rotation recovery lock: %w", err) }
+	defer os.Remove(rotationLockPath)
+
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+	if os.IsNotExist(err) { return zero, fmt.Errorf("no interrupted WAL rotation intent exists") }
+	if err != nil { return zero, err }
+	manifest, err := store.Load(ctx)
+	if err != nil { return zero, fmt.Errorf("load WAL manifest for rotation recovery: %w", err) }
+
+	sealedBytes, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.Sealed)
+	if err != nil { return zero, fmt.Errorf("verify sealed bytes recorded by WAL rotation intent: %w", err) }
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(sealedBytes)
+	if err != nil || consumed != len(sealedBytes) || len(frames) == 0 {
+		if err == nil { err = fmt.Errorf("sealed frame stream is empty or incomplete") }
+		return zero, fmt.Errorf("validate intent sealed WAL frames: %w", err)
+	}
+	if uint64(len(frames)) != intent.Sealed.FrameCount || frames[0].Sequence != intent.Sealed.FirstSequence ||
+		frames[len(frames)-1].Sequence != intent.Sealed.LastSequence {
+		return zero, fmt.Errorf("sealed WAL frame range does not match durable rotation intent")
+	}
+
+	if manifest.Generation == intent.TargetGeneration {
+		if !walManifestMatchesRotationIntentTargetV1(manifest, intent) {
+			return zero, fmt.Errorf("manifest reached target generation but does not match WAL rotation intent")
+		}
+		activePath := filepath.Join(directory, intent.NextActiveFileName)
+		info, statErr := os.Lstat(activePath)
+		if statErr != nil { return zero, fmt.Errorf("stat committed replacement active WAL: %w", statErr) }
+		if !info.Mode().IsRegular() { return zero, fmt.Errorf("committed replacement active WAL is not a regular file") }
+		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+			intent.UpdatedAt = time.Now().UTC()
+			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+				return zero, fmt.Errorf("manifest is committed but intent recovery finalization failed: %w", err)
+			}
+		}
+		return manifest, nil
+	}
+	if manifest.Generation != intent.SourceGeneration {
+		return zero, fmt.Errorf("manifest generation %d is neither rotation source %d nor target %d", manifest.Generation, intent.SourceGeneration, intent.TargetGeneration)
+	}
+	if manifest.ActiveSegmentID != intent.Sealed.ID || manifest.ActiveFileName != intent.Sealed.FileName ||
+		manifest.ActiveFirstSequence != intent.Sealed.FirstSequence {
+		return zero, fmt.Errorf("source manifest active identity does not match durable rotation intent")
+	}
+	if len(manifest.Segments) > 0 && manifest.Segments[len(manifest.Segments)-1].LastSequence >= intent.Sealed.FirstSequence {
+		return zero, fmt.Errorf("source manifest sealed history conflicts with rotation intent")
+	}
+
+	// Fence any writer still targeting the old active path before publishing
+	// the new manifest. This also prevents a new writer opening during recovery.
+	writerLockPath := filepath.Join(directory, intent.Sealed.FileName) + ".lock"
+	writerLock, err := os.OpenFile(writerLockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("old active WAL writer lock exists; recovery refused: %w", err) }
+		return zero, fmt.Errorf("acquire old active WAL recovery fence: %w", err)
+	}
+	if err := writerLock.Sync(); err != nil { _ = writerLock.Close(); _ = os.Remove(writerLockPath); return zero, fmt.Errorf("sync old active WAL recovery fence: %w", err) }
+	if err := writerLock.Close(); err != nil { _ = os.Remove(writerLockPath); return zero, fmt.Errorf("close old active WAL recovery fence: %w", err) }
+	defer os.Remove(writerLockPath)
+
+	newActivePath := filepath.Join(directory, intent.NextActiveFileName)
+	newActiveInfo, statErr := os.Lstat(newActivePath)
+	if intent.Phase == ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+		if statErr == nil {
+			return zero, fmt.Errorf("replacement active file exists while intent is only Prepared; ownership is ambiguous")
+		}
+		if !os.IsNotExist(statErr) { return zero, fmt.Errorf("inspect replacement active WAL file: %w", statErr) }
+		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil {
+			return zero, fmt.Errorf("recreate missing replacement active WAL from Prepared intent: %w", err)
+		}
+		intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+		intent.UpdatedAt = time.Now().UTC()
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+			return zero, fmt.Errorf("replacement active created but intent phase update failed: %w", err)
+		}
+	} else if intent.Phase == ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+		if statErr != nil { return zero, fmt.Errorf("replacement active file recorded as created is missing: %w", statErr) }
+		if !newActiveInfo.Mode().IsRegular() { return zero, fmt.Errorf("replacement active WAL is not a regular file") }
+		file, openErr := os.Open(newActivePath)
+		if openErr != nil { return zero, fmt.Errorf("open replacement active WAL: %w", openErr) }
+		openedInfo, infoErr := file.Stat()
+		closeErr := file.Close()
+		if infoErr != nil { return zero, fmt.Errorf("stat replacement active WAL: %w", infoErr) }
+		if closeErr != nil { return zero, fmt.Errorf("close replacement active WAL: %w", closeErr) }
+		if !os.SameFile(newActiveInfo, openedInfo) || openedInfo.Size() != 0 {
+			return zero, fmt.Errorf("replacement active WAL identity changed or contains data; refusing recovery")
+		}
+	} else {
+		return zero, fmt.Errorf("intent phase %q cannot be recovered from source manifest", intent.Phase)
+	}
+
+	if err := ctx.Err(); err != nil { return zero, err }
+	next := manifest
+	next.Generation = intent.TargetGeneration
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments...), intent.Sealed)
+	next.ActiveSegmentID = intent.NextActiveSegmentID
+	next.ActiveFileName = intent.NextActiveFileName
+	next.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, next); err != nil {
+		latest, loadErr := store.Load(ctx)
+		if loadErr != nil { return zero, errors.Join(fmt.Errorf("publish recovered WAL rotation: %w", err), loadErr) }
+		if latest.Generation != intent.TargetGeneration || !walManifestMatchesRotationIntentTargetV1(latest, intent) {
+			return zero, fmt.Errorf("publish recovered WAL rotation: %w", err)
+		}
+		next = latest
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = time.Now().UTC()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
+		return zero, fmt.Errorf("WAL manifest committed during recovery but intent finalization failed: %w", err)
+	}
+	return next, nil
+}
+
+func walManifestMatchesRotationIntentTargetV1(manifest ResourceRecoveryTaskConsumerWALManifestV1, intent ResourceRecoveryTaskConsumerWALRotationIntentV1) bool {
+	return manifest.Generation == intent.TargetGeneration &&
+		manifest.ActiveSegmentID == intent.NextActiveSegmentID &&
+		manifest.ActiveFileName == intent.NextActiveFileName &&
+		manifest.ActiveFirstSequence == intent.Sealed.LastSequence+1 &&
+		len(manifest.Segments) > 0 &&
+		equalResourceRecoveryTaskConsumerWALSegmentV1(manifest.Segments[len(manifest.Segments)-1], intent.Sealed)
+}
