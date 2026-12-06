@@ -104,6 +104,11 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeRecord:
 		recordValue, recordOK := value.recordBackingValue()
 		if !recordOK { return false, nil }
+		seenFields := make(map[string]struct{}, len(expected.Fields))
+		for _, field := range expected.Fields {
+			if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
+			seenFields[field.Name] = struct{}{}
+		}
 		for _, field := range expected.Fields {
 			if err := context.HostContext().Err(); err != nil { return false, err }
 			actual, found, err := value.FieldWithContext(field.Name, context)
@@ -156,6 +161,11 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	table, ok := value.Table()
 	if !ok || table == nil { return false, nil }
+	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
+	for _, field := range expectedRow.Fields {
+		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
+		seenFields[field.Name] = struct{}{}
+	}
 	columns := table.Columns()
 	for _, field := range expectedRow.Fields {
 		index := tableColumnIndex(columns, field.Name)
