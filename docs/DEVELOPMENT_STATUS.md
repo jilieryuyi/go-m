@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-07
 
+## P10-333 — Enforce contiguous WAL manifest history
+
+- Manifest validation now requires every sealed segment after the first to start at the previous segment's last sequence plus one, and requires the active segment to continue the final sealed range without a gap.
+- The first retained segment may still start above sequence 1; no deletion permission is implied. Existing retention proof APIs remain read-only.
+- Added regressions for sealed-to-sealed gaps, sealed-to-active gaps, and a valid contiguous manifest. See [P10-333](P10-333.md).
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-332 — Verify contiguous history across repeated WAL rotations
 
 - Added a two-rotation regression using adjacent sequence ranges 1–2 and 3–4. It verifies both sealed segment digests and frame streams, generation progression, replacement active sequence 5, manifest reopen consistency, and the final committed Intent. See [P10-332](P10-332.md).
