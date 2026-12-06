@@ -77,3 +77,52 @@ func TestGenericInstantiationCacheReusesCanonicalRecursiveSignature(t *testing.T
 		t.Fatalf("cached value = %v, want text", got)
 	}
 }
+
+
+func TestTypeIdentityRejectsOutOfRangeTypeKinds(t *testing.T) {
+	invalid := Type{Kind: TypeKind(255), Name: "opaque"}
+	valid := Type{Kind: TypeNever}
+	if TypesEqual(invalid, invalid) {
+		t.Fatal("out-of-range type kinds must not compare equal, even to themselves")
+	}
+	if TypesEqual(invalid, valid) {
+		t.Fatal("out-of-range type kind must not compare equal to a valid kind")
+	}
+	// Fingerprinting and cache-key construction remain total for unchecked
+	// descriptors; they must not panic or alias the valid descriptor.
+	invalidKey := genericInstantiationKey(invalid, nil)
+	validKey := genericInstantiationKey(valid, nil)
+	if invalidKey == validKey {
+		t.Fatal("out-of-range kind unexpectedly aliases a valid type cache key")
+	}
+}
+
+func TestTypeIdentityKeepsMalformedDuplicateFieldShapesDistinct(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "x", Type: primitive("number")},
+		{Name: "x", Type: primitive("text")},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "x", Type: primitive("text")},
+		{Name: "x", Type: primitive("number")},
+	}}
+	if TypesEqual(left, right) {
+		t.Fatal("duplicate record fields must remain invalid for structural equality")
+	}
+	if genericInstantiationKey(left, nil) == genericInstantiationKey(right, nil) {
+		t.Fatal("reordered malformed duplicate fields must not alias in the generic cache")
+	}
+}
+
+func TestTypeIdentityDistinguishesUnknownFunctionParameterFromNoParameter(t *testing.T) {
+	withUnknownParameter := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: UnknownType()},
+	}}
+	withoutParameter := Type{Kind: TypeFunction}
+	if TypesEqual(withUnknownParameter, withoutParameter) {
+		t.Fatal("an unknown-typed parameter is not the same as an absent parameter")
+	}
+	if genericInstantiationKey(withUnknownParameter, nil) == genericInstantiationKey(withoutParameter, nil) {
+		t.Fatal("function parameter arity must participate in cache identity")
+	}
+}
