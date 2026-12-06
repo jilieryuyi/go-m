@@ -588,3 +588,139 @@ func TestGenericConstraintSCCLocalSolverMatchesGeneratedCondensationDAGReference
 		}
 	}
 }
+
+
+// referenceGenericConstraintMultiSeedFixedPoint computes the union of all
+// lower- and upper-evidence reachability using repeated full relation scans.
+// It intentionally shares no worklist, SCC, or adjacency implementation.
+func referenceGenericConstraintMultiSeedFixedPoint(relations []GenericTypeRelation, lowerSeeds, upperSeeds []string) (map[string]bool, map[string]bool) {
+	lower := make(map[string]bool, len(lowerSeeds))
+	upper := make(map[string]bool, len(upperSeeds))
+	for _, seed := range lowerSeeds {
+		lower[seed] = true
+	}
+	for _, seed := range upperSeeds {
+		upper[seed] = true
+	}
+	changed := true
+	for changed {
+		changed = false
+		for _, relation := range relations {
+			if lower[relation.Sub] && !lower[relation.Super] {
+				lower[relation.Super] = true
+				changed = true
+			}
+			if upper[relation.Super] && !upper[relation.Sub] {
+				upper[relation.Sub] = true
+				changed = true
+			}
+		}
+	}
+	return lower, upper
+}
+
+func TestGenericConstraintSCCSolverMatchesMultiSeedReferenceAcrossGeneratedDAGs(t *testing.T) {
+	const componentCount = 8
+	const componentWidth = 3
+	const size = componentCount * componentWidth
+	for seed := int64(501); seed <= 560; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		relations := make([]GenericTypeRelation, 0, size*2)
+		// Each three-node component is strongly connected. Cross-component
+		// edges only move forward, preserving a nontrivial condensation DAG.
+		for component := 0; component < componentCount; component++ {
+			start := component * componentWidth
+			for offset := 0; offset < componentWidth; offset++ {
+				from := start + offset
+				to := start + (offset+1)%componentWidth
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		for fromComponent := 0; fromComponent < componentCount; fromComponent++ {
+			for toComponent := fromComponent + 1; toComponent < componentCount; toComponent++ {
+				for fromOffset := 0; fromOffset < componentWidth; fromOffset++ {
+					for toOffset := 0; toOffset < componentWidth; toOffset++ {
+						if random.Intn(17) != 0 {
+							continue
+						}
+						from := fromComponent*componentWidth + fromOffset
+						to := toComponent*componentWidth + toOffset
+						relations = append(relations, GenericTypeRelation{
+							Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+						})
+					}
+				}
+			}
+		}
+
+		// Select distinct entry points, allowing multiple seeds to land in
+		// one SCC or in separate SCCs.
+		lowerSeeds := []string{
+			fmt.Sprintf("V%03d", random.Intn(size)),
+			fmt.Sprintf("V%03d", random.Intn(size)),
+		}
+		upperSeeds := []string{
+			fmt.Sprintf("V%03d", random.Intn(size)),
+			fmt.Sprintf("V%03d", random.Intn(size)),
+		}
+		lowerReachable, upperReachable := referenceGenericConstraintMultiSeedFixedPoint(relations, lowerSeeds, upperSeeds)
+		expectedConflict := ""
+		for index := 0; index < size; index++ {
+			name := fmt.Sprintf("V%03d", index)
+			if lowerReachable[name] && upperReachable[name] {
+				expectedConflict = name
+				break
+			}
+		}
+
+		for _, reverse := range []bool{false, true} {
+			constraints := NewGenericConstraintSet()
+			for index := range relations {
+				relation := relations[index]
+				if reverse {
+					relation = relations[len(relations)-1-index]
+				}
+				if err := constraints.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for index, name := range lowerSeeds {
+				if reverse {
+					name = lowerSeeds[len(lowerSeeds)-1-index]
+				}
+				if err := constraints.AddLowerBoundAt(name, primitive("number"), fmt.Sprintf("multi.lower.%s", name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for index, name := range upperSeeds {
+				if reverse {
+					name = upperSeeds[len(upperSeeds)-1-index]
+				}
+				if err := constraints.AddUpperBoundAt(name, primitive("text"), fmt.Sprintf("multi.upper.%s", name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			_, err := constraints.Solve()
+			var constraintErr *GenericConstraintError
+			if expectedConflict == "" {
+				if err != nil {
+					t.Fatalf("seed %d reverse=%t: Solve() error = %v, want no conflict", seed, reverse, err)
+				}
+				continue
+			}
+			if !errors.As(err, &constraintErr) {
+				t.Fatalf("seed %d reverse=%t: Solve() error = %v, want conflict at %s", seed, reverse, err, expectedConflict)
+			}
+			if constraintErr.Variable != expectedConflict {
+				t.Fatalf("seed %d reverse=%t: conflict variable = %s, want reference fixed-point result %s",
+					seed, reverse, constraintErr.Variable, expectedConflict)
+			}
+			if constraintErr.FirstPath == "" || constraintErr.SecondPath == "" {
+				t.Fatalf("seed %d reverse=%t: conflict lost source provenance: %#v", seed, reverse, constraintErr)
+			}
+		}
+	}
+}
