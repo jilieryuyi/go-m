@@ -58,3 +58,39 @@ func TestNullableJoinIdempotencePreservesCanonicalShape(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNullableTypeFlattensDeepChainsIteratively(t *testing.T) {
+	const depth = 50000
+	value := primitive("text")
+	for index := 0; index < depth; index++ {
+		child := value
+		value = Type{Kind: TypeNullable, Item: &child}
+	}
+
+	got := NullableType(value)
+	if got.Kind != TypeNullable || got.Item == nil || got.Item.Kind != TypePrimitive || got.Item.Name != "text" {
+		t.Fatalf("deep nullable normalization returned unexpected shape: kind=%v item=%#v", got.Kind, got.Item)
+	}
+}
+
+func TestNullableTypeDeepChainsNormalizeTopAndBottomKinds(t *testing.T) {
+	for _, leaf := range []Type{AnyType(), UnknownType(), Type{Kind: TypeNull}, NeverType()} {
+		value := leaf
+		for index := 0; index < 20000; index++ {
+			child := value
+			value = Type{Kind: TypeNullable, Item: &child}
+		}
+		got := NullableType(value)
+		switch leaf.Kind {
+		case TypeAny, TypeUnknown:
+			if got.Kind != leaf.Kind {
+				t.Errorf("nullable chain ending in %v normalized to %v", leaf.Kind, got.Kind)
+			}
+		case TypeNull, TypeNever:
+			if got.Kind != TypeNull {
+				t.Errorf("nullable chain ending in %v normalized to %v, want null", leaf.Kind, got.Kind)
+			}
+		}
+	}
+}
