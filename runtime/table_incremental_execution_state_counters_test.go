@@ -11,7 +11,15 @@ import (
 func assertTaskStateCountersMatchSnapshot(t *testing.T, run *TableIncrementalExecutionRun) {
 	t.Helper()
 	snapshot := run.Snapshot()
-	want := make(map[TableIncrementalTaskState]int)
+	want := map[TableIncrementalTaskState]int{
+		TableIncrementalTaskPending: 0,
+		TableIncrementalTaskReady: 0,
+		TableIncrementalTaskRunning: 0,
+		TableIncrementalTaskSucceeded: 0,
+		TableIncrementalTaskFailed: 0,
+		TableIncrementalTaskSkipped: 0,
+		TableIncrementalTaskCancelled: 0,
+	}
 	for _, task := range snapshot.Tasks { want[task.State]++ }
 	run.mu.Lock()
 	got := make(map[TableIncrementalTaskState]int, len(run.stateCounts))
