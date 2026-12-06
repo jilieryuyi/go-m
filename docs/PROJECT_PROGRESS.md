@@ -3666,3 +3666,8 @@ Added end-to-end M expression tests through parser, evaluator, and standard libr
 ## P9-93 (2026-12-06)
 
 Expanded public M expression coverage to Record Difference, mixed scalar/composite Intersect, three-input Intersect, and Difference across multiple later lists. Next: instrument structural comparison work and allocation costs before selecting an optimization; also investigate CI runs that fail without exposing step logs.
+
+
+## P9-94 (2026-12-06)
+
+Added local membership-index counters for scalar probes/hits and composite structural comparisons/hits, plus a deterministic test of the counter contract. Next: use the counters and benchmarks to quantify composite lookup scaling before changing the lazy structural equality path. CI diagnosis remains open because the prior run failed the runner-only smoke job as well as Go jobs, with no step logs exposed.
