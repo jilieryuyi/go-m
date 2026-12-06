@@ -33,6 +33,7 @@ func TestWALManifestV1FileStoreCASAndRestart(t *testing.T) {
 		FrameCount:1, ByteSize:size, SHA256:digest, SealedAt:time.Now().UTC(),
 	}}
 	next.ActiveSegmentID = "segment-0002"
+	next.ActiveFileName = "segment-0002.active"
 	next.ActiveFirstSequence = 2
 	if err := store.CompareAndSwap(ctx, 0, next); err != nil { t.Fatal(err) }
 	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), next.Segments[0]); err != nil { t.Fatal(err) }
