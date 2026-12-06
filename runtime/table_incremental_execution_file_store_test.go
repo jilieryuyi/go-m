@@ -436,3 +436,34 @@ func TestIncrementalExecutionFileStoreRepairsUnpublishedHistoryAfterInterruptedC
 		t.Fatalf("post-repair audit = %#v; want published revision 2 and no orphan", audit)
 	}
 }
+
+
+func TestIncrementalExecutionFileStoreRejectsGapsInCheckpointHistory(t *testing.T) {
+	for _, operation := range []string{"audit", "prune"} {
+		t.Run(operation, func(t *testing.T) {
+			store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+			if err != nil { t.Fatal(err) }
+			run, err := NewTableIncrementalExecutionRun("history-gap-"+operation, incrementalTestSchedule())
+			if err != nil { t.Fatal(err) }
+			snapshot := run.Snapshot()
+			for i := 0; i < 3; i++ {
+				if err := store.Save(snapshot); err != nil { t.Fatalf("save revision %d: %v", i+1, err) }
+			}
+			if err := os.Remove(store.historyPath(snapshot.RunID, 2)); err != nil { t.Fatal(err) }
+
+			switch operation {
+			case "audit":
+				if _, err := store.Audit(snapshot.RunID); err == nil || !strings.Contains(err.Error(), "revision gap") {
+					t.Fatalf("audit error = %v; want revision gap", err)
+				}
+			case "prune":
+				if _, err := store.PruneHistory(snapshot.RunID, 1); err == nil || !strings.Contains(err.Error(), "revision gap") {
+					t.Fatalf("prune error = %v; want revision gap", err)
+				}
+				if _, err := os.Stat(store.historyPath(snapshot.RunID, 1)); err != nil {
+					t.Fatalf("prune deleted revision 1 before rejecting history gap: %v", err)
+				}
+			}
+		})
+	}
+}
