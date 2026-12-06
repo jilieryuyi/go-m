@@ -152,3 +152,23 @@ func TestResourceRecoverySchedulerRestoresFromFileStore(t *testing.T) {
 		t.Fatalf("restored task state = %q, want succeeded", final.State)
 	}
 }
+
+func TestFileResourceRecoveryTaskStoreRestoresBackupWhenPrimaryMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tasks.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "backup"), Pool: "pool", Key: "backup",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	if err := os.Rename(path, path+".bak"); err != nil { t.Fatal(err) }
+	recovered, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	got, ok, err := recovered.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get after backup restore = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskPending { t.Fatalf("restored state = %q", got.State) }
+	if _, err := os.Stat(path+".bak"); !os.IsNotExist(err) {
+		t.Fatalf("backup was not consumed after successful restore, stat error = %v", err)
+	}
+}
