@@ -98,8 +98,21 @@ func PlanResourceRecoveryTaskConsumerAssignment(
 
 	oldOwner := make(map[string]string)
 	if previous != nil {
-		for member, oldTasks := range previous.TasksByConsumer {
-			for _, task := range oldTasks { if oldOwner[task]=="" { oldOwner[task]=member } }
+		oldMembers := make([]string,0,len(previous.TasksByConsumer))
+		for member := range previous.TasksByConsumer {
+			if member == "" { return ResourceRecoveryTaskConsumerAssignmentPlan{}, fmt.Errorf("previous assignment contains empty consumer ID") }
+			oldMembers=append(oldMembers,member)
+		}
+		sort.Strings(oldMembers)
+		for _, member := range oldMembers {
+			if _, exists := deltas[member]; !exists {
+				deltas[member] = ResourceRecoveryTaskConsumerAssignmentDelta{Revoke:[]string{}, Grant:[]string{}}
+			}
+			for _, task := range previous.TasksByConsumer[member] {
+				if task == "" { return ResourceRecoveryTaskConsumerAssignmentPlan{}, fmt.Errorf("previous assignment contains empty task ID") }
+				if oldOwner[task] != "" { return ResourceRecoveryTaskConsumerAssignmentPlan{}, fmt.Errorf("previous assignment duplicates task %q",task) }
+				oldOwner[task]=member
+			}
 		}
 	}
 	moved := make([]string,0)
