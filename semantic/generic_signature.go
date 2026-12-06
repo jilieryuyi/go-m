@@ -391,10 +391,6 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 				Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
 				Code: GenericDiagnosticInvalidSignature,
 				Path: path,
-				Related: []GenericRelatedInformation{{
-					Message: "first function parameter declaration",
-					Location: SourceSpan{Start: first, End: first + 1},
-				}},
 			}
 		}
 		parameterIndexes[parameter.Name] = index
