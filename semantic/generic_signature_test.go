@@ -1294,3 +1294,41 @@ func TestGenericSignatureInstantiateFromASTAttachesInvocationArgumentLocations(t
 		t.Fatalf("primary diagnostic location = %+v, want first conflicting argument", conflict.Location)
 	}
 }
+
+
+func TestGenericSignatureInstantiateFromASTMapsNamedArguments(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestPairFunction(variable, variable, variable),
+	}
+	actual := genericTestPairFunction(primitive("number"), primitive("text"), primitive("number"))
+	first := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:40, Line:4, Column:5},
+		End:token.Position{Offset:46, Line:4, Column:11},
+	}}, Kind:token.Identifier, Value:"first"}
+	second := &ast.Literal{Base:ast.Base{Range:ast.Span{
+		Start:token.Position{Offset:10, Line:2, Column:7},
+		End:token.Position{Offset:16, Line:2, Column:13},
+	}}, Kind:token.Identifier, Value:"second"}
+	invocation := &ast.InvokeExpr{Arguments:[]*ast.Argument{
+		{Name:&ast.Identifier{Name:"second"}, Value:second},
+		{Name:&ast.Identifier{Name:"first"}, Value:first},
+	}}
+
+	_, _, err := signature.InstantiateFromAST(actual, invocation, "named-call.m")
+	var conflict *GenericConstraintError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("InstantiateFromAST() error = %v, want GenericConstraintError", err)
+	}
+	locations := map[string]SourceSpan{}
+	for _, evidence := range conflict.Evidence {
+		if evidence.Location != nil { locations[evidence.SourcePath] = *evidence.Location }
+	}
+	if got := locations["parameter.first"]; got.File != "named-call.m" || got.Start != 40 {
+		t.Fatalf("named first argument location = %+v", got)
+	}
+	if got := locations["parameter.second"]; got.File != "named-call.m" || got.Start != 10 {
+		t.Fatalf("named second argument location = %+v", got)
+	}
+}
