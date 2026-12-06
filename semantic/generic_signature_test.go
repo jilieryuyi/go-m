@@ -2055,3 +2055,37 @@ func TestGenericSignatureMultiHopStructuralBoundsArePermutationInvariant(t *test
 		}
 	}
 }
+
+func TestGenericStructuralBoundPropagationOrderUsesDependencyGraph(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	parameters := []GenericParameter{
+		{Name: "V"},
+		{Name: "U", UpperBound: typePointer(list(vVar))},
+		{Name: "T", UpperBound: typePointer(list(uVar))},
+	}
+	ordered := genericStructuralBoundPropagationOrder(parameters)
+	got := make([]string, len(ordered))
+	for index, parameter := range ordered { got[index] = parameter.Name }
+	want := []string{"T", "U", "V"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("propagation order = %v, want dependency order %v", got, want)
+	}
+	// A cycle has no topological first member; its fallback order must remain
+	// deterministic while the fixed-point solver handles subsequent passes.
+	cycle := []GenericParameter{
+		{Name: "U", UpperBound: typePointer(list(tVar))},
+		{Name: "T", UpperBound: typePointer(list(uVar))},
+		{Name: "V"},
+	}
+	first := genericStructuralBoundPropagationOrder(cycle)
+	second := genericStructuralBoundPropagationOrder(cycle)
+	firstNames, secondNames := make([]string, len(first)), make([]string, len(second))
+	for index := range first { firstNames[index] = first[index].Name }
+	for index := range second { secondNames[index] = second[index].Name }
+	if strings.Join(firstNames, ",") != strings.Join(secondNames, ",") {
+		t.Fatalf("cycle order is nondeterministic: %v vs %v", firstNames, secondNames)
+	}
+}
