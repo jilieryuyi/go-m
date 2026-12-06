@@ -9,10 +9,10 @@ type listValueKey struct {
 
 type listValueSet struct {
 	scalars               map[listValueKey]struct{}
-	composites       []Value
-	lazyComposites   []Value
-	fingerprinted    map[string]struct{}
-	stats                  listValueSetStats
+	composites            []Value
+	lazyComposites        []Value
+	fingerprinted         map[string]struct{}
+	stats                 listValueSetStats
 }
 
 type listValueSetStats struct {
@@ -158,8 +158,8 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	}
 
 	const (
-		scalarEntryOverhead     int64 = 64
-		compositeEntryBytes     int64 = 24
+		scalarEntryOverhead      int64 = 64
+		compositeEntryBytes      int64 = 24
 		fingerprintEntryOverhead int64 = 64
 	)
 	var bytes int64
