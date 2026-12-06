@@ -5985,3 +5985,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Report concrete primitive and nested container-kind mismatches.
 - [x] Preserve inference behavior for type variables, Any, and Unknown.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
+
+
+## P9-191 — Deterministic structural diagnostics
+
+- [x] Sort expected Record fields before selecting missing/optional/nested mismatch diagnostics.
+- [x] Sort actual fields before selecting unexpected closed-Record field diagnostics.
+- [x] Add declaration-order permutation regressions for both mismatch classes.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
