@@ -1,11 +1,18 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
+
+// ErrValueTypeInferenceDepthLimit indicates that Type.ForValue encountered a value
+// nested beyond the runtime inference safety limit.
+var ErrValueTypeInferenceDepthLimit = errors.New("M value type inference depth limit exceeded")
+
+const maxValueTypeInferenceDepth = 128
 
 // typeConstructionStandardLibraryFunctions implements the structural Type.For*
 // constructors. Descriptor records use the same [Type, Optional] shape emitted
@@ -93,7 +100,7 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 }
 
 func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (semantic.Type, error) {
-	if depth > 128 { return semantic.UnknownType(), fmt.Errorf("value type inference exceeded maximum nesting depth") }
+	if depth > maxValueTypeInferenceDepth { return semantic.UnknownType(), ErrValueTypeInferenceDepthLimit }
 	if ctx == nil { ctx = NewEvaluationContext() }
 	if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
 	if declared, ok := value.DeclaredType(); ok { return declared, nil }
