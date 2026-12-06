@@ -58,3 +58,56 @@ func TestResourceRecoveryTaskEventCheckpointValidation(t *testing.T) {
 	cancel()
 	if err := store.Save(ctx, ResourceRecoveryTaskEventCheckpoint{ConsumerID:"c", Sequence:1}); !errors.Is(err, context.Canceled) { t.Fatalf("Save error = %v, want context.Canceled", err) }
 }
+
+
+func TestResourceRecoveryTaskEventConsumerResumesFromAcknowledgedSequence(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("consumer", "task"), Pool: "consumer", Key: "task",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+
+	checkpoints := NewMemoryResourceRecoveryTaskEventCheckpointStore()
+	consumer, err := OpenResourceRecoveryTaskEventConsumer(ctx, "consumer-a", ResourceRecoveryTaskEventFilter{TaskID:record.ID}, 4, store, checkpoints)
+	if err != nil { t.Fatal(err) }
+	event, ok, err := consumer.Next(ctx)
+	if err != nil || !ok || event.Sequence != 1 { t.Fatalf("first Next = (%+v, %v, %v)", event, ok, err) }
+	if err := consumer.Acknowledge(ctx, event.Sequence); err != nil { t.Fatal(err) }
+	if err := consumer.Acknowledge(ctx, 2); err == nil { t.Fatal("acknowledging an undelivered event should fail") }
+	consumer.Close()
+
+	record.State = ResourceRecoveryTaskSucceeded
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	resumed, err := OpenResourceRecoveryTaskEventConsumer(ctx, "consumer-a", ResourceRecoveryTaskEventFilter{TaskID:record.ID}, 4, store, checkpoints)
+	if err != nil { t.Fatal(err) }
+	defer resumed.Close()
+	for _, want := range []uint64{2, 3} {
+		got, ok, err := resumed.Next(ctx)
+		if err != nil || !ok || got.Sequence != want { t.Fatalf("resumed Next = (%+v, %v, %v), want sequence %d", got, ok, err, want) }
+	}
+}
+
+func TestResourceRecoveryTaskEventConsumerDoesNotAdvanceCheckpointOnSaveFailure(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("consumer-fail", "task"), Pool: "consumer-fail", Key: "task",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	checkpoints := NewMemoryResourceRecoveryTaskEventCheckpointStore()
+	consumer, err := OpenResourceRecoveryTaskEventConsumer(ctx, "consumer-fail", ResourceRecoveryTaskEventFilter{}, 2, store, checkpoints)
+	if err != nil { t.Fatal(err) }
+	defer consumer.Close()
+	event, ok, err := consumer.Next(ctx)
+	if err != nil || !ok { t.Fatalf("Next = (%+v, %v, %v)", event, ok, err) }
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := consumer.Acknowledge(canceled, event.Sequence); !errors.Is(err, context.Canceled) { t.Fatalf("Acknowledge error = %v, want context.Canceled", err) }
+	checkpoint, exists, err := checkpoints.Get(ctx, "consumer-fail")
+	if err != nil || exists { t.Fatalf("checkpoint after failed ack = (%+v, %v, %v), want absent", checkpoint, exists, err) }
+}
