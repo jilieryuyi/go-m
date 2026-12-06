@@ -487,11 +487,7 @@ func TestRecoverFileWALRotationV1IntentFinalizationFailureIsRetryable(t *testing
 func TestRecoverFileWALRotationV1CancellationAfterActiveCreatedIsRetryable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	dir, store, intent := func() (string, *FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1) {
-		baseCtx, directory, manifestStore, rotationIntent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
-		_ = baseCtx
-		return directory, manifestStore, rotationIntent
-	}()
+	_, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
 
 	ops := defaultWALRotationRecoveryOpsV1()
 	persistedActiveCreated := false
