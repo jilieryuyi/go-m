@@ -281,3 +281,25 @@ func TestClosureSignatureProjectionRejectsMalformedAndDuplicateParameters(t *tes
 		t.Fatalf("duplicate closure parameter error = %v, want ErrDuplicateParameter", err)
 	}
 }
+
+func TestRuntimeRejectsPositionalArgumentsAfterNamedForAllCallableKinds(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "interpreted closure",
+			source: "let f = (first, second) => first in f(second = 2, 1)",
+		},
+		{
+			name:   "native function",
+			source: "Text.Start(count = 2, \"abcd\")",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := evaluateSource(t, test.source); err == nil || !strings.Contains(err.Error(), "positional argument cannot follow a named argument") {
+				t.Fatalf("invalid mixed argument order error = %v", err)
+			}
+		})
+	}
+}
