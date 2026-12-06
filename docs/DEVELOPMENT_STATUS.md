@@ -13307,7 +13307,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 ## P10-190 — Dependency-aware resource acquisition
 
 - Added ResourceDependency and ResourceManager.AcquireWithDependencies for lazy acquisition of named dependencies before a primary resource.
-- Primary cleanup precedes dependency release; dependencies release in reverse acquisition order. Failed dependency cleanup is retried through the existing manager recovery path, and retained failures preserve the dependency leases.
+- Primary cleanup precedes dependency release; dependencies release in reverse acquisition order. Failed dependency cleanup is retried through the existing manager recovery path, and retained failures preserve the dependency leases. Successful primary cleanup is not repeated during dependency retries.
 - Added manager-level dependency graph cycle detection and DependencyEdges statistics. Dependency declarations persist for the manager lifetime.
 - Added EvaluationSession.AcquireResourceWithDependencies to bind the composed lifecycle to session Close context.
 - Added tests for release ordering, cycle rejection, rollback after dependency acquisition failure, shared-primary dependency lease accounting, cleanup retry, and session integration. No successful exact-HEAD CI result has been confirmed; see docs/P10-190.md.
