@@ -17,6 +17,7 @@ var (
 	ErrUninitializedBinding = errors.New("uninitialized binding")
 	ErrAlreadyInitialized  = errors.New("binding already initialized")
 	ErrInvalidThunk        = errors.New("invalid thunk")
+	ErrStaleNativeBindingRevision = errors.New("stale native binding revision")
 )
 
 var nextEnvironmentIdentity atomic.Uint64
@@ -35,13 +36,18 @@ type binding struct {
 // Environment is safe for concurrent lookup and declaration. Values are
 // treated as immutable; mutable objects captured by Callable implementations
 // remain the callable's responsibility.
+type nativeBindingOwnership struct {
+	revision uint64
+	names    map[string]struct{}
+}
+
 type Environment struct {
 	identity     uint64
 	revision     atomic.Uint64
 	mu           sync.RWMutex
 	parent       *Environment
 	bindings     map[string]*binding
-	nativeOwners map[uint64]map[string]struct{}
+	nativeOwners map[uint64]nativeBindingOwnership
 }
 
 // NewEnvironment creates a scope whose parent may be nil.
@@ -195,7 +201,7 @@ func (e *Environment) DefineValues(names []string, values []Value) error {
 // from the new batch are removed; names still present are replaced. Bindings
 // created by the host or another registry are never overwritten. Parent
 // bindings may be shadowed, as with ordinary local definitions.
-func (e *Environment) ReplaceNativeValues(owner uint64, names []string, values []Value) error {
+func (e *Environment) ReplaceNativeValues(owner uint64, registryRevision uint64, names []string, values []Value) error {
 	if e == nil || owner == 0 {
 		return errors.New("invalid native binding owner")
 	}
@@ -216,18 +222,21 @@ func (e *Environment) ReplaceNativeValues(owner uint64, names []string, values [
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	previous := e.nativeOwners[owner]
+	previous, ownerExists := e.nativeOwners[owner]
+	if ownerExists && registryRevision < previous.revision {
+		return fmt.Errorf("%w: got %d, current %d", ErrStaleNativeBindingRevision, registryRevision, previous.revision)
+	}
 	for name := range pending {
 		if _, exists := e.bindings[name]; !exists {
 			continue
 		}
-		if _, owned := previous[name]; !owned {
+		if _, owned := previous.names[name]; !owned {
 			return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
 		}
 	}
 
 	next := make(map[string]struct{}, len(pending))
-	for name := range previous {
+	for name := range previous.names {
 		if _, retained := pending[name]; !retained {
 			delete(e.bindings, name)
 		}
@@ -236,15 +245,11 @@ func (e *Environment) ReplaceNativeValues(owner uint64, names []string, values [
 		e.bindings[name] = &binding{value: value, initialized: true}
 		next[name] = struct{}{}
 	}
-	if len(next) == 0 {
-		delete(e.nativeOwners, owner)
-	} else {
-		if e.nativeOwners == nil {
-			e.nativeOwners = make(map[uint64]map[string]struct{})
-		}
-		e.nativeOwners[owner] = next
+	if e.nativeOwners == nil {
+		e.nativeOwners = make(map[uint64]nativeBindingOwnership)
 	}
-	if len(previous) != 0 || len(next) != 0 {
+	e.nativeOwners[owner] = nativeBindingOwnership{revision: registryRevision, names: next}
+	if !ownerExists || previous.revision != registryRevision || len(previous.names) != 0 || len(next) != 0 {
 		e.revision.Add(1)
 	}
 	return nil
@@ -450,13 +455,13 @@ func snapshotEnvironmentOnce(source *Environment) *Environment {
 			}
 			slot.mu.RUnlock()
 		}
-		copiedNativeOwners := make(map[uint64]map[string]struct{}, len(source.nativeOwners))
-		for owner, names := range source.nativeOwners {
-			detached := make(map[string]struct{}, len(names))
-			for name := range names {
+		copiedNativeOwners := make(map[uint64]nativeBindingOwnership, len(source.nativeOwners))
+		for owner, ownership := range source.nativeOwners {
+			detached := make(map[string]struct{}, len(ownership.names))
+			for name := range ownership.names {
 				detached[name] = struct{}{}
 			}
-			copiedNativeOwners[owner] = detached
+			copiedNativeOwners[owner] = nativeBindingOwnership{revision: ownership.revision, names: detached}
 		}
 		revisionAfter := source.revision.Load()
 		source.mu.RUnlock()

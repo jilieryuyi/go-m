@@ -32,8 +32,8 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Added owner-scoped, atomic native binding reconciliation to Environment and a versioned NativeRegistry API.
 - Reconciliation replaces updated native callables, removes stale names owned by the same registry, and preserves unrelated host/parent bindings.
-- Name collisions with host bindings or another registry fail atomically. Registry ownership is process-local; already-copied callable snapshots are not revoked.
-- Added regression tests for replacement, stale-name removal, collision rollback, registry isolation, and empty-snapshot cleanup.
+- Name collisions with host bindings or another registry fail atomically. Per-owner applied revisions fence out-of-order concurrent snapshots, including after an empty snapshot. Registry ownership is process-local; already-copied callable snapshots are not revoked.
+- Added regression tests for replacement, stale-name removal, collision rollback, registry isolation, empty-snapshot cleanup, and rejection of stale out-of-order snapshots.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet have not been executed in this environment. See docs/P10-157.md.
 
 ## P10-134 — Atomic lock-path claim during release

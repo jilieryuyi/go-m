@@ -577,7 +577,7 @@ func (r *NativeRegistry) ReconcileVersioned(environment *Environment) (uint64, e
 		names[index] = function.Name
 		values[index] = FunctionValue(function)
 	}
-	if err := environment.ReplaceNativeValues(r.registryIdentity(), names, values); err != nil {
+	if err := environment.ReplaceNativeValues(r.registryIdentity(), snapshot.Revision, names, values); err != nil {
 		return 0, err
 	}
 	return snapshot.Revision, nil

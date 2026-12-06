@@ -143,3 +143,31 @@ func TestNativeRegistryReconcileEmptySnapshotRemovesOwnedBindings(t *testing.T) 
 		t.Fatal("empty snapshot left stale native binding")
 	}
 }
+
+func TestNativeRegistryReconcileRejectsOutOfOrderSnapshot(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(nativeReturning("versioned", 1)); err != nil {
+		t.Fatal(err)
+	}
+	oldSnapshot := registry.VersionedSnapshot()
+	environment := NewEnvironment(nil)
+	oldNames := []string{oldSnapshot.Functions[0].Name}
+	oldValues := []Value{FunctionValue(oldSnapshot.Functions[0])}
+	if err := environment.ReplaceNativeValues(registry.registryIdentity(), oldSnapshot.Revision, oldNames, oldValues); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := registry.ReplaceBatch([]*NativeFunction{nativeReturning("versioned", 2)}); err != nil {
+		t.Fatal(err)
+	}
+	if revision, err := registry.ReconcileVersioned(environment); err != nil || revision != 2 {
+		t.Fatalf("new snapshot reconcile = revision %d, error %v", revision, err)
+	}
+	if err := environment.ReplaceNativeValues(registry.registryIdentity(), oldSnapshot.Revision, oldNames, oldValues); !errors.Is(err, ErrStaleNativeBindingRevision) {
+		t.Fatalf("out-of-order snapshot error = %v, want ErrStaleNativeBindingRevision", err)
+	}
+	value, err := evaluateNativeTestSource(t, "versioned()", environment)
+	if err != nil || value.String() != "2" {
+		t.Fatalf("stale snapshot overwrote newer callable: %v, %v", value, err)
+	}
+}

@@ -6252,12 +6252,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ### Delivered
 
 - Atomic owner-scoped replacement of one registry's local native bindings in an Environment.
-- Stable per-registry identity, stale binding removal, and collision protection against host-owned or other-registry bindings.
+- Stable per-registry identity, stale binding removal, collision protection against host-owned or other-registry bindings, and monotonic applied-revision fencing against out-of-order snapshots.
 - Versioned reconciliation API with snapshot revision reporting.
 
 ### Acceptance and follow-up
 
-- Verify reconciliation under concurrent registry mutation and concurrent calls targeting the same Environment.
+- Verify reconciliation under concurrent registry mutation and concurrent calls targeting the same Environment; stale snapshots must never roll back a newer installed revision.
 - Exercise the API through host executor installation/reload workflows, including environment snapshots and closures that retain old callable values.
 - Run the complete formatting, unit, race, and vet gates on the exact commit before marking this slice validated.
 - Continue with a host-facing registry lifecycle API only after the ownership and concurrency contracts are validated.
