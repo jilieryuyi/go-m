@@ -10,10 +10,19 @@ import (
 	"github.com/jilieryuyi/go-m/token"
 )
 
+// CapturedVariable describes one lexical value retained by a closure.
+type CapturedVariable struct {
+	Symbol *Symbol
+	Type Type
+}
+
 // TypeInference contains expression types and diagnostics from the conservative
 // expression inference pass. Missing or unsupported information is TypeUnknown.
 type TypeInference struct {
 	Types       map[ast.Expr]Type
+	// Captures associates each function with the resolved outer symbols and
+	// their inferred types, forming the static environment for closure lowering.
+	Captures map[*ast.FunctionExpr][]CapturedVariable
 	Diagnostics []Diagnostic
 	// GenericDiagnostics preserves structured constraint evidence for tooling
 	// without forcing consumers to parse the human-readable diagnostic message.
@@ -41,11 +50,32 @@ func (i *TypeInference) TypesSnapshot() map[ast.Expr]Type {
 	return result
 }
 
+
+// CapturedVariables returns a detached closure environment description.
+func (i *TypeInference) CapturedVariables(function *ast.FunctionExpr) []CapturedVariable {
+	if i == nil || function == nil { return nil }
+	variables := i.Captures[function]
+	result := make([]CapturedVariable, len(variables))
+	for index, variable := range variables {
+		result[index] = CapturedVariable{Symbol: variable.Symbol, Type: CloneType(variable.Type)}
+	}
+	return result
+}
+
 // Snapshot returns an independently mutable inference result container.
 func (i *TypeInference) Snapshot() *TypeInference {
 	if i == nil { return nil }
+	captures := make(map[*ast.FunctionExpr][]CapturedVariable, len(i.Captures))
+	for function, variables := range i.Captures {
+		copyVariables := make([]CapturedVariable, len(variables))
+		for index, variable := range variables {
+			copyVariables[index] = CapturedVariable{Symbol: variable.Symbol, Type: CloneType(variable.Type)}
+		}
+		captures[function] = copyVariables
+	}
 	return &TypeInference{
 		Types: i.TypesSnapshot(),
+		Captures: captures,
 		Diagnostics: cloneDiagnostics(i.Diagnostics),
 		GenericDiagnostics: cloneGenericDiagnostics(i.GenericDiagnostics),
 	}
@@ -70,6 +100,20 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 		}
 	}
 	inferencer.infer(program.Expression)
+	inferencer.infer(program.Expression)
+	if resolution != nil {
+		result.Captures = make(map[*ast.FunctionExpr][]CapturedVariable, len(resolution.Captures))
+		for function, symbols := range resolution.Captures {
+			variables := make([]CapturedVariable, 0, len(symbols))
+			for _, symbol := range symbols {
+				if symbol == nil { continue }
+				typ := UnknownType()
+				if declarationType, ok := inferencer.declarations[symbol.Declaration]; ok { typ = CloneType(declarationType) }
+				variables = append(variables, CapturedVariable{Symbol:symbol, Type:typ})
+			}
+			result.Captures[function] = variables
+		}
+	}
 	return result
 }
 
