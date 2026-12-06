@@ -15,6 +15,7 @@ type IncrementalExecutionReport struct {
 	Completed int
 	Failed int
 	Blocked int
+	Canceled int
 }
 
 // ExecuteIncrementalPlan evaluates all runnable SCC steps with bounded
@@ -93,8 +94,13 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			completed.err = ctx.Err()
 		}
 		if completed.err != nil {
-			_ = tracker.Fail(completed.index, completed.err)
-			if firstErr == nil { firstErr = completed.err }
+			if ctx.Err() != nil {
+				_ = tracker.Cancel(completed.index, ctx.Err())
+				if firstErr == nil { firstErr = ctx.Err() }
+			} else {
+				_ = tracker.Fail(completed.index, completed.err)
+				if firstErr == nil { firstErr = completed.err }
+			}
 		} else {
 			// Publishing results is the commit point for this SCC. Do not expose
 			// values unless the scheduler accepted the corresponding state
@@ -119,6 +125,7 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 		case IncrementalStepCompleted: report.Completed++
 		case IncrementalStepFailed: report.Failed++
 		case IncrementalStepBlocked: report.Blocked++
+		case IncrementalStepCanceled: report.Canceled++
 		}
 	}
 	if firstErr == nil && ctx.Err() != nil { firstErr = ctx.Err() }
