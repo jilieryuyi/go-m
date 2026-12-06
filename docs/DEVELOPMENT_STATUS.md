@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-109 — Align recursive type equality with fingerprint identity
+
+- Public TypesEqual now requires both structural contract equality and canonical fingerprint equality, aligning recursive pointer back-reference topology with generic cache identity.
+- Added a regression for a one-node self-cycle versus a two-node cycle.
+- Corrected a malformed test declaration in semantic/type_equality_test.go.
+- Source and test files were re-read after updates; gofmt and Go test execution remain unverified because CI runners were not allocated.
+
+
 ### P9-108 — Unify public type equality and optional function parameter domains
 
 - Routed EqualTypes through TypesEqual and removed the duplicate recursive equality walker so public equality APIs share one semantic contract.
