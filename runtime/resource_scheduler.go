@@ -326,6 +326,7 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 	}()
 
 	err := s.manager.RetryCleanup(taskCtx, pool, key)
+	timedOut := s.config.TaskTimeout > 0 && ctx.Err() == nil && errors.Is(taskCtx.Err(), context.DeadlineExceeded)
 	cancel()
 	<-heartbeatDone
 	select {
@@ -333,7 +334,7 @@ func (s *ResourceRecoveryScheduler) retryCleanupWithLease(ctx context.Context, p
 		if err == nil { err = leaseErr } else { err = errors.Join(err, leaseErr) }
 	default:
 	}
-	if s.config.TaskTimeout > 0 && ctx.Err() == nil && errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
+	if timedOut {
 		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskTimeout, err)
 	}
 	return err
