@@ -11,11 +11,9 @@ func TestExecuteIncrementalPlanRunsIndependentStepsAndBlocksDependents(t *testin
 	program := parseSessionProgram(t, `section Main; A = MissingName; B = A + 1; C = 40 + 2;`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 7)
 	if err != nil { t.Fatal(err) }
-	plan := session.IncrementalExecutionPlanFrom(session)
-	// A self-comparison may yield no work, so construct a plan from the
-	// session's actual SCC snapshot to exercise all three member thunks.
+	// Construct a plan from the session's actual SCC snapshot.
 	snapshot := session.PlanSnapshot()
-	plan = IncrementalExecutionPlan{CurrentRevision:7}
+	plan := IncrementalExecutionPlan{CurrentRevision:7}
 	for i, component := range snapshot.Components {
 		step := IncrementalExecutionStep{Index:i}
 		for _, member := range component.Members {
