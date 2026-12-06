@@ -61,6 +61,26 @@ func TestInferTypesRecursiveLetFunctionUsesDeclaredSignature(t *testing.T) {
 	}
 }
 
+func TestInferTypesMutuallyRecursiveLetFunctions(t *testing.T) {
+	program, inferred := inferSource(t, "let isEven = (n as number) => if n = 0 then true else @isOdd(n - 1), isOdd = (n as number) => if n = 0 then false else @isEven(n - 1) in isEven(4)")
+	if got := inferred.Types[program.Expression]; got.String() != "logical" {
+		t.Fatalf("mutually recursive invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("mutually recursive functions produced diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesRecursiveFunctionWithoutReturnAnnotation(t *testing.T) {
+	program, inferred := inferSource(t, "let sumDown = (n as number) => if n = 0 then 0 else n + @sumDown(n - 1) in sumDown(5)")
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("recursive inferred return type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("recursive function inference produced diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
 func TestInferTypesNilAndUnknownFallback(t *testing.T) {
 	if got := InferTypes(nil, nil); got == nil || len(got.Types) != 0 { t.Fatalf("nil inference = %#v", got) }
 	program, inferred := inferSource(t, "ExternalName")
