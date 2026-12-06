@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 func TestEvaluatorLazyRecordFieldAccess(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -126,5 +130,49 @@ func TestValueEqualityIgnoresMetadataAnnotations(t *testing.T) {
 	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
 	if err != nil || !equal {
 		t.Fatalf("equality with distinct metadata = (%t, %v), want (true, nil)", equal, err)
+	}
+}
+
+func TestEmbeddedDocumentEqualityMatchesExportRecord(t *testing.T) {
+	var calls int
+	document := &LinkedDocument{exports: lazyRecordValue([]LazyRecordField{
+		{Name: "z", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(3), nil
+		})},
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+	})}
+	handle, err := EmbedLinkedDocument(document)
+	if err != nil { t.Fatal(err) }
+	embedded, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+	record := equalityRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "z", Value: NumberFromInt64(3)},
+	)
+
+	for _, pair := range []struct{ left, right Value }{
+		{left: embedded, right: record},
+		{left: record, right: embedded},
+	} {
+		equal, compareErr := valuesEqualWithContext(pair.left, pair.right, NewEvaluationContext())
+		if compareErr != nil || !equal {
+			t.Fatalf("EmbeddedDocument/Record equality = (%t, %v), want (true, nil)", equal, compareErr)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("embedded export thunk calls = %d, want 2 total (memoized across comparisons)", calls)
+	}
+}
+
+func TestValueEqualityIgnoresDeclaredTypeAnnotations(t *testing.T) {
+	left := NumberFromInt64(7).WithDeclaredType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})
+	right := NumberFromInt64(7).WithDeclaredType(semantic.Type{Kind: semantic.TypePrimitive, Name: "nullable", Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}})
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("equality with distinct declared types = (%t, %v), want (true, nil)", equal, err)
 	}
 }
