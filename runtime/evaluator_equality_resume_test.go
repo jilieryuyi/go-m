@@ -522,3 +522,36 @@ func TestValueEqualityStateComparesDynamicAndKnownLengthLists(t *testing.T) {
 		})
 	}
 }
+
+func TestValueEqualityResumesInsideStructuredErrorReason(t *testing.T) {
+	calls := 0
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftReason := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(42), nil
+		}),
+	})
+	rightReason := ListValue(NumberFromInt64(42))
+	left := ErrorValue("calculation failed", leftReason)
+	right := ErrorValue("calculation failed", rightReason)
+	state := newValueEqualityState(left, right)
+
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelContext)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if calls != 1 {
+		t.Fatalf("reason thunk calls after cancellation = %d, want 1", calls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if calls != 1 {
+		t.Fatalf("reason thunk calls after retry = %d, want cached value reused", calls)
+	}
+}
