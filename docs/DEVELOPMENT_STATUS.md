@@ -12180,3 +12180,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - The expected invocation type is `list<record{Value: number}>`, combining input evidence for T with callback-result evidence for U.
 - Test commits: 1452f26b5874361c35b556dcc456300aa8c7469a and 9fe8940c67da3d28b343cd4b23f8f905b78e69ea; task record: docs/P9-162.md.
 - Tests and formatting have not been executed in this environment; no pass is claimed.
+
+
+### P9-163 — Multi-argument generic evidence merging (2026-12-06)
+
+- Added positive coverage for `Merge(first: T, second: T) as T` with two number arguments, requiring the shared T to resolve to number.
+- Added negative coverage for number/text evidence conflict and checks that the diagnostic identifies earlier evidence from parameter `first`.
+- Asserted that failed invocation inference leaves the registered generic signature unchanged.
+- Test commit: 65ca6af6f47d49b5de42d78f150dd50957366f92; task record: docs/P9-163.md.
+- Go tests and formatting have not been executed in this environment; no passing result is claimed.
