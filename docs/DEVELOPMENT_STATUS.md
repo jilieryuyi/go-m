@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-117 — Stack-safe semantic type substitution
+
+- Replaced recursive generic type substitution with an explicit work stack.
+- Preserved simultaneous replacement semantics, detached replacement values, pointer-node memoization, shared subgraphs, and nil/empty slice distinctions.
+- Added 20,000-level nested substitution coverage and shared pointer-subgraph identity coverage.
+- Exact-HEAD gofmt and test execution remain unverified because recent Actions jobs have runner_id=0 and no executed steps.
+
+
 ### P9-116 — Stack-safe semantic type graph cycle traversal
 
 - Converted `ValidateAcyclicType` and internal `typeGraphHasCycle` to explicit work-stack traversals.
