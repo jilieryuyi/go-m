@@ -266,7 +266,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error()}
 			}
 		} else if parameter.LowerBound != nil && parameter.LowerBound.Kind == TypeVariable {
-			if err := constraints.AddSubtypeRelation(parameter.LowerBound.Name, variable.Name); err != nil {
+			if err := constraints.AddSubtypeRelationAt(parameter.LowerBound.Name, variable.Name, parameter.LowerBoundLocation); err != nil {
 				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error()}
 			}
 		}
@@ -275,7 +275,7 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error()}
 			}
 		} else if parameter.UpperBound != nil && parameter.UpperBound.Kind == TypeVariable {
-			if err := constraints.AddSubtypeRelation(variable.Name, parameter.UpperBound.Name); err != nil {
+			if err := constraints.AddSubtypeRelationAt(variable.Name, parameter.UpperBound.Name, parameter.UpperBoundLocation); err != nil {
 				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error()}
 			}
 		}
