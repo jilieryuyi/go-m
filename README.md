@@ -1141,3 +1141,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-197 — Generic declaration location propagation](docs/P9-197.md)
 
 - [P9-198 — Invocation argument source evidence](docs/P9-198.md)
+
+- [P9-199 — Canonical invocation binding for generic source evidence](docs/P9-199.md)
