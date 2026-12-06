@@ -68,6 +68,7 @@ See:
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+- [P10-219 — Context-aware live task-event consumption](docs/P10-219.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
 - [Project progress and capability estimates](docs/PROJECT_PROGRESS.md)
 - [Table runtime continuation plan (2026-12-01)](docs/TABLE_RUNTIME_CONTINUATION_2026-12-01.md)
