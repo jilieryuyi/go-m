@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"sort"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
