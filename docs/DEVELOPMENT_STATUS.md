@@ -58,6 +58,8 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+- Exact-HEAD push workflow run `47596770576` failed all five jobs with empty step lists and no runner execution evidence. Treat this as an infrastructure/runner failure of unknown root cause, not as a source-level test failure or a passing validation.
+
 ## P9-133 — Greatest-lower-bound algebraic conformance
 
 - Added a bounded contract matrix for greatest-lower-bound idempotence, commutativity modulo mutual assignability, and lower-bound validity across primitive, nullable, null, any, never, list, table, and function shapes.
