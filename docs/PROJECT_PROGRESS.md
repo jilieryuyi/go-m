@@ -3726,3 +3726,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-181 generic signature input safety: `GenericSignature.Validate` now rejects recursive pointer graphs in the declared function type and each lower/upper bound before free-variable analysis or bound checking. `InstantiateCached` independently rejects recursive actual function types before constraint collection. Regression tests cover recursive declared function types, recursive dependent bounds, and recursive actual callable types. This closes a stack-safety gap at the public generic-instantiation boundary; it does not change the overall project estimate or imply broader M conformance. Exact-HEAD CI and local Go validation remain to be checked.
+
+
+- P9-182 (in progress): extended generic-signature regression coverage for optional function parameters. The tests assert that optionality metadata survives instantiation, optional parameter nullability does not contaminate the inferred type variable, and a required actual parameter is rejected when the generic contract permits omission. These are regression tests over existing variance/optionality behavior; they do not claim new language syntax support.
