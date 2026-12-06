@@ -6461,7 +6461,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Renew task leases while cleanup callbacks are running.
 - [x] Reclaim expired and legacy Running records during scheduler startup.
 - [x] Reject scheduler startup when a persisted task still has an unexpired lease.
-- [x] Add configurable per-attempt cleanup timeout.
+- [x] Add configurable cleanup callback timeout with a distinct terminal TimedOut state.
 - [x] Persist TimedOut as a distinct terminal state and expose a separate metric.
 - [x] Add tests for stale leases, active lease protection, heartbeat renewal, timeout behavior, and file persistence.
 - [ ] Add task priority and dependency-aware scheduling.
