@@ -469,3 +469,24 @@ func TestResourceRollbackContextPreservesValuesAndDetachesCancellation(t *testin
 	if _,ok := rollbackCtx.Deadline(); ok { t.Fatal("rollback context should not retain an expired deadline") }
 }
 
+
+
+func TestEvaluationSessionRegistrationFailureUsesRollbackContext(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	session := newResourceTestSession(t, 9902)
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	ctx := context.WithValue(context.Background(),key,"session-rollback-marker")
+	var cleanupValue any
+	_,_,err := session.AcquireResource(ctx,NewResourceManager(),"pool","resource",func(context.Context)(any,func(context.Context)error,error){
+		return "value",func(cleanupCtx context.Context)error{
+			cleanupValue = cleanupCtx.Value(key)
+			if cleanupCtx.Err() != nil { return cleanupCtx.Err() }
+			return nil
+		},nil
+	})
+	if err == nil { t.Fatal("expected registration failure on closed session") }
+	if cleanupValue != "session-rollback-marker" {
+		t.Fatalf("rollback cleanup context value = %v",cleanupValue)
+	}
+}
