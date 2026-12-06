@@ -79,6 +79,9 @@ func (p *ResourcePool) Acquire(ctx context.Context, key string, factory Resource
 		return nil, nil, fmt.Errorf("nil resource factory")
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		p.mu.Lock()
 		if p.closed {
 			p.mu.Unlock()
