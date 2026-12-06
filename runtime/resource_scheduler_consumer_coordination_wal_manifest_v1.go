@@ -1,0 +1,242 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const resourceRecoveryTaskConsumerWALManifestVersionV1 = 1
+
+var (
+	ErrResourceRecoveryTaskConsumerWALManifestConflict = errors.New("WAL manifest generation conflict")
+	ErrResourceRecoveryTaskConsumerWALManifestLocked = errors.New("WAL manifest is locked")
+)
+
+// ResourceRecoveryTaskConsumerWALSegmentV1 describes one immutable, sealed
+// segment. FileName is a basename within the manifest directory, never a path.
+type ResourceRecoveryTaskConsumerWALSegmentV1 struct {
+	ID string `json:"id"`
+	FileName string `json:"file_name"`
+	FirstSequence uint64 `json:"first_sequence"`
+	LastSequence uint64 `json:"last_sequence"`
+	FrameCount uint64 `json:"frame_count"`
+	ByteSize uint64 `json:"byte_size"`
+	SHA256 [32]byte `json:"sha256"`
+	SealedAt time.Time `json:"sealed_at"`
+}
+
+// ResourceRecoveryTaskConsumerWALManifestV1 is the authoritative inventory
+// of sealed WAL segments and the next active segment identity. Manifest writes
+// use generation CAS and durable temp-file replacement.
+type ResourceRecoveryTaskConsumerWALManifestV1 struct {
+	Version int `json:"version"`
+	Generation uint64 `json:"generation"`
+	Segments []ResourceRecoveryTaskConsumerWALSegmentV1 `json:"segments"`
+	ActiveSegmentID string `json:"active_segment_id,omitempty"`
+	ActiveFirstSequence uint64 `json:"active_first_sequence,omitempty"`
+}
+
+func NewResourceRecoveryTaskConsumerWALManifestV1() ResourceRecoveryTaskConsumerWALManifestV1 {
+	return ResourceRecoveryTaskConsumerWALManifestV1{Version: resourceRecoveryTaskConsumerWALManifestVersionV1, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{}}
+}
+
+func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecoveryTaskConsumerWALManifestV1) error {
+	if manifest.Version != resourceRecoveryTaskConsumerWALManifestVersionV1 {
+		return fmt.Errorf("unsupported WAL manifest version %d", manifest.Version)
+	}
+	if manifest.Segments == nil { return fmt.Errorf("WAL manifest segments must not be nil") }
+	ids, names := make(map[string]struct{}, len(manifest.Segments)), make(map[string]struct{}, len(manifest.Segments))
+	var previousLast uint64
+	for i, segment := range manifest.Segments {
+		if segment.ID == "" || strings.ContainsAny(segment.ID, "/\\\\") || segment.ID == "." || segment.ID == ".." {
+			return fmt.Errorf("invalid WAL segment ID at index %d", i)
+		}
+		if segment.FileName == "" || filepath.Base(segment.FileName) != segment.FileName || strings.ContainsAny(segment.FileName, "/\\\\") || segment.FileName == "." || segment.FileName == ".." {
+			return fmt.Errorf("invalid WAL segment file name at index %d", i)
+		}
+		if _, exists := ids[segment.ID]; exists { return fmt.Errorf("duplicate WAL segment ID %q", segment.ID) }
+		if _, exists := names[segment.FileName]; exists { return fmt.Errorf("duplicate WAL segment file name %q", segment.FileName) }
+		ids[segment.ID], names[segment.FileName] = struct{}{}, struct{}{}
+		if segment.FirstSequence == 0 || segment.LastSequence < segment.FirstSequence || segment.FrameCount == 0 || segment.ByteSize == 0 {
+			return fmt.Errorf("invalid WAL segment range or size for %q", segment.ID)
+		}
+		if i > 0 && segment.FirstSequence <= previousLast {
+			return fmt.Errorf("WAL segment %q overlaps or precedes previous segment", segment.ID)
+		}
+		if segment.SHA256 == ([32]byte{}) || segment.SealedAt.IsZero() {
+			return fmt.Errorf("WAL segment %q lacks seal digest or timestamp", segment.ID)
+		}
+		previousLast = segment.LastSequence
+	}
+	if manifest.ActiveSegmentID == "" {
+		if manifest.ActiveFirstSequence != 0 { return fmt.Errorf("active WAL first sequence requires an active segment ID") }
+	} else {
+		if strings.ContainsAny(manifest.ActiveSegmentID, "/\\\\") || manifest.ActiveSegmentID == "." || manifest.ActiveSegmentID == ".." {
+			return fmt.Errorf("invalid active WAL segment ID")
+		}
+		if _, exists := ids[manifest.ActiveSegmentID]; exists { return fmt.Errorf("active WAL segment ID is already sealed") }
+		if manifest.ActiveFirstSequence == 0 { return fmt.Errorf("active WAL segment first sequence must be non-zero") }
+		if len(manifest.Segments) > 0 && manifest.ActiveFirstSequence <= previousLast {
+			return fmt.Errorf("active WAL segment overlaps or precedes sealed history")
+		}
+	}
+	return nil
+}
+
+type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
+	mu sync.Mutex
+	path string
+}
+
+func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, error) {
+	if path == "" { return nil, fmt.Errorf("WAL manifest path must not be empty") }
+	absolute, err := filepath.Abs(path)
+	if err != nil { return nil, fmt.Errorf("resolve WAL manifest path: %w", err) }
+	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create WAL manifest directory: %w", err) }
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	lock, err := store.acquireLock(ctx)
+	if err != nil { return nil, err }
+	defer lock()
+	if _, err := os.Stat(absolute); errors.Is(err, os.ErrNotExist) {
+		if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil { return nil, fmt.Errorf("initialize WAL manifest: %w", err) }
+	} else if err != nil { return nil, fmt.Errorf("stat WAL manifest: %w", err) }
+	if _, err := store.loadUnlocked(); err != nil { return nil, err }
+	return store, nil
+}
+
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx context.Context) (func(), error) {
+	lockPath := s.path + ".lock"
+	for {
+		err := os.Mkdir(lockPath, 0700)
+		if err == nil { return func(){ _ = os.Remove(lockPath) }, nil }
+		if !errors.Is(err, os.ErrExist) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
+		select {
+		case <-ctx.Done(): return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
+		case <-time.After(10*time.Millisecond):
+		}
+	}
+}
+
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+	data, err := os.ReadFile(s.path)
+	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("read WAL manifest: %w", err) }
+	if err := os.Chmod(s.path, 0600); err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("secure WAL manifest: %w", err) }
+	var manifest ResourceRecoveryTaskConsumerWALManifestV1
+	if err := json.Unmarshal(data, &manifest); err != nil { return manifest, fmt.Errorf("decode WAL manifest: %w", err) }
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return manifest, fmt.Errorf("validate WAL manifest: %w", err) }
+	return manifest, nil
+}
+
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) Load(ctx context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+	if s == nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("nil WAL manifest store") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("nil WAL manifest context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := s.acquireLock(ctx)
+	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
+	defer lock()
+	return s.loadUnlocked()
+}
+
+// CompareAndSwap atomically installs next only when the persisted generation
+// equals expectedGeneration. Generation increments exactly once per commit.
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
+	ctx context.Context, expectedGeneration uint64, next ResourceRecoveryTaskConsumerWALManifestV1,
+) error {
+	if s == nil { return fmt.Errorf("nil WAL manifest store") }
+	if ctx == nil { return fmt.Errorf("nil WAL manifest context") }
+	if err := ctx.Err(); err != nil { return err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := s.acquireLock(ctx)
+	if err != nil { return err }
+	defer lock()
+	current, err := s.loadUnlocked()
+	if err != nil { return err }
+	if current.Generation != expectedGeneration {
+		return fmt.Errorf("%w: expected %d, found %d", ErrResourceRecoveryTaskConsumerWALManifestConflict, expectedGeneration, current.Generation)
+	}
+	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
+	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
+	return s.writeAtomic(next)
+}
+
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifest ResourceRecoveryTaskConsumerWALManifestV1) error {
+	data, err := json.Marshal(manifest)
+	if err != nil { return fmt.Errorf("encode WAL manifest: %w", err) }
+	dir := filepath.Dir(s.path)
+	temp, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+".manifest-*.tmp")
+	if err != nil { return fmt.Errorf("create WAL manifest temp file: %w", err) }
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL manifest temp file: %w", err) }
+	if _, err := temp.Write(data); err != nil { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", err) }
+	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL manifest temp file: %w", err) }
+	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
+	if err := os.Rename(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
+	directory, err := os.Open(dir)
+	if err != nil { return fmt.Errorf("open WAL manifest directory: %w", err) }
+	if err := directory.Sync(); err != nil { _ = directory.Close(); return fmt.Errorf("sync WAL manifest directory: %w", err) }
+	if err := directory.Close(); err != nil { return fmt.Errorf("close WAL manifest directory: %w", err) }
+	return nil
+}
+
+// ResourceRecoveryTaskConsumerWALSegmentDigestV1 returns the digest and size
+// for a sealed segment after callers have stopped all writers to that file.
+func ResourceRecoveryTaskConsumerWALSegmentDigestV1(path string) ([32]byte, uint64, error) {
+	var zero [32]byte
+	file, err := os.Open(path)
+	if err != nil { return zero, 0, fmt.Errorf("open WAL segment: %w", err) }
+	defer file.Close()
+	hash := sha256.New()
+	size, err := io.Copy(hash, file)
+	if err != nil { return zero, 0, fmt.Errorf("hash WAL segment: %w", err) }
+	var digest [32]byte
+	copy(digest[:], hash.Sum(nil))
+	return digest, uint64(size), nil
+}
+
+// VerifyResourceRecoveryTaskConsumerWALSegmentV1 validates file identity,
+// exact byte size and SHA-256 before a sealed segment is read for recovery.
+func VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
+		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+	}); err != nil { return err }
+	path := filepath.Join(directory, segment.FileName)
+	info, err := os.Lstat(path)
+	if err != nil { return fmt.Errorf("stat WAL segment %q: %w", segment.ID, err) }
+	if !info.Mode().IsRegular() { return fmt.Errorf("WAL segment %q is not a regular file", segment.ID) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(path)
+	if err != nil { return err }
+	if size != segment.ByteSize || digest != segment.SHA256 {
+		return fmt.Errorf("WAL segment %q digest or size mismatch", segment.ID)
+	}
+	return nil
+}
+
+// EqualWALManifestBytes reports whether two serialized manifests are byte
+// identical; useful for diagnostics and deterministic persistence tests.
+func EqualWALManifestBytes(a, b ResourceRecoveryTaskConsumerWALManifestV1) bool {
+	left, leftErr := json.Marshal(a); right, rightErr := json.Marshal(b)
+	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
+}
+
+// WALSegmentDigestHex is a stable human-readable representation for logs.
+func WALSegmentDigestHex(segment ResourceRecoveryTaskConsumerWALSegmentV1) string {
+	return hex.EncodeToString(segment.SHA256[:])
+}
