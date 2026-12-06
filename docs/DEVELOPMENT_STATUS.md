@@ -52,6 +52,13 @@ Last updated: 2026-12-07
 - Corrected a pre-existing effect lookup test invocation. See docs/P10-268.md.
 - Formatting, compilation, unit, race, and vet checks have not been run in this environment. Workflow run 47692333623 for HEAD d9192954 failed all five jobs with null step summaries and no runner/log details; actual test execution is not confirmed.
 
+## P10-269 — Lease expiry at the fenced commit boundary
+
+- Added a deterministic regression test that expires a V2 consumer lease after the executor's final point-in-time validation but immediately before `CommitFenced`.
+- The test verifies that the V2 ownership adapter rejects the stale commit and persists no effect record. It exercises the actual CAS-backed lease/member/assignment authority rather than relying on timing sleeps.
+- Clarified the guarantee boundary: fenced result persistence is protected; arbitrary external side effects outside the fence cannot be rolled back.
+- See docs/P10-269.md. Formatting, compilation, unit, race and vet checks have not been run in this environment.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
