@@ -371,6 +371,111 @@ func cloneNativeParameters(parameters []NativeParameter) []NativeParameter {
 	return result
 }
 
+// InstantiateForArguments infers generic variables from already evaluated
+// arguments and returns an isolated specialized descriptor. Omitted optional
+// arguments and values whose runtime shape is unknown contribute no evidence.
+func (f *NativeFunction) InstantiateForArguments(arguments []Value, supplied []bool, context *EvaluationContext) (*NativeFunction, error) {
+	if f == nil {
+		return nil, ErrInvalidNativeFunction
+	}
+	if len(arguments) != len(f.Parameters) {
+		return nil, fmt.Errorf("generic invocation argument count mismatch: got %d, want %d", len(arguments), len(f.Parameters))
+	}
+	patterns := make([]semantic.Type, 0, len(arguments))
+	actuals := make([]semantic.Type, 0, len(arguments))
+	for index, parameter := range f.Parameters {
+		if parameter.Type == nil {
+			continue
+		}
+		patterns = append(patterns, *parameter.Type)
+		if index < len(supplied) && supplied[index] {
+			actuals = append(actuals, semanticTypeFromRuntimeValue(arguments[index], context, 0))
+		} else {
+			actuals = append(actuals, semantic.UnknownType())
+		}
+	}
+	substitution, err := semantic.InferTypeArguments(patterns, actuals)
+	if err != nil {
+		return nil, err
+	}
+	return f.Instantiate(substitution)
+}
+
+const maxRuntimeGenericTypeDepth = 64
+
+// semanticTypeFromRuntimeValue deliberately inspects only already materialized
+// containers. It never forces lazy List or Record fields merely to infer a type.
+func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth int) semantic.Type {
+	if depth > maxRuntimeGenericTypeDepth {
+		return semantic.UnknownType()
+	}
+	if declared, ok := value.DeclaredType(); ok {
+		return declared
+	}
+	switch value.Kind() {
+	case KindNull:
+		return semantic.Type{Kind: semantic.TypeNull}
+	case KindLogical:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}
+	case KindNumber:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	case KindText:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	case KindType:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "type"}
+	case KindFunction:
+		if callable, ok := value.Function(); ok {
+			if typed, ok := callable.(interface{ FunctionType() semantic.Type }); ok {
+				return typed.FunctionType()
+			}
+		}
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}
+	case KindList:
+		items, ok := value.List()
+		if !ok {
+			return semantic.Type{Kind: semantic.TypeList, Item: typePointer(semantic.UnknownType())}
+		}
+		itemType := semantic.UnknownType()
+		for index, item := range items {
+			current := semanticTypeFromRuntimeValue(item, context, depth+1)
+			if index == 0 {
+				itemType = current
+			} else if !semantic.IsAssignable(current, itemType) || !semantic.IsAssignable(itemType, current) {
+				itemType = semantic.UnknownType()
+				break
+			}
+		}
+		return semantic.Type{Kind: semantic.TypeList, Item: typePointer(itemType)}
+	case KindRecord:
+		fields, ok := value.Fields()
+		if !ok {
+			return semantic.UnknownType()
+		}
+		typedFields := make([]semantic.TypeField, 0, len(fields))
+		for _, field := range fields {
+			typedFields = append(typedFields, semantic.TypeField{
+				Name: field.Name,
+				Type: semanticTypeFromRuntimeValue(field.Value, context, depth+1),
+			})
+		}
+		return semantic.Type{Kind: semantic.TypeRecord, Fields: typedFields}
+	case KindTable:
+		if table, ok := value.Table(); ok && table != nil {
+			columns := table.Columns()
+			fields := make([]semantic.TypeField, 0, len(columns))
+			for _, column := range columns {
+				columnType := semanticTypeFromName(column.TypeName)
+				if column.Type != nil {
+					columnType = *column.Type
+				}
+				fields = append(fields, semantic.TypeField{Name: column.Name, Type: columnType})
+			}
+			return semantic.Type{Kind: semantic.TypeTable, Row: typePointer(semantic.Type{Kind: semantic.TypeRecord, Fields: fields, Open: true})}
+		}
+	}
+	return semantic.UnknownType()
+}
+
 func nativeParameterType(parameter NativeParameter) semantic.Type {
 	if parameter.Type == nil { return semantic.UnknownType() }
 	return cloneType(*parameter.Type)
