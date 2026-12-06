@@ -9,9 +9,6 @@ type glbRecordFieldPlan struct {
 	optional bool
 }
 
-// glbFrame is a post-order work frame. Child intersections are evaluated
-// before build is called, so arbitrarily deep container/record nesting does
-// not consume the Go call stack.
 // greatestLowerBoundIterative evaluates structural intersections with the
 // shared post-order worklist. The public entry point handles cyclic graphs.
 func greatestLowerBoundIterative(left, right Type) Type {
@@ -82,14 +79,14 @@ func prepareGLBFrame(left, right Type) (*Type, []typeCompositionPair, func([]Typ
 		if left.Item == nil || right.Item == nil {
 			return immediate(NeverType())
 		}
-		return nil, []glbPair{{left: *left.Item, right: *right.Item}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: *left.Item, right: *right.Item}}, func(results []Type) Type {
 			return Type{Kind: TypeList, Item: typePointer(results[0])}
 		}
 	case TypeTable:
 		if left.Row == nil || right.Row == nil {
 			return immediate(NeverType())
 		}
-		return nil, []glbPair{{left: *left.Row, right: *right.Row}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: *left.Row, right: *right.Row}}, func(results []Type) Type {
 			row := results[0]
 			if row.Kind != TypeRecord && row.Kind != TypeNever {
 				return NeverType()
@@ -114,7 +111,7 @@ func prepareGLBFrame(left, right Type) (*Type, []typeCompositionPair, func([]Typ
 	}
 }
 
-func prepareRecordGLB(left, right Type) (*Type, []glbPair, func([]Type) Type) {
+func prepareRecordGLB(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 	leftByName := make(map[string]TypeField, len(left.Fields))
 	rightByName := make(map[string]TypeField, len(right.Fields))
 	for _, field := range left.Fields {
@@ -162,11 +159,11 @@ func prepareRecordGLB(left, right Type) (*Type, []glbPair, func([]Type) Type) {
 	}
 
 	plans := make([]glbRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
-	children := make([]glbPair, 0)
+	children := make([]typeCompositionPair, 0)
 	add := func(name string, lf TypeField, hasLeft bool, rf TypeField, hasRight bool) {
 		if hasLeft && hasRight {
 			childIndex := len(children)
-			children = append(children, glbPair{left: lf.Type, right: rf.Type})
+			children = append(children, typeCompositionPair{left: lf.Type, right: rf.Type})
 			plans = append(plans, glbRecordFieldPlan{
 				name: name, child: childIndex, optional: lf.Optional && rf.Optional,
 			})
