@@ -103,3 +103,62 @@ func TestNamedLatticeOperationsMatchTheirCanonicalImplementations(t *testing.T) 
 		}
 	}
 }
+
+func TestGreatestLowerBoundAssociativityForScalarTypes(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	logical := primitive("logical")
+	values := []struct {
+		name string
+		typ Type
+	}{
+		{"number", number},
+		{"text", text},
+		{"logical", logical},
+		{"null", Type{Kind: TypeNull}},
+		{"nullable-number", NullableType(number)},
+		{"nullable-text", NullableType(text)},
+		{"nullable-logical", NullableType(logical)},
+		{"any", AnyType()},
+		{"never", NeverType()},
+	}
+	equivalent := func(left, right Type) bool {
+		return IsAssignable(left, right) && IsAssignable(right, left)
+	}
+	for _, a := range values {
+		for _, b := range values {
+			for _, c := range values {
+				a, b, c := a, b, c
+				t.Run(a.name+"/"+b.name+"/"+c.name, func(t *testing.T) {
+					left := GreatestLowerBound(GreatestLowerBound(a.typ, b.typ), c.typ)
+					right := GreatestLowerBound(a.typ, GreatestLowerBound(b.typ, c.typ))
+					if !equivalent(left, right) {
+						t.Fatalf("GLB(GLB(%s,%s),%s) = %s; GLB(%s,GLB(%s,%s)) = %s",
+							a.typ, b.typ, c.typ, left, a.typ, b.typ, c.typ, right)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestGreatestLowerBoundRecordIntersectionIsOrderIndependent(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	left := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "z", Type: number},
+		{Name: "shared", Type: number, Optional: true},
+	}}
+	right := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "shared", Type: number},
+		{Name: "a", Type: text},
+	}}
+	forward := GreatestLowerBound(left, right)
+	reverse := GreatestLowerBound(right, left)
+	if !TypesEqual(forward, reverse) {
+		t.Fatalf("record GLB depends on operand order: forward=%s reverse=%s", forward, reverse)
+	}
+	if !IsAssignable(forward, left) || !IsAssignable(forward, right) {
+		t.Fatalf("record GLB %s is not assignable to both operands", forward)
+	}
+}
