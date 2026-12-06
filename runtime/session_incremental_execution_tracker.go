@@ -18,6 +18,7 @@ const (
 	IncrementalStepCompleted
 	IncrementalStepFailed
 	IncrementalStepBlocked
+	IncrementalStepCanceled
 )
 
 func (s IncrementalStepState) String() string {
@@ -28,6 +29,7 @@ func (s IncrementalStepState) String() string {
 	case IncrementalStepCompleted: return "completed"
 	case IncrementalStepFailed: return "failed"
 	case IncrementalStepBlocked: return "blocked"
+	case IncrementalStepCanceled: return "canceled"
 	default: return "unknown"
 	}
 }
@@ -168,6 +170,35 @@ func (t *IncrementalExecutionTracker) Fail(index int, cause error) error {
 		}
 		dependent.State = IncrementalStepBlocked
 		dependent.Error = fmt.Sprintf("blocked by failed prerequisite step %d", index)
+		queue = append(queue, dependent.Dependents...)
+	}
+	return nil
+}
+
+// Cancel marks a running step canceled and blocks every transitive dependent.
+// Cancellation is distinct from evaluation failure so callers can retry work
+// without interpreting an interrupted computation as a semantic error.
+func (t *IncrementalExecutionTracker) Cancel(index int, cause error) error {
+	if t == nil { return fmt.Errorf("nil incremental execution tracker") }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	step, err := t.stepLocked(index)
+	if err != nil { return err }
+	if step.State != IncrementalStepRunning {
+		return fmt.Errorf("incremental step %d cannot cancel from %s", index, step.State)
+	}
+	step.State = IncrementalStepCanceled
+	if cause != nil { step.Error = cause.Error() }
+	queue := append([]int(nil), step.Dependents...)
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		dependent := &t.steps[next]
+		if dependent.State == IncrementalStepCompleted || dependent.State == IncrementalStepFailed || dependent.State == IncrementalStepCanceled || dependent.State == IncrementalStepBlocked {
+			continue
+		}
+		dependent.State = IncrementalStepBlocked
+		dependent.Error = fmt.Sprintf("blocked by canceled prerequisite step %d", index)
 		queue = append(queue, dependent.Dependents...)
 	}
 	return nil
