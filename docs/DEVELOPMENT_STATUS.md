@@ -12299,3 +12299,13 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Instantiation returns detached type graphs and substitution maps. Bound diagnostic ordering is deterministic.
 - Added tests for successful instantiation, upper-bound failure, duplicate/free binders, inconsistent bounds, and result detachment.
 - This is a semantic API foundation only: source-level binder declaration syntax and richer member/type-class constraints are not implemented. Local Go validation has not been run.
+
+
+## P9-176 — Dependent generic bounds
+
+- Generic lower/upper bounds may reference other binders in the same signature.
+- Validation defers compatibility checks for dependent bounds until instantiation has collected all substitutions.
+- Instantiation substitutes the complete environment before checking each bound, making checks independent of binder declaration order.
+- Added tests for successful dependent bounds and a cross-binder bound violation.
+- Cyclic or unresolved binder substitutions still require a concrete inference result; no fixed-point semantics or source-level quantifier syntax is introduced.
+- Local Go validation has not been run.
