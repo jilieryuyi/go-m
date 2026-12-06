@@ -4,6 +4,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
 )
 
 func genericTestFunction(parameter, result Type) Type {
@@ -1153,5 +1156,37 @@ func TestGenericDiagnosticPreservesSourceLocations(t *testing.T) {
 	constraintErr.Evidence[0].Location.File = "changed.m"
 	if diagnostic.Evidence[0].Location.File != "argument.m" {
 		t.Fatal("constraint diagnostic evidence aliases source span")
+	}
+}
+
+
+func TestSourceSpanFromASTUsesTokenRange(t *testing.T) {
+	node := &ast.TypeVariable{
+		Base:ast.Base{Range:ast.Span{
+			Start:token.Position{Offset:12, Line:3, Column:5},
+			End:token.Position{Offset:20, Line:3, Column:13},
+		}},
+		Name:"T",
+	}
+	span := SourceSpanFromAST(node, "query.m")
+	if span == nil {
+		t.Fatal("expected source span")
+	}
+	want := SourceSpan{
+		File:"query.m", Start:12, End:20,
+		StartLine:3, StartColumn:5, EndLine:3, EndColumn:13,
+	}
+	if *span != want {
+		t.Fatalf("source span = %+v, want %+v", *span, want)
+	}
+	related, ok := GenericRelatedInformationFromAST("type variable declared here", node, "query.m")
+	if !ok || related.Message != "type variable declared here" || related.Location != want {
+		t.Fatalf("related information = %+v, ok=%v", related, ok)
+	}
+	if SourceSpanFromAST(nil, "query.m") != nil {
+		t.Fatal("nil AST node must not produce a source span")
+	}
+	if _, ok := GenericRelatedInformationFromAST("missing", nil, "query.m"); ok {
+		t.Fatal("nil AST node must not produce related information")
 	}
 }
