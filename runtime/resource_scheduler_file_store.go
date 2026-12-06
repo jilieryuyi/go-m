@@ -95,6 +95,12 @@ func validateResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) error
 		return fmt.Errorf("unknown task state %q", record.State)
 	}
 	if record.Attempts < 0 { return fmt.Errorf("attempt count must not be negative") }
+	seenDependencies := make(map[string]struct{}, len(record.DependsOn))
+	for _, dependencyID := range record.DependsOn {
+		if dependencyID == "" || dependencyID == record.ID { return fmt.Errorf("dependency ID must be non-empty and must not refer to the task itself") }
+		if _, exists := seenDependencies[dependencyID]; exists { return fmt.Errorf("duplicate dependency ID %q", dependencyID) }
+		seenDependencies[dependencyID] = struct{}{}
+	}
 	return nil
 }
 
