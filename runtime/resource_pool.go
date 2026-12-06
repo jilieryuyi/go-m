@@ -206,8 +206,10 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 				entry.cleanup = cleanup
 				entry.refs = 0
 				entry.failed = rollbackErr
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryCleanupFailed, rollbackErr)
 			} else {
 				delete(p.entries, key)
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryInvalid, nil)
 			}
 			signalResourcePoolEntry(entry)
 			p.mu.Unlock()
@@ -225,6 +227,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 				entry.cleanup = cleanup
 				entry.refs = 0
 				entry.failed = rollbackErr
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryCleanupFailed, rollbackErr)
 				signalResourcePoolEntry(entry)
 				p.mu.Unlock()
 				return nil, nil, errors.Join(err, fmt.Errorf("resource %q factory rollback failed: %w", key, rollbackErr))
@@ -234,6 +237,7 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 		if err != nil {
 			entry.creating = false
 			delete(p.entries, key)
+			p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryInvalid, err)
 			signalResourcePoolEntry(entry)
 			p.mu.Unlock()
 			return nil, nil, err
@@ -670,7 +674,11 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		if entry.refs != 0 || entry.creating || entry.releasing {
 			continue
 		}
+		from := resourcePoolEntryState(entry)
 		entry.releasing = true
+		to := ResourcePoolEntryReleasing
+		if entry.failed != nil { to = ResourcePoolEntryCleanupRetrying }
+		p.recordLifecycleEventLocked(entry.key, from, to, nil)
 		signalResourcePoolEntry(entry)
 		entries = append(entries, entry)
 	}
@@ -683,9 +691,15 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		entry.releasing = false
 		if err != nil {
 			entry.failed = err
+			from := ResourcePoolEntryReleasing
+			if entry.failed != nil { from = ResourcePoolEntryCleanupRetrying }
+			p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryCleanupFailed, err)
 			failures = append(failures, fmt.Errorf("%s: %w", entry.key, err))
 		} else if p.entries[entry.key] == entry {
 			delete(p.entries, entry.key)
+			from := ResourcePoolEntryReleasing
+			if entry.failed != nil { from = ResourcePoolEntryCleanupRetrying }
+			p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryInvalid, nil)
 		}
 		signalResourcePoolEntry(entry)
 		p.mu.Unlock()
