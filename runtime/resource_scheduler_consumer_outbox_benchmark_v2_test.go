@@ -249,3 +249,21 @@ func mapIDsForOutboxBatchV2(changes map[string]resourceRecoveryTaskConsumerOutbo
 	}
 	return ids
 }
+
+
+// BenchmarkOutboxMillionRecordPageLookup isolates indexed page retrieval at
+// one million canonical records. Snapshot construction is outside the timer.
+func BenchmarkOutboxMillionRecordPageLookup(b *testing.B) {
+	ctx := context.Background()
+	snapshot := newBenchmarkOutboxSnapshotV2(1_000_000)
+	store := &benchmarkOutboxSnapshotStoreV2{snapshot: snapshot}
+	adapter := &ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2{store: store}
+	cursor := "outbox-000500000"
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, cursor, 50); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
