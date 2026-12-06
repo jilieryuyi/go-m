@@ -13097,3 +13097,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Compared incremental affected and invalidated identity sets against the independent occurrence-edge closure oracle on every transition for Value, Type, and combined dependency kinds.
 - Exercised type-cache migration on the same chain, verifying invalidated misses, unaffected migration, and recomputation before the next transition.
 - Added `docs/P10-145.md`. Test execution remains pending a functioning CI runner; no pass claim is made.
+
+
+## P10-146 — Cache snapshot and identity lifecycle (2026-12-06)
+
+- Added cache identity lifecycle coverage for unique → ambiguous → unique declaration transitions.
+- Verified cache rejection for ambiguous declarations, dependent invalidation when ambiguity is introduced/resolved, and preservation of unrelated cache entries.
+- Added snapshot namespace tests: fresh graph builds receive distinct versions, while `CloneSnapshot` retains the source version and cache namespace.
+- Existing concurrent lifecycle test remains the race-detector target for overlapping Get, Store, ApplyPlan, InvalidateSnapshot, Stats, and Clear.
+- Added `docs/P10-146.md`. CI/test execution remains unverified until runners are allocated.
