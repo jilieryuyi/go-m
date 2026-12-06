@@ -13358,3 +13358,10 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Verified transitive dependent-first cleanup order (root, middle, leaf) and that no leases or entries remain.
 - Added a multi-hop cycle rejection regression (root -> middle -> leaf -> root) and asserted the rejected edge does not mutate the established graph.
 - Validation remains pending: the repository's Go Actions workflow is active, but recent runs have failed all jobs and downloadable job logs were unavailable. This commit will trigger a fresh run.
+
+## P10-197 — Serialized concurrent ResourceManager shutdown (2026-12-06)
+
+- Added a manager-level shutdown mutex so concurrent `ResourceManager.Close` calls cannot independently enter the same set of pool shutdown operations.
+- A second caller now waits for the active shutdown attempt, then observes the resulting pool state rather than racing an in-progress cleanup and returning a transient `ErrResourcePoolBusy`.
+- Added a deterministic regression using a failed cleanup followed by a blocked retry, then overlapping two manager Close calls and verifying both complete successfully with exactly one retry.
+- Validation remains pending because the latest GitHub Actions run failed every job, including the runner smoke test; job step details were empty and downloadable logs were unavailable.

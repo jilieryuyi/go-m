@@ -13,6 +13,10 @@ import (
 // ResourceManager coordinates named resource pools and provides one
 // lifecycle boundary for runtime-owned external resources.
 type ResourceManager struct {
+	// closeMu serializes manager-wide shutdown attempts. Individual pools
+	// already serialize entry cleanup; this prevents concurrent manager Close
+	// calls from racing through the same pool set and reporting false busy errors.
+	closeMu sync.Mutex
 	mu sync.Mutex
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
@@ -472,6 +476,8 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	if m == nil {
 		return nil
 	}
+	m.closeMu.Lock()
+	defer m.closeMu.Unlock()
 	if ctx == nil {
 		return fmt.Errorf("nil resource manager close context")
 	}

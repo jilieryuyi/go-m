@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 )
 
 func TestResourceManagerSharesResourcesAcrossSessions(t *testing.T) {
@@ -561,4 +562,45 @@ func TestResourceManagerMultiHopCycleRejectionIsAtomic(t *testing.T) {
 	graph := manager.DependencyGraph()
 	if len(graph.Edges) != 2 { t.Fatalf("cycle rejection left %d edges, want 2: %+v", len(graph.Edges), graph.Edges) }
 	if len(graph.TopologicalOrder) != 3 { t.Fatalf("topological order after rejection = %+v", graph.TopologicalOrder) }
+}
+
+// Concurrent manager shutdown calls must serialize around pool cleanup. The
+// second caller should observe the completed close, not a transient busy pool.
+func TestResourceManagerConcurrentCloseSerializesPoolCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	allowCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-allowCleanup
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.Close(context.Background()) }()
+	select { case <-entered: case <-time.After(5 * time.Second): t.Fatal("first Close did not enter retry cleanup") }
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() { close(secondStarted); secondDone <- manager.Close(context.Background()) }()
+	<-secondStarted
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second Close returned while first cleanup was in flight: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(allowCleanup)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second Close: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
 }
