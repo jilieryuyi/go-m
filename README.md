@@ -1254,3 +1254,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-223 — Automatic consumer lease heartbeat sessions](docs/P10-223.md)
 
 - [P10-224 — Consumer lease wait and failover acquisition](docs/P10-224.md)
+
+- [P10-225 — Consumer Group lifecycle manager](docs/P10-225.md)
