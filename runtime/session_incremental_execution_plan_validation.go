@@ -166,9 +166,11 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("step %d contains %d members; SCC %d contains %d", stepIndex, len(step.Members), componentIndex, expectedCount)
 		}
 	}
-	scheduledSet := make(map[semantic.MemberIdentity]struct{}, len(stepOf))
-	for identity := range stepOf {
-		scheduledSet[identity] = struct{}{}
+	scheduledSet := make(map[semantic.MemberIdentity]struct{})
+	for _, step := range plan.Steps {
+		for _, member := range step.Members {
+			scheduledSet[member.Identity] = struct{}{}
+		}
 	}
 	unaffectedSet := make(map[semantic.MemberIdentity]struct{}, len(plan.Unaffected))
 	for _, identity := range plan.Unaffected {
