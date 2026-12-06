@@ -14,7 +14,7 @@ func (c *equalityIdentityCallable) Call(arguments []Value) Value {
 
 func TestValueEqualityComparesTypeValuesStructurally(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
-	left := semantic.TypeValue(semantic.Type{
+	left := TypeValue(semantic.Type{
 		Kind: semantic.TypeRecord,
 		Fields: []semantic.TypeField{
 			{Name: "id", Type: number},
