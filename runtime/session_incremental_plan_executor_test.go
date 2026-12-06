@@ -37,6 +37,12 @@ func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
 	plan := IncrementalExecutionPlan{CurrentRevision:8, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion(), Steps:[]IncrementalExecutionStep{{Index:0,Members:[]EvaluationPlanMember{{Identity:snapshot.Components[0].Members[0].Identity, Dependencies:snapshot.Components[0].Members[0].Dependencies}}}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = session.ExecuteIncrementalPlan(ctx, plan, 1)
+	report, err := session.ExecuteIncrementalPlan(ctx, plan, 1)
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled",err) }
+	if report.Completed != 0 || report.Failed != 0 || report.Blocked != 0 || len(report.Results) != 0 {
+		t.Fatalf("pre-canceled execution must not publish work: %+v", report)
+	}
+	if len(report.Steps) != 1 || report.Steps[0].State != IncrementalStepReady {
+		t.Fatalf("pre-canceled execution must leave the unstarted step ready: %+v", report.Steps)
+	}
 }
