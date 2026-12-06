@@ -185,6 +185,9 @@ func NewFileResourceRecoveryTaskEventConsumerLeaseStore(path string) (*FileResou
 		return nil, fmt.Errorf("read consumer leases: %w", err)
 	}
 	if err == nil {
+		if err := os.Chmod(absolute, 0600); err != nil {
+			return nil, fmt.Errorf("secure consumer lease file: %w", err)
+		}
 		var snapshot resourceRecoveryConsumerLeaseSnapshot
 		if err := json.Unmarshal(data, &snapshot); err != nil {
 			return nil, fmt.Errorf("decode consumer leases: %w", err)
