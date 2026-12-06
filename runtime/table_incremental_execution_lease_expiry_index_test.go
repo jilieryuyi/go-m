@@ -1,0 +1,110 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func newLeaseIndexTestRun(t *testing.T, ids ...string) *TableIncrementalExecutionRun {
+	t.Helper()
+	tasks:=make([]TableIncrementalExecutionTask,len(ids))
+	for i,id:=range ids { tasks[i]=TableIncrementalExecutionTask{PlanNodeID:id} }
+	run,err:=NewTableIncrementalExecutionRun("lease-expiry-index",TableIncrementalExecutionSchedule{
+		UniqueTaskCount:len(tasks),Stages:[]TableIncrementalExecutionStage{{Index:0,Tasks:tasks}},
+	})
+	if err!=nil { t.Fatal(err) }
+	return run
+}
+
+func TestLeaseExpiryIndexSelectsLexicalMinimumAcrossExpiredPrefix(t *testing.T) {
+	run:=newLeaseIndexTestRun(t,"zeta","beta","alpha","ready")
+	now:=time.Now().UTC()
+	run.mu.Lock()
+	for i,id:=range []string{"zeta","beta","alpha"} {
+		status:=&run.snapshot.Tasks[run.taskIndex[id]]
+		status.State=TableIncrementalTaskRunning
+		status.Attempt=1
+		status.LeaseOwner="worker"
+		status.LeaseToken=1
+		expires:=now.Add(-time.Duration(i+1)*time.Second)
+		status.LeaseExpiresAt=&expires
+		run.pushLeaseExpiryLocked(status)
+	}
+	run.rebuildTaskStateCountsLocked()
+	run.rebuildReadyIndexLocked()
+	got:=run.expiredLeaseTaskIndicesLocked(now,2)
+	ids:=[]string{run.snapshot.Tasks[got[0]].PlanNodeID,run.snapshot.Tasks[got[1]].PlanNodeID}
+	run.mu.Unlock()
+	if want:=[]string{"alpha","beta"};!reflect.DeepEqual(ids,want) { t.Fatalf("expired lexical minima=%v, want %v",ids,want) }
+}
+
+func TestLeaseExpiryIndexDiscardsRenewedStaleEntries(t *testing.T) {
+	run:=newLeaseIndexTestRun(t,"task")
+	now:=time.Now().UTC()
+	run.mu.Lock()
+	status:=&run.snapshot.Tasks[0]
+	status.State=TableIncrementalTaskRunning
+	status.Attempt=1
+	status.LeaseOwner="worker"
+	status.LeaseToken=1
+	oldExpiry:=now.Add(time.Minute)
+	status.LeaseExpiresAt=&oldExpiry
+	run.pushLeaseExpiryLocked(status)
+	newExpiry:=now.Add(2*time.Minute)
+	status.LeaseExpiresAt=&newExpiry
+	status.LeaseToken=2
+	run.pushLeaseExpiryLocked(status)
+	run.rebuildTaskStateCountsLocked()
+	run.mu.Unlock()
+
+	run.mu.Lock()
+	if got:=run.expiredLeaseTaskIndicesLocked(oldExpiry.Add(time.Second),1);len(got)!=0 {
+		t.Fatalf("renewed lease appeared expired before new deadline: %v",got)
+	}
+	if got:=run.expiredLeaseTaskIndicesLocked(newExpiry.Add(time.Second),1);len(got)!=1||got[0]!=0 {
+		t.Fatalf("renewed lease missing at new deadline: %v",got)
+	}
+	run.mu.Unlock()
+}
+
+func TestLeaseExpiryIndexTracksClaimRenewalAndCompletion(t *testing.T) {
+	run:=newLeaseIndexTestRun(t,"task")
+	lease,ok,err:=run.ClaimReadyTaskWithLease("worker",time.Hour)
+	if err!=nil||!ok { t.Fatalf("claim ok=%v err=%v",ok,err) }
+	run.mu.Lock()
+	if run.leaseExpiry.Len()!=1 { t.Fatalf("heap entries after claim=%d, want 1",run.leaseExpiry.Len()) }
+	run.mu.Unlock()
+
+	renewed,err:=run.RenewTaskLease(lease,2*time.Hour)
+	if err!=nil { t.Fatal(err) }
+	run.mu.Lock()
+	if run.leaseExpiry.Len()!=2 { t.Fatalf("heap entries after renewal=%d, want stale+current entries",run.leaseExpiry.Len()) }
+	run.mu.Unlock()
+
+	if err:=run.CompleteTaskWithLease(renewed,nil);err!=nil { t.Fatal(err) }
+	run.mu.Lock()
+	got:=run.expiredLeaseTaskIndicesLocked(time.Now().UTC().Add(3*time.Hour),1)
+	run.mu.Unlock()
+	if len(got)!=0 { t.Fatalf("completed lease remained reclaimable: %v",got) }
+}
+
+func TestLeaseExpiryIndexRebuildsOnCheckpointRestore(t *testing.T) {
+	run:=newLeaseIndexTestRun(t,"a","b")
+	lease,ok,err:=run.ClaimReadyTaskWithLease("worker",time.Hour)
+	if err!=nil||!ok { t.Fatalf("claim ok=%v err=%v",ok,err) }
+	store:=NewTableIncrementalExecutionMemoryStore()
+	if err:=run.Checkpoint(store);err!=nil { t.Fatal(err) }
+	snapshot,err:=store.Load("lease-expiry-index")
+	if err!=nil { t.Fatal(err) }
+	restored,err:=RestoreTableIncrementalExecutionRun(snapshot,run.schedule,TableIncrementalExecutionRecoveryOptions{RecoverRunningTasks:true})
+	if err!=nil { t.Fatal(err) }
+	restored.mu.Lock()
+	if restored.leaseExpiry.Len()!=0 { t.Fatalf("recovered running task should be Ready; expiry heap has %d entries",restored.leaseExpiry.Len()) }
+	restored.mu.Unlock()
+	next,ok,err:=restored.ClaimReadyTaskWithLease("worker-2",time.Hour)
+	if err!=nil||!ok||next.PlanNodeID!=lease.PlanNodeID { t.Fatalf("restored claim=%#v ok=%v err=%v",next,ok,err) }
+	restored.mu.Lock()
+	if restored.leaseExpiry.Len()!=1 { t.Fatalf("expiry heap after post-restore claim=%d, want 1",restored.leaseExpiry.Len()) }
+	restored.mu.Unlock()
+}
