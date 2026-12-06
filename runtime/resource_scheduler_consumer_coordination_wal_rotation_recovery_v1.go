@@ -79,6 +79,13 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	}
 
 	if manifest.Generation == intent.TargetGeneration {
+		// The target manifest can only be published after the replacement
+		// active segment has been durably recorded as created. A Prepared
+		// intent paired with the target generation is therefore impossible
+		// under the rotation protocol and must not be silently normalized.
+		if intent.Phase == ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+			return zero, fmt.Errorf("target manifest conflicts with Prepared WAL rotation intent")
+		}
 		if !walManifestMatchesRotationIntentTargetV1(manifest, intent) {
 			return zero, fmt.Errorf("manifest reached target generation but does not match WAL rotation intent")
 		}
@@ -109,6 +116,9 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	}
 	if manifest.Generation != intent.SourceGeneration {
 		return zero, fmt.Errorf("manifest generation %d is neither rotation source %d nor target %d", manifest.Generation, intent.SourceGeneration, intent.TargetGeneration)
+	}
+	if intent.Phase == ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		return zero, fmt.Errorf("source manifest conflicts with Committed WAL rotation intent")
 	}
 	if manifest.ActiveSegmentID != intent.Sealed.ID || manifest.ActiveFileName != intent.Sealed.FileName ||
 		manifest.ActiveFirstSequence != intent.Sealed.FirstSequence {
