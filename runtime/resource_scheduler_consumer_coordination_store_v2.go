@@ -173,6 +173,9 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 outbox record has no matching fenced effect")
 		}
 	}
+	if err := validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot); err != nil {
+		return fmt.Errorf("invalid v2 outbox index: %w", err)
+	}
 	return nil
 }
 
