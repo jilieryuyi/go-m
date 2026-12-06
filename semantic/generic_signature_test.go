@@ -1190,3 +1190,64 @@ func TestSourceSpanFromASTUsesTokenRange(t *testing.T) {
 		t.Fatal("nil AST node must not produce related information")
 	}
 }
+
+
+func TestGenericSignatureCarriesBinderAndBoundLocationsIntoDiagnostics(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	upper := primitive("number")
+	binderSpan := &SourceSpan{File:"signature.m", Start:2, End:3, StartLine:1, StartColumn:3, EndLine:1, EndColumn:4}
+	boundSpan := &SourceSpan{File:"signature.m", Start:10, End:16, StartLine:1, StartColumn:11, EndLine:1, EndColumn:17}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{
+			Name:"T", UpperBound:&upper, Location:binderSpan,
+			UpperBoundLocation:boundSpan,
+		}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("text"),primitive("text"))
+	_, _, err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err, &signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError", err)
+	}
+	if signatureErr.Code != GenericDiagnosticBoundViolation ||
+		signatureErr.Location == nil || signatureErr.Location.File != "signature.m" ||
+		signatureErr.Location.Start != boundSpan.Start {
+		t.Fatalf("primary bound location missing: %+v", signatureErr)
+	}
+	if len(signatureErr.Related) != 1 ||
+		signatureErr.Related[0].Message != "upper bound declared here" ||
+		signatureErr.Related[0].Location != *binderSpan {
+		t.Fatalf("binder related location missing: %+v", signatureErr.Related)
+	}
+}
+
+func TestGenericConstraintConflictReceivesDeclarationRelatedLocations(t *testing.T) {
+	variable := Type{Kind:TypeVariable, Name:"T"}
+	binderSpan := &SourceSpan{File:"signature.m", Start:1, End:2}
+	lowerSpan := &SourceSpan{File:"signature.m", Start:5, End:10}
+	upperSpan := &SourceSpan{File:"signature.m", Start:15, End:20}
+	lower, upper := primitive("number"), primitive("text")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{
+			Name:"T", LowerBound:&lower, UpperBound:&upper,
+			Location:binderSpan, LowerBoundLocation:lowerSpan, UpperBoundLocation:upperSpan,
+		}},
+		Function:genericTestFunction(variable, variable),
+	}
+	actual := genericTestFunction(primitive("number"), primitive("number"))
+	_, _, err := signature.Instantiate(actual)
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericConstraintError", err)
+	}
+	diagnostic := constraintErr.Diagnostic()
+	if len(diagnostic.Related) != 3 {
+		t.Fatalf("related locations = %+v, want binder and both bounds", diagnostic.Related)
+	}
+	seen := map[string]bool{}
+	for _, item := range diagnostic.Related { seen[item.Message] = true }
+	for _, want := range []string{"generic parameter declared here", "lower bound declared here", "upper bound declared here"} {
+		if !seen[want] { t.Fatalf("missing related location %q: %+v", want, diagnostic.Related) }
+	}
+}
