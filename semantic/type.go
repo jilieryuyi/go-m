@@ -357,60 +357,146 @@ func functionReturnTypeAssignableGraph(sourceResult, targetResult *Type, active 
 
 // String returns a stable, human-readable representation for diagnostics.
 func (t Type) String() string {
-	return typeStringValue(t, make(map[*Type]bool))
+	return typeStringValue(t)
 }
 
-// typeStringPointer renders a pointer edge while marking only the current
-// recursion path. Shared acyclic subgraphs are rendered in full at each use.
-func typeStringPointer(t *Type, active map[*Type]bool) string {
-	if t == nil { return "unknown" }
-	if active[t] { return "<recursive>" }
-	active[t] = true
-	defer delete(active, t)
-	return typeStringValue(*t, active)
+type typeStringTaskKind uint8
+
+const (
+	typeStringValueTask typeStringTaskKind = iota
+	typeStringPointerTask
+	typeStringTextTask
+	typeStringExitPointerTask
+)
+
+type typeStringTask struct {
+	kind    typeStringTaskKind
+	typ     Type
+	pointer *Type
+	text    string
 }
 
-func typeStringValue(t Type, active map[*Type]bool) string {
-	switch t.Kind {
-	case TypeUnknown: return "unknown"
-	case TypeNever: return "never"
-	case TypeVariable: return t.Name
-	case TypeAny: return "any"
-	case TypeNull: return "null"
-	case TypePrimitive: return t.Name
-	case TypeNullable:
-		if t.Item == nil { return "nullable<unknown>" }
-		return typeStringPointer(t.Item, active) + "?"
-	case TypeList:
-		if t.Item == nil { return "list<unknown>" }
-		return "list<" + typeStringPointer(t.Item, active) + ">"
-	case TypeRecord:
-		parts := make([]string, 0, len(t.Fields))
-		for _, field := range t.Fields {
-			name := field.Name
-			if field.Optional { name = "optional " + name }
-			parts = append(parts, name + ": " + typeStringValue(field.Type, active))
+// typeStringValue formats a semantic type with an explicit work stack. Type
+// graphs may be deeply nested or recursive, so diagnostics must not depend on
+// Go call-stack depth.
+func typeStringValue(typ Type) string {
+	var result strings.Builder
+	active := make(map[*Type]bool)
+	stack := []typeStringTask{{kind: typeStringValueTask, typ: typ}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		task := stack[last]
+		stack = stack[:last]
+		switch task.kind {
+		case typeStringTextTask:
+			result.WriteString(task.text)
+		case typeStringExitPointerTask:
+			delete(active, task.pointer)
+		case typeStringPointerTask:
+			if task.pointer == nil {
+				result.WriteString("unknown")
+				continue
+			}
+			if active[task.pointer] {
+				result.WriteString("<recursive>")
+				continue
+			}
+			active[task.pointer] = true
+			stack = append(stack,
+				typeStringTask{kind: typeStringExitPointerTask, pointer: task.pointer},
+				typeStringTask{kind: typeStringValueTask, typ: *task.pointer},
+			)
+		case typeStringValueTask:
+			node := task.typ
+			switch node.Kind {
+			case TypeUnknown:
+				result.WriteString("unknown")
+			case TypeNever:
+				result.WriteString("never")
+			case TypeVariable:
+				result.WriteString(node.Name)
+			case TypeAny:
+				result.WriteString("any")
+			case TypeNull:
+				result.WriteString("null")
+			case TypePrimitive:
+				result.WriteString(node.Name)
+			case TypeNullable:
+				if node.Item == nil {
+					result.WriteString("nullable<unknown>")
+				} else {
+					stack = append(stack,
+						typeStringTask{kind: typeStringTextTask, text: "?"},
+						typeStringTask{kind: typeStringPointerTask, pointer: node.Item},
+						typeStringTask{kind: typeStringTextTask, text: "nullable<"},
+					)
+				}
+			case TypeList:
+				if node.Item == nil {
+					result.WriteString("list<unknown>")
+				} else {
+					stack = append(stack,
+						typeStringTask{kind: typeStringTextTask, text: ">"},
+						typeStringTask{kind: typeStringPointerTask, pointer: node.Item},
+						typeStringTask{kind: typeStringTextTask, text: "list<"},
+					)
+				}
+			case TypeRecord:
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: "}"})
+				if node.Open {
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ", ..."})
+				}
+				for index := len(node.Fields) - 1; index >= 0; index-- {
+					field := node.Fields[index]
+					stack = append(stack, typeStringTask{kind: typeStringValueTask, typ: field.Type})
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ": "})
+					name := field.Name
+					if field.Optional {
+						name = "optional " + name
+					}
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: name})
+					if index > 0 {
+						stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ", "})
+					}
+				}
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: "record{"})
+			case TypeTable:
+				if node.Row == nil {
+					result.WriteString("table<unknown>")
+				} else {
+					stack = append(stack,
+						typeStringTask{kind: typeStringTextTask, text: ">"},
+						typeStringTask{kind: typeStringPointerTask, pointer: node.Row},
+						typeStringTask{kind: typeStringTextTask, text: "table<"},
+					)
+				}
+			case TypeFunction:
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ") as "})
+				if node.Return == nil {
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: "unknown"})
+				} else {
+					stack = append(stack, typeStringTask{kind: typeStringPointerTask, pointer: node.Return})
+				}
+				for index := len(node.Parameters) - 1; index >= 0; index-- {
+					parameter := node.Parameters[index]
+					stack = append(stack, typeStringTask{kind: typeStringValueTask, typ: effectiveFunctionParameterType(parameter)})
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ": "})
+					name := parameter.Name
+					if parameter.Optional {
+						name = "optional " + name
+					}
+					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: name})
+					if index > 0 {
+						stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ", "})
+					}
+				}
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: "function("})
+			default:
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: fmt.Sprintf("type(%d)", node.Kind)})
+			}
 		}
-		open := ""
-		if t.Open { open = ", ..." }
-		return "record{" + strings.Join(parts, ", ") + open + "}"
-	case TypeTable:
-		if t.Row == nil { return "table<unknown>" }
-		return "table<" + typeStringPointer(t.Row, active) + ">"
-	case TypeFunction:
-		parts := make([]string, 0, len(t.Parameters))
-		for _, parameter := range t.Parameters {
-			name := parameter.Name
-			if parameter.Optional { name = "optional " + name }
-			parameterType := typeStringValue(effectiveFunctionParameterType(parameter), active)
-			parts = append(parts, name + ": " + parameterType)
-		}
-		result := "unknown"
-		if t.Return != nil { result = typeStringPointer(t.Return, active) }
-		return "function(" + strings.Join(parts, ", ") + ") as " + result
-	default:
-		return fmt.Sprintf("type(%d)", t.Kind)
 	}
+	return result.String()
 }
 
 // cloneType is the internal defensive-copy entry point. Keep all callers on
