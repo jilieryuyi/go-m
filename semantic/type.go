@@ -416,3 +416,55 @@ func cloneType(source Type) Type {
 	}
 	return result
 }
+
+ 
+// EqualTypes reports structural equality of two normalized type descriptions.
+// Unlike IsAssignable, equality does not treat Any, Unknown, or Never as
+// wildcards or lattice bounds. Function parameter names are intentionally
+// ignored because they do not affect a function's type contract.
+func EqualTypes(left, right Type) bool {
+	return equalTypeGraph(&left, &right, make(map[typePair]bool))
+}
+
+func equalTypeGraph(left, right *Type, active map[typePair]bool) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	pair := typePair{source: left, target: right}
+	if active[pair] {
+		return true
+	}
+	active[pair] = true
+	defer delete(active, pair)
+
+	l, r := *left, *right
+	if l.Kind != r.Kind || l.Name != r.Name || l.Open != r.Open {
+		return false
+	}
+	if !equalTypeGraph(l.Item, r.Item, active) || !equalTypeGraph(l.Row, r.Row, active) || !equalTypeGraph(l.Return, r.Return, active) {
+		return false
+	}
+	if len(l.Fields) != len(r.Fields) || len(l.Parameters) != len(r.Parameters) {
+		return false
+	}
+	rightFields := make(map[string]TypeField, len(r.Fields))
+	for _, field := range r.Fields {
+		if _, exists := rightFields[field.Name]; exists {
+			return false
+		}
+		rightFields[field.Name] = field
+	}
+	for _, field := range l.Fields {
+		other, exists := rightFields[field.Name]
+		if !exists || field.Optional != other.Optional || !equalTypeGraph(&field.Type, &other.Type, active) {
+			return false
+		}
+	}
+	for index, parameter := range l.Parameters {
+		other := r.Parameters[index]
+		if parameter.Optional != other.Optional || !equalTypeGraph(&parameter.Type, &other.Type, active) {
+			return false
+		}
+	}
+	return true
+}
