@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -81,5 +82,61 @@ func TestParseWALReaderLeaseMetadataV1RejectsAmbiguousMetadata(t *testing.T) {
 				t.Fatal("ambiguous metadata unexpectedly accepted")
 			}
 		})
+	}
+}
+
+
+func TestWALReaderLeaseCrashHelperV1(t *testing.T) {
+	if os.Getenv("GO_WAL_READER_LEASE_CRASH_HELPER") != "1" {
+		return
+	}
+	dir := os.Getenv("GO_WAL_READER_LEASE_CRASH_DIR")
+	if dir == "" {
+		os.Exit(2)
+	}
+	if _, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir); err != nil {
+		os.Exit(3)
+	}
+	// Deliberately bypass Release: the OS closes the descriptor but the durable
+	// lease file remains, modeling an abrupt owner process exit.
+	os.Exit(0)
+}
+
+func TestWALReaderLeaseV1SurvivesOwnerProcessExit(t *testing.T) {
+	dir := t.TempDir()
+	command := exec.Command(os.Args[0], "-test.run=^TestWALReaderLeaseCrashHelperV1$")
+	command.Env = append(os.Environ(),
+		"GO_WAL_READER_LEASE_CRASH_HELPER=1",
+		"GO_WAL_READER_LEASE_CRASH_DIR="+dir,
+	)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("lease owner helper failed: %v: %s", err, output)
+	}
+	report, err := InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Entries) != 1 {
+		t.Fatalf("expected crashed owner's durable lease to remain visible, got %+v", report.Entries)
+	}
+	entry := report.Entries[0]
+	if !entry.MetadataValid || entry.OwnerPID <= 0 || entry.CreatedAt.IsZero() {
+		t.Fatalf("crashed owner's lease metadata was not preserved: %+v", entry)
+	}
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, countErr := gate.ReaderCount()
+	releaseErr := gate.Release()
+	if countErr != nil {
+		t.Fatal(countErr)
+	}
+	if releaseErr != nil {
+		t.Fatal(releaseErr)
+	}
+	if count != 1 {
+		t.Fatalf("crashed owner lease must remain fail-closed and count as active, got %d", count)
 	}
 }
