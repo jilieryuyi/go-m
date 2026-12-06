@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -226,8 +227,12 @@ func (s *TableIncrementalExecutionFileStore) InspectRunLock(runID string) (Table
 	if err := decoder.Decode(&info); err != nil {
 		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: %w", err)
 	}
-	if decoder.InputOffset() != int64(len(bytes.TrimRight(data, " \\t\\r\\n")) ) {
-		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: trailing data")
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: trailing JSON value")
+		}
+		return TableIncrementalExecutionFileLockInfo{}, fmt.Errorf("decode execution lock metadata: trailing data: %w", err)
 	}
 	if err := validateExecutionFileLockInfo(info); err != nil {
 		return TableIncrementalExecutionFileLockInfo{}, err
