@@ -166,6 +166,10 @@ func TestGenericSignatureDoesNotMapEvidenceForOtherInvalidInvocations(t *testing
 			name: "missing argument value",
 			arguments: []*ast.Argument{{Name: &ast.Identifier{Name: "first"}}},
 		},
+		{
+			name: "nil argument node shifts positional binding",
+			arguments: []*ast.Argument{nil, {Value: value}},
+		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
