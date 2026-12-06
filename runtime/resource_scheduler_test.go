@@ -148,7 +148,10 @@ func TestResourceRecoverySchedulerCancelsScheduledTask(t *testing.T) {
 	defer cancelClose()
 	if err := scheduler.Close(closeCtx); err != nil { t.Fatalf("Close: %v", err) }
 	stats := scheduler.Stats()
-	if stats.Attempts != 1 || stats.Failed != 1 {
-		t.Fatalf("stats = %+v, want one canceled attempt and failed task", stats)
+	if stats.Attempts != 1 || stats.Canceled != 1 || stats.Failed != 0 {
+		t.Fatalf("stats = %+v, want one canceled attempt", stats)
 	}
+	record, ok, err := scheduler.Task(context.Background(), "pool", "cancel-me")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskCanceled { t.Fatalf("task state = %q, want canceled", record.State) }
 }
