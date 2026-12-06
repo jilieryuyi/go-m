@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 )
@@ -89,6 +90,10 @@ func (m *ResourceManager) Leaks(minAge time.Duration) []ResourceLeak {
 			leaks = append(leaks, ResourceLeak{Pool: name, ResourcePoolLeak: leak})
 		}
 	}
+	sort.Slice(leaks, func(i, j int) bool {
+		if leaks[i].Pool == leaks[j].Pool { return leaks[i].Key < leaks[j].Key }
+		return leaks[i].Pool < leaks[j].Pool
+	})
 	return leaks
 }
 
