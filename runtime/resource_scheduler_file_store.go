@@ -172,6 +172,27 @@ func (s *FileResourceRecoveryTaskStore) writeSnapshot(ctx context.Context, recor
 	return nil
 }
 
+// Delete removes one task record and atomically persists the resulting
+// snapshot. Deleting a missing ID is an idempotent no-op.
+func (s *FileResourceRecoveryTaskStore) Delete(ctx context.Context, id string) error {
+	if s == nil { return fmt.Errorf("nil file recovery task store") }
+	if ctx == nil { return fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil { return err }
+	if _, exists := s.records[id]; !exists { return nil }
+	next := make(map[string]ResourceRecoveryTaskRecord, len(s.records)-1)
+	for key, record := range s.records {
+		if key != id { next[key] = record }
+	}
+	if err := s.writeSnapshot(ctx, next); err != nil {
+		return fmt.Errorf("persist recovery task deletion: %w", err)
+	}
+	s.records = next
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskStore) Get(ctx context.Context, id string) (ResourceRecoveryTaskRecord, bool, error) {
 	if s == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil file recovery task store") }
 	if ctx == nil { return ResourceRecoveryTaskRecord{}, false, fmt.Errorf("nil recovery task store context") }
@@ -204,5 +225,7 @@ func (s *FileResourceRecoveryTaskStore) Path() string {
 var (
 	_ ResourceRecoveryTaskStore = (*MemoryResourceRecoveryTaskStore)(nil)
 	_ ResourceRecoveryTaskStore = (*FileResourceRecoveryTaskStore)(nil)
+	_ ResourceRecoveryTaskDeleter = (*MemoryResourceRecoveryTaskStore)(nil)
+	_ ResourceRecoveryTaskDeleter = (*FileResourceRecoveryTaskStore)(nil)
 )
 
