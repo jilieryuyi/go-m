@@ -1103,3 +1103,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P9-168 — Automatic generic NativeFunction specialization](docs/P9-168.md)
 
+
+- [P9-169 — Lazy NativeFunction generic specialization](docs/P9-169.md)
