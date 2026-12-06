@@ -15,8 +15,8 @@ var (
 	ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence = errors.New("WAL frame sequence is not strictly increasing")
 )
 
-// FileResourceRecoveryTaskConsumerWALV1 is a single-process append-only WAL.
-// Callers must ensure that no other process writes the same path concurrently.
+// FileResourceRecoveryTaskConsumerWALV1 is a single-writer append-only WAL.
+// Callers must ensure that no other WAL instance or process writes the same path.
 type FileResourceRecoveryTaskConsumerWALV1 struct {
 	mu sync.Mutex
 	path string
