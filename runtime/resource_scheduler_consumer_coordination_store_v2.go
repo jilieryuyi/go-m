@@ -1,0 +1,154 @@
+package runtime
+
+import (
+	"crypto/sha256"
+	"fmt"
+)
+
+// ResourceRecoveryTaskConsumerCoordinationSnapshotV2 is the multi-lease
+// coordination schema. Leases are indexed by group and consumer so multiple
+// consumers in one group can hold independent fenced leases.
+type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
+	Revision uint64 `json:"revision"`
+	Groups map[string]ResourceRecoveryTaskConsumerGroupState `json:"groups"`
+	Leases map[string]map[string]ResourceRecoveryTaskEventConsumerLease `json:"leases"`
+	Owners []ResourceRecoveryTaskConsumerOwnershipToken `json:"owners"`
+	Effects []ResourceRecoveryTaskConsumerFencedEffect `json:"effects"`
+}
+
+// MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
+// single-lease snapshot without changing its revision or dropping history.
+func MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(
+	in ResourceRecoveryTaskConsumerCoordinationSnapshot,
+) (ResourceRecoveryTaskConsumerCoordinationSnapshotV2, error) {
+	if err := validateResourceRecoveryTaskConsumerCoordinationSnapshot(in); err != nil {
+		return ResourceRecoveryTaskConsumerCoordinationSnapshotV2{}, fmt.Errorf("invalid v1 coordination snapshot: %w", err)
+	}
+	out := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: in.Revision,
+		Groups: make(map[string]ResourceRecoveryTaskConsumerGroupState, len(in.Groups)),
+		Leases: make(map[string]map[string]ResourceRecoveryTaskEventConsumerLease, len(in.Leases)),
+		Owners: append([]ResourceRecoveryTaskConsumerOwnershipToken(nil), in.Owners...),
+		Effects: make([]ResourceRecoveryTaskConsumerFencedEffect, len(in.Effects)),
+	}
+	for id, group := range in.Groups {
+		out.Groups[id] = cloneResourceRecoveryTaskConsumerGroupState(group)
+	}
+	for groupID, lease := range in.Leases {
+		out.Leases[groupID] = map[string]ResourceRecoveryTaskEventConsumerLease{
+			lease.ConsumerID: lease,
+		}
+	}
+	for i, effect := range in.Effects {
+		out.Effects[i] = cloneResourceRecoveryTaskConsumerFencedEffect(effect)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(out); err != nil {
+		return ResourceRecoveryTaskConsumerCoordinationSnapshotV2{}, fmt.Errorf("migrated v2 snapshot is invalid: %w", err)
+	}
+	return out, nil
+}
+
+// ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2 validates the
+// multi-consumer lease identity and the owner-to-lease/member fencing links.
+func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
+	snapshot ResourceRecoveryTaskConsumerCoordinationSnapshotV2,
+) error {
+	if snapshot.Groups == nil || snapshot.Leases == nil {
+		return fmt.Errorf("v2 coordination groups and leases maps must not be nil")
+	}
+	for groupID, group := range snapshot.Groups {
+		if groupID == "" || group.GroupID != groupID {
+			return fmt.Errorf("v2 coordination group key mismatch %q", groupID)
+		}
+		if err := validateResourceRecoveryTaskConsumerGroupState(group); err != nil {
+			return fmt.Errorf("invalid v2 group %q: %w", groupID, err)
+		}
+	}
+	for groupID, leases := range snapshot.Leases {
+		if groupID == "" {
+			return fmt.Errorf("v2 coordination lease group ID must not be empty")
+		}
+		if _, ok := snapshot.Groups[groupID]; !ok {
+			return fmt.Errorf("v2 lease references missing group %q", groupID)
+		}
+		for consumerID, lease := range leases {
+			if consumerID == "" || lease.GroupID != groupID || lease.ConsumerID != consumerID || lease.Generation == 0 {
+				return fmt.Errorf("invalid v2 lease identity for group %q consumer %q", groupID, consumerID)
+			}
+		}
+	}
+	owners := make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken, len(snapshot.Owners))
+	for _, token := range snapshot.Owners {
+		if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil {
+			return fmt.Errorf("invalid v2 owner: %w", err)
+		}
+		key := resourceRecoveryTaskConsumerTaskKey{groupID: token.GroupID, taskID: token.TaskID}
+		if _, exists := owners[key]; exists {
+			return fmt.Errorf("duplicate v2 owner for group %q task %q", token.GroupID, token.TaskID)
+		}
+		owners[key] = token
+		group, exists := snapshot.Groups[token.GroupID]
+		if !exists {
+			return fmt.Errorf("v2 owner references missing group %q", token.GroupID)
+		}
+		member, exists := group.Members[token.ConsumerID]
+		if !exists || member.Generation != token.MemberGeneration {
+			return fmt.Errorf("v2 owner references missing or stale member %q", token.ConsumerID)
+		}
+		lease, exists := snapshot.Leases[token.GroupID][token.ConsumerID]
+		if !exists || lease.Generation != token.LeaseGeneration {
+			return fmt.Errorf("v2 owner references missing or stale lease for consumer %q", token.ConsumerID)
+		}
+	}
+	effects := make(map[resourceRecoveryTaskConsumerEffectKey]struct{}, len(snapshot.Effects))
+	for _, effect := range snapshot.Effects {
+		token := ResourceRecoveryTaskConsumerOwnershipToken{
+			GroupID: effect.GroupID, ConsumerID: effect.ConsumerID, TaskID: effect.TaskID,
+			AssignmentEpoch: effect.AssignmentEpoch, MemberGeneration: effect.MemberGeneration,
+			LeaseGeneration: effect.LeaseGeneration,
+		}
+		if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil || effect.EffectID == "" {
+			return fmt.Errorf("invalid v2 effect identity")
+		}
+		if sha256.Sum256(effect.Payload) != effect.PayloadHash {
+			return fmt.Errorf("v2 effect payload hash mismatch")
+		}
+		key := resourceRecoveryTaskConsumerEffectKey{groupID: effect.GroupID, taskID: effect.TaskID, effectID: effect.EffectID}
+		if _, exists := effects[key]; exists {
+			return fmt.Errorf("duplicate v2 effect %q", effect.EffectID)
+		}
+		effects[key] = struct{}{}
+		owner, exists := owners[resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}]
+		if !exists || owner.AssignmentEpoch < effect.AssignmentEpoch ||
+			(owner.AssignmentEpoch == effect.AssignmentEpoch &&
+				(owner.ConsumerID != effect.ConsumerID || owner.MemberGeneration < effect.MemberGeneration || owner.LeaseGeneration < effect.LeaseGeneration)) {
+			return fmt.Errorf("v2 effect has no compatible owner history")
+		}
+	}
+	return nil
+}
+
+// CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2 returns a fully
+// detached snapshot, including nested lease maps and effect payloads.
+func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
+	in ResourceRecoveryTaskConsumerCoordinationSnapshotV2,
+) ResourceRecoveryTaskConsumerCoordinationSnapshotV2 {
+	out := in
+	out.Groups = make(map[string]ResourceRecoveryTaskConsumerGroupState, len(in.Groups))
+	for id, group := range in.Groups {
+		out.Groups[id] = cloneResourceRecoveryTaskConsumerGroupState(group)
+	}
+	out.Leases = make(map[string]map[string]ResourceRecoveryTaskEventConsumerLease, len(in.Leases))
+	for groupID, leases := range in.Leases {
+		out.Leases[groupID] = make(map[string]ResourceRecoveryTaskEventConsumerLease, len(leases))
+		for consumerID, lease := range leases {
+			out.Leases[groupID][consumerID] = lease
+		}
+	}
+	out.Owners = append([]ResourceRecoveryTaskConsumerOwnershipToken(nil), in.Owners...)
+	out.Effects = make([]ResourceRecoveryTaskConsumerFencedEffect, len(in.Effects))
+	for i, effect := range in.Effects {
+		out.Effects[i] = cloneResourceRecoveryTaskConsumerFencedEffect(effect)
+	}
+	return out
+}
