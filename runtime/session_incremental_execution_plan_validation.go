@@ -209,6 +209,10 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 		for _, member := range step.Members {
 			seen := make(map[semantic.MemberIdentity]struct{}, len(member.Dependencies))
 			for _, dependency := range member.Dependencies {
+				if dependency.Section == "" || dependency.Member == "" {
+					return fmt.Errorf("dependency of %s!%s has an empty member identity",
+						member.Identity.Section, member.Identity.Member)
+				}
 				if _, duplicate := seen[dependency]; duplicate {
 					return fmt.Errorf("dependency %s!%s of %s!%s occurs more than once",
 						dependency.Section, dependency.Member, member.Identity.Section, member.Identity.Member)
