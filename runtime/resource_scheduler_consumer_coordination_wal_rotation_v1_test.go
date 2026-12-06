@@ -184,3 +184,97 @@ func TestWALV1WriterCannotOpenWhileRotationOwnsActiveFence(t *testing.T) {
 	if err != nil { t.Fatalf("writer could not open after fence release: %v", err) }
 	if err := writer.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestRotateFileWALV1PreservesContiguousHistoryAcrossMultipleRotations(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstData := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 2, Payload: []byte("two")},
+	)
+	if err := os.WriteFile(filepath.Join(dir, "active-1.wal"), firstData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-1"
+	manifest.ActiveFileName = "active-1.wal"
+	manifest.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		"active-1", "active-1.wal", "active-2", "active-2.wal")
+	if err != nil {
+		t.Fatalf("first rotation: %v", err)
+	}
+	secondData := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 3, Payload: []byte("three")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 4, Payload: []byte("four")},
+	)
+	if err := os.WriteFile(filepath.Join(dir, "active-2.wal"), secondData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		"active-2", "active-2.wal", "active-3", "active-3.wal")
+	if err != nil {
+		t.Fatalf("second rotation: %v", err)
+	}
+
+	if second.Generation != first.Generation+1 || second.Generation != 3 {
+		t.Fatalf("unexpected generation progression: first=%d second=%d", first.Generation, second.Generation)
+	}
+	if len(second.Segments) != 2 {
+		t.Fatalf("expected two sealed segments, got %d", len(second.Segments))
+	}
+	want := [][2]uint64{{1, 2}, {3, 4}}
+	for i, segment := range second.Segments {
+		if segment.FirstSequence != want[i][0] || segment.LastSequence != want[i][1] {
+			t.Fatalf("segment %d has range [%d,%d], want [%d,%d]", i, segment.FirstSequence, segment.LastSequence, want[i][0], want[i][1])
+		}
+		if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err != nil {
+			t.Fatalf("verify segment %d: %v", i, err)
+		}
+		data, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(dir, segment)
+		if err != nil {
+			t.Fatalf("read segment %d: %v", i, err)
+		}
+		frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+		if err != nil || consumed != len(data) || uint64(len(frames)) != segment.FrameCount {
+			t.Fatalf("segment %d frame stream invalid: frames=%d consumed=%d err=%v", i, len(frames), consumed, err)
+		}
+	}
+	if second.ActiveSegmentID != "active-3" || second.ActiveFirstSequence != 5 || second.ActiveFileName != "active-3.wal" {
+		t.Fatalf("unexpected final active segment: %+v", second)
+	}
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := reopened.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !EqualWALManifestBytes(second, persisted) {
+		t.Fatalf("reopened manifest differs from second rotation: got=%+v want=%+v", persisted, second)
+	}
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 || intent.SourceGeneration != 2 || intent.TargetGeneration != 3 {
+		t.Fatalf("final intent does not describe second committed rotation: %+v", intent)
+	}
+}
