@@ -336,3 +336,50 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		if err := <-ch; err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
 	}
 }
+
+
+func TestWALReaderLeaseV1ReleaseRetriesFailedRemoval(t *testing.T) {
+	dir := t.TempDir()
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil { t.Fatal(err) }
+	originalRemove := lease.removeFile
+	injected := errors.New("injected lease unlink failure")
+	lease.removeFile = func(string) error { return injected }
+	if err := lease.Release(); !errors.Is(err, injected) {
+		t.Fatalf("first release error = %v, want injected unlink failure", err)
+	}
+	if lease.file == nil || lease.removed {
+		t.Fatal("failed unlink discarded the lease handle or marked it removed")
+	}
+	if _, err := os.Stat(lease.path); err != nil {
+		t.Fatalf("lease disappeared after injected unlink failure: %v", err)
+	}
+	lease.removeFile = originalRemove
+	if err := lease.Release(); err != nil {
+		t.Fatalf("retry release: %v", err)
+	}
+	if lease.file != nil || !lease.removed || !lease.directorySynced {
+		t.Fatalf("lease did not reach released state: %+v", lease)
+	}
+	if _, err := os.Stat(lease.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease file remains after successful retry: %v", err)
+	}
+}
+
+func TestWALReaderGateV1SymlinkLeaseEntryStillBlocksLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	if err := os.MkdirAll(readerDir, 0700); err != nil { t.Fatal(err) }
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("not a lease"), 0600); err != nil { t.Fatal(err) }
+	leasePath := filepath.Join(readerDir, "reader-symlink.lease")
+	if err := os.Symlink(target, leasePath); err != nil { t.Skipf("symlink unavailable: %v", err) }
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	count, countErr := gate.ReaderCount()
+	releaseErr := gate.Release()
+	if countErr != nil { t.Fatal(countErr) }
+	if releaseErr != nil { t.Fatal(releaseErr) }
+	if count != 1 { t.Fatalf("symlink lease entry count = %d, want 1", count) }
+	if _, err := os.Lstat(leasePath); err != nil { t.Fatalf("symlink entry was modified: %v", err) }
+}

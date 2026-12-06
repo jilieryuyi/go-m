@@ -32,7 +32,15 @@ func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)ReaderCount()(int,error)
  if errors.Is(err,os.ErrNotExist){return 0,nil};if err!=nil{return 0,err};return len(entries),nil
 }
 func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)Release()error{if g==nil||g.lock==nil{return nil};l:=g.lock;g.lock=nil;return l.release()}
-type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct{path string;file *os.File;info os.FileInfo}
+type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct {
+	path string
+	file *os.File
+	info os.FileInfo
+	removed bool
+	directorySynced bool
+	removeFile func(string) error
+	syncDirectory func(string) error
+}
 func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(retLease *FileResourceRecoveryTaskConsumerWALReaderLeaseV1,retErr error){
  if directory==""{return nil,fmt.Errorf("empty WAL reader lease directory")}
  absolute,err:=filepath.Abs(directory);if err!=nil{return nil,err}
@@ -44,7 +52,11 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
  if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
  if err=syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute);err!=nil{return nil,err}
  f,err:=os.CreateTemp(dir,"reader-*.lease");if err!=nil{return nil,err}
- l:=&FileResourceRecoveryTaskConsumerWALReaderLeaseV1{path:f.Name(),file:f}
+ l:=&FileResourceRecoveryTaskConsumerWALReaderLeaseV1{
+		path:f.Name(), file:f,
+		removeFile:os.Remove,
+		syncDirectory:syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	}
  cleanup:=func(cause error)(*FileResourceRecoveryTaskConsumerWALReaderLeaseV1,error){
   info,se:=f.Stat();ce:=f.Close();var re error
   if se==nil{if cur,e:=os.Lstat(l.path);e==nil&&os.SameFile(info,cur){re=os.Remove(l.path);if re==nil{re=syncResourceRecoveryTaskConsumerWALDirectoryV1(dir)}}else if e!=nil&&!errors.Is(e,os.ErrNotExist){re=e}else if e==nil{re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}}else{re=se}
@@ -57,11 +69,36 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
  if err=syncResourceRecoveryTaskConsumerWALDirectoryV1(dir);err!=nil{return cleanup(err)}
  return l,nil
 }
+// Release removes only the inode created by this lease. A failed unlink keeps
+// the descriptor and ownership state so the caller can retry; a failed
+// directory sync likewise remains retryable after the name has been removed.
 func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
- if l==nil||l.file==nil{return nil};f:=l.file;l.file=nil
- cur,err:=os.Lstat(l.path);var re error
- if errors.Is(err,os.ErrNotExist){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else if err!=nil{re=err}else if !os.SameFile(l.info,cur){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else{re=os.Remove(l.path);if re==nil{re=syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(l.path))}}
- return errors.Join(re,f.Close())
+	if l==nil||l.file==nil{return nil}
+	if !l.removed {
+		cur,err:=os.Lstat(l.path)
+		if errors.Is(err,os.ErrNotExist) {
+			f:=l.file; l.file=nil
+			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,f.Close())
+		}
+		if err!=nil{return err}
+		if !os.SameFile(l.info,cur) {
+			f:=l.file; l.file=nil
+			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,f.Close())
+		}
+		remove:=l.removeFile
+		if remove==nil { remove=os.Remove }
+		if err:=remove(l.path);err!=nil{return err}
+		l.removed=true
+	}
+	if !l.directorySynced {
+		syncDirectory:=l.syncDirectory
+		if syncDirectory==nil { syncDirectory=syncResourceRecoveryTaskConsumerWALDirectoryV1 }
+		if err:=syncDirectory(filepath.Dir(l.path));err!=nil{return err}
+		l.directorySynced=true
+	}
+	f:=l.file
+	l.file=nil
+	return f.Close()
 }
 
  
