@@ -19,7 +19,7 @@ func GreatestLowerBound(left, right Type) Type {
 		if IsAssignable(right, left) { return cloneTypeGraph(right) }
 		return NeverType()
 	}
-	return greatestLowerBoundAcyclic(left, right)
+	return greatestLowerBoundIterative(left, right)
 }
 
 func greatestLowerBoundAcyclic(left, right Type) Type {
