@@ -13350,3 +13350,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - That compensating release now uses resourceRollbackContext(ctx), preserving request/trace values while detaching cancellation and deadlines, instead of context.Background().
 - Added regression coverage proving the primary factory is skipped, the cached value is reused, dependency cleanup receives caller context values, and the temporary dependency lease is not leaked.
 - Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified; the previous CI run failed all jobs without retrievable job logs. See docs/P10-195.md.
+
+## P10-196 — Transitive dependency lifecycle verification (2026-12-06)
+
+- Added a three-level resource dependency chain regression: root depends on middle, middle depends on leaf.
+- Verified shared middle ownership: releasing its original lease does not clean it while root still holds a dependency lease.
+- Verified transitive dependent-first cleanup order (root, middle, leaf) and that no leases or entries remain.
+- Added a multi-hop cycle rejection regression (root -> middle -> leaf -> root) and asserted the rejected edge does not mutate the established graph.
+- Validation remains pending: the repository's Go Actions workflow is active, but recent runs have failed all jobs and downloadable job logs were unavailable. This commit will trigger a fresh run.

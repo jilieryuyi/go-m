@@ -524,3 +524,41 @@ func TestAcquireWithDependenciesCacheHitPreservesDependencyReleaseContext(t *tes
 	stats := manager.Stats()
 	if stats.ActiveLeases != 1 { t.Fatalf("active leases = %d, want only original primary lease", stats.ActiveLeases) }
 }
+
+// P10-196: dependency chains release transitively in dependent-first order.
+func TestResourceManagerNestedDependencyChainReleasesTransitively(t *testing.T) {
+	manager := NewResourceManager()
+	var order []string
+	cleanup := func(name string) func(context.Context) error {
+		return func(context.Context) error { order = append(order, name); return nil }
+	}
+	leafFactory := func(context.Context) (any, func(context.Context) error, error) { return "leaf", cleanup("leaf"), nil }
+	middleFactory := func(context.Context) (any, func(context.Context) error, error) { return "middle", cleanup("middle"), nil }
+	rootFactory := func(context.Context) (any, func(context.Context) error, error) { return "root", cleanup("root"), nil }
+	middleLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "middle", "middle-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "leaf", Owner: "middle-owner", Factory: leafFactory},
+	}, middleFactory)
+	if err != nil { t.Fatal(err) }
+	rootLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "root", "root-owner", []ResourceDependency{
+		{PoolName: "services", Key: "middle", Owner: "root-owner", Factory: middleFactory},
+	}, rootFactory)
+	if err != nil { t.Fatal(err) }
+	if err := middleLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if len(order) != 0 { t.Fatalf("middle cleaned while root still holds it: %v", order) }
+	if err := rootLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	want := []string{"root", "middle", "leaf"}
+	if !reflect.DeepEqual(order, want) { t.Fatalf("cleanup order = %v, want %v", order, want) }
+	stats := manager.Stats()
+	if stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("resources remain after transitive release: %+v", stats) }
+}
+
+func TestResourceManagerMultiHopCycleRejectionIsAtomic(t *testing.T) {
+	manager := NewResourceManager()
+	if err := manager.addDependencyEdges(resourceNode{pool: "app", key: "root"}, []ResourceDependency{{PoolName: "services", Key: "middle", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}}); err != nil { t.Fatal(err) }
+	if err := manager.addDependencyEdges(resourceNode{pool: "services", key: "middle"}, []ResourceDependency{{PoolName: "infra", Key: "leaf", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}}); err != nil { t.Fatal(err) }
+	err := manager.addDependencyEdges(resourceNode{pool: "infra", key: "leaf"}, []ResourceDependency{{PoolName: "app", Key: "root", Factory: func(context.Context) (any, func(context.Context) error, error) { return nil, func(context.Context) error { return nil }, nil }}})
+	if err == nil || !strings.Contains(err.Error(), "creates a cycle") { t.Fatalf("multi-hop cycle error = %v", err) }
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 2 { t.Fatalf("cycle rejection left %d edges, want 2: %+v", len(graph.Edges), graph.Edges) }
+	if len(graph.TopologicalOrder) != 3 { t.Fatalf("topological order after rejection = %+v", graph.TopologicalOrder) }
+}
