@@ -47,7 +47,9 @@ func NewFileResourceRecoveryTaskConsumerFencedEffectStore(path string) (*FileRes
 		owners:make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken),
 		effects:make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect),
 	}
-	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(context.Background(), absolute+".lock")
+	initCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(initCtx, absolute+".lock")
 	if err != nil { return nil, err }
 	defer lock.release()
 	if err := s.refreshFromDisk(); err != nil { return nil, err }
@@ -238,4 +240,58 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) refreshFromDisk() er
 	}
 	s.owners=owners; s.effects=effects; s.revision=snapshot.Revision
 	return nil
+}
+
+
+// Revision returns the latest durable fencing snapshot revision.
+func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) Revision(ctx context.Context) (uint64, error) {
+	if s == nil { return 0, fmt.Errorf("nil fenced effect store") }
+	if ctx == nil { return 0, fmt.Errorf("nil fenced effect context") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock,err:=acquireResourceRecoveryTaskConsumerFenceFileLock(ctx,s.path+".lock")
+	if err!=nil { return 0,err }
+	defer lock.release()
+	if err:=s.refreshFromDisk(); err!=nil { return 0,err }
+	return s.revision,nil
+}
+
+// ActivateOwnershipIfRevision performs a revision-checked ownership update.
+// The expected revision is compared after acquiring the inter-process lock and
+// reloading the durable snapshot, so independent store instances cannot both
+// win the same expected revision.
+func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnershipIfRevision(
+	ctx context.Context,
+	expectedRevision uint64,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+) (uint64,error) {
+	if s==nil { return 0,fmt.Errorf("nil fenced effect store") }
+	if ctx==nil { return 0,fmt.Errorf("nil fenced effect context") }
+	if err:=ctx.Err(); err!=nil { return 0,err }
+	if err:=validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err!=nil { return 0,err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock,err:=acquireResourceRecoveryTaskConsumerFenceFileLock(ctx,s.path+".lock")
+	if err!=nil { return 0,err }
+	defer lock.release()
+	if err:=s.refreshFromDisk(); err!=nil { return 0,err }
+	if s.revision!=expectedRevision { return s.revision,fmt.Errorf("fence revision conflict: expected %d, actual %d",expectedRevision,s.revision) }
+	key:=resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID,taskID:token.TaskID}
+	current,exists:=s.owners[key]
+	if exists {
+		if token.AssignmentEpoch<current.AssignmentEpoch { return s.revision,fmt.Errorf("ownership assignment epoch cannot move backwards") }
+		if token.AssignmentEpoch==current.AssignmentEpoch {
+			if token.ConsumerID!=current.ConsumerID { return s.revision,fmt.Errorf("task owner cannot change within assignment epoch %d",token.AssignmentEpoch) }
+			if token.MemberGeneration<current.MemberGeneration { return s.revision,fmt.Errorf("member generation cannot move backwards") }
+			if token.LeaseGeneration<current.LeaseGeneration { return s.revision,fmt.Errorf("lease generation cannot move backwards") }
+			if token.MemberGeneration==current.MemberGeneration && token.LeaseGeneration==current.LeaseGeneration { return s.revision,nil }
+		}
+	}
+	next:=make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken,len(s.owners)+1)
+	for k,v:=range s.owners { next[k]=v }
+	next[key]=token
+	if err:=s.persist(ctx,next,s.effects); err!=nil { return s.revision,err }
+	s.owners=next
+	s.revision++
+	return s.revision,nil
 }
