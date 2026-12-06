@@ -12509,3 +12509,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added regression tests asserting both conflicting positional and named arguments retain their source ranges.
 - Remaining: wire the API into all AST-driven generic invocation analysis paths and broaden coverage for named/nested/dependent cases.
 - Validation remains unconfirmed: recent CI runs fail across all configured jobs and downloadable logs are unavailable; local Go tests have not been run.
+
+
+## P9-199 — Canonical invocation binding for generic source evidence
+
+- Replaced duplicate positional/named argument mapping in InstantiateFromAST with the existing bindInvocationArguments implementation used by expression inference.
+- Generic source evidence now follows the same parameter binding decisions as ordinary invocation checking, including mixed named/positional calls.
+- Added regression coverage for a named first argument followed by a positional second argument.
+- The current M syntax does not declare generic binders; automatic GenericSignature construction remains a future integration point for a declaration syntax or external signature provider.
+- Local Go tests have not been executed. The latest Actions run failed across configured jobs; downloadable logs remain unavailable.
