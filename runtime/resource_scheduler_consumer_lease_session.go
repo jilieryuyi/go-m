@@ -48,6 +48,23 @@ func StartResourceRecoveryTaskEventConsumerLeaseSession(
 	if err != nil {
 		return nil, err
 	}
+	return startResourceRecoveryTaskEventConsumerLeaseSessionFromLease(ctx, store, lease, ttl, heartbeatInterval)
+}
+
+// startResourceRecoveryTaskEventConsumerLeaseSessionFromLease starts a
+// heartbeat for a lease already acquired by the caller.
+func startResourceRecoveryTaskEventConsumerLeaseSessionFromLease(
+	ctx context.Context,
+	store ResourceRecoveryTaskEventConsumerLeaseStore,
+	lease ResourceRecoveryTaskEventConsumerLease,
+	ttl, heartbeatInterval time.Duration,
+) (*ResourceRecoveryTaskEventConsumerLeaseSession, error) {
+	if ctx == nil { return nil, fmt.Errorf("nil consumer lease session context") }
+	if store == nil { return nil, fmt.Errorf("nil consumer lease store") }
+	if ttl <= 0 || heartbeatInterval <= 0 || heartbeatInterval >= ttl {
+		return nil, fmt.Errorf("invalid consumer lease TTL or heartbeat interval")
+	}
+	if err := ctx.Err(); err != nil { return nil, err }
 	sessionCtx, cancel := context.WithCancel(ctx)
 	session := &ResourceRecoveryTaskEventConsumerLeaseSession{
 		store: store, ttl: ttl, cancel: cancel, done: make(chan struct{}),
