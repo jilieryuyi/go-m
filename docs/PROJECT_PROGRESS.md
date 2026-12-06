@@ -3646,3 +3646,8 @@ Implemented resumable membership-index preparation for List.Intersect and List.D
 ## P9-89 (2026-12-06)
 
 Added end-to-end M source coverage for empty and singleton outer lists, duplicate values, empty first lists, and empty membership lists across List.Intersect and List.Difference. Next: structural List/Record comparison retry tests and equality-path audit. CI validation remains unavailable because GitHub Actions jobs fail without exposing execution steps.
+
+
+## P9-90 (2026-12-06)
+
+Structural duplicate checks during membership-index construction now retain their comparison cursor across transient failures. The builder preserves both the pending value and the completed comparison prefix. Added nested generated-list retry tests at index and builder levels, verifying duplicate suppression without double storage charge. Next: exercise nested List/Record comparisons through public M expressions and output-filter retries.
