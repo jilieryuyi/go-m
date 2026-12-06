@@ -112,3 +112,56 @@ func TestResourceRecoveryTaskEventConsumerDoesNotAdvanceCheckpointOnSaveFailure(
 	checkpoint, exists, err := checkpoints.Get(ctx, "consumer-fail")
 	if err != nil || exists { t.Fatalf("checkpoint after failed ack = (%+v, %v, %v), want absent", checkpoint, exists, err) }
 }
+
+func TestResourceRecoveryTaskEventConsumerReplaysAfterLiveBufferOverflow(t *testing.T) {
+	ctx:=context.Background()
+	store:=&MemoryResourceRecoveryTaskStore{}
+	record:=ResourceRecoveryTaskRecord{
+		ID:recoveryTaskID("overflow","task"), Pool:"overflow", Key:"task",
+		State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now(),
+	}
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	checkpoints:=NewMemoryResourceRecoveryTaskEventCheckpointStore()
+	consumer,err:=OpenResourceRecoveryTaskEventConsumer(ctx,"overflow-consumer",ResourceRecoveryTaskEventFilter{TaskID:record.ID},1,store,checkpoints)
+	if err!=nil { t.Fatal(err) }
+	defer consumer.Close()
+
+	record.State=ResourceRecoveryTaskRunning
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	record.State=ResourceRecoveryTaskSucceeded
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	record.State=ResourceRecoveryTaskPending
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+
+	for want:=uint64(1); want<=4; want++ {
+		event,ok,err:=consumer.Next(ctx)
+		if err!=nil || !ok { t.Fatalf("Next(%d)=(%+v,%v,%v)",want,event,ok,err) }
+		if event.Sequence!=want { t.Fatalf("Next(%d) sequence=%d, want %d",want,event.Sequence,want) }
+	}
+}
+
+func TestResourceRecoveryTaskEventConsumerReplaysUnacknowledgedDeliveryAfterRestart(t *testing.T) {
+	ctx:=context.Background()
+	store:=&MemoryResourceRecoveryTaskStore{}
+	record:=ResourceRecoveryTaskRecord{
+		ID:recoveryTaskID("crash-window","task"), Pool:"crash-window", Key:"task",
+		State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now(),
+	}
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	record.State=ResourceRecoveryTaskRunning
+	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
+	checkpoints:=NewMemoryResourceRecoveryTaskEventCheckpointStore()
+
+	first,err:=OpenResourceRecoveryTaskEventConsumer(ctx,"crash-consumer",ResourceRecoveryTaskEventFilter{TaskID:record.ID},4,store,checkpoints)
+	if err!=nil { t.Fatal(err) }
+	delivered,ok,err:=first.Next(ctx)
+	if err!=nil || !ok { t.Fatalf("first Next=(%+v,%v,%v)",delivered,ok,err) }
+	first.Close() // Simulate process death after delivery but before acknowledgement.
+
+	restarted,err:=OpenResourceRecoveryTaskEventConsumer(ctx,"crash-consumer",ResourceRecoveryTaskEventFilter{TaskID:record.ID},4,store,checkpoints)
+	if err!=nil { t.Fatal(err) }
+	defer restarted.Close()
+	replayed,ok,err:=restarted.Next(ctx)
+	if err!=nil || !ok { t.Fatalf("restarted Next=(%+v,%v,%v)",replayed,ok,err) }
+	if replayed.Sequence!=delivered.Sequence { t.Fatalf("replayed sequence=%d, delivered before crash=%d",replayed.Sequence,delivered.Sequence) }
+}
