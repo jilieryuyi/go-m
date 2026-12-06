@@ -557,3 +557,29 @@ func TestWALManifestV1RejectsGapsAcrossSealedAndActiveHistory(t *testing.T) {
 		t.Fatalf("manifest rejected contiguous sealed and active history: %v", err)
 	}
 }
+
+
+func TestWALManifestV1RejectsFrameCountRangeMismatch(t *testing.T) {
+	base := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{{
+			ID: "segment-1", FileName: "segment-1.wal",
+			FirstSequence: 10, LastSequence: 12, FrameCount: 2,
+			ByteSize: 64, SHA256: [32]byte{1}, SealedAt: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		}},
+		ActiveSegmentID: "active-2", ActiveFileName: "active-2.wal", ActiveFirstSequence: 13,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted frame count 2 for inclusive sequence range 10-12")
+	}
+	base.Segments[0].FrameCount = 3
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected matching frame count: %v", err)
+	}
+	base.Segments[0].FirstSequence = 1
+	base.Segments[0].LastSequence = ^uint64(0)
+	base.Segments[0].FrameCount = ^uint64(0)
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted a sequence range whose inclusive count overflows uint64")
+	}
+}
