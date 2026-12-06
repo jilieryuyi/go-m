@@ -12742,3 +12742,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Fuzz failures include the revision and generated source for reproducibility.
 - Extends fuzz coverage to graph snapshot, SCC partition, dependency list, and diff metadata invariants in addition to full-vs-incremental result equivalence.
 - Test-only change; no runtime API changes or external dependencies. Fuzz/CI result remains unverified.
+
+
+## P10-125 — Incremental SCC merge/split regression coverage (2026-12-06)
+
+- Added an acyclic → cyclic SCC merge → acyclic split revision sequence.
+- Validates each plan against the current graph and checks SCC membership/cyclic flags.
+- Asserts an independent member remains unaffected through both topology edits.
+- Test-only; no API/runtime changes. Execution/CI result remains unverified.
