@@ -48,7 +48,7 @@ func parseResourceRecoveryTaskConsumerWALProcessStatV1(pid int, stat string) (re
 		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, fmt.Errorf("proc stat lacks state or starttime fields")
 	}
 	state := fields[0][0]
-	if !strings.ContainsRune(" आरSDTtXZPI", rune(state)) || state == ' ' {
+	if !strings.ContainsRune("RSDTtXZPI", rune(state)) {
 		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, fmt.Errorf("invalid proc stat state %q", state)
 	}
 	startTicks, err := strconv.ParseUint(fields[19], 10, 64)
