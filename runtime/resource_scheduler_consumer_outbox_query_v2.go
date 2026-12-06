@@ -10,6 +10,7 @@ import (
 // records. NextCursor is the last returned ID and is empty when no more records
 // are available.
 type ResourceRecoveryTaskConsumerOutboxPage struct {
+	Revision   uint64
 	Records    []ResourceRecoveryTaskConsumerOutboxRecord
 	NextCursor string
 	HasMore    bool
