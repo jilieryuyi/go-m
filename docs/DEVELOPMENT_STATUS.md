@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-128 — Iterative nested branch joins
+
+- Replaced recursive nested branch joins with an explicit work stack for Nullable, List, Table, and Record shapes.
+- Preserved top/bottom/null, variable identity, assignability, and record field semantics.
+- Added 20,000-level List and Nullable tests and 12,000-level Record tests.
+- Function nodes still delegate to the dedicated function-branch join routine; deeply nested callable intersections remain follow-up work.
+- Exact-HEAD formatting, compilation, and tests remain unverified pending successful runner execution.
+
+
 ### P9-127 — Differential conformance for iterative parameter intersections
 
 - Added a bounded recursive reference oracle for the pre-worklist parameter-domain intersection semantics.
