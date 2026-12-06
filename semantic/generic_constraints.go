@@ -370,6 +370,88 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	return nil
 }
 
+// GenericSubtypeRelationKey identifies one logical directed subtype edge.
+type GenericSubtypeRelationKey struct {
+	Sub string
+	Super string
+}
+
+// RemoveSubtypeRelation removes the complete logical Sub <: Super edge,
+// including every declaration origin. It returns false when the edge is absent.
+func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
+	if s == nil { return false }
+	for index, relation := range s.relations {
+		if relation.Sub != sub || relation.Super != super { continue }
+		s.relations = append(s.relations[:index], s.relations[index+1:]...)
+		s.relationVersion++
+		s.componentGraphCached = false
+		s.componentGraphCache = GenericConstraintComponentGraph{}
+		return true
+	}
+	return false
+}
+
+// ReplaceSubtypeRelationOrigins atomically replaces all source declarations
+// attached to an existing logical relation. An empty locations slice clears
+// provenance but deliberately keeps the semantic edge.
+func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, locations []SourceSpan) error {
+	if s == nil { return fmt.Errorf("nil generic constraint set") }
+	if err := validateGenericConstraintName(sub); err != nil { return err }
+	if err := validateGenericConstraintName(super); err != nil { return err }
+	if sub == super { return nil }
+	staged := s.Clone()
+	found := false
+	for index := range staged.relations {
+		relation := &staged.relations[index]
+		if relation.Sub != sub || relation.Super != super { continue }
+		found = true
+		relation.Location = nil
+		relation.Locations = nil
+		relation.Origins = nil
+		for _, location := range locations {
+			relation.Locations = appendGenericSourceSpanUnique(relation.Locations, location)
+		}
+		sortGenericSourceSpans(relation.Locations)
+		if len(relation.Locations) > 0 {
+			primary := relation.Locations[0]
+			relation.Location = &primary
+			for _, location := range relation.Locations {
+				relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{
+					ID: genericRelationOriginID(relation.ID, location), Location: location,
+				})
+			}
+		}
+		break
+	}
+	if !found { return fmt.Errorf("generic subtype relation %q <: %q does not exist", sub, super) }
+	staged.relationVersion++
+	staged.componentGraphCached = false
+	staged.componentGraphCache = GenericConstraintComponentGraph{}
+	*s = *staged
+	return nil
+}
+
+// UpdateSubtypeRelations applies logical edge removals and additions as one
+// transaction. If any addition is invalid, the receiver remains unchanged.
+// Removals are applied first, so an edge may be removed and re-added with new
+// provenance in the same update.
+func (s *GenericConstraintSet) UpdateSubtypeRelations(remove []GenericSubtypeRelationKey, add []GenericTypeRelation) error {
+	if s == nil { return fmt.Errorf("nil generic constraint set") }
+	staged := s.Clone()
+	for _, key := range remove {
+		if err := validateGenericConstraintName(key.Sub); err != nil { return err }
+		if err := validateGenericConstraintName(key.Super); err != nil { return err }
+		staged.RemoveSubtypeRelation(key.Sub, key.Super)
+	}
+	for _, relation := range add {
+		if err := staged.AddSubtypeRelation(relation.Sub, relation.Super); err != nil { return err }
+		locations := canonicalGenericRelationLocations(relation)
+		if err := staged.ReplaceSubtypeRelationOrigins(relation.Sub, relation.Super, locations); err != nil { return err }
+	}
+	*s = *staged
+	return nil
+}
+
 // RemoveSubtypeRelationOrigin removes one declaration source while preserving
 // the logical edge and its other declarations. It returns false when the edge
 // or origin ID does not exist.
