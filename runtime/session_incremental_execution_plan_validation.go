@@ -30,6 +30,74 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			stepOf[member.Identity] = i
 		}
 	}
+	validateChanges := func(label string, changes []semantic.MemberChange, kind semantic.MemberChangeKind, requirePrevious, requireCurrent bool) (map[semantic.MemberIdentity]struct{}, error) {
+		identities := make(map[semantic.MemberIdentity]struct{}, len(changes))
+		for _, change := range changes {
+			identity := change.Identity
+			if identity.Section == "" || identity.Member == "" {
+				return nil, fmt.Errorf("%s diff contains an empty member identity", label)
+			}
+			if change.Kind != kind || (change.Previous != nil) != requirePrevious || (change.Current != nil) != requireCurrent {
+				return nil, fmt.Errorf("%s diff entry for %s has inconsistent change metadata", label, identity)
+			}
+			if _, exists := identities[identity]; exists {
+				return nil, fmt.Errorf("%s diff member %s occurs more than once", label, identity)
+			}
+			identities[identity] = struct{}{}
+		}
+		return identities, nil
+	}
+	added, err := validateChanges("added", plan.Diff.Added, semantic.MemberAdded, false, true)
+	if err != nil { return err }
+	modified, err := validateChanges("modified", plan.Diff.Modified, semantic.MemberModified, true, true)
+	if err != nil { return err }
+	dependenciesChanged, err := validateChanges("dependencies-changed", plan.Diff.DependenciesChanged, semantic.MemberDependenciesChanged, true, true)
+	if err != nil { return err }
+	for identity := range added {
+		if _, exists := modified[identity]; exists {
+			return fmt.Errorf("member %s is both added and modified", identity)
+		}
+		if _, exists := dependenciesChanged[identity]; exists {
+			return fmt.Errorf("member %s is both added and dependencies-changed", identity)
+		}
+	}
+	for identity := range modified {
+		if _, exists := dependenciesChanged[identity]; exists {
+			continue // A changed expression may also change its dependency edges.
+		}
+	}
+	validateEdges := func(label string, edges []semantic.DependencyEdgeChange) error {
+		seen := make(map[semantic.DependencyEdgeChange]struct{}, len(edges))
+		for _, edge := range edges {
+			if edge.Consumer.Section == "" || edge.Consumer.Member == "" || edge.Dependency.Section == "" || edge.Dependency.Member == "" {
+				return fmt.Errorf("%s dependency edge contains an empty identity", label)
+			}
+			if _, exists := seen[edge]; exists {
+				return fmt.Errorf("%s dependency edge %s -> %s occurs more than once", label, edge.Consumer, edge.Dependency)
+			}
+			seen[edge] = struct{}{}
+			if _, exists := dependenciesChanged[edge.Consumer]; !exists {
+				return fmt.Errorf("%s edge consumer %s is absent from dependencies-changed diff", label, edge.Consumer)
+			}
+		}
+		return nil
+	}
+	if err := validateEdges("added", plan.Diff.AddedEdges); err != nil { return err }
+	if err := validateEdges("removed", plan.Diff.RemovedEdges); err != nil { return err }
+	ambiguous := make(map[semantic.MemberIdentity]struct{}, len(plan.Diff.Ambiguous))
+	for _, identity := range plan.Diff.Ambiguous {
+		if identity.Section == "" || identity.Member == "" {
+			return fmt.Errorf("ambiguous diff contains an empty member identity")
+		}
+		if _, exists := ambiguous[identity]; exists {
+			return fmt.Errorf("ambiguous member %s occurs more than once", identity)
+		}
+		ambiguous[identity] = struct{}{}
+		if _, exists := added[identity]; exists { return fmt.Errorf("ambiguous member %s is also added", identity) }
+		if _, exists := modified[identity]; exists { return fmt.Errorf("ambiguous member %s is also modified", identity) }
+		if _, exists := dependenciesChanged[identity]; exists { return fmt.Errorf("ambiguous member %s is also dependencies-changed", identity) }
+	}
+
 	removed := make(map[semantic.MemberIdentity]struct{}, len(plan.Removed))
 	for _, identity := range plan.Removed {
 		if identity.Section == "" || identity.Member == "" {
