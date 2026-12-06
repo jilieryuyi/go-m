@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-139 — Stack-safe greatest lower bounds
+
+- Routed structural GLB evaluation through an explicit post-order work stack instead of recursive descent.
+- Nested Nullable, List, Table and Record intersections are evaluated through child frames; record shape validation, duplicate-name rejection, optional fields and stable field ordering are preserved.
+- Kept cycle handling at the public boundary and retained empty-list/empty-table lower-bound semantics.
+- Added 25,000-level List and 12,000-level open-Record stress regressions.
+- Validation remains pending: no local Go execution; exact-HEAD CI result must be inspected.
+
 ### P9-138 — Table intersection lattice laws
 
 - Added a table-shape matrix for GLB idempotence, commutativity modulo mutual assignability, and lower-bound validity.
