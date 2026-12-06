@@ -136,6 +136,8 @@ func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceR
 // ResourceRecoverySchedulerConfig controls bounded retry execution.
 // LeaseDuration controls how long a Running task is owned before its lease must
 // be renewed. TaskTimeout bounds each cleanup attempt; zero disables that bound.
+// PriorityAgingInterval raises a queued task's effective priority by one per
+// elapsed interval; zero disables aging and preserves strict priority ordering.
 // ResourceRecoveryTaskOptions controls optional scheduling order and prerequisites.
 type ResourceRecoveryTaskOptions struct {
 	Priority int
@@ -155,6 +157,8 @@ type ResourceRecoverySchedulerConfig struct {
 }
 
 // ResourceRecoverySchedulerStats is a detached scheduler metrics snapshot.
+// TotalQueueWait and TotalExecutionTime are cumulative durations since startup;
+// queue wait includes time spent waiting for task dependencies.
 type ResourceRecoverySchedulerStats struct {
 	Queued int
 	Running int
