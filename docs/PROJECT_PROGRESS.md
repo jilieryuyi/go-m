@@ -3765,3 +3765,12 @@ Validation is pending: no local Go toolchain commands were run. The last observe
 
 
 P9-209 validation update: GitHub Actions run #11401 on source/test commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation. All five jobs had `runner_id: 0`, no runner name, and zero steps, so no formatting or Go command ran. This remains unvalidated; it is not a source-level failure diagnosis.
+
+
+## P9-210 (2026-12-06)
+
+Integrated declared generic-bound source locations into the real generic signature instantiation path. Variable-to-variable lower and upper bounds now create source-aware subtype relations using the corresponding bound declaration spans. Added a regression that follows a declared `A <: B` edge through propagation into a conflict diagnostic and verifies stable relation identity, original relation endpoints, direction, exact declaration span, and related diagnostic information.
+
+This is a focused semantic provenance integration increment, not a broad increase in language feature coverage. Whole-project completion remains approximately 38% (low confidence); no percentage increase is justified by this change alone.
+
+Validation is still pending. No local Go toolchain commands were run, and GitHub Actions continues to fail before runner allocation with zero steps and `runner_id: 0`. Do not treat this as a passing test result.
