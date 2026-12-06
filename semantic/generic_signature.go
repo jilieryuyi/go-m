@@ -114,6 +114,11 @@ func genericParameterRelated(parameter GenericParameter, message string) []Gener
 	}}
 }
 
+func genericSourceRelated(span *SourceSpan, message string) []GenericRelatedInformation {
+	if span == nil { return nil }
+	return []GenericRelatedInformation{{Message:message, Location:*span}}
+}
+
 // attachGenericConstraintDeclarationLocations enriches solver conflicts with
 // declaration sites for the variable and its declared bounds. Existing
 // primary/evidence locations are preserved.
@@ -188,7 +193,10 @@ func (s GenericSignature) Validate() error {
 					Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound",
 					Code:GenericDiagnosticBoundViolation,
 					Location:cloneSourceSpan(parameter.LowerBoundLocation),
-					Related:genericParameterRelated(parameter, "upper bound declared here"),
+					Related:append(
+						genericSourceRelated(parameter.UpperBoundLocation, "upper bound declared here"),
+						genericParameterRelated(parameter, "generic parameter declared here")...,
+					),
 				}
 			}
 		}
