@@ -424,3 +424,43 @@ func TestWALReaderLeaseV1ReleaseRetriesDirectorySync(t *testing.T) {
 		t.Fatalf("lease path after retry = %v, want not-exist", err)
 	}
 }
+
+
+// TestWALReaderLeaseV1ConcurrentReleaseIsIdempotent verifies that callers
+// sharing one lease handle cannot race the unlink, directory sync, or close
+// transitions. Exactly one caller performs the filesystem transition; all
+// other callers observe the terminal released state.
+func TestWALReaderLeaseV1ConcurrentReleaseIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const workers = 32
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- lease.Release()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("concurrent lease release: %v", err)
+		}
+	}
+	if lease.file != nil || !lease.removed || !lease.directorySynced {
+		t.Fatalf("lease did not reach terminal released state: %+v", lease)
+	}
+	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease path after concurrent release = %v, want not-exist", err)
+	}
+}
