@@ -882,3 +882,78 @@ func TestGenericSignatureReportsNestedRecordShapeMismatchPaths(t *testing.T) {
 		}
 	})
 }
+
+
+// P9-191: the first reported Record mismatch is stable regardless of field
+// declaration order in either the expected or actual structural type.
+func TestGenericSignatureRecordMismatchDiagnosticIsDeterministic(t *testing.T) {
+	makeRecord := func(fields ...TypeField) Type { return Type{Kind: TypeRecord, Fields: fields} }
+	makeSignature := func(expected Type) GenericSignature {
+		return GenericSignature{Function: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "payload", Type: expected}},
+			Return: typePointer(primitive("boolean")),
+		}}
+	}
+	makeActual := func(actual Type) Type {
+		return Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "payload", Type: actual}},
+			Return: typePointer(primitive("boolean")),
+		}
+	}
+	expectedA := makeRecord(
+		TypeField{Name: "Zulu", Type: primitive("number")},
+		TypeField{Name: "Alpha", Type: primitive("number")},
+	)
+	expectedB := makeRecord(
+		TypeField{Name: "Alpha", Type: primitive("number")},
+		TypeField{Name: "Zulu", Type: primitive("number")},
+	)
+	actualA := makeRecord(
+		TypeField{Name: "Zulu", Type: primitive("text")},
+		TypeField{Name: "Alpha", Type: primitive("text")},
+	)
+	actualB := makeRecord(
+		TypeField{Name: "Alpha", Type: primitive("text")},
+		TypeField{Name: "Zulu", Type: primitive("text")},
+	)
+
+	for name, pair := range map[string]struct{ expected, actual Type }{
+		"forward": {expectedA, actualA},
+		"reverse": {expectedB, actualB},
+	} {
+		_, _, err := makeSignature(pair.expected).Instantiate(makeActual(pair.actual))
+		var signatureErr *GenericSignatureError
+		if !errors.As(err, &signatureErr) { t.Fatalf("%s: error = %v, want GenericSignatureError", name, err) }
+		if want := "function.callback.payload.field.Alpha.kind"; !strings.Contains(signatureErr.Reason, want) {
+			t.Fatalf("%s: error reason = %q, want deterministic path %q", name, signatureErr.Reason, want)
+		}
+	}
+}
+
+func TestGenericSignatureClosedRecordUnexpectedFieldDiagnosticIsDeterministic(t *testing.T) {
+	expected := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Known", Type: primitive("number")}}}
+	actualA := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Zulu", Type: primitive("text")}, {Name: "Alpha", Type: primitive("text")},
+		{Name: "Known", Type: primitive("number")},
+	}}
+	actualB := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Alpha", Type: primitive("text")}, {Name: "Known", Type: primitive("number")},
+		{Name: "Zulu", Type: primitive("text")},
+	}}
+	signature := GenericSignature{Function: Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "payload", Type: expected}},
+		Return: typePointer(primitive("boolean")),
+	}}
+	for name, actual := range map[string]Type{"forward": actualA, "reverse": actualB} {
+		actualFunction := Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "payload", Type: actual}},
+			Return: typePointer(primitive("boolean")),
+		}
+		_, _, err := signature.Instantiate(actualFunction)
+		var signatureErr *GenericSignatureError
+		if !errors.As(err, &signatureErr) { t.Fatalf("%s: error = %v, want GenericSignatureError", name, err) }
+		if want := "function.callback.payload.field.Alpha.unexpected"; !strings.Contains(signatureErr.Reason, want) {
+			t.Fatalf("%s: error reason = %q, want deterministic path %q", name, signatureErr.Reason, want)
+		}
+	}
+}
