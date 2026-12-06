@@ -6552,3 +6552,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Reject non-regular opened files and propagate open/stat/close failures.
 - [x] Add directory and symlink regressions proving failed verification leaves the committed manifest and intent unchanged.
 - [ ] Run gofmt, focused recovery tests, full tests, race detector, and vet on a functioning runner.
+
+
+## P10-314 — Exercise real WAL writer and rotation fencing
+
+- [x] Verify rotation refuses to seal while a real file WAL writer owns the active segment.
+- [x] Verify the writer can continue appending after a rejected rotation and that rotation succeeds after writer close.
+- [x] Verify a writer cannot open the active segment while the rotation-owned sibling fence exists, and can open after fence release.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet on a functioning runner.
