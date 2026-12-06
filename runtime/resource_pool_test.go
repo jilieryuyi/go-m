@@ -202,3 +202,27 @@ func TestResourcePoolLeaksReportOwnersAndAge(t *testing.T) {
 	if err := leaseA.Release(context.Background()); err != nil { t.Fatal(err) }
 	if err := leaseB.Release(context.Background()); err != nil { t.Fatal(err) }
 }
+
+func TestResourceLeaseConcurrentReleaseReturnsSameFailure(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "once", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return errors.New("cleanup failure") }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	const callers = 12
+	results := make(chan error, callers)
+	var wg sync.WaitGroup
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); results <- lease.Release(context.Background()) }()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err == nil || err.Error() != "cleanup failure" { t.Fatalf("concurrent Release returned %v, want cleanup failure", err) }
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("stats after concurrent release = %+v", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "once"); err == nil { t.Fatal("retry should retain cleanup failure") }
+}
