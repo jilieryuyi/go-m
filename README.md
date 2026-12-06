@@ -1235,3 +1235,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-209 — Persisted resource recovery task lifecycle](docs/P10-209.md)
+
+
+- [P10-210 — File-backed recovery task store](docs/P10-210.md)
