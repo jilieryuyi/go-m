@@ -67,6 +67,29 @@ evaluate members, allocate thunks, or wait for active evaluation. Components
 must be scheduled in the returned order; members within one component are
 mutually reachable and should be handled as a group.
 
+## Build a runtime incremental execution schedule
+
+```go
+work := next.IncrementalExecutionPlanFrom(previous)
+for _, step := range work.Steps {
+    // Each step is one SCC; do not split a cyclic component.
+    for _, member := range step.Members {
+        fmt.Printf("recompute: %s (reused=%v)\\n",
+            member.Identity, member.Reused)
+    }
+}
+for _, identity := range work.Unaffected {
+    fmt.Printf("retain if cache-compatible: %s\\n", identity)
+}
+```
+
+The returned steps are ordered dependency-first and use declarations from the
+current session. An affected SCC is included in full, even if only one member
+was an original edit seed. Removed identities are diagnostics, not runnable
+tasks. This API describes work; it does not itself evaluate expressions or
+dispatch concurrent tasks. Cache compatibility remains governed by the
+incremental session's environment and value-retention checks.
+
 ## Compare two execution plans
 
 ```go
