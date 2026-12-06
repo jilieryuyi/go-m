@@ -5957,3 +5957,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify failed callback collection is atomic.
 - [ ] Cover optional-parameter mismatch and nested callback double-variance reversal.
 - [ ] Run full semantic tests and CI with retrievable logs.
+
+
+### P9-188 — Double callback variance and optionality
+
+- [x] Verify two nested callback parameter reversals restore lower-bound inference.
+- [x] Reject nested optional-parameter incompatibility atomically.
+- [ ] Include precise nested callback paths in structural shape-mismatch diagnostics.
+- [ ] Cover three-level callback nesting and mixed callback return/parameter positions.
+- [ ] Run semantic tests and CI with retrievable logs.
