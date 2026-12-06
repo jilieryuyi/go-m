@@ -133,3 +133,40 @@ func BenchmarkMemberTypeCacheInvalidateSnapshotAcrossPartitions(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkMemberTypeCacheLRUSnapshotEviction(b *testing.B) {
+	const capacity = 64
+	const snapshots = capacity * 2
+	graphs := make([]*DependencyGraph, snapshots)
+	members := make([]*ast.SectionMember, snapshots)
+	for i := 0; i < snapshots; i++ {
+		program, diagnostics := parser.Parse("section Main; A = 1;")
+		if len(diagnostics) != 0 {
+			b.Fatalf("parse snapshot %d: %v", i, diagnostics)
+		}
+		graphs[i] = BuildDependencyGraph(program, Resolve(program))
+		for member := range graphs[i].Nodes {
+			if member.Name != nil && member.Name.Name == "A" {
+				members[i] = member
+				break
+			}
+		}
+		if members[i] == nil {
+			b.Fatalf("snapshot %d has no A member", i)
+		}
+	}
+	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{MaxSnapshots: capacity})
+	for i := 0; i < capacity; i++ {
+		if !cache.Store(graphs[i], members[i], primitive("number")) {
+			b.Fatalf("failed to seed snapshot %d", i)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		index := capacity + (i % capacity)
+		if !cache.Store(graphs[index], members[index], primitive("number")) {
+			b.Fatalf("failed to store snapshot %d", index)
+		}
+	}
+}
