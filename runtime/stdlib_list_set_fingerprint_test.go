@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"math/rand"
 	"testing"
 )
@@ -248,5 +249,54 @@ func TestEagerCompositeFingerprintRandomizedEqualityConformance(t *testing.T) {
 					i, j, leftFingerprint == rightFingerprint, equal, left.String(), right.String())
 			}
 		}
+	}
+}
+
+func TestEagerCompositeFingerprintDoesNotReorderRecordStorage(t *testing.T) {
+	record, err := RecordValue(
+		RecordField{Name: "z", Value: NumberFromInt64(1)},
+		RecordField{Name: "a", Value: NumberFromInt64(2)},
+		RecordField{Name: "m", Value: NumberFromInt64(3)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := eagerCompositeFingerprint(record); !ok {
+		t.Fatal("eager Record fingerprint unexpectedly rejected")
+	}
+	want := []string{"z", "a", "m"}
+	for index, name := range want {
+		field, fieldErr := record.RecordFieldAtWithContext(int64(index), NewEvaluationContext())
+		if fieldErr != nil {
+			t.Fatalf("read field %d: %v", index, fieldErr)
+		}
+		if field.Name != name {
+			t.Fatalf("field %d = %q, want original order %q", index, field.Name, name)
+		}
+	}
+}
+
+func BenchmarkEagerRecordFingerprintFieldCounts(b *testing.B) {
+	for _, count := range []int{4, 32, 256} {
+		b.Run(fmt.Sprintf("fields-%d", count), func(b *testing.B) {
+			fields := make([]RecordField, count)
+			for index := range fields {
+				fields[index] = RecordField{
+					Name: fmt.Sprintf("field-%04d", count-index),
+					Value: ListValue(NumberFromInt64(int64(index)), TextValue("payload")),
+				}
+			}
+			value, err := RecordValue(fields...)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ {
+				if _, ok := eagerCompositeFingerprint(value); !ok {
+					b.Fatal("eager Record fingerprint unexpectedly rejected")
+				}
+			}
+		})
 	}
 }
