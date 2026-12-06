@@ -170,7 +170,7 @@ func TestEmbeddedDocumentEqualityMatchesExportRecord(t *testing.T) {
 
 func TestValueEqualityIgnoresDeclaredTypeAnnotations(t *testing.T) {
 	left := NumberFromInt64(7).WithDeclaredType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})
-	right := NumberFromInt64(7).WithDeclaredType(semantic.Type{Kind: semantic.TypePrimitive, Name: "nullable", Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}})
+	right := NumberFromInt64(7).WithDeclaredType(semantic.NullableType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}))
 	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
 	if err != nil || !equal {
 		t.Fatalf("equality with distinct declared types = (%t, %v), want (true, nil)", equal, err)
