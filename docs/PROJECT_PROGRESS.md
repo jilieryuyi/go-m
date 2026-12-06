@@ -3671,3 +3671,8 @@ Expanded public M expression coverage to Record Difference, mixed scalar/composi
 ## P9-94 (2026-12-06)
 
 Added local membership-index counters for scalar probes/hits and composite structural comparisons/hits, plus a deterministic test of the counter contract. Next: use the counters and benchmarks to quantify composite lookup scaling before changing the lazy structural equality path. CI diagnosis remains open because the prior run failed the runner-only smoke job as well as Go jobs, with no step logs exposed.
+
+
+## P9-95 (2026-12-06)
+
+Added composite lookup scaling benchmark at 100, 1,000, and 10,000 Record entries, with nested List payloads and `cmp/op` plus allocation reporting. Next: benchmark execution and candidate index design; lazy evaluation and retry semantics remain non-negotiable constraints.
