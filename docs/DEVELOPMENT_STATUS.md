@@ -13318,5 +13318,6 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added bounded lifecycle audit events with monotonic sequence numbers, UTC timestamps, owner labels, action names, and error text. AuditEvents supports incremental reads by sequence and returns detached copies.
 - Recorded resource acquisitions, dependency declarations/rejections, primary cleanup transitions, dependency release transitions, retries, and manager shutdown.
 - Added aggregate audit event count to ResourceManagerStats.
+- Bound each resource identity to a fixed dependency set; repeated identical declarations are allowed and conflicting declarations are rejected to prevent graph drift.
 - Added regression tests for graph topology and determinism, detached snapshots, audit sequence/filtering, aggregate counts, and bounded retention.
-- Validation is pending: no successful exact-HEAD CI result has been confirmed; see docs/P10-191.md.
+- Validation remains blocked: workflow run 12460 failed all five jobs, including runner/artifact smoke; logs/artifacts were unavailable, so the cause is unknown. No successful exact-HEAD test, race, vet, formatting, or fuzz result is claimed. See docs/P10-191.md.
