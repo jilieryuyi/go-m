@@ -368,89 +368,98 @@ func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 // payload information. A nil nullable payload is treated like an unknown
 // annotation, not as a conflicting concrete type.
 func normalizeGenericConstraintEvidence(typ Type) Type {
-	if typ.Kind != TypeNullable { return typ }
-	if typ.Item == nil { return UnknownType() }
-	// Reuse NullableType's canonicalization instead of rebuilding the wrapper
-	// directly. Raw Type values can bypass the constructor and otherwise retain
-	// semantically redundant forms such as nullable<unknown> or nullable<never>.
-	return NullableType(normalizeGenericConstraintEvidence(*typ.Item))
+	nullable := false
+	for typ.Kind == TypeNullable {
+		nullable = true
+		if typ.Item == nil { return UnknownType() }
+		typ = *typ.Item
+	}
+	if nullable { return NullableType(typ) }
+	return typ
 }
-
-// mergeCompatibleGenericConstraintEvidence preserves the generic solver's
-// neutral-evidence rules recursively. MergeTypes is a general common-supertype
-// operation where unknown widens to any; generic evidence instead treats
-// unknown and never as neutral, including inside containers.
 func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
-	left = normalizeGenericConstraintEvidence(left)
-	right = normalizeGenericConstraintEvidence(right)
-	if left.Kind == TypeUnknown { return cloneType(right) }
-	if right.Kind == TypeUnknown { return cloneType(left) }
-	if left.Kind == TypeNever { return cloneType(right) }
-	if right.Kind == TypeNever { return cloneType(left) }
-	if left.Kind == TypeAny || right.Kind == TypeAny { return AnyType() }
-
-	if left.Kind == TypeNullable || right.Kind == TypeNullable || left.Kind == TypeNull || right.Kind == TypeNull {
-		leftNullable, rightNullable := left.Kind == TypeNullable, right.Kind == TypeNullable
-		if leftNullable { left = typeOrUnknown(left.Item) }
-		if rightNullable { right = typeOrUnknown(right.Item) }
-		if left.Kind == TypeNull && right.Kind == TypeNull { return Type{Kind: TypeNull} }
-		if left.Kind == TypeNull { return NullableType(right) }
-		if right.Kind == TypeNull { return NullableType(left) }
-		merged := mergeCompatibleGenericConstraintEvidence(left, right)
-		if leftNullable || rightNullable { return NullableType(merged) }
-		return merged
+	type task struct { left,right Type; destination *Type; exitNullable bool }
+	var result Type
+	stack:=[]task{{left:left,right:right,destination:&result}}
+	pushMerge:=func(l,r Type,destination *Type,wrap bool){
+		if wrap { stack=append(stack,task{destination:destination,exitNullable:true}) }
+		stack=append(stack,task{left:l,right:r,destination:destination})
 	}
-
-	switch left.Kind {
-	case TypeList:
-		item := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
-		return Type{Kind: TypeList, Item: typePointer(item)}
-	case TypeTable:
-		row := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
-		return Type{Kind: TypeTable, Row: typePointer(row)}
-	case TypeRecord:
-		fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
-		rightFields := make(map[string]TypeField, len(right.Fields))
-		leftNames := make(map[string]struct{}, len(left.Fields))
-		for _, field := range right.Fields { rightFields[field.Name] = field }
-		for _, field := range left.Fields {
-			leftNames[field.Name] = struct{}{}
-			if other, ok := rightFields[field.Name]; ok {
-				fields = append(fields, TypeField{Name:field.Name, Type:mergeCompatibleGenericConstraintEvidence(field.Type, other.Type), Optional:field.Optional || other.Optional})
-			} else {
-				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		if current.exitNullable {
+			*current.destination=NullableType(*current.destination)
+			continue
+		}
+		l:=normalizeGenericConstraintEvidence(current.left)
+		r:=normalizeGenericConstraintEvidence(current.right)
+		d:=current.destination
+		if l.Kind==TypeUnknown { *d=cloneTypeGraph(r);continue }
+		if r.Kind==TypeUnknown { *d=cloneTypeGraph(l);continue }
+		if l.Kind==TypeNever { *d=cloneTypeGraph(r);continue }
+		if r.Kind==TypeNever { *d=cloneTypeGraph(l);continue }
+		if l.Kind==TypeAny||r.Kind==TypeAny { *d=AnyType();continue }
+		if l.Kind==TypeNullable||r.Kind==TypeNullable||l.Kind==TypeNull||r.Kind==TypeNull {
+			ln,rn:=l.Kind==TypeNullable,r.Kind==TypeNullable
+			if ln { l=typeOrUnknown(l.Item) }
+			if rn { r=typeOrUnknown(r.Item) }
+			if l.Kind==TypeNull&&r.Kind==TypeNull { *d=Type{Kind:TypeNull};continue }
+			if l.Kind==TypeNull { *d=NullableType(cloneTypeGraph(r));continue }
+			if r.Kind==TypeNull { *d=NullableType(cloneTypeGraph(l));continue }
+			child:=new(Type);*d=Type{Kind:TypeUnknown}
+			*d=Type{Kind:TypeNullable,Item:child}
+			pushMerge(l,r,child,ln||rn)
+			continue
+		}
+		switch l.Kind {
+		case TypeList:
+			child:=new(Type);*d=Type{Kind:TypeList,Item:child}
+			pushMerge(typeOrUnknown(l.Item),typeOrUnknown(r.Item),child,false)
+		case TypeTable:
+			child:=new(Type);*d=Type{Kind:TypeTable,Row:child}
+			pushMerge(typeOrUnknown(l.Row),typeOrUnknown(r.Row),child,false)
+		case TypeRecord:
+			fields:=make([]TypeField,0,len(l.Fields)+len(r.Fields))
+			rightFields:=make(map[string]TypeField,len(r.Fields))
+			leftNames:=make(map[string]struct{},len(l.Fields))
+			for _,field:=range r.Fields { rightFields[field.Name]=field }
+			for _,field:=range l.Fields {
+				leftNames[field.Name]=struct{}{}
+				if other,ok:=rightFields[field.Name];ok {
+					fields=append(fields,TypeField{Name:field.Name,Optional:field.Optional||other.Optional})
+				} else {
+					fields=append(fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:true})
+				}
 			}
-		}
-		for _, field := range right.Fields {
-			if _, exists := leftNames[field.Name]; !exists {
-				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+			for _,field:=range r.Fields {
+				if _,exists:=leftNames[field.Name];!exists {
+					fields=append(fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:true})
+				}
 			}
+			sort.Slice(fields,func(i,j int)bool{return fields[i].Name<fields[j].Name})
+			*d=Type{Kind:TypeRecord,Fields:fields,Open:l.Open||r.Open}
+			for i,field:=range l.Fields {
+				if other,ok:=rightFields[field.Name];ok {
+					for j:=range fields { if fields[j].Name==field.Name { pushMerge(field.Type,other.Type,&fields[j].Type,false);break } }
+				}
+				_ = i
+			}
+		case TypeFunction:
+			merged:=Type{Kind:TypeFunction,Parameters:make([]FunctionTypeParameter,len(l.Parameters))}
+			for i:=range l.Parameters {
+				lp,rp:=l.Parameters[i],r.Parameters[i]
+				parameter,_:=intersectParameterDomains(effectiveFunctionParameterType(lp),effectiveFunctionParameterType(rp))
+				name:=lp.Name;if name!=rp.Name{name=""}
+				merged.Parameters[i]=FunctionTypeParameter{Name:name,Type:parameter,Optional:lp.Optional&&rp.Optional}
+			}
+			merged.Return=new(Type);*d=merged
+			pushMerge(typeOrUnknown(l.Return),typeOrUnknown(r.Return),merged.Return,false)
+		default:
+			*d=MergeTypes(l,r)
 		}
-		// Record field order is not semantically significant. Canonicalize it
-		// so evidence merging is commutative and produces stable cache keys,
-		// diagnostics, and inferred signatures regardless of input order.
-		sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
-		return Type{Kind:TypeRecord, Fields:fields, Open:left.Open || right.Open}
-	case TypeFunction:
-		merged := Type{Kind:TypeFunction}
-		for index := range left.Parameters {
-			lp, rp := left.Parameters[index], right.Parameters[index]
-			parameter, _ := intersectParameterDomains(effectiveFunctionParameterType(lp), effectiveFunctionParameterType(rp))
-			name := lp.Name
-			if name != rp.Name { name = "" }
-			merged.Parameters = append(merged.Parameters, FunctionTypeParameter{Name:name, Type:parameter, Optional:lp.Optional && rp.Optional})
-		}
-		result := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
-		merged.Return = typePointer(result)
-		return merged
-	default:
-		return MergeTypes(left, right)
 	}
+	return result
 }
-
-// genericConstraintEvidenceCompatible checks compatibility recursively before
-// widening incompatible nested positions. Explicit any and unknown evidence
-// remain permissive; concrete conflicts do not.
 func genericConstraintEvidenceCompatible(left, right Type) bool {
 	leftRoot, rightRoot := left, right
 	type task struct { left, right Type; leftID, rightID *Type }
