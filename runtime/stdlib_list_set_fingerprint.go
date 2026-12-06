@@ -8,6 +8,7 @@ import "strconv"
 func eagerCompositeFingerprint(value Value) (string,bool) {
 	encoded:=make([]byte,0,128)
 	var appendValue func(Value,int) bool
+	var fingerprintErr error
 	appendLength:=func(n int) { encoded=strconv.AppendInt(encoded,int64(n),10); encoded=append(encoded,':') }
 	appendString:=func(s string) { appendLength(len(s)); encoded=append(encoded,s...) }
 	appendValue=func(v Value,depth int) bool {
@@ -34,6 +35,7 @@ func eagerCompositeFingerprint(value Value) (string,bool) {
 		default: return false
 		}
 	}
-	if !appendValue(value,0) { return "",false }
-	return string(encoded),true
-}
+	if !appendValue(value,0) {
+		if fingerprintErr != nil { return "",false,fingerprintErr }
+		return "",false,nil
+	}
