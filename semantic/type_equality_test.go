@@ -118,3 +118,33 @@ func TestTypesEqualMatchesFingerprintForOptionalParameterDomains(t *testing.T) {
 		t.Fatalf("equivalent optional parameter signature missed cache: got %#v, hit=%v", got, ok)
 	}
 }
+
+
+func func TestEqualTypesDelegatesToTypesEqualForOptionalParameterDomains(t *testing.T) {
+	number := primitive("number")
+	left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: number, Optional: true},
+	}}
+	right := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "input", Type: NullableType(number), Optional: true},
+	}}
+	if !TypesEqual(left, right) || !EqualTypes(left, right) {
+		t.Fatal("all public structural equality entry points must agree on optional parameter domains")
+	}
+}
+
+func TestFunctionAssignabilityUsesEffectiveOptionalParameterDomains(t *testing.T) {
+	number := primitive("number")
+	optionalNumber := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: number, Optional: true},
+	}}
+	optionalNullableNumber := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "input", Type: NullableType(number), Optional: true},
+	}}
+	if !IsAssignable(optionalNumber, optionalNullableNumber) || !IsAssignable(optionalNullableNumber, optionalNumber) {
+		t.Fatal("optional number and optional nullable number function parameters should have equivalent domains")
+	}
+	if IsAssignable(optionalNumber, Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "required", Type: number}}}) {
+		t.Fatal("a function that requires an argument must not satisfy an optional-argument contract")
+	}
+}
