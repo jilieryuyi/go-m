@@ -16,6 +16,15 @@ func TestMemberTypeCacheInvalidatesIdentityThatBecomesAmbiguous(t *testing.T) {
 		t.Fatalf("ambiguous identities = %#v, want Main!A", diff.Ambiguous)
 	}
 	plan := diff.PlanIncrementalAnalysisByKind(oldGraph, newGraph, MemberDependencyType)
+	invalidated := make(map[MemberIdentity]bool, len(plan.InvalidatedIdentities))
+	for _, identity := range plan.InvalidatedIdentities {
+		invalidated[identity] = true
+	}
+	for _, identity := range []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "TypeConsumer"}} {
+		if !invalidated[identity] {
+			t.Fatalf("invalidation closure omitted %s: %#v", identity, plan.InvalidatedIdentities)
+		}
+	}
 
 	find := func(graph *DependencyGraph, name string) *ast.SectionMember {
 		t.Helper()
