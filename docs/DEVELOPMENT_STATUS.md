@@ -13767,3 +13767,14 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - This implementation is safe for one store instance in one process. It does not provide cross-process locking/CAS, multi-file transactionality with the group-state or lease stores, or a distributed consensus guarantee.
 - Added restart, stale-owner, idempotency, generation-regression, historical-effect, detached-payload, and file-permission tests.
 - Exact-HEAD gofmt/build/test/race/vet are not claimed; no successful CI run is yet confirmed. See docs/P10-236.md.
+
+
+## P10-237 — Cross-process fenced file CAS (2026-12-07)
+
+- Upgraded the fenced snapshot to version 2 with a durable monotonically increasing Revision; version-1 snapshots remain readable and are upgraded on the next mutation.
+- Every mutating operation claims an atomic sibling lock directory, reloads and validates the latest snapshot while holding the lock, then atomically replaces the file. Independent store instances therefore do not overwrite each other's stale in-memory snapshots on supported local filesystems.
+- Added `Revision` and `ActivateOwnershipIfRevision`; the expected revision is checked under the inter-process lock, so only one writer can win a given revision.
+- Added independent-instance stale-owner rejection, concurrent multi-instance no-lost-update, and revision-CAS conflict tests.
+- Lock directories are deliberately fail-closed: if a process crashes while holding one, automatic stale-lock reclamation is not attempted. Operators must inspect and remove a stale lock only after verifying no writer is active. Network filesystems and cross-host locking are not guaranteed.
+- Read-only `GetEffect` reads the instance's last refreshed in-memory snapshot; call `Revision(ctx)` to refresh the durable view before making coordination decisions.
+- Exact-HEAD gofmt/build/test/race/vet remain unverified; no CI pass is claimed. See docs/P10-237.md.
