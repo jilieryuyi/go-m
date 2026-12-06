@@ -883,49 +883,92 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 }
 
 func joinNestedBranchTypes(a, b Type) (Type, bool) {
-	if a.Kind == TypeUnknown { return cloneType(b), true }
-	if b.Kind == TypeUnknown { return cloneType(a), true }
-
-	if a.Kind == TypeNever { return cloneType(b), true }
-	if b.Kind == TypeNever { return cloneType(a), true }
-	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
-	if a.Kind == TypeNull {
-		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
-		if b.Kind == TypeNullable { return cloneType(b), true }
-		return Type{Kind: TypeNullable, Item: typePointer(b)}, true
-	}
-	if b.Kind == TypeNull {
-		if a.Kind == TypeNullable { return cloneType(a), true }
-		return Type{Kind: TypeNullable, Item: typePointer(a)}, true
-	}
-	// Type variables carry identity, not merely a placeholder shape. Only the
-	// same variable can be preserved without solving its generic constraints.
-	if a.Kind == TypeVariable || b.Kind == TypeVariable {
-		if a.Kind == TypeVariable && b.Kind == TypeVariable && a.Name == b.Name {
-			return cloneType(a), true
+	type task struct { left,right Type; destination *Type }
+	var result Type
+	stack:=[]task{{left:a,right:b,destination:&result}}
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		left,right,d:=current.left,current.right,current.destination
+		if left.Kind==TypeUnknown { *d=cloneTypeGraph(right);continue }
+		if right.Kind==TypeUnknown { *d=cloneTypeGraph(left);continue }
+		if left.Kind==TypeNever { *d=cloneTypeGraph(right);continue }
+		if right.Kind==TypeNever { *d=cloneTypeGraph(left);continue }
+		if left.Kind==TypeAny||right.Kind==TypeAny { *d=AnyType();continue }
+		if left.Kind==TypeNull {
+			if right.Kind==TypeNull { *d=Type{Kind:TypeNull} } else if right.Kind==TypeNullable { *d=cloneTypeGraph(right) } else { *d=NullableType(cloneTypeGraph(right)) }
+			continue
 		}
-		return Type{}, false
+		if right.Kind==TypeNull {
+			if left.Kind==TypeNullable { *d=cloneTypeGraph(left) } else { *d=NullableType(cloneTypeGraph(left)) }
+			continue
+		}
+		if left.Kind==TypeVariable||right.Kind==TypeVariable {
+			if left.Kind==TypeVariable&&right.Kind==TypeVariable&&left.Name==right.Name { *d=cloneTypeGraph(left);continue }
+			return Type{},false
+		}
+		if left.Kind==TypeNullable||right.Kind==TypeNullable {
+			leftInner,rightInner:=left,right
+			if left.Kind==TypeNullable { leftInner=typeOrUnknown(left.Item) }
+			if right.Kind==TypeNullable { rightInner=typeOrUnknown(right.Item) }
+			child:=new(Type)
+			*d=Type{Kind:TypeNullable,Item:child}
+			stack=append(stack,task{left:leftInner,right:rightInner,destination:child})
+			continue
+		}
+		if left.Kind==right.Kind {
+			switch left.Kind {
+			case TypeList:
+				child:=new(Type);*d=Type{Kind:TypeList,Item:child}
+				stack=append(stack,task{left:typeOrUnknown(left.Item),right:typeOrUnknown(right.Item),destination:child})
+				continue
+			case TypeTable:
+				child:=new(Type);*d=Type{Kind:TypeTable,Row:child}
+				stack=append(stack,task{left:typeOrUnknown(left.Row),right:typeOrUnknown(right.Row),destination:child})
+				continue
+			case TypeRecord:
+				joined:=Type{Kind:TypeRecord,Open:left.Open||right.Open}
+				rightFields:=make(map[string]TypeField,len(right.Fields))
+				for _,field:=range right.Fields { if _,exists:=rightFields[field.Name];!exists { rightFields[field.Name]=field } }
+				leftNames:=make(map[string]struct{},len(left.Fields))
+				for _,field:=range left.Fields {
+					leftNames[field.Name]=struct{}{}
+					other,exists:=rightFields[field.Name]
+					if !exists {
+						joined.Open=true
+						joined.Fields=append(joined.Fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:true})
+						continue
+					}
+					joined.Fields=append(joined.Fields,TypeField{Name:field.Name,Optional:field.Optional||other.Optional})
+				}
+				for _,field:=range right.Fields {
+					if _,exists:=leftNames[field.Name];exists { continue }
+					joined.Open=true
+					joined.Fields=append(joined.Fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:true})
+				}
+				*d=joined
+				for i:=range joined.Fields {
+					if other,exists:=rightFields[joined.Fields[i].Name];exists {
+						for _,field:=range left.Fields {
+							if field.Name==joined.Fields[i].Name {
+								stack=append(stack,task{left:field.Type,right:other.Type,destination:&d.Fields[i].Type})
+								break
+							}
+						}
+					}
+				}
+				continue
+			case TypeFunction:
+				joined,ok:=joinFunctionBranchTypes(left,right)
+				if !ok { return Type{},false }
+				*d=joined
+				continue
+			}
+		}
+		if IsAssignable(left,right) { *d=cloneTypeGraph(right);continue }
+		if IsAssignable(right,left) { *d=cloneTypeGraph(left);continue }
+		return Type{},false
 	}
-	if a.Kind == TypeNullable && b.Kind == TypeNullable {
-		left, right := typeOrUnknown(a.Item), typeOrUnknown(b.Item)
-		item, ok := joinNestedBranchTypes(left, right)
-		if !ok { return Type{}, false }
-		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
-	}
-	if a.Kind == TypeNullable {
-		item, ok := joinNestedBranchTypes(typeOrUnknown(a.Item), b)
-		if !ok { return Type{}, false }
-		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
-	}
-	if b.Kind == TypeNullable {
-		item, ok := joinNestedBranchTypes(a, typeOrUnknown(b.Item))
-		if !ok { return Type{}, false }
-		return Type{Kind: TypeNullable, Item: typePointer(item)}, true
-	}
-	if joined, ok := joinStructuralBranchTypes(a, b); ok { return joined, true }
-	if IsAssignable(a, b) { return cloneType(b), true }
-	if IsAssignable(b, a) { return cloneType(a), true }
-	return Type{}, false
+	return result,true
 }
 
 func (in *typeInferencer) requireOperand(actual Type, expected string, span ast.Span) {
