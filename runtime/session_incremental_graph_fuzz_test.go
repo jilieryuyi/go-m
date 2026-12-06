@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"fmt"
 	"testing"
 )
@@ -64,6 +65,17 @@ func FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs(f *testing.F) {
 			full, err := NewEvaluationSession(nil, program, environment, uint64(revision+1))
 			if err != nil {
 				t.Fatalf("revision %d create full session: %v", revision, err)
+			}
+			if previous != nil {
+				plan := incremental.IncrementalExecutionPlanFrom(previous)
+				workers := int(seed%4) + 1
+				report, executeErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
+				if executeErr != nil {
+					t.Fatalf("revision %d execute incremental plan with %d workers: %v (report %+v)", revision, workers, executeErr, report)
+				}
+				if report.Completed != len(plan.Steps) {
+					t.Fatalf("revision %d completed %d of %d planned steps (report %+v)", revision, report.Completed, len(plan.Steps), report)
+				}
 			}
 			incrementalValue, err := incremental.Evaluate()
 			if err != nil {
