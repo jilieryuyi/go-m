@@ -33,11 +33,12 @@ func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)ReaderCount()(int,error)
 }
 func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)Release()error{if g==nil||g.lock==nil{return nil};l:=g.lock;g.lock=nil;return l.release()}
 type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct{path string;file *os.File;info os.FileInfo}
-func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(*FileResourceRecoveryTaskConsumerWALReaderLeaseV1,error){
+func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(retLease *FileResourceRecoveryTaskConsumerWALReaderLeaseV1,retErr error){
  if directory==""{return nil,fmt.Errorf("empty WAL reader lease directory")}
  absolute,err:=filepath.Abs(directory);if err!=nil{return nil,err}
  if err=os.MkdirAll(absolute,0700);err!=nil{return nil,err}
- gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute);if err!=nil{return nil,err};defer gate.Release()
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute);if err!=nil{return nil,err}
+ defer func(){if releaseErr:=gate.Release();releaseErr!=nil{retErr=errors.Join(retErr,releaseErr);if retLease!=nil{_ = retLease.Release();retLease=nil}}}()
  if _,err=os.Lstat(filepath.Join(absolute,resourceRecoveryTaskConsumerWALRetentionFenceNameV1));err==nil{return nil,ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1}else if !errors.Is(err,os.ErrNotExist){return nil,err}
  dir:=filepath.Join(absolute,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
  if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
