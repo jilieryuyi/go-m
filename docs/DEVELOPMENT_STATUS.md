@@ -92,6 +92,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extended the GLB regression to assert both the stored parameter type (`any`) and its effective domain (`nullable<any>`), while retaining lower-bound assignability checks.
 - Exact-HEAD CI and local Go execution remain unavailable; no passing test result is claimed.
 
+### P9-147 — Multi-parameter callable GLB and primitive-domain widening
+
+- Fixed callable Meet composition when contravariant parameter domains are different primitive types: their representable upper bound is widened to `any` instead of making the entire function intersection unrepresentable.
+- Added a three-parameter regression covering conflicting parameter names, mixed required/optional positions, explicit Nullable types, and lower-bound assignability.
+- The regression checks that parameter names are discarded when positional labels disagree, Optional is retained if either callable accepts omission, and requiredness is retained when both require the argument.
+- Exact-HEAD CI and local Go execution remain pending; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
