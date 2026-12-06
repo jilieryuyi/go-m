@@ -1323,3 +1323,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-293 — Single-process WAL file append and tail recovery](docs/P10-293.md)
 - [P10-303 — Linear-time WAL segment retention proof lookup](docs/P10-303.md)
 - [P10-304 — Append-only WAL manifest history](docs/P10-304.md)
+- [P10-305 — Active WAL identity fencing during rotation](docs/P10-305.md)
