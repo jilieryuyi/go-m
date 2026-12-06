@@ -159,8 +159,8 @@ func TestCloneTypeDetachesSlicesAndPreservesGraphTopology(t *testing.T) {
 	recursive := Type{Kind: TypeList}
 	recursive.Item = &recursive
 	cycleClone := CloneType(recursive)
-	if cycleClone.Item == &recursive || cycleClone.Item != &cycleClone {
-		t.Fatal("clone did not detach and preserve recursive pointer cycle")
+	if cycleClone.Item == &recursive || cycleClone.Item == nil || cycleClone.Item.Item != cycleClone.Item {
+		t.Fatal("clone did not detach and preserve the recursive pointer-node cycle")
 	}
 }
 
@@ -197,5 +197,32 @@ func TestCloneTypePreservesNilAndEmptySlices(t *testing.T) {
 	}
 	if cloned.Parameters != nil {
 		t.Fatal("nil Parameters slice became non-nil")
+	}
+}
+
+
+func TestTypeGraphTraversalHandlesDeepAcyclicAndCyclicGraphs(t *testing.T) {
+	const depth = 20000
+	root := Type{Kind: TypeList}
+	current := &root
+	for index := 0; index < depth; index++ {
+		next := Type{Kind: TypeList}
+		current.Item = &next
+		current = &next
+	}
+
+	if err := ValidateAcyclicType(root); err != nil {
+		t.Fatalf("deep acyclic graph rejected: %v", err)
+	}
+	if typeGraphHasCycle(root) {
+		t.Fatal("deep acyclic graph reported as cyclic")
+	}
+
+	current.Item = &root
+	if err := ValidateAcyclicType(root); err == nil || !strings.Contains(err.Error(), "recursive semantic type") {
+		t.Fatalf("deep cycle was not diagnosed: %v", err)
+	}
+	if !typeGraphHasCycle(root) {
+		t.Fatal("deep cyclic graph was not detected")
 	}
 }
