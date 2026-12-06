@@ -221,6 +221,16 @@ func TestTaskLeaseStoreCompletionIsTerminalAcrossImplementations(t *testing.T) {
 			lease, err := tc.store.Acquire("terminal-run", "terminal-task", "worker-a", now, time.Minute)
 			if err != nil { t.Fatal(err) }
 			if err := tc.store.Complete(lease, now.Add(time.Second)); err != nil { t.Fatal(err) }
+			// Retrying completion after a crash between shared commit and local
+			// snapshot publication must be idempotent for the exact same lease.
+			if err := tc.store.Complete(lease, now.Add(2*time.Second)); err != nil {
+				t.Fatalf("idempotent completion: %v", err)
+			}
+			stale := lease
+			stale.WorkerID = "different-worker"
+			if err := tc.store.Complete(stale, now.Add(2*time.Second)); !errors.Is(err, ErrTableIncrementalTaskLeaseFenced) {
+				t.Fatalf("different completed owner error=%v; want fenced", err)
+			}
 			if current, err := tc.store.IsCurrent(lease, now.Add(2*time.Second)); err != nil || current {
 				t.Fatalf("completed lease current=%v err=%v; want false,nil", current, err)
 			}
