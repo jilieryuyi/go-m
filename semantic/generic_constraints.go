@@ -351,8 +351,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 				if len(relation.Locations) != before {
 					sortGenericSourceSpans(relation.Locations)
 					s.relationVersion++
-					s.componentGraphCached = false
-					s.componentGraphCache = GenericConstraintComponentGraph{}
+					s.advanceCachedComponentGraphVersion()
 				}
 			}
 			return nil
@@ -375,6 +374,63 @@ type GenericSubtypeRelationKey struct {
 	Super string
 }
 
+// advanceCachedComponentGraphVersion preserves a warm topology cache across
+// provenance-only mutations. The graph contains no source locations.
+func (s *GenericConstraintSet) advanceCachedComponentGraphVersion() {
+	if s == nil || !s.componentGraphCached || s.componentGraphVersion+1 != s.relationVersion {
+		return
+	}
+	s.componentGraphVersion = s.relationVersion
+}
+
+// updateCachedComponentGraphForRemovedRelation removes a condensation edge
+// only when no remaining variable-level relation represents it. Removing an
+// edge internal to an SCC may split that SCC, so it always falls back to a
+// complete SCC rebuild.
+func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub, super string) {
+	if s == nil || !s.componentGraphCached || s.componentGraphVersion+1 != s.relationVersion {
+		return
+	}
+	componentOf := make(map[string]int)
+	for index, component := range s.componentGraphCache.Components {
+		for _, name := range component {
+			componentOf[name] = index
+		}
+	}
+	from, fromOK := componentOf[sub]
+	to, toOK := componentOf[super]
+	if !fromOK || !toOK {
+		s.invalidateComponentGraphCache()
+		return
+	}
+	if from == to {
+		s.invalidateComponentGraphCache()
+		return
+	}
+	for _, relation := range s.relations {
+		otherFrom, otherFromOK := componentOf[relation.Sub]
+		otherTo, otherToOK := componentOf[relation.Super]
+		if otherFromOK && otherToOK && otherFrom == from && otherTo == to {
+			s.componentGraphVersion = s.relationVersion
+			return
+		}
+	}
+	graph := &s.componentGraphCache
+	filtered := graph.Edges[:0]
+	for _, edge := range graph.Edges {
+		if edge != [2]int{from, to} {
+			filtered = append(filtered, edge)
+		}
+	}
+	graph.Edges = filtered
+	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
+	if len(graph.TopologicalOrder) != len(graph.Components) {
+		s.invalidateComponentGraphCache()
+		return
+	}
+	s.componentGraphVersion = s.relationVersion
+}
+
 // RemoveSubtypeRelation removes the complete logical Sub <: Super edge,
 // including every declaration origin. It returns false when the edge is absent.
 func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
@@ -383,8 +439,7 @@ func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
 		if relation.Sub != sub || relation.Super != super { continue }
 		s.relations = append(s.relations[:index], s.relations[index+1:]...)
 		s.relationVersion++
-		s.componentGraphCached = false
-		s.componentGraphCache = GenericConstraintComponentGraph{}
+		s.updateCachedComponentGraphForRemovedRelation(relation.Sub, relation.Super)
 		return true
 	}
 	return false
@@ -440,8 +495,7 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 	if !found { return fmt.Errorf("generic subtype relation %q <: %q does not exist", sub, super) }
 	if changed {
 		staged.relationVersion++
-		staged.componentGraphCached = false
-		staged.componentGraphCache = GenericConstraintComponentGraph{}
+		staged.advanceCachedComponentGraphVersion()
 	}
 	*s = *staged
 	return nil
@@ -497,8 +551,7 @@ func (s *GenericConstraintSet) RemoveSubtypeRelationOrigin(originID string) bool
 				}
 				if len(locations) == 0 { relation.Location = nil } else { primary := locations[0]; relation.Location = &primary }
 				s.relationVersion++
-				s.componentGraphCached = false
-				s.componentGraphCache = GenericConstraintComponentGraph{}
+				s.advanceCachedComponentGraphVersion()
 				return true
 			}
 		}
