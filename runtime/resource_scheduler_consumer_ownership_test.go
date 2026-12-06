@@ -47,13 +47,10 @@ func TestOwnershipTokenRejectsStaleEpochMemberAndLeaseGeneration(t *testing.T) {
 	if err:=groups.CompareAndSwap(ctx,4,staleEpoch); err!=nil { t.Fatal(err) }
 	if err:=ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx,groups,leases,token); err==nil { t.Fatal("stale epoch accepted") }
 
-	if err:=groups.CompareAndSwap(ctx,5,stateWithRevision(ownershipTestState("worker",4,8),6)); err!=nil { t.Fatal(err) }
-	if err:=ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx,groups,leases,token); err==nil { t.Fatal("stale member generation accepted") }
-}
-
-func stateWithRevision(state ResourceRecoveryTaskConsumerGroupState, revision uint64) ResourceRecoveryTaskConsumerGroupState {
-	state.Revision=revision
-	return state
+	memberGroups:=NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+	memberState:=ownershipTestState("worker",4,8)
+	if err:=memberGroups.CompareAndSwap(ctx,0,memberState); err!=nil { t.Fatal(err) }
+	if err:=ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx,memberGroups,leases,token); err==nil { t.Fatal("stale member generation accepted") }
 }
 
 func TestOwnershipTokenRejectsReacquiredLeaseGeneration(t *testing.T) {
