@@ -13114,3 +13114,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Retention updates the existing invalidation counter and reports removed entries. It does not infer reachability or prune automatically.
 - Added tests for current/clone retention, old and future snapshot pruning, empty-set clearing, and statistics.
 - Added `docs/P10-147.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
+
+## P10-148 — Concurrent snapshot retention and migration (2026-12-06)
+
+- Extended the member type cache concurrency suite with twelve workers concurrently exercising Get, Store, RetainSnapshots, ApplyPlan, InvalidateSnapshot, and Stats across three immutable graph snapshots.
+- The regression establishes a deterministic retention boundary after workers quiesce, then verifies the retained snapshot can be repopulated with the expected member entries.
+- Kept the existing concurrent lifecycle test, which additionally covers Clear.
+- Documented the concurrency contract: individual cache operations are serialized, but a caller's separate retention and store calls are not one transaction; writers must be coordinated before establishing a strict final retention boundary.
+- Added `docs/P10-148.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
