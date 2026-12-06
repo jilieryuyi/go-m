@@ -82,32 +82,56 @@ func (s GenericSignature) Validate() error {
 // Instantiate checks an actual callable type against the generic function
 // signature, solves its substitutions atomically, enforces declared bounds,
 // and returns a detached concrete signature.
+// Instantiate checks an actual callable type against the generic function
+// signature, collects variance-aware constraints, solves them, enforces
+// declared bounds, and returns detached instantiated types.
 func (s GenericSignature) Instantiate(actual Type) (Type, map[string]Type, error) {
+	return s.InstantiateCached(actual, nil)
+}
+
+// InstantiateCached is the unified generic-instantiation entry point. It
+// collects structural constraints using function variance, solves them through
+// the shared constraint engine (optionally using its inference cache), and
+// uses structural unification only to fill variables that have no lower-bound
+// solution, such as variables occurring exclusively in contravariant positions.
+func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInferenceCache) (Type, map[string]Type, error) {
 	if err := s.Validate(); err != nil { return Type{}, nil, err }
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
 		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types"}
 	}
-	substitution := make(map[string]Type, len(s.Parameters))
+
+	constraints := NewGenericConstraintSet()
+	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
+		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature"}
+	}
+	inferred, err := constraints.SolveCached(cache)
+	if err != nil { return Type{}, nil, err }
+
+	// Preserve the structural unifier as a completion step for upper-only
+	// variables. Seed it with solved lower-bound substitutions so it cannot
+	// silently replace the constraint engine's selected solution.
+	substitution := cloneTypeSubstitution(inferred)
 	if err := unifyTypeVariablesDetailed(s.Function, actual, substitution); err != nil {
 		return Type{}, nil, err
 	}
+
 	parameters := append([]GenericParameter(nil), s.Parameters...)
 	sort.Slice(parameters, func(i, j int) bool { return parameters[i].Name < parameters[j].Name })
 	for _, parameter := range parameters {
-		inferred, exists := substitution[parameter.Name]
-		if !exists || inferred.Kind == TypeUnknown || inferred.Kind == TypeVariable {
+		inferredType, exists := substitution[parameter.Name]
+		if !exists || inferredType.Kind == TypeUnknown || inferredType.Kind == TypeVariable {
 			return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"could not infer a concrete type"}
 		}
 		if parameter.LowerBound != nil {
 			lower := SubstituteType(*parameter.LowerBound, substitution)
-			if !IsAssignable(lower, inferred) {
-				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferred.String()+" violates lower bound "+lower.String()}
+			if !IsAssignable(lower, inferredType) {
+				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates lower bound "+lower.String()}
 			}
 		}
 		if parameter.UpperBound != nil {
 			upper := SubstituteType(*parameter.UpperBound, substitution)
-			if !IsAssignable(inferred, upper) {
-				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferred.String()+" violates upper bound "+upper.String()}
+			if !IsAssignable(inferredType, upper) {
+				return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates upper bound "+upper.String()}
 			}
 		}
 	}
