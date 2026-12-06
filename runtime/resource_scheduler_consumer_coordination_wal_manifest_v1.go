@@ -100,11 +100,22 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 	return nil
 }
 
+type resourceRecoveryTaskConsumerWALManifestTempFileV1 interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
 type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	mu sync.Mutex
 	path string
 	persist func(ResourceRecoveryTaskConsumerWALManifestV1) error
 	syncDirectory func(string) error
+	createTemp func(string, string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error)
+	renameFile func(string, string) error
+	removeFile func(string) error
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, error) {
@@ -115,6 +126,9 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
 	store.persist = store.writeAtomic
 	store.syncDirectory = store.syncDirectoryDurably
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(dir, pattern) }
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
@@ -243,15 +257,18 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	data, err := json.Marshal(manifest)
 	if err != nil { return fmt.Errorf("encode WAL manifest: %w", err) }
 	dir := filepath.Dir(s.path)
-	temp, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+".manifest-*.tmp")
+	if s.createTemp == nil || s.renameFile == nil || s.removeFile == nil { return fmt.Errorf("WAL manifest file operations are not fully configured") }
+	temp, err := s.createTemp(dir, "."+filepath.Base(s.path)+".manifest-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL manifest temp file: %w", err) }
 	tempPath := temp.Name()
-	defer os.Remove(tempPath)
+	defer s.removeFile(tempPath)
 	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL manifest temp file: %w", err) }
-	if _, err := temp.Write(data); err != nil { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", err) }
+	n, writeErr := temp.Write(data)
+	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", writeErr) }
+	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", io.ErrShortWrite) }
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL manifest temp file: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
-	if err := os.Rename(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
+	if err := s.renameFile(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
 	if s.syncDirectory == nil {
 		return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 	}
