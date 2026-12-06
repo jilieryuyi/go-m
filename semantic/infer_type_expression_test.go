@@ -117,3 +117,43 @@ func TestInferTypeExpressionPreservesCompositeAliasedType(t *testing.T) {
 		t.Fatalf("composite alias parameter type = %s; want list<number>", parameter.String())
 	}
 }
+
+func TestResolveStaticTypeValueReportsAliasCycle(t *testing.T) {
+	program, diagnostics := parser.Parse("let a = b, b = a, f = (x as type (a)) => x in f")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	resolution := Resolve(program)
+	let := program.Expression.(*ast.LetExpr)
+	function := let.Bindings[2].Value.(*ast.FunctionExpr)
+	typeFromExpression, ok := function.Parameters[0].Type.(*ast.TypeFromExpression)
+	if !ok { t.Fatalf("parameter type = %T, want TypeFromExpression", function.Parameters[0].Type) }
+	inferencer := typeInferencer{
+		result: &TypeInference{Types: make(map[ast.Expr]Type)},
+		resolution: resolution,
+		active: make(map[ast.Node]bool),
+		declarations: make(map[ast.Node]Type),
+	}
+	got := inferencer.resolveStaticTypeValue(typeFromExpression.Expression, make(map[ast.Expr]bool))
+	if got.Status != StaticTypeValueCycle {
+		t.Fatalf("resolution status = %v, want cycle", got.Status)
+	}
+	if len(got.Path) < 2 { t.Fatalf("cycle path = %d nodes, want alias path", len(got.Path)) }
+}
+
+func TestResolveStaticTypeValueDistinguishesUnsupportedExpression(t *testing.T) {
+	program, diagnostics := parser.Parse("let value = 42 in value")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	resolution := Resolve(program)
+	let := program.Expression.(*ast.LetExpr)
+	identifier, ok := let.In.(*ast.Identifier)
+	if !ok { t.Fatalf("let result = %T, want identifier", let.In) }
+	inferencer := typeInferencer{
+		result: &TypeInference{Types: make(map[ast.Expr]Type)},
+		resolution: resolution,
+		active: make(map[ast.Node]bool),
+		declarations: make(map[ast.Node]Type),
+	}
+	got := inferencer.resolveStaticTypeValue(identifier, make(map[ast.Expr]bool))
+	if got.Status != StaticTypeValueUnsupported {
+		t.Fatalf("resolution status = %v, want unsupported", got.Status)
+	}
+}
