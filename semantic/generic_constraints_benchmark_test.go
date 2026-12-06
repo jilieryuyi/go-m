@@ -321,3 +321,50 @@ func BenchmarkGenericConstraintSolveSCCDiamond(b *testing.B) {
 		})
 	}
 }
+
+
+// benchmarkGenericConstraintDenseSCCDAG creates a chain of strongly connected
+// components with a complete bipartite edge set between adjacent components.
+// Cross-component edges are dense but strictly forward, so they do not merge
+// the SCCs. This isolates the cost of scheduling and propagating across a
+// dense condensation DAG.
+func benchmarkGenericConstraintDenseSCCDAG(componentCount int) *GenericConstraintSet {
+	const width = 4
+	constraints := NewGenericConstraintSet()
+	for component := 0; component < componentCount; component++ {
+		for offset := 0; offset < width; offset++ {
+			from := fmt.Sprintf("D%06d_%d", component, offset)
+			to := fmt.Sprintf("D%06d_%d", component, (offset+1)%width)
+			_ = constraints.AddSubtypeRelation(from, to)
+		}
+		if component+1 == componentCount {
+			continue
+		}
+		for fromOffset := 0; fromOffset < width; fromOffset++ {
+			for toOffset := 0; toOffset < width; toOffset++ {
+				from := fmt.Sprintf("D%06d_%d", component, fromOffset)
+				to := fmt.Sprintf("D%06d_%d", component+1, toOffset)
+				_ = constraints.AddSubtypeRelation(from, to)
+			}
+		}
+	}
+	_ = constraints.AddLowerBoundAt("D000000_0", primitive("number"), "benchmark.dense.lower")
+	last := fmt.Sprintf("D%06d_3", componentCount-1)
+	_ = constraints.AddUpperBoundAt(last, AnyType(), "benchmark.dense.upper")
+	return constraints
+}
+
+func BenchmarkGenericConstraintSolveDenseSCCDAG(b *testing.B) {
+	for _, count := range []int{8, 32, 128, 256} {
+		b.Run(fmt.Sprintf("components-%d/complete-adjacent-links", count), func(b *testing.B) {
+			constraints := benchmarkGenericConstraintDenseSCCDAG(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				if _, err := constraints.Solve(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
