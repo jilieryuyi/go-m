@@ -16,6 +16,7 @@ type ResourceManager struct {
 	mu sync.Mutex
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
+	dependencyDeclared map[resourceNode]bool
 	closed bool
 	audit []ResourceAuditEvent
 	auditSeq uint64
@@ -93,7 +94,7 @@ type ResourceLeak struct {
 
 // NewResourceManager creates an empty manager.
 func NewResourceManager() *ResourceManager {
-	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{}), auditLimit: defaultResourceAuditLimit}
+	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{}), dependencyDeclared: make(map[resourceNode]bool), auditLimit: defaultResourceAuditLimit}
 }
 
 // Pool returns the named pool, creating it on first use.
@@ -241,19 +242,34 @@ func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []Resour
 	defer m.mu.Unlock()
 	if m.closed { return ErrResourcePoolClosed }
 	if m.dependencies == nil { m.dependencies = make(map[resourceNode]map[resourceNode]struct{}) }
+	if m.dependencyDeclared == nil { m.dependencyDeclared = make(map[resourceNode]bool) }
+	requested := make(map[resourceNode]struct{}, len(deps))
+	for _, dep := range deps { requested[resourceNode{pool:dep.PoolName,key:dep.Key}] = struct{}{} }
+	if m.dependencyDeclared[primary] {
+		existing := m.dependencies[primary]
+		if len(existing) != len(requested) {
+			return fmt.Errorf("resource %s/%s was already declared with a different dependency set", primary.pool, primary.key)
+		}
+		for node := range requested {
+			if _, ok := existing[node]; !ok {
+				return fmt.Errorf("resource %s/%s was already declared with a different dependency set", primary.pool, primary.key)
+			}
+		}
+		return nil
+	}
+	added := make([]resourceNode, 0, len(requested))
 	if m.dependencies[primary] == nil { m.dependencies[primary] = make(map[resourceNode]struct{}) }
-	added := make([]resourceNode, 0, len(deps))
-	for _, dep := range deps {
-		node := resourceNode{pool: dep.PoolName, key: dep.Key}
-		if _, exists := m.dependencies[primary][node]; exists { continue }
+	for node := range requested {
 		m.dependencies[primary][node] = struct{}{}
 		if m.hasDependencyPathLocked(node, primary, make(map[resourceNode]bool)) {
 			delete(m.dependencies[primary], node)
 			for _, addedNode := range added { delete(m.dependencies[primary], addedNode) }
+			delete(m.dependencies, primary)
 			return fmt.Errorf("resource dependency %s/%s -> %s/%s creates a cycle", primary.pool, primary.key, node.pool, node.key)
 		}
 		added = append(added, node)
 	}
+	m.dependencyDeclared[primary] = true
 	return nil
 }
 
