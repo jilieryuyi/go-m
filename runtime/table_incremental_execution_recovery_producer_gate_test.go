@@ -37,11 +37,16 @@ func TestRecoveryEntryPointsWaitForProducerOperationCommitGate(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			run, results, sink, checkpoints, manifests := prepareMultiOperationRecovery(t, "producer-gate-"+test.name)
-			coordinator := &TableIncrementalExecutionRecoveryCoordinator{
-				Run: run, Results: results, Sink: sink, Checkpoints: checkpoints, CompletionManifests: manifests,
+			var coordinator *TableIncrementalExecutionRecoveryCoordinator
+			if test.name == "single-task" {
+				coordinator, _, _, _ = prepareAuditFixture(t, "producer-gate-"+test.name, "op-a", "op-b")
+			} else {
+				run, results, sink, checkpoints, manifests := prepareMultiOperationRecovery(t, "producer-gate-"+test.name)
+				coordinator = &TableIncrementalExecutionRecoveryCoordinator{
+					Run: run, Results: results, Sink: sink, Checkpoints: checkpoints, CompletionManifests: manifests,
+				}
 			}
-
+			run := coordinator.Run
 			run.operationCommitGate.RLock()
 			started := make(chan struct{})
 			done := make(chan error, 1)
