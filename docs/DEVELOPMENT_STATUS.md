@@ -5,7 +5,7 @@ Last updated: 2026-12-07
 
 - Added a versioned snapshot index with globally sorted Outbox IDs and per-state sorted ID lists.
 - Outbox creation and lifecycle transitions rebuild and persist the index in the same coordination CAS as canonical records; unrelated coordination mutations do not rebuild it. Snapshot validation detects index corruption and cloning detaches index data.
-- Both Outbox pagination APIs use indexed state selection and binary-search cursor positioning. Legacy snapshots without an index remain readable and are upgraded on the next ownership mutation.
+- Both Outbox pagination APIs use indexed state selection and binary-search cursor positioning. Legacy snapshots without an index remain readable and are upgraded on the next Outbox mutation.
 - The current stores still load the complete JSON snapshot and build an ID-to-record lookup map; this removes repeated sorting/filtering but is not disk-level range I/O. A native indexed storage contract remains future work. See docs/P10-273.md.
 - Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. No passing CI result is claimed.
 
