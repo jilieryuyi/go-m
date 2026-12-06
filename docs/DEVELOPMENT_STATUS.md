@@ -21,6 +21,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-150 — Multi-hop structural dependent-bound coverage
+
+- Added a three-binder dependency chain in which T's structural upper bound infers U, then U's structural upper bound infers V, and V is checked against a concrete numeric upper bound.
+- The test deliberately declares binders in reverse dependency order and verifies all three substitutions plus the final instantiated return type. This exercises multiple solve/propagation rounds rather than only a one-hop structural match.
+- No solver algorithm change was required by this test; the existing bounded propagation loop is now guarded by an explicit multi-hop regression case.
+- CI for recent HEADs continues to fail across all five jobs before step metadata is produced. The test has been committed but is not marked as executed successfully.
+
 ## P9-149 — Deterministic dependent-bound propagation
 
 - Structural dependent-bound propagation now visits generic binders in canonical name order on every pass, rather than inheriting declaration order. This stabilizes the order in which nested bound evidence enters the shared constraint set and makes cache/fingerprint behavior more reproducible.
