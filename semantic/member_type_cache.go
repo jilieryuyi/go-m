@@ -105,13 +105,9 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 		plan.PreviousSnapshotVersion == plan.CurrentSnapshotVersion {
 		return 0
 	}
-	affected := make(map[MemberIdentity]struct{}, len(plan.AffectedMembers))
-	for _, member := range plan.AffectedMembers {
-		// AffectedMembers belong to the current snapshot. The plan's component
-		// identities provide the exact invalidation set without needing AST
-		// pointer-to-identity translation here.
-		_ = member
-	}
+	affected := make(map[MemberIdentity]struct{})
+	// Components carry the complete affected SCCs, including peers that must
+	// be recomputed together even when they are not direct reverse dependents.
 	for _, component := range plan.Components {
 		for _, identity := range component {
 			affected[identity] = struct{}{}
