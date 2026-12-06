@@ -3,6 +3,9 @@ package semantic
 import (
 	"fmt"
 	"sort"
+	"strings"
+
+	"github.com/jilieryuyi/go-m/ast"
 )
 
 // GenericParameter declares one quantified type variable and its optional
@@ -368,6 +371,64 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 		}
 	}
 	return InstantiateGenericType(s.Function, substitution), cloneTypeSubstitution(substitution), nil
+}
+
+// InstantiateFromAST performs ordinary generic instantiation and enriches
+// constraint evidence with the source ranges of the corresponding invocation
+// arguments. The actual callable type is still supplied by semantic analysis;
+// this adapter only connects AST call-site provenance to the existing solver.
+func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.InvokeExpr, file string) (Type, map[string]Type, error) {
+	instantiated, substitution, err := s.Instantiate(actual)
+	if err == nil || invocation == nil {
+		return instantiated, substitution, err
+	}
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok || constraintErr == nil {
+		return instantiated, substitution, err
+	}
+
+	argumentLocations := make(map[string]*SourceSpan, len(invocation.Arguments))
+	nextPositional := 0
+	for _, argument := range invocation.Arguments {
+		if argument == nil { continue }
+		parameterName := ""
+		if argument.Name != nil {
+			parameterName = argument.Name.Name
+		} else {
+			for nextPositional < len(s.Function.Parameters) {
+				candidate := s.Function.Parameters[nextPositional].Name
+				nextPositional++
+				if _, exists := argumentLocations[candidate]; !exists {
+					parameterName = candidate
+					break
+				}
+			}
+		}
+		if parameterName == "" || argument.Value == nil { continue }
+		if _, exists := argumentLocations[parameterName]; !exists {
+			argumentLocations[parameterName] = SourceSpanFromAST(argument.Value, file)
+		}
+	}
+	for index := range constraintErr.Evidence {
+		evidence := &constraintErr.Evidence[index]
+		for parameterName, location := range argumentLocations {
+			if location == nil { continue }
+			if evidence.SourcePath == "parameter."+parameterName ||
+				strings.HasPrefix(evidence.SourcePath, "parameter."+parameterName+".") {
+				evidence.Location = cloneSourceSpan(location)
+				break
+			}
+		}
+	}
+	if constraintErr.Location == nil {
+		for _, evidence := range constraintErr.Evidence {
+			if evidence.Location != nil {
+				constraintErr.Location = cloneSourceSpan(evidence.Location)
+				break
+			}
+		}
+	}
+	return instantiated, substitution, err
 }
 
 // genericCallbackShapeMismatchPath reports the first nested callback contract
