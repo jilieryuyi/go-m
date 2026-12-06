@@ -113,3 +113,23 @@ func TestEvaluationSessionCloseContextReachesPooledResourceCleanup(t *testing.T)
 	if err := manager.RetryCleanup(context.Background(), "network", "socket"); err != nil { t.Fatal(err) }
 	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 { t.Fatalf("manager stats after retry = %+v", stats) }
 }
+
+func TestResourceManagerLeakDiagnosticsIncludePoolAndSessionOwner(t *testing.T) {
+	manager := NewResourceManager()
+	session := newResourceTestSession(t, 805)
+	lease, _, err := session.AcquireResource(context.Background(), manager, "sockets", "primary", func(context.Context) (any, func(context.Context) error, error) {
+		return "socket", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaks := manager.Leaks(0)
+	if len(leaks) != 1 { t.Fatalf("leaks = %d, want 1", len(leaks)) }
+	if leaks[0].Pool != "sockets" || leaks[0].Key != "primary" || leaks[0].References != 1 {
+		t.Fatalf("unexpected manager leak: %+v", leaks[0])
+	}
+	if len(leaks[0].Leases) != 1 || leaks[0].Leases[0].Owner != "evaluation-session" {
+		t.Fatalf("unexpected lease owner: %+v", leaks[0].Leases)
+	}
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if got := manager.Leaks(0); len(got) != 0 { t.Fatalf("leaks after close = %d, want 0", len(got)) }
+}
