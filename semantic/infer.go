@@ -107,7 +107,11 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 			for _, symbol := range symbols {
 				if symbol == nil { continue }
 				typ := UnknownType()
-				if declarationType, ok := inferencer.declarations[symbol.Declaration]; ok { typ = CloneType(declarationType) }
+				if declarationType, ok := inferencer.declarations[symbol.Declaration]; ok {
+					typ = CloneType(declarationType)
+				} else if parameter, ok := symbol.Declaration.(*ast.Parameter); ok && parameter != nil {
+					typ = TypeFromAST(parameter.Type)
+				}
 				variables = append(variables, CapturedVariable{Symbol:symbol, Type:typ})
 			}
 			result.Captures[function] = variables
