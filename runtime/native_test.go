@@ -1417,3 +1417,33 @@ func TestNativeRegistryConcurrentBatchRegisterSnapshotAndUnregister(t *testing.T
 		t.Fatalf("registry retained names after concurrent lifecycle: %v", names)
 	}
 }
+
+func TestNativeRegistryUnregisterBatchIsAtomic(t *testing.T) {
+	registry := NewNativeRegistry()
+	for _, name := range []string{"A", "B", "C"} {
+		if err := registry.Register(&NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := registry.UnregisterBatch([]string{"A", "Missing"}); !errors.Is(err, ErrUnknownNative) {
+		t.Fatalf("batch removal error = %v, want ErrUnknownNative", err)
+	}
+	if got := strings.Join(registry.Names(), ","); got != "A,B,C" {
+		t.Fatalf("failed batch removal changed registry: %s", got)
+	}
+	if err := registry.UnregisterBatch([]string{"A", "B"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(registry.Names(), ","); got != "C" {
+		t.Fatalf("successful batch removal left %s", got)
+	}
+	if err := registry.UnregisterBatch([]string{"C", "C"}); !errors.Is(err, ErrDuplicateNative) {
+		t.Fatalf("duplicate removal name error = %v, want ErrDuplicateNative", err)
+	}
+	if got := strings.Join(registry.Names(), ","); got != "C" {
+		t.Fatalf("duplicate batch removal changed registry: %s", got)
+	}
+}
