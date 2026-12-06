@@ -21,6 +21,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; time-based retention, automatic pruning, and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
+## P9-155 — Candidate-driven structural bound worklists
+
+- Replaced repeated full-component scans with a deterministic worklist. Each binder is initially queued once; after a constraint update and cached solve, only binders whose inferred candidate fingerprint differs from their last processed candidate are queued again.
+- Structural bound extraction is skipped when a binder's candidate has not changed. Candidate identity uses the canonical type fingerprint encoding rather than display strings.
+- Constraint fingerprints are compared around each binder's staged bound merge. The solver is invoked only when the constraint state actually changes; idempotent evidence no longer triggers a redundant solve.
+- The worklist remains scoped to each SCC and follows the existing condensation-DAG order. Bound polarity, source locations, staged merge errors, and final validation are unchanged.
+- This is candidate-driven incremental scheduling within an SCC; it does not yet maintain a fine-grained reverse index from individual type variables to only the binders they affect. The current SCC-local candidate comparison is the conservative invalidation strategy.
+- Full test confirmation remains pending because recent GitHub Actions runs terminate before emitting any job steps.
+
 ## P9-154 — SCC-local structural bound fixed points
 
 - Changed propagation from a single flattened binder scan with a repository-wide pass loop to component-by-component solving over the SCC condensation order.
