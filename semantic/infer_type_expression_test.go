@@ -98,3 +98,22 @@ func TestInferTypeExpressionFollowsChainedTypeValueAliases(t *testing.T) {
 		t.Fatalf("chained type alias function type = %s, %v; want number parameter", got.String(), ok)
 	}
 }
+
+func TestInferTypeExpressionPreservesCompositeAliasedType(t *testing.T) {
+	program, diagnostics := parser.Parse("let t = type {number}, f = (x as type (t)) => x in f")
+	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
+	result := InferTypes(program, Resolve(program))
+	let, ok := program.Expression.(*ast.LetExpr)
+	if !ok { t.Fatalf("program expression = %T, want let", program.Expression) }
+	function, ok := let.Bindings[1].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("binding value = %T, want function", let.Bindings[1].Value) }
+	got, ok := result.TypeFor(function)
+	if !ok || got.Kind != TypeFunction || len(got.Parameters) != 1 {
+		t.Fatalf("composite alias function type = %s, %v; want one parameter", got.String(), ok)
+	}
+	parameter := got.Parameters[0].Type
+	if parameter.Kind != TypeList || parameter.Item == nil ||
+		parameter.Item.Kind != TypePrimitive || parameter.Item.Name != "number" {
+		t.Fatalf("composite alias parameter type = %s; want list<number>", parameter.String())
+	}
+}
