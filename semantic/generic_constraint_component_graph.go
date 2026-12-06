@@ -92,6 +92,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 		}
 	}
 	s.componentGraphCache = graph
+	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
 	s.componentGraphCached = true
 	return graph
@@ -135,9 +136,10 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	// If the new edge respects the cached topological order, it cannot
 	// create a cycle and the existing order remains valid. This common case
 	// needs no adjacency reconstruction or graph traversal.
-	position := make([]int, len(graph.Components))
-	for order, component := range graph.TopologicalOrder {
-		position[component] = order
+	position := s.componentGraphPosition
+	if len(position) != len(graph.Components) {
+		position = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
+		s.componentGraphPosition = position
 	}
 	if position[from] < position[to] {
 		graph.Edges = append(graph.Edges, [2]int{from, to})
@@ -186,7 +188,18 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		s.invalidateComponentGraphCache()
 		return
 	}
+	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
+}
+
+func genericComponentTopologicalPositions(order []int, componentCount int) []int {
+	positions := make([]int, componentCount)
+	for position, component := range order {
+		if component >= 0 && component < componentCount {
+			positions[component] = position
+		}
+	}
+	return positions
 }
 
 func genericComponentTopologicalOrder(componentCount int, edges [][2]int) []int {
@@ -223,6 +236,7 @@ func (s *GenericConstraintSet) invalidateComponentGraphCache() {
 	}
 	s.componentGraphCached = false
 	s.componentGraphCache = GenericConstraintComponentGraph{}
+	s.componentGraphPosition = nil
 }
 
 func cloneGenericConstraintComponentGraph(source GenericConstraintComponentGraph) GenericConstraintComponentGraph {
