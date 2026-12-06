@@ -12546,3 +12546,6 @@ GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` 
 - Public APIs and behavior for signatures without source spans remain unchanged.
 - Structural dependent-bound source attribution remains a follow-up.
 - Validation remains unverified: no local Go commands ran, and GitHub Actions has repeatedly failed before runner allocation (zero steps, `runner_id: 0`).
+
+
+P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
