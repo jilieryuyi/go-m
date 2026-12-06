@@ -21,6 +21,12 @@ func (s *EvaluationSession) ExecuteIncrementalPlanBetweenSessions(
 	maxWorkers int,
 ) (IncrementalExecutionReport, error) {
 	report := IncrementalExecutionReport{Results: make(map[semantic.MemberIdentity]IncrementalMemberResult)}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
 	if err := ValidateIncrementalExecutionPlanBetweenSessions(plan, previous, s); err != nil {
 		return report, err
 	}
@@ -47,13 +53,16 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	if s == nil || s.result == nil {
 		return report, fmt.Errorf("nil M evaluation session")
 	}
-	s.executionMu.Lock()
-	defer s.executionMu.Unlock()
-	if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
-		return report, err
-	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	release, err := s.acquireExecution(ctx)
+	if err != nil {
+		return report, err
+	}
+	defer release()
+	if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
+		return report, err
 	}
 	if maxWorkers <= 0 {
 		maxWorkers = goruntime.GOMAXPROCS(0)
