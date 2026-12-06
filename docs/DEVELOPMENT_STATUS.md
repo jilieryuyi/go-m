@@ -12436,3 +12436,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Paths identify the first incompatible nested component; inference wildcards (type variables, Any, Unknown) continue through the existing solver.
 - Added public API regressions for missing Record fields and nested List-versus-Table mismatch paths.
 - Changes are committed; local Go validation has not been run. Exact-HEAD CI remains unresolved until actionable logs are available.
+
+
+## P9-191 — Deterministic structural diagnostics
+
+- Record mismatch selection now sorts field names before reporting the first missing required field, optionality mismatch, nested type mismatch, or unexpected field in a closed Record.
+- Function parameter diagnostics remain positional.
+- Added regressions proving diagnostic paths remain stable when Record field declaration order changes.
+- Changes are committed; local Go validation has not been run. Exact-HEAD CI remains the acceptance gate.
