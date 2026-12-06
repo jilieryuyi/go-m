@@ -12309,3 +12309,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added tests for successful dependent bounds and a cross-binder bound violation.
 - Cyclic or unresolved binder substitutions still require a concrete inference result; no fixed-point semantics or source-level quantifier syntax is introduced.
 - Local Go validation has not been run.
+
+ 
+## P9-177 — Nested dependent generic bounds
+
+- Added positive and negative generic-instantiation regressions for dependent variables nested through Record → Table → Record → List → Nullable.
+- The full substitution environment is applied before structural assignability checks, so inner generic variables are resolved at arbitrary supported structural positions.
+- Reuses the existing graph-aware substitution and assignability algorithms; no parallel type traversal implementation was added.
+- This does not yet add fixed-point solving for cyclic constraints, source-level generic binder syntax, or Runtime integration.
+- Local Go validation has not been run.
