@@ -11,9 +11,13 @@ import (
 func TestResourceRecoverySchedulerRetriesAndDeduplicates(t *testing.T) {
 	manager := NewResourceManager()
 	var calls atomic.Int32
+	retryStarted := make(chan struct{})
+	unblockRetry := make(chan struct{})
 	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
 		return "value", func(context.Context) error {
 			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(retryStarted)
+			<-unblockRetry
 			return nil
 		}, nil
 	})
@@ -26,7 +30,13 @@ func TestResourceRecoverySchedulerRetriesAndDeduplicates(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	if err := scheduler.Schedule("pool", "resource"); err != nil { t.Fatal(err) }
+	select {
+	case <-retryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("retry did not start")
+	}
 	if err := scheduler.Schedule("pool", "resource"); err != nil { t.Fatalf("duplicate schedule: %v", err) }
+	close(unblockRetry)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if err := scheduler.Close(ctx); err != nil { t.Fatalf("Close: %v", err) }
