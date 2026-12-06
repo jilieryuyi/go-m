@@ -797,64 +797,85 @@ func joinFunctionBranchTypes(a, b Type) (Type, bool) {
 // narrowerFunctionParameterType finds a parameter domain accepted by both
 // functions. It deliberately avoids inventing an intersection type.
 func narrowerFunctionParameterType(a, b Type) (Type, bool) {
-	if a.Kind == TypeUnknown { return cloneType(b), true }
-	if b.Kind == TypeUnknown { return cloneType(a), true }
-	if a.Kind == TypeNever || b.Kind == TypeNever { return NeverType(), true }
-
-	// Null is a singleton domain, including when intersected with Any.
-	if a.Kind == TypeNull {
-		if b.Kind == TypeNull || b.Kind == TypeAny || b.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
-		return NeverType(), true
-	}
-	if b.Kind == TypeNull {
-		if a.Kind == TypeAny || a.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
-		return NeverType(), true
-	}
-
-	// Any is the top value domain; its intersection with a concrete domain
-	// is that concrete domain. Handle it before Nullable so the null member
-	// of Nullable<T> is not accidentally discarded.
-	if a.Kind == TypeAny { return cloneType(b), true }
-	if b.Kind == TypeAny { return cloneType(a), true }
-
-	// Nullable T is the union of T and null. Its intersection with a
-	// non-null domain is the intersection of the payloads.
-	if a.Kind == TypeNullable && a.Item != nil {
-		if b.Kind == TypeNullable && b.Item != nil {
-			item, ok := narrowerFunctionParameterType(*a.Item, *b.Item)
-			if !ok { return Type{}, false }
-			return NullableType(item), true
+	type task struct { left,right Type; destination *Type }
+	var result Type
+	stack:=[]task{{left:a,right:b,destination:&result}}
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		left,right,d:=current.left,current.right,current.destination
+		if left.Kind==TypeUnknown { *d=cloneTypeGraph(right);continue }
+		if right.Kind==TypeUnknown { *d=cloneTypeGraph(left);continue }
+		if left.Kind==TypeNever||right.Kind==TypeNever { *d=NeverType();continue }
+		if left.Kind==TypeNull {
+			if right.Kind==TypeNull||right.Kind==TypeAny||right.Kind==TypeNullable { *d=Type{Kind:TypeNull} } else { *d=NeverType() }
+			continue
 		}
-		return narrowerFunctionParameterType(*a.Item, b)
-	}
-	if b.Kind == TypeNullable && b.Item != nil {
-		return narrowerFunctionParameterType(a, *b.Item)
-	}
-
-	// Preserve structural intersections when their shape is recursively
-	// representable. Do not manufacture arbitrary intersection types.
-	if a.Kind == b.Kind {
-		switch a.Kind {
-		case TypeList:
-			item, ok := narrowerFunctionParameterType(typeOrUnknown(a.Item), typeOrUnknown(b.Item))
-			if !ok { return Type{}, false }
-			return Type{Kind: TypeList, Item: typePointer(item)}, true
-		case TypeTable:
-			row, ok := narrowerFunctionParameterType(typeOrUnknown(a.Row), typeOrUnknown(b.Row))
-			if !ok { return Type{}, false }
-			return Type{Kind: TypeTable, Row: typePointer(row)}, true
-		case TypeRecord:
-			return narrowerRecordParameterType(a, b)
-		case TypeFunction:
-			return narrowerFunctionValueType(a, b)
+		if right.Kind==TypeNull {
+			if left.Kind==TypeAny||left.Kind==TypeNullable { *d=Type{Kind:TypeNull} } else { *d=NeverType() }
+			continue
 		}
+		if left.Kind==TypeAny { *d=cloneTypeGraph(right);continue }
+		if right.Kind==TypeAny { *d=cloneTypeGraph(left);continue }
+		if left.Kind==TypeNullable&&left.Item!=nil {
+			if right.Kind==TypeNullable&&right.Item!=nil {
+				child:=new(Type);*d=Type{Kind:TypeNullable,Item:child}
+				stack=append(stack,task{left:*left.Item,right:*right.Item,destination:child})
+			} else { stack=append(stack,task{left:*left.Item,right:right,destination:d}) }
+			continue
+		}
+		if right.Kind==TypeNullable&&right.Item!=nil {
+			stack=append(stack,task{left:left,right:*right.Item,destination:d});continue
+		}
+		if left.Kind==TypeVariable||right.Kind==TypeVariable { *d=Type{};return Type{},false }
+		if left.Kind==right.Kind {
+			switch left.Kind {
+			case TypeList:
+				child:=new(Type);*d=Type{Kind:TypeList,Item:child}
+				stack=append(stack,task{left:typeOrUnknown(left.Item),right:typeOrUnknown(right.Item),destination:child})
+				continue
+			case TypeTable:
+				child:=new(Type);*d=Type{Kind:TypeTable,Row:child}
+				stack=append(stack,task{left:typeOrUnknown(left.Row),right:typeOrUnknown(right.Row),destination:child})
+				continue
+			case TypeRecord:
+				leftFields:=make(map[string]TypeField,len(left.Fields));rightFields:=make(map[string]TypeField,len(right.Fields))
+				for _,field:=range left.Fields { leftFields[field.Name]=field }
+				for _,field:=range right.Fields { rightFields[field.Name]=field }
+				merged:=Type{Kind:TypeRecord,Open:left.Open&&right.Open}
+				seen:=make(map[string]struct{},len(left.Fields)+len(right.Fields))
+				for _,field:=range left.Fields {
+					other,exists:=rightFields[field.Name]
+					if !exists {
+						if !right.Open { if field.Optional { continue };*d=NeverType();goto nextTask }
+						merged.Fields=append(merged.Fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:field.Optional})
+						seen[field.Name]=struct{}{};continue
+					}
+					optional:=field.Optional&&other.Optional
+					merged.Fields=append(merged.Fields,TypeField{Name:field.Name,Optional:optional})
+					childIndex:=len(merged.Fields)-1
+					stack=append(stack,task{left:field.Type,right:other.Type,destination:&merged.Fields[childIndex].Type})
+					seen[field.Name]=struct{}{}
+				}
+				for _,field:=range right.Fields {
+					if _,exists:=seen[field.Name];exists { continue }
+					if !left.Open { if field.Optional { continue };*d=NeverType();goto nextTask }
+					merged.Fields=append(merged.Fields,TypeField{Name:field.Name,Type:cloneTypeGraph(field.Type),Optional:field.Optional})
+				}
+				sort.Slice(merged.Fields,func(i,j int)bool{return merged.Fields[i].Name<merged.Fields[j].Name})
+				*d=merged
+				continue
+			case TypeFunction:
+				merged,ok:=narrowerFunctionValueType(left,right)
+				if !ok { return Type{},false }
+				*d=merged;continue
+			}
+		}
+		if IsAssignable(left,right) { *d=cloneTypeGraph(left);continue }
+		if IsAssignable(right,left) { *d=cloneTypeGraph(right);continue }
+		*d=NeverType()
+		nextTask:
 	}
-	// Distinct type variables may overlap after generic instantiation; without
-	// constraints their intersection is unknown, not provably empty.
-	if a.Kind == TypeVariable || b.Kind == TypeVariable { return Type{}, false }
-	if IsAssignable(a, b) { return cloneType(a), true }
-	if IsAssignable(b, a) { return cloneType(b), true }
-	return NeverType(), true
+	return result,true
 }
 
 func joinNestedBranchTypes(a, b Type) (Type, bool) {
