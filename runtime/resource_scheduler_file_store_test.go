@@ -18,13 +18,15 @@ func TestFileResourceRecoveryTaskStorePersistsAcrossReopen(t *testing.T) {
 		ID: recoveryTaskID("pool", "key"), Pool: "pool", Key: "key",
 		State: ResourceRecoveryTaskPending, Attempts: 2,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastError: "transient",
+		LeaseOwner: "scheduler-1", LeaseExpiresAt: time.Now().UTC().Add(time.Minute),
 	}
 	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
 	reopened, err := NewFileResourceRecoveryTaskStore(path)
 	if err != nil { t.Fatal(err) }
 	got, ok, err := reopened.Get(context.Background(), record.ID)
 	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
-	if got.State != record.State || got.Attempts != 2 || got.LastError != "transient" {
+	if got.State != record.State || got.Attempts != 2 || got.LastError != "transient" ||
+		got.LeaseOwner != record.LeaseOwner || !got.LeaseExpiresAt.Equal(record.LeaseExpiresAt) {
 		t.Fatalf("reopened record = %+v", got)
 	}
 	if gotPath := reopened.Path(); gotPath != path {
