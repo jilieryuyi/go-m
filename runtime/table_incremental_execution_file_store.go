@@ -387,6 +387,9 @@ func (s *TableIncrementalExecutionFileStore) Audit(runID string) (TableIncrement
 	if _, err := decodeAndValidateIncrementalSnapshot(runID, latest); err != nil { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("audit latest checkpoint: %w", err) }
 	revisions, err := s.listRevisionsLocked(runID)
 	if err != nil { return TableIncrementalExecutionCheckpointAudit{}, err }
+	if err := validateCheckpointRevisionSequence(revisions); err != nil {
+		return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("audit checkpoint history: %w", err)
+	}
 	if latest.Revision > 0 {
 		found := false
 		for _, revision := range revisions { if revision == latest.Revision { found = true; break } }
@@ -420,6 +423,9 @@ func (s *TableIncrementalExecutionFileStore) RepairUnpublishedHistory(runID stri
 	if err != nil { return nil, err }
 	revisions, err := s.listRevisionsLocked(runID)
 	if err != nil { return nil, err }
+	if err := validateCheckpointRevisionSequence(revisions); err != nil {
+		return nil, fmt.Errorf("repair checkpoint history: %w", err)
+	}
 	unpublished := make([]uint64, 0)
 	for _, revision := range revisions {
 		if revision > latest.Revision { unpublished = append(unpublished, revision) }
@@ -451,6 +457,14 @@ func (s *TableIncrementalExecutionFileStore) PruneHistory(runID string, keepLate
 	if err != nil { return nil, err }
 	revisions, err := s.listRevisionsLocked(runID)
 	if err != nil { return nil, err }
+	if err := validateCheckpointRevisionSequence(revisions); err != nil {
+		return nil, fmt.Errorf("prune checkpoint history: %w", err)
+	}
+	if latest.Revision > 0 {
+		found := false
+		for _, revision := range revisions { if revision == latest.Revision { found = true; break } }
+		if !found { return nil, fmt.Errorf("latest revision %d is missing from checkpoint history", latest.Revision) }
+	}
 	if len(revisions) <= keepLatest { return []uint64{}, nil }
 	cut := len(revisions) - keepLatest
 	removed := make([]uint64, 0, cut)
@@ -490,6 +504,18 @@ func (s *TableIncrementalExecutionFileStore) readValidatedHistorySnapshotLocked(
 	envelope, err := s.readHistoryEnvelope(runID, revision)
 	if err != nil { return TableIncrementalExecutionRunSnapshot{}, err }
 	return decodeAndValidateIncrementalSnapshot(runID, envelope)
+}
+
+
+// validateCheckpointRevisionSequence verifies that retained immutable history
+// forms one contiguous suffix. A pruned prefix is valid; an interior gap is not.
+func validateCheckpointRevisionSequence(revisions []uint64) error {
+	for i := 1; i < len(revisions); i++ {
+		if revisions[i-1] == ^uint64(0) || revisions[i] != revisions[i-1]+1 {
+			return fmt.Errorf("checkpoint history revision gap: %d is followed by %d", revisions[i-1], revisions[i])
+		}
+	}
+	return nil
 }
 
 func decodeAndValidateIncrementalSnapshot(runID string, envelope incrementalExecutionFileEnvelope) (TableIncrementalExecutionRunSnapshot, error) {
