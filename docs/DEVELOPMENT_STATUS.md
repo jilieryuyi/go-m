@@ -13373,3 +13373,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The gate is initialized under the manager state mutex, preserving zero-value manager safety and avoiding races during first use.
 - Added a regression that blocks one Close inside retry cleanup, starts a second Close with a cancellable context, cancels the waiter, and verifies the waiter exits with context.Canceled while the first shutdown can finish.
 - Validation remains pending: the current Actions run reports failures for all jobs and the connected interface cannot retrieve job logs. No test pass is claimed.
+
+
+## P10-199 — Partial pool draining across aggregate dependency cycles (2026-12-06)
+
+- ResourcePool.Close now marks the pool closed and cleans all entries that are currently idle, even when other entries in the same pool still have active dependency leases or in-flight operations.
+- Busy entries remain intact and retryable; the pool reports ErrResourcePoolBusy after making all safe cleanup progress.
+- ResourceManager.Close now revisits busy-only pools when another pool's cleanup made progress. It stops when all pools close or a full pass makes no progress, preserving errors for genuinely outstanding leases and cleanup failures.
+- Added a cross-pool aggregate-cycle regression: the resource-level graph is acyclic, but collapsing two resource pools produces opposing pool-level dependencies. One manager Close must still clean dependent resources before their dependencies and leave no entries or leases.
+- Go tests and race checks remain unverified locally. GitHub Actions has continued to fail all jobs without retrievable logs; no passing validation is claimed.

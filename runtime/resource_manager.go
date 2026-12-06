@@ -511,15 +511,44 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	}
 	m.mu.Unlock()
 
+	pending := pools
 	var failures []error
-	for _, item := range pools {
-		m.recordAudit("pool-close-start", item.name, "", "", nil)
-		if err := item.pool.Close(ctx); err != nil {
-			m.recordAudit("pool-close-failed", item.name, "", "", err)
-			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
-		} else {
-			m.recordAudit("pool-close-finished", item.name, "", "", nil)
+	for len(pending) > 0 {
+		var next []struct {
+			name string
+			pool *ResourcePool
 		}
+		progress := false
+		for _, item := range pending {
+			before := item.pool.Stats()
+			m.recordAudit("pool-close-start", item.name, "", "", nil)
+			err := item.pool.Close(ctx)
+			after := item.pool.Stats()
+			if after.Entries < before.Entries || after.ActiveLeases < before.ActiveLeases ||
+				after.Creating < before.Creating || after.Releasing < before.Releasing {
+				progress = true
+			}
+			if err == nil {
+				m.recordAudit("pool-close-finished", item.name, "", "", nil)
+				continue
+			}
+			m.recordAudit("pool-close-failed", item.name, "", "", err)
+			if err == ErrResourcePoolBusy {
+				next = append(next, item)
+				continue
+			}
+			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+		}
+		if len(next) == 0 {
+			break
+		}
+		if !progress {
+			for _, item := range next {
+				failures = append(failures, fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy))
+			}
+			break
+		}
+		pending = next
 	}
 	return errors.Join(failures...)
 }

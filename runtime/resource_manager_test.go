@@ -639,3 +639,42 @@ func TestResourceManagerCloseWaitCanBeCanceled(t *testing.T) {
 	close(allowCleanup)
 	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
 }
+
+// Resource-pool aggregation can turn an acyclic resource graph into a
+// cyclic pool graph. Closing pools must still make progress by cleaning idle
+// entries independently, then revisit pools whose dependency leases drained.
+func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
+	manager := NewResourceManager()
+	var cleaned []string
+	cleanup := func(name string) func(context.Context) error {
+		return func(context.Context) error { cleaned = append(cleaned, name); return nil }
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "root", "owner-a", []ResourceDependency{
+		{PoolName: "beta", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "beta-dependency", cleanup("beta-dependency"), nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "alpha-root", cleanup("alpha-root"), nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, _, err = manager.AcquireWithDependencies(context.Background(), "beta", "root", "owner-b", []ResourceDependency{
+		{PoolName: "alpha", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "alpha-dependency", cleanup("alpha-dependency"), nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "beta-root", cleanup("beta-root"), nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close should drain cross-pool dependency leases in one call: %v", err)
+	}
+	if !reflect.DeepEqual(cleaned, []string{"alpha-root", "beta-dependency", "beta-root", "alpha-dependency"}) &&
+		!reflect.DeepEqual(cleaned, []string{"beta-root", "alpha-dependency", "alpha-root", "beta-dependency"}) {
+		t.Fatalf("cleanup order = %v; expected each dependent before its dependency", cleaned)
+	}
+	stats := manager.Stats()
+	if stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("resources remain after manager close: %+v", stats)
+	}
+}

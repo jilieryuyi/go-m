@@ -62,6 +62,7 @@ See:
 - [P10-196 — Transitive dependency lifecycle verification](docs/P10-196.md)
 - [P10-197 — Serialized concurrent ResourceManager shutdown](docs/P10-197.md)
 - [P10-198 — Context-cancelable manager shutdown coordination](docs/P10-198.md)
+- [P10-199 — Partial pool draining across aggregate dependency cycles](docs/P10-199.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)

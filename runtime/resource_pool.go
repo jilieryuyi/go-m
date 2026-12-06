@@ -404,15 +404,15 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		return err
 	}
 	p.mu.Lock()
-	for _, entry := range p.entries {
-		if entry.refs != 0 || entry.creating || entry.releasing {
-			p.mu.Unlock()
-			return ErrResourcePoolBusy
-		}
-	}
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))
 	for _, entry := range p.entries {
+		// A pool may contain resources from both sides of a cross-pool
+		// dependency. Close every currently idle entry instead of letting
+		// one leased entry prevent unrelated cleanup in the same pool.
+		if entry.refs != 0 || entry.creating || entry.releasing {
+			continue
+		}
 		entry.releasing = true
 		signalResourcePoolEntry(entry)
 		entries = append(entries, entry)
@@ -433,8 +433,24 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		signalResourcePoolEntry(entry)
 		p.mu.Unlock()
 	}
+
+	p.mu.Lock()
+	busy := false
+	for _, entry := range p.entries {
+		if entry.refs != 0 || entry.creating || entry.releasing {
+			busy = true
+			break
+		}
+	}
+	p.mu.Unlock()
+	if busy && len(failures) == 0 {
+		return ErrResourcePoolBusy
+	}
+	if busy {
+		failures = append(failures, ErrResourcePoolBusy)
+	}
 	if len(failures) != 0 {
-		return fmt.Errorf("resource pool close failed: %v", failures)
+		return errors.Join(failures...)
 	}
 	return nil
 }
