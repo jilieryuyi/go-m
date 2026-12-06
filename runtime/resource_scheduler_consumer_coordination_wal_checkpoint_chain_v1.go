@@ -81,3 +81,26 @@ func ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(
 	if checkpoint.CoordinationRevision>snapshotRevision{return fmt.Errorf("WAL checkpoint revision %d exceeds snapshot revision %d",checkpoint.CoordinationRevision,snapshotRevision)}
 	return nil
 }
+
+
+// MigrateResourceRecoveryTaskConsumerWALCheckpointsV1 converts every legacy
+// full-prefix checkpoint into its versioned equivalent without changing its
+// digest, timestamp, sequence or coordination revision. It does not persist
+// the result; callers must include it in the same snapshot CAS as related state.
+func MigrateResourceRecoveryTaskConsumerWALCheckpointsV1(
+	legacy map[string]ResourceRecoveryTaskConsumerWALCheckpointV1,
+) (map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1, error) {
+	out := make(map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1, len(legacy))
+	for streamID, checkpoint := range legacy {
+		if streamID == "" || checkpoint.StreamID != streamID {
+			return nil, fmt.Errorf("legacy WAL checkpoint stream key mismatch %q", streamID)
+		}
+		converted, err := NewResourceRecoveryTaskConsumerWALCheckpointChainLegacyV1(
+			checkpoint.StreamID, checkpoint.ThroughSequence, checkpoint.WALPrefixHash,
+			checkpoint.CoordinationRevision, checkpoint.CreatedAt,
+		)
+		if err != nil { return nil, fmt.Errorf("migrate legacy WAL checkpoint %q: %w", streamID, err) }
+		out[streamID] = converted
+	}
+	return out, nil
+}
