@@ -50,6 +50,30 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 	if record.RunID != snapshot.RunID || record.PlanNodeID != planNodeID || record.IdempotencyKey != key || record.State != TableIncrementalTaskResultCommitted {
 		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task %q has no matching committed result", planNodeID)
 	}
+	// The single-operation entry point must not mark a multi-operation task
+	// successful after publishing only one journal record. Enumerate and seal
+	// the complete committed operation set before any external side effect.
+	lister, ok := c.Results.(TableIncrementalTaskResultLister)
+	if !ok {
+		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task result store does not support operation-set verification")
+	}
+	records, err := lister.ListByRun(snapshot.RunID)
+	if err != nil {
+		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("list task results before single-task recovery: %w", err)
+	}
+	taskRecords := make([]TableIncrementalTaskExecutionResult, 0, 1)
+	for _, candidate := range records {
+		if candidate.PlanNodeID == planNodeID && candidate.State == TableIncrementalTaskResultCommitted {
+			taskRecords = append(taskRecords, candidate)
+		}
+	}
+	groups, err := groupCommittedTaskOperations(taskRecords, snapshot.RunID, c.CompletionManifests)
+	if err != nil {
+		return TableIncrementalExecutionRecoveryReceipt{}, err
+	}
+	if len(groups) != 1 || len(groups[0].Operations) != 1 || groups[0].Operations[0].IdempotencyKey != key {
+		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task %q has multiple committed operations; use run-wide recovery", planNodeID)
+	}
 	if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
 	sinkReceipt, err := c.applyCommittedResultToSink(record, now)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
