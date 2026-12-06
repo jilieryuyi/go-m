@@ -5750,3 +5750,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - This is a regression-hardening step for the relation-graph cache used by generic constraint solving; it does not claim a solver behavior or performance change.
 - Exact-HEAD Go execution is not yet confirmed. Latest Actions jobs failed before runner allocation (runner_id=0, zero steps), so no test pass is claimed.
 - Next: P9-152 audit cache publication and invalidation under graph mutation boundaries, then add end-to-end generic inference cases that exercise the component graph through Solve and function-signature constraint collection.
+
+
+## P9-152 — SCC solver integration across cached topology and fresh evidence
+
+- Added an integration regression that solves once, adds new lower-bound evidence, and solves again while asserting the unchanged relation-component cache is reused.
+- The second solve must observe the new evidence, report the downstream conflict at the propagated variable, and retain both source and propagation explanations.
+- Added a polarity regression for `Sub <: Super`: lower evidence propagates `Sub -> Super`, while upper evidence propagates `Super -> Sub`; incompatible evidence must be diagnosed at `Sub`.
+- Exact-HEAD Go execution remains unverified; do not claim passing tests until a runner executes the workflow or local Go validation is available.
+- Next: P9-153 cover cyclic SCC fixed-point behavior with both lower and upper evidence, including multiple entry points and deterministic diagnostics under relation/evidence insertion permutations.
