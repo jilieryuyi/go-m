@@ -1051,3 +1051,27 @@ func TestEvaluatorGenericNativeReturnContractUsesInferredType(t *testing.T) {
 		t.Fatalf("generic return contract error = %v, want ErrNativeReturnType", err)
 	}
 }
+
+
+func TestEvaluatorAutomaticallyInfersNestedNativeGenericTypes(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	listOfVariable := semantic.Type{Kind: semantic.TypeList, Item: &variable}
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "firstGeneric",
+		Parameters: []NativeParameter{{Name: "values", Type: &listOfVariable}},
+		ReturnType: &variable,
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0].List()[0], nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "firstGeneric({1, 2, 3})", registry)
+	if err != nil || got.String() != "1" {
+		t.Fatalf("nested generic list call = %v, %v", got, err)
+	}
+	if _, err := evalWithNative(t, `firstGeneric({"wrong"})`, registry); err != nil {
+		t.Fatalf("text list should infer T=text and remain valid: %v", err)
+	}
+}
