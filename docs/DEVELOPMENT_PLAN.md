@@ -6620,3 +6620,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Inject each temp-file operation (create, chmod, write, file Sync, close, rename, directory open/Sync/close).
 - [ ] Add equivalent Rotation Intent persistence injection and crash-window recovery matrix.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet.
+
+## P10-322 — WAL Manifest atomic writer fault injection
+
+- [x] Add per-store temp-file creation, rename and cleanup-remove operation seams.
+- [x] Add a narrow temp-file interface backed by os.File in production.
+- [x] Detect short writes even when Write returns a nil error.
+- [x] Inject create, chmod, write, short-write, file Sync, file Close and Rename failures.
+- [x] Verify every injected pre-rename failure preserves previously committed Manifest bytes.
+- [ ] Inject cleanup Remove and directory Open/Sync/Close independently.
+- [ ] Run formatting, focused tests, full suite, race detector and vet on a functioning runner.
