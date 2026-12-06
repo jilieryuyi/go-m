@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -19,19 +20,22 @@ type resourceRecoveryTaskConsumerFenceOwnerRecord struct {
 
 type resourceRecoveryTaskConsumerFenceFile struct {
 	Version int `json:"version"`
+	Revision uint64 `json:"revision"`
 	Owners []resourceRecoveryTaskConsumerFenceOwnerRecord `json:"owners"`
 	Effects []ResourceRecoveryTaskConsumerFencedEffect `json:"effects"`
 }
 
 // FileResourceRecoveryTaskConsumerFencedEffectStore is a restart-persistent
-// single-process fencing authority and idempotent effect sink. One instance
-// serializes all operations and atomically replaces its snapshot file. It is
-// not a cross-process CAS store; do not share its path between processes.
+// cross-process fencing authority and idempotent effect sink for local filesystems.
+// Operations take an atomic lock-directory claim, reload the latest revision,
+// and atomically replace the snapshot. Stale lock directories fail closed and
+// require operator inspection; network filesystem semantics are not guaranteed.
 type FileResourceRecoveryTaskConsumerFencedEffectStore struct {
 	mu sync.Mutex
 	path string
 	owners map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken
 	effects map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect
+	revision uint64
 }
 
 func NewFileResourceRecoveryTaskConsumerFencedEffectStore(path string) (*FileResourceRecoveryTaskConsumerFencedEffectStore, error) {
@@ -44,41 +48,10 @@ func NewFileResourceRecoveryTaskConsumerFencedEffectStore(path string) (*FileRes
 		owners:make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken),
 		effects:make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect),
 	}
-	data, err := os.ReadFile(absolute)
-	if err != nil && !os.IsNotExist(err) { return nil, fmt.Errorf("read fenced effect store: %w", err) }
-	if err == nil {
-		if err := os.Chmod(absolute, 0600); err != nil { return nil, fmt.Errorf("secure fenced effect store: %w", err) }
-		var snapshot resourceRecoveryTaskConsumerFenceFile
-		if err := json.Unmarshal(data, &snapshot); err != nil { return nil, fmt.Errorf("decode fenced effect store: %w", err) }
-		if snapshot.Version != 1 { return nil, fmt.Errorf("unsupported fenced effect store version %d", snapshot.Version) }
-		for _, record := range snapshot.Owners {
-			token := record.Token
-			if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return nil, fmt.Errorf("invalid persisted owner token: %w", err) }
-			key := resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID, taskID:token.TaskID}
-			if _, exists := s.owners[key]; exists { return nil, fmt.Errorf("duplicate persisted owner for group %q task %q", token.GroupID, token.TaskID) }
-			s.owners[key] = token
-		}
-		for _, effect := range snapshot.Effects {
-			if effect.GroupID == "" || effect.TaskID == "" || effect.EffectID == "" { return nil, fmt.Errorf("invalid persisted effect identity") }
-			token := ResourceRecoveryTaskConsumerOwnershipToken{
-				GroupID:effect.GroupID, ConsumerID:effect.ConsumerID, TaskID:effect.TaskID,
-				AssignmentEpoch:effect.AssignmentEpoch, MemberGeneration:effect.MemberGeneration,
-				LeaseGeneration:effect.LeaseGeneration,
-			}
-			if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return nil, fmt.Errorf("invalid persisted effect owner: %w", err) }
-			if sha256.Sum256(effect.Payload) != effect.PayloadHash { return nil, fmt.Errorf("persisted effect payload hash mismatch") }
-			key := resourceRecoveryTaskConsumerEffectKey{groupID:effect.GroupID, taskID:effect.TaskID, effectID:effect.EffectID}
-			if _, exists := s.effects[key]; exists { return nil, fmt.Errorf("duplicate persisted effect %q", effect.EffectID) }
-			s.effects[key] = cloneResourceRecoveryTaskConsumerFencedEffect(effect)
-		}
-		for key, effect := range s.effects {
-			owner, ok := s.owners[resourceRecoveryTaskConsumerTaskKey{groupID:key.groupID, taskID:key.taskID}]
-			if !ok || owner.AssignmentEpoch < effect.AssignmentEpoch ||
-				(owner.AssignmentEpoch == effect.AssignmentEpoch && (owner.ConsumerID != effect.ConsumerID || owner.MemberGeneration < effect.MemberGeneration || owner.LeaseGeneration < effect.LeaseGeneration)) {
-				return nil, fmt.Errorf("persisted effect has no compatible ownership history")
-			}
-		}
-	}
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(context.Background(), absolute+".lock")
+	if err != nil { return nil, err }
+	defer lock.release()
+	if err := s.refreshFromDisk(); err != nil { return nil, err }
 	return s, nil
 }
 
@@ -95,6 +68,10 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(ct
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return err }
+	defer lock.release()
+	if err := s.refreshFromDisk(); err != nil { return err }
 	if err := ctx.Err(); err != nil { return err }
 	key := resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID, taskID:token.TaskID}
 	current, exists := s.owners[key]
@@ -112,6 +89,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(ct
 	nextOwners[key] = token
 	if err := s.persist(ctx, nextOwners, s.effects); err != nil { return err }
 	s.owners = nextOwners
+	s.revision++
 	return nil
 }
 
@@ -124,6 +102,10 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) CommitFenced(ctx con
 	hash := sha256.Sum256(payload)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lock, err := acquireResourceRecoveryTaskConsumerFenceFileLock(ctx, s.path+".lock")
+	if err != nil { return err }
+	defer lock.release()
+	if err := s.refreshFromDisk(); err != nil { return err }
 	if err := ctx.Err(); err != nil { return err }
 	current, ok := s.owners[resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID, taskID:token.TaskID}]
 	if !ok || current != token { return fmt.Errorf("stale task ownership token") }
@@ -142,6 +124,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) CommitFenced(ctx con
 	}
 	if err := s.persist(ctx, s.owners, nextEffects); err != nil { return err }
 	s.effects = nextEffects
+	s.revision++
 	return nil
 }
 
@@ -165,7 +148,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) persist(
 		if ownerKeys[i].groupID != ownerKeys[j].groupID { return ownerKeys[i].groupID < ownerKeys[j].groupID }
 		return ownerKeys[i].taskID < ownerKeys[j].taskID
 	})
-	snapshot := resourceRecoveryTaskConsumerFenceFile{Version:1, Owners:make([]resourceRecoveryTaskConsumerFenceOwnerRecord,0,len(owners)), Effects:make([]ResourceRecoveryTaskConsumerFencedEffect,0,len(effects))}
+	snapshot := resourceRecoveryTaskConsumerFenceFile{Version:2, Revision:s.revision+1, Owners:make([]resourceRecoveryTaskConsumerFenceOwnerRecord,0,len(owners)), Effects:make([]ResourceRecoveryTaskConsumerFencedEffect,0,len(effects))}
 	for _, key := range ownerKeys { snapshot.Owners = append(snapshot.Owners, resourceRecoveryTaskConsumerFenceOwnerRecord{Token:owners[key]}) }
 	effectKeys := make([]resourceRecoveryTaskConsumerEffectKey,0,len(effects))
 	for key := range effects { effectKeys=append(effectKeys,key) }
@@ -198,3 +181,62 @@ var (
 	_ ResourceRecoveryTaskConsumerOwnershipActivator = (*FileResourceRecoveryTaskConsumerFencedEffectStore)(nil)
 	_ ResourceRecoveryTaskConsumerFencedEffectStore = (*FileResourceRecoveryTaskConsumerFencedEffectStore)(nil)
 )
+
+
+type resourceRecoveryTaskConsumerFenceFileLock struct { path string }
+
+func acquireResourceRecoveryTaskConsumerFenceFileLock(ctx context.Context, path string) (*resourceRecoveryTaskConsumerFenceFileLock, error) {
+	if ctx == nil { return nil, fmt.Errorf("nil fence lock context") }
+	lockPath := path
+	for {
+		err := os.Mkdir(lockPath, 0700)
+		if err == nil { return &resourceRecoveryTaskConsumerFenceFileLock{path:lockPath}, nil }
+		if !os.IsExist(err) { return nil, fmt.Errorf("claim fence file lock: %w", err) }
+		select {
+		case <-ctx.Done(): return nil, ctx.Err()
+		case <-time.After(10 * time.Millisecond): runtime.Gosched()
+		}
+	}
+}
+
+func (l *resourceRecoveryTaskConsumerFenceFileLock) release() {
+	if l != nil { _ = os.Remove(l.path) }
+}
+
+func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) refreshFromDisk() error {
+	owners := make(map[resourceRecoveryTaskConsumerTaskKey]ResourceRecoveryTaskConsumerOwnershipToken)
+	effects := make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect)
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		if os.IsNotExist(err) { s.owners=owners; s.effects=effects; s.revision=0; return nil }
+		return fmt.Errorf("read fenced effect store: %w", err)
+	}
+	if err := os.Chmod(s.path,0600); err != nil { return fmt.Errorf("secure fenced effect store: %w",err) }
+	var snapshot resourceRecoveryTaskConsumerFenceFile
+	if err:=json.Unmarshal(data,&snapshot); err!=nil { return fmt.Errorf("decode fenced effect store: %w",err) }
+	if snapshot.Version!=2 { return fmt.Errorf("unsupported fenced effect store version %d",snapshot.Version) }
+	for _, record := range snapshot.Owners {
+		token:=record.Token
+		if err:=validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err!=nil { return fmt.Errorf("invalid persisted owner token: %w",err) }
+		key:=resourceRecoveryTaskConsumerTaskKey{groupID:token.GroupID,taskID:token.TaskID}
+		if _,ok:=owners[key]; ok { return fmt.Errorf("duplicate persisted owner for group %q task %q",token.GroupID,token.TaskID) }
+		owners[key]=token
+	}
+	for _, effect := range snapshot.Effects {
+		if effect.GroupID=="" || effect.TaskID=="" || effect.EffectID=="" { return fmt.Errorf("invalid persisted effect identity") }
+		token:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:effect.GroupID,ConsumerID:effect.ConsumerID,TaskID:effect.TaskID,AssignmentEpoch:effect.AssignmentEpoch,MemberGeneration:effect.MemberGeneration,LeaseGeneration:effect.LeaseGeneration}
+		if err:=validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err!=nil { return fmt.Errorf("invalid persisted effect owner: %w",err) }
+		if sha256.Sum256(effect.Payload)!=effect.PayloadHash { return fmt.Errorf("persisted effect payload hash mismatch") }
+		key:=resourceRecoveryTaskConsumerEffectKey{groupID:effect.GroupID,taskID:effect.TaskID,effectID:effect.EffectID}
+		if _,ok:=effects[key]; ok { return fmt.Errorf("duplicate persisted effect %q",effect.EffectID) }
+		effects[key]=cloneResourceRecoveryTaskConsumerFencedEffect(effect)
+	}
+	for key,effect:=range effects {
+		owner,ok:=owners[resourceRecoveryTaskConsumerTaskKey{groupID:key.groupID,taskID:key.taskID}]
+		if !ok || owner.AssignmentEpoch<effect.AssignmentEpoch || (owner.AssignmentEpoch==effect.AssignmentEpoch && (owner.ConsumerID!=effect.ConsumerID || owner.MemberGeneration<effect.MemberGeneration || owner.LeaseGeneration<effect.LeaseGeneration)) {
+			return fmt.Errorf("persisted effect has no compatible ownership history")
+		}
+	}
+	s.owners=owners; s.effects=effects; s.revision=snapshot.Revision
+	return nil
+}
