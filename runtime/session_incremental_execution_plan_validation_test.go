@@ -28,6 +28,37 @@ func TestValidateIncrementalExecutionPlanRejectsBadIndexesAndDuplicates(t *testi
 	})}
 }
 
+
+func TestValidateIncrementalExecutionPlanRejectsEmptyDependencyIdentity(t *testing.T) {
+	owner := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	tests := []struct {
+		name string
+		dependency semantic.MemberIdentity
+	}{
+		{name: "empty section", dependency: semantic.MemberIdentity{Member: "B"}},
+		{name: "empty member", dependency: semantic.MemberIdentity{Section: "Main"}},
+		{name: "empty identity", dependency: semantic.MemberIdentity{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := IncrementalExecutionPlan{
+				CurrentRevision: 5,
+				Unaffected: []semantic.MemberIdentity{tt.dependency},
+				Steps: []IncrementalExecutionStep{{
+					Index: 0,
+					Members: []EvaluationPlanMember{{
+						Identity: owner,
+						Dependencies: []semantic.MemberIdentity{tt.dependency},
+					}},
+				}},
+			}
+			if err := ValidateIncrementalExecutionPlan(plan, 5); err == nil || !strings.Contains(err.Error(), "empty member identity") {
+				t.Fatalf("error = %v, want empty dependency identity rejection", err)
+			}
+		})
+	}
+}
+
 func TestValidateIncrementalExecutionPlanRequiresDependencyFirstOrder(t *testing.T) {
 	a := semantic.MemberIdentity{Section:"Main", Member:"A"}
 	b := semantic.MemberIdentity{Section:"Main", Member:"B"}
