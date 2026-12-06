@@ -2,11 +2,6 @@ package semantic
 
 import "sort"
 
-type mergePair struct {
-	left  Type
-	right Type
-}
-
 type mergeRecordFieldPlan struct {
 	name     string
 	fixed    Type
@@ -14,64 +9,14 @@ type mergeRecordFieldPlan struct {
 	optional bool
 }
 
-type mergeFrame struct {
-	pair        mergePair
-	initialized bool
-	children    []mergePair
-	results     []Type
-	nextChild   int
-	build       func([]Type) Type
-}
-
-// mergeTypesIterative computes structural common supertypes in post-order.
-// The explicit frame stack keeps deeply nested container, record, nullable,
-// and function-return structures independent of Go call-stack depth.
+// mergeTypesIterative evaluates common supertypes through the shared
+// post-order worklist; cycle policy is enforced by MergeTypes.
 func mergeTypesIterative(left, right Type) Type {
-	stack := []mergeFrame{{pair: mergePair{left: left, right: right}}}
-	var completed Type
-	hasCompleted := false
-
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		frame := &stack[last]
-		if !frame.initialized {
-			immediate, children, build := prepareMergeFrame(frame.pair.left, frame.pair.right)
-			frame.initialized = true
-			if immediate != nil {
-				completed = *immediate
-				stack = stack[:last]
-				hasCompleted = true
-			} else {
-				frame.children = children
-				frame.results = make([]Type, 0, len(children))
-				frame.build = build
-			}
-		} else if frame.nextChild < len(frame.children) {
-			child := frame.children[frame.nextChild]
-			frame.nextChild++
-			stack = append(stack, mergeFrame{pair: child})
-			hasCompleted = false
-			continue
-		} else {
-			completed = frame.build(frame.results)
-			stack = stack[:last]
-			hasCompleted = true
-		}
-
-		if hasCompleted {
-			if len(stack) == 0 {
-				return completed
-			}
-			parent := &stack[len(stack)-1]
-			parent.results = append(parent.results, completed)
-			hasCompleted = false
-		}
-	}
-	return AnyType()
+	return runTypeComposition(left, right, prepareMergeFrame, AnyType())
 }
 
-func prepareMergeFrame(left, right Type) (*Type, []mergePair, func([]Type) Type) {
-	immediate := func(value Type) (*Type, []mergePair, func([]Type) Type) {
+func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
+	immediate := func(value Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 		return &value, nil, nil
 	}
 	if left.Kind == TypeAny || right.Kind == TypeAny ||
@@ -108,7 +53,7 @@ func prepareMergeFrame(left, right Type) (*Type, []mergePair, func([]Type) Type)
 				right = *right.Item
 			}
 		}
-		return nil, []mergePair{{left: left, right: right}}, func(results []Type) Type {
+		return nil, []typeCompositionPair{{left: left, right: right}}, func(results []Type) Type {
 			merged := results[0]
 			if merged.Kind == TypeAny || merged.Kind == TypeUnknown ||
 				merged.Kind == TypeNull || merged.Kind == TypeNullable {
