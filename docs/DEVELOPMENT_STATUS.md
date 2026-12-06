@@ -12289,3 +12289,13 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - The tests assert concrete result types at each invocation, guarding against substitution leakage between calls or declarations.
 - The current inference design creates an invocation-local substitution map; this increment locks that behavior with parser-to-inference coverage.
 - Explicit binder metadata, constraints/bounds, and quantified type representation remain future work. No local Go validation has been run.
+
+
+## P9-175 — Explicit generic binders and bounded instantiation
+
+- Added semantic `GenericParameter` and `GenericSignature` APIs with ordered binders and optional lower/upper bounds.
+- Added validation for empty/duplicate binders, free variables in function/bound types, and inconsistent bound pairs.
+- Added generic callable instantiation using the existing atomic structural unifier, followed by lower/upper bound enforcement.
+- Instantiation returns detached type graphs and substitution maps. Bound diagnostic ordering is deterministic.
+- Added tests for successful instantiation, upper-bound failure, duplicate/free binders, inconsistent bounds, and result detachment.
+- This is a semantic API foundation only: source-level binder declaration syntax and richer member/type-class constraints are not implemented. Local Go validation has not been run.
