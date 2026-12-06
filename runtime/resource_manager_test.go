@@ -262,3 +262,31 @@ func TestEvaluationSessionAcquireResourceWithDependencies(t *testing.T) {
 	if !reflect.DeepEqual(order, []string{"service", "db"}) { t.Fatalf("cleanup order = %v", order) }
 	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
 }
+
+
+func TestResourceManagerDependencyRetryDoesNotRepeatSuccessfulPrimaryCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCalls, dependencyCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				if dependencyCalls.Add(1) < 3 { return errors.New("database close still failing") }
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { primaryCalls.Add(1); return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected dependency cleanup failure") }
+	if primaryCalls.Load() != 1 || dependencyCalls.Load() != 2 {
+		t.Fatalf("initial cleanup calls primary=%d dependency=%d", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if err := manager.RetryCleanup(context.Background(), "app", "service"); err != nil { t.Fatal(err) }
+	if primaryCalls.Load() != 1 || dependencyCalls.Load() != 3 {
+		t.Fatalf("retry repeated primary cleanup: primary=%d dependency=%d", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after retry = %+v", stats)
+	}
+}
