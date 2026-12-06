@@ -129,6 +129,16 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	case *ast.ParenthesizedExpr:
 		typ = in.infer(n.Expression)
 	case *ast.LetExpr:
+		// Publish provisional signatures for every function binding before
+		// visiting any body. M let bindings are mutually recursive, so a
+		// function may refer to a later binding in the same let expression.
+		// Non-function values remain lazily inferred by typeOfBinding.
+		for _, binding := range n.Bindings {
+			if binding == nil { continue }
+			if function, ok := binding.Value.(*ast.FunctionExpr); ok {
+				in.declarations[binding] = provisionalFunctionExpressionType(function)
+			}
+		}
 		for _, binding := range n.Bindings {
 			if binding != nil {
 				bindingType := in.infer(binding.Value)
