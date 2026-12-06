@@ -50,3 +50,39 @@ func TestIsAssignableHandlesRecursiveFunctionParameterTypes(t *testing.T) {
 	right.Parameters = []FunctionTypeParameter{{Name:"y", Type:Type{Kind:TypeList, Item:&right}}}
 	if !IsAssignable(left, right) { t.Fatal("equivalent recursive function parameter types should be assignable") }
 }
+
+
+func TestIsAssignableHandlesDeeplyNestedTypes(t *testing.T) {
+	const depth = 20000
+	source := primitive("number")
+	target := primitive("number")
+	for index := 0; index < depth; index++ {
+		sourceChild := source
+		targetChild := target
+		source = Type{Kind: TypeList, Item: &sourceChild}
+		target = Type{Kind: TypeList, Item: &targetChild}
+	}
+	if !IsAssignable(source, target) {
+		t.Fatal("equivalent deeply nested list types should be assignable")
+	}
+	target.Item = typePointer(primitive("text"))
+	if IsAssignable(source, target) {
+		t.Fatal("deeply nested list with incompatible leaf should not be assignable")
+	}
+}
+
+func TestIsAssignablePreservesFunctionVarianceAndOptionalDomains(t *testing.T) {
+	numberOrNull := Type{Kind: TypeNullable, Item: typePointer(primitive("number"))}
+	source := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: numberOrNull},
+	}, Return: typePointer(primitive("number"))}
+	target := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "renamed", Type: primitive("number")},
+	}, Return: typePointer(primitive("number"))}
+	if !IsAssignable(source, target) {
+		t.Fatal("source accepting a wider argument domain should satisfy target")
+	}
+	if IsAssignable(target, source) {
+		t.Fatal("narrower source argument domain should not satisfy wider target")
+	}
+}
