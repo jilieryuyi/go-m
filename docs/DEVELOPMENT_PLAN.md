@@ -6136,3 +6136,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify cache reads detach nested type graphs from stored substitutions.
 - [ ] Extend one logical subtype relation to retain multiple declaration spans while preserving the existing primary-span API.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
+
+
+## P9-215 — Multi-origin generic subtype relation provenance
+
+- [x] Retain all declaration spans for one logical subtype edge without changing its stable ID.
+- [x] Preserve the primary `Location` compatibility field and add canonical `Locations`.
+- [x] Carry all relation spans through propagation evidence, diagnostic cloning, and Related output.
+- [x] Include all relation spans in constraint fingerprints and graph snapshots.
+- [x] Cover merge, clone, duplicate suppression, evidence, diagnostic output, and snapshot detachment.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an allocated runner.
