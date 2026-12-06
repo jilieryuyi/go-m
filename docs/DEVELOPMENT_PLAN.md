@@ -5850,3 +5850,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify shared type-variable evidence merging across ordinary arguments.
 - Report incompatible evidence with the originating parameter names and preserve registered signatures after failure.
 - Next: optional/open Record constraints and callback-return evidence interactions.
+
+
+## P9-164 — Open and closed Record generic contracts
+
+- Verify extra-field compatibility for open Record generic parameters and strict rejection for closed Records.
+- Continue with optional-field presence/absence and nested open Record evidence, then align generic substitutions with runtime/native invocation contracts.
