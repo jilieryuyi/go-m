@@ -38,21 +38,15 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 }
 
 func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
-	// Create exclusively first so we can distinguish a new directory entry
-	// from an existing WAL. The parent directory must be synced before the
-	// newly created file is treated as durable.
-	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	created := err == nil
-	if err != nil && errors.Is(err, os.ErrExist) {
-		file, err = os.OpenFile(w.path, os.O_RDWR, 0600)
-	}
+	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil { return fmt.Errorf("open WAL file: %w", err) }
 	if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure WAL file: %w", err) }
-	if created {
-		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(w.path)); err != nil {
-			_ = file.Close()
-			return fmt.Errorf("sync WAL directory after creation: %w", err)
-		}
+	// Sync on every open, not only when O_EXCL reports creation. If a previous
+	// open created the file but its directory sync failed, the next open must
+	// retry the durability barrier instead of treating the file as established.
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(w.path)); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("sync WAL directory before recovery: %w", err)
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil { _ = file.Close(); return fmt.Errorf("seek WAL file: %w", err) }
 	var offset int64
