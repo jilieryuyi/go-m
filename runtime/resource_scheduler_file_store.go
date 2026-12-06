@@ -90,7 +90,7 @@ func validateResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) error
 	}
 	switch record.State {
 	case ResourceRecoveryTaskPending, ResourceRecoveryTaskRunning,
-		ResourceRecoveryTaskSucceeded, ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled:
+		ResourceRecoveryTaskSucceeded, ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
 	default:
 		return fmt.Errorf("unknown task state %q", record.State)
 	}
