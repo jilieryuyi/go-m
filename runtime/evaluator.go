@@ -933,6 +933,20 @@ func (e *Evaluator) evaluateInvocationWithFunction(expression *ast.InvokeExpr, e
 	return result, nil
 }
 
+// inferInvocationArgumentType uses the conservative semantic pass over the
+// argument AST. It does not resolve runtime bindings or execute user code;
+// unsupported expressions remain Unknown.
+func inferInvocationArgumentType(expression ast.Expr) semantic.Type {
+	if expression == nil {
+		return semantic.UnknownType()
+	}
+	inference := semantic.InferTypes(&ast.Program{Expression: expression}, nil)
+	if inferred, ok := inference.TypeFor(expression); ok {
+		return inferred
+	}
+	return semantic.UnknownType()
+}
+
 // invocationArgumentThunks captures argument expressions in source order.
 // Each thunk evaluates in the caller's lexical environment and receives the
 // active evaluation context when it is forced.
@@ -943,9 +957,10 @@ func (e *Evaluator) invocationArgumentThunks(arguments []*ast.Argument, environm
 			return nil, fmt.Errorf("invalid invocation argument")
 		}
 		expression := argument.Value
-		thunks[index] = NewThunk(func(context *EvaluationContext) (Value, error) {
+		staticType := inferInvocationArgumentType(expression)
+		thunks[index] = NewTypedThunk(func(context *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expression, environment, context)
-		})
+		}, staticType)
 	}
 	return thunks, nil
 }
