@@ -28120,3 +28120,13 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added validation for algorithm versions, base/through sequence relationship, nonzero digest/anchor and snapshot revision bounds.
 - Integration is deliberately incomplete: the existing v2 snapshot still stores the legacy checkpoint map; this new type is not yet wired into snapshot clone/validation, file/memory CAS or checkpoint writer. Legacy proof remains authoritative and still requires the complete prefix. No extra GC deletion is enabled.
 - See docs/P10-343.md. Exact-HEAD CI/build/tests/race/vet remain unverified.
+
+
+## P10-344 — Coordination Snapshot V2 versioned checkpoint integration
+
+- Added `WALCheckpointChains` to Coordination Snapshot V2. Snapshot validation checks algorithm/version, stream identity, through/base sequence, Anchor requirements, revision bounds, and equality with the legacy representation for streams that have both fields.
+- Snapshot deep clone now detaches the versioned checkpoint map. JSON file store and memory store persist/clone it through their existing snapshot CAS path.
+- WAL checkpoint commit now writes legacy full-prefix checkpoint and versioned legacy-algorithm identity together in one ownership-adapter update/CAS, sharing the exact coordination revision and timestamp.
+- Added an explicit legacy-map migration helper that preserves digest, sequence, timestamp and coordination revision. Migration helper does not write state; persistence still requires snapshot CAS.
+- Compatibility boundary: legacy-only snapshots remain valid and readable. Anchored-chain checkpoint persistence remains rejected until its proof verifier and checkpoint writer are integrated; no retention deletion authority is added.
+- Added tests for representation divergence, clone isolation, migration preservation, atomic revision equality and file/memory store round-trip. Exact-HEAD CI/build/test/race/vet result must be checked before claiming validation.
