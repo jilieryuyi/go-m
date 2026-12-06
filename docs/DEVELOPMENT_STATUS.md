@@ -13025,3 +13025,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - To prevent repeated long-duration renewals from accumulating unbounded stale entries, the heap is rebuilt when its size exceeds four times the task count plus 64. This is an amortized maintenance scan; ordinary lookup examines the expired heap prefix, but a compaction can still be O(n).
 - Implementation: f645e6d912106b059c63e4f0f3b317896fe593aa. Restore integration: 5dcad47feca167020a7e5214a564bd7c566f5b80. Lifecycle/order tests: 27f2207040d369f0c6302052c2875137b5781c07, 0fee8249d1d28bcba0c66ed50f179d3c6a61e286, 52f4dc3311ff72cc8e4c04de5d80a108beb4b900, 616d121a49cd13c1fd0b75fd4607568c4536451a. Heap maintenance/benchmark: 019f81abc9b5a1512af64086e9ad5c0a2c33f953, cafa83b2a3f05b06812853915bbcce72ec54d5ae, 2fea7e7b9cf990842d45e59fae4928e0a5287ec9, 127b64a5538ebe1f3e078cded027fca2b6f96b92.
 - Go tests, race checks, and benchmarks have not been executed in this environment. CI must be checked at the latest HEAD; zero-step runner failures are not test results.
+
+
+## P10-138 — Member type cache concurrent lifecycle coverage (2026-12-06)
+
+- Added `semantic/member_type_cache_concurrency_test.go` to overlap `Get`, `Store`, `ApplyPlan`, `InvalidateSnapshot`, `Clear`, and `Stats` across immutable old/new dependency graph snapshots.
+- The regression uses eight goroutines with deterministic operation selection and asserts the cache does not retain duplicate/stale entries beyond the bounded lifecycle state.
+- Production behavior is unchanged; this step adds concurrency/race coverage without introducing dependencies.
+- Added `docs/P10-138.md` with scope and reproducible validation commands.
+- Validation remains unverified: the preceding GitHub Actions runs failed before job steps started (`runner_id=0`, empty step lists). Do not treat runner startup failures as source test results.
