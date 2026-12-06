@@ -13034,3 +13034,5 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Production behavior is unchanged; this step adds concurrency/race coverage without introducing dependencies.
 - Added `docs/P10-138.md` with scope and reproducible validation commands.
 - Validation remains unverified: the preceding GitHub Actions runs failed before job steps started (`runner_id=0`, empty step lists). Do not treat runner startup failures as source test results.
+
+- Follow-up correction: fixed a malformed `t.Fatalf` string in the new concurrency regression before treating it as ready for CI. The corrected test is committed as `26da7a4`; validation remains pending.
