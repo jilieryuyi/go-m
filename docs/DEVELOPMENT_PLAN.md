@@ -6233,6 +6233,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ## P9-949 — Guard outer generic diagnostic source mapping
 
 - [x] Prevent generic builtin errors from mapping to partial argument bindings after binder diagnostics.
-- [x] Preserve precise argument spans for valid invocations.
-- [x] Add focused regression tests for valid and invalid binding paths.
+- [x] Preserve precise argument spans for valid, uniquely attributable invocations.
+- [x] Reject ambiguous dotted parameter/field provenance paths in the outer diagnostic mapper.
+- [x] Add regression tests for valid/invalid bindings and ambiguous/unique dotted paths.
 - [ ] Run focused semantic tests and the full validation suite on a functioning runner.
