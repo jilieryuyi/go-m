@@ -6237,3 +6237,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Reject ambiguous dotted parameter/field provenance paths in the outer diagnostic mapper.
 - [x] Add regression tests for valid/invalid bindings and ambiguous/unique dotted paths.
 - [ ] Run focused semantic tests and the full validation suite on a functioning runner.
+
+
+## P9-950 — Align semantic and runtime argument ordering
+
+- [x] Reject positional arguments after the first named argument during semantic binding.
+- [x] Preserve the named argument binding and leave rejected positional parameters unsupplied.
+- [x] Add binder-level and inference-level regression tests.
+- [ ] Verify focused semantic tests and full CI on a functioning runner.
