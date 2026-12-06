@@ -17,6 +17,9 @@ type ResourceManager struct {
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
 	closed bool
+	audit []ResourceAuditEvent
+	auditSeq uint64
+	auditLimit int
 }
 
 // ResourceManagerStats is an aggregate snapshot across all managed pools.
@@ -30,6 +33,7 @@ type ResourceManagerStats struct {
 	Closed bool
 	Leaks int
 	DependencyEdges int
+	AuditEvents int
 }
 
 // ResourceDependency describes a resource required by another pooled resource.
@@ -46,6 +50,41 @@ type resourceNode struct {
 	key string
 }
 
+// ResourceGraphNode identifies one named resource in a manager dependency graph.
+type ResourceGraphNode struct {
+	Pool string
+	Key string
+}
+
+// ResourceGraphEdge points from a dependent resource to the resource it needs.
+type ResourceGraphEdge struct {
+	From ResourceGraphNode
+	To ResourceGraphNode
+}
+
+// ResourceDependencyGraph is a detached, deterministically ordered graph snapshot.
+// TopologicalOrder lists dependents before their dependencies, which is also a
+// safe cleanup order.
+type ResourceDependencyGraph struct {
+	Nodes []ResourceGraphNode
+	Edges []ResourceGraphEdge
+	TopologicalOrder []ResourceGraphNode
+}
+
+// ResourceAuditEvent records a lifecycle transition without retaining resource values.
+type ResourceAuditEvent struct {
+	Sequence uint64
+	Time time.Time
+	Action string
+	Pool string
+	Key string
+	Owner string
+	Error string
+}
+
+const defaultResourceAuditLimit = 4096
+
+
 // ResourceLeak identifies a long-held resource lease in a named pool.
 type ResourceLeak struct {
 	Pool string
@@ -54,7 +93,7 @@ type ResourceLeak struct {
 
 // NewResourceManager creates an empty manager.
 func NewResourceManager() *ResourceManager {
-	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{})}
+	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{}), auditLimit: defaultResourceAuditLimit}
 }
 
 // Pool returns the named pool, creating it on first use.
@@ -84,14 +123,18 @@ func (m *ResourceManager) Acquire(ctx context.Context, poolName, key string, fac
 	if err != nil {
 		return nil, nil, err
 	}
-	return pool.Acquire(ctx, key, factory)
+	lease, value, err := pool.Acquire(ctx, key, factory)
+	m.recordAudit("acquire", poolName, key, "", err)
+	return lease, value, err
 }
 
 // AcquireOwned obtains a resource and records an owner label for diagnostics.
 func (m *ResourceManager) AcquireOwned(ctx context.Context, poolName, key, owner string, factory ResourceFactory) (*ResourceLease, any, error) {
 	pool, err := m.Pool(poolName)
-	if err != nil { return nil, nil, err }
-	return pool.AcquireOwned(ctx, key, owner, factory)
+	if err != nil { m.recordAudit("acquire", poolName, key, owner, err); return nil, nil, err }
+	lease, value, acquireErr := pool.AcquireOwned(ctx, key, owner, factory)
+	m.recordAudit("acquire", poolName, key, owner, acquireErr)
+	return lease, value, acquireErr
 }
 
 // AcquireWithDependencies acquires dependencies before the primary resource.
@@ -154,16 +197,20 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		var cleanupMu sync.Mutex
 		primaryCleaned := underlyingCleanup == nil
 		cleanup = func(cleanupCtx context.Context) error {
+			m.recordAudit("cleanup-start", poolName, key, owner, nil)
 			cleanupMu.Lock()
 			if !primaryCleaned {
 				if cleanupErr := callResourceCleanup(cleanupCtx, underlyingCleanup); cleanupErr != nil {
 					cleanupMu.Unlock()
+					m.recordAudit("cleanup-failed", poolName, key, owner, cleanupErr)
 					return cleanupErr
 				}
 				primaryCleaned = true
 			}
 			cleanupMu.Unlock()
-			return releaseDependencies(cleanupCtx)
+			dependencyErr := releaseDependencies(cleanupCtx)
+			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
+			return dependencyErr
 		}
 		return value, cleanup, factoryErr
 	}
@@ -230,6 +277,89 @@ func (m *ResourceManager) Leaks(minAge time.Duration) []ResourceLeak {
 	return leaks
 }
 
+// DependencyGraph returns a deterministic, detached dependency graph snapshot.
+func (m *ResourceManager) DependencyGraph() ResourceDependencyGraph {
+	if m == nil { return ResourceDependencyGraph{} }
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	nodes := make(map[resourceNode]struct{})
+	indegree := make(map[resourceNode]int)
+	adjacency := make(map[resourceNode][]resourceNode)
+	var graph ResourceDependencyGraph
+	for from, targets := range m.dependencies {
+		nodes[from] = struct{}{}
+		for to := range targets {
+			nodes[to] = struct{}{}
+			adjacency[from] = append(adjacency[from], to)
+			indegree[to]++
+			graph.Edges = append(graph.Edges, ResourceGraphEdge{From: ResourceGraphNode{Pool: from.pool, Key: from.key}, To: ResourceGraphNode{Pool: to.pool, Key: to.key}})
+		}
+	}
+	less := func(a, b resourceNode) bool {
+		if a.pool == b.pool { return a.key < b.key }
+		return a.pool < b.pool
+	}
+	for node := range nodes { graph.Nodes = append(graph.Nodes, ResourceGraphNode{Pool: node.pool, Key: node.key}) }
+	sort.Slice(graph.Nodes, func(i,j int) bool {
+		if graph.Nodes[i].Pool == graph.Nodes[j].Pool { return graph.Nodes[i].Key < graph.Nodes[j].Key }
+		return graph.Nodes[i].Pool < graph.Nodes[j].Pool
+	})
+	sort.Slice(graph.Edges, func(i,j int) bool {
+		a,b := graph.Edges[i], graph.Edges[j]
+		if a.From.Pool != b.From.Pool { return a.From.Pool < b.From.Pool }
+		if a.From.Key != b.From.Key { return a.From.Key < b.From.Key }
+		if a.To.Pool != b.To.Pool { return a.To.Pool < b.To.Pool }
+		return a.To.Key < b.To.Key
+	})
+	var ready []resourceNode
+	for node := range nodes { if indegree[node] == 0 { ready = append(ready,node) } }
+	sort.Slice(ready, func(i,j int) bool { return less(ready[i],ready[j]) })
+	for len(ready)>0 {
+		node := ready[0]; ready = ready[1:]
+		graph.TopologicalOrder = append(graph.TopologicalOrder, ResourceGraphNode{Pool:node.pool,Key:node.key})
+		for _, next := range adjacency[node] {
+			indegree[next]--
+			if indegree[next] == 0 {
+				ready = append(ready,next)
+				sort.Slice(ready,func(i,j int) bool { return less(ready[i],ready[j]) })
+			}
+		}
+	}
+	return graph
+}
+
+// AuditEvents returns a detached copy of the most recent lifecycle events.
+// A positive afterSequence returns only events newer than that sequence.
+func (m *ResourceManager) AuditEvents(afterSequence uint64) []ResourceAuditEvent {
+	if m == nil { return nil }
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var events []ResourceAuditEvent
+	for _, event := range m.audit {
+		if event.Sequence > afterSequence { events = append(events,event) }
+	}
+	return events
+}
+
+func (m *ResourceManager) recordAudit(action,pool,key,owner string,err error) {
+	if m == nil { return }
+	m.mu.Lock()
+	m.recordAuditLocked(action,pool,key,owner,err)
+	m.mu.Unlock()
+}
+
+func (m *ResourceManager) recordAuditLocked(action,pool,key,owner string,err error) {
+	if m.auditLimit <= 0 { m.auditLimit = defaultResourceAuditLimit }
+	m.auditSeq++
+	event := ResourceAuditEvent{Sequence:m.auditSeq,Time:time.Now().UTC(),Action:action,Pool:pool,Key:key,Owner:owner}
+	if err != nil { event.Error = err.Error() }
+	if len(m.audit) == m.auditLimit {
+		copy(m.audit,m.audit[1:])
+		m.audit = m.audit[:len(m.audit)-1]
+	}
+	m.audit = append(m.audit,event)
+}
+
 // RetryCleanup retries a failed resource cleanup in a named pool. It
 // remains available after manager shutdown so callers can recover resources
 // whose final cleanup failed during Close.
@@ -246,7 +376,9 @@ func (m *ResourceManager) RetryCleanup(ctx context.Context, poolName, key string
 	if pool == nil {
 		return fmt.Errorf("resource pool %q does not exist", poolName)
 	}
-	return pool.RetryCleanup(ctx, key)
+	err := pool.RetryCleanup(ctx, key)
+	m.recordAudit("cleanup-retry", poolName, key, "", err)
+	return err
 }
 
 // Stats returns aggregate pool and lease counts.
@@ -259,7 +391,7 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 	for _, pool := range m.pools {
 		pools = append(pools, pool)
 	}
-	stats := ResourceManagerStats{Pools: len(pools), Closed: m.closed}
+	stats := ResourceManagerStats{Pools: len(pools), Closed: m.closed, AuditEvents: len(m.audit)}
 	for _, edges := range m.dependencies { stats.DependencyEdges += len(edges) }
 	m.mu.Unlock()
 	for _, pool := range pools {
@@ -289,6 +421,7 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	}
 	m.mu.Lock()
 	m.closed = true
+	m.recordAuditLocked("manager-close", "", "", "", nil)
 	pools := make([]struct {
 		name string
 		pool *ResourcePool
