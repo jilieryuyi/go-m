@@ -24,6 +24,12 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 	if s == nil {
 		return nil, fmt.Errorf("nil M evaluation session")
 	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	s.executionMu.Lock()
 	defer s.executionMu.Unlock()
 	return s.evaluateIncrementalStep(plan, stepIndex, context, true)
@@ -44,6 +50,12 @@ func (s *EvaluationSession) evaluateIncrementalStep(plan IncrementalExecutionPla
 	}
 	if context == nil {
 		context = NewEvaluationContext()
+	}
+	// Reject cancellation before changing cache visibility or forcing the
+	// session initializer. The check is repeated after the public entry point
+	// acquires executionMu, covering cancellation while waiting for ownership.
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
 	}
 	step := plan.Steps[stepIndex]
 
