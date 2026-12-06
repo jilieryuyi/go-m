@@ -275,3 +275,22 @@ func TestResourceRecoverySchedulerRejectsDependencyCycles(t *testing.T) {
 		t.Fatal("expected dependency cycle to be rejected")
 	}
 }
+
+
+func TestResourceRecoveryPruningPreservesPrerequisitesOfPendingTasks(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+	now := time.Now()
+	dependency := ResourceRecoveryTaskRecord{ID: recoveryTaskID("pool", "dependency"), Pool: "pool", Key: "dependency", State: ResourceRecoveryTaskSucceeded, CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour)}
+	dependent := ResourceRecoveryTaskRecord{ID: recoveryTaskID("pool", "dependent"), Pool: "pool", Key: "dependent", State: ResourceRecoveryTaskPending, DependsOn: []string{dependency.ID}, CreatedAt: now, UpdatedAt: now}
+	if err := store.Save(context.Background(), dependency); err != nil { t.Fatal(err) }
+	if err := store.Save(context.Background(), dependent); err != nil { t.Fatal(err) }
+	deleted, err := scheduler.PruneTerminalTasks(context.Background(), 0, time.Minute)
+	if err != nil { t.Fatal(err) }
+	if deleted != 0 { t.Fatalf("deleted = %d, want prerequisite retained", deleted) }
+	if _, ok, err := store.Get(context.Background(), dependency.ID); err != nil || !ok {
+		t.Fatalf("active task prerequisite missing after pruning: ok=%v err=%v", ok, err)
+	}
+}
