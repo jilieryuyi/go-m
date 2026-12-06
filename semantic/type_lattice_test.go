@@ -104,3 +104,36 @@ func TestGreatestLowerBoundRejectsDuplicateRecordFields(t *testing.T) {
 		t.Fatalf("reverse GLB with duplicate record fields = %s, want never", got)
 	}
 }
+
+func TestGreatestLowerBoundDisjointTablesRetainsEmptyTable(t *testing.T) {
+	numberRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "number", Type: primitive("number")}}}
+	textRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "text", Type: primitive("text")}}}
+	numberTable := Type{Kind: TypeTable, Row: typePointer(numberRow)}
+	textTable := Type{Kind: TypeTable, Row: typePointer(textRow)}
+
+	got := GreatestLowerBound(numberTable, textTable)
+	if got.Kind != TypeTable || got.Row == nil || got.Row.Kind != TypeNever {
+		t.Fatalf("GLB(table<number-row>, table<text-row>) = %s, want table<never>", got)
+	}
+	if !IsAssignable(got, numberTable) || !IsAssignable(got, textTable) {
+		t.Fatalf("empty-table lower bound %s must be assignable to both table operands", got)
+	}
+}
+
+func TestGreatestLowerBoundNestedTablesRetainsEmptyTableAtEachLevel(t *testing.T) {
+	numberRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "number", Type: primitive("number")}}}
+	textRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "text", Type: primitive("text")}}}
+	numberTable := Type{Kind: TypeTable, Row: typePointer(numberRow)}
+	textTable := Type{Kind: TypeTable, Row: typePointer(textRow)}
+	left := Type{Kind: TypeList, Item: typePointer(numberTable)}
+	right := Type{Kind: TypeList, Item: typePointer(textTable)}
+
+	got := GreatestLowerBound(left, right)
+	if got.Kind != TypeList || got.Item == nil || got.Item.Kind != TypeTable ||
+		got.Item.Row == nil || got.Item.Row.Kind != TypeNever {
+		t.Fatalf("nested container GLB = %s, want list<table<never>>", got)
+	}
+	if !IsAssignable(got, left) || !IsAssignable(got, right) {
+		t.Fatalf("nested empty-table lower bound %s must satisfy both operands", got)
+	}
+}
