@@ -53,8 +53,17 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 	}
 }
 
+var ErrValueTypeCheckDepthLimit = errors.New("M value type-check depth limit exceeded")
+
+const maxValueTypeCheckDepth = 512
+
 func valueMatchesType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
 	if context == nil { context = NewEvaluationContext() }
+	return valueMatchesTypeAtDepth(value, expected, context, 0)
+}
+
+func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int) (bool, error) {
+	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if err := context.HostContext().Err(); err != nil { return false, err }
 	switch expected.Kind {
 	case semantic.TypeUnknown, semantic.TypeAny:
@@ -64,7 +73,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	case semantic.TypeNullable:
 		if value.Kind() == KindNull { return true, nil }
 		if expected.Item == nil { return true, nil }
-		return valueMatchesType(value, *expected.Item, context)
+		return valueMatchesTypeAtDepth(value, *expected.Item, context, depth+1)
 	case semantic.TypePrimitive:
 		switch expected.Name {
 		case "any": return value.IsValid(), nil
@@ -88,7 +97,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 			if err := context.HostContext().Err(); err != nil { return false, err }
 			item, err := value.ListItem(context, i)
 			if err != nil { return false, err }
-			matches, err := valueMatchesType(item, *expected.Item, context)
+			matches, err := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1)
 			if err != nil || !matches { return matches, err }
 		}
 		return true, nil
@@ -103,7 +112,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 				if field.Optional { continue }
 				return false, nil
 			}
-			matches, err := valueMatchesType(actual, field.Type, context)
+			matches, err := valueMatchesTypeAtDepth(actual, field.Type, context, depth+1)
 			if err != nil || !matches { return matches, err }
 		}
 		if !expected.Open {
@@ -123,7 +132,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	case semantic.TypeTable:
 		if value.Kind() != KindTable { return false, nil }
 		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
-		return valueMatchesTableType(value, *expected.Row, context)
+		return valueMatchesTableTypeAtDepth(value, *expected.Row, context, depth+1)
 	case semantic.TypeFunction:
 		if value.Kind() != KindFunction { return false, nil }
 		callable, ok := value.function.(interface{ FunctionType() semantic.Type })
@@ -139,7 +148,12 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 // incrementally. The iterator is always closed, and cleanup failures are
 // preserved rather than silently turning a failed traversal into a true type
 // predicate.
-func valueMatchesTableType(value Value, expectedRow semantic.Type, context *EvaluationContext) (matches bool, resultErr error) {
+func valueMatchesTableType(value Value, expectedRow semantic.Type, context *EvaluationContext) (bool, error) {
+	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0)
+}
+
+func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int) (matches bool, resultErr error) {
+	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	table, ok := value.Table()
 	if !ok || table == nil { return false, nil }
 	columns := table.Columns()
@@ -171,7 +185,7 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 		if !ok { return true, nil }
-		rowMatches, matchErr := valueMatchesType(row, expectedRow, context)
+		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth)
 		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
 		if !rowMatches { return false, nil }
 		rowIndex++
