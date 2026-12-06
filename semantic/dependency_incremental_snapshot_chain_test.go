@@ -106,6 +106,5 @@ func TestIncrementalPlanMatchesOracleAcrossRandomSnapshotChains(t *testing.T) {
 		}
 		names, dependencies, removed = nextNames, nextDependencies, nextRemoved
 		previous = current
-		_ = currentProgram
 	}
 }
