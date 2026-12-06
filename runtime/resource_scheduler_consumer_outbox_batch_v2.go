@@ -169,3 +169,49 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 	}
 	return states, nil
 }
+
+// RenewOutboxBatch extends the leases for a complete in-flight batch. It
+// preserves delivery generations and rejects the whole renewal if any member
+// is missing, expired, owned by another worker, or fenced by a newer claim.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RenewOutboxBatch(
+	ctx context.Context, workerID string, generations map[string]uint64, lease time.Duration,
+) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("nil v2 coordination ownership adapter")
+	}
+	if workerID == "" || lease <= 0 || len(generations) == 0 || len(generations) > 1000 {
+		return fmt.Errorf("worker ID, positive lease, and 1–1000 delivery generations are required")
+	}
+	for id, generation := range generations {
+		if id == "" || generation == 0 {
+			return fmt.Errorf("outbox IDs and delivery generations must be non-zero")
+		}
+	}
+	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
+		now := time.Now()
+		indices := make(map[string]int, len(generations))
+		for i := range snapshot.Outbox {
+			if _, wanted := generations[snapshot.Outbox[i].ID]; wanted {
+				indices[snapshot.Outbox[i].ID] = i
+			}
+		}
+		for id, generation := range generations {
+			index, ok := indices[id]
+			if !ok {
+				return false, fmt.Errorf("outbox record %q not found", id)
+			}
+			record := &snapshot.Outbox[index]
+			if record.State != ResourceRecoveryTaskConsumerOutboxDelivering ||
+				record.DeliveryOwner != workerID || record.DeliveryGeneration != generation ||
+				!record.DeliveryLeaseUntil.After(now) {
+				return false, fmt.Errorf("outbox delivery lease lost for %q", id)
+			}
+		}
+		for id := range generations {
+			record := &snapshot.Outbox[indices[id]]
+			record.DeliveryLeaseUntil = now.Add(lease)
+			record.UpdatedAt = now
+		}
+		return true, nil
+	})
+}
