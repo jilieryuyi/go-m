@@ -27976,3 +27976,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Verified recovery re-reads the authoritative Manifest, recognizes the exact target state, finalizes Intent as committed, and returns bytes equal to a fresh Load.
 - Repeated recovery is checked for idempotency without another Manifest generation change. This is deterministic fault injection, not physical power-loss validation. See docs/P10-327.md.
 - Exact-HEAD formatting/build/test/race/vet remain unverified; recent Actions logs were not retrievable.
+
+## P10-328 — Retry WAL rotation after committed Intent finalization failure
+
+- Added instance-scoped recovery operations with a save-Intent seam; the public recovery API remains unchanged and uses production filesystem defaults.
+- Added regression coverage for target Manifest publication succeeding while the final `committed` Intent write fails. The test verifies the target Manifest remains authoritative, the old durable Intent is preserved, and a later recovery finalizes the Intent without changing Manifest bytes.
+- This covers the Manifest-committed / Intent-not-finalized retry window; lock-release fault injection and subprocess crash testing remain open. See docs/P10-328.md.
+- Exact-HEAD formatting/build/test/race/vet remain unverified; current GitHub Actions failures still lack retrievable logs.
