@@ -103,7 +103,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 		return report, fmt.Errorf("cannot checkpoint an empty WAL stream")
 	}
 	checkpointer, ok := r.Committer.Coordination.(interface {
-		CommitWALCheckpoint(context.Context, string, uint64, [32]byte) error
+		commitWALCheckpoint(context.Context, string, uint64, [32]byte) error
 		GetWALCheckpoint(context.Context, string) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error)
 	})
 	if !ok { return report, fmt.Errorf("coordination committer does not support WAL checkpoints") }
@@ -118,7 +118,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 			return report, fmt.Errorf("WAL prefix hash conflicts with existing checkpoint at sequence %d", report.LastSequence)
 		}
 	}
-	if err := checkpointer.CommitWALCheckpoint(ctx, streamID, report.LastSequence, prefixHash); err != nil {
+	if err := checkpointer.commitWALCheckpoint(ctx, streamID, report.LastSequence, prefixHash); err != nil {
 		return report, fmt.Errorf("commit WAL checkpoint through sequence %d: %w", report.LastSequence, err)
 	}
 	checkpoint, found, err := checkpointer.GetWALCheckpoint(ctx, streamID)
