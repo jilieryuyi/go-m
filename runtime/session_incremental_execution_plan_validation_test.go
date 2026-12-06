@@ -324,19 +324,10 @@ func TestValidateIncrementalExecutionPlanChecksChangeDiffMetadata(t *testing.T) 
 			t.Fatalf("error = %v, want added metadata rejection", err)
 		}
 	})
-	t.Run("modified member omitted from schedule", func(t *testing.T) {
+	t.Run("changed member identity omitted from schedule", func(t *testing.T) {
 		mutated := plan
-		mutated.Steps = append([]IncrementalExecutionStep(nil), plan.Steps...)
-		for i := range mutated.Steps {
-			members := mutated.Steps[i].Members[:0]
-			for _, member := range mutated.Steps[i].Members {
-				if member.Identity != (semantic.MemberIdentity{Section: "Main", Member: "A"}) {
-					members = append(members, member)
-				}
-			}
-			mutated.Steps[i].Members = members
-		}
-		// This is rejected structurally before session SCC checks.
+		mutated.Diff = plan.Diff.Clone()
+		mutated.Diff.Modified[0].Identity = semantic.MemberIdentity{Section: "Main", Member: "Ghost"}
 		if err := ValidateIncrementalExecutionPlan(mutated, current.revision); err == nil || !strings.Contains(err.Error(), "absent from scheduled steps") {
 			t.Fatalf("error = %v, want missing changed member rejection", err)
 		}
