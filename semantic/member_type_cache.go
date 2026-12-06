@@ -200,7 +200,8 @@ func (c *MemberTypeCache) Clear() {
 	c.mu.Unlock()
 }
 
-// Stats returns a point-in-time cache statistics snapshot.
+// Stats returns race-safe statistics. Entries is sampled under the map read lock;
+// cumulative counters are loaded independently and may advance concurrently.
 func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 	if c == nil {
 		return MemberTypeCacheStats{}
