@@ -170,3 +170,66 @@ func TestGenericSignatureBoundDiagnosticsIgnoreBinderOrder(t *testing.T) {
 		t.Fatalf("diagnostic variables = %q and %q, want stable T",firstSignatureErr.Variable,reversedSignatureErr.Variable)
 	}
 }
+
+func TestGenericSignatureDependentBoundsComposeNullableListRecordAndTable(t *testing.T) {
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	nullableU := NullableType(uVar)
+	listU := Type{Kind:TypeList,Item:typePointer(nullableU)}
+	row := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"values",Type:listU},
+	}}
+	table := Type{Kind:TypeTable,Row:typePointer(row)}
+	bound := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"data",Type:table},
+	}}
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",UpperBound:&bound},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+
+	number := primitive("number")
+	actualList := Type{Kind:TypeList,Item:typePointer(NullableType(number))}
+	actualRow := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"values",Type:actualList},
+	}}
+	actualTable := Type{Kind:TypeTable,Row:typePointer(actualRow)}
+	actualRecord := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"data",Type:actualTable},
+	}}
+	actual := genericTestPairFunction(actualRecord,number,actualRecord)
+	instantiated,substitution,err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	if got:=substitution["U"]; got.Kind!=TypePrimitive||got.Name!="number" {
+		t.Fatalf("substitution[U] = %v, want number",got)
+	}
+	if instantiated.Return==nil||instantiated.Return.Kind!=TypeRecord {
+		t.Fatalf("instantiated return = %v, want concrete record",instantiated)
+	}
+}
+
+func TestGenericSignatureRejectsNestedDependentBoundViolation(t *testing.T) {
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	listU := Type{Kind:TypeList,Item:typePointer(uVar)}
+	bound := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:listU},
+	}}
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",UpperBound:&bound},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actualRecord := Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:Type{Kind:TypeList,Item:typePointer(primitive("text"))}},
+	}}
+	actual := genericTestPairFunction(actualRecord,primitive("number"),actualRecord)
+	if _,_,err:=signature.Instantiate(actual); err==nil {
+		t.Fatal("Instantiate() accepted nested list bound violation")
+	}
+}
