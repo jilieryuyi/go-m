@@ -1143,6 +1143,41 @@ func TestHostRegistryMetricsHistoryLimitCanBeReducedImmediately(t *testing.T) {
 }
 
 
+
+func TestHostRegistryExecutorPanicIsCountedAsFailure(t *testing.T) {
+	executor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			panic("simulated host backend panic")
+		},
+	}
+	hosts := NewHostRegistry()
+	if err := hosts.Register("python", executor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := hosts.Function("panicRemote", "python", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalHostSource(t, "panicRemote()", function); err == nil {
+		t.Fatal("executor panic unexpectedly returned success")
+	}
+	metrics := hosts.ExecutorMetrics()
+	if len(metrics) != 1 {
+		t.Fatalf("metrics count = %d, want 1: %#v", len(metrics), metrics)
+	}
+	got := metrics[0]
+	if got.TotalCalls != 1 || got.ActiveCalls != 0 || got.Successes != 0 || got.Failures != 1 || got.Cancellations != 0 {
+		t.Fatalf("panic metrics = %#v, want one settled failure", got)
+	}
+	if err := hosts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	metrics = hosts.ExecutorMetrics()
+	if len(metrics) != 1 || metrics[0].State != "closed" || metrics[0].Failures != 1 {
+		t.Fatalf("closed panic metrics = %#v, want retained closed failure", metrics)
+	}
+}
+
 func TestHostRegistryConcurrentExecuteReplaceMetricsAndClose(t *testing.T) {
 	hosts := NewHostRegistry()
 	if err := hosts.Register("worker", &testHostExecutor{}); err != nil {
