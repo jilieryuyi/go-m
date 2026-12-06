@@ -131,23 +131,20 @@ type genericUnificationNodePair struct {
 // unifyTypeVariablesGraph performs coinductive structural unification. The
 // active node-pair set closes recursive edges while preserving ordinary
 // variable occurs checks and the existing callback variance policy.
-type genericUnificationTask struct {
-	pattern *Type
-	actual *Type
-	covariant bool
-	exit bool
-}
-
 // unifyTypeVariablesGraph evaluates structural unification with an explicit
 // depth-first work stack. Exit frames preserve the former path-local active
 // pair semantics, while variable binding remains atomic at the public API.
 func unifyTypeVariablesGraph(pattern, actual *Type, variables map[string]Type, active map[genericUnificationNodePair]bool) bool {
+	return unifyTypeVariablesIterative(pattern, actual, variables, active, false)
+}
+
+func unifyTypeVariablesIterative(pattern, actual *Type, variables map[string]Type, active map[genericUnificationNodePair]bool, rootCovariant bool) bool {
 	type task struct {
 		pattern, actual *Type
 		covariant bool
 		exit bool
 	}
-	stack := []task{{pattern: pattern, actual: actual}}
+	stack := []task{{pattern: pattern, actual: actual, covariant: rootCovariant}}
 	push := func(p, a *Type, covariant bool) {
 		stack = append(stack, task{pattern: p, actual: a, covariant: covariant})
 	}
