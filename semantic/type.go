@@ -249,120 +249,152 @@ type typePair struct {
 	target *Type
 }
 
-func isAssignableGraph(source, target *Type, active map[typePair]bool) bool {
-	if source == nil || target == nil { return source == target }
-	pair := typePair{source: source, target: target}
-	if active[pair] { return true }
-	active[pair] = true
-	defer delete(active, pair)
+type assignabilityTaskKind uint8
 
-	s, t := *source, *target
-	if s.Kind == TypeUnknown || t.Kind == TypeUnknown { return true }
-	if s.Kind == TypeNever { return true }
-	if t.Kind == TypeNever { return false }
-	if s.Kind == TypeVariable || t.Kind == TypeVariable {
-		return s.Kind == TypeVariable && t.Kind == TypeVariable && s.Name == t.Name
-	}
-	if t.Kind == TypeAny || s.Kind == TypeAny { return true }
-	if s.Kind == TypeNull { return t.Kind == TypeNull || t.Kind == TypeNullable }
-	if t.Kind == TypeNullable {
-		if s.Kind == TypeNull { return true }
-		if t.Item == nil { return true }
-		if s.Kind == TypeNullable {
-			if s.Item == nil { return true }
-			return isAssignableGraph(s.Item, t.Item, active)
-		}
-		return isAssignableGraph(source, t.Item, active)
-	}
-	if s.Kind == TypeNullable { return false }
-	if s.Kind != t.Kind { return false }
+const (
+	assignabilityNormal assignabilityTaskKind = iota
+	assignabilityParameterDomain
+	assignabilityReturn
+)
 
-	switch s.Kind {
-	case TypePrimitive:
-		return s.Name == t.Name
-	case TypeList:
-		return isAssignableGraph(s.Item, t.Item, active)
-	case TypeRecord:
-		return recordAssignableGraph(s, t, active)
-	case TypeTable:
-		return isAssignableGraph(s.Row, t.Row, active)
-	case TypeFunction:
-		return functionAssignableGraph(s, t, active)
-	default:
-		return s.Kind == t.Kind
-	}
+type assignabilityTask struct {
+	source *Type
+	target *Type
+	kind assignabilityTaskKind
 }
 
-func recordAssignableGraph(source, target Type, active map[typePair]bool) bool {
-	sourceFields := make(map[string]*TypeField, len(source.Fields))
-	for index := range source.Fields {
-		field := &source.Fields[index]
-		if _, duplicate := sourceFields[field.Name]; duplicate {
-			return false
-		}
-		sourceFields[field.Name] = field
+// isAssignableGraph evaluates structural assignability as a conjunction of
+// pair obligations. An explicit worklist avoids recursive calls on deeply
+// nested records, lists, tables and function signatures. Seen pairs implement
+// the same coinductive cycle rule as the former active recursion path.
+func isAssignableGraph(source, target *Type, _ map[typePair]bool) bool {
+	seen := make(map[typePair]bool)
+	stack := []assignabilityTask{{source: source, target: target}}
+	push := func(left, right *Type, kind assignabilityTaskKind) {
+		stack = append(stack, assignabilityTask{source: left, target: right, kind: kind})
 	}
-	targetNamesSeen := make(map[string]struct{}, len(target.Fields))
-	for index := range target.Fields {
-		expected := &target.Fields[index]
-		if _, duplicate := targetNamesSeen[expected.Name]; duplicate {
-			return false
+
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		task := stack[last]
+		stack = stack[:last]
+		s, t := task.source, task.target
+
+		if task.kind == assignabilityParameterDomain {
+			if s == nil || t == nil {
+				if s != t { return false }
+				continue
+			}
+			if s.Kind == TypeUnknown || t.Kind == TypeUnknown { continue }
+			if s.Kind == TypeAny {
+				if t.Kind != TypeAny { return false }
+				continue
+			}
+			if t.Kind == TypeAny { continue }
+		} else if task.kind == assignabilityReturn {
+			if s == nil || t == nil {
+				if !(s == nil && t == nil ||
+					s == nil && t != nil && t.Kind == TypeUnknown ||
+					t == nil && s != nil && s.Kind == TypeUnknown) {
+					return false
+				}
+				continue
+			}
+			if s.Kind == TypeUnknown || t.Kind == TypeUnknown || t.Kind == TypeAny {
+				continue
+			}
+			if s.Kind == TypeAny {
+				if t.Kind != TypeAny { return false }
+				continue
+			}
 		}
-		targetNamesSeen[expected.Name] = struct{}{}
-		actual, exists := sourceFields[expected.Name]
-		if !exists {
-			if expected.Optional { continue }
-			return false
+
+		if s == nil || t == nil {
+			if s != t { return false }
+			continue
 		}
-		if !expected.Optional && actual.Optional { return false }
-		if !isAssignableGraph(&actual.Type, &expected.Type, active) { return false }
-	}
-	if source.Open && !target.Open { return false }
-	if !target.Open {
-		targetNames := make(map[string]struct{}, len(target.Fields))
-		for _, field := range target.Fields { targetNames[field.Name] = struct{}{} }
-		for _, field := range source.Fields {
-			if _, known := targetNames[field.Name]; !known { return false }
+		pair := typePair{source: s, target: t}
+		if seen[pair] { continue }
+		seen[pair] = true
+
+		left, right := *s, *t
+		if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeNever {
+			continue
+		}
+		if right.Kind == TypeNever { return false }
+		if left.Kind == TypeVariable || right.Kind == TypeVariable {
+			if left.Kind != TypeVariable || right.Kind != TypeVariable || left.Name != right.Name {
+				return false
+			}
+			continue
+		}
+		if right.Kind == TypeAny || left.Kind == TypeAny { continue }
+		if left.Kind == TypeNull {
+			if right.Kind != TypeNull && right.Kind != TypeNullable { return false }
+			continue
+		}
+		if right.Kind == TypeNullable {
+			if right.Item == nil { continue }
+			if left.Kind == TypeNullable {
+				if left.Item != nil { push(left.Item, right.Item, assignabilityNormal) }
+			} else {
+				push(s, right.Item, assignabilityNormal)
+			}
+			continue
+		}
+		if left.Kind == TypeNullable || left.Kind != right.Kind { return false }
+
+		switch left.Kind {
+		case TypePrimitive:
+			if left.Name != right.Name { return false }
+		case TypeList:
+			push(left.Item, right.Item, assignabilityNormal)
+		case TypeTable:
+			push(left.Row, right.Row, assignabilityNormal)
+		case TypeRecord:
+			sourceFields := make(map[string]*TypeField, len(left.Fields))
+			for index := range left.Fields {
+				field := &left.Fields[index]
+				if _, duplicate := sourceFields[field.Name]; duplicate { return false }
+				sourceFields[field.Name] = field
+			}
+			targetNames := make(map[string]struct{}, len(right.Fields))
+			for index := range right.Fields {
+				expected := &right.Fields[index]
+				if _, duplicate := targetNames[expected.Name]; duplicate { return false }
+				targetNames[expected.Name] = struct{}{}
+				actual, exists := sourceFields[expected.Name]
+				if !exists {
+					if expected.Optional { continue }
+					return false
+				}
+				if !expected.Optional && actual.Optional { return false }
+				push(&actual.Type, &expected.Type, assignabilityNormal)
+			}
+			if left.Open && !right.Open { return false }
+			if !right.Open {
+				for _, field := range left.Fields {
+					if _, known := targetNames[field.Name]; !known { return false }
+				}
+			}
+		case TypeFunction:
+			if len(left.Parameters) != len(right.Parameters) { return false }
+			for index := range left.Parameters {
+				sourceParameter := left.Parameters[index]
+				targetParameter := right.Parameters[index]
+				if targetParameter.Optional && !sourceParameter.Optional { return false }
+				sourceDomain := effectiveFunctionParameterType(sourceParameter)
+				targetDomain := effectiveFunctionParameterType(targetParameter)
+				// Function arguments are contravariant: every argument accepted
+				// by the target callable must be accepted by the source callable.
+				push(&targetDomain, &sourceDomain, assignabilityParameterDomain)
+			}
+			push(left.Return, right.Return, assignabilityReturn)
+		default:
+			if left.Kind != right.Kind { return false }
 		}
 	}
 	return true
-}
-
-// Function parameter types are contravariant; return types are covariant.
-func functionAssignableGraph(source, target Type, active map[typePair]bool) bool {
-	if len(source.Parameters) != len(target.Parameters) { return false }
-	for index := range source.Parameters {
-		sp, tp := source.Parameters[index], target.Parameters[index]
-		if tp.Optional && !sp.Optional { return false }
-		// Optional parameters admit null even when their declared type is
-		// non-nullable. Compare complete argument domains in the contravariant
-		// direction, while retaining the specialized Any handling below.
-		targetDomain := effectiveFunctionParameterType(tp)
-		sourceDomain := effectiveFunctionParameterType(sp)
-		if !functionParameterDomainAssignableGraph(&targetDomain, &sourceDomain, active) { return false }
-	}
-	if source.Return == nil || target.Return == nil {
-		return source.Return == nil && target.Return == nil || source.Return == nil && target.Return.Kind == TypeUnknown || target.Return == nil && source.Return.Kind == TypeUnknown
-	}
-	return functionReturnTypeAssignableGraph(source.Return, target.Return, active)
-}
-
-func functionParameterDomainAssignableGraph(targetArgument, sourceParameter *Type, active map[typePair]bool) bool {
-	if targetArgument == nil || sourceParameter == nil { return targetArgument == sourceParameter }
-	if targetArgument.Kind == TypeUnknown || sourceParameter.Kind == TypeUnknown { return true }
-	if targetArgument.Kind == TypeAny { return sourceParameter.Kind == TypeAny }
-	if sourceParameter.Kind == TypeAny { return true }
-	return isAssignableGraph(targetArgument, sourceParameter, active)
-}
-
-func functionReturnTypeAssignableGraph(sourceResult, targetResult *Type, active map[typePair]bool) bool {
-	if sourceResult == nil || targetResult == nil {
-		return sourceResult == nil && targetResult == nil || sourceResult == nil && targetResult.Kind == TypeUnknown || targetResult == nil && sourceResult.Kind == TypeUnknown
-	}
-	if sourceResult.Kind == TypeUnknown || targetResult.Kind == TypeUnknown { return true }
-	if targetResult.Kind == TypeAny { return true }
-	if sourceResult.Kind == TypeAny { return targetResult.Kind == TypeAny }
-	return isAssignableGraph(sourceResult, targetResult, active)
 }
 
 // String returns a stable, human-readable representation for diagnostics.
