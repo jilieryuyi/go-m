@@ -12632,3 +12632,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a regression that mutates the source relation ID, primary span, full span list, and origin list after evidence construction.
 - The evidence must retain its original relation identity and provenance, confirming the pointer-backed lookup does not leak aliases into diagnostics.
 - Formatting and test execution remain unverified until a GitHub Actions runner executes the workflow.
+
+
+## P9-232 — Lazy generic relation diagnostic index (2026-12-06)
+
+- Added `genericConstraintRelationIndexForPaths`, which builds the solve-local relation map only when at least one diagnostic propagation path contains an actual subtype hop.
+- Direct-bound conflicts with one-node routes pass a nil index to evidence materialization and avoid allocating a map proportional to the full relation graph.
+- The variadic evidence helper and both solver conflict paths now share the lazy construction rule; propagated lower/upper evidence continues to resolve relation identity and declaration provenance.
+- Added regression coverage for the no-hop fast path and the propagated lookup path.
+- Formatting, tests, race detection, and vet remain unverified until a CI runner executes the workflow.
