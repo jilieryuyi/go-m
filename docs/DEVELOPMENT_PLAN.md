@@ -6580,3 +6580,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve descriptor-close failures when lock ownership is lost.
 - [ ] Add injectable filesystem operations and operation-level cleanup fault-injection tests.
 - [ ] Run formatting, focused tests, full tests, race detector, and vet.
+
+
+## P10-317 — WAL coordination lock concurrency regressions
+
+- [x] Add 32-way simultaneous lock acquisition test with exactly one winner.
+- [x] Verify losing contenders preserve the winner's lock and release permits reacquisition.
+- [x] Reject empty and directory lock paths.
+- [ ] Add subprocess-level lock ownership/crash tests.
+- [ ] Add injectable filesystem seam and fault-injection coverage for create/write/sync/remove failures.
+- [ ] Run formatting, focused tests, full tests, race detector, and vet.
