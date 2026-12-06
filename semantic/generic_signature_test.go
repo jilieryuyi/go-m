@@ -1108,3 +1108,50 @@ func TestGenericDiagnosticNilReceivers(t *testing.T) {
 		t.Fatalf("nil constraint diagnostic = %+v", got)
 	}
 }
+
+
+func TestGenericDiagnosticPreservesSourceLocations(t *testing.T) {
+	primary := &SourceSpan{
+		File:"query.m", Start:10, End:18,
+		StartLine:2, StartColumn:3, EndLine:2, EndColumn:11,
+	}
+	related := []GenericRelatedInformation{{
+		Message:"upper bound declared here",
+		Location:SourceSpan{File:"types.m", Start:40, End:48, StartLine:5, StartColumn:1, EndLine:5, EndColumn:9},
+	}}
+	signatureErr := &GenericSignatureError{
+		Variable:"T", Reason:"bound mismatch", Code:GenericDiagnosticBoundViolation,
+		Path:"parameter.value", Location:primary, Related:related,
+	}
+	got := signatureErr.Diagnostic()
+	if got.Location == nil || got.Location.File != "query.m" ||
+		len(got.Related) != 1 || got.Related[0].Location.File != "types.m" {
+		t.Fatalf("source locations missing from signature diagnostic: %+v", got)
+	}
+	primary.File = "mutated.m"
+	related[0].Location.File = "mutated-types.m"
+	if got.Location.File != "query.m" || got.Related[0].Location.File != "types.m" {
+		t.Fatal("signature diagnostic aliases source location inputs")
+	}
+
+	constraintErr := &GenericConstraintError{
+		Code:GenericDiagnosticBoundViolation, Variable:"T",
+		First:primitive("number"), Second:primitive("text"),
+		Constraint:"bound conflict", Location:&SourceSpan{File:"argument.m", Start:1, End:4},
+		Related:[]GenericRelatedInformation{{Message:"declared upper bound", Location:SourceSpan{File:"signature.m", Start:9, End:12}}},
+		Evidence:[]GenericConstraintEvidence{{
+			Type:primitive("number"), SourcePath:"argument.value", BoundKind:"lower",
+			Location:&SourceSpan{File:"argument.m", Start:1, End:4},
+		}},
+	}
+	diagnostic := constraintErr.Diagnostic()
+	if diagnostic.Location == nil || diagnostic.Location.File != "argument.m" ||
+		len(diagnostic.Related) != 1 || diagnostic.Related[0].Location.File != "signature.m" ||
+		diagnostic.Evidence[0].Location == nil || diagnostic.Evidence[0].Location.File != "argument.m" {
+		t.Fatalf("constraint source locations missing: %+v", diagnostic)
+	}
+	constraintErr.Evidence[0].Location.File = "changed.m"
+	if diagnostic.Evidence[0].Location.File != "argument.m" {
+		t.Fatal("constraint diagnostic evidence aliases source span")
+	}
+}
