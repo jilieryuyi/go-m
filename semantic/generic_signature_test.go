@@ -1101,7 +1101,7 @@ func TestGenericDiagnosticUnifiesSignatureAndConstraintErrors(t *testing.T) {
 func TestGenericDiagnosticNilReceivers(t *testing.T) {
 	var signatureErr *GenericSignatureError
 	var constraintErr *GenericConstraintError
-	if got := signatureErr.Diagnostic(); got != (GenericDiagnostic{}) {
+	if got := signatureErr.Diagnostic(); got.Code != "" || got.Path != "" || got.Message != "" || len(got.Evidence) != 0 {
 		t.Fatalf("nil signature diagnostic = %+v", got)
 	}
 	if got := constraintErr.Diagnostic(); got.Code != "" || got.Path != "" || got.Message != "" || len(got.Evidence) != 0 {
