@@ -12403,5 +12403,6 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 
 - Added a repeated-instantiation regression asserting that the initial and post-structural-propagation constraint states are separately cached and reused.
 - Added a mutually dependent structural upper-bound regression that rejects incompatible finite candidates.
+- The propagation loop now tracks visited constraint fingerprints, requires an explicit fixed point, and reports repeated states or pass-budget exhaustion rather than silently returning a potentially incomplete result.
 - Successful finite structural cycles, callback variance nested in structural bounds, and cycle-specific diagnostic provenance remain follow-up work.
 - See [P9-186](P9-186.md). Tests are committed but not executed locally; Actions logs remain unavailable.
