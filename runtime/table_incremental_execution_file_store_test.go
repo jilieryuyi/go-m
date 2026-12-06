@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -382,12 +383,12 @@ func TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard(t *testing.T
 		t.Fatalf("invalid lock metadata: %#v", info)
 	}
 	lockPath := store.snapshotPath("lock-owner") + ".lock"
-	replacement := []byte(`{"version":1,"lockId":"replacement-owner","pid":999,"createdAt":"2026-12-05T00:00:00Z"}`)
+	replacement := []byte(`{"version":1,"lockId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":999,"createdAt":"2026-12-05T00:00:00Z"}`)
 	if err := os.WriteFile(lockPath, replacement, 0o600); err != nil { t.Fatal(err) }
 	unlock()
 	current, err := store.InspectRunLock("lock-owner")
 	if err != nil { t.Fatalf("replacement lock was removed by old owner: %v", err) }
-	if current.LockID != "replacement-owner" {
+	if current.LockID != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
 		t.Fatalf("lock owner changed unexpectedly: %#v", current)
 	}
 	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
@@ -645,5 +646,62 @@ func TestIncrementalExecutionFileStoreInspectRejectsCorruptLockMetadata(t *testi
 	if err := os.WriteFile(store.snapshotPath(runID)+".lock", []byte("{not-json"), 0o600); err != nil { t.Fatal(err) }
 	if _, err := store.InspectRunLock(runID); err == nil || !strings.Contains(err.Error(), "decode execution lock metadata") {
 		t.Fatalf("InspectRunLock error = %v; want metadata decode error", err)
+	}
+}
+
+
+func TestIncrementalExecutionFileStoreRejectsInvalidLockMetadataFields(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	valid := TableIncrementalExecutionFileLockInfo{
+		Version: 1,
+		LockID: "0123456789abcdef0123456789abcdef",
+		PID: 123,
+		Hostname: "worker-1",
+		CreatedAt: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC),
+	}
+	tests := []struct { name string; mutate func(*TableIncrementalExecutionFileLockInfo) }{
+		{name: "unsupported version", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.Version = 2 }},
+		{name: "short lock ID", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.LockID = "abcd" }},
+		{name: "non-hex lock ID", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.LockID = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" }},
+		{name: "zero process ID", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.PID = 0 }},
+		{name: "unnormalized hostname", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.Hostname = " worker-1 " }},
+		{name: "missing creation time", mutate: func(v *TableIncrementalExecutionFileLockInfo) { v.CreatedAt = time.Time{} }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			info := valid
+			test.mutate(&info)
+			data, err := json.Marshal(info)
+			if err != nil { t.Fatal(err) }
+			runID := "invalid-lock-" + strings.ReplaceAll(test.name, " ", "-")
+			lockPath := store.snapshotPath(runID) + ".lock"
+			if err := os.WriteFile(lockPath, data, 0o600); err != nil { t.Fatal(err) }
+			if _, err := store.InspectRunLock(runID); err == nil {
+				t.Fatal("InspectRunLock accepted invalid metadata")
+			}
+			after, err := os.ReadFile(lockPath)
+			if err != nil { t.Fatalf("invalid lock was unexpectedly removed: %v", err) }
+			if string(after) != string(data) { t.Fatal("invalid lock metadata was modified") }
+		})
+	}
+}
+
+func TestIncrementalExecutionFileStoreRejectsTrailingAndUnknownLockMetadata(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	runID := "trailing-lock-metadata"
+	lockPath := store.snapshotPath(runID) + ".lock"
+	valid := []byte(`{"version":1,"lockId":"0123456789abcdef0123456789abcdef","pid":123,"createdAt":"2026-12-06T00:00:00Z"}`)
+	for _, test := range []struct { name string; data []byte }{
+		{name: "second JSON value", data: append(append([]byte(nil), valid...), []byte(` {}`)... )},
+		{name: "unknown field", data: []byte(`{"version":1,"lockId":"0123456789abcdef0123456789abcdef","pid":123,"createdAt":"2026-12-06T00:00:00Z","owner":"unexpected"}`)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := os.WriteFile(lockPath, test.data, 0o600); err != nil { t.Fatal(err) }
+			if _, err := store.InspectRunLock(runID); err == nil || !strings.Contains(err.Error(), "decode execution lock metadata") {
+				t.Fatalf("InspectRunLock error = %v; want strict decoding error", err)
+			}
+		})
 	}
 }
