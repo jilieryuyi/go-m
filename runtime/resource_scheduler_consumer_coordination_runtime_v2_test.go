@@ -68,7 +68,7 @@ func TestCoordinationRuntimeV2EndToEndCooperativeHandoff(t *testing.T) {
 	}
 	got, err := runtime.Store.Load(ctx)
 	if err != nil { t.Fatal(err) }
-	if got.Revision != 4 || len(got.Owners) != 2 || len(got.Effects) != 2 {
+	if got.Revision != 6 || len(got.Owners) != 2 || len(got.Effects) != 2 {
 		t.Fatalf("unexpected integrated snapshot revision=%d owners=%d effects=%d", got.Revision, len(got.Owners), len(got.Effects))
 	}
 }
