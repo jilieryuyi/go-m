@@ -239,12 +239,17 @@ func cloneGenericRelationOrigins(origins []GenericRelationOrigin) []GenericRelat
 	return append([]GenericRelationOrigin(nil), origins...)
 }
 
+func appendGenericRelationOriginUnique(origins []GenericRelationOrigin, origin GenericRelationOrigin) []GenericRelationOrigin {
+	for _, existing := range origins { if existing.ID == origin.ID { return origins } }
+	return append(origins, origin)
+}
+
 func canonicalGenericRelationOrigins(relation GenericTypeRelation) []GenericRelationOrigin {
-	locations := canonicalGenericRelationLocations(relation)
-	origins := make([]GenericRelationOrigin, 0, len(locations))
-	for _, location := range locations {
-		origins = append(origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
+	origins := cloneGenericRelationOrigins(relation.Origins)
+	for _, location := range canonicalGenericRelationLocations(relation) {
+		origins = appendGenericRelationOriginUnique(origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
 	}
+	sort.Slice(origins, func(i, j int) bool { return origins[i].ID < origins[j].ID })
 	return origins
 }
 
@@ -341,6 +346,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 			if location != nil {
 				before := len(relation.Locations)
 				relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
+				relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, *location), Location: *location})
 				if relation.Location == nil { relation.Location = cloneSourceSpan(location) }
 				if len(relation.Locations) != before {
 					sortGenericSourceSpans(relation.Locations)
@@ -356,6 +362,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	if location != nil { locations = []SourceSpan{*cloneSourceSpan(location)} }
 	s.relations = append(s.relations, GenericTypeRelation{
 		Sub: sub, Super: super, ID: id, Location: cloneSourceSpan(location), Locations: locations,
+		Origins: func() []GenericRelationOrigin { if location == nil { return nil }; return []GenericRelationOrigin{{ID: genericRelationOriginID(id, *location), Location: *location}} }(),
 	})
 	s.relationVersion++
 	s.componentGraphCached = false
