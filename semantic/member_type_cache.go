@@ -10,16 +10,16 @@ import (
 // MemberTypeCacheStats reports the current cache occupancy and cumulative
 // lookup/invalidation activity.
 type MemberTypeCacheStats struct {
-	Hits       uint64
-	Misses     uint64
-	Stores     uint64
+	Hits        uint64
+	Misses      uint64
+	Stores      uint64
 	Invalidated uint64
-	Entries    int
+	Entries     int
 }
 
 // MemberTypeCache stores inferred member types against immutable dependency
-// graph snapshots. A cache entry is reusable only for the exact graph version
-// and stable member identity that produced it.
+// graph snapshots. Entries are partitioned by graph version so invalidating a
+// snapshot can drop its whole partition without scanning unrelated members.
 type MemberTypeCache struct {
 	mu          sync.RWMutex
 	entries     map[uint64]map[MemberIdentity]Type
