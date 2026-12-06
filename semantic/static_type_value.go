@@ -49,6 +49,9 @@ func cloneStaticTypeValueResult(source StaticTypeValueResult) StaticTypeValueRes
 }
 
 func (in *typeInferencer) resolveStaticTypeValueUncached(expression ast.Expr, active map[ast.Expr]bool) StaticTypeValueResult {
+	if typ, ok := staticBuiltinTypeValue(expression); ok {
+		return StaticTypeValueResult{Status: StaticTypeValueResolved, Type: typ, Path: []ast.Expr{expression}}
+	}
 	if active[expression] { return StaticTypeValueResult{Status: StaticTypeValueCycle, Path: []ast.Expr{expression}} }
 	active[expression] = true
 	defer delete(active, expression)
@@ -91,4 +94,40 @@ func (in *typeInferencer) resolveStaticTypeValueUncached(expression ast.Expr, ac
 	default:
 		return StaticTypeValueResult{Status: StaticTypeValueUnsupported, Path: []ast.Expr{expression}}
 	}
+}
+
+
+// staticBuiltinTypeValue recognizes the finite set of primitive M type
+// constants used by schema declarations. It intentionally does not resolve
+// arbitrary field access or invoke a runtime function.
+func staticBuiltinTypeValue(expression ast.Expr) (Type, bool) {
+	field, ok := expression.(*ast.FieldAccessExpr)
+	if !ok || field == nil || field.Field == nil { return Type{}, false }
+	target, ok := field.Target.(*ast.Identifier)
+	if !ok || target == nil || field.Optional || field.Implicit { return Type{}, false }
+	name := target.Name + "." + field.Field.Name
+	types := map[string]Type{
+		"Any.Type": AnyType(),
+		"Text.Type": primitive("text"),
+		"Logical.Type": primitive("logical"),
+		"Number.Type": primitive("number"),
+		"Decimal.Type": primitive("number"),
+		"Currency.Type": primitive("number"),
+		"Percentage.Type": primitive("number"),
+		"Double.Type": primitive("number"),
+		"Single.Type": primitive("number"),
+		"Int8.Type": primitive("number"),
+		"Int16.Type": primitive("number"),
+		"Int32.Type": primitive("number"),
+		"Int64.Type": primitive("number"),
+		"Date.Type": primitive("date"),
+		"Time.Type": primitive("time"),
+		"DateTime.Type": primitive("datetime"),
+		"DateTimeZone.Type": primitive("datetimezone"),
+		"Duration.Type": primitive("duration"),
+		"Binary.Type": primitive("binary"),
+		"Type.Type": primitive("type"),
+	}
+	result, exists := types[name]
+	return result, exists
 }
