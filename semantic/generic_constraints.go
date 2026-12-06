@@ -614,6 +614,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// Arc indexes are dense and stable for this solve. Reuse one bitmap
 	// instead of allocating a hash map for every SCC and polarity.
 	queued := make([]bool, len(arcs))
+	// Reuse one work queue across SCCs. A condensation graph can contain
+	// thousands of tiny components; allocating a fresh slice for each one
+	// creates avoidable allocator pressure even when each local queue is small.
+	queue := make([]int, 0)
 	for _, upper := range []bool{false, true} {
 		// Traverse the condensation order backwards for upper bounds without
 		// allocating a copied and reversed component slice.
@@ -640,7 +644,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			if activeArcCount == 0 {
 				continue
 			}
-			queue := make([]int, 0, activeArcCount)
+			queue = queue[:0]
+			if cap(queue) < activeArcCount {
+				queue = make([]int, 0, activeArcCount)
+			}
 			enqueue := func(arcIndex int) {
 				if queued[arcIndex] { return }
 				arc := arcs[arcIndex]
