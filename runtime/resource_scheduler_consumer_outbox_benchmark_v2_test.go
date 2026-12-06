@@ -2,8 +2,11 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 type benchmarkOutboxSnapshotStoreV2 struct {
@@ -85,6 +88,84 @@ func BenchmarkOutboxIndexRebuildBySnapshotSize(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				snapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(base)
 				rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&snapshot)
+			}
+		})
+	}
+}
+
+func newBenchmarkFileOutboxStoreV2(b *testing.B, size int) *FileResourceRecoveryTaskConsumerCoordinationStoreV2 {
+	b.Helper()
+	ctx := context.Background()
+	memory, _, token := newOutboxFixture(b)
+	snapshot, err := memory.Load(ctx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	now := time.Now()
+	for i := 0; i < size; i++ {
+		id := fmt.Sprintf("file-outbox-%09d", i)
+		effectID := "file-effect-" + id
+		payload := []byte("file-benchmark-payload")
+		hash := sha256.Sum256(payload)
+		snapshot.Effects = append(snapshot.Effects, ResourceRecoveryTaskConsumerFencedEffect{
+			GroupID: token.GroupID, TaskID: token.TaskID, EffectID: effectID,
+			ConsumerID: token.ConsumerID, AssignmentEpoch: token.AssignmentEpoch,
+			MemberGeneration: token.MemberGeneration, LeaseGeneration: token.LeaseGeneration,
+			Payload: append([]byte(nil), payload...), PayloadHash: hash, CommittedAt: now,
+		})
+		snapshot.Outbox = append(snapshot.Outbox, ResourceRecoveryTaskConsumerOutboxRecord{
+			ID: id, GroupID: token.GroupID, TaskID: token.TaskID, EffectID: effectID,
+			AssignmentEpoch: token.AssignmentEpoch, ConsumerID: token.ConsumerID,
+			MemberGeneration: token.MemberGeneration, LeaseGeneration: token.LeaseGeneration,
+			Payload: append([]byte(nil), payload...), PayloadHash: hash,
+			State: ResourceRecoveryTaskConsumerOutboxPending,
+			AvailableAt: now, CreatedAt: now, UpdatedAt: now,
+		})
+	}
+	rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&snapshot)
+	snapshot.Revision = 1
+	path := filepath.Join(b.TempDir(), "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := store.CompareAndSwap(ctx, 0, snapshot); err != nil {
+		b.Fatalf("seed file snapshot with %d records: %v", size, err)
+	}
+	return store
+}
+
+func BenchmarkOutboxFileStorePageBySnapshotSize(b *testing.B) {
+	ctx := context.Background()
+	for _, size := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
+			store := newBenchmarkFileOutboxStoreV2(b, size)
+			adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := adapter.ListOutboxPage(ctx, ResourceRecoveryTaskConsumerOutboxPending, "file-outbox-000050000", 50); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkOutboxFileStoreLoadBySnapshotSize(b *testing.B) {
+	ctx := context.Background()
+	for _, size := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
+			store := newBenchmarkFileOutboxStoreV2(b, size)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := store.Load(ctx); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}
