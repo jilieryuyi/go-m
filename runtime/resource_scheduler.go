@@ -51,6 +51,13 @@ type ResourceRecoveryTaskStore interface {
 	List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error)
 }
 
+// ResourceRecoveryTaskDeleter is an optional store capability used by
+// terminal-history pruning. Keeping it separate preserves compatibility with
+// existing custom ResourceRecoveryTaskStore implementations.
+type ResourceRecoveryTaskDeleter interface {
+	Delete(ctx context.Context, id string) error
+}
+
 // MemoryResourceRecoveryTaskStore is a concurrency-safe, process-local store.
 // It is useful for tests and embedding; durable adapters can implement the same
 // interface without adding dependencies to this package.
@@ -84,6 +91,16 @@ func (s *MemoryResourceRecoveryTaskStore) Get(ctx context.Context, id string) (R
 	record, ok := s.records[id]
 	s.mu.RUnlock()
 	return record, ok, nil
+}
+
+func (s *MemoryResourceRecoveryTaskStore) Delete(ctx context.Context, id string) error {
+	if s == nil { return fmt.Errorf("nil recovery task store") }
+	if ctx == nil { return fmt.Errorf("nil recovery task store context") }
+	if err := ctx.Err(); err != nil { return err }
+	s.mu.Lock()
+	delete(s.records, id)
+	s.mu.Unlock()
+	return nil
 }
 
 func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
@@ -436,6 +453,58 @@ func (s *ResourceRecoveryScheduler) Task(ctx context.Context, pool, key string) 
 func (s *ResourceRecoveryScheduler) Tasks(ctx context.Context) ([]ResourceRecoveryTaskRecord, error) {
 	if s == nil { return nil, fmt.Errorf("nil resource recovery scheduler") }
 	return s.store.List(ctx)
+}
+
+// PruneTerminalTasks removes terminal task history according to the supplied
+// retention limits. maxRecords keeps at most that many newest terminal records
+// (zero disables the count limit); maxAge removes terminal records older than
+// the duration (zero disables age-based pruning). Pending and Running records
+// are never removed. If both limits are set, either limit may cause deletion.
+// The operation is deterministic and may partially complete if the store
+// returns an error; the returned count reports successful deletions.
+func (s *ResourceRecoveryScheduler) PruneTerminalTasks(ctx context.Context, maxRecords int, maxAge time.Duration) (int, error) {
+	if s == nil { return 0, fmt.Errorf("nil resource recovery scheduler") }
+	if ctx == nil { return 0, fmt.Errorf("nil recovery task pruning context") }
+	if maxRecords < 0 { return 0, fmt.Errorf("maximum terminal record count must not be negative") }
+	if maxAge < 0 { return 0, fmt.Errorf("maximum terminal record age must not be negative") }
+	if err := ctx.Err(); err != nil { return 0, err }
+	deleter, ok := s.store.(ResourceRecoveryTaskDeleter)
+	if !ok { return 0, fmt.Errorf("recovery task store does not support terminal-history deletion") }
+	records, err := s.store.List(ctx)
+	if err != nil { return 0, fmt.Errorf("list recovery task history for pruning: %w", err) }
+	terminal := make([]ResourceRecoveryTaskRecord, 0, len(records))
+	for _, record := range records {
+		switch record.State {
+		case ResourceRecoveryTaskSucceeded, ResourceRecoveryTaskFailed,
+			ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
+			terminal = append(terminal, record)
+		}
+	}
+	sort.Slice(terminal, func(i, j int) bool {
+		left, right := terminal[i].UpdatedAt, terminal[j].UpdatedAt
+		if left.IsZero() { left = terminal[i].CreatedAt }
+		if right.IsZero() { right = terminal[j].CreatedAt }
+		if left.Equal(right) { return terminal[i].ID < terminal[j].ID }
+		return left.After(right)
+	})
+	now := time.Now()
+	deleted, retained := 0, 0
+	for _, record := range terminal {
+		if err := ctx.Err(); err != nil { return deleted, err }
+		updated := record.UpdatedAt
+		if updated.IsZero() { updated = record.CreatedAt }
+		expired := maxAge > 0 && !updated.IsZero() && now.Sub(updated) > maxAge
+		overLimit := maxRecords > 0 && retained >= maxRecords
+		if !expired && !overLimit {
+			retained++
+			continue
+		}
+		if err := deleter.Delete(ctx, record.ID); err != nil {
+			return deleted, fmt.Errorf("delete terminal recovery task %q: %w", record.ID, err)
+		}
+		deleted++
+	}
+	return deleted, nil
 }
 
 // Stats returns current queue, worker, and outcome counters.
