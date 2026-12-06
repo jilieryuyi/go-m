@@ -26,6 +26,9 @@ func TableIncrementalTaskIdempotencyKey(runID, planNodeID, operationIdentity str
 // ErrTableIncrementalTaskLeaseHeld means another worker owns an unexpired lease.
 var ErrTableIncrementalTaskLeaseHeld = errors.New("incremental task lease is held")
 
+// ErrTableIncrementalTaskLeaseCompleted means the task has been finalized and cannot be claimed again.
+var ErrTableIncrementalTaskLeaseCompleted = errors.New("incremental task lease already completed")
+
 // TableIncrementalTaskLeaseRecord is the durable high-water mark for one
 // (RunID, PlanNodeID). Token is never reset, including after release/expiry.
 type TableIncrementalTaskLeaseRecord struct {
@@ -35,6 +38,7 @@ type TableIncrementalTaskLeaseRecord struct {
 	Token uint64 `json:"token"`
 	ExpiresAt time.Time `json:"expiresAt,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Completed bool `json:"completed,omitempty"`
 }
 
 // TableIncrementalTaskLeaseStore is the cross-executor authority for task
@@ -43,6 +47,7 @@ type TableIncrementalTaskLeaseStore interface {
 	Acquire(runID, planNodeID, workerID string, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error)
 	Renew(lease TableIncrementalTaskLease, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error)
 	IsCurrent(lease TableIncrementalTaskLease, now time.Time) (bool, error)
+	Complete(lease TableIncrementalTaskLease, now time.Time) error
 }
 
 // MemoryTableIncrementalTaskLeaseStore is a process-local reference
@@ -64,6 +69,7 @@ func (s *MemoryTableIncrementalTaskLeaseStore) Acquire(runID, planNodeID, worker
 	if s.records == nil { s.records = make(map[string]TableIncrementalTaskLeaseRecord) }
 	key := taskLeaseKey(runID, planNodeID)
 	record := s.records[key]
+	if record.Completed { return TableIncrementalTaskLease{}, ErrTableIncrementalTaskLeaseCompleted }
 	if record.WorkerID != "" && record.ExpiresAt.After(now) { return TableIncrementalTaskLease{}, ErrTableIncrementalTaskLeaseHeld }
 	if record.Token == ^uint64(0) { return TableIncrementalTaskLease{}, fmt.Errorf("task lease fencing token exhausted") }
 	record.RunID, record.PlanNodeID = runID, planNodeID
@@ -94,7 +100,24 @@ func (s *MemoryTableIncrementalTaskLeaseStore) IsCurrent(lease TableIncrementalT
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, ok := s.records[taskLeaseKey(lease.RunID, lease.PlanNodeID)]
-	return ok && taskLeaseRecordMatches(record, lease) && record.ExpiresAt.After(now), nil
+	return ok && !record.Completed && taskLeaseRecordMatches(record, lease) && record.ExpiresAt.After(now), nil
+}
+
+// Complete atomically finalizes a lease so a later Acquire cannot resurrect a task.
+func (s *MemoryTableIncrementalTaskLeaseStore) Complete(lease TableIncrementalTaskLease, now time.Time) error {
+	if s == nil { return fmt.Errorf("task lease store is nil") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := taskLeaseKey(lease.RunID, lease.PlanNodeID)
+	record, ok := s.records[key]
+	if !ok || record.Completed || !taskLeaseRecordMatches(record, lease) { return ErrTableIncrementalTaskLeaseFenced }
+	if !record.ExpiresAt.After(now) { return ErrTableIncrementalTaskLeaseExpired }
+	record.WorkerID = ""
+	record.ExpiresAt = time.Time{}
+	record.Completed = true
+	record.UpdatedAt = now
+	s.records[key] = record
+	return nil
 }
 
 // FileTableIncrementalTaskLeaseStore persists lease high-water marks as
@@ -120,6 +143,7 @@ func (s *FileTableIncrementalTaskLeaseStore) Acquire(runID, planNodeID, workerID
 	if err := validateTaskLeaseRequest(runID, planNodeID, workerID, duration); err != nil { return TableIncrementalTaskLease{}, err }
 	var result TableIncrementalTaskLease
 	err := s.withLockedRecord(runID, planNodeID, func(record TableIncrementalTaskLeaseRecord, found bool) (TableIncrementalTaskLeaseRecord, error) {
+		if found && record.Completed { return record, ErrTableIncrementalTaskLeaseCompleted }
 		if found && record.WorkerID != "" && record.ExpiresAt.After(now) { return record, ErrTableIncrementalTaskLeaseHeld }
 		if record.Token == ^uint64(0) { return record, fmt.Errorf("task lease fencing token exhausted") }
 		record.RunID, record.PlanNodeID, record.WorkerID = runID, planNodeID, workerID
@@ -151,10 +175,23 @@ func (s *FileTableIncrementalTaskLeaseStore) IsCurrent(lease TableIncrementalTas
 	if s == nil { return false, fmt.Errorf("task lease store is nil") }
 	var current bool
 	err := s.withLockedRecord(lease.RunID, lease.PlanNodeID, func(record TableIncrementalTaskLeaseRecord, found bool) (TableIncrementalTaskLeaseRecord, error) {
-		current = found && taskLeaseRecordMatches(record, lease) && record.ExpiresAt.After(now)
+		current = found && !record.Completed && taskLeaseRecordMatches(record, lease) && record.ExpiresAt.After(now)
 		return record, nil
 	})
 	return current, err
+}
+
+func (s *FileTableIncrementalTaskLeaseStore) Complete(lease TableIncrementalTaskLease, now time.Time) error {
+	if s == nil { return fmt.Errorf("task lease store is nil") }
+	return s.withLockedRecord(lease.RunID, lease.PlanNodeID, func(record TableIncrementalTaskLeaseRecord, found bool) (TableIncrementalTaskLeaseRecord, error) {
+		if !found || record.Completed || !taskLeaseRecordMatches(record, lease) { return record, ErrTableIncrementalTaskLeaseFenced }
+		if !record.ExpiresAt.After(now) { return record, ErrTableIncrementalTaskLeaseExpired }
+		record.WorkerID = ""
+		record.ExpiresAt = time.Time{}
+		record.Completed = true
+		record.UpdatedAt = now
+		return record, nil
+	})
 }
 
 func (s *FileTableIncrementalTaskLeaseStore) withLockedRecord(runID, planNodeID string, update func(TableIncrementalTaskLeaseRecord, bool) (TableIncrementalTaskLeaseRecord, error)) error {
@@ -192,8 +229,9 @@ func (s *FileTableIncrementalTaskLeaseStore) readRecord(runID, planNodeID string
 	if hex.EncodeToString(sum[:]) != envelope.Checksum { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("task lease checksum mismatch") }
 	var record TableIncrementalTaskLeaseRecord
 	if err := json.Unmarshal(envelope.Payload, &record); err != nil { return record, false, fmt.Errorf("decode task lease payload: %w", err) }
-	if record.RunID != runID || record.PlanNodeID != planNodeID || record.WorkerID == "" ||
-		record.Token == 0 || record.ExpiresAt.IsZero() || record.UpdatedAt.IsZero() {
+	if record.RunID != runID || record.PlanNodeID != planNodeID || record.Token == 0 || record.UpdatedAt.IsZero() ||
+		(record.Completed && (record.WorkerID != "" || !record.ExpiresAt.IsZero())) ||
+		(!record.Completed && (record.WorkerID == "" || record.ExpiresAt.IsZero())) {
 		return record, false, fmt.Errorf("task lease record identity or ownership metadata is invalid")
 	}
 	return record, true, nil
@@ -317,8 +355,30 @@ func (r *TableIncrementalExecutionRun) RenewTaskLeaseWithStore(store TableIncrem
 // fencing; a read check alone cannot make an arbitrary remote write atomic.
 func (r *TableIncrementalExecutionRun) CompleteTaskWithLeaseStore(store TableIncrementalTaskLeaseStore, lease TableIncrementalTaskLease, taskErr error) error {
 	if r == nil || store == nil { return fmt.Errorf("execution run and shared task lease store are required") }
-	current, err := store.IsCurrent(lease, time.Now().UTC())
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now().UTC()
+	status, err := r.validateTaskLeaseLocked(lease, now)
 	if err != nil { return err }
-	if !current { return ErrTableIncrementalTaskLeaseFenced }
-	return r.CompleteTaskWithLease(lease, taskErr)
+	// Complete and Acquire serialize on the shared task record. This makes
+	// finalization atomic with respect to ownership transfer.
+	if err := store.Complete(lease, now); err != nil { return err }
+	status.FinishedAt = &now
+	status.LeaseOwner = ""
+	status.LeaseToken = 0
+	status.LeaseExpiresAt = nil
+	if taskErr != nil {
+		r.setTaskStateLocked(r.taskIndex[lease.PlanNodeID], TableIncrementalTaskFailed)
+		status.Error = taskErr.Error()
+		r.skipDescendantsLocked(lease.PlanNodeID, now)
+	} else {
+		r.setTaskStateLocked(r.taskIndex[lease.PlanNodeID], TableIncrementalTaskSucceeded)
+		status.Error = ""
+	}
+	if r.snapshot.State != TableIncrementalRunCancelled && taskErr == nil {
+		r.refreshDependentsLocked(lease.PlanNodeID, now)
+	}
+	r.snapshot.UpdatedAt = now
+	r.updateRunStateLocked()
+	return nil
 }
