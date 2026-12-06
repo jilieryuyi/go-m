@@ -27,6 +27,20 @@ func groupCommittedTaskOperations(records []TableIncrementalTaskExecutionResult,
 	for _, id := range ids {
 		operations := byTask[id]
 		sort.Slice(operations, func(i, j int) bool { return operations[i].IdempotencyKey < operations[j].IdempotencyKey })
+		// A task is one scheduler ownership unit. Its committed operations must
+		// therefore share one worker and one fencing token; otherwise a manifest
+		// could accidentally combine outputs from different lease generations.
+		generation := operations[0]
+		if generation.WorkerID == "" || generation.FencingToken == 0 {
+			return nil, fmt.Errorf("task %q has an incomplete committed ownership identity", id)
+		}
+		for _, operation := range operations[1:] {
+			if operation.FencingToken != generation.FencingToken || operation.WorkerID != generation.WorkerID {
+				return nil, fmt.Errorf("%w: task %q mixes worker/token identities (%q/%d and %q/%d)",
+					ErrTableIncrementalTaskResultMixedFencingGeneration, id,
+					generation.WorkerID, generation.FencingToken, operation.WorkerID, operation.FencingToken)
+			}
+		}
 		if len(operations) > 1 {
 			if manifests == nil { return nil, fmt.Errorf("task %q has %d committed operations but no completion manifest store is configured", id, len(operations)) }
 			manifest, err := manifests.LoadTaskCompletionManifest(runID, id)
