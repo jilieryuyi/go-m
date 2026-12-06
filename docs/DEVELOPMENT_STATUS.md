@@ -11688,3 +11688,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a regression test proving scalar probes use the scalar map and composite probes count each structural candidate examined.
 - Counters are per-index, avoiding global state and cross-evaluation contention. They are diagnostic instrumentation, not a performance claim.
 - Exact-HEAD CI remains unverified. The previous workflow also failed its runner-only smoke job with no exposed steps/logs, so the CI failure cannot currently be attributed solely to Go source changes.
+
+
+### P9-95 — Composite lookup scaling benchmark (2026-12-06)
+
+- Added a benchmark for 100/1,000/10,000 composite Records with nested List payloads.
+- The benchmark probes the final entry, reports allocations and structural comparisons per operation, and excludes setup comparisons from the metric.
+- This is a baseline for the current linear fallback, not evidence of a performance improvement. Benchmark execution and exact-HEAD CI remain unverified.
