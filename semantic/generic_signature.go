@@ -449,79 +449,89 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// store unresolved composite types as ordinary concrete bounds.
 	propagationComponents := genericStructuralBoundPropagationComponents(s.Parameters)
 	for _, component := range propagationComponents {
-		// Only binders in the same SCC can feed structural evidence back into
-		// one another. Iterate that component to a local fixed point before
-		// publishing its solved substitutions to downstream components.
-		maxComponentPasses := len(component) + 1
-		seenComponentStates := make(map[string]struct{}, maxComponentPasses)
-		componentConverged := false
-		for pass := 0; pass < maxComponentPasses; pass++ {
-			before := constraints.Fingerprint()
-			if _, repeated := seenComponentStates[before]; repeated {
-				return Type{}, nil, &GenericSignatureError{Reason: "structural dependent-bound propagation revisited a prior constraint state inside component " + genericStructuralComponentName(component), Code:GenericDiagnosticPropagationFailure, Path:"bounds"}
+		// A deterministic worklist avoids rescanning every binder after each
+		// solver update. A binder is revisited only when its inferred candidate
+		// changes, which is the only input to its structural-bound extraction.
+		queue := make([]int, 0, len(component))
+		queued := make([]bool, len(component))
+		lastProcessed := make([]string, len(component))
+		candidateKey := func(candidate Type, exists bool) string {
+			if !exists { return "<missing>" }
+			return string(encodeTypeFingerprint(candidate))
+		}
+		enqueue := func(index int) {
+			if index < 0 || index >= len(component) || queued[index] { return }
+			queue = append(queue, index)
+			queued[index] = true
+		}
+		for index := range component { enqueue(index) }
+		for len(queue) > 0 {
+			index := queue[0]
+			queue = queue[1:]
+			queued[index] = false
+			parameter := component[index]
+			candidate, exists := inferred[parameter.Name]
+			key := candidateKey(candidate, exists)
+			if key == lastProcessed[index] { continue }
+			lastProcessed[index] = key
+			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
+				continue
 			}
-			seenComponentStates[before] = struct{}{}
-			for _, parameter := range component {
-				candidate, exists := inferred[parameter.Name]
-				if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
+
+			before := constraints.Fingerprint()
+			for _, bound := range []struct {
+				label string
+				typ *Type
+				polarity genericConstraintPolarity
+			}{
+				{label: "lower", typ: parameter.LowerBound, polarity: genericContravariant},
+				{label: "upper", typ: parameter.UpperBound, polarity: genericCovariant},
+			} {
+				if bound.typ == nil || len(freeTypeVariables(*bound.typ)) == 0 || bound.typ.Kind == TypeVariable {
 					continue
 				}
-				for _, bound := range []struct {
-					label string
-					typ *Type
-					polarity genericConstraintPolarity
-				}{
-					{label: "lower", typ: parameter.LowerBound, polarity: genericContravariant},
-					{label: "upper", typ: parameter.UpperBound, polarity: genericCovariant},
-				} {
-					if bound.typ == nil || len(freeTypeVariables(*bound.typ)) == 0 || bound.typ.Kind == TypeVariable {
-						continue
+				staged := NewGenericConstraintSet()
+				boundPath := "declared."+parameter.Name+"."+bound.label
+				boundLocation := parameter.UpperBoundLocation
+				if bound.label == "lower" { boundLocation = parameter.LowerBoundLocation }
+				related := genericParameterRelated(parameter, "generic parameter declared here")
+				if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
+					return Type{}, nil, &GenericSignatureError{
+						Variable: parameter.Name,
+						Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath,
+						Code: GenericDiagnosticShapeMismatch, Path: mismatchPath,
+						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
-					staged := NewGenericConstraintSet()
-					boundPath := "declared."+parameter.Name+"."+bound.label
-					boundLocation := parameter.UpperBoundLocation
-					if bound.label == "lower" { boundLocation = parameter.LowerBoundLocation }
-					related := genericParameterRelated(parameter, "generic parameter declared here")
-					if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
-						return Type{}, nil, &GenericSignatureError{
-							Variable: parameter.Name,
-							Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath,
-							Code: GenericDiagnosticShapeMismatch, Path: mismatchPath,
-							Location: cloneSourceSpan(boundLocation), Related: related,
-						}
+				}
+				if !collectGenericBoundsAtPolarityWithRelationLocation(*bound.typ, candidate, bound.polarity, staged, boundPath, boundLocation) {
+					return Type{}, nil, &GenericSignatureError{
+						Variable: parameter.Name,
+						Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String(),
+						Code: GenericDiagnosticBoundViolation, Path: boundPath,
+						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
-					if !collectGenericBoundsAtPolarityWithRelationLocation(*bound.typ, candidate, bound.polarity, staged, boundPath, boundLocation) {
-						return Type{}, nil, &GenericSignatureError{
-							Variable: parameter.Name,
-							Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String(),
-							Code: GenericDiagnosticBoundViolation, Path: boundPath,
-							Location: cloneSourceSpan(boundLocation), Related: related,
-						}
-					}
-					if err := constraints.Merge(staged); err != nil {
-						return Type{}, nil, &GenericSignatureError{
-							Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error(),
-							Code: GenericDiagnosticPropagationFailure, Path: boundPath,
-							Location: cloneSourceSpan(boundLocation), Related: related,
-						}
+				}
+				if err := constraints.Merge(staged); err != nil {
+					return Type{}, nil, &GenericSignatureError{
+						Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error(),
+						Code: GenericDiagnosticPropagationFailure, Path: boundPath,
+						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
 				}
 			}
 			after := constraints.Fingerprint()
-			if after == before {
-				componentConverged = true
-				break
+			if after == before { continue }
+			updated, solveErr := constraints.SolveCached(inferenceCache)
+			if solveErr != nil {
+				attachGenericConstraintDeclarationLocations(solveErr, s.Parameters)
+				return Type{}, nil, solveErr
 			}
-			inferred, err = constraints.SolveCached(inferenceCache)
-			if err != nil {
-				attachGenericConstraintDeclarationLocations(err, s.Parameters)
-				return Type{}, nil, err
-			}
-		}
-		if !componentConverged {
-			return Type{}, nil, &GenericSignatureError{
-				Reason: fmt.Sprintf("structural dependent-bound propagation for component %s did not converge within %d passes", genericStructuralComponentName(component), maxComponentPasses),
-				Code: GenericDiagnosticPropagationFailure, Path: "bounds",
+			inferred = updated
+			for dependentIndex, dependent := range component {
+				current, currentExists := inferred[dependent.Name]
+				if candidateKey(current, currentExists) != lastProcessed[dependentIndex] {
+					enqueue(dependentIndex)
+				}
 			}
 		}
 	}
