@@ -326,7 +326,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		for _, binding := range n.Bindings {
 			if binding == nil { continue }
 			if function, ok := unwrapFunctionExpression(binding.Value); ok {
-				in.declarations[binding] = provisionalFunctionExpressionType(function)
+				in.declarations[binding] = in.provisionalFunctionExpressionType(function)
 				functionCount++
 			}
 		}
@@ -963,7 +963,7 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 // while a let-bound function body is being inferred recursively. An omitted
 // return annotation remains unknown; the completed body inference replaces
 // this provisional type in the enclosing let binding.
-func provisionalFunctionExpressionType(function *ast.FunctionExpr) Type {
+func (in *typeInferencer) provisionalFunctionExpressionType(function *ast.FunctionExpr) Type {
 	if function == nil { return UnknownType() }
 	parameters := make([]FunctionTypeParameter, 0, len(function.Parameters))
 	for _, parameter := range function.Parameters {
