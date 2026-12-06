@@ -93,17 +93,19 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Start(
 		close(wait)
 		closed := m.closed
 		m.mu.Unlock()
-		m.startWG.Done()
 
 		if err != nil {
+			m.startWG.Done()
 			return nil, err
 		}
 		if closed {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 			_ = session.Close(cleanupCtx)
 			cancel()
+			m.startWG.Done()
 			return nil, fmt.Errorf("consumer group manager closed during start")
 		}
+		m.startWG.Done()
 		return session, nil
 	}
 }
