@@ -24,6 +24,7 @@ type EvaluationSession struct {
 	resources                 map[uint64]sessionResource
 	resourceOrder             []uint64
 	nextResourceID            uint64
+	cleanupReport             SessionCleanupReport
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
