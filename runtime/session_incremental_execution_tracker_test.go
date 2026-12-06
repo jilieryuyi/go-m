@@ -439,3 +439,47 @@ func TestIncrementalExecutionTrackerFailurePropagationDeduplicatesDiamondClosure
 		t.Fatal("blocked closure unexpectedly produced runnable work")
 	}
 }
+
+
+// Failure and cancellation propagation share a scratch queue. Reusing the
+// same backing array avoids one queue allocation for every later traversal.
+func TestIncrementalExecutionTrackerReusesBlockedQueue(t *testing.T) {
+	ids := []semantic.MemberIdentity{
+		{Section: "Main", Member: "A"},
+		{Section: "Main", Member: "B"},
+		{Section: "Main", Member: "C"},
+		{Section: "Main", Member: "D"},
+		{Section: "Main", Member: "E"},
+		{Section: "Main", Member: "F"},
+	}
+	plan := IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index: 0, Members: []EvaluationPlanMember{{Identity: ids[0]}}},
+		{Index: 1, Members: []EvaluationPlanMember{{Identity: ids[1], Dependencies: []semantic.MemberIdentity{ids[0]}}}},
+		{Index: 2, Members: []EvaluationPlanMember{{Identity: ids[2], Dependencies: []semantic.MemberIdentity{ids[1]}}}},
+		{Index: 3, Members: []EvaluationPlanMember{{Identity: ids[3]}}},
+		{Index: 4, Members: []EvaluationPlanMember{{Identity: ids[4], Dependencies: []semantic.MemberIdentity{ids[3]}}}},
+		{Index: 5, Members: []EvaluationPlanMember{{Identity: ids[5], Dependencies: []semantic.MemberIdentity{ids[4]}}}},
+	}}
+	tracker := NewIncrementalExecutionTracker(plan)
+	if err := tracker.Start(0); err != nil { t.Fatal(err) }
+	if err := tracker.Fail(0, errors.New("first failure")); err != nil { t.Fatal(err) }
+	if len(tracker.blockedQueue) != 0 || cap(tracker.blockedQueue) == 0 {
+		t.Fatalf("scratch queue not reset/retained after first traversal: len=%d cap=%d", len(tracker.blockedQueue), cap(tracker.blockedQueue))
+	}
+	firstBuffer := &tracker.blockedQueue[:cap(tracker.blockedQueue)][0]
+
+	if err := tracker.Start(3); err != nil { t.Fatal(err) }
+	if err := tracker.Cancel(3, errors.New("second cancellation")); err != nil { t.Fatal(err) }
+	if len(tracker.blockedQueue) != 0 {
+		t.Fatalf("scratch queue retained logical entries: len=%d", len(tracker.blockedQueue))
+	}
+	secondBuffer := &tracker.blockedQueue[:cap(tracker.blockedQueue)][0]
+	if firstBuffer != secondBuffer {
+		t.Fatal("propagation allocated a new queue instead of reusing the tracker buffer")
+	}
+	got := tracker.Snapshot()
+	if got[1].State != IncrementalStepBlocked || got[2].State != IncrementalStepBlocked ||
+		got[4].State != IncrementalStepBlocked || got[5].State != IncrementalStepBlocked {
+		t.Fatalf("unexpected propagation states: %+v", got)
+	}
+}
