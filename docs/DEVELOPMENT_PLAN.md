@@ -6453,3 +6453,17 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add concurrent-save, canceled-context, and corrupt-file tests.
 - [ ] Add stale-running leases, task expiry, and priority/dependency scheduling.
 - [ ] Run focused tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-211 — Recovery task leases and execution timeouts
+
+- [x] Persist lease owner and expiry on Running task records.
+- [x] Renew task leases while cleanup callbacks are running.
+- [x] Reclaim expired and legacy Running records during scheduler startup.
+- [x] Reject scheduler startup when a persisted task still has an unexpired lease.
+- [x] Add configurable per-attempt cleanup timeout.
+- [x] Persist TimedOut as a distinct terminal state and expose a separate metric.
+- [x] Add tests for stale leases, active lease protection, heartbeat renewal, timeout behavior, and file persistence.
+- [ ] Add task priority and dependency-aware scheduling.
+- [ ] Add retention/pruning policies for terminal task history.
+- [ ] Run focused tests, full tests, race detection, and vet on a functioning runner.
