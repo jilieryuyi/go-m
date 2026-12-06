@@ -34,8 +34,8 @@ func NewResourceRecoveryTaskConsumerOwnershipToken(
 		return ResourceRecoveryTaskConsumerOwnershipToken{}, fmt.Errorf("lease does not identify a live owner of this group")
 	}
 	member, ok := state.Members[lease.ConsumerID]
-	if !ok || member.ConsumerID != lease.ConsumerID || member.Generation == 0 {
-		return ResourceRecoveryTaskConsumerOwnershipToken{}, fmt.Errorf("consumer is not a registered group member")
+	if !ok || member.ConsumerID != lease.ConsumerID || member.Generation == 0 || !member.ExpiresAt.After(time.Now()) {
+		return ResourceRecoveryTaskConsumerOwnershipToken{}, fmt.Errorf("consumer is not a live registered group member")
 	}
 	owned := false
 	for _, assignedTask := range state.Assignment.TasksByConsumer[lease.ConsumerID] {
@@ -74,8 +74,8 @@ func ValidateResourceRecoveryTaskConsumerOwnershipToken(
 		return fmt.Errorf("consumer group assignment is not committed")
 	}
 	member, ok := state.Members[token.ConsumerID]
-	if !ok || member.Generation != token.MemberGeneration {
-		return fmt.Errorf("stale consumer member generation")
+	if !ok || member.Generation != token.MemberGeneration || !member.ExpiresAt.After(time.Now()) {
+		return fmt.Errorf("stale or expired consumer member generation")
 	}
 	owned := false
 	for _, taskID := range state.Assignment.TasksByConsumer[token.ConsumerID] {
