@@ -1630,7 +1630,7 @@ func TestGenericConstraintRelatedLocationsHaveCanonicalOrderAndDeduplicate(t *te
 		}},
 	}
 	build := func(evidence []GenericConstraintEvidence, params []GenericParameter) []GenericRelatedInformation {
-		conflict := &GenericConstraintError{Variable: "missing", Evidence: evidence}
+		conflict := &GenericConstraintError{Variable: "A", Evidence: evidence}
 		attachGenericConstraintDeclarationLocations(conflict, params)
 		return append([]GenericRelatedInformation(nil), conflict.Related...)
 	}
