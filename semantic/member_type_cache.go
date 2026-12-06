@@ -9,7 +9,8 @@ import (
 )
 
 // MemberTypeCacheOptions bounds the number of retained snapshots and entries.
-// A zero limit means unlimited. Entry limits are enforced globally.
+// A zero limit means unlimited/disabled. TTL is measured from partition creation;
+// MaxIdleTime is refreshed by successful reads and writes. Expiration is partition-wide.
 type MemberTypeCacheOptions struct {
 	MaxSnapshots int
 	MaxEntries   int
@@ -32,8 +33,8 @@ type MemberTypeCacheStats struct {
 }
 
 type memberTypeCachePartition struct {
-	entries  map[MemberIdentity]Type
-	lastUsed atomic.Int64
+	entries   map[MemberIdentity]Type
+	lastUsed  atomic.Int64
 	createdAt atomic.Int64
 }
 
@@ -49,9 +50,9 @@ type MemberTypeCache struct {
 	stores      atomic.Uint64
 	invalidated atomic.Uint64
 	evictedPartitions atomic.Uint64
-	evictedEntries atomic.Uint64
+	evictedEntries    atomic.Uint64
 	expiredPartitions atomic.Uint64
-	expiredEntries atomic.Uint64
+	expiredEntries    atomic.Uint64
 }
 
 // NewMemberTypeCache creates an unbounded, concurrency-safe member type cache.
@@ -204,6 +205,9 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 	version := graph.SnapshotVersion()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[uint64]*memberTypeCachePartition)
+	}
 
 	partition := c.entries[version]
 	if c.expired(partition, time.Now()) {
@@ -285,6 +289,10 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 	c.entryCount -= len(previous.entries)
 	if len(next) > 0 {
 		current := c.entries[plan.CurrentSnapshotVersion]
+		if c.expired(current, time.Now()) {
+			c.expirePartitionLocked(plan.CurrentSnapshotVersion)
+			current = nil
+		}
 		if current == nil {
 			current = &memberTypeCachePartition{entries: make(map[MemberIdentity]Type)}
 			current.createdAt.Store(time.Now().UnixNano())
