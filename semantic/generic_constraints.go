@@ -466,6 +466,13 @@ func (s *GenericConstraintSet) UpdateSubtypeRelations(remove []GenericSubtypeRel
 			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
 		}
 	}
+	// Like Merge, this transaction works on an isolated clone whose graph
+	// cache is intentionally cold. A remove/re-add that reconstructs the
+	// same logical edges and provenance is a semantic no-op: retain the
+	// receiver's version and warm cache instead of committing the clone.
+	if staged.Fingerprint() == s.Fingerprint() {
+		return nil
+	}
 	*s = *staged
 	return nil
 }
