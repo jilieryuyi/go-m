@@ -84,7 +84,7 @@ func TestMemberTypeCacheCloneAndSnapshotInvalidation(t *testing.T) {
 		member = candidate
 	}
 	cache := NewMemberTypeCache()
-	original := RecordType([]TypeField{{Name: "value", Type: primitive("number")}}, false)
+	original := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}}}
 	if !cache.Store(graph, member, original) {
 		t.Fatal("store failed")
 	}
