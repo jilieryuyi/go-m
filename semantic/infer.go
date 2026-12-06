@@ -565,6 +565,14 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 		if argument == nil {
 			continue
 		}
+		if argument.Value == nil {
+			diagnostics = append(diagnostics, Diagnostic{
+				Code: DiagnosticInvalidInvocation, Severity: SeverityError,
+				Message: "invocation argument has no expression value",
+				Span: argument.GetSpan(),
+			})
+			continue
+		}
 		parameterIndex := -1
 		if argument.Name != nil {
 			if index, exists := parameterIndexes[argument.Name.Name]; exists {
