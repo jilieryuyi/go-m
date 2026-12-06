@@ -267,10 +267,20 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) commitWALChec
 			}
 		}
 		if snapshot.Revision == ^uint64(0) { return false, fmt.Errorf("coordination revision overflow") }
-		snapshot.WALCheckpoints[streamID] = ResourceRecoveryTaskConsumerWALCheckpointV1{
+		createdAt := time.Now()
+		legacy := ResourceRecoveryTaskConsumerWALCheckpointV1{
 			StreamID: streamID, ThroughSequence: sequence, WALPrefixHash: prefixHash,
-			CoordinationRevision: snapshot.Revision + 1, CreatedAt: time.Now(),
+			CoordinationRevision: snapshot.Revision + 1, CreatedAt: createdAt,
 		}
+		versioned, err := NewResourceRecoveryTaskConsumerWALCheckpointChainLegacyV1(
+			streamID, sequence, prefixHash, snapshot.Revision+1, createdAt,
+		)
+		if err != nil { return false, err }
+		snapshot.WALCheckpoints[streamID] = legacy
+		if snapshot.WALCheckpointChains == nil {
+			snapshot.WALCheckpointChains = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1)
+		}
+		snapshot.WALCheckpointChains[streamID] = versioned
 		return true, nil
 	})
 }
