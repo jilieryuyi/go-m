@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -90,10 +91,38 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	return intent, nil
 }
 
+var ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1 = errors.New("WAL rotation intent installed but directory durability is uncertain")
+
+type walRotationIntentTempFileV1 interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+type walRotationIntentDirectoryV1 interface { Sync() error; Close() error }
+type walRotationIntentFileOpsV1 struct {
+	createTemp func(string, string) (walRotationIntentTempFileV1, error)
+	rename func(string, string) error
+	remove func(string) error
+	openDir func(string) (walRotationIntentDirectoryV1, error)
+}
+func defaultWALRotationIntentFileOpsV1() walRotationIntentFileOpsV1 {
+	return walRotationIntentFileOpsV1{
+		createTemp: func(dir, pattern string) (walRotationIntentTempFileV1, error) { return os.CreateTemp(dir, pattern) },
+		rename: os.Rename, remove: os.Remove,
+		openDir: func(dir string) (walRotationIntentDirectoryV1, error) { return os.Open(dir) },
+	}
+}
+
 // SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1 durably advances a
 // single intent. Callers must hold .wal-rotation.lock for the entire
 // read/modify/write transaction; phase regression and identity changes fail.
 func SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+	return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, directory, next, defaultWALRotationIntentFileOpsV1())
+}
+
+func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1, ops walRotationIntentFileOpsV1) (retErr error) {
 	if ctx == nil { return fmt.Errorf("nil WAL rotation intent context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" { return fmt.Errorf("empty WAL rotation intent directory") }
@@ -114,19 +143,30 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL rotation intent: %w", err) }
 	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL rotation intent directory: %w", err) }
-	temp, err := os.CreateTemp(directory, ".wal-rotation.intent-*.tmp")
+	if ops.createTemp == nil || ops.rename == nil || ops.remove == nil || ops.openDir == nil { return fmt.Errorf("WAL rotation intent file operations are not fully configured") }
+	temp, err := ops.createTemp(directory, ".wal-rotation.intent-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL rotation intent temp file: %w", err) }
 	tempPath := temp.Name()
-	defer os.Remove(tempPath)
+	renamed := false
+	defer func() {
+		if renamed { return }
+		if cleanupErr := ops.remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation intent temp file: %w", cleanupErr)) }
+	}()
 	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL rotation intent: %w", err) }
-	if _, err := temp.Write(data); err != nil { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", err) }
+	n, writeErr := temp.Write(data)
+	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", writeErr) }
+	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", io.ErrShortWrite) }
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL rotation intent: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation intent: %w", err) }
-	if err := os.Rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL rotation intent: %w", err) }
-	dir, err := os.Open(directory)
-	if err != nil { return fmt.Errorf("open WAL rotation intent directory: %w", err) }
-	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory: %w", err) }
-	if err := dir.Close(); err != nil { return fmt.Errorf("close WAL rotation intent directory: %w", err) }
+	if err := ops.rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL rotation intent: %w", err) }
+	renamed = true
+	dir, err := ops.openDir(directory)
+	if err != nil { return fmt.Errorf("%w: open WAL rotation intent directory: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err) }
+	syncErr := dir.Sync()
+	closeErr := dir.Close()
+	if syncErr != nil { syncErr = fmt.Errorf("sync WAL rotation intent directory: %w", syncErr) }
+	if closeErr != nil { closeErr = fmt.Errorf("close WAL rotation intent directory: %w", closeErr) }
+	if err := errors.Join(syncErr, closeErr); err != nil { return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err) }
 	return nil
 }
 
