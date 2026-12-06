@@ -1238,3 +1238,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-210 — File-backed recovery task store](docs/P10-210.md)
+
+
+- [P10-211 — Recovery task leases and execution timeouts](docs/P10-211.md)
