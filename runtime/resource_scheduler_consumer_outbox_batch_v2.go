@@ -23,6 +23,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 	}
 	claimed := make([]ResourceRecoveryTaskConsumerOutboxRecord, 0, limit)
 	err := s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
+		claimed = claimed[:0]
 		now := time.Now()
 		changed := false
 		for i := range snapshot.Outbox {
@@ -127,6 +128,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 	}
 	states := make(map[string]ResourceRecoveryTaskConsumerOutboxState, len(generations))
 	err := s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
+		states = make(map[string]ResourceRecoveryTaskConsumerOutboxState, len(generations))
 		now := time.Now()
 		indices := make(map[string]int, len(generations))
 		for i := range snapshot.Outbox {
