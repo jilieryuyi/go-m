@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-07
 
+## P10-330 — Serialize independent WAL recovery instances
+
+- Added a contention regression using two independently opened Manifest Store instances sharing one WAL directory.
+- Paused the first recovery during committed-Intent finalization; verified the second instance is rejected by the durable rotation lock, then can retry after release.
+- Verified retry is idempotent and leaves committed Manifest bytes unchanged. This is in-process contention across independent store instances, not a multi-process or network-filesystem test. See [P10-330](P10-330.md).
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment. No passing test result is claimed.
+
+Last updated: 2026-12-07
+
 ## P10-329 — WAL recovery cancellation after durable ActiveCreated checkpoint
 
 - Added a deterministic regression for cancellation after the replacement active segment and its `ActiveCreated` intent checkpoint are durable, but before target-manifest publication.
