@@ -6043,3 +6043,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Cover offsets, line/column coordinates, file identity, and nil nodes.
 - [ ] Attach AST locations automatically at generic inference and bound-checking error sites.
 - [ ] Restore actionable CI logs and run semantic/full Go tests, race detector, vet, and fuzz campaigns.
+
+
+## P9-197 — Generic declaration location propagation
+
+- [x] Extend generic binders with declaration and lower/upper-bound source spans.
+- [x] Attach primary/related locations to statically invalid bound declarations.
+- [x] Enrich solver conflicts with binder and declared-bound locations.
+- [x] Add regression coverage for validation and solver diagnostic location propagation.
+- [ ] Populate GenericParameter locations automatically from the AST generic-signature builder.
+- [ ] Add actual invocation argument spans to constraint evidence during AST-driven inference.
+- [ ] Diagnose CI failures with reproducible local test and workflow logs.
