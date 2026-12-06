@@ -430,9 +430,8 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, 
 		return TableIncrementalTaskLease{}, false, nil
 	}
 	now := time.Now().UTC()
-	// Expired leases take priority over never-claimed ready tasks. Track
-	// the lexical minimum in each class in one pass, avoiding temporary slices
-	// and an O(n log n) sort on every worker claim.
+	// Expired leases take priority over never-claimed ready tasks. The expiry
+	// heap limits discovery to the expired prefix; selection remains lexical.
 	expiredID := r.firstExpiredLeaseTaskIDLocked(now)
 	readyID := r.firstReadyTaskIDLocked()
 	id := expiredID
