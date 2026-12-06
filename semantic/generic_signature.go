@@ -577,16 +577,9 @@ func genericStructuralComponentName(component []GenericParameter) string {
 	return "[" + strings.Join(names, ", ") + "]"
 }
 
-// genericStructuralBoundPropagationOrder schedules binders whose inferred
-// candidates can contribute evidence to other binders before those dependents.
-// A bound on T that mentions U creates T -> U: once T is known, matching its
-// structural bound may add evidence for U. A deterministic Kahn traversal
-// handles the acyclic portion; binders left in dependency cycles are appended
-// in lexical order and continue to rely on the fixed-point/convergence guard.
-// genericStructuralBoundPropagationOrder flattens dependency-ordered strongly
-// connected components. Members of a cyclic component are kept together and
-// sorted by name; the condensation graph is a DAG, so dependencies between
-// components always have a deterministic topological order.
+// genericStructuralBoundPropagationOrder flattens the SCC schedule for
+// callers that need a deterministic binder sequence. The production solver
+// consumes the component groups directly so cycles can reach local fixed points.
 func genericStructuralBoundPropagationOrder(parameters []GenericParameter) []GenericParameter {
 	components := genericStructuralBoundPropagationComponents(parameters)
 	ordered := make([]GenericParameter, 0, len(parameters))
