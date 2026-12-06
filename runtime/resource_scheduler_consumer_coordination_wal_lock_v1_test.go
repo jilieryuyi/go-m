@@ -205,7 +205,7 @@ func (f *injectedWALLockFileV1) Sync() error {
 	return f.file.Sync()
 }
 func (f *injectedWALLockFileV1) Stat() (os.FileInfo, error) {
-	if f.statErr != nil && (!f.statErrOnce || f.statErrOnce) {
+	if f.statErr != nil {
 		err := f.statErr
 		f.statErr = nil
 		return nil, err
@@ -226,11 +226,12 @@ func TestWALCoordinationLockV1InjectedFileOperationFailuresCleanOwnedPath(t *tes
 		{name:"write", configure:func(f *injectedWALLockFileV1, err error) { f.writeErr = err }},
 		{name:"file sync", configure:func(f *injectedWALLockFileV1, err error) { f.syncErr = err }},
 		{name:"stat", configure:func(f *injectedWALLockFileV1, err error) { f.statErr = err; f.statErrOnce = true }},
-		{name:"close during cleanup", configure:func(f *injectedWALLockFileV1, err error) { f.chmodErr = fmt.Errorf("trigger cleanup: %w", err); f.closeErr = errors.New("injected close failure") }},
+		{name:"close during cleanup", configure:func(f *injectedWALLockFileV1, err error) { f.chmodErr = fmt.Errorf("trigger cleanup: %w", err); wantCloseErr = errors.New("injected close failure"); f.closeErr = wantCloseErr }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			wantErr := errors.New("injected " + tt.name + " failure")
+			var wantCloseErr error
 			ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
 			var wrapped *injectedWALLockFileV1
 			ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
@@ -244,6 +245,9 @@ func TestWALCoordinationLockV1InjectedFileOperationFailuresCleanOwnedPath(t *tes
 			_, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
 			if !errors.Is(err, wantErr) {
 				t.Fatalf("injected file operation error not propagated: %v", err)
+			}
+			if wantCloseErr != nil && !errors.Is(err, wantCloseErr) {
+				t.Fatalf("cleanup close error not propagated: %v", err)
 			}
 			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
 				t.Fatalf("failed acquisition left owned lock path behind: %v", statErr)
