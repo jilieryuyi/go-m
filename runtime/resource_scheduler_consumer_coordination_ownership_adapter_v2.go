@@ -263,7 +263,28 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) commitWALChec
 				if prefixHash != previous.WALPrefixHash {
 					return false, fmt.Errorf("WAL checkpoint sequence %d has a different prefix hash", sequence)
 				}
-				return false, nil
+				if versioned, exists := snapshot.WALCheckpointChains[streamID]; exists {
+					if versioned.ThroughSequence != previous.ThroughSequence ||
+						versioned.ChainDigest != previous.WALPrefixHash ||
+						versioned.CoordinationRevision != previous.CoordinationRevision ||
+						!versioned.CreatedAt.Equal(previous.CreatedAt) {
+						return false, fmt.Errorf("versioned WAL checkpoint diverges at sequence %d", sequence)
+					}
+					return false, nil
+				}
+				// Backfill the versioned identity for a legacy-only snapshot. Keep
+				// the original checkpoint revision/time; the enclosing CAS revision
+				// advances independently and does not rewrite checkpoint provenance.
+				versioned, err := NewResourceRecoveryTaskConsumerWALCheckpointChainLegacyV1(
+					streamID, previous.ThroughSequence, previous.WALPrefixHash,
+					previous.CoordinationRevision, previous.CreatedAt,
+				)
+				if err != nil { return false, err }
+				if snapshot.WALCheckpointChains == nil {
+					snapshot.WALCheckpointChains = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1)
+				}
+				snapshot.WALCheckpointChains[streamID] = versioned
+				return true, nil
 			}
 		}
 		if snapshot.Revision == ^uint64(0) { return false, fmt.Errorf("coordination revision overflow") }
