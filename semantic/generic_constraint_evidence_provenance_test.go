@@ -254,3 +254,30 @@ func TestGenericConstraintEvidenceDetachesIndexedRelationMetadata(t *testing.T) 
 		t.Fatalf("relation origins aliased source graph: %+v", edge.RelationOrigins)
 	}
 }
+
+
+func TestGenericConstraintRelationIndexIsSkippedWithoutPropagationHops(t *testing.T) {
+	relations := []GenericTypeRelation{{
+		Sub: "A", Super: "B", ID: "relation-A-B",
+	}}
+	if index := genericConstraintRelationIndexForPaths(relations, "A", "B"); index != nil {
+		t.Fatalf("direct evidence unexpectedly allocated a relation index: %#v", index)
+	}
+	index := genericConstraintRelationIndexForPaths(relations, "A -> B")
+	if len(index) != 1 {
+		t.Fatalf("propagated evidence index size = %d, want 1", len(index))
+	}
+	direct := genericConstraintEvidenceWithIndex(
+		primitive("number"), "argument", "A", "lower", nil,
+	)
+	if len(direct.PropagationEdges) != 0 {
+		t.Fatalf("direct evidence has propagation edges: %+v", direct.PropagationEdges)
+	}
+	propagated := genericConstraintEvidenceWithIndex(
+		primitive("number"), "argument", "A -> B", "lower", index,
+	)
+	if len(propagated.PropagationEdges) != 1 ||
+		propagated.PropagationEdges[0].RelationID != "relation-A-B" {
+		t.Fatalf("propagated evidence lost relation metadata: %+v", propagated.PropagationEdges)
+	}
+}
