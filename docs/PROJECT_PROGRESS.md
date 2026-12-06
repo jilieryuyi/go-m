@@ -3799,3 +3799,8 @@ Generic constraint diagnostics now emit related source locations in a canonical 
 ## P9-214 (2026-12-06)
 
 Added regression coverage for multi-origin bound merging, clone provenance isolation, and detached nested types from inference-cache reads. No new language syntax or runtime feature is claimed; estimated overall completion remains approximately 38% (low confidence).
+
+
+## P9-215 (2026-12-06)
+
+Generic subtype edges now preserve multiple declaration locations across merging, cloning, fingerprints, propagation evidence, diagnostics, and graph snapshots. This strengthens source provenance and tooling fidelity without claiming additional M language syntax or runtime coverage. Overall completion remains approximately 38% (low confidence).
