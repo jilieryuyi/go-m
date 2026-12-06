@@ -196,6 +196,12 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for {
+		c.subscriptionMu.Lock()
+		closed := c.closed
+		c.subscriptionMu.Unlock()
+		if closed {
+			return ResourceRecoveryTaskEvent{}, false, nil
+		}
 		if c.replayIndex < len(c.replay) {
 			event := c.replay[c.replayIndex]
 			c.replayIndex++
