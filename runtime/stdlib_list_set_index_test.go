@@ -219,16 +219,16 @@ func TestListValueSetAddWithContextResumesStructuralDuplicateCheck(t *testing.T)
 	if err := set.addWithContextCursor(candidate, firstAttempt, "test structural retry", &cursor); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("first duplicate check = %v; want row-limit error", err)
 	}
-	if cursor != 1 {
-		t.Fatalf("cursor after failed comparison = %d, want 1 after the successful non-match", cursor)
+	if cursor != 0 {
+		t.Fatalf("cursor after failed comparison = %d, want 0 at the first lazy fallback", cursor)
 	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 	if err := set.addWithContextCursor(candidate, retryContext, "test structural retry", &cursor); err != nil {
 		t.Fatalf("retry duplicate check: %v", err)
 	}
-	if cursor != 2 {
-		t.Fatalf("cursor after successful comparison = %d, want 2", cursor)
+	if cursor != 1 {
+		t.Fatalf("cursor after successful comparison = %d, want 1", cursor)
 	}
 	if len(set.composites) != 2 {
 		t.Fatalf("composite entries after duplicate retry = %d, want 2", len(set.composites))
