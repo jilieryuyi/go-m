@@ -6630,3 +6630,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify every injected pre-rename failure preserves previously committed Manifest bytes.
 - [ ] Inject cleanup Remove and directory Open/Sync/Close independently.
 - [ ] Run formatting, focused tests, full suite, race detector and vet on a functioning runner.
+
+## P10-323 — WAL Manifest cleanup failure semantics
+
+- [x] Preserve temporary-file Remove errors using errors.Join.
+- [x] Preserve the primary persistence error when cleanup also fails.
+- [x] Avoid cleanup after successful Rename.
+- [x] Test simultaneous injected file Sync and cleanup Remove failures.
+- [ ] Independently inject directory Open, Sync and Close failures.
+- [ ] Implement Rotation Intent persistence fault injection and restart reconciliation.
+- [ ] Diagnose failed CI and run formatting, focused tests, full suite, race detector and vet.
