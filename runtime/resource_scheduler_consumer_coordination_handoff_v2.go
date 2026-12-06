@@ -191,6 +191,17 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) commitHandoff(
 
 	next := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(current)
 	next.Groups[nextGroup.GroupID] = cloneResourceRecoveryTaskConsumerGroupState(nextGroup)
+	// Publish the lease generations in the same aggregate snapshot as the
+	// assignment and owner tokens. In recovery mode these values may advance;
+	// omitting this write would leave new owners fenced by the old lease.
+	groupLeases := next.Leases[nextGroup.GroupID]
+	if groupLeases == nil {
+		groupLeases = make(map[string]ResourceRecoveryTaskEventConsumerLease, len(nextLeases))
+		next.Leases[nextGroup.GroupID] = groupLeases
+	}
+	for consumerID, lease := range nextLeases {
+		groupLeases[consumerID] = lease
+	}
 	owners := make([]ResourceRecoveryTaskConsumerOwnershipToken, 0, len(current.Owners)+len(nextOwners))
 	for _, owner := range current.Owners {
 		if owner.GroupID != nextGroup.GroupID {
