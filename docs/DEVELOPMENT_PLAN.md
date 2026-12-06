@@ -6716,3 +6716,17 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add crash-recovery reconciliation for ManifestPublished/FilesRemoved/Committed phases.
 - [ ] Fence all checkpoint writers, replay/recovery entry points, and external readers before enabling deletion.
 - [ ] Run gofmt, focused/full tests, race detector, and vet on a functioning CI runner.
+
+
+## P10-339 — Crash-retryable WAL retained-prefix file finalization
+
+- [x] Acquire the durable retention fence during post-publication cleanup.
+- [x] Require intent phase ManifestPublished/FilesRemoved and exact target Manifest generation.
+- [x] Refuse deletion while any selected segment ID or filename remains in the Manifest.
+- [x] Verify regular-file type, exact byte size and SHA-256; recheck inode identity before unlink.
+- [x] Sync directory and persist FilesRemoved then Committed.
+- [x] Make retries safe when unlink succeeded before intent phase update.
+- [x] Add success, idempotency, referenced-file, and tamper tests.
+- [ ] Implement a single end-to-end planner that rebuilds checkpoint proof under fence and coordinates Prepared -> Retention CAS -> ManifestPublished -> finalization.
+- [ ] Make every sealed-segment reader and lifecycle mutation participate in a compatible reader/writer fence before production GC.
+- [ ] Run gofmt, focused/full tests, race detector, and vet on functioning CI.
