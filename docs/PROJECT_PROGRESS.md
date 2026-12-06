@@ -3750,3 +3750,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-188 double callback variance: added coverage proving two nested callback-parameter reversals restore lower-bound inference, plus an atomic rejection test for nested optional-parameter incompatibility. See [P9-188](P9-188.md). Tests committed, not locally executed.
+
+
+- P9-189: added nested callback mismatch path diagnostics for callback arity, return presence, and optionality, including dependent structural-bound propagation. See [P9-189](P9-189.md). Regression test asserts the exact nested optionality path; tests not locally executed.
