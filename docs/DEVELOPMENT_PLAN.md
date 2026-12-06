@@ -6388,3 +6388,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Reject orphaned zero-reference entries without a failure or active transition.
 - [x] Add regression coverage for invalid and valid lifecycle states.
 - [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-205 — Explicit resource lifecycle snapshots
+
+- [x] Define a stable exported lifecycle vocabulary for resource entries.
+- [x] Centralize read-only lifecycle classification, including cleanup retry-in-progress.
+- [x] Expose deterministic detached ResourcePool.ResourceStatuses() snapshots.
+- [x] Add classification, ordering, and detachment regressions.
+- [ ] Run focused resource-pool tests, full tests, race detection, and vet on a functioning runner.
