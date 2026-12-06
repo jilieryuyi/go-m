@@ -82,9 +82,11 @@ plan before forcing the session or dispatching workers. Validation checks:
   inside one SCC are permitted.
 
 This prevents malformed plans from silently deadlocking the tracker or
-executing against the wrong session revision. Use
-`ValidateIncrementalExecutionPlan(plan, revision)` when validating a plan
-before persisting or transporting it.
+executing against the wrong session revision. The session-aware validator also
+requires the exact dependency-graph snapshot version, checks each scheduled
+step against one complete SCC, and compares declared dependency lists with
+the graph. Use `ValidateIncrementalExecutionPlan` for standalone structural
+checks and `ValidateIncrementalExecutionPlanForSession` before execution.
 
 ## Execute an incremental plan with bounded parallelism
 
@@ -126,8 +128,8 @@ if err := tracker.Complete(stepIndex); err != nil {
 The session initializes its section scopes once, then forces the selected
 members through the same memoizing thunks used by ordinary M evaluation.
 Successful reusable scalar results are published to the session cache;
-composite values remain owned by their thunks. The method validates the plan's
-current revision and does not claim tracker state on the caller's behalf.
+composite values remain owned by their thunks. The method validates the plan's revision, graph snapshot version, SCC membership,
+and dependency lists; it does not claim tracker state on the caller's behalf.
 Cyclic SCCs remain indivisible, but recursive thunk cycles still report the
 runtime's existing cycle error rather than receiving invented fixed-point
 semantics.
