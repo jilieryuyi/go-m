@@ -71,6 +71,34 @@ func (f *NativeFunction) FunctionType() semantic.Type {
 	return result
 }
 
+// Instantiate returns an isolated native callable whose declarative parameter
+// and return types have generic variables replaced by the supplied semantic
+// substitution. The implementation and host validators are retained; the
+// registered/original descriptor is never mutated. Partial substitutions are
+// allowed so callers can specialize a generic signature in multiple stages.
+func (f *NativeFunction) Instantiate(substitution map[string]semantic.Type) (*NativeFunction, error) {
+	if f == nil {
+		return nil, ErrInvalidNativeFunction
+	}
+	if err := f.validateSignature(); err != nil {
+		return nil, err
+	}
+	instantiated := *f
+	instantiated.Parameters = cloneNativeParameters(f.Parameters)
+	for index := range instantiated.Parameters {
+		if instantiated.Parameters[index].Type == nil {
+			continue
+		}
+		typeInfo := semantic.SubstituteType(*instantiated.Parameters[index].Type, substitution)
+		instantiated.Parameters[index].Type = &typeInfo
+	}
+	if f.ReturnType != nil {
+		returnType := semantic.SubstituteType(*f.ReturnType, substitution)
+		instantiated.ReturnType = &returnType
+	}
+	return &instantiated, nil
+}
+
 func (f *NativeFunction) Call(arguments []Value) Value {
 	value, err := f.Invoke(arguments, NewEvaluationContext())
 	if err != nil {
