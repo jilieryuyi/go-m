@@ -67,6 +67,18 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 		info, statErr := os.Lstat(activePath)
 		if statErr != nil { return zero, fmt.Errorf("stat committed replacement active WAL: %w", statErr) }
 		if !info.Mode().IsRegular() { return zero, fmt.Errorf("committed replacement active WAL is not a regular file") }
+		// Lstat rejects symlinks, but the path can still be replaced between
+		// that check and the caller opening the active segment. Open the exact
+		// inode we inspected and compare identities before accepting recovery.
+		activeFile, openErr := os.Open(activePath)
+		if openErr != nil { return zero, fmt.Errorf("open committed replacement active WAL: %w", openErr) }
+		openedInfo, infoErr := activeFile.Stat()
+		closeErr := activeFile.Close()
+		if infoErr != nil { return zero, fmt.Errorf("stat opened committed replacement active WAL: %w", infoErr) }
+		if closeErr != nil { return zero, fmt.Errorf("close committed replacement active WAL: %w", closeErr) }
+		if !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
+			return zero, fmt.Errorf("committed replacement active WAL identity changed during verification")
+		}
 		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 			intent.UpdatedAt = time.Now().UTC()
