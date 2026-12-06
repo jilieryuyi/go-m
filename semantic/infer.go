@@ -251,7 +251,7 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
 // Identifier and section-qualified references are followed through Resolver
 // bindings, so lexical shadowing and section identity remain authoritative.
 func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[ast.Expr]bool) Type {
-	result := resolveStaticTypeValue(expression, in.resolution, active)
+	result := in.resolveStaticTypeValue(expression, active)
 	if result.Status != StaticTypeValueResolved { return UnknownType() }
 	return result.Type
 }
