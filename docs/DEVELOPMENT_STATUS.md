@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-07
 
+## P10-262 — Coordination revision overflow protection
+
+- The file-backed v2 coordination store now rejects a CAS when the expected revision is `^uint64(0)`, before evaluating `expected + 1`. This prevents uint64 wraparound from publishing revision zero after the maximum generation.
+- Added a persistence regression that seeds the maximum valid revision, attempts the wrapped transition, and reopens the store to verify the prior snapshot remains intact.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified; no local test execution is claimed. See docs/P10-262.md.
+
 ## Overall
 
 The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
