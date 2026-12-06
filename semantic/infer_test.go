@@ -51,6 +51,16 @@ func TestInferTypesFunctionAndInvocation(t *testing.T) {
 	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
 }
 
+func TestInferTypesRecursiveLetFunctionUsesDeclaredSignature(t *testing.T) {
+	program, inferred := inferSource(t, "let factorial = (n as number) as number => if n = 0 then 1 else n * @factorial(n - 1) in factorial(5)")
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("recursive invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("recursive function signature produced diagnostics: %#v", inferred.Diagnostics)
+	}
+}
+
 func TestInferTypesNilAndUnknownFallback(t *testing.T) {
 	if got := InferTypes(nil, nil); got == nil || len(got.Types) != 0 { t.Fatalf("nil inference = %#v", got) }
 	program, inferred := inferSource(t, "ExternalName")
