@@ -152,6 +152,42 @@ func (e *Environment) DefineThunks(names []string, thunks []*Thunk) error {
 	return nil
 }
 
+// DefineValues installs a batch of initialized values atomically.
+// The environment is unchanged if any name is empty, duplicated, or already
+// defined in the local scope. Parent bindings may still be shadowed.
+func (e *Environment) DefineValues(names []string, values []Value) error {
+	if e == nil {
+		return errors.New("cannot define bindings in a nil environment")
+	}
+	if len(names) != len(values) {
+		return fmt.Errorf("binding name/value count mismatch")
+	}
+	pending := make(map[string]*binding, len(names))
+	for index, name := range names {
+		if name == "" {
+			return fmt.Errorf("binding name at index %d must not be empty", index)
+		}
+		if _, exists := pending[name]; exists {
+			return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+		}
+		pending[name] = &binding{value: values[index], initialized: true}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for name := range pending {
+		if _, exists := e.bindings[name]; exists {
+			return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+		}
+	}
+	for name, slot := range pending {
+		e.bindings[name] = slot
+	}
+	if len(pending) != 0 {
+		e.revision.Add(1)
+	}
+	return nil
+}
+
 // Declare reserves a local name without assigning a value. This supports
 // mutually recursive let bindings: declare every name first, then initialize
 // each slot. Reading a reserved slot before initialization returns
