@@ -13,7 +13,10 @@ import (
 // the configured lease store.
 type ResourceRecoveryTaskEventConsumerGroupManager struct {
 	store ResourceRecoveryTaskEventConsumerLeaseStore
+	ctx context.Context
+	cancel context.CancelFunc
 	mu sync.Mutex
+	startWG sync.WaitGroup
 	sessions map[string]*ResourceRecoveryTaskEventConsumerLeaseSession
 	starting map[string]chan struct{}
 	closed bool
@@ -25,8 +28,11 @@ func NewResourceRecoveryTaskEventConsumerGroupManager(store ResourceRecoveryTask
 	if store == nil {
 		return nil, fmt.Errorf("nil consumer lease store")
 	}
+	managerCtx, cancel := context.WithCancel(context.Background())
 	return &ResourceRecoveryTaskEventConsumerGroupManager{
 		store: store,
+		ctx: managerCtx,
+		cancel: cancel,
 		sessions: make(map[string]*ResourceRecoveryTaskEventConsumerLeaseSession),
 		starting: make(map[string]chan struct{}),
 	}, nil
@@ -60,17 +66,24 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Start(
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
+			case <-m.ctx.Done():
+				return nil, fmt.Errorf("consumer group manager is closed")
 			case <-wait:
 				continue
 			}
 		}
 		wait := make(chan struct{})
 		m.starting[groupID] = wait
+		m.startWG.Add(1)
 		m.mu.Unlock()
 
+		startCtx, cancelStart := context.WithCancel(ctx)
+		stopManagerCancel := context.AfterFunc(m.ctx, cancelStart)
 		session, err := WaitForResourceRecoveryTaskEventConsumerLeaseSession(
-			ctx, m.store, groupID, consumerID, ttl, heartbeatInterval, retryInterval,
+			startCtx, m.store, groupID, consumerID, ttl, heartbeatInterval, retryInterval,
 		)
+		stopManagerCancel()
+		cancelStart()
 
 		m.mu.Lock()
 		delete(m.starting, groupID)
@@ -80,6 +93,7 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Start(
 		close(wait)
 		closed := m.closed
 		m.mu.Unlock()
+		m.startWG.Done()
 
 		if err != nil {
 			return nil, err
@@ -150,6 +164,13 @@ func (m *ResourceRecoveryTaskEventConsumerGroupManager) Close(ctx context.Contex
 	}
 	m.mu.Lock()
 	m.closed = true
+	m.cancel()
+	m.mu.Unlock()
+
+	// Starts already in flight observe manager cancellation and finish cleanup
+	// before the final session snapshot is taken.
+	m.startWG.Wait()
+	m.mu.Lock()
 	sessions := make(map[string]*ResourceRecoveryTaskEventConsumerLeaseSession, len(m.sessions))
 	for groupID, session := range m.sessions {
 		sessions[groupID] = session
