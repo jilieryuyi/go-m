@@ -62,7 +62,7 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 		go func() {
 			// EvaluationContext is intentionally per-step, not shared by workers.
 			evalContext := NewEvaluationContextWithContext(ctx)
-			results, err := s.EvaluateIncrementalStep(plan, index, evalContext)
+			results, err := s.evaluateIncrementalStep(plan, index, evalContext, false)
 			outcomes <- outcome{index:index, results:results, err:err}
 		}()
 		return nil
@@ -97,6 +97,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			if err := tracker.Complete(completed.index); err != nil {
 				if firstErr == nil { firstErr = err }
 			} else {
+				// The tracker transition is the SCC commit point. Publish the
+				// session cache and report only after it accepts completion.
+				s.commitIncrementalStepResults(completed.results)
 				for _, result := range completed.results {
 					report.Results[result.Identity] = result
 				}
