@@ -15,6 +15,10 @@ import (
 type GenericConstraintPropagationStep struct {
 	From string
 	To string
+	// RelationSub and RelationSuper identify the original Sub <: Super
+	// relation independently of the evidence travel direction.
+	RelationSub string
+	RelationSuper string
 	// BoundKind is "lower" or "upper", describing the direction in which
 	// this evidence travelled across the subtype relation.
 	BoundKind string
@@ -39,9 +43,15 @@ func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind 
 	steps := splitGenericProvenance(propagationPath, " -> ")
 	edges := make([]GenericConstraintPropagationStep, 0, len(steps))
 	for index := 1; index < len(steps); index++ {
-		edges = append(edges, GenericConstraintPropagationStep{
+		step := GenericConstraintPropagationStep{
 			From: steps[index-1], To: steps[index], BoundKind: boundKind,
-		})
+		}
+		if boundKind == "upper" {
+			step.RelationSub, step.RelationSuper = step.To, step.From
+		} else {
+			step.RelationSub, step.RelationSuper = step.From, step.To
+		}
+		edges = append(edges, step)
 	}
 	return GenericConstraintEvidence{
 		Type: cloneType(typ),
