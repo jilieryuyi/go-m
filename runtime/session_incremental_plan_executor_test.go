@@ -268,7 +268,7 @@ func TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(t *testing.T
 		started <- struct{}{}
 		select {
 		case <-release:
-			return NewNumberValue(10), nil
+			return NumberFromInt64(10), nil
 		case <-ctx.HostContext().Done():
 			return Value{}, ctx.HostContext().Err()
 		}
