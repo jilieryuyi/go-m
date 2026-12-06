@@ -4,8 +4,6 @@ import "testing"
 
 func TestMemberTypeCacheBoundedLRUEvictsLeastRecentlyUsedSnapshot(t *testing.T) {
 	graphs := make([]*DependencyGraph, 3)
-	members := make([]interface{}, 0)
-	_ = members
 	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{MaxSnapshots: 2, MaxEntries: 2})
 	for i := range graphs {
 		program := parseDependencyProgram(t, "section Main; A = 1;")
