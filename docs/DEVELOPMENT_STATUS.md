@@ -58,10 +58,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-80 — Nested type reflection round-trip coverage
+
+- Added runtime regression coverage for nested record/list/table/nullable shapes reconstructed through `Type.RecordFields` and `Type.ForRecord`.
+- Added function parameter/return reflection reconstruction through `Type.FunctionParameters`, `Type.FunctionReturn`, and `Type.ForFunction`.
+- Added an open-record reconstruction case. Exact-HEAD formatting and Go/CI validation remain pending.
+
 ### P9-56 — Strict type descriptor record validation
 
 - `Type.ForRecord` and `Type.ForFunction` now reject unknown and duplicate descriptor properties and require `Type` when a record descriptor is supplied; `Optional` remains logical-only.
 - Bare type values remain supported. Source-level positive and negative regressions cover both APIs.
+- Empty outer field names are rejected consistently by both constructors, including records built through the Go Value API.
 - Exact-HEAD gofmt/tests/race/vet/fuzz/CI are pending; the preceding workflow had zero steps and did not allocate runners.
 
 
