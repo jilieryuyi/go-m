@@ -69,3 +69,12 @@ func TestOwnershipTokenRejectsReacquiredLeaseGeneration(t *testing.T) {
 	if newLease.Generation<=old.Generation { t.Fatalf("generation did not advance: old=%d new=%d",old.Generation,newLease.Generation) }
 	if err:=ValidateResourceRecoveryTaskConsumerOwnershipToken(ctx,groups,leases,token); err==nil { t.Fatal("stale lease generation accepted") }
 }
+
+func TestOwnershipTokenRejectsExpiredMember(t *testing.T) {
+	state:=ownershipTestState("worker",1,2)
+	member:=state.Members["worker"]
+	member.ExpiresAt=time.Now().Add(-time.Second)
+	state.Members["worker"]=member
+	lease:=ResourceRecoveryTaskEventConsumerLease{GroupID:"fenced",ConsumerID:"worker",Generation:1,ExpiresAt:time.Now().Add(time.Minute)}
+	if _,err:=NewResourceRecoveryTaskConsumerOwnershipToken(state,lease,"task-1"); err==nil { t.Fatal("expired member received ownership token") }
+}
