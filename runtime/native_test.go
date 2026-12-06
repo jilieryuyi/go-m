@@ -1,9 +1,11 @@
 package runtime
 
 import (
-	"strings"
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -1409,6 +1411,9 @@ func TestNativeRegistryConcurrentBatchRegisterSnapshotAndUnregister(t *testing.T
 	}
 	workers.Wait()
 	if names := registry.Names(); len(names) != 0 {
-		t.Fatalf("registry retained names after concurrent lifecycle: %v", names[:min(len(names), 5)])
+		if len(names) > 5 {
+			names = names[:5]
+		}
+		t.Fatalf("registry retained names after concurrent lifecycle: %v", names)
 	}
 }
