@@ -162,7 +162,7 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if err := checkInvocationContext(context); err != nil {
 		return Value{}, err
 	}
-	return validateNativeResult(f.Name, value, f.ReturnType, context)
+	return validateNativeResult(target.Name, value, target.ReturnType, context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into
@@ -180,8 +180,13 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if frameErr != nil {
 		return Value{}, frameErr
 	}
+	instantiated, instantiateErr := f.InstantiateForThunks(frame.Thunks, frame.Supplied)
+	if instantiateErr != nil {
+		return Value{}, instantiateErr
+	}
+	target := instantiated
 	checked := frame.Thunks
-	for i, parameter := range f.Parameters {
+	for i, parameter := range target.Parameters {
 		if !frame.Supplied[i] {
 			continue
 		}
@@ -195,7 +200,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 				return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, functionName, param.Name, param.Type.String(), value.Kind())
 			})
 	}
-	value, err := f.Lazy(checked, context)
+	value, err := target.Lazy(checked, context)
 	if err != nil { return Value{}, err }
 	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	return validateNativeResult(f.Name, value, f.ReturnType, context)
@@ -393,6 +398,41 @@ func (f *NativeFunction) InstantiateForArguments(arguments []Value, supplied []b
 		} else {
 			actuals = append(actuals, semantic.UnknownType())
 		}
+	}
+	if len(patterns) == 0 {
+		return f, nil
+	}
+	substitution, err := semantic.InferTypeArguments(patterns, actuals)
+	if err != nil {
+		return nil, err
+	}
+	return f.Instantiate(substitution)
+}
+
+// InstantiateForThunks specializes a lazy native callable using only
+// argument thunks that have already completed. Pending thunks are deliberately
+// left untouched and contribute unknown evidence, preserving call-by-need.
+func (f *NativeFunction) InstantiateForThunks(arguments []*Thunk, supplied []bool) (*NativeFunction, error) {
+	if f == nil {
+		return nil, ErrInvalidNativeFunction
+	}
+	if len(arguments) != len(f.Parameters) {
+		return nil, fmt.Errorf("generic thunk argument count mismatch: got %d, want %d", len(arguments), len(f.Parameters))
+	}
+	patterns := make([]semantic.Type, 0, len(arguments))
+	actuals := make([]semantic.Type, 0, len(arguments))
+	for index, parameter := range f.Parameters {
+		if parameter.Type == nil || !runtimeTypeContainsVariable(*parameter.Type) {
+			continue
+		}
+		patterns = append(patterns, *parameter.Type)
+		if index < len(supplied) && supplied[index] && arguments[index] != nil {
+			if value, ok := arguments[index].CompletedValue(); ok {
+				actuals = append(actuals, semanticTypeFromRuntimeValue(value, nil, 0))
+				continue
+			}
+		}
+		actuals = append(actuals, semantic.UnknownType())
 	}
 	if len(patterns) == 0 {
 		return f, nil
