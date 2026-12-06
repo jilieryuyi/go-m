@@ -12757,3 +12757,9 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Verifies the cycle is executed as a single failed SCC, while independent D completes.
 - Verifies the repaired incremental revision executes successfully and matches a fresh full evaluation for A/B/C/D.
 - Test-only; no runtime API changes. Execution and CI remain unverified.
+### P10-127 — Failed-branch cache isolation across revisions (2026-12-06)
+
+- Added a failure/blocked/dependent plus independent-success execution fixture.
+- Verifies only the successful independent member is committed to reusable cache.
+- Verifies a repaired descendant inherits exactly that one member and reschedules only the repaired branch.
+- Test-only; no runtime API changes. Execution and CI remain unverified.
