@@ -5811,3 +5811,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep component-local arc lists and polarity boundaries unchanged; the new adjacency is used only to schedule outgoing internal arcs after evidence changes.
 - Add a dense single-SCC regression test with both lower and upper seeds and a benchmark at 64, 256, and 1,024 nodes.
 - Validate against the independent SCC reference solver and run allocation benchmarks when CI runners are available; do not claim measured savings before execution.
+
+
+## P9-159 — Flatten component-level SCC arc indexes
+
+- Replace per-component `[][]int` internal and incoming-cross arc storage with flat arc-index arrays and prefix offsets.
+- Preserve each component's Lower/Upper split as a relative offset into its flat range.
+- Keep deterministic arc ordering, component traversal order, and per-node compact outgoing adjacency unchanged.
+- Add a multi-component regression test that exercises both propagation polarities across cyclic components.
+- Validate against SCC reference/equivalence tests and measure allocation changes on an available CI runner; make no unmeasured performance claims.
