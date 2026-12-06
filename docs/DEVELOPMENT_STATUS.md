@@ -56,6 +56,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime tests for empty records, multi-record combination, rename collisions, duplicate fields and missing fields.
 - Duplicate-name behavior is deliberately explicit (errors) pending a specification-derived compatibility fixture for Record.Combine conflict semantics.
 
+## P9-142 — Callable Meet/Join lattice-bound audit
+
+- Added pairwise callable-type contract tests for Meet lower-bound validity and Join upper-bound validity.
+- Fixtures cover parameter contravariance, return covariance, optional/nullable parameter domains, nested callback parameters, and operand-order independence modulo mutual assignability.
+- The tests deliberately assert semantic bounds rather than exact printed shapes, allowing equivalent representable signatures.
+- Exact-HEAD formatting, compilation, and test execution remain pending successful CI runner allocation; no passing result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
