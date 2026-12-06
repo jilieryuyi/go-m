@@ -1474,3 +1474,49 @@ func TestTypeInferenceSnapshotsDetachNestedTypesAndDiagnostics(t *testing.T) {
 		t.Fatalf("snapshot diagnostics length = %d, want %d", len(snapshot.Diagnostics), len(inferred.Diagnostics))
 	}
 }
+
+
+func TestInferTypesGenericBuiltinHigherOrderCallback(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		source string
+		want string
+	}{
+		{name: "each callback", source: "HostTransform({1, 2}, each _ + 1)", want: "list<number>"},
+		{name: "lambda callback", source: "HostTransform({1, 2}, (value) => \"mapped\")", want: "list<text>"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			program, diagnostics := parser.Parse(test.source)
+			if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+			tVariable := Type{Kind: TypeVariable, Name: "T"}
+			uVariable := Type{Kind: TypeVariable, Name: "U"}
+			listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
+			listU := Type{Kind: TypeList, Item: typePointer(uVariable)}
+			callback := Type{Kind: TypeFunction,
+				Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
+				Return: typePointer(uVariable),
+			}
+			generic := GenericSignature{
+				Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
+				Function: Type{Kind: TypeFunction,
+					Parameters: []FunctionTypeParameter{
+						{Name: "values", Type: listT},
+						{Name: "mapper", Type: callback},
+					},
+					Return: typePointer(listU),
+				},
+			}
+			registry, err := NewBuiltinRegistry("generic-hof-v1", []BuiltinDescriptor{{
+				Name: "HostTransform", GenericSignature: &generic,
+			}})
+			if err != nil { t.Fatal(err) }
+			inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+			if got := inferred.Types[program.Expression]; got.String() != test.want {
+				t.Fatalf("generic builtin result = %s, want %s; diagnostics=%#v", got.String(), test.want, inferred.Diagnostics)
+			}
+			if len(inferred.Diagnostics) != 0 {
+				t.Fatalf("generic builtin callback diagnostics = %#v", inferred.Diagnostics)
+			}
+		})
+	}
+}
