@@ -111,3 +111,34 @@ func TestIncrementalExecutionTrackerDeduplicatesAndSortsEdges(t *testing.T) {
 		t.Fatalf("B dependents = %v, want %v",got[1].Dependents,want)
 	}
 }
+
+func TestIncrementalExecutionTrackerCancellationBlocksDependents(t *testing.T) {
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	d := semantic.MemberIdentity{Section: "Main", Member: "D"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index: 0, Members: []EvaluationPlanMember{{Identity: a}}},
+		{Index: 1, Members: []EvaluationPlanMember{{Identity: b, Dependencies: []semantic.MemberIdentity{a}}}},
+		{Index: 2, Members: []EvaluationPlanMember{{Identity: c, Dependencies: []semantic.MemberIdentity{b}}}},
+		{Index: 3, Members: []EvaluationPlanMember{{Identity: d}}},
+	}})
+	if err := tracker.Start(0); err != nil { t.Fatal(err) }
+	cause := errors.New("caller canceled execution")
+	if err := tracker.Cancel(0, cause); err != nil { t.Fatal(err) }
+	got := tracker.Snapshot()
+	if got[0].State != IncrementalStepCanceled || got[0].Error != cause.Error() {
+		t.Fatalf("canceled step = %+v", got[0])
+	}
+	if got[1].State != IncrementalStepBlocked || got[2].State != IncrementalStepBlocked {
+		t.Fatalf("transitive dependents not blocked: %+v", got)
+	}
+	if got[1].Error != "blocked by canceled prerequisite step 0" {
+		t.Fatalf("dependent reason = %q", got[1].Error)
+	}
+	if got[3].State != IncrementalStepReady {
+		t.Fatalf("independent step changed after cancellation: %+v", got[3])
+	}
+	if err := tracker.Complete(0); err == nil { t.Fatal("canceled step must not complete") }
+	if err := tracker.Fail(0, errors.New("late failure")); err == nil { t.Fatal("canceled step must not become failed") }
+}
