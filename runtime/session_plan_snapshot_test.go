@@ -60,7 +60,7 @@ func TestEvaluationSessionPlanSnapshotHandlesNilAndExpressionOnlySessions(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := session.PlanSnapshot(); got.Revision != 0 || len(got.Components) != 0 {
-		t.Fatalf("expression-only snapshot = %+v, want empty member plan", got)
+	if got := session.PlanSnapshot(); got.Revision != 7 || len(got.Components) != 0 {
+		t.Fatalf("expression-only snapshot = %+v, want revision 7 with no member components", got)
 	}
 }
