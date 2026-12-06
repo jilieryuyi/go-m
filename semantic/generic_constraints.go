@@ -552,6 +552,13 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
 		}
 	}
+	// Clone intentionally starts with an empty component-graph cache. Avoid
+	// replacing the receiver when the merge contributes no semantic or
+	// provenance change, otherwise an idempotent merge would discard a warm
+	// cache despite leaving the fingerprint and relation version unchanged.
+	if staged.Fingerprint() == s.Fingerprint() {
+		return nil
+	}
 	*s = *staged
 	return nil
 }
