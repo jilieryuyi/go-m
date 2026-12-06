@@ -94,6 +94,9 @@ func TypeFromAST(source ast.TypeExpr) Type {
 	switch node := source.(type) {
 	case nil:
 		return UnknownType()
+	case *ast.TypeVariable:
+		if node == nil || strings.TrimSpace(node.Name) == "" { return UnknownType() }
+		return Type{Kind: TypeVariable, Name: node.Name}
 	case *ast.PrimitiveType:
 		if node == nil {
 			return UnknownType()
