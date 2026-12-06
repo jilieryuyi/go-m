@@ -83,3 +83,17 @@ func TestFencedEffectStoreRejectsInvalidInputs(t *testing.T) {
 	cancelled,cancel:=context.WithCancel(ctx); cancel()
 	if err:=store.CommitFenced(cancelled,token,"cancelled",nil); err==nil { t.Fatal("cancelled commit accepted") }
 }
+
+func TestFencedEffectStoreScopesTaskIDsByGroup(t *testing.T) {
+	ctx:=context.Background()
+	store:=NewMemoryResourceRecoveryTaskConsumerFencedEffectStore()
+	one:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"group-a",ConsumerID:"worker-a",TaskID:"shared-task",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	two:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"group-b",ConsumerID:"worker-b",TaskID:"shared-task",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	if err:=store.ActivateOwnership(ctx,one); err!=nil { t.Fatal(err) }
+	if err:=store.ActivateOwnership(ctx,two); err!=nil { t.Fatal(err) }
+	if err:=store.CommitFenced(ctx,one,"same-effect",[]byte("a")); err!=nil { t.Fatal(err) }
+	if err:=store.CommitFenced(ctx,two,"same-effect",[]byte("b")); err!=nil { t.Fatal(err) }
+	gotA,okA:=store.GetEffect("group-a","shared-task","same-effect")
+	gotB,okB:=store.GetEffect("group-b","shared-task","same-effect")
+	if !okA || !okB || string(gotA.Payload)!="a" || string(gotB.Payload)!="b" { t.Fatalf("group-scoped effects collided: A=%+v/%v B=%+v/%v",gotA,okA,gotB,okB) }
+}
