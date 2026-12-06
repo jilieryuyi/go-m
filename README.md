@@ -49,6 +49,7 @@ See:
 - [P10-183 — Failed cleanup recovery](docs/P10-183.md)
 - [P10-184 — Resource lifecycle events and diagnostics](docs/P10-184.md)
 - [P10-185 — Context-aware failed cleanup retries](docs/P10-185.md)
+- [P10-186 — Context-aware shared-resource cleanup](docs/P10-186.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
