@@ -305,3 +305,44 @@ func TestListValueSetStatsSeparateScalarAndStructuralWork(t *testing.T) {
 		t.Fatalf("composite hits = %d, want 1", got)
 	}
 }
+
+
+func BenchmarkListValueSetCompositeLookupScale(b *testing.B) {
+	for _, size := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("records-%d", size), func(b *testing.B) {
+			set := &listValueSet{}
+			var target Value
+			for i := 0; i < size; i++ {
+				payload := ListValue(
+					TextValue("stable"),
+					ListValue(NumberFromInt64(int64(i%13)), NumberFromInt64(int64(i%17))),
+				)
+				value, err := RecordValue(
+					RecordField{Name: "id", Value: NumberFromInt64(int64(i))},
+					RecordField{Name: "payload", Value: payload},
+				)
+				if err != nil {
+					b.Fatal(err)
+				}
+				set.add(value)
+				if i == size-1 {
+					target = value
+				}
+			}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			startComparisons := set.stats.CompositeComparisons
+			for i := 0; i < b.N; i++ {
+				cursor := 0
+				found, err := set.contains(target, NewEvaluationContext(), &cursor)
+				if err != nil || !found {
+					b.Fatalf("lookup = %t, err=%v; want hit", found, err)
+				}
+			}
+			b.StopTimer()
+			comparisons := set.stats.CompositeComparisons - startComparisons
+			b.ReportMetric(float64(comparisons)/float64(b.N), "cmp/op")
+		})
+	}
+}
