@@ -16,6 +16,7 @@ var (
 	ErrResourceRecoveryQueueFull = errors.New("resource recovery queue is full")
 	ErrResourceRecoveryTaskTimeout = errors.New("resource recovery task timed out")
 	ErrResourceRecoveryTaskNotFound = errors.New("resource recovery task is not pending or running")
+	ErrResourceRecoveryExecutorNotFound = errors.New("resource recovery executor is not registered")
 )
 
 // ResourceRecoveryTaskState describes the durable lifecycle of a recovery task.
@@ -44,6 +45,9 @@ type ResourceRecoveryTaskRecord struct {
 	ID string `json:"id"`
 	Pool string `json:"pool"`
 	Key string `json:"key"`
+	Executor string `json:"executor,omitempty"`
+	Payload []byte `json:"payload,omitempty"`
+	Result []byte `json:"result,omitempty"`
 	State ResourceRecoveryTaskState `json:"state"`
 	Attempts int `json:"attempts"`
 	CreatedAt time.Time `json:"created_at"`
@@ -81,6 +85,8 @@ type MemoryResourceRecoveryTaskStore struct {
 
 func cloneResourceRecoveryTaskRecord(record ResourceRecoveryTaskRecord) ResourceRecoveryTaskRecord {
 	record.DependsOn = append([]string(nil), record.DependsOn...)
+	record.Payload = append([]byte(nil), record.Payload...)
+	record.Result = append([]byte(nil), record.Result...)
 	record.History = append([]ResourceRecoveryAttemptRecord(nil), record.History...)
 	return record
 }
@@ -143,7 +149,13 @@ func (s *MemoryResourceRecoveryTaskStore) List(ctx context.Context) ([]ResourceR
 type ResourceRecoveryTaskOptions struct {
 	Priority int
 	DependsOn []string
+	Executor string
+	Payload []byte
 }
+
+// ResourceRecoveryExecutor executes one durable task. Implementations should
+// make side effects idempotent because a process crash may cause a retry.
+type ResourceRecoveryExecutor func(context.Context, ResourceRecoveryTaskRecord) ([]byte, error)
 
 type ResourceRecoverySchedulerConfig struct {
 	Workers int
@@ -157,6 +169,7 @@ type ResourceRecoverySchedulerConfig struct {
 	// PoolConcurrencyLimits caps simultaneously running tasks per pool name.
 	// Unspecified pools are limited only by the global Workers setting.
 	PoolConcurrencyLimits map[string]int
+	Executors map[string]ResourceRecoveryExecutor
 	Store ResourceRecoveryTaskStore
 }
 
@@ -199,6 +212,7 @@ type ResourceRecoveryScheduler struct {
 	manager *ResourceManager
 	config ResourceRecoverySchedulerConfig
 	store ResourceRecoveryTaskStore
+	executors map[string]ResourceRecoveryExecutor
 	queue []resourceRecoveryTask
 	queueCapacity int
 	queueChanged *sync.Cond
@@ -243,10 +257,16 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	limits := make(map[string]int, len(config.PoolConcurrencyLimits))
 	for pool, limit := range config.PoolConcurrencyLimits { limits[pool] = limit }
 	config.PoolConcurrencyLimits = limits
+	executors := make(map[string]ResourceRecoveryExecutor, len(config.Executors))
+	for name, executor := range config.Executors {
+		if name == "" || executor == nil { return nil, fmt.Errorf("executor names and functions must not be empty") }
+		executors[name] = executor
+	}
+	config.Executors = executors
 	store := config.Store
 	if store == nil { store = NewMemoryResourceRecoveryTaskStore() }
 	s := &ResourceRecoveryScheduler{
-		manager: manager, config: config, store: store,
+		manager: manager, config: config, store: store, executors: executors,
 		runningByPool: make(map[string]int),
 		queueCapacity: config.QueueCapacity,
 		pending: make(map[resourceRecoveryTaskKey]struct{}), cancels: make(map[resourceRecoveryTaskKey]context.CancelFunc), done: make(chan struct{}),
@@ -272,6 +292,9 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 			} else if !exists {
 				return nil, fmt.Errorf("persisted recovery task %q references missing dependency %q", record.ID, dependencyID)
 			}
+		}
+		if record.Executor != "" {
+			if _, exists := s.executors[record.Executor]; !exists { return nil, fmt.Errorf("%w: %s", ErrResourceRecoveryExecutorNotFound, record.Executor) }
 		}
 		if record.Pool == "" || record.Key == "" || record.ID != recoveryTaskID(record.Pool, record.Key) {
 			return nil, fmt.Errorf("persisted recovery task %q has an invalid identity", record.ID)
@@ -332,6 +355,7 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 		ID: recoveryTaskID(pool, key), Pool: pool, Key: key,
 		State: ResourceRecoveryTaskPending, CreatedAt: now, UpdatedAt: now,
 		Priority: options.Priority, DependsOn: append([]string(nil), options.DependsOn...),
+		Executor: options.Executor, Payload: append([]byte(nil), options.Payload...),
 	}
 	if existing, ok, err := s.store.Get(ctx, record.ID); err != nil {
 		return fmt.Errorf("read recovery task before scheduling: %w", err)
@@ -341,6 +365,9 @@ func (s *ResourceRecoveryScheduler) ScheduleWithOptions(ctx context.Context, poo
 			record.CreatedAt = existing.CreatedAt
 			record.Attempts = existing.Attempts
 		}
+	}
+	if record.Executor != "" {
+		if _, exists := s.executors[record.Executor]; !exists { return fmt.Errorf("%w: %s", ErrResourceRecoveryExecutorNotFound, record.Executor) }
 	}
 	if err := s.validateDependencyGraph(ctx, record.ID, record.DependsOn); err != nil { return err }
 	seen := make(map[string]struct{}, len(record.DependsOn))
