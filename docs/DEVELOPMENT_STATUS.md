@@ -12506,6 +12506,6 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added GenericSignature.InstantiateFromAST, which accepts an AST InvokeExpr and attaches argument source spans to matching generic constraint evidence.
 - Supports positional mapping by function parameter order and named mapping by the argument identifier.
 - Preserves existing inference APIs and uses the first located conflicting evidence as the diagnostic primary location when no primary location exists.
-- Added a regression test asserting both conflicting positional arguments retain their source ranges.
+- Added regression tests asserting both conflicting positional and named arguments retain their source ranges.
 - Remaining: wire the API into all AST-driven generic invocation analysis paths and broaden coverage for named/nested/dependent cases.
 - Validation remains unconfirmed: recent CI runs fail across all configured jobs and downloadable logs are unavailable; local Go tests have not been run.
