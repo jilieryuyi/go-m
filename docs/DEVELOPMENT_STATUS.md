@@ -12238,3 +12238,8 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Parameter validation remains deferred until each thunk is forced, while return validation uses the specialized return contract.
 - Added regression tests for pending-thunk preservation and inferred lazy return-type rejection. See [P9-169](P9-169.md).
 - Go tests and static checks have not been executed in this environment.
+
+
+### P9-169 CI note
+
+- GitHub Actions run `47603382275` completed with failure; all five jobs terminated immediately with no recorded steps. This is an infrastructure/runner-level failure signal without compiler or test diagnostics, so it cannot be interpreted as a code test failure or a pass. See `docs/P9-169.md`.
