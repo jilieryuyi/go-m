@@ -13642,3 +13642,12 @@ P10-224 CI note: no workflow run was returned for the milestone status commit. B
 - Tests cover lifecycle, duplicate/concurrent start, and shutdown during a pending start.
 - Boundaries: process-local manager, no distributed rebalance; JSON lease store remains single-process; checkpoint writes are not yet atomically fenced by generation.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-225.md.
+
+
+## P10-226 — Atomic lease-fenced checkpoints (2026-12-07)
+
+- Added atomic fenced checkpoint capability and `AcknowledgeFenced`; unsupported stores fail closed.
+- Added combined memory and JSON-file consumer state stores implementing lease + checkpoint operations under one mutex. File snapshots atomically persist lease generations and checkpoints together.
+- Tests cover valid commit, stale/expired generation rejection, identity and monotonicity checks, consumer acknowledgement, and file reopen behavior.
+- Boundary: fencing is atomic only within one combined store instance; file backend is single-process. External side effects still need their own generation check.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-226.md.
