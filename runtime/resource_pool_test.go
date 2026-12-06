@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestResourcePoolConcurrentAcquireSharesOneValue(t *testing.T) {
@@ -173,4 +174,31 @@ func TestResourcePoolFactoryRollbackFailureCanBeRetried(t *testing.T) {
 	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("stats = %+v", stats) }
 	if err := pool.RetryCleanup(context.Background(), "partial-failure"); err != nil { t.Fatal(err) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after retry = %d, want 0", stats.Entries) }
+}
+
+func TestResourcePoolLeaksReportOwnersAndAge(t *testing.T) {
+	pool := NewResourcePool()
+	leaseA, _, err := pool.AcquireOwned(context.Background(), "shared", "session-A", func(context.Context) (any, func(context.Context) error, error) {
+		return struct{ Name string }{"db"}, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaseB, _, err := pool.AcquireOwned(context.Background(), "shared", "session-B", func(context.Context) (any, func(context.Context) error, error) {
+		t.Fatal("shared resource factory must run once")
+		return nil, nil, nil
+	})
+	if err != nil { t.Fatal(err) }
+	time.Sleep(2 * time.Millisecond)
+	leaks := pool.Leaks(time.Millisecond)
+	if len(leaks) != 1 { t.Fatalf("leaks = %d, want 1", len(leaks)) }
+	leak := leaks[0]
+	if leak.Key != "shared" || leak.References != 2 || leak.ValueType != "struct { Name string }" {
+		t.Fatalf("unexpected leak diagnostic: %+v", leak)
+	}
+	if len(leak.Leases) != 2 { t.Fatalf("lease diagnostics = %d, want 2", len(leak.Leases)) }
+	owners := map[string]bool{}
+	for _, item := range leak.Leases { owners[item.Owner] = true }
+	if !owners["session-A"] || !owners["session-B"] { t.Fatalf("owners = %+v", owners) }
+	if got := pool.Leaks(time.Hour); len(got) != 0 { t.Fatalf("young leak query returned %d entries", len(got)) }
+	if err := leaseA.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := leaseB.Release(context.Background()); err != nil { t.Fatal(err) }
 }
