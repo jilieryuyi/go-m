@@ -400,3 +400,27 @@ func TestResourceRecoverySchedulerAgesWaitingTasks(t *testing.T) {
 		t.Fatalf("aged task should overtake newer high-priority task: old=%d new=%d", scheduler.effectivePriority(old), scheduler.effectivePriority(newer))
 	}
 }
+
+
+func TestResourceRecoverySchedulerPropagatesCanceledPrerequisite(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	now := time.Now()
+	root := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("cancel-chain", "root"), Pool: "cancel-chain", Key: "root",
+		State: ResourceRecoveryTaskCanceled, CreatedAt: now, UpdatedAt: now,
+	}
+	child := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("cancel-chain", "child"), Pool: "cancel-chain", Key: "child",
+		State: ResourceRecoveryTaskPending, DependsOn: []string{root.ID}, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := store.Save(context.Background(), root); err != nil { t.Fatal(err) }
+	if err := store.Save(context.Background(), child); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	got, ok, err := scheduler.Task(context.Background(), "cancel-chain", "child")
+	if err != nil || !ok { t.Fatalf("child task = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskCanceled { t.Fatalf("child state = %q, want canceled", got.State) }
+}
