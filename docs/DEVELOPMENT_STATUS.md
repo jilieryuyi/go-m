@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-56 — Strict type descriptor record validation
+
+- `Type.ForRecord` and `Type.ForFunction` now reject unknown and duplicate descriptor properties and require `Type` when a record descriptor is supplied; `Optional` remains logical-only.
+- Bare type values remain supported. Source-level positive and negative regressions cover both APIs.
+- Exact-HEAD gofmt/tests/race/vet/fuzz/CI are pending; the preceding workflow had zero steps and did not allocate runners.
+
+
 ### P9-55 — List scalar builtin declarations
 
 - Added generic semantic signatures for List.Count, List.IsEmpty, and List.NonNullCount; added source-level result-type tests.
