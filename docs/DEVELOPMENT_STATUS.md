@@ -13299,7 +13299,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 ## P10-189 — Resource ownership and leak diagnostics
 
 - Added unique lease IDs, acquisition timestamps, and optional diagnostic owner labels to ResourcePool leases.
-- Added age-filtered detached leak diagnostics at pool and manager levels. Reports include key, value type, references, resource age, oldest lease age, owner labels, and cleanup-failure state without exposing resource values or callbacks.
+- Added age-filtered detached leak diagnostics at pool and manager levels. Reports include key, value type, references, resource age, oldest lease age, owner labels, and cleanup-failure state without exposing resource values or callbacks; in-flight factory reservations are excluded.
 - EvaluationSession acquisition records a process-local session identity; ResourceManagerStats includes the number of entries with outstanding leases.
 - Concurrent calls to one ResourceLease.Release now observe the same cleanup result.
 - Added regressions for multiple owners, age filtering, session owner identity, and concurrent release failure consistency. No successful exact-HEAD CI run has been confirmed; formatting, compilation, tests, race checks, and vet remain unverified. See docs/P10-189.md.
