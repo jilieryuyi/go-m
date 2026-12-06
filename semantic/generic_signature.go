@@ -279,6 +279,30 @@ func (s GenericSignature) Validate() error {
 			Path: "function",
 		}
 	}
+	if s.Function.Kind == TypeFunction {
+		// Formal names participate in named-argument binding. Validate them at
+		// the signature boundary so callers need not instantiate the signature
+		// to detect an ambiguous callable declaration.
+		parameterIndexes := make(map[string]struct{}, len(s.Function.Parameters))
+		for index, parameter := range s.Function.Parameters {
+			path := fmt.Sprintf("function.parameters[%d].name", index)
+			if parameter.Name == "" {
+				return &GenericSignatureError{
+					Reason: "empty function parameter name",
+					Code: GenericDiagnosticInvalidSignature,
+					Path: path,
+				}
+			}
+			if _, exists := parameterIndexes[parameter.Name]; exists {
+				return &GenericSignatureError{
+					Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
+					Code: GenericDiagnosticInvalidSignature,
+					Path: path,
+				}
+			}
+			parameterIndexes[parameter.Name] = struct{}{}
+		}
+	}
 	for _, parameter := range s.Parameters {
 		for _, entry := range []struct {
 			label string
@@ -373,28 +397,6 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types", Code:GenericDiagnosticInvalidSignature, Path:"function"}
 	}
 
-	// Formal parameter names are part of invocation binding, not merely
-	// display metadata. Reject ambiguous generic signatures before collecting
-	// constraints or mapping named call-site arguments to source locations.
-	parameterIndexes := make(map[string]struct{}, len(s.Function.Parameters))
-	for index, parameter := range s.Function.Parameters {
-		path := fmt.Sprintf("function.parameters[%d].name", index)
-		if parameter.Name == "" {
-			return Type{}, nil, &GenericSignatureError{
-				Reason: "empty function parameter name",
-				Code: GenericDiagnosticInvalidSignature,
-				Path: path,
-			}
-		}
-		if _, exists := parameterIndexes[parameter.Name]; exists {
-			return Type{}, nil, &GenericSignatureError{
-				Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
-				Code: GenericDiagnosticInvalidSignature,
-				Path: path,
-			}
-		}
-		parameterIndexes[parameter.Name] = struct{}{}
-	}
 	if err := ValidateAcyclicType(actual); err != nil {
 		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"actual"}
 	}
