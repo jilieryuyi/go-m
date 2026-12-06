@@ -294,3 +294,38 @@ func TestResourceRecoveryPruningPreservesPrerequisitesOfPendingTasks(t *testing.
 		t.Fatalf("active task prerequisite missing after pruning: ok=%v err=%v", ok, err)
 	}
 }
+
+
+func TestResourceRecoverySchedulerPropagatesFailedPrerequisite(t *testing.T) {
+	manager := NewResourceManager()
+	var childCalls int
+	for _, key := range []string{"root", "child"} {
+		key := key
+		var calls int
+		lease, _, err := manager.Acquire(context.Background(), "dependency-failure", key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				calls++
+				if calls == 1 { return errors.New("initial cleanup failure") }
+				if key == "root" { return errors.New("root cleanup failed permanently") }
+				childCalls++
+				return nil
+			}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	}
+	store := NewMemoryResourceRecoveryTaskStore()
+	root := ResourceRecoveryTaskRecord{ID: recoveryTaskID("dependency-failure", "root"), Pool: "dependency-failure", Key: "root", State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := store.Save(context.Background(), root); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1, QueueCapacity: 4, MaxAttempts: 1, Store: store})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.ScheduleWithOptions(context.Background(), "dependency-failure", "child", ResourceRecoveryTaskOptions{DependsOn: []string{root.ID}}); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("dependency-failure", "root"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second); defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	child, ok, err := scheduler.Task(context.Background(), "dependency-failure", "child")
+	if err != nil || !ok { t.Fatalf("child task = (%+v, %v, %v)", child, ok, err) }
+	if child.State != ResourceRecoveryTaskFailed || child.LastError == "" || childCalls != 0 {
+		t.Fatalf("failed prerequisite was not propagated: task=%+v childCalls=%d", child, childCalls)
+	}
+}
