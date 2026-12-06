@@ -21,6 +21,11 @@ type IncrementalMemberResult struct {
 // succeeds. The plan executor uses a staged internal path so tracker completion
 // remains the publication boundary when steps are run by the scheduler.
 func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPlan, stepIndex int, context *EvaluationContext) ([]IncrementalMemberResult, error) {
+	if s == nil {
+		return nil, fmt.Errorf("nil M evaluation session")
+	}
+	s.executionMu.Lock()
+	defer s.executionMu.Unlock()
 	return s.evaluateIncrementalStep(plan, stepIndex, context, true)
 }
 
