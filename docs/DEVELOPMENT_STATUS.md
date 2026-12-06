@@ -13321,3 +13321,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Bound each resource identity to a fixed dependency set; repeated identical declarations are allowed and conflicting declarations are rejected to prevent graph drift.
 - Added regression tests for graph topology and determinism, detached snapshots, audit sequence/filtering, aggregate counts, and bounded retention.
 - Validation remains blocked: workflow run 12460 failed all five jobs, including runner/artifact smoke; logs/artifacts were unavailable, so the cause is unknown. No successful exact-HEAD test, race, vet, formatting, or fuzz result is claimed. See docs/P10-191.md.
+
+## P10-192 — Dependency-aware manager shutdown
+
+- ResourceManager.Close now closes named pools in dependency-aware topological order: dependent pools first, dependency pools afterward.
+- Pools without dependency graph entries are appended in deterministic lexical order.
+- Added pool-close-start, pool-close-failed, and pool-close-finished audit events, making shutdown order and retry outcomes observable.
+- Added tests for deterministic dependency-aware close ordering and retrying a failed pool cleanup.
+- CI validation is pending; no local Go toolchain execution has been performed in this environment.
