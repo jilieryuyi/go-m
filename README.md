@@ -1292,3 +1292,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-258 — Snapshot durability and literal-path recovery](docs/P10-258.md)
 
 - [P10-259 — Injectable file persistence failures](docs/P10-259.md)
+
+- [P10-260 — Short-write rejection in durable snapshots](docs/P10-260.md)
