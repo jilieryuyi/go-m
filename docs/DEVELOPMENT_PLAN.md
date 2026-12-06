@@ -6033,3 +6033,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add defensive-copy regressions for primary, related, and evidence locations.
 - [ ] Populate these fields from parser and type-checker AST source spans.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns.
+
+
+## P9-196 — AST source-span bridge
+
+- [x] Convert AST half-open token ranges into semantic SourceSpan values.
+- [x] Preserve explicit source-file identity without adding file I/O to AST or semantic packages.
+- [x] Convert AST nodes into GenericRelatedInformation.
+- [x] Cover offsets, line/column coordinates, file identity, and nil nodes.
+- [ ] Attach AST locations automatically at generic inference and bound-checking error sites.
+- [ ] Restore actionable CI logs and run semantic/full Go tests, race detector, vet, and fuzz campaigns.
