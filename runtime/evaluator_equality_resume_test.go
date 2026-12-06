@@ -555,3 +555,21 @@ func TestValueEqualityResumesInsideStructuredErrorReason(t *testing.T) {
 		t.Fatalf("reason thunk calls after retry = %d, want cached value reused", calls)
 	}
 }
+
+func TestValueEqualityResumesStructuredErrorAfterStackBudgetExhaustion(t *testing.T) {
+	left := ErrorValue("failed", TextValue("reason"))
+	right := ErrorValue("failed", TextValue("reason"))
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want byte budget error", equal, err)
+	}
+	if len(state.pending) != 1 || state.pending[0].left.Kind() != KindError {
+		t.Fatalf("error pair checkpoint changed on failed reservation: %#v", state.pending)
+	}
+
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}
