@@ -75,6 +75,14 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 		}
 		unaffected[identity] = struct{}{}
 	}
+	for identity := range removed {
+		if _, scheduled := stepOf[identity]; scheduled {
+			return fmt.Errorf("removed member %s!%s is also scheduled", identity.Section, identity.Member)
+		}
+		if _, retained := unaffected[identity]; retained {
+			return fmt.Errorf("removed member %s!%s is also unaffected", identity.Section, identity.Member)
+		}
+	}
 	for stepIndex, step := range plan.Steps {
 		for _, member := range step.Members {
 			seen := make(map[semantic.MemberIdentity]struct{}, len(member.Dependencies))
@@ -160,6 +168,18 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 				}
 			}
 			actualDependencies[identity] = dependencies
+		}
+	}
+
+	for identity := range func() map[semantic.MemberIdentity]struct{} {
+		set := make(map[semantic.MemberIdentity]struct{}, len(plan.Removed))
+		for _, removed := range plan.Removed {
+			set[removed] = struct{}{}
+		}
+		return set
+	}() {
+		if _, exists := componentOf[identity]; exists {
+			return fmt.Errorf("removed member %s is still present in current session graph", identity)
 		}
 	}
 
