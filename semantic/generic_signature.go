@@ -405,13 +405,12 @@ func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.Invoke
 	}
 	for index := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[index]
-		for parameterName, location := range argumentLocations {
-			if location == nil { continue }
-			if evidence.SourcePath == "parameter."+parameterName ||
-				strings.HasPrefix(evidence.SourcePath, "parameter."+parameterName+".") {
-				evidence.Location = cloneSourceSpan(location)
-				break
-			}
+		parameterName, ok := genericEvidenceParameterName(evidence.SourcePath)
+		if !ok {
+			continue
+		}
+		if location := argumentLocations[parameterName]; location != nil {
+			evidence.Location = cloneSourceSpan(location)
 		}
 	}
 	if constraintErr.Location == nil {
@@ -423,6 +422,24 @@ func (s GenericSignature) InstantiateFromAST(actual Type, invocation *ast.Invoke
 		}
 	}
 	return instantiated, substitution, err
+}
+
+// genericEvidenceParameterName extracts the invocation parameter that owns a
+// generic constraint evidence path. Structural suffixes are deliberately
+// ignored: parameter.payload.field.Items still belongs to payload.
+func genericEvidenceParameterName(sourcePath string) (string, bool) {
+	const prefix = "parameter."
+	if !strings.HasPrefix(sourcePath, prefix) {
+		return "", false
+	}
+	remainder := sourcePath[len(prefix):]
+	if remainder == "" {
+		return "", false
+	}
+	if separator := strings.IndexByte(remainder, '.'); separator >= 0 {
+		remainder = remainder[:separator]
+	}
+	return remainder, remainder != ""
 }
 
 // genericCallbackShapeMismatchPath reports the first nested callback contract
