@@ -25,6 +25,7 @@ type EvaluationSession struct {
 	resourceOrder             []uint64
 	nextResourceID            uint64
 	cleanupReport             SessionCleanupReport
+	failedCleanups             map[uint64]sessionResource
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
@@ -74,6 +75,7 @@ const (
 )
 
 type SessionResourceCleanupResult struct {
+	ID       uint64
 	Name     string
 	State    SessionResourceState
 	Duration time.Duration
@@ -92,6 +94,7 @@ type sessionResource struct {
 	cleanupWithContext func(context.Context) error
 	dependencies map[uint64]struct{}
 	state        SessionResourceState
+	id           uint64
 }
 
 // SessionResourceHandle identifies one cleanup resource within its owning
@@ -112,7 +115,40 @@ type SessionSharedResource struct {
 	refs     int
 	holders  map[*EvaluationSession]int
 	released bool
+	releasing bool
+	failed   bool
 	cleanup  func() error
+}
+
+// RetryCleanup retries the underlying release after the final holder's
+// cleanup failed. It never repeats a successful release.
+func (r *SessionSharedResource) RetryCleanup() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	if r.released {
+		r.mu.Unlock()
+		return nil
+	}
+	if r.refs != 0 || !r.failed || r.releasing {
+		r.mu.Unlock()
+		return fmt.Errorf("shared resource is not in a retryable failed state")
+	}
+	r.releasing = true
+	cleanup := r.cleanup
+	r.mu.Unlock()
+	err := runSessionCleanup(cleanup)
+	r.mu.Lock()
+	r.releasing = false
+	if err != nil {
+		r.failed = true
+	} else {
+		r.failed = false
+		r.released = true
+	}
+	r.mu.Unlock()
+	return err
 }
 
 func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
@@ -134,10 +170,24 @@ func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
 		r.mu.Unlock()
 		return nil
 	}
-	r.released = true
+	if r.releasing {
+		r.mu.Unlock()
+		return nil
+	}
+	r.releasing = true
 	cleanup := r.cleanup
 	r.mu.Unlock()
-	return runSessionCleanup(cleanup)
+	err := runSessionCleanup(cleanup)
+	r.mu.Lock()
+	r.releasing = false
+	if err != nil {
+		r.failed = true
+	} else {
+		r.failed = false
+		r.released = true
+	}
+	r.mu.Unlock()
+	return err
 }
 
 // ShareTo attaches one reference to target. The source session must still be
@@ -254,7 +304,7 @@ func (s *EvaluationSession) RegisterCleanupResource(name string, cleanup func() 
 	if s.resources == nil {
 		s.resources = make(map[uint64]sessionResource)
 	}
-	s.resources[id] = sessionResource{name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
+	s.resources[id] = sessionResource{id: id, name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
 	s.resourceOrder = append(s.resourceOrder, id)
 	s.resourceMu.Unlock()
 
@@ -291,7 +341,7 @@ func (s *EvaluationSession) RegisterCleanupContextResource(name string, cleanup 
 	if s.resources == nil {
 		s.resources = make(map[uint64]sessionResource)
 	}
-	s.resources[id] = sessionResource{name: name, cleanupWithContext: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
+	s.resources[id] = sessionResource{id: id, name: name, cleanupWithContext: cleanup, dependencies: make(map[uint64]struct{}), state: SessionResourceRegistered}
 	s.resourceOrder = append(s.resourceOrder, id)
 	s.resourceMu.Unlock()
 	var once sync.Once
@@ -303,6 +353,53 @@ func (s *EvaluationSession) RegisterCleanupContextResource(name string, cleanup 
 		})
 	}
 	return &SessionResourceHandle{session: s, id: id}, unregister, nil
+}
+
+// RetryFailedCleanup retries one failed session cleanup by its stable resource ID.
+// It is available only after Close has completed. Successful resources are never
+// retried, and concurrent attempts for the same ID are rejected.
+func (s *EvaluationSession) RetryFailedCleanup(id uint64) error {
+	if s == nil {
+		return fmt.Errorf("nil M evaluation session")
+	}
+	if s.State() != EvaluationSessionClosed {
+		return fmt.Errorf("session cleanup can only be retried after Close completes")
+	}
+	s.resourceMu.Lock()
+	resource, ok := s.failedCleanups[id]
+	if !ok {
+		s.resourceMu.Unlock()
+		return fmt.Errorf("no failed cleanup registered for resource %d", id)
+	}
+	delete(s.failedCleanups, id)
+	s.resourceMu.Unlock()
+
+	started := time.Now()
+	var err error
+	if resource.cleanupWithContext != nil {
+		err = runSessionContextCleanup(context.Background(), resource.cleanupWithContext)
+	} else {
+		err = runSessionCleanup(resource.cleanup)
+	}
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	for i := range s.cleanupReport.Resources {
+		result := &s.cleanupReport.Resources[i]
+		if result.ID != id {
+			continue
+		}
+		result.Duration += time.Since(started)
+		if err == nil {
+			result.State = SessionResourceReleased
+			result.Err = nil
+		} else {
+			result.State = SessionResourceFailed
+			result.Err = err
+			s.failedCleanups[id] = resource
+		}
+		break
+	}
+	return err
 }
 
 // CleanupReport returns a detached snapshot of the most recent close report.
@@ -533,9 +630,18 @@ func (s *EvaluationSession) Close(ctx context.Context) error {
 				failures = append(failures, cleanupErr)
 			}
 		}
-		report.Resources = append(report.Resources, SessionResourceCleanupResult{
-			Name: resource.name, State: state, Duration: time.Since(started), Err: cleanupErr,
-		})
+		result := SessionResourceCleanupResult{
+			ID: resource.id, Name: resource.name, State: state, Duration: time.Since(started), Err: cleanupErr,
+		}
+		report.Resources = append(report.Resources, result)
+		if cleanupErr != nil {
+			s.resourceMu.Lock()
+			if s.failedCleanups == nil {
+				s.failedCleanups = make(map[uint64]sessionResource)
+			}
+			s.failedCleanups[resource.id] = resource
+			s.resourceMu.Unlock()
+		}
 	}
 	report.FinishedAt = time.Now()
 	s.resourceMu.Lock()
