@@ -100,3 +100,21 @@ func TestTypeFingerprintDistinguishesRecursiveBackReferenceTargets(t *testing.T)
 		t.Fatal("different recursive back-reference targets shared a fingerprint")
 	}
 }
+
+
+func TestTypesEqualAndFingerprintAgreeOnRecursiveCycleTopology(t *testing.T) {
+	oneNode := Type{Kind: TypeList}
+	oneNode.Item = &oneNode
+
+	twoNodeA := Type{Kind: TypeList}
+	twoNodeB := Type{Kind: TypeList}
+	twoNodeA.Item = &twoNodeB
+	twoNodeB.Item = &twoNodeA
+
+	if bytes.Equal(encodeTypeFingerprint(oneNode), encodeTypeFingerprint(twoNodeA)) {
+		t.Fatal("different recursive pointer topologies unexpectedly share a fingerprint")
+	}
+	if TypesEqual(oneNode, twoNodeA) {
+		t.Fatal("structural equality must agree with the topology-sensitive recursive fingerprint")
+	}
+}
