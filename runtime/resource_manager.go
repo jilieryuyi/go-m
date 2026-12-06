@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // ResourceManager coordinates named resource pools and provides one
@@ -24,6 +25,13 @@ type ResourceManagerStats struct {
 	Releasing int
 	FailedCleanup int
 	Closed bool
+	Leaks int
+}
+
+// ResourceLeak identifies a long-held resource lease in a named pool.
+type ResourceLeak struct {
+	Pool string
+	ResourcePoolLeak
 }
 
 // NewResourceManager creates an empty manager.
@@ -59,6 +67,29 @@ func (m *ResourceManager) Acquire(ctx context.Context, poolName, key string, fac
 		return nil, nil, err
 	}
 	return pool.Acquire(ctx, key, factory)
+}
+
+// AcquireOwned obtains a resource and records an owner label for diagnostics.
+func (m *ResourceManager) AcquireOwned(ctx context.Context, poolName, key, owner string, factory ResourceFactory) (*ResourceLease, any, error) {
+	pool, err := m.Pool(poolName)
+	if err != nil { return nil, nil, err }
+	return pool.AcquireOwned(ctx, key, owner, factory)
+}
+
+// Leaks aggregates outstanding resource leases whose age meets minAge.
+func (m *ResourceManager) Leaks(minAge time.Duration) []ResourceLeak {
+	if m == nil { return nil }
+	m.mu.Lock()
+	pools := make(map[string]*ResourcePool, len(m.pools))
+	for name, pool := range m.pools { pools[name] = pool }
+	m.mu.Unlock()
+	var leaks []ResourceLeak
+	for name, pool := range pools {
+		for _, leak := range pool.Leaks(minAge) {
+			leaks = append(leaks, ResourceLeak{Pool: name, ResourcePoolLeak: leak})
+		}
+	}
+	return leaks
 }
 
 // RetryCleanup retries a failed resource cleanup in a named pool. It
@@ -150,7 +181,7 @@ func (s *EvaluationSession) AcquireResource(ctx context.Context, manager *Resour
 	if manager == nil {
 		return nil, nil, fmt.Errorf("nil M resource manager")
 	}
-	lease, value, err := manager.Acquire(ctx, poolName, key, factory)
+	lease, value, err := manager.AcquireOwned(ctx, poolName, key, "evaluation-session", factory)
 	if err != nil {
 		return nil, nil, err
 	}
