@@ -66,6 +66,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	// All recovery entry points for the same in-memory run share one barrier.
 	c.Run.recoveryExecutionGate.Lock()
 	defer c.Run.recoveryExecutionGate.Unlock()
+	// Exclude producer batches until their journal entries and manifest are fully published.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
 	if !ok { return nil, fmt.Errorf("task result store does not support run enumeration") }
 	runID := c.Run.Snapshot().RunID
