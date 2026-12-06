@@ -1,0 +1,43 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestExecuteIncrementalPlanRunsIndependentStepsAndBlocksDependents(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = MissingName; B = A + 1; C = 40 + 2;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 7)
+	if err != nil { t.Fatal(err) }
+	plan := session.IncrementalExecutionPlanFrom(session)
+	// A self-comparison may yield no work, so construct a plan from the
+	// session's actual SCC snapshot to exercise all three member thunks.
+	snapshot := session.PlanSnapshot()
+	plan = IncrementalExecutionPlan{CurrentRevision:7}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index:i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{Identity:member.Identity, Dependencies:append([]semantic.MemberIdentity(nil), member.Dependencies...)})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 3)
+	if runErr == nil { t.Fatal("expected unresolved-name evaluation error") }
+	if report.Failed == 0 || report.Blocked == 0 { t.Fatalf("expected failed and blocked steps, got %+v", report) }
+	if _, ok := report.Results[semantic.MemberIdentity{Section:"Main",Member:"C"}]; !ok {
+		t.Fatalf("independent member C should complete despite A failure: %+v", report)
+	}
+}
+
+func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; A = 1;`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 8)
+	if err != nil { t.Fatal(err) }
+	plan := IncrementalExecutionPlan{CurrentRevision:8, Steps:[]IncrementalExecutionStep{{Index:0,Members:[]EvaluationPlanMember{{Identity:semantic.MemberIdentity{Section:"Main",Member:"A"}}}}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = session.ExecuteIncrementalPlan(ctx, plan, 1)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled",err) }
+}
