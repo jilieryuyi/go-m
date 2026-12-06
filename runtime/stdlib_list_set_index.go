@@ -75,16 +75,21 @@ func (set *listValueSet) addWithFingerprint(value Value, fingerprint string, fin
 }
 
 func (set *listValueSet) contains(value Value, context *EvaluationContext, cursor *int) (bool, error) {
+	found, _, _, err := set.containsWithFingerprint(value, context, cursor)
+	return found, err
+}
+
+func (set *listValueSet) containsWithFingerprint(value Value, context *EvaluationContext, cursor *int) (bool, string, bool, error) {
 	if key, ok := scalarListValueKey(value); ok {
 		set.stats.ScalarLookups++
 		_, found := set.scalars[key]
 		if found {
 			set.stats.ScalarHits++
 		}
-		return found, nil
+		return found, "", false, nil
 	}
 	if value.Kind() != KindList && value.Kind() != KindRecord {
-		return false, nil
+		return false, "", false, nil
 	}
 	if cursor == nil {
 		local := 0
@@ -95,14 +100,14 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 	}
 	queryFingerprint, queryIsEager, err := eagerCompositeFingerprintWithContext(value, context)
 	if err != nil {
-		return false, err
+		return false, "", false, err
 	}
 	if queryIsEager {
 		set.stats.FingerprintLookups++
 		if _, found := set.fingerprinted[queryFingerprint]; found {
 			set.stats.FingerprintHits++
 			set.stats.CompositeHits++
-			return true, nil
+			return true, queryFingerprint, true, nil
 		}
 	}
 	for *cursor < len(set.composites) {
@@ -114,15 +119,15 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 		set.stats.CompositeComparisons++
 		equal, err := valuesEqualWithContext(value, set.composites[index], context)
 		if err != nil {
-			return false, err
+			return false, queryFingerprint, queryIsEager, err
 		}
 		(*cursor)++
 		if equal {
 			set.stats.CompositeHits++
-			return true, nil
+			return true, queryFingerprint, queryIsEager, nil
 		}
 	}
-	return false, nil
+	return false, queryFingerprint, queryIsEager, nil
 }
 
 func (set *listValueSet) addWithContext(value Value, context *EvaluationContext, operation string) error {
@@ -138,7 +143,7 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		local := 0
 		cursor = &local
 	}
-	found, err := set.contains(value, context, cursor)
+	found, fingerprint, fingerprintOK, err := set.containsWithFingerprint(value, context, cursor)
 	if err != nil {
 		return fmt.Errorf("%s index duplicate check: %w", operation, err)
 	}
@@ -163,10 +168,6 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		bytes = scalarEntryOverhead + int64(len(key.text))
 	} else if value.Kind() == KindList || value.Kind() == KindRecord {
 		bytes = compositeEntryBytes
-		fingerprint, fingerprintOK, err = eagerCompositeFingerprintWithContext(value, context)
-		if err != nil {
-			return fmt.Errorf("%s index fingerprint: %w", operation, err)
-		}
 		if fingerprintOK {
 			if fingerprintEntryOverhead > int64(^uint64(0)>>1)-bytes {
 				return fmt.Errorf("%s index entry size overflow", operation)
