@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-136 — Container intersections and record-shape validation
+
+- Corrected list GLB: disjoint item types now yield `list<never>`, preserving the shared empty-list value rather than incorrectly returning `never`.
+- Record GLB now rejects duplicate field names instead of silently overwriting them during map construction.
+- Added direct and nested list-intersection regressions plus symmetric malformed-record tests.
+- Validation remains pending: no local Go execution; GitHub Actions failures currently contain no step metadata or retrievable logs.
+
 ### P9-135 — Function variance conformance
 
 - Expanded function assignability tests for parameter contravariance, return covariance, incompatible parameter/result types, nullable domains, and optional-parameter effective domains.
