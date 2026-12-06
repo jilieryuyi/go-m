@@ -171,13 +171,7 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 		}
 	}
 
-	for identity := range func() map[semantic.MemberIdentity]struct{} {
-		set := make(map[semantic.MemberIdentity]struct{}, len(plan.Removed))
-		for _, removed := range plan.Removed {
-			set[removed] = struct{}{}
-		}
-		return set
-	}() {
+	for _, identity := range plan.Removed {
 		if _, exists := componentOf[identity]; exists {
 			return fmt.Errorf("removed member %s is still present in current session graph", identity)
 		}
