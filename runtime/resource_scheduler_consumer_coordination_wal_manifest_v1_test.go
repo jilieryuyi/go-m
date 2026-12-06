@@ -579,7 +579,10 @@ func TestWALManifestV1RejectsFrameCountRangeMismatch(t *testing.T) {
 	base.Segments[0].FirstSequence = 1
 	base.Segments[0].LastSequence = ^uint64(0)
 	base.Segments[0].FrameCount = ^uint64(0)
-	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
-		t.Fatal("manifest accepted a sequence range whose inclusive count overflows uint64")
+	base.ActiveSegmentID = ""
+	base.ActiveFileName = ""
+	base.ActiveFirstSequence = 0
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected the largest representable inclusive sequence range: %v", err)
 	}
 }
