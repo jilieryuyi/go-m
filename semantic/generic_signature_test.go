@@ -1500,3 +1500,86 @@ func TestGenericSignaturePropagatesDeclaredUpperRelationSourceLocations(t *testi
 		t.Fatalf("propagated evidence omitted declared upper relation provenance: %+v", conflict.Evidence)
 	}
 }
+
+
+func TestGenericSignatureStructuralConflictReportsOriginatingBoundLocation(t *testing.T) {
+	u := Type{Kind: TypeVariable, Name: "U"}
+	t := Type{Kind: TypeVariable, Name: "T"}
+	list := func(item Type) Type {
+		return Type{Kind: TypeList, Item: typePointer(item)}
+	}
+	lowerSpan := &SourceSpan{
+		File: "signature.m", Start: 30, End: 42,
+		StartLine: 3, StartColumn: 8, EndLine: 3, EndColumn: 20,
+	}
+	binderSpan := &SourceSpan{File: "signature.m", Start: 10, End: 11}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "T", LowerBound: typePointer(list(u)), Location: binderSpan, LowerBoundLocation: lowerSpan},
+			{Name: "U"},
+		},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "items", Type: t},
+			{Name: "value", Type: u},
+		}, Return: typePointer(primitive("boolean"))},
+	}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "items", Type: list(primitive("number"))},
+		{Name: "value", Type: primitive("text")},
+	}, Return: typePointer(primitive("boolean"))}
+
+	_, _, err := signature.Instantiate(actual)
+	var conflict *GenericConstraintError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("Instantiate() error = %v, want structural dependent-bound conflict", err)
+	}
+	if conflict.Variable != "U" {
+		t.Fatalf("conflict variable = %q, want U", conflict.Variable)
+	}
+	foundOriginEvidence := false
+	for _, evidence := range conflict.Evidence {
+		if evidence.SourcePath == "declared.T.lower" {
+			foundOriginEvidence = true
+			if evidence.Location == nil || *evidence.Location != *lowerSpan {
+				t.Fatalf("structural bound evidence location = %+v, want %+v", evidence.Location, lowerSpan)
+			}
+		}
+	}
+	if !foundOriginEvidence {
+		t.Fatalf("conflict evidence omitted originating structural bound: %+v", conflict.Evidence)
+	}
+	foundBoundRelated := false
+	for _, related := range conflict.Related {
+		if related.Message == "lower bound declared here" && related.Location == *lowerSpan {
+			foundBoundRelated = true
+		}
+	}
+	if !foundBoundRelated {
+		t.Fatalf("diagnostic omitted originating T lower-bound declaration: %+v", conflict.Related)
+	}
+}
+
+func TestGenericConstraintConflictReportsNestedRelationDeclaration(t *testing.T) {
+	relationSpan := SourceSpan{
+		File: "signature.m", Start: 70, End: 82,
+		StartLine: 7, StartColumn: 4, EndLine: 7, EndColumn: 16,
+	}
+	conflict := &GenericConstraintError{
+		Variable: "B",
+		Evidence: []GenericConstraintEvidence{{
+			SourcePath: "parameter.value",
+			SourceSegments: []string{"parameter.value"},
+			PropagationEdges: []GenericConstraintPropagationStep{{
+				From: "A", To: "B", RelationSub: "A", RelationSuper: "B",
+				RelationID: "A<:B", RelationLocation: &relationSpan,
+			}},
+		}},
+	}
+	attachGenericConstraintDeclarationLocations(conflict, []GenericParameter{{Name: "B"}})
+	diagnostic := conflict.Diagnostic()
+	if len(diagnostic.Related) != 1 ||
+		diagnostic.Related[0].Message != "generic relation A <: B declared here" ||
+		diagnostic.Related[0].Location != relationSpan {
+		t.Fatalf("nested relation declaration missing from diagnostic: %+v", diagnostic.Related)
+	}
+}
