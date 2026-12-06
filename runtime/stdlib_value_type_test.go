@@ -1514,3 +1514,23 @@ func TestTypeForValueRejectsDuplicateTableColumns(t *testing.T) {
 		t.Fatalf("expected duplicate table column error, got %v", err)
 	}
 }
+
+func TestTypeForValueRejectsExcessiveNesting(t *testing.T) {
+	value := NumberFromInt64(1)
+	for i := 0; i < maxValueTypeInferenceDepth+2; i++ {
+		value = ListValue(value)
+	}
+	_, err := inferRuntimeValueType(value, NewEvaluationContext(), 0)
+	if !errors.Is(err, ErrValueTypeInferenceDepthLimit) {
+		t.Fatalf("deep value inference error = %v, want depth-limit error", err)
+	}
+}
+
+func TestTypeForValueHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := inferRuntimeValueType(ListValue(NumberFromInt64(1)), NewEvaluationContextWithContext(ctx), 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled value inference error = %v, want context.Canceled", err)
+	}
+}
