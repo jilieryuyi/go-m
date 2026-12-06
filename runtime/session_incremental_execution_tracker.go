@@ -50,6 +50,8 @@ type IncrementalExecutionTracker struct {
 	mu sync.Mutex
 	steps []IncrementalStepStatus
 	remainingPrerequisites []int
+	readyQueue []int
+	readyQueueHead int
 }
 
 // NewIncrementalExecutionTracker creates a dependency-aware state tracker.
@@ -95,6 +97,7 @@ func NewIncrementalExecutionTracker(plan IncrementalExecutionPlan) *IncrementalE
 	for index := range tracker.steps {
 		if tracker.remainingPrerequisites[index] == 0 {
 			tracker.steps[index].State = IncrementalStepReady
+			tracker.readyQueue = append(tracker.readyQueue, index)
 		}
 	}
 	return tracker
@@ -140,6 +143,24 @@ func (t *IncrementalExecutionTracker) Start(index int) error {
 	return nil
 }
 
+// StartNext atomically claims the next dependency-ready step in plan order.
+// It lets the executor avoid repeatedly scanning every step in large plans.
+func (t *IncrementalExecutionTracker) StartNext() (int, bool) {
+	if t == nil { return 0, false }
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for t.readyQueueHead < len(t.readyQueue) {
+		index := t.readyQueue[t.readyQueueHead]
+		t.readyQueueHead++
+		if t.steps[index].State != IncrementalStepReady {
+			continue
+		}
+		t.steps[index].State = IncrementalStepRunning
+		return index, true
+	}
+	return 0, false
+}
+
 // Complete marks a running step complete and releases newly-ready dependents.
 func (t *IncrementalExecutionTracker) Complete(index int) error {
 	if t == nil { return fmt.Errorf("nil incremental execution tracker") }
@@ -161,6 +182,7 @@ func (t *IncrementalExecutionTracker) Complete(index int) error {
 		t.remainingPrerequisites[dependentIndex]--
 		if t.remainingPrerequisites[dependentIndex] == 0 {
 			dependent.State = IncrementalStepReady
+			t.readyQueue = append(t.readyQueue, dependentIndex)
 		}
 	}
 	return nil
