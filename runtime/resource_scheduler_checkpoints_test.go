@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMemoryResourceRecoveryTaskEventCheckpointMonotonic(t *testing.T) {
@@ -62,7 +63,7 @@ func TestResourceRecoveryTaskEventCheckpointValidation(t *testing.T) {
 
 func TestResourceRecoveryTaskEventConsumerResumesFromAcknowledgedSequence(t *testing.T) {
 	ctx := context.Background()
-	store := NewMemoryResourceRecoveryTaskStore()
+	store := &MemoryResourceRecoveryTaskStore{}
 	record := ResourceRecoveryTaskRecord{
 		ID: recoveryTaskID("consumer", "task"), Pool: "consumer", Key: "task",
 		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
