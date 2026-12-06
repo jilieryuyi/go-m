@@ -3706,3 +3706,8 @@ Extended generic-bound regression coverage across nested Record, Table, List, an
 ## P9-178 (2026-12-06)
 
 Added cyclic subtype-relation regression coverage around the existing SCC-based generic constraint solver. Lower bounds propagate along subtype edges; upper bounds propagate in reverse. Tests cover propagation in both polarities, unresolved cycles without concrete evidence, and stable conflict selection under reordered insertion. This is validation of the current fixed-point implementation, not a new recursive-type facility. Local Go validation remains unexecuted.
+
+
+## P9-179 (2026-12-06)
+
+Exposed a detached, deterministic view of the generic constraint graph. The snapshot includes variable evidence, directed subtype relations, SCCs, cyclic SCCs, and a stable topological order of the condensation graph. Relation-only and isolated variables are preserved; returned type graphs and slices do not alias solver state. Added graph-order, cycle, isolation, and mutation-isolation tests. Local Go validation remains unexecuted.
