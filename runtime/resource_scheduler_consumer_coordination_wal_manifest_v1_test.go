@@ -518,3 +518,42 @@ func TestWALManifestV1DirectoryOpenSyncCloseFaultsAreDurabilityUncertain(t *test
 		})
 	}
 }
+
+
+func TestWALManifestV1RejectsGapsAcrossSealedAndActiveHistory(t *testing.T) {
+	sealed := func(id, name string, first, last uint64) ResourceRecoveryTaskConsumerWALSegmentV1 {
+		return ResourceRecoveryTaskConsumerWALSegmentV1{
+			ID: id, FileName: name, FirstSequence: first, LastSequence: last,
+				FrameCount: last - first + 1, ByteSize: 64, SHA256: [32]byte{1},
+				SealedAt: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	base := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{
+			sealed("segment-10", "segment-10.wal", 10, 12),
+			sealed("segment-14", "segment-14.wal", 14, 15),
+		},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted a sequence gap between sealed segments")
+	}
+
+	base.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{
+		sealed("segment-10", "segment-10.wal", 10, 12),
+		sealed("segment-13", "segment-13.wal", 13, 13),
+	}
+	base.ActiveSegmentID = "active-15"
+	base.ActiveFileName = "active-15.wal"
+	base.ActiveFirstSequence = 15
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted a sequence gap between sealed history and active segment")
+	}
+
+	base.ActiveSegmentID = "active-14"
+	base.ActiveFileName = "active-14.wal"
+	base.ActiveFirstSequence = 14
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected contiguous sealed and active history: %v", err)
+	}
+}
