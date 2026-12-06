@@ -2,9 +2,11 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -91,5 +93,51 @@ func TestConsumerCoordinationStoreRejectsStaleOwnerLeaseAndMember(t *testing.T) 
 			next:=coordinationFixture(); mutate(&next)
 			if err:=store.CompareAndSwap(context.Background(),0,next); err==nil { t.Fatal("stale owner relationship accepted") }
 		})
+	}
+}
+
+
+func TestLegacyConsumerCoordinationStoresRejectRevisionOverflow(t *testing.T) {
+	maxRevision := ^uint64(0)
+	current := coordinationFixture()
+	current.Revision = maxRevision
+	next := coordinationFixture()
+	next.Revision = 1 // Keep the candidate snapshot structurally valid; overflow guard follows CAS validation.
+
+	t.Run("memory", func(t *testing.T) {
+		store := NewMemoryResourceRecoveryTaskConsumerCoordinationStore()
+		store.snapshot = cloneResourceRecoveryTaskConsumerCoordinationSnapshot(current)
+		err := store.CompareAndSwap(context.Background(), maxRevision, next)
+		if err == nil || !strings.Contains(err.Error(), "revision overflow") {
+			t.Fatalf("CompareAndSwap error = %v, want revision overflow", err)
+		}
+		got, err := store.Load(context.Background())
+		if err != nil { t.Fatal(err) }
+		if got.Revision != maxRevision { t.Fatalf("revision = %d, want %d", got.Revision, maxRevision) }
+	})
+
+	t.Run("file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "coordination.json")
+		data, err := json.Marshal(resourceRecoveryTaskConsumerCoordinationFile{Version: 1, Snapshot: current})
+		if err != nil { t.Fatal(err) }
+		if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+		store, err := NewFileResourceRecoveryTaskConsumerCoordinationStore(path)
+		if err != nil { t.Fatal(err) }
+		err = store.CompareAndSwap(context.Background(), maxRevision, next)
+		if err == nil || !strings.Contains(err.Error(), "revision overflow") {
+			t.Fatalf("CompareAndSwap error = %v, want revision overflow", err)
+		}
+		reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStore(path)
+		if err != nil { t.Fatal(err) }
+		got, err := reopened.Load(context.Background())
+		if err != nil { t.Fatal(err) }
+		if got.Revision != maxRevision { t.Fatalf("persisted revision = %d, want %d", got.Revision, maxRevision) }
+	})
+}
+
+func TestLegacyConsumerCoordinationDirectorySyncReportsOpenFailure(t *testing.T) {
+	err := syncResourceRecoveryTaskConsumerCoordinationDirectory(filepath.Join(t.TempDir(), "missing"))
+	if err == nil || !strings.Contains(err.Error(), "open coordination snapshot directory") {
+		t.Fatalf("directory sync error = %v, want explicit open failure", err)
 	}
 }
