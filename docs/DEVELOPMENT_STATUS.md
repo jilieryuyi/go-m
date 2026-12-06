@@ -28,6 +28,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-127 — Complete operation-set validation for single-task recovery
+
+- Closed a recovery bypass where the single-task coordinator could publish one operation from a multi-operation task and mark the scheduler task succeeded without publishing the remaining committed operations.
+- Single-task recovery now enumerates the target task's committed journal entries and validates the full operation group before any sink side effect. Multi-operation tasks must use run-wide recovery.
+- Configured completion manifests are now checked even for one-operation tasks. Added a not-found sentinel so legacy single-operation records remain compatible only when a manifest is genuinely absent; corrupt or mismatched manifests fail closed.
+- Added regressions for partial multi-operation recovery and a divergent manifest on a one-operation task.
+- Built-in memory and file result stores implement the optional lister capability. Third-party stores without enumeration cannot use this single-task recovery entry point until they implement that capability.
+- Exact-HEAD Go tests and race-detector validation remain pending; no local test execution is claimed.
+
 ## P9-158 — Indexed generic subtype relation storage
 
 - Added an endpoint-pair index for logical subtype relations, replacing the linear scan in AddSubtypeRelationAt with average constant-time lookup.
