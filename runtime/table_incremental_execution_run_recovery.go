@@ -133,9 +133,7 @@ func applyCommittedTaskResultByKey(run *TableIncrementalExecutionRun, record Tab
 	status.LeaseToken = 0
 	status.LeaseExpiresAt = nil
 	if run.snapshot.State != TableIncrementalRunCancelled {
-		if err := run.refreshReadyLocked(); err != nil {
-			return err
-		}
+		run.refreshDependentsLocked(record.PlanNodeID, now)
 	}
 	run.snapshot.UpdatedAt = now
 	run.updateRunStateLocked()
