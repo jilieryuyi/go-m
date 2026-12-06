@@ -5843,3 +5843,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Exercise generic variables nested inside callback Record return types through the full parser/resolver/inference invocation path.
 - Extend coverage to nested List results, optional/open Record fields, and evidence conflicts from multiple callback/result paths.
 - Validate the semantic suite before connecting substitutions to evaluator/native invocation contracts.
+
+
+## P9-163 — Multi-argument generic evidence merging
+
+- Verify shared type-variable evidence merging across ordinary arguments.
+- Report incompatible evidence with the originating parameter names and preserve registered signatures after failure.
+- Next: optional/open Record constraints and callback-return evidence interactions.
