@@ -1274,3 +1274,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-233 — Assignment/member/lease ownership fencing](docs/P10-233.md)
 
 - [P10-234 — Atomic in-process fenced task effects](docs/P10-234.md)
+
+- [P10-235 — Fence activation integrated with durable rebalance commit](docs/P10-235.md)
