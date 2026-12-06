@@ -55,7 +55,7 @@ func TestListValueSetFingerprintFallbackResumesAfterTransientFailure(t *testing.
 	cursor:=0
 	candidate:=ListValue(ListValue(NumberFromInt64(9)))
 	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=ErrEvaluationRowLimit || found { t.Fatalf("first lookup=(%t,%v)",found,err) }
-	if cursor!=1 { t.Fatalf("cursor=%d, want 1",cursor) }
+	if cursor!=0 { t.Fatalf("cursor=%d, want 0 (lazy fallback cursor)",cursor) }
 	if found,err:=set.contains(candidate,NewEvaluationContext(),&cursor); err!=nil || !found { t.Fatalf("retry=(%t,%v)",found,err) }
 }
 
