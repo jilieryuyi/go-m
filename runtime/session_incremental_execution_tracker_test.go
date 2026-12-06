@@ -142,3 +142,48 @@ func TestIncrementalExecutionTrackerCancellationBlocksDependents(t *testing.T) {
 	if err := tracker.Complete(0); err == nil { t.Fatal("canceled step must not complete") }
 	if err := tracker.Fail(0, errors.New("late failure")); err == nil { t.Fatal("canceled step must not become failed") }
 }
+
+
+func TestIncrementalExecutionTrackerStartNextFollowsDependencyQueue(t *testing.T) {
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	d := semantic.MemberIdentity{Section: "Main", Member: "D"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index: 0, Members: []EvaluationPlanMember{{Identity: a}}},
+		{Index: 1, Members: []EvaluationPlanMember{{Identity: b, Dependencies: []semantic.MemberIdentity{a}}}},
+		{Index: 2, Members: []EvaluationPlanMember{{Identity: c, Dependencies: []semantic.MemberIdentity{b}}}},
+		{Index: 3, Members: []EvaluationPlanMember{{Identity: d}}},
+	}})
+	first, ok := tracker.StartNext()
+	if !ok || first != 0 {
+		t.Fatalf("first StartNext = (%d,%v), want (0,true)", first, ok)
+	}
+	second, ok := tracker.StartNext()
+	if !ok || second != 3 {
+		t.Fatalf("second StartNext = (%d,%v), want (3,true)", second, ok)
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("no additional step should be ready")
+	}
+	if err := tracker.Complete(0); err != nil {
+		t.Fatal(err)
+	}
+	third, ok := tracker.StartNext()
+	if !ok || third != 1 {
+		t.Fatalf("third StartNext = (%d,%v), want (1,true)", third, ok)
+	}
+	if err := tracker.Complete(1); err != nil {
+		t.Fatal(err)
+	}
+	fourth, ok := tracker.StartNext()
+	if !ok || fourth != 2 {
+		t.Fatalf("fourth StartNext = (%d,%v), want (2,true)", fourth, ok)
+	}
+	if err := tracker.Complete(2); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("completed tracker unexpectedly returned another step")
+	}
+}
