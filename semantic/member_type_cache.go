@@ -3,6 +3,7 @@ package semantic
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -12,6 +13,8 @@ import (
 type MemberTypeCacheOptions struct {
 	MaxSnapshots int
 	MaxEntries   int
+	TTL          time.Duration
+	MaxIdleTime  time.Duration
 }
 
 // MemberTypeCacheStats reports cache occupancy and cumulative activity.
@@ -22,13 +25,16 @@ type MemberTypeCacheStats struct {
 	Invalidated       uint64
 	EvictedPartitions uint64
 	EvictedEntries    uint64
+	ExpiredPartitions uint64
+	ExpiredEntries    uint64
 	Entries           int
 	Partitions        int
 }
 
 type memberTypeCachePartition struct {
 	entries  map[MemberIdentity]Type
-	lastUsed atomic.Uint64
+	lastUsed atomic.Int64
+	createdAt atomic.Int64
 }
 
 // MemberTypeCache stores inferred member types in snapshot-version partitions.
@@ -45,6 +51,8 @@ type MemberTypeCache struct {
 	invalidated atomic.Uint64
 	evictedPartitions atomic.Uint64
 	evictedEntries atomic.Uint64
+	expiredPartitions atomic.Uint64
+	expiredEntries atomic.Uint64
 }
 
 // NewMemberTypeCache creates an unbounded, concurrency-safe member type cache.
@@ -69,8 +77,41 @@ func NewMemberTypeCacheWithOptions(options MemberTypeCacheOptions) *MemberTypeCa
 
 func (c *MemberTypeCache) touch(partition *memberTypeCachePartition) {
 	if partition != nil {
-		partition.lastUsed.Store(c.clock.Add(1))
+		partition.lastUsed.Store(time.Now().UnixNano())
 	}
+}
+
+func (c *MemberTypeCache) expired(partition *memberTypeCachePartition, now time.Time) bool {
+	if partition == nil {
+		return false
+	}
+	nowNS := now.UnixNano()
+	if c.options.TTL > 0 {
+		created := partition.createdAt.Load()
+		if created > 0 && nowNS-created >= int64(c.options.TTL) {
+			return true
+		}
+	}
+	if c.options.MaxIdleTime > 0 {
+		lastUsed := partition.lastUsed.Load()
+		if lastUsed > 0 && nowNS-lastUsed >= int64(c.options.MaxIdleTime) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *MemberTypeCache) expirePartitionLocked(version uint64) int {
+	partition := c.entries[version]
+	if partition == nil {
+		return 0
+	}
+	removed := len(partition.entries)
+	delete(c.entries, version)
+	c.entryCount -= removed
+	c.expiredPartitions.Add(1)
+	c.expiredEntries.Add(uint64(removed))
+	return removed
 }
 
 // Get retrieves a detached type for a member in graph's exact snapshot.
@@ -87,6 +128,16 @@ func (c *MemberTypeCache) Get(graph *DependencyGraph, member *ast.SectionMember)
 	version := graph.SnapshotVersion()
 	c.mu.RLock()
 	partition := c.entries[version]
+	if c.expired(partition, time.Now()) {
+		c.mu.RUnlock()
+		c.mu.Lock()
+		if c.entries[version] == partition && c.expired(partition, time.Now()) {
+			c.expirePartitionLocked(version)
+		}
+		c.mu.Unlock()
+		c.misses.Add(1)
+		return Type{}, false
+	}
 	var value Type
 	var exists bool
 	if partition != nil {
@@ -176,6 +227,7 @@ func (c *MemberTypeCache) Store(graph *DependencyGraph, member *ast.SectionMembe
 			}
 		}
 		partition = &memberTypeCachePartition{entries: make(map[MemberIdentity]Type)}
+		partition.createdAt.Store(time.Now().UnixNano())
 		c.entries[version] = partition
 	}
 	if !alreadyPresent {
@@ -228,6 +280,7 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 		current := c.entries[plan.CurrentSnapshotVersion]
 		if current == nil {
 			current = &memberTypeCachePartition{entries: make(map[MemberIdentity]Type)}
+			current.createdAt.Store(time.Now().UnixNano())
 			c.entries[plan.CurrentSnapshotVersion] = current
 		}
 		for identity, value := range next {
@@ -314,6 +367,54 @@ func (c *MemberTypeCache) RetainSnapshots(keepVersions ...uint64) int {
 	return removed
 }
 
+
+ // PruneExpired removes partitions whose absolute TTL or idle timeout elapsed.
+func (c *MemberTypeCache) PruneExpired(now time.Time) int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	removed := 0
+	for version, partition := range c.entries {
+		if c.expired(partition, now) {
+			removed += c.expirePartitionLocked(version)
+		}
+	}
+	return removed
+}
+
+// StartJanitor optionally starts periodic expiration cleanup. The cache does
+// not start background goroutines by itself; callers own the returned stop
+// function and should call it when the cache's lifecycle ends.
+func (c *MemberTypeCache) StartJanitor(interval time.Duration) func() {
+	if c == nil || interval <= 0 {
+		return func() {}
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case now := <-ticker.C:
+				c.PruneExpired(now)
+			case <-stop:
+				return
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(stop)
+			<-done
+		})
+	}
+}
+
 // Clear removes all entries but preserves cumulative counters.
 func (c *MemberTypeCache) Clear() {
 	if c == nil {
@@ -334,7 +435,8 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 	stats := MemberTypeCacheStats{
 		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
 		Invalidated: c.invalidated.Load(), EvictedPartitions: c.evictedPartitions.Load(),
-		EvictedEntries: c.evictedEntries.Load(), Entries: c.entryCount,
+		EvictedEntries: c.evictedEntries.Load(), ExpiredPartitions: c.expiredPartitions.Load(),
+		ExpiredEntries: c.expiredEntries.Load(), Entries: c.entryCount,
 		Partitions: len(c.entries),
 	}
 	c.mu.RUnlock()
