@@ -114,6 +114,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a commutativity matrix mixing nullable, optional, Any, and conflicting parameter labels.
 - These are regression assertions, not a claim that the complete semantic type grammar forms a mathematical lattice. Exact-HEAD execution is pending; CI runner allocation continues to fail without exposing test steps or logs.
 
+### P9-150 — Stack-safe Nullable canonicalization
+
+- Reworked `NullableType` to flatten nested nullable wrappers with an iterative loop instead of recursive calls.
+- Preserved canonical handling for Any, Unknown, Null, Never, and malformed nullable nodes with a nil item.
+- Added deep-chain regressions at 50,000 and 20,000 levels, including terminal Any/Unknown/Null/Never cases.
+- This closes a stack-safety gap in the result-normalization path used by P9-148; exact-HEAD Go execution and CI validation remain pending.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
