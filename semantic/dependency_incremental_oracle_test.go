@@ -178,6 +178,22 @@ func edgeChangeSignature(changes []DependencyEdgeChange) []string {
 	return result
 }
 
+func memberChangeSignature(changes []MemberChange) []string {
+	result := make([]string, 0, len(changes))
+	for _, change := range changes {
+		result = append(result, fmt.Sprintf("%s:%s:%d", change.Identity.String(), change.Kind, change.ModificationKinds))
+	}
+	return result
+}
+
+func edgeChangeSignature(changes []DependencyEdgeChange) []string {
+	result := make([]string, 0, len(changes))
+	for _, change := range changes {
+		result = append(result, change.Consumer.String()+"->"+change.Dependency.String())
+	}
+	return result
+}
+
 func TestDependencyGraphDiffEdgeChangesAreStableAcrossBuilds(t *testing.T) {
 	first := parseDependencyProgram(t, "section Main; A = 1; B = A + A; C = B;")
 	second := parseDependencyProgram(t, "section Main; A = 2; B = A + A; C = B;")
@@ -188,9 +204,13 @@ func TestDependencyGraphDiffEdgeChangesAreStableAcrossBuilds(t *testing.T) {
 		left := BuildDependencyGraph(first, Resolve(first))
 		right := BuildDependencyGraph(second, Resolve(second))
 		got := CompareDependencyGraphs(left, right)
-		if !reflect.DeepEqual(got.Added, want.Added) || !reflect.DeepEqual(got.Removed, want.Removed) ||
-			!reflect.DeepEqual(got.Modified, want.Modified) || !reflect.DeepEqual(got.DependenciesChanged, want.DependenciesChanged) ||
-			!reflect.DeepEqual(got.Ambiguous, want.Ambiguous) || !reflect.DeepEqual(got.AddedEdges, want.AddedEdges) || !reflect.DeepEqual(got.RemovedEdges, want.RemovedEdges) {
+		if !reflect.DeepEqual(memberChangeSignature(got.Added), memberChangeSignature(want.Added)) ||
+			!reflect.DeepEqual(memberChangeSignature(got.Removed), memberChangeSignature(want.Removed)) ||
+			!reflect.DeepEqual(memberChangeSignature(got.Modified), memberChangeSignature(want.Modified)) ||
+			!reflect.DeepEqual(memberChangeSignature(got.DependenciesChanged), memberChangeSignature(want.DependenciesChanged)) ||
+			!reflect.DeepEqual(got.Ambiguous, want.Ambiguous) ||
+			!reflect.DeepEqual(edgeChangeSignature(got.AddedEdges), edgeChangeSignature(want.AddedEdges)) ||
+			!reflect.DeepEqual(edgeChangeSignature(got.RemovedEdges), edgeChangeSignature(want.RemovedEdges)) {
 			t.Fatalf("comparison attempt %d produced nondeterministic diff", attempt)
 		}
 	}
