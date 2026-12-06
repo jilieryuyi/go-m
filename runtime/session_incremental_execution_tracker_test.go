@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -185,5 +186,106 @@ func TestIncrementalExecutionTrackerStartNextFollowsDependencyQueue(t *testing.T
 	}
 	if _, ok := tracker.StartNext(); ok {
 		t.Fatal("completed tracker unexpectedly returned another step")
+	}
+}
+
+
+func TestIncrementalExecutionTrackerMixesManualAndQueuedClaims(t *testing.T) {
+	identities := []semantic.MemberIdentity{
+		{Section:"Main", Member:"A"},
+		{Section:"Main", Member:"B"},
+		{Section:"Main", Member:"C"},
+		{Section:"Main", Member:"D"},
+	}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index:0, Members: []EvaluationPlanMember{{Identity: identities[0]}}},
+		{Index:1, Members: []EvaluationPlanMember{{Identity: identities[1]}}},
+		{Index:2, Members: []EvaluationPlanMember{{Identity: identities[2], Dependencies: []semantic.MemberIdentity{identities[0]}}}},
+		{Index:3, Members: []EvaluationPlanMember{{Identity: identities[3]}}},
+	}})
+
+	// Claim index 1 through the compatibility API. Its queued entry must
+	// become stale and must not be returned a second time by StartNext.
+	if err := tracker.Start(1); err != nil { t.Fatal(err) }
+	if index, ok := tracker.StartNext(); !ok || index != 0 {
+		t.Fatalf("first queued claim = (%d,%v), want (0,true)", index, ok)
+	}
+	if index, ok := tracker.StartNext(); !ok || index != 3 {
+		t.Fatalf("second queued claim = (%d,%v), want (3,true)", index, ok)
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("stale manually claimed entry was returned again")
+	}
+	if err := tracker.Complete(0); err != nil { t.Fatal(err) }
+	if index, ok := tracker.StartNext(); !ok || index != 2 {
+		t.Fatalf("released dependent claim = (%d,%v), want (2,true)", index, ok)
+	}
+	for _, index := range []int{1, 2, 3} {
+		if err := tracker.Complete(index); err != nil { t.Fatalf("complete %d: %v", index, err) }
+	}
+	for _, step := range tracker.Snapshot() {
+		if step.State != IncrementalStepCompleted {
+			t.Fatalf("step %d ended in %s", step.Index, step.State)
+		}
+	}
+}
+
+func TestIncrementalExecutionTrackerFailureWithMultipleRunningPrerequisites(t *testing.T) {
+	a := semantic.MemberIdentity{Section:"Main", Member:"A"}
+	b := semantic.MemberIdentity{Section:"Main", Member:"B"}
+	c := semantic.MemberIdentity{Section:"Main", Member:"C"}
+	d := semantic.MemberIdentity{Section:"Main", Member:"D"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index:0, Members: []EvaluationPlanMember{{Identity:a}}},
+		{Index:1, Members: []EvaluationPlanMember{{Identity:b}}},
+		{Index:2, Members: []EvaluationPlanMember{{Identity:c, Dependencies: []semantic.MemberIdentity{a,b}}}},
+		{Index:3, Members: []EvaluationPlanMember{{Identity:d, Dependencies: []semantic.MemberIdentity{c}}}},
+	}})
+	for _, expected := range []int{0,1} {
+		index, ok := tracker.StartNext()
+		if !ok || index != expected { t.Fatalf("claim = (%d,%v), want (%d,true)", index, ok, expected) }
+	}
+	if err := tracker.Fail(0, errors.New("A failed")); err != nil { t.Fatal(err) }
+	if err := tracker.Complete(1); err != nil { t.Fatal(err) }
+	got := tracker.Snapshot()
+	if got[0].State != IncrementalStepFailed || got[1].State != IncrementalStepCompleted {
+		t.Fatalf("prerequisite states = %s, %s", got[0].State, got[1].State)
+	}
+	if got[2].State != IncrementalStepBlocked || got[3].State != IncrementalStepBlocked {
+		t.Fatalf("multi-prerequisite dependent closure = %+v", got)
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("blocked dependents must never be queued")
+	}
+}
+
+func TestIncrementalExecutionTrackerCompactsConsumedReadyQueue(t *testing.T) {
+	const count = 2048
+	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, count)}
+	for index := range plan.Steps {
+		identity := semantic.MemberIdentity{Section:"Bench", Member:fmt.Sprintf("M%d", index)}
+		plan.Steps[index] = IncrementalExecutionStep{
+			Index:index,
+			Members: []EvaluationPlanMember{{Identity:identity}},
+		}
+	}
+	tracker := NewIncrementalExecutionTracker(plan)
+	for expected := 0; expected < 1024; expected++ {
+		index, ok := tracker.StartNext()
+		if !ok || index != expected {
+			t.Fatalf("claim %d = (%d,%v)", expected, index, ok)
+		}
+	}
+	if tracker.readyQueueHead != 0 || len(tracker.readyQueue) != count-1024 {
+		t.Fatalf("queue was not compacted: head=%d len=%d", tracker.readyQueueHead, len(tracker.readyQueue))
+	}
+	for expected := 1024; expected < count; expected++ {
+		index, ok := tracker.StartNext()
+		if !ok || index != expected {
+			t.Fatalf("claim %d = (%d,%v)", expected, index, ok)
+		}
+	}
+	if tracker.readyQueueHead != 0 || len(tracker.readyQueue) != 0 {
+		t.Fatalf("exhausted queue retained entries: head=%d len=%d", tracker.readyQueueHead, len(tracker.readyQueue))
 	}
 }
