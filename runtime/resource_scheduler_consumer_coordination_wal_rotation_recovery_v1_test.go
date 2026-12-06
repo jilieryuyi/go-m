@@ -684,3 +684,15 @@ func TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest(t *tes
 	}
 	_ = intent
 }
+
+ 
+func TestRecoverFileWALRotationV1RejectsActiveReaderLease(t *testing.T) {
+ ctx,dir,store,_:=prepareInterruptedWALRotationV1(t,ResourceRecoveryTaskConsumerWALRotationPreparedV1,false)
+ lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+ if err!=nil{t.Fatal(err)}
+ defer lease.Release()
+ if _,err:=RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx,store,dir);!errors.Is(err,ErrResourceRecoveryTaskConsumerWALActiveReadersV1){t.Fatalf("recovery did not reject reader: %v",err)}
+ manifest,err:=store.Load(ctx)
+ if err!=nil{t.Fatal(err)}
+ if manifest.Generation!=1||manifest.ActiveSegmentID!="active-21"{t.Fatalf("recovery changed manifest: %+v",manifest)}
+}

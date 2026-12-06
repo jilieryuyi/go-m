@@ -278,3 +278,24 @@ func TestRotateFileWALV1PreservesContiguousHistoryAcrossMultipleRotations(t *tes
 		t.Fatalf("final intent does not describe second committed rotation: %+v", intent)
 	}
 }
+
+ 
+func TestRotateFileWALV1RejectsActiveReaderLease(t *testing.T) {
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
+ if err!=nil{t.Fatal(err)}
+ manifest,err:=store.Load(ctx)
+ if err!=nil{t.Fatal(err)}
+ data:=encodeWALRecoveryFramesForTest(t,ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1,Payload:[]byte("one")})
+ if err:=os.WriteFile(filepath.Join(dir,"active-1.wal"),data,0600);err!=nil{t.Fatal(err)}
+ manifest.Generation++;manifest.ActiveSegmentID="active-1";manifest.ActiveFileName="active-1.wal";manifest.ActiveFirstSequence=1
+ if err:=store.CompareAndSwap(ctx,0,manifest);err!=nil{t.Fatal(err)}
+ lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+ if err!=nil{t.Fatal(err)}
+ defer lease.Release()
+ if _,err:=RotateFileResourceRecoveryTaskConsumerWALV1(ctx,store,dir,"active-1","active-1.wal","active-2","active-2.wal");!errors.Is(err,ErrResourceRecoveryTaskConsumerWALActiveReadersV1){t.Fatalf("rotation did not reject reader: %v",err)}
+ persisted,err:=store.Load(ctx)
+ if err!=nil{t.Fatal(err)}
+ if persisted.Generation!=manifest.Generation||persisted.ActiveSegmentID!="active-1"{t.Fatalf("rotation changed manifest: %+v",persisted)}
+}

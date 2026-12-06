@@ -60,6 +60,18 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	}
 	defer func() { if releaseErr := retentionFence.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after rotation recovery: %w", releaseErr)); result = zero } }()
 
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory)
+	if err != nil { return zero, fmt.Errorf("acquire WAL lifecycle reader gate: %w", err) }
+	defer func() {
+		if releaseErr := readerGate.Release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL lifecycle reader gate: %w", releaseErr))
+			result = zero
+		}
+	}()
+	readerCount, err := readerGate.ReaderCount()
+	if err != nil { return zero, fmt.Errorf("count WAL readers before lifecycle mutation: %w", err) }
+	if readerCount > 0 { return zero, fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount) }
+
 	// A leftover lock is intentionally not stolen: its owner may still be
 	// alive. Operators must establish that it is stale before removing it.
 	rotationLockPath := filepath.Join(directory, ".wal-rotation.lock")

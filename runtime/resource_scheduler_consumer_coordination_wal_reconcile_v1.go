@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,8 +31,7 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 	ctx context.Context,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 	directory string,
-) (ResourceRecoveryTaskConsumerWALReconciliationReportV1, error) {
-	var report ResourceRecoveryTaskConsumerWALReconciliationReportV1
+) (report ResourceRecoveryTaskConsumerWALReconciliationReportV1, retErr error) {
 	if ctx == nil { return report, fmt.Errorf("nil WAL reconciliation context") }
 	if err := ctx.Err(); err != nil { return report, err }
 	if store == nil { return report, fmt.Errorf("nil WAL manifest store") }
@@ -41,6 +41,15 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 	if filepath.Clean(absolute) != filepath.Clean(filepath.Dir(store.path)) {
 		return report, fmt.Errorf("WAL reconciliation directory must match manifest directory")
 	}
+
+	// Hold one lease across manifest loading, directory enumeration and all file reads.
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(absolute)
+	if err != nil { return report, fmt.Errorf("acquire WAL reconciliation reader lease: %w", err) }
+	defer func() {
+		if releaseErr := lease.Release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL reconciliation reader lease: %w", releaseErr))
+		}
+	}()
 	manifest, err := store.Load(ctx)
 	if err != nil { return report, fmt.Errorf("load WAL manifest for reconciliation: %w", err) }
 	report.Manifest = manifest

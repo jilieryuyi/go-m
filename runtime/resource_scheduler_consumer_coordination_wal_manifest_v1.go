@@ -363,7 +363,7 @@ func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segm
 }
 
 func VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
-	_, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, segment)
+	_, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentWithLeaseV1(directory, segment)
 	return err
 }
 

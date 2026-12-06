@@ -83,3 +83,21 @@ func TestInspectFileWALV1ReportsMissingAndCorruptCommittedFiles(t *testing.T) {
 	if len(report.VerifiedSealedSegmentIDs) != 0 { t.Fatalf("tampered sealed segment reported verified: %+v", report.VerifiedSealedSegmentIDs) }
 	if len(report.Issues) < 2 { t.Fatalf("expected active and sealed integrity issues, got %+v", report.Issues) }
 }
+
+ 
+func TestInspectFileWALV1UsesAndReleasesReaderLease(t *testing.T) {
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
+ if err!=nil{t.Fatal(err)}
+ if _,err:=InspectFileResourceRecoveryTaskConsumerWALV1(ctx,store,dir);err!=nil{t.Fatal(err)}
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil{t.Fatal(err)}
+ count,countErr:=gate.ReaderCount()
+ releaseErr:=gate.Release()
+ if countErr!=nil{t.Fatal(countErr)}
+ if releaseErr!=nil{t.Fatal(releaseErr)}
+ if count!=0{t.Fatalf("inspection leaked %d reader leases",count)}
+ if err:=os.WriteFile(filepath.Join(dir,resourceRecoveryTaskConsumerWALRetentionFenceNameV1),[]byte("held"),0600);err!=nil{t.Fatal(err)}
+ if _,err:=InspectFileResourceRecoveryTaskConsumerWALV1(ctx,store,dir);!errors.Is(err,ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1){t.Fatalf("inspection ignored retention fence: %v",err)}
+}
