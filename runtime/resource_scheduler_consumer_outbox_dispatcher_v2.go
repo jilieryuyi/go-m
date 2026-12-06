@@ -96,14 +96,8 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 			failureReasons = append(failureReasons, item.record.ID+": "+item.err.Error())
 		}
 	}
-	if len(successes) > 0 {
-		if err := d.Store.AckOutboxBatch(ctx, d.WorkerID, successes); err != nil {
-			return result, fmt.Errorf("acknowledge dispatched outbox batch: %w", err)
-		}
-		result.Delivered = len(successes)
-	}
+	delay := time.Second
 	if len(failures) > 0 {
-		delay := time.Second
 		for _, record := range records {
 			if _, failed := failures[record.ID]; !failed {
 				continue
@@ -116,6 +110,14 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 			}
 			break
 		}
+	}
+	if len(successes) > 0 {
+		if err := d.Store.AckOutboxBatch(ctx, d.WorkerID, successes); err != nil {
+			return result, fmt.Errorf("acknowledge dispatched outbox batch: %w", err)
+		}
+		result.Delivered = len(successes)
+	}
+	if len(failures) > 0 {
 		state, retryErr := d.Store.RetryOutboxBatch(
 			ctx, d.WorkerID, failures, strings.Join(failureReasons, "; "),
 			time.Now().Add(delay), d.MaxAttempts,
