@@ -127,6 +127,20 @@ func TestRunRenewsSharedTaskLeaseAndUpdatesSnapshot(t *testing.T) {
 	renewed, err := run.RenewTaskLeaseWithStore(store, lease, time.Minute)
 	if err != nil { t.Fatal(err) }
 	if !renewed.ExpiresAt.After(lease.ExpiresAt) { t.Fatal("renewal did not extend expiry") }
+	run.mu.Lock()
+	if got := run.leaseExpiry.Len(); got != 2 {
+		run.mu.Unlock()
+		t.Fatalf("expiry heap entries after shared renewal = %d, want stale+renewed entries", got)
+	}
+	if got := run.expiredLeaseTaskIndicesLocked(lease.ExpiresAt.Add(time.Second), 1); len(got) != 0 {
+		run.mu.Unlock()
+		t.Fatalf("renewed shared lease appeared expired at old deadline: %v", got)
+	}
+	if got := run.expiredLeaseTaskIndicesLocked(renewed.ExpiresAt.Add(time.Second), 1); len(got) != 1 || got[0] != run.taskIndex[lease.PlanNodeID] {
+		run.mu.Unlock()
+		t.Fatalf("renewed shared lease missing at new deadline: %v", got)
+	}
+	run.mu.Unlock()
 	current, err := store.IsCurrent(renewed, time.Now().UTC())
 	if err != nil || !current { t.Fatalf("renewed lease current=%v err=%v", current, err) }
 	if err := run.CompleteTaskWithLeaseStore(store, renewed, nil); err != nil { t.Fatal(err) }
