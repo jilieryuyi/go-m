@@ -1432,7 +1432,13 @@ func TestGenericSignaturePropagatesDeclaredRelationSourceLocations(t *testing.T)
 	if !foundRelation {
 		t.Fatalf("propagated evidence omitted declared relation provenance: %+v", conflict.Evidence)
 	}
-	if conflict.Location == nil || conflict.Location.File != "signature.m" {
-		t.Fatalf("conflict primary location = %+v, want declaration source", conflict.Location)
+	foundDeclaration := false
+	for _, related := range conflict.Related {
+		if related.Message == "lower bound declared here" && related.Location == *lowerLocation {
+			foundDeclaration = true
+		}
+	}
+	if !foundDeclaration {
+		t.Fatalf("lower-bound declaration location missing from related diagnostics: %+v", conflict.Related)
 	}
 }
