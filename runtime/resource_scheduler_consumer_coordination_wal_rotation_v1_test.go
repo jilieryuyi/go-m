@@ -72,7 +72,7 @@ func TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing(t *testing.T) {
 	if persisted.Generation != manifest.Generation || persisted.ActiveSegmentID != "active-1" || len(persisted.Segments) != 0 {
 		t.Fatalf("failed rotation changed manifest: %+v", persisted)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "sealed-1.wal")); !os.IsNotExist(err) {
-		t.Fatalf("corrupt active stream left a sealed file: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, "active-1.wal")); err != nil {
+		t.Fatalf("failed rotation removed the still-authoritative active file: %v", err)
 	}
 }
