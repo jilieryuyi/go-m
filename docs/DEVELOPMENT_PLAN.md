@@ -6107,3 +6107,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a Record → Table → Record → List regression for nested relation identity and exact declaration span.
 - [ ] Add end-to-end conflict diagnostics proving nested structural relation spans are visible alongside argument evidence.
 - [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
+
+
+## P9-212 — End-to-end structural generic conflict diagnostics
+
+- [x] Recover dependent-bound declaration locations from structured evidence source segments.
+- [x] Attach originating lower/upper declaration spans to evidence even when another binder owns the reported conflict.
+- [x] Surface relation-edge declaration locations in `GenericConstraintError.Related`.
+- [x] Add an end-to-end AST invocation regression checking both call-site argument and originating structural-bound spans.
+- [x] Add a regression for nested relation declaration locations in common diagnostics.
+- [ ] Add ordering/overlap tests for multiple structural origins and duplicate relation spans.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
