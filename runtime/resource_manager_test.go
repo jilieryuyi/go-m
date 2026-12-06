@@ -1,0 +1,72 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+)
+
+func TestResourceManagerSharesResourcesAcrossSessions(t *testing.T) {
+	manager := NewResourceManager()
+	first := newResourceTestSession(t, 801)
+	second := newResourceTestSession(t, 802)
+	var creates, cleanups atomic.Int32
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		creates.Add(1)
+		return "shared", func(context.Context) error { cleanups.Add(1); return nil }, nil
+	}
+	lease1, value1, err := first.AcquireResource(context.Background(), manager, "connections", "primary", factory)
+	if err != nil { t.Fatal(err) }
+	lease2, value2, err := second.AcquireResource(context.Background(), manager, "connections", "primary", factory)
+	if err != nil { t.Fatal(err) }
+	if value1 != value2 || creates.Load() != 1 { t.Fatalf("values=%v/%v creates=%d", value1, value2, creates.Load()) }
+	if err := first.Close(context.Background()); err != nil { t.Fatal(err) }
+	if cleanups.Load() != 0 { t.Fatalf("cleanup before final session close = %d", cleanups.Load()) }
+	if err := second.Close(context.Background()); err != nil { t.Fatal(err) }
+	if cleanups.Load() != 1 { t.Fatalf("cleanup calls = %d, want 1", cleanups.Load()) }
+	if err := lease1.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease2.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestResourceManagerCloseRetriesBusyAndFailedPools(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "files", "document", func(context.Context) (any, func(context.Context) error, error) {
+		return "file", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) { t.Fatalf("Close error = %v", err) }
+	if _, err := manager.Pool("late"); !errors.Is(err, ErrResourcePoolClosed) { t.Fatalf("Pool after close = %v", err) }
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	if stats := manager.Stats(); !stats.Closed || stats.Pools != 1 || stats.Entries != 0 { t.Fatalf("stats = %+v", stats) }
+}
+
+func TestEvaluationSessionAcquireResourceRegistrationFailureRollsBack(t *testing.T) {
+	session := newResourceTestSession(t, 803)
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	manager := NewResourceManager()
+	var cleaned atomic.Int32
+	_, _, err := session.AcquireResource(context.Background(), manager, "pool", "key", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error { cleaned.Add(1); return nil }, nil
+	})
+	if !errors.Is(err, ErrEvaluationSessionClosed) { t.Fatalf("AcquireResource error = %v", err) }
+	if cleaned.Load() != 1 { t.Fatalf("rollback cleanup calls = %d, want 1", cleaned.Load()) }
+}
+
+func TestResourceManagerStatsAggregate(t *testing.T) {
+	manager := NewResourceManager()
+	leaseA, _, err := manager.Acquire(context.Background(), "a", "one", func(context.Context) (any, func(context.Context) error, error) {
+		return 1, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	leaseB, _, err := manager.Acquire(context.Background(), "b", "two", func(context.Context) (any, func(context.Context) error, error) {
+		return 2, func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	stats := manager.Stats()
+	if stats.Pools != 2 || stats.Entries != 2 || stats.ActiveLeases != 2 { t.Fatalf("stats = %+v", stats) }
+	_ = leaseA.Release(context.Background())
+	_ = leaseB.Release(context.Background())
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+}
