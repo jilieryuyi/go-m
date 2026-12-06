@@ -95,7 +95,7 @@ func ValidateResourceRecoveryTaskConsumerOwnershipToken(
 // transaction (or equivalent serialization boundary). Calling the standalone
 // validator and then writing to an unrelated sink is not race-free.
 type ResourceRecoveryTaskConsumerFencedEffectStore interface {
-	CommitFenced(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken, effect []byte) error
+	CommitFenced(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken, effectID string, effect []byte) error
 }
 
 var (
