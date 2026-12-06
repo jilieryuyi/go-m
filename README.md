@@ -41,6 +41,7 @@ See:
 - [P10-175 — Serialize public step evaluation with plan execution](docs/P10-175.md)
 - [P10-176 — Reject pre-canceled single-step execution before mutation](docs/P10-176.md)
 - [P10-177 — Context-aware session execution ownership](docs/P10-177.md)
+- [P10-178 — EvaluationSession lifecycle and graceful close](docs/P10-178.md)
 - [P10-157 — Versioned native binding reconciliation](docs/P10-157.md)
 - [P10-156 — Versioned native registry and atomic replacement](docs/P10-156.md)
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
