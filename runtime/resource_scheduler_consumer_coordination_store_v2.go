@@ -16,6 +16,7 @@ type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
 	Effects []ResourceRecoveryTaskConsumerFencedEffect `json:"effects"`
 	Outbox []ResourceRecoveryTaskConsumerOutboxRecord `json:"outbox,omitempty"`
 	OutboxIndex *ResourceRecoveryTaskConsumerOutboxIndexV1 `json:"outbox_index,omitempty"`
+	WALCheckpoints map[string]ResourceRecoveryTaskConsumerWALCheckpointV1 `json:"wal_checkpoints,omitempty"`
 }
 
 // MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
@@ -33,6 +34,7 @@ func MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1(
 		Owners: append([]ResourceRecoveryTaskConsumerOwnershipToken(nil), in.Owners...),
 		Effects: make([]ResourceRecoveryTaskConsumerFencedEffect, len(in.Effects)),
 		Outbox: []ResourceRecoveryTaskConsumerOutboxRecord{},
+		WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{},
 	}
 	for id, group := range in.Groups {
 		out.Groups[id] = cloneResourceRecoveryTaskConsumerGroupState(group)
@@ -182,6 +184,12 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 outbox record has no matching fenced effect")
 		}
 	}
+	for streamID, checkpoint := range snapshot.WALCheckpoints {
+		if streamID == "" || checkpoint.StreamID != streamID || checkpoint.ThroughSequence == 0 ||
+			checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision {
+			return fmt.Errorf("invalid v2 WAL checkpoint for stream %q", streamID)
+		}
+	}
 	if err := validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot); err != nil {
 		return fmt.Errorf("invalid v2 outbox index: %w", err)
 	}
@@ -215,5 +223,9 @@ func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		out.Outbox[i] = cloneResourceRecoveryTaskConsumerOutboxRecord(record)
 	}
 	out.OutboxIndex = cloneResourceRecoveryTaskConsumerOutboxIndexV1(in.OutboxIndex)
+	out.WALCheckpoints = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointV1, len(in.WALCheckpoints))
+	for streamID, checkpoint := range in.WALCheckpoints {
+		out.WALCheckpoints[streamID] = checkpoint
+	}
 	return out
 }
