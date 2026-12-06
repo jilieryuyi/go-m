@@ -78,3 +78,40 @@ func TestMemberTypeCacheJanitorCanBeStopped(t *testing.T) {
 		t.Fatalf("janitor left %d expired entries", got)
 	}
 }
+
+func TestMemberTypeCacheMigrationDoesNotCarryExpiredDestination(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 3; B = 2;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Minute})
+	if !cache.Store(oldGraph, findUniqueCacheMember(t, oldGraph, "B"), primitive("logical")) {
+		t.Fatal("failed to seed previous snapshot")
+	}
+	// Seed the destination partition and make its absolute lifetime expire.
+	if !cache.Store(newGraph, findUniqueCacheMember(t, newGraph, "A"), primitive("number")) {
+		t.Fatal("failed to seed destination snapshot")
+	}
+	cache.PruneExpired(time.Now().Add(2 * time.Minute))
+	// Re-seed only the previous partition after pruning using a fresh cache
+	// clock baseline, then advance the destination's timestamp independently.
+	cache = NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Hour})
+	if !cache.Store(oldGraph, findUniqueCacheMember(t, oldGraph, "B"), primitive("logical")) {
+		t.Fatal("failed to seed previous snapshot after reset")
+	}
+	if !cache.Store(newGraph, findUniqueCacheMember(t, newGraph, "A"), primitive("number")) {
+		t.Fatal("failed to seed destination snapshot after reset")
+	}
+	cache.mu.Lock()
+	cache.entries[newGraph.SnapshotVersion()].createdAt.Store(time.Now().Add(-2 * time.Hour).UnixNano())
+	cache.mu.Unlock()
+
+	plan := CompareDependencyGraphs(oldGraph, newGraph).PlanIncrementalAnalysisByKind(oldGraph, newGraph, MemberDependencyType)
+	cache.ApplyPlan(plan)
+	if got := cache.Stats(); got.ExpiredEntries != 1 {
+		t.Fatalf("expired destination was not discarded before migration: %#v", got)
+	}
+	if _, ok := cache.Get(newGraph, findUniqueCacheMember(t, newGraph, "B")); !ok {
+		t.Fatal("unaffected previous entry was not migrated into a fresh destination partition")
+	}
+}
