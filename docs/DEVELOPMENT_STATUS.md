@@ -12469,3 +12469,13 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Constraint evidence snapshots clone nested Type values to avoid aliasing.
 - Added regression coverage for common fields, detached evidence, and nil receivers.
 - Local Go validation has not been run; exact-HEAD CI remains pending.
+
+
+## P9-195 — Source locations and related information
+
+- Added SourceSpan and GenericRelatedInformation to the generic diagnostic model.
+- Signature and constraint errors now carry optional primary and related locations.
+- Constraint evidence can retain its own source location.
+- Diagnostic snapshots detach source-location data from mutable error inputs.
+- AST-to-diagnostic location population remains an explicit follow-up; no source locations are fabricated.
+- Local Go validation has not been run; exact-HEAD CI remains pending.
