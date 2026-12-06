@@ -254,5 +254,7 @@ var (
 	_ ResourceRecoveryTaskStore = (*FileResourceRecoveryTaskStore)(nil)
 	_ ResourceRecoveryTaskDeleter = (*MemoryResourceRecoveryTaskStore)(nil)
 	_ ResourceRecoveryTaskDeleter = (*FileResourceRecoveryTaskStore)(nil)
+	_ ResourceRecoveryTaskEventStore = (*MemoryResourceRecoveryTaskStore)(nil)
+	_ ResourceRecoveryTaskEventStore = (*FileResourceRecoveryTaskStore)(nil)
 )
 
