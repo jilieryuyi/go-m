@@ -1564,4 +1564,26 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 		}
 	}
 	if !found { t.Fatalf("missing generic builtin diagnostic: %#v", inferred.Diagnostics) }
+	if len(inferred.GenericDiagnostics) != 1 {
+		t.Fatalf("structured generic diagnostics = %#v, want one entry", inferred.GenericDiagnostics)
+	}
+	structured := inferred.GenericDiagnostics[0]
+	if structured.Code == "" || structured.Message == "" {
+		t.Fatalf("structured generic diagnostic is incomplete: %#v", structured)
+	}
+	if len(structured.Evidence) == 0 {
+		t.Fatalf("structured generic diagnostic lost constraint evidence: %#v", structured)
+	}
+	snapshot := inferred.Snapshot()
+	if len(snapshot.GenericDiagnostics) != 1 {
+		t.Fatalf("snapshot structured generic diagnostics = %#v", snapshot.GenericDiagnostics)
+	}
+	if len(snapshot.GenericDiagnostics[0].Evidence) == 0 {
+		t.Fatal("snapshot lost generic constraint evidence")
+	}
+	snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments = append(snapshot.GenericDiagnostics[0].Evidence[0].SourceSegments, "mutated")
+	if len(inferred.GenericDiagnostics[0].Evidence[0].SourceSegments) > 0 &&
+		inferred.GenericDiagnostics[0].Evidence[0].SourceSegments[len(inferred.GenericDiagnostics[0].Evidence[0].SourceSegments)-1] == "mutated" {
+		t.Fatal("snapshot generic evidence aliases inference result")
+	}
 }
