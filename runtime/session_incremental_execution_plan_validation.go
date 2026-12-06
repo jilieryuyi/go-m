@@ -166,9 +166,21 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("step %d contains %d members; SCC %d contains %d", stepIndex, len(step.Members), componentIndex, expectedCount)
 		}
 	}
+	unaffectedSet := make(map[semantic.MemberIdentity]struct{}, len(plan.Unaffected))
 	for _, identity := range plan.Unaffected {
 		if _, exists := componentOf[identity]; !exists {
 			return fmt.Errorf("unaffected member %s is absent from current session graph", identity)
+		}
+		unaffectedSet[identity] = struct{}{}
+	}
+	// The plan is a partition of the current graph: every current member must
+	// be either scheduled exactly once or explicitly retained as unaffected.
+	for identity := range componentOf {
+		if _, scheduled := stepOf[identity]; scheduled {
+			continue
+		}
+		if _, retained := unaffectedSet[identity]; !retained {
+			return fmt.Errorf("current graph member %s is omitted from both steps and unaffected members", identity)
 		}
 	}
 	return nil
