@@ -12251,3 +12251,8 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Lazy NativeFunction generic inference prefers static evidence and falls back only to already-completed runtime values; pending thunks remain untouched.
 - Added tests for unforced division expressions, static return-contract enforcement, and detached thunk metadata. See [P9-170](P9-170.md).
 - Local Go validation has not been run; inspect CI before treating this increment as validated.
+
+
+### P9-170 CI note
+
+- GitHub Actions run `47603688363` completed as failure, but all five jobs terminated immediately with empty step lists. No source compilation or test diagnostics were recorded; this run is neither a test pass nor evidence of a source-level failure. Local Go validation remains unexecuted. Details: `docs/P9-170.md`.
