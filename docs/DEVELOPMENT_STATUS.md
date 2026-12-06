@@ -13258,4 +13258,5 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added tests for default policy, repeated replacement, oldest-generation pruning, zero retention, invalid limits, immediate limit reduction, and concurrent Execute/Replace/Metrics/Close interactions.
 - Strengthened concurrent Execute/Replace/Metrics/Close coverage: each point-in-time generation snapshot must satisfy TotalCalls = Successes + Failures + Cancellations + ActiveCalls; generation IDs must be unique and states valid.
 - Added regression coverage proving executor panics are recovered at the host boundary, counted as failures (not cancellations), and retained in closed-generation metrics.
-- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-166.md.
+- Hardened structural incremental-plan validation to reject dependency references with an empty section or member before graph membership/order checks; added regression cases for empty section, empty member, and fully empty identities.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-167.md.
