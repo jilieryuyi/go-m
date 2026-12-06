@@ -24,8 +24,8 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 	if s == nil || s.result == nil {
 		return nil, fmt.Errorf("nil M evaluation session")
 	}
-	if plan.CurrentRevision != s.revision {
-		return nil, fmt.Errorf("incremental plan revision %d does not match session revision %d", plan.CurrentRevision, s.revision)
+	if err := ValidateIncrementalExecutionPlan(plan, s.revision); err != nil {
+		return nil, err
 	}
 	if stepIndex < 0 || stepIndex >= len(plan.Steps) {
 		return nil, fmt.Errorf("incremental step index %d out of range", stepIndex)
