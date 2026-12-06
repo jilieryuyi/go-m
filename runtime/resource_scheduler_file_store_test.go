@@ -314,3 +314,27 @@ func TestFileResourceRecoveryTaskStorePersistsTimedOutState(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
 	if got.State != ResourceRecoveryTaskTimedOut { t.Fatalf("state = %q", got.State) }
 }
+
+
+func TestFileResourceRecoveryTaskStoreDeletePersistsAndIsIdempotent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "delete.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "remove"), Pool: "pool", Key: "remove",
+		State: ResourceRecoveryTaskSucceeded, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	if err := store.Delete(context.Background(), record.ID); err != nil { t.Fatal(err) }
+	if err := store.Delete(context.Background(), record.ID); err != nil { t.Fatalf("second Delete should be idempotent: %v", err) }
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := reopened.Get(context.Background(), record.ID); err != nil || ok {
+		t.Fatalf("deleted record after reopen = (ok=%v, err=%v), want absent", ok, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := reopened.Delete(ctx, record.ID); err != context.Canceled {
+		t.Fatalf("Delete with canceled context = %v, want context.Canceled", err)
+	}
+}
