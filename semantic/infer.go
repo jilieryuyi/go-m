@@ -909,7 +909,9 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 					if intersect {
 						name=lp.Name;if name!=rp.Name{name=""}
 						optional=lp.Optional||rp.Optional
-						ltype=effectiveFunctionParameterType(lp);rtype=effectiveFunctionParameterType(rp)
+						// Optionality is represented separately on the resulting parameter.
+						// Joining already-effective domains here would wrap nullable twice.
+						ltype=lp.Type;rtype=rp.Type
 						childMeet=false
 					}
 					fn.Parameters[i]=FunctionTypeParameter{Name:name,Optional:optional}
