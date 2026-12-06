@@ -484,3 +484,37 @@ func TestWALManifestV1CleanupFailurePreservesPrimaryAndCleanupErrors(t *testing.
 	if err != nil { t.Fatal(err) }
 	if !bytes.Equal(after, before) { t.Fatal("cleanup failure changed committed manifest") }
 }
+
+type failingWALManifestDirectoryV1 struct { syncErr error; closeErr error }
+func (d failingWALManifestDirectoryV1) Sync() error { return d.syncErr }
+func (d failingWALManifestDirectoryV1) Close() error { return d.closeErr }
+
+func TestWALManifestV1DirectoryOpenSyncCloseFaultsAreDurabilityUncertain(t *testing.T) {
+	for _, stage := range []string{"open", "sync", "close", "sync-and-close"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			initial, err := store.Load(ctx); if err != nil { t.Fatal(err) }
+			openErr := errors.New("injected directory open failure")
+			syncErr := errors.New("injected directory sync failure")
+			closeErr := errors.New("injected directory close failure")
+			switch stage {
+			case "open": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return nil, openErr }
+			case "sync": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{syncErr:syncErr}, nil }
+			case "close": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{closeErr:closeErr}, nil }
+			case "sync-and-close": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{syncErr:syncErr, closeErr:closeErr}, nil }
+			}
+			next := initial; next.Generation++
+			writeErr := store.CompareAndSwap(ctx, initial.Generation, next)
+			if !errors.Is(writeErr, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) { t.Fatalf("expected uncertain durability, got %v", writeErr) }
+			switch stage {
+			case "open": if !errors.Is(writeErr, openErr) { t.Fatalf("open cause lost: %v", writeErr) }
+			case "sync": if !errors.Is(writeErr, syncErr) { t.Fatalf("sync cause lost: %v", writeErr) }
+			case "close": if !errors.Is(writeErr, closeErr) { t.Fatalf("close cause lost: %v", writeErr) }
+			case "sync-and-close": if !errors.Is(writeErr, syncErr) || !errors.Is(writeErr, closeErr) { t.Fatalf("sync/close causes lost: %v", writeErr) }
+			}
+		})
+	}
+}
