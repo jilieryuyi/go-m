@@ -5870,3 +5870,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Runtime can now create an isolated NativeFunction descriptor specialized by semantic type substitutions, including nested parameter and return types.
 - Generic specialization does not yet happen automatically during evaluator dispatch. Next: trace semantic invocation results into evaluator calls and unify specialized native/closure invocation contracts.
+
+
+## P9-168 — Automatic generic NativeFunction specialization
+
+- Generic inference can now be performed from actual runtime argument types and applied automatically at eager NativeFunction dispatch.
+- Follow-up: carry static semantic invocation substitutions into runtime without re-inferring from values; define lazy NativeFunction generic behavior; share specialization contracts with Closure and compiled call sites.
