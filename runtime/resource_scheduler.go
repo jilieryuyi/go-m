@@ -221,6 +221,20 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if err != nil { return nil, fmt.Errorf("list persisted recovery tasks: %w", err) }
 	for _, record := range records {
 		if record.State != ResourceRecoveryTaskPending && record.State != ResourceRecoveryTaskRunning { continue }
+		if err := s.validateDependencyGraph(context.Background(), record.ID, record.DependsOn); err != nil {
+			return nil, fmt.Errorf("persisted recovery task %q has invalid dependencies: %w", record.ID, err)
+		}
+		seenDependencies := make(map[string]struct{}, len(record.DependsOn))
+		for _, dependencyID := range record.DependsOn {
+			if dependencyID == "" || dependencyID == record.ID { return nil, fmt.Errorf("persisted recovery task %q has invalid dependency %q", record.ID, dependencyID) }
+			if _, duplicate := seenDependencies[dependencyID]; duplicate { return nil, fmt.Errorf("persisted recovery task %q has duplicate dependency %q", record.ID, dependencyID) }
+			seenDependencies[dependencyID] = struct{}{}
+			if _, exists, err := store.Get(context.Background(), dependencyID); err != nil {
+				return nil, fmt.Errorf("read dependency %q for persisted task %q: %w", dependencyID, record.ID, err)
+			} else if !exists {
+				return nil, fmt.Errorf("persisted recovery task %q references missing dependency %q", record.ID, dependencyID)
+			}
+		}
 		if record.Pool == "" || record.Key == "" || record.ID != recoveryTaskID(record.Pool, record.Key) {
 			return nil, fmt.Errorf("persisted recovery task %q has an invalid identity", record.ID)
 		}
