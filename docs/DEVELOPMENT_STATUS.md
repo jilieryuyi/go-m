@@ -13036,3 +13036,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Validation remains unverified: the preceding GitHub Actions runs failed before job steps started (`runner_id=0`, empty step lists). Do not treat runner startup failures as source test results.
 
 - Follow-up correction: fixed a malformed `t.Fatalf` string in the new concurrency regression before treating it as ready for CI. The corrected test is committed as `26da7a4`; validation remains pending.
+
+
+## P10-139 — Ambiguous identity invalidation (2026-12-06)
+
+- Incremental plan construction now treats `DependencyGraphDiff.Ambiguous` identities as change seeds. The plan expands them through previous and current dependency topologies, restricted to the requested dependency kinds.
+- This closes a cache correctness gap when a formerly unique section member becomes duplicated: the identity and its affected consumers must not be carried into the new snapshot as if uniquely resolved.
+- Added `semantic/member_type_cache_ambiguity_test.go`: transitions `Main!A` from unique to ambiguous, expects invalidation of A and its type consumer, and checks an unrelated stable member is migrated.
+- Added `docs/P10-139.md` with rationale and validation commands.
+- Validation is pending. Existing Actions failures at this repository revision have been runner-provisioning failures with `runner_id=0` and no steps; no Go test success is claimed.
