@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	goruntime "runtime"
-	"sync"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -51,7 +50,6 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	outcomes := make(chan outcome, len(plan.Steps))
 	running := 0
 	var firstErr error
-	var resultMu sync.Mutex
 
 	launch := func(index int) error {
 		if err := tracker.Start(index); err != nil { return err }
@@ -86,11 +84,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			if err := tracker.Complete(completed.index); err != nil {
 				if firstErr == nil { firstErr = err }
 			}
-			resultMu.Lock()
 			for _, result := range completed.results {
 				report.Results[result.Identity] = result
 			}
-			resultMu.Unlock()
 		}
 		if ctx.Err() != nil && firstErr == nil { firstErr = ctx.Err() }
 	}
