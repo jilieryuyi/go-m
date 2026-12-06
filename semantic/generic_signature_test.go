@@ -275,3 +275,24 @@ func TestGenericSignatureInstantiateCachedSharesConstraintSolverResults(t *testi
 		t.Fatalf("cache stats = %#v, want one solve and one hit",stats)
 	}
 }
+
+
+func TestGenericSignatureInstantiationCompletesUpperOnlyVariableStructurally(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	callbackPattern := genericTestFunction(tVar,primitive("number"))
+	pattern := genericTestFunction(callbackPattern,primitive("number"))
+	callbackActual := genericTestFunction(primitive("text"),primitive("number"))
+	actual := genericTestFunction(callbackActual,primitive("number"))
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:pattern,
+	}
+	instantiated,substitution,err:=signature.Instantiate(actual)
+	if err!=nil { t.Fatalf("Instantiate() error = %v",err) }
+	if got:=substitution["T"];got.Kind!=TypePrimitive||got.Name!="text" {
+		t.Fatalf("substitution[T] = %v, want text from upper-only structural completion",got)
+	}
+	if instantiated.Parameters[0].Type.Parameters[0].Type.Name!="text" {
+		t.Fatalf("instantiated callback parameter = %v, want text",instantiated.Parameters[0].Type.Parameters[0].Type)
+	}
+}
