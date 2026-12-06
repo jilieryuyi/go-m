@@ -368,3 +368,19 @@ func BenchmarkGenericConstraintSolveDenseSCCDAG(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkGenericConstraintSolveManySingletonSCCs(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		b.Run(fmt.Sprintf("components-%d", count), func(b *testing.B) {
+			constraints := benchmarkGenericConstraintChain(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				if _, err := constraints.Solve(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
