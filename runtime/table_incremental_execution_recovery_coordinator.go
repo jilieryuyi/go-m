@@ -74,7 +74,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 	if len(groups) != 1 || len(groups[0].Operations) != 1 || groups[0].Operations[0].IdempotencyKey != key {
 		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task %q has multiple committed operations; use run-wide recovery", planNodeID)
 	}
-	if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
+		if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
 	sinkReceipt, err := c.applyCommittedResultToSink(record, now)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
 	if err := c.Run.ApplyCommittedTaskExecutionResult(c.Results, planNodeID, operationIdentity, now); err != nil {
