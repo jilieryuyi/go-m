@@ -41,7 +41,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	if maxWorkers > len(plan.Steps) { maxWorkers = len(plan.Steps) }
 	if maxWorkers == 0 {
 		report.Steps = NewIncrementalExecutionTracker(plan).Snapshot()
-		return report, nil
+		// An empty plan has no work to launch, but cancellation remains part
+		// of the execution contract and must not be silently discarded.
+		return report, ctx.Err()
 	}
 
 	tracker := NewIncrementalExecutionTracker(plan)
