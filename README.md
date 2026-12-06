@@ -1307,3 +1307,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-285 — Outbox index property and lease-fencing tests](docs/P10-285.md)
 
 - [P10-286 — Outbox batch lookup and index benchmarks](docs/P10-286.md)
+
+- [P10-287 — Batched Outbox state-index transitions](docs/P10-287.md)
