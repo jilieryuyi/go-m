@@ -756,21 +756,59 @@ func substituteTypeVariables(source Type, variables map[string]Type) Type {
 }
 
 func substituteTypeVariablesSeen(source Type, variables map[string]Type, active map[string]bool) Type {
-	if source.Kind == TypeVariable {
-		if active[source.Name] { return UnknownType() }
-		value, ok := variables[source.Name]
-		if !ok { return UnknownType() }
-		active[source.Name] = true
-		resolved := substituteTypeVariablesSeen(value, variables, active)
-		delete(active, source.Name)
-		return resolved
+	type task struct {
+		value Type
+		pointer *Type
+		destination *Type
+		exitAlias string
+		exit bool
 	}
-	result := cloneType(source)
-	if result.Item != nil { item := substituteTypeVariablesSeen(*result.Item, variables, active); result.Item = &item }
-	if result.Row != nil { row := substituteTypeVariablesSeen(*result.Row, variables, active); result.Row = &row }
-	if result.Return != nil { returned := substituteTypeVariablesSeen(*result.Return, variables, active); result.Return = &returned }
-	for index := range result.Fields { result.Fields[index].Type = substituteTypeVariablesSeen(result.Fields[index].Type, variables, active) }
-	for index := range result.Parameters { result.Parameters[index].Type = substituteTypeVariablesSeen(result.Parameters[index].Type, variables, active) }
+	var result Type
+	pointers:=make(map[*Type]*Type)
+	stack:=[]task{{value:source,destination:&result}}
+	pushPointer:=func(pointer *Type,destination **Type){
+		if pointer==nil { *destination=nil;return }
+		if existing,ok:=pointers[pointer];ok { *destination=existing;return }
+		clone:=new(Type);pointers[pointer]=clone;*destination=clone
+		stack=append(stack,task{pointer:pointer,destination:clone})
+	}
+	for len(stack)>0 {
+		index:=len(stack)-1;current:=stack[index];stack=stack[:index]
+		if current.exit { delete(active,current.exitAlias);continue }
+		value:=current.value
+		if current.pointer!=nil { value=*current.pointer }
+		if value.Kind==TypeVariable {
+			if active[value.Name] { *current.destination=UnknownType();continue }
+			bound,ok:=variables[value.Name]
+			if !ok { *current.destination=UnknownType();continue }
+			active[value.Name]=true
+			stack=append(stack,task{exitAlias:value.Name,exit:true})
+			stack=append(stack,task{value:bound,destination:current.destination})
+			continue
+		}
+		*current.destination=value
+		destination:=current.destination
+		destination.Item,destination.Row,destination.Return=nil,nil,nil
+		pushPointer(value.Item,&destination.Item)
+		pushPointer(value.Row,&destination.Row)
+		pushPointer(value.Return,&destination.Return)
+		if value.Fields==nil { destination.Fields=nil } else {
+			destination.Fields=make([]TypeField,len(value.Fields))
+			for i:=range value.Fields {
+				destination.Fields[i].Name=value.Fields[i].Name
+				destination.Fields[i].Optional=value.Fields[i].Optional
+				stack=append(stack,task{value:value.Fields[i].Type,destination:&destination.Fields[i].Type})
+			}
+		}
+		if value.Parameters==nil { destination.Parameters=nil } else {
+			destination.Parameters=make([]FunctionTypeParameter,len(value.Parameters))
+			for i:=range value.Parameters {
+				destination.Parameters[i].Name=value.Parameters[i].Name
+				destination.Parameters[i].Optional=value.Parameters[i].Optional
+				stack=append(stack,task{value:value.Parameters[i].Type,destination:&destination.Parameters[i].Type})
+			}
+		}
+	}
 	return result
 }
 
