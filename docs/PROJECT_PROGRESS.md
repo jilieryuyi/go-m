@@ -3774,3 +3774,6 @@ Integrated declared generic-bound source locations into the real generic signatu
 This is a focused semantic provenance integration increment, not a broad increase in language feature coverage. Whole-project completion remains approximately 38% (low confidence); no percentage increase is justified by this change alone.
 
 Validation is still pending. No local Go toolchain commands were run, and GitHub Actions continues to fail before runner allocation with zero steps and `runner_id: 0`. Do not treat this as a passing test result.
+
+
+P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
