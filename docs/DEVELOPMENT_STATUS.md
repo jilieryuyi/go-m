@@ -28,6 +28,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is process-local serialization only. Cross-process correctness continues to depend on shared lease fencing, sink idempotency, and durable-store concurrency semantics.
 - Exact-HEAD Go test and race-detector validation remain pending; no local test execution is claimed.
 
+## P10-129 — Interrupted checkpoint history recovery
+
+- Extended checkpoint audit output to identify valid history revisions newer than the latest published snapshot pointer.
+- Added explicit `RepairUnpublishedHistory`, which validates the full per-run history and removes only unpublished future revisions under the file-store lock.
+- Added a crash-window regression: it simulates a durable history write without latest-pointer publication, detects the orphan, repairs it, and retries the same CAS revision successfully.
+- Corrupt history still fails closed; repair never removes published revisions.
+- Exact-HEAD Go tests and race-detector validation remain pending; no local test execution is claimed.
+
 ## P10-128 — CAS-protected scheduler checkpoints
 
 - Added an optional versioned run-store capability with `LoadVersioned` and `SaveIfRevision`.
