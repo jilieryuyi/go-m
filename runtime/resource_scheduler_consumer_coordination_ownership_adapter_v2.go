@@ -246,6 +246,49 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	})
 }
 
+// CommitWALCheckpoint atomically records a fully reconciled WAL prefix in
+// the coordination snapshot. The caller must only invoke this after a complete
+// scan has verified/replayed every frame through sequence.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALCheckpoint(
+	ctx context.Context, streamID string, sequence uint64, prefixHash [32]byte,
+) error {
+	if streamID == "" || sequence == 0 { return fmt.Errorf("WAL checkpoint stream and sequence must be non-zero") }
+	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
+		if snapshot.WALCheckpoints == nil { snapshot.WALCheckpoints = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointV1) }
+		if previous, exists := snapshot.WALCheckpoints[streamID]; exists {
+			if sequence < previous.ThroughSequence {
+				return false, fmt.Errorf("WAL checkpoint cannot move backwards from %d to %d", previous.ThroughSequence, sequence)
+			}
+			if sequence == previous.ThroughSequence {
+				if prefixHash != previous.WALPrefixHash {
+					return false, fmt.Errorf("WAL checkpoint sequence %d has a different prefix hash", sequence)
+				}
+				return false, nil
+			}
+		}
+		if snapshot.Revision == ^uint64(0) { return false, fmt.Errorf("coordination revision overflow") }
+		snapshot.WALCheckpoints[streamID] = ResourceRecoveryTaskConsumerWALCheckpointV1{
+			StreamID: streamID, ThroughSequence: sequence, WALPrefixHash: prefixHash,
+			CoordinationRevision: snapshot.Revision + 1, CreatedAt: time.Now(),
+		}
+		return true, nil
+	})
+}
+
+// GetWALCheckpoint returns the persisted checkpoint for one WAL stream.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCheckpoint(
+	ctx context.Context, streamID string,
+) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error) {
+	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerWALCheckpointV1{}, false, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerWALCheckpointV1{}, false, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerWALCheckpointV1{}, false, err }
+	if streamID == "" { return ResourceRecoveryTaskConsumerWALCheckpointV1{}, false, fmt.Errorf("WAL checkpoint stream ID must not be empty") }
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return ResourceRecoveryTaskConsumerWALCheckpointV1{}, false, err }
+	checkpoint, ok := snapshot.WALCheckpoints[streamID]
+	return checkpoint, ok, nil
+}
+
 // GetWALCommit returns the immutable effect associated with one task WAL
 // sequence. It is intended for replay scanners deciding whether a durable
 // frame has already crossed the coordination commit boundary.
