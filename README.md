@@ -1208,3 +1208,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-200 — Concurrent cleanup retry coordination](docs/P10-200.md)
+
+
+- [P10-201 — Context-aware serialization of ResourcePool.Close](docs/P10-201.md)

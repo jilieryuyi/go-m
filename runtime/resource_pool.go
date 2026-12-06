@@ -66,6 +66,8 @@ type resourcePoolEntry struct {
 // concurrent use. A failed final cleanup remains addressable for explicit
 // retry instead of silently discarding the resource.
 type ResourcePool struct {
+	// closeGate serializes Close attempts while allowing waiting callers to cancel.
+	closeGate chan struct{}
 	mu      sync.Mutex
 	entries map[string]*resourcePoolEntry
 	closed  bool
@@ -414,9 +416,10 @@ func (p *ResourcePool) Stats() ResourcePoolStats {
 	return stats
 }
 
-// Close prevents future acquisitions and releases all idle resources. It
-// returns ErrResourcePoolBusy without changing the pool when leases or
-// in-flight operations exist. Failed cleanup entries remain retryable.
+// Close prevents future acquisitions and releases all currently idle resources.
+// Leased and in-flight entries remain intact; a later Close can finish draining
+// them. Concurrent Close attempts are serialized and waiting is context-aware.
+// Failed cleanup entries remain retryable.
 func (p *ResourcePool) Close(ctx context.Context) error {
 	if p == nil {
 		return nil
@@ -427,6 +430,19 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	p.mu.Lock()
+	if p.closeGate == nil {
+		p.closeGate = make(chan struct{}, 1)
+	}
+	gate := p.closeGate
+	p.mu.Unlock()
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
 	p.mu.Lock()
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))

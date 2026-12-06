@@ -13391,3 +13391,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Waiting remains context-aware: a caller can cancel without interrupting the active cleanup attempt.
 - Added regressions for two concurrent retries converging on one successful cleanup and for cancellation of a retry waiter.
 - Local Go tests and race checks remain unverified. Recent GitHub Actions runs fail all jobs and job logs remain unavailable; no passing validation is claimed.
+
+
+## P10-201 — Context-aware serialization of ResourcePool.Close (2026-12-06)
+
+- Added a per-pool lazy one-slot Close gate, initialized under the pool mutex, so concurrent direct ResourcePool.Close calls cannot report transient busy errors solely because another Close is already cleaning entries.
+- Waiting Close calls can be canceled through their own context without interrupting the active shutdown attempt.
+- Updated the Close contract comment to reflect partial draining: leased and in-flight entries remain intact while idle entries can still be cleaned.
+- Added regressions for serialized concurrent Close calls and cancellation of a waiting Close caller.
+- Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.

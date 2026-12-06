@@ -379,3 +379,77 @@ func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
 	close(unblock)
 	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
 }
+
+
+func TestResourcePoolConcurrentCloseWaitsForActiveCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "close-shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.Close(context.Background()) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first Close did not enter cleanup")
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.Close(context.Background()) }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second Close returned while first cleanup was active: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+	if err := <-secondDone; err != nil { t.Fatalf("second Close: %v", err) }
+	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
+	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed { t.Fatalf("final pool stats = %+v", stats) }
+}
+
+func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "close-cancel", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.Close(context.Background()) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first Close did not enter cleanup")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.Close(ctx) }()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting Close error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting Close did not honor context cancellation")
+	}
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+}
