@@ -177,3 +177,65 @@ func TestRetireCommittedWALRotationIntentV1DoesNotStealLock(t *testing.T) {
 		t.Fatalf("retirement removed committed intent despite lock conflict: %v", err)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1RejectsSealedDigestMismatchWithoutPublishing(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	sealedPath := filepath.Join(dir, intent.Sealed.FileName)
+	data, err := os.ReadFile(sealedPath)
+	if err != nil { t.Fatal(err) }
+	data[len(data)-1] ^= 0xff
+	if err := os.WriteFile(sealedPath, data, 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted a sealed WAL digest mismatch")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.SourceGeneration || manifest.ActiveSegmentID != intent.Sealed.ID {
+		t.Fatalf("digest failure changed authoritative manifest: %+v", manifest)
+	}
+}
+
+func TestRecoverFileWALRotationV1RejectsUnexpectedManifestGeneration(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation = intent.TargetGeneration + 1
+	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, manifest); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted an unrelated manifest generation")
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != intent.TargetGeneration+1 {
+		t.Fatalf("recovery modified unrelated manifest generation: %+v", persisted)
+	}
+}
+
+func TestRecoverFileWALRotationV1RejectsNonEmptyReplacementActive(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	activePath := filepath.Join(dir, intent.NextActiveFileName)
+	if err := os.WriteFile(activePath, []byte("unexpected"), 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted a replacement active file containing data")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.SourceGeneration {
+		t.Fatalf("non-empty replacement rejection changed manifest: %+v", manifest)
+	}
+}
+
+func TestRecoverFileWALRotationV1RefusesOldActiveWriterLock(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	lockPath := filepath.Join(dir, intent.Sealed.FileName) + ".lock"
+	if err := os.WriteFile(lockPath, []byte("writer"), 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery proceeded while old active writer lock existed")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.SourceGeneration {
+		t.Fatalf("writer-lock rejection changed manifest: %+v", manifest)
+	}
+}
