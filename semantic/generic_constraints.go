@@ -445,8 +445,9 @@ func (s *GenericConstraintSet) UpdateSubtypeRelations(remove []GenericSubtypeRel
 	}
 	for _, relation := range add {
 		if err := staged.AddSubtypeRelation(relation.Sub, relation.Super); err != nil { return err }
-		locations := canonicalGenericRelationLocations(relation)
-		if err := staged.ReplaceSubtypeRelationOrigins(relation.Sub, relation.Super, locations); err != nil { return err }
+		for _, location := range canonicalGenericRelationLocations(relation) {
+			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
+		}
 	}
 	*s = *staged
 	return nil
