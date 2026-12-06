@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sort"
 	"sync"
 )
 
@@ -39,6 +40,7 @@ type HostRegistryCloser interface {
 
 type hostGeneration struct {
 	id        uint64
+	name      string
 	executor  HostExecutor
 	inflight  int
 	retired   bool
@@ -60,6 +62,14 @@ type HostFunctionSpec struct {
 	ExecutorName string
 	Parameters   []NativeParameter
 	Capabilities []string
+}
+
+// HostExecutorStatus is a point-in-time snapshot of one executor generation.
+type HostExecutorStatus struct {
+	Name       string
+	Generation uint64
+	State      string
+	InFlight   int
 }
 
 // HostRegistry owns named host executors and closes registered resources once.
@@ -113,16 +123,17 @@ func (r *HostRegistry) Register(name string, executor HostExecutor, capabilities
 	if r.executorInUseLocked(executor) {
 		return fmt.Errorf("%w: executor instance is already owned by this registry", ErrInvalidHostExecutor)
 	}
-	generation := r.newGenerationLocked(executor)
+	generation := r.newGenerationLocked(name, executor)
 	r.entries[name] = hostEntry{generation: generation, capabilities: allowed}
 	return nil
 }
 
 // newGenerationLocked creates a generation while r.mu is held.
-func (r *HostRegistry) newGenerationLocked(executor HostExecutor) *hostGeneration {
+func (r *HostRegistry) newGenerationLocked(name string, executor HostExecutor) *hostGeneration {
 	r.nextGeneration++
 	generation := &hostGeneration{
 		id:       r.nextGeneration,
+		name:     name,
 		executor: executor,
 		drained:  make(chan struct{}),
 	}
@@ -150,14 +161,23 @@ func (r *HostRegistry) ExecutorGeneration(name string) (uint64, error) {
 	return entry.generation.id, nil
 }
 
-// ReplaceExecutor publishes a new executor generation. New calls immediately
-// use the new generation; the method waits for calls using the retired
-// generation to finish before closing its resources. Capability grants must
-// remain identical so already-published NativeFunction descriptors stay valid.
-// Do not call this method synchronously from that executor's Execute method.
+// ReplaceExecutor publishes a new generation and waits until the old one drains.
 func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capabilities ...string) error {
+	return r.ReplaceExecutorContext(context.Background(), name, executor, capabilities...)
+}
+
+// ReplaceExecutorContext publishes a new executor generation. If ctx is
+// canceled while old calls are still running, the new generation remains
+// active and old-generation cleanup continues in the background.
+func (r *HostRegistry) ReplaceExecutorContext(ctx context.Context, name string, executor HostExecutor, capabilities ...string) error {
 	if r == nil || name == "" || executor == nil {
 		return ErrInvalidHostExecutor
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	requested := make(map[string]struct{}, len(capabilities))
 	for _, capability := range capabilities {
@@ -192,16 +212,55 @@ func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capab
 	if old.inflight == 0 {
 		close(old.drained)
 	}
-	entry.generation = r.newGenerationLocked(executor)
+	entry.generation = r.newGenerationLocked(name, executor)
 	r.entries[name] = entry
 	r.mu.Unlock()
 
-	<-old.drained
-	err := closeHostGeneration(old)
+	select {
+	case <-old.drained:
+		return r.finalizeGeneration(old)
+	case <-ctx.Done():
+		go func() { _ = r.finalizeGeneration(old) }()
+		return ctx.Err()
+	}
+}
+
+// finalizeGeneration closes a drained generation and removes it from tracking.
+// closeHostGeneration is idempotent so it can safely race HostRegistry.Close.
+func (r *HostRegistry) finalizeGeneration(generation *hostGeneration) error {
+	<-generation.drained
+	err := closeHostGeneration(generation)
 	r.mu.Lock()
-	delete(r.generations, old.id)
+	delete(r.generations, generation.id)
 	r.mu.Unlock()
 	return err
+}
+
+// ExecutorStatuses returns a stable snapshot of active and draining generations.
+func (r *HostRegistry) ExecutorStatuses() []HostExecutorStatus {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	statuses := make([]HostExecutorStatus, 0, len(r.generations))
+	for _, generation := range r.generations {
+		state := "active"
+		if generation.retired {
+			state = "draining"
+		}
+		statuses = append(statuses, HostExecutorStatus{
+			Name: generation.name, Generation: generation.id,
+			State: state, InFlight: generation.inflight,
+		})
+	}
+	sort.Slice(statuses, func(i, j int) bool {
+		if statuses[i].Name == statuses[j].Name {
+			return statuses[i].Generation < statuses[j].Generation
+		}
+		return statuses[i].Name < statuses[j].Name
+	})
+	return statuses
 }
 
 // executorInUseLocked prevents a single closable instance from being owned by
