@@ -164,8 +164,16 @@ func (r *SessionSharedResource) releaseFor(holder *EvaluationSession) error {
 		return nil
 	}
 	r.mu.Lock()
-	if r.released || r.holders[holder] == 0 {
+	if r.released {
 		r.mu.Unlock()
+		return nil
+	}
+	if r.holders[holder] == 0 {
+		retryable := r.refs == 0 && r.failed
+		r.mu.Unlock()
+		if retryable {
+			return r.RetryCleanup()
+		}
 		return nil
 	}
 	if r.holders[holder] == 1 {
