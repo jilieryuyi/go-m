@@ -92,6 +92,7 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 		}
 	}
 	s.componentGraphCache = graph
+	s.componentGraphAdjacency = adjacency
 	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
 	s.componentGraphCached = true
@@ -143,6 +144,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	}
 	if position[from] < position[to] {
 		graph.Edges = append(graph.Edges, [2]int{from, to})
+		s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
 		sort.Slice(graph.Edges, func(i, j int) bool {
 			if graph.Edges[i][0] != graph.Edges[j][0] {
 				return graph.Edges[i][0] < graph.Edges[j][0]
@@ -155,9 +157,10 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 
 	// A backward edge may still be acyclic. Search only in that case; finding
 	// from from the target proves that the new edge would merge SCCs.
-	adjacency := make([][]int, len(graph.Components))
-	for _, edge := range graph.Edges {
-		adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
+	adjacency := s.componentGraphAdjacency
+	if len(adjacency) != len(graph.Components) {
+		adjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
+		s.componentGraphAdjacency = adjacency
 	}
 	seen := make([]bool, len(graph.Components))
 	stack := []int{to}
@@ -177,6 +180,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		}
 	}
 	graph.Edges = append(graph.Edges, [2]int{from, to})
+	s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
 	sort.Slice(graph.Edges, func(i, j int) bool {
 		if graph.Edges[i][0] != graph.Edges[j][0] {
 			return graph.Edges[i][0] < graph.Edges[j][0]
@@ -190,6 +194,16 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	}
 	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
+}
+
+func genericComponentAdjacency(componentCount int, edges [][2]int) [][]int {
+	adjacency := make([][]int, componentCount)
+	for _, edge := range edges {
+		if edge[0] >= 0 && edge[0] < componentCount && edge[1] >= 0 && edge[1] < componentCount {
+			adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
+		}
+	}
+	return adjacency
 }
 
 func genericComponentTopologicalPositions(order []int, componentCount int) []int {
@@ -236,6 +250,7 @@ func (s *GenericConstraintSet) invalidateComponentGraphCache() {
 	}
 	s.componentGraphCached = false
 	s.componentGraphCache = GenericConstraintComponentGraph{}
+	s.componentGraphAdjacency = nil
 	s.componentGraphPosition = nil
 }
 
