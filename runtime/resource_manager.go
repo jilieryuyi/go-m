@@ -130,6 +130,7 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 		stats.Creating += poolStats.Creating
 		stats.Releasing += poolStats.Releasing
 		stats.FailedCleanup += poolStats.FailedCleanup
+		stats.Leaks += len(pool.Leaks(0))
 	}
 	return stats
 }
