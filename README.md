@@ -1120,3 +1120,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-176 — Dependent generic bounds](docs/P9-176.md)
 
 - [P9-177 — Nested dependent generic bounds](docs/P9-177.md)
+\n- [P9-178 — Cyclic generic constraint propagation](docs/P9-178.md)\n
