@@ -295,6 +295,21 @@ func TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(t *testing.T
 		}
 		plan.Steps = append(plan.Steps, step)
 	}
+	gateIndex := -1
+	for i, step := range plan.Steps {
+		for _, member := range step.Members {
+			if member.Identity.Member == "A" {
+				gateIndex = i
+			}
+		}
+	}
+	if gateIndex < 0 {
+		t.Fatal("A step missing from plan")
+	}
+	plan.Steps[0], plan.Steps[gateIndex] = plan.Steps[gateIndex], plan.Steps[0]
+	for i := range plan.Steps {
+		plan.Steps[i].Index = i
+	}
 
 	type execution struct {
 		report IncrementalExecutionReport
@@ -302,6 +317,7 @@ func TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(t *testing.T
 	}
 	firstDone := make(chan execution, 1)
 	secondDone := make(chan execution, 1)
+	secondStarted := make(chan struct{})
 	go func() {
 		report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 1)
 		firstDone <- execution{report: report, err: runErr}
@@ -312,9 +328,15 @@ func TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(t *testing.T
 		t.Fatal("first execution did not enter the blocking host thunk")
 	}
 	go func() {
+		close(secondStarted)
 		report, runErr := session.ExecuteIncrementalPlan(context.Background(), plan, 1)
 		secondDone <- execution{report: report, err: runErr}
 	}()
+	select {
+	case <-secondStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("second execution goroutine did not start")
+	}
 	select {
 	case result := <-secondDone:
 		t.Fatalf("second execution returned while first still owned the session: %+v", result)
