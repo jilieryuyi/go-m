@@ -3879,3 +3879,13 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Aggregate snapshot validation intentionally blocks a lease owner replacement while task-owner tokens still reference the old consumer/generation. The future handoff coordinator must update group membership, lease, and owner tokens in one transaction rather than weakening this invariant.
 - P10-240 has regression tests for lifecycle, cross-instance visibility, stale tokens, and prevention of orphaned ownership. Exact-HEAD CI and local Go validation remain unverified.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); the estimate is not raised by coordination integration alone.
+
+## 2026-12-07 P10-241 ownership/effect integration update
+
+- Added `ResourceRecoveryTaskConsumerCoordinationOwnershipStore`, implementing both the ownership activator and fenced-effect store contracts over the unified aggregate snapshot.
+- Ownership activation is monotonic across assignment epochs and member/lease generations. Same-epoch consumer replacement and generation rollback are rejected.
+- Fenced effect writes compare the complete active ownership token and append the immutable payload/hash record in the same global CAS transaction.
+- Effect IDs are idempotent per group/task; a repeated ID with different bytes is rejected. Reads return detached payload copies.
+- Regression tests cover valid aggregate fixtures, activation, idempotent and conflicting writes, old-epoch fencing, concurrent duplicate commits, and invalid/cancelled inputs.
+- P10-241 is an adapter milestone, not yet the complete group/lease/owner/effect handoff. The current snapshot validator deliberately requires owner references to resolve to a group member and lease generation.
+- Exact-HEAD Go formatting, compilation, tests, race, vet, and CI remain unverified. Overall project estimate remains approximately 38% (33–43%, low confidence).
