@@ -70,6 +70,11 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	if err != nil { return nil, err }
 	groups, err := groupCommittedTaskOperations(records, runID, c.CompletionManifests)
 	if err != nil { return nil, err }
+	for _, record := range records {
+		if record.State == TableIncrementalTaskResultCommitted {
+			if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return nil, err }
+		}
+	}
 	pending := append([]committedTaskOperationGroup(nil), groups...)
 	receipts := make([]TableIncrementalRunRecoveryReceipt, 0)
 	for len(pending) > 0 {
