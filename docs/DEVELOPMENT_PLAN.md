@@ -6065,3 +6065,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Wire the source-aware entry point into every AST-driven generic invocation analysis path.
 - [ ] Cover named, optional, nested callback, and dependent-bound argument evidence end to end.
 - [ ] Restore a reliable CI signal and run the complete Go test suite.
+
+
+## P9-199 — Canonical invocation binding for generic source evidence
+
+- [x] Reuse the canonical invocation argument binder when mapping generic evidence to AST argument spans.
+- [x] Cover mixed named and positional arguments, including a named first parameter followed by a positional argument.
+- [x] Preserve nested evidence-path prefix matching.
+- [ ] Add generic signature construction from a future generic declaration syntax or external signature provider.
+- [ ] Run local Go tests and restore a reliable CI signal with retrievable job logs.
