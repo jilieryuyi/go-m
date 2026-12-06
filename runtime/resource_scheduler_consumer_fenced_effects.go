@@ -50,7 +50,11 @@ func NewMemoryResourceRecoveryTaskConsumerFencedEffectStore() *MemoryResourceRec
 	}
 }
 
-// ActivateOwnership installs the currently authorized token for a task.
+// ActivateOwnership installs the token that will be authoritative at the
+// effect boundary. Callers should activate the planned next owner before
+// publishing the new assignment or exposing its grants; then old writes are
+// fenced before the new consumer starts work. Do not activate an owner from an
+// uncommitted plan unless the caller controls that publication sequence.
 // Epochs and generations may only move forward. A different owner cannot
 // replace an owner within the same assignment epoch.
 func (s *MemoryResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken) error {
