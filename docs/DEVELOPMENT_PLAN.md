@@ -6221,3 +6221,10 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Avoid guessed primary/evidence/related source locations when argument binding is invalid.
 - [x] Add regression tests for duplicate/unknown named arguments, excess positional arguments, and missing argument values combined with generic constraint conflicts.
 - [ ] Run focused semantic tests and the complete validation suite on a functioning runner.
+
+
+## P9-948 — Reject missing invocation argument nodes
+
+- [x] Diagnose nil argument entries instead of silently shifting later positional bindings.
+- [x] Cover nil-node positional shifts with a generic diagnostic source-mapping regression test.
+- [ ] Run focused semantic tests and full validation when CI logs/runner are available.
