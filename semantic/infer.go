@@ -340,7 +340,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				if actualFunction.Return != nil {
 					actualFunction.Return = typePointer(CloneType(typ))
 				}
-				instantiated, _, genericErr := generic.InstantiateWithCaches(actualFunction, in.genericInferenceCache, in.genericInstantiationCache)
+				instantiated, _, genericErr := generic.InstantiateFromASTWithCaches(actualFunction, n, "", in.genericInferenceCache, in.genericInstantiationCache)
 				if genericErr != nil {
 					span := n.GetSpan()
 					if argumentSpan, ok := genericBuiltinErrorSpan(genericErr, bindings, fn.Parameters); ok {
