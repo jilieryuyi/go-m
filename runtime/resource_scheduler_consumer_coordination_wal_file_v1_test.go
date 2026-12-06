@@ -193,3 +193,19 @@ func TestFileResourceRecoveryTaskConsumerWALV1CloseReleasesLockWithoutOpenFile(t
 		t.Fatalf("Close left writer lock behind: stat error=%v", err)
 	}
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1SymlinkedParentSharesWriterLock(t *testing.T) {
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real")
+	aliasDir := filepath.Join(root, "alias")
+	if err := os.Mkdir(realDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Symlink(realDir, aliasDir); err != nil {
+		t.Skipf("symlink unavailable on this platform: %v", err)
+	}
+	first, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(realDir, "events.wal"))
+	if err != nil { t.Fatal(err) }
+	defer first.Close()
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(aliasDir, "events.wal")); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
+		t.Fatalf("symlink alias opener error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
+	}
+}
