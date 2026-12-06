@@ -153,12 +153,33 @@ func (t *IncrementalExecutionTracker) StartNext() (int, bool) {
 		index := t.readyQueue[t.readyQueueHead]
 		t.readyQueueHead++
 		if t.steps[index].State != IncrementalStepReady {
+			t.compactReadyQueueLocked()
 			continue
 		}
 		t.steps[index].State = IncrementalStepRunning
+		t.compactReadyQueueLocked()
 		return index, true
 	}
+	t.readyQueue = nil
+	t.readyQueueHead = 0
 	return 0, false
+}
+
+// compactReadyQueueLocked releases consumed queue entries. It is called only
+// while mu is held; compaction is amortized because it runs after at least
+// half of the backing slice has been consumed.
+func (t *IncrementalExecutionTracker) compactReadyQueueLocked() {
+	if t.readyQueueHead == len(t.readyQueue) {
+		t.readyQueue = nil
+		t.readyQueueHead = 0
+		return
+	}
+	if t.readyQueueHead < 1024 || t.readyQueueHead*2 < len(t.readyQueue) {
+		return
+	}
+	remaining := copy(t.readyQueue, t.readyQueue[t.readyQueueHead:])
+	t.readyQueue = t.readyQueue[:remaining]
+	t.readyQueueHead = 0
 }
 
 // Complete marks a running step complete and releases newly-ready dependents.
