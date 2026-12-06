@@ -289,3 +289,97 @@ func TestIncrementalExecutionTrackerCompactsConsumedReadyQueue(t *testing.T) {
 		t.Fatalf("exhausted queue retained entries: head=%d len=%d", tracker.readyQueueHead, len(tracker.readyQueue))
 	}
 }
+
+
+func TestIncrementalExecutionTrackerMultipleFailuresShareBlockedClosure(t *testing.T) {
+	a := semantic.MemberIdentity{Section:"Main", Member:"A"}
+	b := semantic.MemberIdentity{Section:"Main", Member:"B"}
+	c := semantic.MemberIdentity{Section:"Main", Member:"C"}
+	d := semantic.MemberIdentity{Section:"Main", Member:"D"}
+	e := semantic.MemberIdentity{Section:"Main", Member:"E"}
+	tracker := NewIncrementalExecutionTracker(IncrementalExecutionPlan{Steps: []IncrementalExecutionStep{
+		{Index:0, Members: []EvaluationPlanMember{{Identity:a}}},
+		{Index:1, Members: []EvaluationPlanMember{{Identity:b}}},
+		{Index:2, Members: []EvaluationPlanMember{{Identity:c, Dependencies: []semantic.MemberIdentity{a,b}}}},
+		{Index:3, Members: []EvaluationPlanMember{{Identity:d, Dependencies: []semantic.MemberIdentity{c}}}},
+		{Index:4, Members: []EvaluationPlanMember{{Identity:e}}},
+	}})
+	for _, expected := range []int{0,1,4} {
+		index, ok := tracker.StartNext()
+		if !ok || index != expected { t.Fatalf("claim = (%d,%v), want (%d,true)", index, ok, expected) }
+	}
+	if err := tracker.Fail(0, errors.New("A failed")); err != nil { t.Fatal(err) }
+	if err := tracker.Fail(1, errors.New("B failed")); err != nil { t.Fatal(err) }
+	if err := tracker.Complete(4); err != nil { t.Fatal(err) }
+	got := tracker.Snapshot()
+	want := []IncrementalStepState{
+		IncrementalStepFailed, IncrementalStepFailed,
+		IncrementalStepBlocked, IncrementalStepBlocked,
+		IncrementalStepCompleted,
+	}
+	for index, state := range want {
+		if got[index].State != state {
+			t.Errorf("step %d state=%s want=%s", index, got[index].State, state)
+		}
+	}
+	if got[2].Error != "blocked by failed prerequisite step 0" {
+		t.Errorf("shared dependent error changed after second failure: %q", got[2].Error)
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("failed or blocked work was unexpectedly made runnable")
+	}
+}
+
+func TestIncrementalExecutionTrackerHighFanInAndFanOut(t *testing.T) {
+	const roots = 32
+	const leaves = 512
+	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, 1+roots+leaves)}
+	center := semantic.MemberIdentity{Section:"Graph", Member:"Center"}
+	plan.Steps[0] = IncrementalExecutionStep{Index:0, Members: []EvaluationPlanMember{{Identity:center}}}
+	rootIDs := make([]semantic.MemberIdentity, roots)
+	for i := 0; i < roots; i++ {
+		rootIDs[i] = semantic.MemberIdentity{Section:"Graph", Member:fmt.Sprintf("Root%d", i)}
+		plan.Steps[i+1] = IncrementalExecutionStep{
+			Index:i+1,
+			Members: []EvaluationPlanMember{{Identity:rootIDs[i], Dependencies: []semantic.MemberIdentity{center}}},
+		}
+	}
+	// A high-fan-in node depends on every root, followed by a high-fan-out
+	// layer. It is intentionally separate from the center's direct fan-out.
+	hub := semantic.MemberIdentity{Section:"Graph", Member:"Hub"}
+	hubDependencies := append([]semantic.MemberIdentity(nil), rootIDs...)
+	plan.Steps[roots+1] = IncrementalExecutionStep{
+		Index:roots+1,
+		Members: []EvaluationPlanMember{{Identity:hub, Dependencies:hubDependencies}},
+	}
+	for i := 0; i < leaves; i++ {
+		identity := semantic.MemberIdentity{Section:"Graph", Member:fmt.Sprintf("Leaf%d", i)}
+		plan.Steps[roots+2+i] = IncrementalExecutionStep{
+			Index:roots+2+i,
+			Members: []EvaluationPlanMember{{Identity:identity, Dependencies: []semantic.MemberIdentity{hub}}},
+		}
+	}
+
+	tracker := NewIncrementalExecutionTracker(plan)
+	index, ok := tracker.StartNext()
+	if !ok || index != 0 { t.Fatalf("center claim=(%d,%v)", index, ok) }
+	if err := tracker.Complete(0); err != nil { t.Fatal(err) }
+	for expected := 1; expected <= roots; expected++ {
+		index, ok = tracker.StartNext()
+		if !ok || index != expected { t.Fatalf("root claim=(%d,%v), want %d", index, ok, expected) }
+		if err := tracker.Complete(index); err != nil { t.Fatal(err) }
+	}
+	index, ok = tracker.StartNext()
+	if !ok || index != roots+1 { t.Fatalf("hub claim=(%d,%v)", index, ok) }
+	if err := tracker.Complete(index); err != nil { t.Fatal(err) }
+	for expected := roots+2; expected < len(plan.Steps); expected++ {
+		index, ok = tracker.StartNext()
+		if !ok || index != expected { t.Fatalf("leaf claim=(%d,%v), want %d", index, ok, expected) }
+		if err := tracker.Complete(index); err != nil { t.Fatal(err) }
+	}
+	for _, step := range tracker.Snapshot() {
+		if step.State != IncrementalStepCompleted {
+			t.Fatalf("step %d ended in %s", step.Index, step.State)
+		}
+	}
+}
