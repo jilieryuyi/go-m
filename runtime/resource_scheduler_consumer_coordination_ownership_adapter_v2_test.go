@@ -136,3 +136,75 @@ func TestCoordinationOwnershipAdapterV2EffectHistoryValidation(t *testing.T) {
 	if snapshot.Effects[0].PayloadHash != sha256.Sum256(payload) { t.Fatal("effect hash mismatch") }
 	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil { t.Fatalf("valid v2 snapshot rejected: %v", err) }
 }
+
+func TestCoordinationOwnershipAdapterV2CommitWALFencedSequenceAndIdempotency(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+
+	if err := adapter.CommitWALFenced(ctx, token, 0, "zero", []byte("zero")); err == nil {
+		t.Fatal("zero WAL sequence accepted")
+	}
+	if err := adapter.CommitWALFenced(ctx, token, 10, "effect-10", []byte("ten")); err != nil { t.Fatal(err) }
+	if err := adapter.CommitWALFenced(ctx, token, 10, "effect-10", []byte("ten")); err != nil {
+		t.Fatalf("same WAL frame retry was not idempotent: %v", err)
+	}
+	if err := adapter.CommitWALFenced(ctx, token, 10, "different-id", []byte("duplicate sequence")); err == nil {
+		t.Fatal("duplicate WAL sequence accepted for same task")
+	}
+	if err := adapter.CommitWALFenced(ctx, token, 9, "effect-9", []byte("older")); err == nil {
+		t.Fatal("out-of-order WAL sequence accepted")
+	}
+	if err := adapter.CommitWALFenced(ctx, token, 11, "effect-11", []byte("eleven")); err != nil { t.Fatal(err) }
+
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if len(snapshot.Effects) != 2 || snapshot.Effects[0].WALSequence != 10 || snapshot.Effects[1].WALSequence != 11 {
+		t.Fatalf("unexpected WAL effect history: %+v", snapshot.Effects)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil { t.Fatalf("valid WAL effect history rejected: %v", err) }
+}
+
+func TestCoordinationOwnershipAdapterV2CommitWALFencedRejectsStaleOwner(t *testing.T) {
+	ctx := context.Background()
+	store, old := newV2OwnershipFixture(t)
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.ActivateOwnership(ctx, old); err != nil { t.Fatal(err) }
+
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	group := snapshot.Groups["g"]
+	now := time.Now()
+	group.Revision++
+	group.Epoch++
+	group.Assignment = ResourceRecoveryTaskConsumerAssignment{
+		GroupID: "g", Epoch: group.Epoch, TasksByConsumer: map[string][]string{"b": {"task"}},
+	}
+	group.Rebalance = &ResourceRecoveryTaskConsumerRebalanceSnapshot{
+		GroupID: "g", Epoch: group.Epoch, Phase: ResourceRecoveryTaskConsumerRebalanceCommitted,
+		PendingRevocations: map[string][]string{}, AcknowledgedRevocations: map[string][]string{},
+		GrantsByConsumer: map[string][]string{}, Assignment: cloneResourceRecoveryTaskConsumerAssignment(group.Assignment),
+	}
+	snapshot.Groups["g"] = group
+	snapshot.Leases["g"]["b"] = ResourceRecoveryTaskEventConsumerLease{
+		GroupID: "g", ConsumerID: "b", Generation: 2, ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
+	}
+	next := ResourceRecoveryTaskConsumerOwnershipToken{
+		GroupID: "g", ConsumerID: "b", TaskID: "task", AssignmentEpoch: group.Epoch,
+		MemberGeneration: 1, LeaseGeneration: 2,
+	}
+	snapshot.Owners[0] = next
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
+
+	if err := adapter.CommitWALFenced(ctx, old, 12, "late", []byte("stale")); err == nil {
+		t.Fatal("stale owner committed WAL-backed effect after handoff")
+	}
+	if err := adapter.ActivateOwnership(ctx, next); err != nil { t.Fatal(err) }
+	if err := adapter.CommitWALFenced(ctx, next, 12, "current", []byte("accepted")); err != nil {
+		t.Fatalf("current owner WAL commit failed: %v", err)
+	}
+}
