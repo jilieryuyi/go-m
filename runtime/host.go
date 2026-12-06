@@ -338,7 +338,7 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 }
 
 // RegisterNativeFunctions builds and atomically registers a batch of host-backed
-// M functions. The HostRegistry read lock spans adapter construction and the
+// M functions. The HostRegistry exclusive lock spans adapter construction and the
 // NativeRegistry commit, so Close cannot shut down an executor halfway through
 // a successful registration. Any invalid spec or NativeRegistry conflict
 // leaves the target registry unchanged.
