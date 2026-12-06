@@ -35,6 +35,12 @@ type ResourceRecoverySchedulerStats struct {
 type resourceRecoveryTask struct {
 	pool string
 	key string
+	ctx context.Context
+}
+
+type resourceRecoveryTaskKey struct {
+	pool string
+	key string
 }
 
 // ResourceRecoveryScheduler retries failed resource cleanups with bounded
@@ -46,7 +52,7 @@ type ResourceRecoveryScheduler struct {
 	queue chan resourceRecoveryTask
 	mu sync.Mutex
 	closing bool
-	pending map[resourceRecoveryTask]struct{}
+	pending map[resourceRecoveryTaskKey]struct{}
 	running int
 	succeeded uint64
 	failed uint64
@@ -66,7 +72,7 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if config.MaxBackoff < config.BaseBackoff { return nil, fmt.Errorf("maximum backoff must be greater than or equal to base backoff") }
 	s := &ResourceRecoveryScheduler{
 		manager: manager, config: config, queue: make(chan resourceRecoveryTask, config.QueueCapacity),
-		pending: make(map[resourceRecoveryTask]struct{}), done: make(chan struct{}),
+		pending: make(map[resourceRecoveryTaskKey]struct{}), done: make(chan struct{}),
 	}
 	s.workers.Add(config.Workers)
 	for i := 0; i < config.Workers; i++ { go s.worker() }
@@ -77,16 +83,25 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 // Schedule enqueues one failed cleanup. Duplicate pending or running tasks are
 // coalesced. It never blocks; a full queue is reported to the caller.
 func (s *ResourceRecoveryScheduler) Schedule(pool, key string) error {
+	return s.ScheduleContext(context.Background(), pool, key)
+}
+
+// ScheduleContext enqueues a cleanup retry bound to ctx. Canceling ctx stops
+// further attempts and interrupts an exponential-backoff wait.
+func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, key string) error {
 	if s == nil { return fmt.Errorf("nil resource recovery scheduler") }
+	if ctx == nil { return fmt.Errorf("nil recovery task context") }
+	if err := ctx.Err(); err != nil { return err }
 	if pool == "" || key == "" { return fmt.Errorf("resource pool and key must not be empty") }
-	task := resourceRecoveryTask{pool: pool, key: key}
+	task := resourceRecoveryTask{pool: pool, key: key, ctx: ctx}
+	taskKey := resourceRecoveryTaskKey{pool: pool, key: key}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing { return ErrResourceRecoverySchedulerClosed }
-	if _, exists := s.pending[task]; exists { return nil }
+	if _, exists := s.pending[taskKey]; exists { return nil }
 	select {
 	case s.queue <- task:
-		s.pending[task] = struct{}{}
+		s.pending[taskKey] = struct{}{}
 		return nil
 	default:
 		return ErrResourceRecoveryQueueFull
@@ -102,7 +117,7 @@ func (s *ResourceRecoveryScheduler) worker() {
 		err := s.retry(task)
 		s.mu.Lock()
 		s.running--
-		delete(s.pending, task)
+		delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
 		if err != nil { s.failed++ } else { s.succeeded++ }
 		s.mu.Unlock()
 	}
@@ -114,7 +129,8 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 		s.mu.Lock()
 		s.attempts++
 		s.mu.Unlock()
-		lastErr = s.manager.RetryCleanup(context.Background(), task.pool, task.key)
+		if err := task.ctx.Err(); err != nil { return err }
+		lastErr = s.manager.RetryCleanup(task.ctx, task.pool, task.key)
 		if lastErr == nil { return nil }
 		if attempt == s.config.MaxAttempts { break }
 		delay := s.config.BaseBackoff
@@ -123,7 +139,13 @@ func (s *ResourceRecoveryScheduler) retry(task resourceRecoveryTask) error {
 			delay *= 2
 		}
 		if delay > s.config.MaxBackoff { delay = s.config.MaxBackoff }
-		time.Sleep(delay)
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+		case <-task.ctx.Done():
+			if !timer.Stop() { <-timer.C }
+			return task.ctx.Err()
+		}
 	}
 	return lastErr
 }
