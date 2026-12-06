@@ -179,8 +179,11 @@ func (s *MemoryResourceRecoveryTaskStore) Delete(ctx context.Context, id string)
 
 func (s *MemoryResourceRecoveryTaskStore) SubscribeTaskEvents(filter ResourceRecoveryTaskEventFilter, buffer int) (*ResourceRecoveryTaskEventSubscription, error) {
 	if s == nil { return nil, fmt.Errorf("nil recovery task store") }
+	s.mu.Lock()
 	if s.dispatcher == nil { s.dispatcher = NewResourceRecoveryTaskEventDispatcher() }
-	return s.dispatcher.Subscribe(filter, buffer)
+	dispatcher := s.dispatcher
+	s.mu.Unlock()
+	return dispatcher.Subscribe(filter, buffer)
 }
 
 func (s *MemoryResourceRecoveryTaskStore) ListEvents(ctx context.Context, taskID string) ([]ResourceRecoveryTaskEvent, error) {
