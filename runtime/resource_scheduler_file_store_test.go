@@ -396,3 +396,24 @@ func TestFileResourceRecoveryTaskStorePersistsExecutorPayloadAndResult(t *testin
 		t.Fatalf("executor metadata did not survive reopen: %+v", got)
 	}
 }
+
+
+func TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.json")
+	store, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	record := ResourceRecoveryTaskRecord{ID:recoveryTaskID("audit","task"), Pool:"audit", Key:"task", State:ResourceRecoveryTaskPending, CreatedAt:time.Now(), UpdatedAt:time.Now()}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskSucceeded
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskCanceled
+	if err := store.Save(context.Background(), record); err == nil { t.Fatal("expected terminal state transition to be rejected") }
+	reopened, err := NewFileResourceRecoveryTaskStore(path)
+	if err != nil { t.Fatal(err) }
+	events, err := reopened.ListEvents(context.Background(), record.ID)
+	if err != nil { t.Fatal(err) }
+	if len(events) != 3 { t.Fatalf("event count = %d, want 3: %+v", len(events), events) }
+	if events[0].To != ResourceRecoveryTaskPending || events[1].To != ResourceRecoveryTaskRunning || events[2].To != ResourceRecoveryTaskSucceeded { t.Fatalf("unexpected persisted event sequence: %+v", events) }
+}
