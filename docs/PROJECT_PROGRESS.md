@@ -3732,3 +3732,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-182 multi-binder inference regression coverage: added direct `GenericSignature.Instantiate` tests proving independent inference for T and U through nested List and Table/Record parameters, complete substitution through a nested Record return, and a stable binder-specific error when a declared but unused type variable cannot be inferred. Existing solver behavior is exercised; no new syntax or broader conformance claim is made. See [P9-182](P9-182.md). CI remains unresolved because recent jobs failed without step records or retrievable logs; local Go validation was not run.
+
+
+- P9-183 declared generic-bound propagation: non-dependent declared lower/upper bounds now enter the generic constraint solver before inference; direct binder-to-binder bounds become subtype relations, allowing SCC/worklist propagation to infer a binder with no direct concrete argument evidence. Added lower- and upper-bound direction regressions. Dependent structural bounds remain post-inference checks pending a dedicated structural dependent-bound solver. See [P9-183](P9-183.md). Local Go validation not run; Actions diagnostics remain unavailable.
