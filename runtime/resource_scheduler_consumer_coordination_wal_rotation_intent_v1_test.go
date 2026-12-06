@@ -86,7 +86,7 @@ func (f walRotationIntentFaultTempV1) Write(data []byte) (int,error) {
 	if f.stage=="short-write" { n:=len(data)/2; _,err:=f.walRotationIntentTempFileV1.Write(data[:n]); return n,err }
 	return f.walRotationIntentTempFileV1.Write(data)
 }
-func (f walRotationIntentFaultTempV1) Sync() error { if f.stage=="sync" { return f.failure }; return f.walRotationIntentTempFileV1.Sync() }
+func (f walRotationIntentFaultTempV1) Sync() error { if f.stage=="sync" || f.stage=="remove" { return f.failure }; return f.walRotationIntentTempFileV1.Sync() }
 func (f walRotationIntentFaultTempV1) Close() error { err:=f.walRotationIntentTempFileV1.Close(); if f.stage=="close" { return f.failure }; return err }
 
 type walRotationIntentFaultDirV1 struct { syncErr, closeErr error }
