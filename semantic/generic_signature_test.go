@@ -2089,3 +2089,32 @@ func TestGenericStructuralBoundPropagationOrderUsesDependencyGraph(t *testing.T)
 		t.Fatalf("cycle order is nondeterministic: %v vs %v", firstNames, secondNames)
 	}
 }
+
+func TestGenericStructuralBoundPropagationGroupsStronglyConnectedDependencies(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	parameters := []GenericParameter{
+		{Name: "V", UpperBound: typePointer(list(tVar))},
+		{Name: "U", UpperBound: typePointer(list(tVar))},
+		{Name: "T", UpperBound: typePointer(list(uVar))},
+		{Name: "W"},
+	}
+	components := genericStructuralBoundPropagationComponents(parameters)
+	got := make([]string, len(components))
+	for index, component := range components {
+		names := make([]string, len(component))
+		for memberIndex, parameter := range component { names[memberIndex] = parameter.Name }
+		got[index] = strings.Join(names, ",")
+	}
+	want := []string{"T,U", "V", "W"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("dependency components = %v, want %v", got, want)
+	}
+	flattened := genericStructuralBoundPropagationOrder(parameters)
+	flatNames := make([]string, len(flattened))
+	for index, parameter := range flattened { flatNames[index] = parameter.Name }
+	if strings.Join(flatNames, ",") != "T,U,V,W" {
+		t.Fatalf("flattened propagation order = %v, want [T U V W]", flatNames)
+	}
+}
