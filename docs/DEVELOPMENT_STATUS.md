@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-115 — Stack-safe semantic type graph cloning
+
+- Replaced recursive type graph cloning with an explicit work stack.
+- Pointer nodes are memoized before their contents are scheduled, retaining shared-subgraph identity and recursive pointer edges.
+- Field and parameter slices are detached while preserving nil versus non-nil empty slices.
+- Added a 20,000-level nested pointer-graph clone regression and slice-shape coverage.
+- Exact-HEAD formatting and tests remain unverified because GitHub Actions continues to report runner_id=0 and zero executed steps.
+
+
 ### P9-114 — Stack-safe semantic type formatting
 
 - Replaced recursive `Type.String()` traversal with an explicit task stack.
