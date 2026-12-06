@@ -12536,3 +12536,13 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 ### P9-209 exact-HEAD validation update
 
 GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation: all five jobs reported `runner_id: 0`, an empty runner name, and zero steps. No Go test, formatting, race, vet, or fuzz command started. This is an infrastructure/runner-allocation failure, not evidence of a source-level test failure and not a passing validation result.
+
+
+## P9-210 — Declared generic-bound provenance integration (2026-12-06)
+
+- Generic signature instantiation now calls `AddSubtypeRelationAt` for direct variable-to-variable dependent lower and upper bounds, passing the corresponding `LowerBoundLocation` or `UpperBoundLocation`.
+- This connects declaration metadata already present on `GenericParameter` to stable relation IDs, graph snapshots, solver propagation edges, and structured diagnostics.
+- Added a regression for a declared `A <: B` lower-bound relation whose propagated evidence contributes to a conflict on `B`; it checks relation identity, original endpoints, propagation direction, exact source span, and related diagnostic location.
+- Public APIs and behavior for signatures without source spans remain unchanged.
+- Structural dependent-bound source attribution remains a follow-up.
+- Validation remains unverified: no local Go commands ran, and GitHub Actions has repeatedly failed before runner allocation (zero steps, `runner_id: 0`).
