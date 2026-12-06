@@ -13079,3 +13079,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added checks that incremental scheduled SCC components and cyclic components match the current graph's dependency-first schedule restricted to affected members.
 - Added a three-transition member type cache test: invalidated entries must be absent, unaffected entries must migrate, and recomputed entries seed the next snapshot transition.
 - Added `docs/P10-143.md`. Go test/race/vet execution remains pending a functioning CI runner.
+
+
+## P10-144 — Independent SCC oracle and incremental planning benchmark (2026-12-06)
+
+- Added an independent SCC oracle based on filtered occurrence-edge adjacency and mutual reachability, avoiding production SCC/scheduling helpers.
+- Added deterministic cycle creation, cycle splitting, and overlapping-cycle transitions; compare incremental component partitions for value, type, and combined dependency kinds.
+- Added dependency-first ordering assertions for scheduled cross-component edges.
+- Added a benchmark comparing full dependency graph rebuild with kind-aware incremental plan construction at 100, 500, and 1,000 members.
+- Added `docs/P10-144.md`. Tests and benchmarks are committed but not executed; CI runner allocation must be restored before reporting results.
