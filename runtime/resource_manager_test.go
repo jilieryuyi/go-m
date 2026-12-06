@@ -430,3 +430,54 @@ func TestResourceManagerCloseRetriesFailedPoolAndAuditsOutcome(t *testing.T) {
 		t.Fatalf("missing close audit transitions: %+v",actions)
 	}
 }
+
+
+func TestResourceManagerDependencyRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	ctx := context.WithValue(context.Background(),key,"rollback-marker")
+	manager := NewResourceManager()
+	var cleanupValue any
+	dependencyFactory := func(context.Context)(any,func(context.Context)error,error){
+		return "dependency",func(cleanupCtx context.Context)error{
+			cleanupValue = cleanupCtx.Value(key)
+			return nil
+		},nil
+	}
+	_,_,err := manager.AcquireWithDependencies(ctx,"app","service","",[]ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:dependencyFactory},
+		{PoolName:"infra",Key:"network",Factory:func(context.Context)(any,func(context.Context)error,error){
+			return nil,nil,errors.New("dependency creation failed")
+		}},
+	},func(context.Context)(any,func(context.Context)error,error){
+		t.Fatal("primary factory must not run")
+		return nil,nil,nil
+	})
+	if err == nil { t.Fatal("expected dependency acquisition failure") }
+	if cleanupValue != "rollback-marker" { t.Fatalf("rollback context value = %v",cleanupValue) }
+}
+
+func TestEvaluationSessionResourceRegistrationRollbackPreservesContextValues(t *testing.T) {
+	type contextKey struct{}
+	key := contextKey{}
+	session := newResourceTestSession(t, 9901)
+	manager := NewResourceManager()
+	var cleanupValue any
+	ctx := context.WithValue(context.Background(),key,"session-rollback-marker")
+	_,_,err := session.AcquireResource(ctx,manager,"pool","resource",func(context.Context)(any,func(context.Context)error,error){
+		return "value",func(cleanupCtx context.Context)error{
+			cleanupValue = cleanupCtx.Value(key)
+			return nil
+		},nil
+	})
+	if err != nil { t.Fatalf("first acquisition: %v",err) }
+	if err := session.Close(context.Background()); err != nil { t.Fatal(err) }
+	// A closed session rejects registration after the resource has been acquired;
+	// the manager's existing pool entry can still be leased and must roll back.
+	_,_,err = session.AcquireResource(ctx,manager,"pool","resource",func(context.Context)(any,func(context.Context)error,error){
+		t.Fatal("existing resource factory must not run")
+		return nil,nil,nil
+	})
+	if err == nil { t.Fatal("expected registration failure on closed session") }
+	if cleanupValue != "session-rollback-marker" { t.Fatalf("rollback context value = %v",cleanupValue) }
+}
