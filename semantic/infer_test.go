@@ -1701,6 +1701,15 @@ func TestResolutionTracksLexicalClosureCaptures(t *testing.T) {
 	if len(captured) != 1 || captured[0].Name != "captured" || captured[0].Kind != SymbolLetBinding {
 		t.Fatalf("captured symbols = %#v; want only outer let binding captured", captured)
 	}
+	inferred := InferTypes(program, resolution)
+	variables := inferred.CapturedVariables(function)
+	if len(variables) != 1 || variables[0].Symbol != captured[0] || variables[0].Type.String() != "number" {
+		t.Fatalf("typed closure environment = %#v; want captured:number", variables)
+	}
+	variables[0].Type.Name = "mutated"
+	if got := inferred.CapturedVariables(function)[0].Type.String(); got != "number" {
+		t.Fatalf("mutating captured type snapshot changed inference result: %s", got)
+	}
 	// The accessor returns a detached slice while preserving canonical symbols.
 	captured[0] = nil
 	if got := resolution.CapturedSymbols(function); len(got) != 1 || got[0] == nil || got[0].Name != "captured" {
@@ -1727,6 +1736,11 @@ func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
 	captured := resolution.CapturedSymbols(innerFunction)
 	if len(captured) != 1 || captured[0].Kind != SymbolParameter || captured[0].Name != "outer" {
 		t.Fatalf("inner closure captures = %#v; want outer parameter", captured)
+	}
+	inferred := InferTypes(program, resolution)
+	variables := inferred.CapturedVariables(innerFunction)
+	if len(variables) != 1 || variables[0].Type.String() != "number" {
+		t.Fatalf("typed nested closure environment = %#v; want outer:number", variables)
 	}
 	if outerCaptures := resolution.CapturedSymbols(outerFunction); len(outerCaptures) != 0 {
 		t.Fatalf("outer function unexpectedly captures its own parameter: %#v", outerCaptures)
