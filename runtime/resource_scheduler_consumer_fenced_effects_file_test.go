@@ -1,5 +1,6 @@
 package runtime
 import (
+	"encoding/json"
 	"context"
 	"fmt"
 	"sync"
@@ -124,4 +125,34 @@ func TestFileFencedEffectStoreRevisionCASAcrossInstances(t *testing.T) {
 	if revision,err:=second.Revision(ctx); err!=nil || revision!=1 { t.Fatalf("durable revision=%d err=%v",revision,err) }
 	if err:=second.ActivateOwnership(ctx,tokenB); err!=nil { t.Fatalf("unconditional serialized activation failed: %v",err) }
 	if revision,err:=first.Revision(ctx); err!=nil || revision!=2 { t.Fatalf("first instance did not refresh revision: %d %v",revision,err) }
+}
+
+
+func TestFileFencedEffectStoreRejectsRevisionOverflow(t *testing.T) {
+	ctx:=context.Background()
+	path:=filepath.Join(t.TempDir(),"overflow.json")
+	snapshot:=resourceRecoveryTaskConsumerFenceFile{Version:2,Revision:^uint64(0),Owners:[]resourceRecoveryTaskConsumerFenceOwnerRecord{},Effects:[]ResourceRecoveryTaskConsumerFencedEffect{}}
+	data,err:=json.Marshal(snapshot)
+	if err!=nil { t.Fatal(err) }
+	if err:=os.WriteFile(path,data,0600); err!=nil { t.Fatal(err) }
+	store,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path)
+	if err!=nil { t.Fatal(err) }
+	token:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"c",TaskID:"t",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	if err:=store.ActivateOwnership(ctx,token); err==nil { t.Fatal("ownership activation wrapped the maximum file revision") }
+	if revision,err:=store.Revision(ctx); err!=nil || revision!=^uint64(0) { t.Fatalf("revision after rejected overflow = %d, %v",revision,err) }
+}
+
+func TestFileFencedEffectStoreContextLookupRefreshesIndependentInstance(t *testing.T) {
+	ctx:=context.Background()
+	path:=filepath.Join(t.TempDir(),"lookup.json")
+	reader,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path)
+	if err!=nil { t.Fatal(err) }
+	writer,err:=NewFileResourceRecoveryTaskConsumerFencedEffectStore(path)
+	if err!=nil { t.Fatal(err) }
+	token:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"c",TaskID:"t",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
+	if _,ok,err:=reader.GetEffectContext(ctx,"g","t","effect"); err!=nil || ok { t.Fatalf("initial lookup = %v, %v",ok,err) }
+	if err:=writer.ActivateOwnership(ctx,token); err!=nil { t.Fatal(err) }
+	if err:=writer.CommitFenced(ctx,token,"effect",[]byte("durable")); err!=nil { t.Fatal(err) }
+	got,ok,err:=reader.GetEffectContext(ctx,"g","t","effect")
+	if err!=nil || !ok || string(got.Payload)!="durable" { t.Fatalf("refreshed lookup = %+v, %v, %v",got,ok,err) }
 }
