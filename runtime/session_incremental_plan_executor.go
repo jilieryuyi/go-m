@@ -47,6 +47,8 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	if s == nil || s.result == nil {
 		return report, fmt.Errorf("nil M evaluation session")
 	}
+	s.executionMu.Lock()
+	defer s.executionMu.Unlock()
 	if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
 		return report, err
 	}
