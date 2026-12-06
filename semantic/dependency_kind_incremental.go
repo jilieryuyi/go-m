@@ -65,6 +65,12 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current 
 	addChanges(diff.Removed)
 	addChanges(diff.Modified)
 	addChanges(diff.DependenciesChanged)
+	// Ambiguous identities cannot safely reuse a previously unique cached type.
+	// Treat them as change seeds so both old and current reverse closures are
+	// invalidated, just like modified or removed declarations.
+	for _, identity := range diff.Ambiguous {
+		changedSet[identity] = struct{}{}
+	}
 	changed := make([]MemberIdentity, 0, len(changedSet))
 	for identity := range changedSet {
 		changed = append(changed, identity)
