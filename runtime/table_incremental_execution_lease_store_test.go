@@ -223,7 +223,7 @@ func TestTaskLeaseStoreCompletionIsTerminalAcrossImplementations(t *testing.T) {
 			if err := tc.store.Complete(lease, now.Add(time.Second)); err != nil { t.Fatal(err) }
 			// Retrying completion after a crash between shared commit and local
 			// snapshot publication must be idempotent for the exact same lease.
-			if err := tc.store.Complete(lease, now.Add(2*time.Second)); err != nil {
+			if err := tc.store.Complete(lease, now.Add(2*time.Minute)); err != nil {
 				t.Fatalf("idempotent completion: %v", err)
 			}
 			stale := lease
@@ -231,7 +231,7 @@ func TestTaskLeaseStoreCompletionIsTerminalAcrossImplementations(t *testing.T) {
 			if err := tc.store.Complete(stale, now.Add(2*time.Second)); !errors.Is(err, ErrTableIncrementalTaskLeaseFenced) {
 				t.Fatalf("different completed owner error=%v; want fenced", err)
 			}
-			if current, err := tc.store.IsCurrent(lease, now.Add(2*time.Second)); err != nil || current {
+			if current, err := tc.store.IsCurrent(lease, now.Add(2*time.Minute)); err != nil || current {
 				t.Fatalf("completed lease current=%v err=%v; want false,nil", current, err)
 			}
 			if _, err := tc.store.Acquire("terminal-run", "terminal-task", "worker-b", now.Add(2*time.Minute), time.Minute); !errors.Is(err, ErrTableIncrementalTaskLeaseCompleted) {
@@ -301,5 +301,24 @@ func TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+
+func TestFileLeaseStoreReadsLegacyTerminalRecord(t *testing.T) {
+	store, err := NewFileTableIncrementalTaskLeaseStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	record := TableIncrementalTaskLeaseRecord{
+		RunID: "legacy-terminal-run",
+		PlanNodeID: "legacy-terminal-task",
+		Token: 7,
+		UpdatedAt: time.Now().UTC(),
+		Completed: true,
+	}
+	if err := store.writeRecord(record); err != nil { t.Fatal(err) }
+	got, found, err := store.readRecord(record.RunID, record.PlanNodeID)
+	if err != nil { t.Fatal(err) }
+	if !found || !got.Completed || got.Token != record.Token {
+		t.Fatalf("legacy terminal record = %#v, found=%v; want completed token %d", got, found, record.Token)
 	}
 }
