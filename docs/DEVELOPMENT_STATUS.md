@@ -12421,3 +12421,10 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added a double-contravariance regression: nested callback parameter positions reverse polarity twice and infer the innermost binder from a lower bound.
 - Added an atomic rejection regression for a required actual callback parameter where the declared nested callback parameter is optional.
 - See [P9-188](P9-188.md). Tests are committed but not executed locally; CI failure diagnostics remain unavailable.
+
+
+## P9-189 — Nested callback mismatch diagnostics
+
+- Added path-aware preflight diagnostics for nested callback parameter-count, return-presence, and optionality mismatches.
+- Applied the same diagnostic path reporting during structural dependent-bound propagation.
+- Added a regression asserting the full nested optionality path. Tests committed, not locally executed; CI logs remain unavailable.
