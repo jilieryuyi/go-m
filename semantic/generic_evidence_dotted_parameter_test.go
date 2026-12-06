@@ -21,6 +21,10 @@ func TestGenericEvidenceParameterNameSupportsDottedIdentifiers(t *testing.T) {
 		t.Fatalf("prefix parameter match = (%q, %v), want (a, true)", got, ok)
 	}
 
+	if _, ok := genericEvidenceParameterName("parameter.a.b.field.Value", "a", "a.b"); ok {
+		t.Fatal("ambiguous parameter/field paths must not be attributed to either argument")
+	}
+
 	if _, ok := genericEvidenceParameterName("parameter.a-b.field.Value", "a", "a.b"); ok {
 		t.Fatal("unrelated parameter names must not match an evidence path")
 	}
