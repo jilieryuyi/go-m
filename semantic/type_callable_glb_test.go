@@ -36,8 +36,8 @@ func TestGreatestLowerBoundComposesCallableVariance(t *testing.T) {
 		t.Fatalf("stored GLB parameter type = %s, want any; Optional carries nullability", got.Parameters[0].Type)
 	}
 	effective := effectiveFunctionParameterType(got.Parameters[0])
-	if effective.Kind != TypeNullable || effective.Item == nil || effective.Item.Kind != TypeAny {
-		t.Fatalf("effective GLB parameter domain = %s, want exactly nullable<any>", effective)
+	if effective.Kind != TypeAny {
+		t.Fatalf("effective GLB parameter domain = %s, want normalized any", effective)
 	}
 	if got.Return == nil || !TypesEqual(*got.Return, number) {
 		t.Fatalf("GLB return = %v, want number (covariant meet)", got.Return)
