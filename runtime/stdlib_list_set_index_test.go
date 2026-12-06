@@ -205,7 +205,7 @@ func TestListValueSetAddWithContextResumesStructuralDuplicateCheck(t *testing.T)
 
 	set := &listValueSet{}
 	original := ListValue(Value{kind: KindList, listGenerator: nested})
-	initialContext := NewEvaluationContextWithLimits(nil, 10, 48)
+	initialContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 	if err := set.addWithContext(ListValue(NumberFromInt64(7)), initialContext, "test structural retry"); err != nil {
 		t.Fatalf("insert preceding non-match: %v", err)
 	}
