@@ -49,6 +49,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ListOutboxPag
 	if err != nil {
 		return ResourceRecoveryTaskConsumerOutboxPage{}, err
 	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		return ResourceRecoveryTaskConsumerOutboxPage{}, fmt.Errorf("invalid coordination snapshot: %w", err)
+	}
 	if snapshot.OutboxIndex == nil {
 		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(&snapshot)
 	}
