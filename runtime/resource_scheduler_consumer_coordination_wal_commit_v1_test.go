@@ -105,3 +105,28 @@ func TestWALCommitterV1RejectsStaleOwnerDuringReplay(t *testing.T) {
 	if err == nil { t.Fatal("stale owner replay was accepted") }
 	if errors.Is(err, context.Canceled) { t.Fatalf("unexpected cancellation: %v", err) }
 }
+
+func TestWALCommitterV1PersistsSequenceAcrossCoordinationRestart(t *testing.T) {
+	ctx := context.Background()
+	memory, token := newV2OwnershipFixture(t)
+	initial, err := memory.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	fileStore, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	if err := fileStore.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(fileStore)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if err := coordination.CommitWALFenced(ctx, token, 17, "persisted", []byte("durable")); err != nil { t.Fatal(err) }
+
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	reopenedOwnership, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(reopened)
+	if err != nil { t.Fatal(err) }
+	effect, ok, err := reopenedOwnership.GetEffect(ctx, token.GroupID, token.TaskID, "persisted")
+	if err != nil || !ok { t.Fatalf("reopened effect missing: ok=%v err=%v", ok, err) }
+	if effect.WALSequence != 17 || string(effect.Payload) != "durable" {
+		t.Fatalf("reopened WAL effect=%+v", effect)
+	}
+}
