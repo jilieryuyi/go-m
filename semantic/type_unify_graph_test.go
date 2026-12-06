@@ -271,3 +271,32 @@ func TestGenericConstraintMismatchPathHandlesDeepTypes(t *testing.T) {
 		t.Fatalf("constraint mismatch path length = %d, want %d", len(path), len(want))
 	}
 }
+
+
+func TestGenericConstraintEvidenceCompatibilityHandlesDeepTypes(t *testing.T) {
+	const depth = 20000
+	left, right := primitive("number"), primitive("number")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeList, Item: &l}
+		right = Type{Kind: TypeList, Item: &r}
+	}
+	if !genericConstraintEvidenceCompatible(left, right) {
+		t.Fatal("deep equivalent evidence should be compatible")
+	}
+	right.Item = typePointer(primitive("text"))
+	if genericConstraintEvidenceCompatible(left, right) {
+		t.Fatal("deep incompatible evidence should be rejected")
+	}
+}
+
+func TestGenericConstraintEvidenceCompatibilityPreservesNullableNormalization(t *testing.T) {
+	nullableAny := Type{Kind: TypeNullable, Item: typePointer(AnyType())}
+	if !genericConstraintEvidenceCompatible(nullableAny, primitive("number")) {
+		t.Fatal("nullable any should normalize to permissive any evidence")
+	}
+	nullableUnknown := Type{Kind: TypeNullable}
+	if !genericConstraintEvidenceCompatible(nullableUnknown, primitive("number")) {
+		t.Fatal("nullable without payload should normalize to unknown evidence")
+	}
+}
