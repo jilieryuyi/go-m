@@ -250,20 +250,42 @@ func (in *typeInferencer) invalidateInferenceTree(root ast.Node) {
  // TypeFromExpression is intentionally conservative: only an explicit type value
  // can currently be reduced without executing M code. Other expressions remain
  // unknown rather than being guessed from their ordinary value type.
+// inferStaticTypeValue follows only statically transparent aliases to a
+// first-class type value. It deliberately does not execute arbitrary M code.
+func (in *typeInferencer) inferStaticTypeValue(expression ast.Expr, active map[ast.Expr]bool) Type {
+	for {
+		parenthesized, ok := expression.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		expression = parenthesized.Expression
+	}
+	if expression == nil || active[expression] { return UnknownType() }
+	active[expression] = true
+	defer delete(active, expression)
+	switch node := expression.(type) {
+	case *ast.TypeValueExpr:
+		if node == nil { return UnknownType() }
+		return in.inferTypeExpression(node.Type)
+	case *ast.Identifier:
+		if in.resolution == nil { return UnknownType() }
+		symbol := in.resolution.Bindings[node]
+		if symbol == nil || symbol.Declaration == nil { return UnknownType() }
+		switch declaration := symbol.Declaration.(type) {
+		case *ast.LetBinding:
+			if declaration == nil { return UnknownType() }
+			return in.inferStaticTypeValue(declaration.Value, active)
+		case *ast.SectionMember:
+			if declaration == nil { return UnknownType() }
+			return in.inferStaticTypeValue(declaration.Value, active)
+		}
+	}
+	return UnknownType()
+}
+
 func (in *typeInferencer) inferTypeExpression(source ast.TypeExpr) Type {
 	switch node := source.(type) {
 	case *ast.TypeFromExpression:
 		if node == nil { return UnknownType() }
-		expression := node.Expression
-		for {
-			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
-			if !ok || parenthesized == nil { break }
-			expression = parenthesized.Expression
-		}
-		if typeValue, ok := expression.(*ast.TypeValueExpr); ok && typeValue != nil {
-			return in.inferTypeExpression(typeValue.Type)
-		}
-		return UnknownType()
+		return in.inferStaticTypeValue(node.Expression, make(map[ast.Expr]bool))
 	case *ast.NullableType:
 		if node == nil { return UnknownType() }
 		return NullableType(in.inferTypeExpression(node.Inner))
