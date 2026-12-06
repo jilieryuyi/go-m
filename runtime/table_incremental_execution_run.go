@@ -136,6 +136,7 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTask() (TableIncrementalTaskSta
 	if id == "" { return TableIncrementalTaskStatus{}, false, nil }
 	index:=r.taskIndex[id];now:=time.Now().UTC()
 	status:=&r.snapshot.Tasks[index]
+	if status.Attempt == int(^uint(0)>>1) { return TableIncrementalTaskStatus{}, false, fmt.Errorf("task %q attempt counter exhausted", id) }
 	status.State=TableIncrementalTaskRunning;status.Attempt++;status.StartedAt=&now
 	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
 	return cloneIncrementalTaskStatus(*status),true,nil
@@ -154,9 +155,14 @@ func (r *TableIncrementalExecutionRun) CompleteTask(planNodeID string, taskErr e
 		return fmt.Errorf("%w: task %q requires its lease credential", ErrTableIncrementalTaskLeaseFenced, planNodeID)
 	}
 	now:=time.Now().UTC();status.FinishedAt=&now
-	if taskErr!=nil {status.State=TableIncrementalTaskFailed;status.Error=taskErr.Error();r.skipDescendantsLocked(planNodeID,now)} else {status.State=TableIncrementalTaskSucceeded}
-	if r.snapshot.State!=TableIncrementalRunCancelled {
-		if err:=r.refreshReadyLocked();err!=nil{return err}
+	if taskErr!=nil {
+		status.State=TableIncrementalTaskFailed
+		status.Error=taskErr.Error()
+		r.skipDescendantsLocked(planNodeID,now)
+	} else {
+		status.State=TableIncrementalTaskSucceeded
+		status.Error=""
+		if r.snapshot.State!=TableIncrementalRunCancelled { r.refreshDependentsLocked(planNodeID,now) }
 	}
 	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
 	return nil
@@ -200,6 +206,35 @@ func (r *TableIncrementalExecutionRun) skipDescendantsLocked(failedID string,now
 			status.State=TableIncrementalTaskSkipped;status.Error="dependency_failed";status.FinishedAt=&now
 		}
 		queue=append(queue,r.dependents[id]...)
+	}
+}
+
+// refreshDependentsLocked updates only the direct successors of a task that
+// has just succeeded. A successor becomes ready only when every dependency
+// has succeeded. This keeps completion propagation proportional to the local
+// out-degree instead of rescanning the entire execution graph.
+func (r *TableIncrementalExecutionRun) refreshDependentsLocked(completedID string, now time.Time) {
+	for _, dependentID := range r.dependents[completedID] {
+		index, exists := r.taskIndex[dependentID]
+		if !exists { continue }
+		status := &r.snapshot.Tasks[index]
+		if status.State != TableIncrementalTaskPending { continue }
+		allSucceeded := true
+		for _, dependencyID := range r.dependencies[dependentID] {
+			dependencyIndex, exists := r.taskIndex[dependencyID]
+			if !exists { allSucceeded = false; break }
+			dependencyState := r.snapshot.Tasks[dependencyIndex].State
+			if dependencyState == TableIncrementalTaskFailed || dependencyState == TableIncrementalTaskSkipped || dependencyState == TableIncrementalTaskCancelled {
+				status.State = TableIncrementalTaskSkipped
+				status.Error = "dependency_not_successful"
+				status.FinishedAt = timePointer(now)
+				r.skipDescendantsLocked(dependentID, now)
+				allSucceeded = false
+				break
+			}
+			if dependencyState != TableIncrementalTaskSucceeded { allSucceeded = false }
+		}
+		if allSucceeded { status.State = TableIncrementalTaskReady }
 	}
 }
 
@@ -337,9 +372,7 @@ func (r *TableIncrementalExecutionRun) CompleteTaskWithLease(lease TableIncremen
 		status.Error = ""
 	}
 	if r.snapshot.State != TableIncrementalRunCancelled {
-		if err := r.refreshReadyLocked(); err != nil {
-			return err
-		}
+		if taskErr == nil { r.refreshDependentsLocked(lease.PlanNodeID, now) }
 	}
 	r.snapshot.UpdatedAt = now
 	r.updateRunStateLocked()
