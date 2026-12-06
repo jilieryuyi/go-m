@@ -36,6 +36,17 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create WAL directory: %w", err)
 	}
+	// Normalize symlinked parent directories and an existing WAL symlink so
+	// alternate path spellings converge on the same lock-file name.
+	if resolved, resolveErr := filepath.EvalSymlinks(absolute); resolveErr == nil {
+		absolute = resolved
+	} else if errors.Is(resolveErr, os.ErrNotExist) {
+		parent, parentErr := filepath.EvalSymlinks(filepath.Dir(absolute))
+		if parentErr != nil { return nil, fmt.Errorf("resolve WAL parent directory: %w", parentErr) }
+		absolute = filepath.Join(parent, filepath.Base(absolute))
+	} else {
+		return nil, fmt.Errorf("resolve WAL path symlinks: %w", resolveErr)
+	}
 	w := &FileResourceRecoveryTaskConsumerWALV1{
 		path: absolute,
 		lockPath: absolute + ".lock",
