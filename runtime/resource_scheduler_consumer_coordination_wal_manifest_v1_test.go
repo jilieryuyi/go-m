@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -409,5 +410,49 @@ func TestWALManifestV1DirectorySyncFailureReportsUncertainCommit(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if persisted.Generation != next.Generation {
 		t.Fatalf("renamed manifest is not visible: got generation %d want %d", persisted.Generation, next.Generation)
+	}
+}
+
+type failingWALManifestTempFileV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	stage string
+	failure error
+}
+func (f failingWALManifestTempFileV1) Chmod(mode os.FileMode) error {
+	if f.stage == "chmod" { return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Chmod(mode)
+}
+func (f failingWALManifestTempFileV1) Write(data []byte) (int, error) {
+	if f.stage == "write" { return 0, f.failure }; if f.stage == "short-write" { return len(data)-1, nil }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Write(data)
+}
+func (f failingWALManifestTempFileV1) Sync() error {
+	if f.stage == "sync" { return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync()
+}
+func (f failingWALManifestTempFileV1) Close() error {
+	if f.stage == "close" { _ = f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
+}
+
+func TestWALManifestV1AtomicWriterPreRenameFaultsPreserveCommittedSnapshot(t *testing.T) {
+	for _, stage := range []string{"create", "chmod", "write", "short-write", "sync", "close", "rename"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			before, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+			initial, err := store.Load(ctx); if err != nil { t.Fatal(err) }
+			wantErr := errors.New("injected " + stage + " failure")
+			store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+				if stage == "create" { return nil, wantErr }
+				file, createErr := os.CreateTemp(dir, pattern); if createErr != nil { return nil, createErr }
+				return failingWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, stage:stage, failure:wantErr}, nil
+			}
+			if stage == "rename" { store.renameFile = func(string, string) error { return wantErr } }
+			next := initial; next.Generation++
+			err = store.CompareAndSwap(ctx, initial.Generation, next)
+			if err == nil { t.Fatal("injected pre-rename failure was ignored") }
+			if stage == "short-write" { if !errors.Is(err, io.ErrShortWrite) { t.Fatalf("short write not classified: %v", err) } } else if !errors.Is(err, wantErr) { t.Fatalf("injected cause not preserved: %v", err) }
+			after, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+			if string(after) != string(before) { t.Fatal("pre-rename failure changed committed manifest") }
+		})
 	}
 }
