@@ -1558,3 +1558,68 @@ func TestNativeRegistryVersionedSnapshotKeepsRevisionAndDescriptorsConsistent(t 
 		t.Fatalf("live registry revision = %d, want 2", got)
 	}
 }
+
+func TestNativeRegistryInstallVersionedReturnsInstalledRevision(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "versioned",
+		Implementation: func([]Value) (Value, error) { return NumberFromInt64(7), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	environment := NewEnvironment(nil)
+	revision, err := registry.InstallVersioned(environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if revision != registry.Revision() || revision != 1 {
+		t.Fatalf("installed revision = %d, registry revision = %d", revision, registry.Revision())
+	}
+	value, err := environment.Get("versioned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callable, ok := value.Function()
+	if !ok || callable.Call(nil).String() != "7" {
+		t.Fatalf("installed callable = %v, want function returning 7", value)
+	}
+	if err := registry.ReplaceBatch([]*NativeFunction{{
+		Name: "versioned",
+		Implementation: func([]Value) (Value, error) { return NumberFromInt64(8), nil },
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if revision == registry.Revision() {
+		t.Fatal("registry mutation did not advance revision after installation")
+	}
+	if got := callable.Call(nil).String(); got != "7" {
+		t.Fatalf("existing environment callable changed to %s after registry update", got)
+	}
+}
+
+func TestNativeRegistryInstallVersionedConflictDoesNotReportInstalledRevision(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "conflict",
+		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("conflict", TextValue("existing")); err != nil {
+		t.Fatal(err)
+	}
+	revision, err := registry.InstallVersioned(environment)
+	if !errors.Is(err, ErrDuplicateBinding) {
+		t.Fatalf("install conflict = %v, want ErrDuplicateBinding", err)
+	}
+	if revision != 0 {
+		t.Fatalf("failed install reported revision %d, want 0", revision)
+	}
+	if environment.HasLocal("conflict") {
+		value, getErr := environment.Get("conflict")
+		if getErr != nil || value.String() != "\"existing\"" {
+			t.Fatalf("failed install changed existing binding: %v, %v", value, getErr)
+		}
+	}
+}
