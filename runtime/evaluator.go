@@ -615,16 +615,25 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			pair.leftReady, pair.rightReady = false, false
 			pair.leftValue, pair.rightValue = Value{}, Value{}
 		} else {
-			if err := context.consumeRows(1); err != nil { return false, err }
+			if err := context.consumeRows(1); err != nil {
+				return false, err
+			}
 			leftField, err := pair.left.RecordFieldAtWithContext(pair.index, context)
-			if err != nil { return false, err }
-			rightField, err := pair.right.RecordFieldAtWithContext(pair.index, context)
-			if err != nil { return false, err }
-			if leftField.Name != rightField.Name {
+			if err != nil {
+				return false, err
+			}
+			// M records are unordered collections of uniquely named fields.
+			// Compare by name rather than declaration position so equivalent
+			// records remain equal after Record.ReorderFields.
+			rightValue, found, err := pair.right.FieldWithContext(leftField.Name, context)
+			if err != nil {
+				return false, err
+			}
+			if !found {
 				state.finish(false)
 				return false, nil
 			}
-			childLeft, childRight = leftField.Value, rightField.Value
+			childLeft, childRight = leftField.Value, rightValue
 		}
 		pair.index++
 		state.pending = append(state.pending, valueEqualityPair{
