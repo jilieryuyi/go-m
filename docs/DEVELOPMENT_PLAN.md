@@ -5828,3 +5828,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Recheck that component-relative Lower/Upper offsets are valid for empty ranges and for components with no Upper arcs.
 - Keep the P9-158/P9-159 contiguous storage layout stable while running the existing randomized SCC/reference equivalence suite on a functioning runner.
 - Close the storage-only optimization series after this validation and return to M language generic inference/runtime integration.
+
+
+## P9-161 — End-to-end generic callback inference
+
+- Verify that generic data-argument evidence flows into contextual callback parameter typing, and callback result types flow back into generic return substitution.
+- Add a negative public-expression case for callback parameter variance: a callback accepting a narrower/incompatible parameter domain must be rejected after generic variables are substituted.
+- Run the semantic suite on an available runner before extending inference to nested structural callback results.
+- Next: cover nested List/Record callback results, multiple data-argument evidence conflicts, and evaluator/native invocation agreement. Do not resume SCC storage micro-optimizations without measurements.
