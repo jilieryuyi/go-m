@@ -12734,3 +12734,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Each generated plan is session-validated before execution; the test asserts that declaration removals are exercised.
 - Test-only change; no API/runtime behavior changes and no external dependencies.
 - Exact-HEAD CI/test result remains pending.
+
+
+## P10-124 — Validate generated plans during graph fuzzing (2026-12-06)
+
+- The incremental graph fuzz campaign now validates every generated plan against its current session graph before execution.
+- Fuzz failures include the revision and generated source for reproducibility.
+- Extends fuzz coverage to graph snapshot, SCC partition, dependency list, and diff metadata invariants in addition to full-vs-incremental result equivalence.
+- Test-only change; no runtime API changes or external dependencies. Fuzz/CI result remains unverified.

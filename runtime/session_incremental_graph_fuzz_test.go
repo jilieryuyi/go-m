@@ -68,6 +68,9 @@ func FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs(f *testing.F) {
 			}
 			if previous != nil {
 				plan := incremental.IncrementalExecutionPlanFrom(previous)
+				if err := ValidateIncrementalExecutionPlanForSession(plan, incremental); err != nil {
+					t.Fatalf("revision %d validate incremental plan: %v (source %q)", revision, err, source)
+				}
 				workers := int(seed%4) + 1
 				report, executeErr := incremental.ExecuteIncrementalPlan(context.Background(), plan, workers)
 				if executeErr != nil {
