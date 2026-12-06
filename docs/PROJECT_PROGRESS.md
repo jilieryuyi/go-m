@@ -3784,3 +3784,8 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 Structural dependent-bound propagation now threads the originating lower/upper declaration span through nested type matching. Relations discovered inside Record → Table → Record → List and callback structures use the source-aware relation API; the existing location-free collector remains compatible. A regression checks nested relation endpoints, identity, and exact declaration span.
 
 This improves semantic evidence traceability, not language surface coverage. Whole-project completion remains approximately 38% (low confidence); no overall percentage increase is justified. End-to-end nested conflict diagnostics and local/CI validation remain pending.
+
+
+## P9-212 (2026-12-06)
+
+Generic constraint diagnostics now connect a conflict back to the structural dependent-bound declaration that introduced its evidence, even when the conflicting variable is a different binder. Relation-edge source spans are also surfaced as related diagnostic locations. An AST-level regression checks the call-site argument and structural declaration in one conflict. This improves diagnostics and traceability; it does not materially change language feature coverage. Overall completion remains approximately 38% (low confidence). Validation awaits an executable CI runner.
