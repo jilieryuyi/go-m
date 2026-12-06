@@ -445,3 +445,40 @@ func TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery(t *testing
 		t.Fatalf("repeated recovery changed Manifest: first=%+v second=%+v", got, second)
 	}
 }
+
+func TestRecoverFileWALRotationV1IntentFinalizationFailureIsRetryable(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	injected := errors.New("injected committed intent persistence failure")
+	calls := 0
+	ops := defaultWALRotationRecoveryOpsV1()
+	ops.saveIntent = func(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		calls++
+		if next.Phase == ResourceRecoveryTaskConsumerWALRotationCommittedV1 { return injected }
+		return SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, next)
+	}
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(ctx, store, dir, ops); !errors.Is(err, injected) {
+		t.Fatalf("expected committed Intent finalization failure, got %v", err)
+	}
+	if calls != 1 { t.Fatalf("expected one injected finalization attempt, got %d", calls) }
+
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !walManifestMatchesRotationIntentTargetV1(manifest, intent) {
+		t.Fatalf("Manifest should remain committed despite journal finalization failure: %+v", manifest)
+	}
+	stillActive, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if stillActive.Phase != ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+		t.Fatalf("failed finalization unexpectedly changed durable Intent: %s", stillActive.Phase)
+	}
+
+	recovered, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatalf("retry after finalization failure did not reconcile: %v", err) }
+	if !EqualWALManifestBytes(manifest, recovered) { t.Fatal("retry changed the already committed Manifest") }
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("retry did not finalize Intent: %s", committed.Phase)
+	}
+}
