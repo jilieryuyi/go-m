@@ -52,6 +52,33 @@ type TableIncrementalTaskLeaseStore interface {
 	Complete(lease TableIncrementalTaskLease, now time.Time) error
 }
 
+// TableIncrementalTaskLeaseRecordReader is an optional read capability for
+// recovery and diagnostics. It is deliberately separate from
+// TableIncrementalTaskLeaseStore so existing custom stores remain compatible.
+type TableIncrementalTaskLeaseRecordReader interface {
+	Lookup(runID, planNodeID string) (TableIncrementalTaskLeaseRecord, bool, error)
+}
+
+// TableIncrementalTaskLeaseRecordState is the state of a durable lease record
+// at a caller-supplied instant. A missing record is represented by found=false
+// from Lookup, not by a synthetic state.
+type TableIncrementalTaskLeaseRecordState string
+
+const (
+	TableIncrementalTaskLeaseRecordUnclaimed TableIncrementalTaskLeaseRecordState = "unclaimed"
+	TableIncrementalTaskLeaseRecordActive TableIncrementalTaskLeaseRecordState = "active"
+	TableIncrementalTaskLeaseRecordExpired TableIncrementalTaskLeaseRecordState = "expired"
+	TableIncrementalTaskLeaseRecordCompleted TableIncrementalTaskLeaseRecordState = "completed"
+)
+
+// StateAt classifies a lease record without consulting wall-clock time.
+func (record TableIncrementalTaskLeaseRecord) StateAt(now time.Time) TableIncrementalTaskLeaseRecordState {
+	if record.Completed { return TableIncrementalTaskLeaseRecordCompleted }
+	if record.Token == 0 { return TableIncrementalTaskLeaseRecordUnclaimed }
+	if record.WorkerID != "" && record.ExpiresAt.After(now) { return TableIncrementalTaskLeaseRecordActive }
+	return TableIncrementalTaskLeaseRecordExpired
+}
+
 // MemoryTableIncrementalTaskLeaseStore is a process-local reference
 // implementation. Use the file implementation for cooperating processes.
 type MemoryTableIncrementalTaskLeaseStore struct {
@@ -61,6 +88,16 @@ type MemoryTableIncrementalTaskLeaseStore struct {
 
 func NewMemoryTableIncrementalTaskLeaseStore() *MemoryTableIncrementalTaskLeaseStore {
 	return &MemoryTableIncrementalTaskLeaseStore{records: make(map[string]TableIncrementalTaskLeaseRecord)}
+}
+
+// Lookup returns a detached value copy of the current durable lease record.
+func (s *MemoryTableIncrementalTaskLeaseStore) Lookup(runID, planNodeID string) (TableIncrementalTaskLeaseRecord, bool, error) {
+	if s == nil { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("task lease store is nil") }
+	if runID == "" || planNodeID == "" { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("run ID and plan node ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.records[taskLeaseKey(runID, planNodeID)]
+	return record, ok, nil
 }
 
 func (s *MemoryTableIncrementalTaskLeaseStore) Acquire(runID, planNodeID, workerID string, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error) {
@@ -145,6 +182,20 @@ type taskLeaseFileEnvelope struct {
 func NewFileTableIncrementalTaskLeaseStore(directory string) (*FileTableIncrementalTaskLeaseStore, error) {
 	if directory == "" { return nil, fmt.Errorf("task lease directory must not be empty") }
 	return &FileTableIncrementalTaskLeaseStore{directory: filepath.Clean(directory)}, nil
+}
+
+// Lookup reads a lease record under the same cross-process lock used by
+// Acquire, Renew, and Complete, so callers never observe a torn transition.
+func (s *FileTableIncrementalTaskLeaseStore) Lookup(runID, planNodeID string) (TableIncrementalTaskLeaseRecord, bool, error) {
+	if s == nil { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("task lease store is nil") }
+	if runID == "" || planNodeID == "" { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("run ID and plan node ID must not be empty") }
+	var result TableIncrementalTaskLeaseRecord
+	var found bool
+	err := s.withLockedRecord(runID, planNodeID, func(record TableIncrementalTaskLeaseRecord, exists bool) (TableIncrementalTaskLeaseRecord, error) {
+		result, found = record, exists
+		return record, nil
+	})
+	return result, found, err
 }
 
 func (s *FileTableIncrementalTaskLeaseStore) Acquire(runID, planNodeID, workerID string, now time.Time, duration time.Duration) (TableIncrementalTaskLease, error) {
