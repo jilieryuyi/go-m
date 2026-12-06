@@ -86,6 +86,12 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 		if running == 0 { break }
 		completed := <-outcomes
 		running--
+		// A worker may finish successfully just as the caller cancels. Treat
+		// cancellation observed before the scheduler's commit decision as a
+		// failed step, never as a completed cache publication.
+		if completed.err == nil {
+			completed.err = ctx.Err()
+		}
 		if completed.err != nil {
 			_ = tracker.Fail(completed.index, completed.err)
 			if firstErr == nil { firstErr = completed.err }
