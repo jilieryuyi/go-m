@@ -24,10 +24,20 @@ type resourceRecoveryTaskConsumerCoordinationFileV1Envelope struct {
 // FileResourceRecoveryTaskConsumerCoordinationStoreV2 stores multi-consumer
 // coordination snapshots. It reads v1 files through a validated migration and
 // writes v2 on the next successful compare-and-swap.
+type coordinationSnapshotTempFile interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
 type FileResourceRecoveryTaskConsumerCoordinationStoreV2 struct {
 	mu sync.Mutex
 	path string
 	snapshot ResourceRecoveryTaskConsumerCoordinationSnapshotV2
+	createTemp func(string, string) (coordinationSnapshotTempFile, error)
+	replaceFile func(string, string) error
 	syncDirectory func(string) error
 }
 
@@ -38,6 +48,10 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path string) (*FileR
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create coordination store directory: %w", err) }
 	s := &FileResourceRecoveryTaskConsumerCoordinationStoreV2{
 		path: absolute,
+		createTemp: func(dir, pattern string) (coordinationSnapshotTempFile, error) {
+			return os.CreateTemp(dir, pattern)
+		},
+		replaceFile: replaceRecoveryTaskStoreFile,
 		syncDirectory: syncCoordinationSnapshotDirectory,
 		snapshot: ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
@@ -163,7 +177,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil { return fmt.Errorf("encode v2 coordination snapshot: %w", err) }
 	dir := filepath.Dir(s.path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+".consumer-coordination-v2-*.tmp")
+	tmp, err := s.createTemp(dir, "."+filepath.Base(s.path)+".consumer-coordination-v2-*.tmp")
 	if err != nil { return fmt.Errorf("create v2 coordination temporary file: %w", err) }
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
@@ -172,7 +186,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(ctx
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return fmt.Errorf("sync v2 coordination snapshot: %w", err) }
 	if err := tmp.Close(); err != nil { return fmt.Errorf("close v2 coordination snapshot: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
-	if err := replaceRecoveryTaskStoreFile(tmpName, s.path); err != nil { return fmt.Errorf("install v2 coordination snapshot: %w", err) }
+	if err := s.replaceFile(tmpName, s.path); err != nil { return fmt.Errorf("install v2 coordination snapshot: %w", err) }
 	s.snapshot = CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(next)
 	if err := s.syncDirectory(dir); err != nil {
 		return fmt.Errorf("coordination snapshot was installed at revision %d but directory durability is uncertain: %w", next.Revision, err)
