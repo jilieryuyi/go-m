@@ -75,9 +75,9 @@ func TestOutboxExpiredDeliveryLeaseCanBeReclaimedAndFencesOldWorker(t *testing.T
 	snapshot.Revision++
 	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
 
-	second, ok, err := adapter.ClaimOutbox(ctx, "dispatcher-new", time.Minute)
+	second, ok, err := adapter.ClaimOutbox(ctx, "dispatcher-old", time.Minute)
 	if err != nil || !ok { t.Fatalf("reclaim: %v %v", ok, err) }
-	if second.ID != first.ID || second.DeliveryOwner != "dispatcher-new" || second.Attempts != 2 {
+	if second.ID != first.ID || second.DeliveryOwner != "dispatcher-old" || second.Attempts != 2 || second.DeliveryGeneration != first.DeliveryGeneration+1 {
 		t.Fatalf("reclaimed record = %+v", second)
 	}
 	if err := adapter.AckOutbox(ctx, first.ID, "dispatcher-old", first.DeliveryGeneration); err == nil {
@@ -85,7 +85,7 @@ func TestOutboxExpiredDeliveryLeaseCanBeReclaimedAndFencesOldWorker(t *testing.T
 	} else if errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected cancellation: %v", err)
 	}
-	if err := adapter.AckOutbox(ctx, second.ID, "dispatcher-new", second.DeliveryGeneration); err != nil { t.Fatal(err) }
+	if err := adapter.AckOutbox(ctx, second.ID, "dispatcher-old", second.DeliveryGeneration); err != nil { t.Fatal(err) }
 }
 
 func TestOutboxListReturnsDetachedPayload(t *testing.T) {
