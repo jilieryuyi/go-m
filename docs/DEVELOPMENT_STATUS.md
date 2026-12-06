@@ -12243,3 +12243,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 ### P9-169 CI note
 
 - GitHub Actions run `47603382275` completed with failure; all five jobs terminated immediately with no recorded steps. This is an infrastructure/runner-level failure signal without compiler or test diagnostics, so it cannot be interpreted as a code test failure or a pass. See `docs/P9-169.md`.
+
+
+### P9-170 — Static type metadata on lazy invocation thunks (2026-12-06)
+
+- Invocation thunks now carry detached static semantic type annotations inferred conservatively from their AST without evaluating the expression.
+- Lazy NativeFunction generic inference prefers static evidence and falls back only to already-completed runtime values; pending thunks remain untouched.
+- Added tests for unforced division expressions, static return-contract enforcement, and detached thunk metadata. See [P9-170](P9-170.md).
+- Local Go validation has not been run; inspect CI before treating this increment as validated.
