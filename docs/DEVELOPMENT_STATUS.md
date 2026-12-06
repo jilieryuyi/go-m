@@ -12679,3 +12679,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Components before and after the affected interval remain untouched; cached component positions are rewritten only inside the interval.
 - Added a focused regression proving the unaffected prefix and suffix remain byte-for-byte stable, plus deterministic randomized add/remove differential testing against a fresh full SCC-condensation rebuild.
 - Go formatting, unit tests, fuzzing, race detection, and vet remain unverified until a GitHub Actions runner completes successfully.
+
+
+## P9-237 — Interval-sized incremental workspaces (2026-12-06)
+
+- Reduced backward-edge reachability scratch storage from O(V) to O(K), where K is the affected topological interval size, by indexing visited flags through cached topological positions.
+- Reduced local Kahn-sort indegree storage from O(V) to O(K); the ready heap and output buffer are now explicitly preallocated to the interval size.
+- Kept all component IDs in the heap while using interval-relative indexes for indegree and visited state, avoiding a full-graph remapping table.
+- Added a benchmark for backward-but-acyclic insertion whose affected interval remains five components while total graph size grows from 64 to 4096 nodes.
+- Randomized differential coverage from P9-236 remains in place, comparing incremental mutations with fresh full SCC-condensation rebuilds.
+- Go formatting, tests, fuzzing, race detection, and vet remain unverified pending successful CI runner execution.
