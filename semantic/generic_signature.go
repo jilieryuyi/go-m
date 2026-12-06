@@ -258,7 +258,11 @@ func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string 
 		actualFields := make(map[string]TypeField, len(actual.Fields))
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
 		patternFields := make(map[string]struct{}, len(pattern.Fields))
-		for _, field := range pattern.Fields {
+		// Sort field names before selecting a diagnostic. The reported first
+			// mismatch must not depend on source declaration or map iteration order.
+		patternOrder := append([]TypeField(nil), pattern.Fields...)
+		sort.Slice(patternOrder, func(i, j int) bool { return patternOrder[i].Name < patternOrder[j].Name })
+		for _, field := range patternOrder {
 			patternFields[field.Name] = struct{}{}
 			other, exists := actualFields[field.Name]
 			if !exists {
@@ -269,7 +273,9 @@ func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string 
 			if mismatch := genericCallbackShapeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
 		}
 		if !pattern.Open {
-			for _, field := range actual.Fields {
+			actualOrder := append([]TypeField(nil), actual.Fields...)
+			sort.Slice(actualOrder, func(i, j int) bool { return actualOrder[i].Name < actualOrder[j].Name })
+			for _, field := range actualOrder {
 				if _, exists := patternFields[field.Name]; !exists {
 					return path+".field."+field.Name+".unexpected"
 				}
