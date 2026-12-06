@@ -309,6 +309,13 @@ func TestWALManifestV1RotationMustSealPreviousActiveIdentity(t *testing.T) {
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, missingSeal); err == nil {
 		t.Fatal("rotation changed active segment without sealing the previous one")
 	}
+
+	mutatedActive := current
+	mutatedActive.Generation++
+	mutatedActive.ActiveFirstSequence++
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, mutatedActive); err == nil {
+		t.Fatal("manifest CAS changed active first sequence without rotation")
+	}
 }
 
 func TestWALManifestV1RequiresActiveFilename(t *testing.T) {
