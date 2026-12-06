@@ -63,6 +63,7 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 		return found,nil
 	}
 	if value.Kind()!=KindList && value.Kind()!=KindRecord { return false,nil }
+	if cursor == nil { local := 0; cursor = &local }
 	if context == nil { context = NewEvaluationContext() }
 	queryFingerprint,queryIsEager,err:=eagerCompositeFingerprintWithContext(value,context)
 	if err != nil { return false,err }
