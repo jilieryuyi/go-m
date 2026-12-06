@@ -13651,3 +13651,8 @@ P10-224 CI note: no workflow run was returned for the milestone status commit. B
 - Tests cover valid commit, stale/expired generation rejection, identity and monotonicity checks, consumer acknowledgement, and file reopen behavior.
 - Boundary: fencing is atomic only within one combined store instance; file backend is single-process. External side effects still need their own generation check.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-226.md.
+
+
+P10-225 lifecycle correction: a managed session now uses the manager's lifetime context rather than the Start call's acquisition context. This prevents a caller canceling its short-lived Start context from unintentionally stopping the managed heartbeat. A regression test covers this behavior.
+
+P10-226 implementation note: atomic fenced checkpoints are supported by combined in-memory and file-backed consumer state stores; separate lease/checkpoint stores do not provide this atomic guarantee.
