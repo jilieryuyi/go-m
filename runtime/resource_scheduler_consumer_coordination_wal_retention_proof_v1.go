@@ -59,14 +59,14 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	var verified uint64
 	for i, frame := range frames {
 		if err := ctx.Err(); err != nil { return proof, err }
+		if frame.Sequence > checkpoint.ThroughSequence { break }
 		if i > 0 {
 			previous := frames[i-1].Sequence
-			if previous == ^uint64(0) || frame.Sequence != previous+1 {
+			if previous > checkpoint.ThroughSequence || previous == ^uint64(0) || frame.Sequence != previous+1 {
 				return proof, fmt.Errorf("WAL retention prefix sequence is not contiguous")
 			}
 		}
 		offset += resourceRecoveryTaskConsumerWALHeaderSizeV1 + len(frame.Payload)
-		if frame.Sequence > checkpoint.ThroughSequence { break }
 
 		target, err := r.Resolver(frame)
 		if err != nil { return proof, fmt.Errorf("resolve WAL sequence %d for retention proof: %w", frame.Sequence, err) }
