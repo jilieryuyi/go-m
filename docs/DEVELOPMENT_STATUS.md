@@ -70,6 +70,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The fixture contains 6,000 parameter edges, exercising repeated contravariant operation switches while return edges preserve the current operation.
 - Exact-HEAD formatting, compilation, and execution remain pending; no passing test result is claimed.
 
+### P9-144 — Callable variance composition matrix
+
+- Added a deterministic Cartesian-product regression over 32 callable signatures, varying parameter domains (number, text, any, nullable number), optionality, and return domains.
+- For every ordered pair, the test checks that callable Meet is assignable to both inputs and that callable Join accepts both inputs.
+- The matrix directly exercises the unified composition helper, including contravariant parameter-domain switching and covariant return composition.
+- Exact-HEAD formatting, compilation, and execution remain pending; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
