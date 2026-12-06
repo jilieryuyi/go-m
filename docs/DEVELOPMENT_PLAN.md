@@ -5768,3 +5768,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - These tests target SCC-local propagation and evidence-order determinism; they do not claim broader parser or runtime integration.
 - Exact-HEAD Go execution remains unverified while Actions jobs fail before runner allocation.
 - Next: expand generated differential coverage to multiple lower/upper seeds per cyclic graph and compare both substitutions and conflict locations against an independent full-scan reference.
+
+
+## P9-154 — Multi-seed SCC differential validation
+
+- Added an independent repeated-full-scan reference for multiple lower-bound and upper-bound seeds.
+- Added deterministic generated condensation DAGs containing multiple cyclic SCCs and multiple evidence entry points.
+- For each generated graph, compare the production solver's conflict/no-conflict result and earliest conflict variable against the reference fixed point.
+- Reverse relation insertion and both evidence insertion orders to detect order-sensitive propagation or diagnostics.
+- Next: add consistent multi-seed substitution comparisons and benchmark SCC-local propagation under dense cross-component edges.
