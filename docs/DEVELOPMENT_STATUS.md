@@ -58,6 +58,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+## P9-133 — Greatest-lower-bound algebraic conformance
+
+- Added a bounded contract matrix for greatest-lower-bound idempotence, commutativity modulo mutual assignability, and lower-bound validity across primitive, nullable, null, any, never, list, table, and function shapes.
+- Added parity coverage for the named LeastUpperBound wrapper and operand-order stability for selected GLB cases.
+- Recursive graphs and complex open/closed record intersections remain outside this compact matrix and require dedicated specification-derived fixtures.
+- Tests are committed but have not been executed; exact-HEAD formatting, unit tests, race, vet, fuzz, and CI remain unverified.
+
+
+
 ### P9-132 — Fuzz stability for nested type composition
 
 - Added a bounded fuzz generator for mixed Nullable, List, Table, Record, and Function structures.
