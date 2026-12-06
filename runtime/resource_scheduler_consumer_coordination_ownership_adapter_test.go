@@ -7,16 +7,46 @@ import (
 	"time"
 )
 
+func seedCoordinationOwnershipFixture(t *testing.T, store ResourceRecoveryTaskConsumerCoordinationStore, token ResourceRecoveryTaskConsumerOwnershipToken) {
+	t.Helper()
+	now := time.Now()
+	state := ResourceRecoveryTaskConsumerGroupState{
+		GroupID: token.GroupID, Revision: 1, Epoch: token.AssignmentEpoch,
+		Members: map[string]ResourceRecoveryTaskConsumerGroupMember{
+			token.ConsumerID: {
+				ConsumerID: token.ConsumerID, Generation: token.MemberGeneration,
+				JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour),
+			},
+		},
+	}
+	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshot{
+		Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{token.GroupID: state},
+		Leases: map[string]ResourceRecoveryTaskEventConsumerLease{
+			token.GroupID: {
+				GroupID: token.GroupID, ConsumerID: token.ConsumerID,
+				Generation: token.LeaseGeneration, ExpiresAt: now.Add(time.Hour), UpdatedAt: now,
+			},
+		},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	if err := store.CompareAndSwap(context.Background(), 0, snapshot); err != nil {
+		t.Fatalf("seed coordination fixture: %v", err)
+	}
+}
+
 func TestCoordinationOwnershipAdapterActivationAndFencedEffects(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemoryResourceRecoveryTaskConsumerCoordinationStore()
-	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
-	if err != nil {
-		t.Fatal(err)
-	}
 	token := ResourceRecoveryTaskConsumerOwnershipToken{
 		GroupID: "g", ConsumerID: "worker-a", TaskID: "task-a",
 		AssignmentEpoch: 1, MemberGeneration: 2, LeaseGeneration: 3,
+	}
+	seedCoordinationOwnershipFixture(t, store, token)
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := adapter.ActivateOwnership(ctx, token); err != nil {
 		t.Fatal(err)
@@ -24,7 +54,6 @@ func TestCoordinationOwnershipAdapterActivationAndFencedEffects(t *testing.T) {
 	if err := adapter.CommitFenced(ctx, token, "effect-1", []byte("result")); err != nil {
 		t.Fatal(err)
 	}
-	// Same effect identity and bytes are idempotent.
 	if err := adapter.CommitFenced(ctx, token, "effect-1", []byte("result")); err != nil {
 		t.Fatalf("idempotent commit failed: %v", err)
 	}
@@ -48,16 +77,15 @@ func TestCoordinationOwnershipAdapterActivationAndFencedEffects(t *testing.T) {
 func TestCoordinationOwnershipAdapterFencesOldOwner(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemoryResourceRecoveryTaskConsumerCoordinationStore()
-	first, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
-	second, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
 	old := ResourceRecoveryTaskConsumerOwnershipToken{
 		GroupID: "g", ConsumerID: "worker-a", TaskID: "task",
 		AssignmentEpoch: 1, MemberGeneration: 1, LeaseGeneration: 1,
 	}
-	next := ResourceRecoveryTaskConsumerOwnershipToken{
-		GroupID: "g", ConsumerID: "worker-b", TaskID: "task",
-		AssignmentEpoch: 2, MemberGeneration: 1, LeaseGeneration: 1,
-	}
+	seedCoordinationOwnershipFixture(t, store, old)
+	first, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
+	second, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
+	next := old
+	next.AssignmentEpoch = 2
 	if err := first.ActivateOwnership(ctx, old); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +93,7 @@ func TestCoordinationOwnershipAdapterFencesOldOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := first.CommitFenced(ctx, old, "late", []byte("stale")); err == nil {
-		t.Fatal("old owner committed after new owner activation")
+		t.Fatal("old owner committed after new epoch activation")
 	}
 	if err := second.CommitFenced(ctx, next, "current", []byte("accepted")); err != nil {
 		t.Fatal(err)
@@ -75,11 +103,12 @@ func TestCoordinationOwnershipAdapterFencesOldOwner(t *testing.T) {
 func TestCoordinationOwnershipAdapterConcurrentSameEffectIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemoryResourceRecoveryTaskConsumerCoordinationStore()
-	adapter, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
 	token := ResourceRecoveryTaskConsumerOwnershipToken{
 		GroupID: "g", ConsumerID: "worker", TaskID: "task",
 		AssignmentEpoch: 1, MemberGeneration: 1, LeaseGeneration: 1,
 	}
+	seedCoordinationOwnershipFixture(t, store, token)
+	adapter, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStore(store)
 	if err := adapter.ActivateOwnership(ctx, token); err != nil {
 		t.Fatal(err)
 	}
@@ -118,5 +147,4 @@ func TestCoordinationOwnershipAdapterRejectsInvalidContextAndToken(t *testing.T)
 	}, "", nil); err == nil {
 		t.Fatal("empty effect ID was accepted")
 	}
-	_ = time.Second
 }
