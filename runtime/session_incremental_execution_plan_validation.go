@@ -51,8 +51,32 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 	if err != nil { return err }
 	modified, err := validateChanges("modified", plan.Diff.Modified, semantic.MemberModified, true, true)
 	if err != nil { return err }
+	const knownModificationKinds = semantic.MemberValueChanged |
+		semantic.MemberAttributesChanged |
+		semantic.MemberSharedFlagChanged |
+		semantic.MemberNameFormChanged
+	for _, change := range plan.Diff.Modified {
+		if change.ModificationKinds == 0 || change.ModificationKinds & ^knownModificationKinds != 0 {
+			return fmt.Errorf("modified diff entry for %s has invalid modification kinds", change.Identity)
+		}
+	}
+	for _, change := range plan.Diff.Added {
+		if change.ModificationKinds != 0 {
+			return fmt.Errorf("added diff entry for %s has modification kinds", change.Identity)
+		}
+	}
+	for _, change := range plan.Diff.Removed {
+		if change.ModificationKinds != 0 {
+			return fmt.Errorf("removed diff entry for %s has modification kinds", change.Identity)
+		}
+	}
 	dependenciesChanged, err := validateChanges("dependencies-changed", plan.Diff.DependenciesChanged, semantic.MemberDependenciesChanged, true, true)
 	if err != nil { return err }
+	for _, change := range plan.Diff.DependenciesChanged {
+		if change.ModificationKinds != 0 {
+			return fmt.Errorf("dependencies-changed diff entry for %s has modification kinds", change.Identity)
+		}
+	}
 	for identity := range added {
 		if _, exists := modified[identity]; exists {
 			return fmt.Errorf("member %s is both added and modified", identity)
@@ -79,6 +103,25 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 	}
 	if err := validateEdges("added", plan.Diff.AddedEdges); err != nil { return err }
 	if err := validateEdges("removed", plan.Diff.RemovedEdges); err != nil { return err }
+	addedEdges := make(map[semantic.DependencyEdgeChange]struct{}, len(plan.Diff.AddedEdges))
+	for _, edge := range plan.Diff.AddedEdges {
+		addedEdges[edge] = struct{}{}
+	}
+	removedEdges := make(map[semantic.DependencyEdgeChange]struct{}, len(plan.Diff.RemovedEdges))
+	for _, edge := range plan.Diff.RemovedEdges {
+		if _, alsoAdded := addedEdges[edge]; alsoAdded {
+			return fmt.Errorf("dependency edge %s -> %s is both added and removed", edge.Consumer, edge.Dependency)
+		}
+		removedEdges[edge] = struct{}{}
+	}
+	changedEdgeConsumers := make(map[semantic.MemberIdentity]struct{}, len(dependenciesChanged))
+	for edge := range addedEdges { changedEdgeConsumers[edge.Consumer] = struct{}{} }
+	for edge := range removedEdges { changedEdgeConsumers[edge.Consumer] = struct{}{} }
+	for identity := range dependenciesChanged {
+		if _, hasEdge := changedEdgeConsumers[identity]; !hasEdge {
+			return fmt.Errorf("dependencies-changed member %s has no added or removed dependency edge", identity)
+		}
+	}
 	ambiguous := make(map[semantic.MemberIdentity]struct{}, len(plan.Diff.Ambiguous))
 	for _, identity := range plan.Diff.Ambiguous {
 		if identity.Section == "" || identity.Member == "" {
