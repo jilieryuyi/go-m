@@ -13122,3 +13122,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Kept the existing concurrent lifecycle test, which additionally covers Clear.
 - Documented the concurrency contract: individual cache operations are serialized, but a caller's separate retention and store calls are not one transaction; writers must be coordinated before establishing a strict final retention boundary.
 - Added `docs/P10-148.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
+
+## P10-149 — Atomic member-cache metrics and performance baselines (2026-12-06)
+
+- Converted cumulative hit, miss, store, and invalidation counters to `atomic.Uint64`; cache lookup hit/miss accounting no longer requires taking the cache write lock after the map read.
+- Kept map access, entry replacement, and snapshot retention protected by the existing RWMutex. Type values remain detached on store and get.
+- Clarified that Stats is race-safe but not a globally linearizable multi-field snapshot: Entries is sampled under the map read lock and cumulative counters are independently loaded.
+- Added serial Get, parallel Get, Store, and 256-member RetainSnapshots benchmarks.
+- Added `docs/P10-149.md`. Exact-HEAD Go tests, race checks, benchmark measurements, and vet remain unverified; no performance gain is claimed without measurements.
