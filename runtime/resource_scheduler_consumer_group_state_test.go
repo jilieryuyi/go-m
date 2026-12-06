@@ -135,3 +135,11 @@ func TestConsumerGroupStateStoresRejectRevisionOverflow(t *testing.T) {
 		}
 	})
 }
+
+
+func TestConsumerGroupStateDirectorySyncReportsOpenFailure(t *testing.T) {
+	err := syncConsumerGroupStateDirectory(filepath.Join(t.TempDir(), "missing"))
+	if err == nil || !strings.Contains(err.Error(), "open consumer group state directory") {
+		t.Fatalf("directory sync error = %v, want explicit open failure", err)
+	}
+}
