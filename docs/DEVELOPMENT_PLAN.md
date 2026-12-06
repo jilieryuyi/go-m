@@ -6329,3 +6329,20 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Add bounded shutdown APIs with explicit semantics for executors that ignore cancellation.
 - Add aggregate and per-executor metrics hooks without exposing mutable internal counters.
 - Run replacement/Close/invocation stress tests under the race detector.
+
+
+## P10-162 — Context-aware graceful HostRegistry shutdown
+
+### Delivered
+
+- Add CloseContext(ctx) while preserving Close() as an unbounded compatibility wrapper.
+- Shutdown closes admission immediately and snapshots all managed generations.
+- Track a cancel function for every in-flight host invocation. When the caller's shutdown context expires, cancel those invocation contexts and return promptly.
+- Continue shutdown asynchronously after timeout. Do not close an executor until its Execute method has actually returned and its generation has drained.
+- Add regressions for cancellation propagation, close ordering, repeated Close, and graceful no-deadline shutdown.
+
+### Follow-up acceptance
+
+- Add a structured per-executor metrics snapshot: total calls, active calls, successes, failures, cancellations, and execution duration.
+- Add concurrent stress tests spanning Execute, ReplaceExecutorContext, and CloseContext.
+- Specify policy for Close implementations that themselves block or ignore cancellation; Close() cannot be forcibly interrupted through io.Closer.

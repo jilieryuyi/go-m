@@ -13228,3 +13228,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Generation cleanup is idempotent and coordinated with HostRegistry.Close; shutdown clears the generation snapshot after all resources have been closed.
 - Added tests for pre-canceled replacement, cancellation after publication, continued old-generation draining, background cleanup, and final status state.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-161.md.
+
+
+## P10-162 — Context-aware graceful HostRegistry shutdown
+
+- Added CloseContext(ctx). Shutdown immediately rejects new host calls and waits for all active invocation leases to drain.
+- Each host invocation now receives a child context registered against its generation. If CloseContext reaches its deadline/cancellation, it cancels active invocation contexts and returns the context error; shutdown continues asynchronously.
+- Executor resources are still closed only after Execute calls actually return. An executor that ignores cancellation remains draining and is not force-closed underneath active work.
+- Close remains a compatibility wrapper around CloseContext(context.Background()).
+- Added tests for deadline-triggered cancellation, close-after-drain ordering, idempotent close, and unbounded graceful drain.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-162.md.
