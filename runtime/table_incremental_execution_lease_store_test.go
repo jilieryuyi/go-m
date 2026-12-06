@@ -395,3 +395,51 @@ func TestTaskLeaseRecordStateAtUnclaimed(t *testing.T) {
 		t.Fatalf("zero record state=%q; want unclaimed", got)
 	}
 }
+
+
+type guardedLeaseStore interface {
+	Acquire(string, string, string, time.Time, time.Duration) (TableIncrementalTaskLease, error)
+	WithCurrentIdentity(string, string, string, uint64, time.Time, bool, func() error) error
+}
+
+func TestLeaseCommitGuardSerializesPublicationAgainstAcquire(t *testing.T) {
+	stores := []struct{name string; new func(*testing.T) guardedLeaseStore}{
+		{name:"memory",new:func(t *testing.T) guardedLeaseStore{return NewMemoryTableIncrementalTaskLeaseStore()}},
+		{name:"file",new:func(t *testing.T) guardedLeaseStore{s,err:=NewFileTableIncrementalTaskLeaseStore(t.TempDir());if err!=nil{t.Fatal(err)};return s}},
+	}
+	for _,tc:=range stores { t.Run(tc.name,func(t *testing.T){
+		store:=tc.new(t)
+		now:=time.Unix(1500,0).UTC()
+		lease,err:=store.Acquire("guard-run","node","worker-a",now,time.Minute);if err!=nil{t.Fatal(err)}
+		entered:=make(chan struct{});release:=make(chan struct{});published:=make(chan struct{})
+		guardDone:=make(chan error,1)
+		go func(){guardDone<-store.WithCurrentIdentity(lease.RunID,lease.PlanNodeID,lease.WorkerID,lease.Token,now,false,func()error{
+			close(entered);<-release;close(published);return nil
+		})}()
+		<-entered
+		acquireStarted:=make(chan struct{});acquireDone:=make(chan error,1)
+		go func(){close(acquireStarted);_,err:=store.Acquire("guard-run","node","worker-b",lease.ExpiresAt,time.Minute);acquireDone<-err}()
+		<-acquireStarted
+		select{case err:=<-acquireDone:t.Fatalf("Acquire crossed active publication guard: %v",err);case <-time.After(25*time.Millisecond):}
+		close(release)
+		if err:=<-guardDone;err!=nil{t.Fatal(err)}
+		if err:=<-acquireDone;err!=nil{t.Fatalf("Acquire after publication: %v",err)}
+		select{case <-published:default:t.Fatal("lease was acquired before publication callback completed")}
+	})}
+}
+
+func TestLeaseCommitGuardRejectsExpiredAndMismatchedIdentity(t *testing.T) {
+	store:=NewMemoryTableIncrementalTaskLeaseStore()
+	now:=time.Unix(1600,0).UTC()
+	lease,err:=store.Acquire("guard-expired","node","worker-a",now,time.Second);if err!=nil{t.Fatal(err)}
+	called:=false
+	publish:=func()error{called=true;return nil}
+	if err:=store.WithCurrentIdentity(lease.RunID,lease.PlanNodeID,lease.WorkerID,lease.Token,lease.ExpiresAt,false,publish);!errors.Is(err,ErrTableIncrementalTaskLeaseFenced){
+		t.Fatalf("expired lease error=%v; want fenced",err)
+	}
+	if called{t.Fatal("expired lease invoked publication callback")}
+	if err:=store.WithCurrentIdentity(lease.RunID,lease.PlanNodeID,"other-worker",lease.Token,now,false,publish);!errors.Is(err,ErrTableIncrementalTaskLeaseFenced){
+		t.Fatalf("mismatched worker error=%v; want fenced",err)
+	}
+	if called{t.Fatal("mismatched identity invoked publication callback")}
+}
