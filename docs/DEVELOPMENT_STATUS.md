@@ -58,6 +58,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-137 — Empty-table intersections
+
+- Corrected table GLB so disjoint row-record schemas yield `table<never>`, preserving the shared empty-table value rather than incorrectly returning `never`.
+- Added direct table and nested list-of-table regression tests; both verify lower-bound assignability.
+- Validation remains pending: no local Go test execution; GitHub Actions continues to fail without step metadata or accessible logs.
+
 ### P9-136 — Container intersections and record-shape validation
 
 - Corrected list GLB: disjoint item types now yield `list<never>`, preserving the shared empty-list value rather than incorrectly returning `never`.
