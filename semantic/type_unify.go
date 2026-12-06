@@ -406,9 +406,7 @@ func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
 			if l.Kind==TypeNull&&r.Kind==TypeNull { *d=Type{Kind:TypeNull};continue }
 			if l.Kind==TypeNull { *d=NullableType(cloneTypeGraph(r));continue }
 			if r.Kind==TypeNull { *d=NullableType(cloneTypeGraph(l));continue }
-			child:=new(Type);*d=Type{Kind:TypeUnknown}
-			*d=Type{Kind:TypeNullable,Item:child}
-			pushMerge(l,r,child,ln||rn)
+			pushMerge(l,r,d,ln||rn)
 			continue
 		}
 		switch l.Kind {
@@ -438,11 +436,13 @@ func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
 			}
 			sort.Slice(fields,func(i,j int)bool{return fields[i].Name<fields[j].Name})
 			*d=Type{Kind:TypeRecord,Fields:fields,Open:l.Open||r.Open}
-			for i,field:=range l.Fields {
+			fieldIndexes:=make(map[string]int,len(fields))
+			for i:=range fields { fieldIndexes[fields[i].Name]=i }
+			for _,field:=range l.Fields {
 				if other,ok:=rightFields[field.Name];ok {
-					for j:=range fields { if fields[j].Name==field.Name { pushMerge(field.Type,other.Type,&fields[j].Type,false);break } }
+					index:=fieldIndexes[field.Name]
+					pushMerge(field.Type,other.Type,&fields[index].Type,false)
 				}
-				_ = i
 			}
 		case TypeFunction:
 			merged:=Type{Kind:TypeFunction,Parameters:make([]FunctionTypeParameter,len(l.Parameters))}
