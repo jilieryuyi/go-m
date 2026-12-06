@@ -3661,3 +3661,8 @@ Completed cursor preservation in the output filter's seen-set insertion path, cl
 ## P9-92 (2026-12-06)
 
 Added end-to-end M expression tests through parser, evaluator, and standard library for nested List and Record values in Intersect/Difference, including Record field-order variation. The next work extends Record Difference and mixed scalar/composite cases, then profiles the index before optimization.
+
+
+## P9-93 (2026-12-06)
+
+Expanded public M expression coverage to Record Difference, mixed scalar/composite Intersect, three-input Intersect, and Difference across multiple later lists. Next: instrument structural comparison work and allocation costs before selecting an optimization; also investigate CI runs that fail without exposing step logs.
