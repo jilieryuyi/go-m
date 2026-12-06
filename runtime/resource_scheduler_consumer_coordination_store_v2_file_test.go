@@ -245,3 +245,29 @@ func TestFileCoordinationStoreV2CompareAndSwapHonorsDeadlineWhileWaitingForLock(
 		t.Fatalf("timed-out CompareAndSwap unexpectedly created or changed snapshot: stat err = %v", err)
 	}
 }
+
+
+func TestFileCoordinationStoreV2CleansOnlyItsAbandonedTemporaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownTemp := filepath.Join(dir, ".coordination.json.consumer-coordination-v2-abandoned.tmp")
+	otherTemp := filepath.Join(dir, ".other-store.consumer-coordination-v2-active.tmp")
+	for _, name := range []string{ownTemp, otherTemp} {
+		if err := os.WriteFile(name, []byte("incomplete"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.Load(context.Background()); err != nil {
+		t.Fatalf("Load after abandoned temp file: %v", err)
+	}
+	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
+		t.Fatalf("store-owned abandoned temporary file still exists: %v", err)
+	}
+	if data, err := os.ReadFile(otherTemp); err != nil || string(data) != "incomplete" {
+		t.Fatalf("unrelated temporary file was changed: data=%q err=%v", data, err)
+	}
+}
