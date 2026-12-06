@@ -6346,3 +6346,20 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Add a structured per-executor metrics snapshot: total calls, active calls, successes, failures, cancellations, and execution duration.
 - Add concurrent stress tests spanning Execute, ReplaceExecutorContext, and CloseContext.
 - Specify policy for Close implementations that themselves block or ignore cancellation; Close() cannot be forcibly interrupted through io.Closer.
+
+
+## P10-163 — Per-generation host execution metrics
+
+### Delivered
+
+- Add immutable ExecutorMetrics snapshots for active, draining, and closed executor generations.
+- Track total calls, active calls, successes, failures, cancellations, cumulative execution duration, and average duration.
+- Settle counters and durations atomically under the HostRegistry lock as invocation leases finish.
+- Retain closed-generation snapshots after replacement and registry shutdown for diagnostics.
+- Add tests for success/failure accounting, duration values, and historical generation retention.
+
+### Follow-up acceptance
+
+- Add bounded retention or caller-controlled pruning for long-lived registries with frequent hot replacement.
+- Add concurrent metric-read/write stress coverage and run it under the race detector.
+- Add optional histogram/quantile aggregation without imposing external dependencies.

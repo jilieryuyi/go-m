@@ -13238,3 +13238,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Close remains a compatibility wrapper around CloseContext(context.Background()).
 - Added tests for deadline-triggered cancellation, close-after-drain ordering, idempotent close, and unbounded graceful drain.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-162.md.
+
+
+## P10-163 — Per-generation host execution metrics
+
+- Added ExecutorMetrics snapshots for active, draining, and closed generations.
+- Metrics include total calls, active calls, successes, failures, cancellations, total execution duration, and average duration.
+- Outcomes and elapsed time are settled under the registry lock when each invocation lease ends.
+- Retired-generation metrics are retained after executor cleanup; registry shutdown also preserves final snapshots for diagnostics.
+- Added regressions for success/failure counters, duration accounting, closed-generation history, and replacement retention.
+- Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified. See docs/P10-163.md.
