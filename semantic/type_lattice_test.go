@@ -231,3 +231,70 @@ func TestGreatestLowerBoundDeepRecordIsStackSafe(t *testing.T) {
 		t.Fatalf("deep record leaf = %s, want never", got)
 	}
 }
+
+func TestMergeTypesDeepListIsStackSafe(t *testing.T) {
+	const depth = 25000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeList, Item: typePointer(left)}
+		right = Type{Kind: TypeList, Item: typePointer(right)}
+	}
+
+	got := MergeTypes(left, right)
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeList || got.Item == nil {
+			t.Fatalf("merged type lost list layer %d at depth %d", i, depth)
+		}
+		got = *got.Item
+	}
+	if got.Kind != TypeAny {
+		t.Fatalf("deep list leaf = %s, want any", got)
+	}
+}
+
+func TestMergeTypesDeepRecordIsStackSafe(t *testing.T) {
+	const depth = 12000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "next", Type: left}}}
+		right = Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "next", Type: right}}}
+	}
+
+	got := MergeTypes(left, right)
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Name != "next" {
+			t.Fatalf("merged type lost record layer %d at depth %d", i, depth)
+		}
+		got = got.Fields[0].Type
+	}
+	if got.Kind != TypeAny {
+		t.Fatalf("deep record leaf = %s, want any", got)
+	}
+}
+
+func TestMergeTypesDeepFunctionReturnsAreStackSafe(t *testing.T) {
+	const depth = 8000
+	left := primitive("number")
+	right := primitive("text")
+	for i := 0; i < depth; i++ {
+		left = Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}},
+			Return: typePointer(left)}
+		right = Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}},
+			Return: typePointer(right)}
+	}
+
+	got := MergeTypes(left, right)
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Return == nil {
+			t.Fatalf("merged type lost function layer %d at depth %d", i, depth)
+		}
+		got = *got.Return
+	}
+	if got.Kind != TypeAny {
+		t.Fatalf("deep function return leaf = %s, want any", got)
+	}
+}
