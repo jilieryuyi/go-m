@@ -6003,3 +6003,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add public API regression tests for structured diagnostics.
 - [ ] Populate codes consistently across all inference, bound, validation, and propagation failures.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
+
+
+## P9-193 — Generic constraint evidence chains
+
+- [x] Add structured lower/upper generic constraint evidence.
+- [x] Preserve original source paths and variable propagation routes on conflicts.
+- [x] Populate structured evidence for lower/lower and lower/upper conflicts.
+- [x] Add a multi-variable propagation-chain regression.
+- [ ] Extend evidence chains to structural dependent-bound extraction and all validation failures.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
