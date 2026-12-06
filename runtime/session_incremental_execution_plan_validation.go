@@ -30,6 +30,38 @@ func ValidateIncrementalExecutionPlan(plan IncrementalExecutionPlan, currentRevi
 			stepOf[member.Identity] = i
 		}
 	}
+	removed := make(map[semantic.MemberIdentity]struct{}, len(plan.Removed))
+	for _, identity := range plan.Removed {
+		if identity.Section == "" || identity.Member == "" {
+			return fmt.Errorf("removed list contains an empty member identity")
+		}
+		if _, exists := removed[identity]; exists {
+			return fmt.Errorf("removed member %s!%s occurs more than once", identity.Section, identity.Member)
+		}
+		removed[identity] = struct{}{}
+	}
+	diffRemoved := make(map[semantic.MemberIdentity]struct{}, len(plan.Diff.Removed))
+	for _, change := range plan.Diff.Removed {
+		if change.Identity.Section == "" || change.Identity.Member == "" {
+			return fmt.Errorf("removed diff contains an empty member identity")
+		}
+		if change.Kind != semantic.MemberRemoved || change.Previous == nil || change.Current != nil {
+			return fmt.Errorf("removed diff entry for %s has inconsistent removal metadata", change.Identity)
+		}
+		if _, exists := diffRemoved[change.Identity]; exists {
+			return fmt.Errorf("removed diff member %s occurs more than once", change.Identity)
+		}
+		diffRemoved[change.Identity] = struct{}{}
+	}
+	if len(removed) != len(diffRemoved) {
+		return fmt.Errorf("removed identity list does not match dependency diff")
+	}
+	for identity := range removed {
+		if _, exists := diffRemoved[identity]; !exists {
+			return fmt.Errorf("removed identity %s is absent from dependency diff", identity)
+		}
+	}
+
 	unaffected := make(map[semantic.MemberIdentity]struct{}, len(plan.Unaffected))
 	for _, identity := range plan.Unaffected {
 		if identity.Section == "" || identity.Member == "" {
