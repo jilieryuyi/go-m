@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 ## Overall
 
@@ -11160,7 +11160,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Go workflow run #9672 for regression commit `9ec7e254ca1cbdd50cb1324bbe55d39936b6a804` completed with failure in all four jobs.
 - GitHub returned no job step details. This does not establish whether compilation/tests executed or identify the cause; exact-HEAD validation remains unverified.
 
-## P8-215 — Close probe source for non-tracking joins at EOF (2026-12-06)
+## P8-215 — Close probe source for non-tracking joins at EOF (2026-12-07)
 
 - Fixed the `!trackRight` EOF branch in `streamJoinIterator.Next`: joins that do not emit a right-side tail now close the probe iterator when the left source is exhausted.
 - Probe cleanup failures are returned and replayed as terminal errors; idempotent Close prevents duplicate source cleanup.
@@ -11168,7 +11168,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI have not been run in this session; validation remains unverified.
 
 
-## P8-216 — Join EOF cleanup matrix (2026-12-06)
+## P8-216 — Join EOF cleanup matrix (2026-12-07)
 
 - Added a table-driven regression covering Inner, Left Outer, Right Outer, Full Outer, Left Anti, and Right Anti.
 - Explicitly exercises both non-tracking EOF and right-tail tracking EOF paths.
@@ -11177,7 +11177,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - No Go formatting or tests were run locally. Latest GitHub Actions jobs reported failure without step details; exact-HEAD validation remains unverified.
 
 
-## P8-217 — Semantic Join fallback cancellation retry (2026-12-06)
+## P8-217 — Semantic Join fallback cancellation retry (2026-12-07)
 
 - Added a regression for cancellation during composite List-valued key comparison in the semantic fallback path.
 - Verifies candidate cursor and left-row state remain uncommitted, then a fresh-context retry publishes the match without re-reading the source or re-running the memoized list producer.
@@ -11185,14 +11185,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Local Go tests and formatting were not run; exact-HEAD CI remains unresolved.
 
 
-## P8-218 / P8-219 — Join cancellation retry matrix (2026-12-06)
+## P8-218 / P8-219 — Join cancellation retry matrix (2026-12-07)
 
 - P8-218 adds a multi-candidate semantic fallback regression: candidate 0 is rejected, cancellation occurs while evaluating candidate 1, and a healthy retry emits candidate 1 without re-reading the probe source; List generation canceled before cache publication is retried. See `docs/P8-218.md`.
 - P8-219 adds a Full Outer unmatched-right tail regression: cancellation during output construction retains left EOF and the pending row, then a healthy retry emits it exactly once. See `docs/P8-219.md`.
 - Local Go validation has not been run. GitHub Actions jobs are terminating immediately with empty step lists; this points to a runner/job initialization issue rather than an observed test assertion, but the precise cause is not established.
 
 
-## P8-220 — Three-stage M NestedJoin integration (2026-12-06)
+## P8-220 — Three-stage M NestedJoin integration (2026-12-07)
 
 - Added a source-level M regression for three sequential NestedJoin operations (customers → orders → products → suppliers), followed by expansion, filtering, grouping, and materialization.
 - This extends coverage from isolated join semantics and two-stage pipelines to a deeper composed query executed through the parser, evaluator, and standard library.
@@ -11200,7 +11200,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Local Go validation was not run. GitHub Actions job-log retrieval returned BlobNotFound, so CI failure cause remains unresolved.
 
 
-## P8-221 — Mixed Join kinds in an M pipeline (2026-12-06)
+## P8-221 — Mixed Join kinds in an M pipeline (2026-12-07)
 
 - Added a source-level M integration regression composing LeftOuter NestedJoin → Expand → Inner NestedJoin → Expand → Filter → Group.
 - The scenario intentionally includes an order whose product key is missing, verifying that the later Inner join filters it after the earlier LeftOuter join has preserved the order row.
@@ -11208,7 +11208,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Local Go validation was not run. Latest Actions reports all four jobs failed, but the GitHub jobs response has no step detail; cause is unresolved.
 
 
-## P8-222 — Join / SortBy / Distinct composition (2026-12-06)
+## P8-222 — Join / SortBy / Distinct composition (2026-12-07)
 
 - Added `runtime/table_join_sort_distinct_pipeline_test.go`.
 - Covers Join multiplicity, multi-key sorting, Distinct de-duplication, and stable order among equal sort keys.
@@ -11216,7 +11216,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - See `docs/P8-222.md`. Local Go tests were not run.
 
 
-## P8-223 — M standard-library Table.Sort (2026-12-06)
+## P8-223 — M standard-library Table.Sort (2026-12-07)
 
 - Implemented and registered `Table.Sort(table, comparisonCriteria)` using M criteria pairs `{columnName, Order.Ascending|Order.Descending}`.
 - Supports multi-column ascending/descending sorting and delegates to context-aware stable `Table.SortBy`.
@@ -11226,7 +11226,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Details: `docs/P8-223.md`.
 
 
-## P8-224 — M-source Join / Sort / Distinct / Group (2026-12-06)
+## P8-224 — M-source Join / Sort / Distinct / Group (2026-12-07)
 
 - Added `TestMSourceJoinSortDistinctGroupPipeline` to exercise `Table.NestedJoin` → `Table.ExpandTableColumn` → `Table.Sort` → `Table.Distinct` → `Table.Group` from one M source expression.
 - Scenario includes a duplicate order row; expected aggregation counts it once and returns North=13, South=3.
@@ -11234,14 +11234,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Details: `docs/P8-224.md`. Local Go tests were not run.
 
 
-## P8-225 — Table.Sort semantic regression coverage (2026-12-06)
+## P8-225 — Table.Sort semantic regression coverage (2026-12-07)
 
 - Added M-source tests for text sorting (mixed case) and errors when one sort column contains incomparable number/text values.
 - Tests use the installed standard library path; no new public API was introduced.
 - Details: `docs/P8-225.md`. Local tests remain unexecuted.
 
 
-## P8-226 — Empty Table.Sort criteria (2026-12-06)
+## P8-226 — Empty Table.Sort criteria (2026-12-07)
 
 - Treats an empty comparison-criteria list as an identity operation and returns the original table value.
 - Preserves the input table's lazy plan and row order; no unnecessary sorting or materialization is introduced.
@@ -11249,7 +11249,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - See `docs/P8-226.md`.
 - Formatting, focused tests, race tests, vet, and exact-HEAD CI remain unverified.
 
-## P8-227 — Table.Sort argument arity (2026-12-06)
+## P8-227 — Table.Sort argument arity (2026-12-07)
 
 - Tightened the M-facing `Table.Sort` implementation to require exactly two arguments.
 - Prevents silently ignoring an unsupported third argument.
@@ -11257,28 +11257,28 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - See `docs/P8-227.md`.
 - Local Go validation and exact-HEAD CI remain unverified.
 
-## P8-228 — Table.Sort regression reconciliation (2026-12-06)
+## P8-228 — Table.Sort regression reconciliation (2026-12-07)
 
 - Removed a stale invalid-criteria assertion that contradicted P8-226's empty-list no-op behavior.
 - Retained dedicated coverage for empty criteria preserving row order.
 - Expanded argument-arity tests to cover both missing criteria and extra arguments.
 - See `docs/P8-228.md`. Exact-HEAD CI is pending; no local test pass is claimed.
 
-## P8-229 — List.Sort criteria coverage (2026-12-06)
+## P8-229 — List.Sort criteria coverage (2026-12-07)
 
 - Added M-source tests for default/explicit order, descending order, unary key selector, binary comparer, stable ties, and invalid comparer result.
 - This addresses a prior coverage gap in List.Sort's implemented criteria forms.
 - CI validation is pending; no local test pass is claimed.
 - See `docs/P8-229.md`.
 
-## P8-230 — List.Sort callback cancellation (2026-12-06)
+## P8-230 — List.Sort callback cancellation (2026-12-07)
 
 - Added immediate host-context cancellation checks after key-selector and binary-comparer callbacks.
 - Added a final cancellation check before publishing the sorted list.
 - Added regression tests for callbacks that cancel while returning valid values.
 - CI validation pending; see `docs/P8-230.md`.
 
-## P8-231 — Shared sort ordering (2026-12-06)
+## P8-231 — Shared sort ordering (2026-12-07)
 
 - Added a shared scalar comparator used by List.Sort and Table.Sort.
 - Null sorts before non-null values; logical, exact number, and text values have deterministic same-kind ordering.
@@ -11286,32 +11286,32 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added List.Sort and Table.Sort regression coverage. See `docs/P8-231.md`.
 - CI validation pending.
 
-## P8-232 — Public Value.Compare (2026-12-06)
+## P8-232 — Public Value.Compare (2026-12-07)
 
 - Exposed `Value.Compare(other Value) (int, error)` as the public entry point to the shared scalar comparator.
 - Added direct tests for Null, Logical, Number, Text, mixed-kind rejection, and unsupported compound values.
 - See `docs/P8-232.md`; CI validation pending.
 
-## P8-233 — Value.Compare ordering laws (2026-12-06)
+## P8-233 — Value.Compare ordering laws (2026-12-07)
 
 - Added deterministic property-style checks for antisymmetry, equality consistency, and transitivity across comparable Null, Logical, Number, and Text values.
 - The checks explicitly skip mixed non-null kinds because those comparisons are intentionally undefined.
 - CI logs for the preceding comparison commits remain unavailable (BlobNotFound); no test pass is claimed. See `docs/P8-233.md`.
 
-## P8-234 — List/Table sort conformance (2026-12-06)
+## P8-234 — List/Table sort conformance (2026-12-07)
 
 - Added M-source tests that feed equivalent Number+Null, Logical, and Text datasets through List.Sort and Table.Sort.
 - Both public operations are checked against the same expected scalar ordering.
 - CI remains unresolved because prior job-log downloads return BlobNotFound; see `docs/P8-234.md`.
 
-## P8-235 — Unified comparer result validation (2026-12-06)
+## P8-235 — Unified comparer result validation (2026-12-07)
 
 - Found a contract mismatch: List.Sort required exact integer -1/0/1, while Table.SortBy accepted any number and used its sign.
 - Added shared `comparisonResultSign`; both sort paths now reject fractions and out-of-range integers.
 - Added direct and M-level boundary tests. See `docs/P8-235.md`.
 - CI validation remains unresolved; do not treat the committed tests as passing.
 
-## P8-236 — Sort comparer boundaries (2026-12-06)
+## P8-236 — Sort comparer boundaries (2026-12-07)
 
 - Added Table.SortBy cancellation coverage: a comparer that cancels the host context must stop after that invocation.
 - Added a zero-result comparer test proving stable input order for ties.
@@ -11320,12 +11320,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - CI remains unresolved; no passing run is claimed.
 
 
-## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-06)
+## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-07)
 
 Added semantic conformance tests for generic evidence flowing through nullable table-row fields, nested callback parameter/return positions, and list-valued function returns. The suite also checks structural provenance, atomic rollback after nested record-shape failure, Merge associativity/commutativity/idempotence, failed-Merge atomicity, and deep Clone isolation. This batch strengthens verification of existing inference mechanisms; it does not claim complete expression-level type inference or justify increasing the whole-project estimate (approximately 38%, low confidence). Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
 # P9-33 — Public generic function signature inference API
 
-Date: 2026-12-06
+Date: 2026-12-07
 
 ## Implementation
 
@@ -11345,55 +11345,55 @@ Added `semantic.InferFunctionTypeArguments`, which performs collection followed 
 
 This exposes the existing generic constraint solver as a usable semantic API; it does not yet wire generic constraint collection into every AST invocation path. Exact-HEAD formatting, package tests, full tests, race, vet, and GitHub Actions have not been confirmed. No overall completion percentage increase is claimed.
 
-## P9-34 — Generic invocation conformance (2026-12-06)
+## P9-34 — Generic invocation conformance (2026-12-07)
 
 Added source-level inference regressions for named generic arguments supplied out of declaration order, `let`-bound callback values, and registry-signature isolation across repeated inference runs. These tests exercise the existing parser → resolver → builtin registry → `InferTypes` path. Exact-HEAD formatting, package/full tests, race, vet, and CI remain unverified; no completion estimate change is justified.
 
-## P9-35 — Generic List/Table standard-library signatures (2026-12-06)
+## P9-35 — Generic List/Table standard-library signatures (2026-12-07)
 
 Added `semantic.StandardLibraryRegistry`, a versioned conservative signature subset for List.Transform, List.Select, List.Accumulate, Table.SelectRows, Table.TransformRows, Table.ToRecords, and Table.FromRecords. Signatures carry generic element/state/row types through callbacks and return values. This is a semantic declaration inventory, not a complete standard library or schema-evolution model. Regression tests were added; exact-HEAD execution and CI remain unverified.
 
-## P9-36 — Immutable Table schema transformations (2026-12-06)
+## P9-36 — Immutable Table schema transformations (2026-12-07)
 
 Added semantic primitives for selecting, removing, renaming, and adding columns to a known `table<record<...>>` shape. Operations preserve field order/type/optionality as specified, return detached graphs, and reject invalid changes atomically. This is not yet wired to AST invocation inference or runtime table execution. Regression tests were added; exact-HEAD validation remains unverified.
 
-## P9-37 — Source-level Table schema inference (2026-12-06)
+## P9-37 — Source-level Table schema inference (2026-12-07)
 
 Connected static `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColumns`, and `Table.AddColumn` calls to expression type inference. Added generic registry signatures with runtime optional parameters and advanced registry version to v2. Static column lists transform record row schemas; AddColumn infers callback return types and checks explicit `columnType`; dynamic names retain conservative source types. MissingField policy effects remain unsupported. Source-level regression tests were added; exact-HEAD validation is pending.
 
-## P9-38 — Expanded Table schema inference (2026-12-06)
+## P9-38 — Expanded Table schema inference (2026-12-07)
 
 Extended the standard library registry to v3 with `Table.TransformColumnTypes`, `Table.ReorderColumns`, and `Table.AddIndexColumn`. Connected static calls to source-level inference. Added static `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull` handling for the covered schema operations. Dynamic names/policies remain conservative. Added semantic and source-level tests. Existing Go CI workflow includes formatting, unit tests, vet, race, Unicode validation, and fuzz jobs; check actual run status before claiming validation.
 
-## P9-39 — Nested table column expansion (2026-12-06)
+## P9-39 — Nested table column expansion (2026-12-07)
 
 Added static inference for `Table.ExpandRecordColumn` and `Table.ExpandListColumn`. Record expansion replaces the nested record column at its position, preserving nested field type and optional metadata; list expansion projects its element type onto the retained column. Updated registry to v4 and completed the `Table.AddIndexColumn` optional `columnType` declaration/inference. Added source-level and direct schema tests. Tests have not yet been executed; verify the Actions run for the final commit.
 
 P9-39 follow-up: static column type inference now recognizes common M type constants (including numeric, text, logical, date/time, binary, and any types), not only `type ...` AST expressions. This is used by `Table.TransformColumnTypes`, `Table.AddIndexColumn`, and `Table.AddColumn` declared types.
 
-## P9-40 — Table join schema inference (2026-12-06)
+## P9-40 — Table join schema inference (2026-12-07)
 
 Added semantic inference and registry v5 signatures for `Table.NestedJoin` and `Table.Join`. Static text/list keys are validated; NestedJoin adds a nested right-table column, while Join merges row fields and coalesces same-named corresponding keys. Other name collisions are diagnosed. Dynamic keys and runtime join behavior remain outside this inference layer. Added source-level and direct schema tests. An earlier associated Actions run failed, and its logs were unavailable; latest follow-up run is pending/not yet visible. Do not claim validation success.
 
-## P9-41 — Table.Combine and Table.Group schema inference (2026-12-06)
+## P9-41 — Table.Combine and Table.Group schema inference (2026-12-07)
 
 Added `Table.Combine` union-schema inference and `Table.Group` grouped-row inference. Combine preserves first-seen field order, marks absent fields optional/nullable, and widens conflicting types conservatively. Group retains static keys and uses declared aggregation types or known callback return types. Registry is v7; source-level and direct schema tests added. Exact-HEAD Actions currently fails across all four jobs; job logs are unavailable, so no test success is claimed.
 
-## P9-42 — Repair Table builtin schema-inference dispatch (2026-12-06)
+## P9-42 — Repair Table builtin schema-inference dispatch (2026-12-07)
 
 The P9-41 integration left an unintended nested `switch` in `semantic/table_builtin_inference.go`. This prevented the `Table.Group` branch and the subsequent Table schema-specialization cases from sharing the intended dispatch. Removed the extra switch opener so `Table.Group`, column transforms, expansion, joins, and index/add-column inference are handled by one switch. This is a semantic dispatch repair, not a new compatibility claim. Exact-HEAD CI rerun was requested; results must be checked before treating tests as passing.
 
 
-## P9-43 — Table.TransformColumns schema inference (2026-12-06)
+## P9-43 — Table.TransformColumns schema inference (2026-12-07)
 
 Added immutable `TransformTableColumnSchemas` semantics and source-level specialization for statically declared `Table.TransformColumns` operations. Each operation must have a static column name and a statically inferable callback function; its return type becomes the field type, while an optional third tuple element can declare an M type. Unknown/duplicate columns fail atomically with a semantic diagnostic. Dynamic operations, `defaultTransformation`, and `missingField`-dependent schema changes remain conservative and are not claimed as implemented. Added registry v8 and source-level tests for multiple transformations, declared types, and unknown-column rejection. The latest workflow run for the preceding commit failed in fuzz/Unicode/static-analysis jobs, but GitHub's log download endpoint returned BlobNotFound; exact-HEAD validation for P9-43 is pending and no test pass is claimed.
 
 
-## P9-44 — Table.TransformRows result inference (2026-12-06)
+## P9-44 — Table.TransformRows result inference (2026-12-07)
 
 Added a dedicated semantic specialization for `Table.TransformRows`. When its transform callback is statically inferred as a function with a known return type, the builtin now returns `list<callback-return-type>` instead of the unresolved generic `list<U>` fallback. Added record-result and scalar-result parser-to-type-inference fixtures. This work does not change runtime execution and does not claim full callback parameter contextual typing. The associated CI run for the inference implementation failed across all jobs; GitHub's job-log endpoint returned `BlobNotFound`, so the failure cause cannot be established from available evidence. Exact-HEAD validation remains pending.
 
-## P9-45 — Table.TransformColumns default transformation (2026-12-06)
+## P9-45 — Table.TransformColumns default transformation (2026-12-07)
 
 - Extended static schema inference to the optional `defaultTransformation` callback.
 - The callback's inferred return type is applied to every source column not explicitly named by `transformOperations`; explicit per-column operations take precedence.
@@ -11402,7 +11402,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added parser-to-type-inference tests for mixed explicit/default transforms and default-only transforms.
 - Dynamic callbacks and `missingField` behavior remain conservative. CI has not yet confirmed this exact HEAD; do not treat commits as test-pass evidence.
 
-## P9-46 — Table.TransformColumns MissingField policies (2026-12-06)
+## P9-46 — Table.TransformColumns MissingField policies (2026-12-07)
 
 - Added schema transformation handling for `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull`.
 - `Ignore` skips statically requested columns absent from the source schema; `Error` reports a schema inference diagnostic; `UseNull` adds a nullable result field.
@@ -11412,7 +11412,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 
 - Follow-up correctness guard: a non-static `missingField` expression now keeps the generic fallback instead of being misinterpreted as the default `MissingField.Error` policy.
 
-## P9-47 — Contextual table callback inference (2026-12-06)
+## P9-47 — Contextual table callback inference (2026-12-07)
 
 - `Table.TransformColumns` now infers each operation callback with the declared source column type as the implicit `_` parameter type.
 - `Table.TransformRows` now binds the callback's implicit row parameter to the source table's record schema, enabling field-level diagnostics.
@@ -11420,7 +11420,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added regression tests for numeric-column/logical-condition mismatch and unknown row-record fields.
 - Runtime execution is not involved; this change improves static semantic analysis only. CI status must be checked separately.
 
-## P9-48 — Per-column callback context and null default handling (2026-12-06)
+## P9-48 — Per-column callback context and null default handling (2026-12-07)
 
 - Explicit `Table.TransformColumns` operations now bind `_` to the existing column type; missing columns still flow through the selected MissingField policy rather than forcing an early generic fallback.
 - A supplied `null` defaultTransformation is treated as no default callback, allowing the fourth MissingField argument to be applied correctly.
@@ -11428,14 +11428,14 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added a regression test proving the default callback is re-evaluated under each column's type context.
 - Validation remains pending; GitHub Actions log download currently returns BlobNotFound, so failures cannot be attributed without usable logs.
 
-## P9-49 — Table.Group aggregation callback context (2026-12-06)
+## P9-49 — Table.Group aggregation callback context (2026-12-07)
 
 - `Table.Group` aggregation callbacks now receive a contextual `table<record<...>>` input type derived from the source table schema.
 - This enables nested callbacks such as `each Table.SelectRows(_, each [Amount] > 0)` to infer both the grouped table argument and its row fields.
 - Added an end-to-end schema inference test for a grouped table-valued aggregation.
 - This remains static inference; no M expression is executed.
 
-## P9-50 — Table.AddColumn and Table.SelectRows callback context (2026-12-06)
+## P9-50 — Table.AddColumn and Table.SelectRows callback context (2026-12-07)
 
 - `Table.AddColumn` now re-infers its generator with the source row record schema bound to `_`, rather than relying on the context-free callback result gathered during generic invocation inference.
 - `Table.SelectRows` now binds its condition callback to the source row schema and a logical return contract, then preserves the source table schema.
@@ -11443,7 +11443,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added source-level tests for AddColumn field arithmetic, AddColumn logical-condition type errors, and SelectRows unknown-field diagnostics.
 - Static semantic inference only; runtime behavior is unchanged. Exact-HEAD formatting/tests/race/vet/CI remain unverified until a usable workflow result is available.
 
-## P9-51 — List higher-order callback contextual inference (2026-12-06)
+## P9-51 — List higher-order callback contextual inference (2026-12-07)
 
 - Added a dedicated List builtin specialization pass after generic invocation inference.
 - `List.Transform` re-infers its mapper with the source list element type and uses the callback return type for `list<U>`.
@@ -11452,7 +11452,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added source-level tests for record-field access in Transform, unknown record fields in Select, non-logical Select predicates, numeric Accumulate, and incompatible accumulator results.
 - This is static inference only. `List.TransformMany`, additional List callbacks, exact-HEAD gofmt/tests/race/vet/fuzz, and GitHub Actions validation remain outstanding; do not treat commits as passing test evidence.
 
-## P9-52 — List.TransformMany contextual inference (2026-12-06)
+## P9-52 — List.TransformMany contextual inference (2026-12-07)
 
 - Registered the generic signature for `List.TransformMany` with separate outer-element, projected-inner-element, and result types.
 - Added a two-stage contextual inference path: `collectionTransform` receives the source element type and must produce a list; `resultTransform` receives both the outer and projected inner element types.
@@ -11460,7 +11460,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Added tests for record-field access through the outer parameter, numeric result inference, and unknown outer-record fields.
 - Static inference only. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI validation remain unverified.
 
-## P9-53 — List collection type inference (2026-12-06)
+## P9-53 — List collection type inference (2026-12-07)
 
 - Registered `List.Combine`, `List.Zip`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.RemoveItems` in the conservative semantic builtin registry.
 - Added specialized inference for static `List.Combine` inputs by flattening nested list item types; `List.Zip` preserves nested list shape when statically known.
@@ -11468,14 +11468,14 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - These changes cover semantic signatures and static inference only; they do not claim runtime builtin implementations.
 
 
-## P9-56 — Runtime List cardinality regression coverage (2026-12-06)
+## P9-56 — Runtime List cardinality regression coverage (2026-12-07)
 
 - Added M-source runtime tests for List.Count and List.IsEmpty, including empty lists, null elements, finite List.Generate cardinality, and short-circuit emptiness on an unbounded generated list.
 - Test-only change; no runtime behavior change is claimed.
 - Exact-HEAD formatting, package tests, full tests, race, vet, fuzz, and CI remain unverified.
 
 
-## P9-57 — Runtime/semantic List API alignment (2026-12-06)
+## P9-57 — Runtime/semantic List API alignment (2026-12-07)
 
 - Added runtime implementations for `List.NonNullCount` and `List.Buffer`, which were previously present in semantic signatures but absent from runtime registration.
 - `List.NonNullCount` counts only non-null elements using `ListIterator.NextWithContext`, preserving cancellation and row-budget checks.
@@ -11491,7 +11491,7 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - P9-57 runtime implementations are committed, but must not be marked validated.
 
 
-## P9-58 correction (2026-12-06)
+## P9-58 correction (2026-12-07)
 
 A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List.NonNullCount` already had implementations in `runtime/stdlib_list_extra.go`. The P9-57 edit mistakenly added duplicate registrations in `runtime/stdlib.go` and unnecessarily advanced the public inventory version. Removed those duplicate registrations and restored `StandardLibraryVersion` to 79; the existing resource-aware implementations remain authoritative. Added byte-budget and cancellation tests for `List.Buffer` and cancellation tests for `List.NonNullCount`.
 
@@ -11539,7 +11539,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - GitHub Actions runner provisioning remains blocked; no test pass is claimed.
 
 
-## P9-76 — Canonical section symbol bindings (2026-12-06)
+## P9-76 — Canonical section symbol bindings (2026-12-07)
 
 - Changed semantic resolution to build every Section scope before resolving any member expression, making forward section references independent of source order.
 - Explicit `Section!Member` access now reuses the exact `*Symbol` stored in the target Section scope instead of allocating a parallel symbol object.
@@ -11548,7 +11548,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Implementation and tests are committed; GitHub Actions continues to fail before runner allocation (`runner_id=0`, no steps). No passing test or race/vet claim is made.
 
 
-## P9-77 — Declaration and reverse-reference indexes (2026-12-06)
+## P9-77 — Declaration and reverse-reference indexes (2026-12-07)
 
 - Added a declaration-node-to-canonical-symbol index and a declaration-node-to-reference-node reverse index to semantic resolution.
 - Centralized declaration/reference binding registration and added `Resolution.SymbolFor` and `Resolution.ReferencesTo`; the latter returns a defensive copy.
@@ -11558,7 +11558,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Exact-HEAD tests and static analysis remain unverified because Actions jobs continue to fail before runner assignment (`runner_id=0`, zero steps).
 
 
-## P9-78 — Section dependency graph and invalidation queries (2026-12-06)
+## P9-78 — Section dependency graph and invalidation queries (2026-12-07)
 
 - Added owning-section identity to lexical scopes and ensured every first-wins section declaration is represented in the canonical declaration-symbol index.
 - Added direct Section dependency and reverse-dependent indexes. Cross-section explicit accesses and unqualified shared-member references contribute edges; same-section references are excluded.
@@ -11568,7 +11568,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Tests and static analysis are not verified: GitHub Actions has repeatedly failed before runner assignment (`runner_id=0`, no steps); no successful test claim is made.
 
 
-## P9-79 — Dependency-first ordering and cycle components (2026-12-06)
+## P9-79 — Dependency-first ordering and cycle components (2026-12-07)
 
 - Added deterministic `Resolution.DependencyOrder`, returning dependency-first topological order for Sections not blocked by dependency cycles.
 - Added deterministic Tarjan strongly connected component detection; cycle members and components are ordered by source position, and only actual cyclic components are returned.
@@ -11577,7 +11577,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Implementation and tests are committed; test/race/vet status remains unverified because Actions runner provisioning fails before job steps (`runner_id=0`, zero steps).
 
 
-## P9-80 — Member-level dependency indexing and invalidation (2026-12-06)
+## P9-80 — Member-level dependency indexing and invalidation (2026-12-07)
 
 - Added forward/reverse member dependency indexes, preserving first-seen edge order and all reference sites.
 - Resolver records member-to-member edges from bound identifiers, covering local members, cross-section shared members, and explicit section member access.
@@ -11587,7 +11587,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - CI test/race/vet status remains unverified because GitHub Actions jobs fail before runner assignment (runner_id=0, zero steps).
 
 
-## P9-81 — Member dependency ordering and cycle detection (2026-12-06)
+## P9-81 — Member dependency ordering and cycle detection (2026-12-07)
 
 - Added deterministic MemberDependencyOrder using dependency-first topological sorting over named members in source order.
 - Added member-level Tarjan strongly connected component detection, including self-cycles.
@@ -11596,7 +11596,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - CI validation remains unverified because Actions runner provisioning fails before job steps.
 
 
-## P9-82 — Member dependency provenance and classification (2026-12-06)
+## P9-82 — Member dependency provenance and classification (2026-12-07)
 
 - Member dependency edges now distinguish value references from type references.
 - Each edge preserves its ordered AST reference nodes and per-reference dependency kind.
@@ -11608,7 +11608,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `AffectedMembersByKind` for minimal transitive invalidation closures filtered by value/type dependency kinds; unmatching dependent branches are excluded at every traversal hop.
 
 
-## P9-83 — Declaration change classification and incremental plans (2026-12-06)
+## P9-83 — Declaration change classification and incremental plans (2026-12-07)
 
 - Member modifications now identify value-expression, literal-attribute, shared/export-flag, and quoted/generalized identifier-form changes independently.
 - Existing MemberModified classification remains compatible; ModificationKinds provides finer-grained change reasons.
@@ -11618,7 +11618,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - CI test execution remains unverified pending successful Actions runner provisioning.
 
 
-## P9-85 — Incremental change summaries (2026-12-06)
+## P9-85 — Incremental change summaries (2026-12-07)
 
 - Added a public per-member change summary API that merges declaration-level and dependency-edge changes.
 - Preserved multiple change categories and bitwise modification details instead of flattening them into a single label.
@@ -11627,7 +11627,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - GitHub Actions push workflow was observed queued for the implementation commit; final result is pending. No passing test claim is made until the run completes.
 
 
-## P9-86 — Incremental invalidation path provenance (2026-12-06)
+## P9-86 — Incremental invalidation path provenance (2026-12-07)
 
 - Added `InvalidationPath` with root, affected identity, ordered path, and previous/current snapshot marker.
 - Added `DependencyGraphDiff.InvalidationPaths` to trace reverse-dependency impact through both graph snapshots.
@@ -11636,7 +11636,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Corrected the test fixture to model dependency direction explicitly. CI has not yet been confirmed; no test-pass claim is made.
 
 
-## P9-87 — Explainable incremental analysis plans (2026-12-06)
+## P9-87 — Explainable incremental analysis plans (2026-12-07)
 
 - Extended `IncrementalAnalysisPlan` with `InvalidationPaths` populated from both graph snapshots.
 - Consumers can now inspect affected members, SCC scheduling, and the dependency path that caused invalidation from one plan object.
@@ -11644,7 +11644,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - No Go test pass is claimed; the repository's Actions runner provisioning problem remains unresolved.
 
 
-## P9-88 / P9-90 — Incremental plan consistency validation (2026-12-06)
+## P9-88 / P9-90 — Incremental plan consistency validation (2026-12-07)
 
 - Added `IncrementalPlanValidation` and `ValidateIncrementalAnalysisPlan`.
 - Cross-checks worklist membership, SCC schedule coverage, and previous/current invalidation path edges.
@@ -11654,7 +11654,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Go formatting, compilation, unit tests, race, and vet remain unverified; no passing CI result is available.
 
 
-### P9-88 / P9-90 validation hardening (2026-12-06)
+### P9-88 / P9-90 validation hardening (2026-12-07)
 
 - Validator now compares the complete SCC schedule against the expected dependency-first schedule, catching reordered or malformed components.
 - Members without any stable identity are reported separately from ambiguous duplicate identities.
@@ -11662,7 +11662,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - The implementation and tests remain unverified by a Go runner; the latest commit has no confirmed CI result.
 
 
-## P10-01 / P10-02 — Invalidation traversal performance (2026-12-06)
+## P10-01 / P10-02 — Invalidation traversal performance (2026-12-07)
 
 - Optimized invalidation provenance generation by sorting reverse adjacency once per graph snapshot and reusing it for each changed root.
 - Removed repeated `DependentsOf` slice copies and repeated sorting from the BFS inner loop.
@@ -11672,7 +11672,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Benchmark and Go test execution remain pending; no measured speedup is claimed. Full provenance output is still proportional to the number and length of returned paths.
 
 
-## P10-03 / P10-04 / P10-05 — Shared invalidation closure and compact provenance (2026-12-06)
+## P10-03 / P10-04 / P10-05 — Shared invalidation closure and compact provenance (2026-12-07)
 
 - Added `DependencyGraphDiff.InvalidationMembers(previous, current)`, a summary API returning the sorted union of invalidated identities across both snapshots without allocating per-root path records.
 - The summary uses multi-source BFS, visiting each member at most once per graph snapshot.
@@ -11683,7 +11683,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Benchmark and Go test execution remain pending; no measured speedup is claimed.
 
 
-### CI execution note (2026-12-06)
+### CI execution note (2026-12-07)
 
 - GitHub Actions created a push run for the current work, but every job ended before starting a step (`runner_id=0`, `steps=0`). This is runner provisioning/assignment failure, not a Go test result. No compilation, unit test, race, vet, fuzz, or benchmark command ran.
 
@@ -11708,7 +11708,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - GitHub Actions runner allocation has repeatedly failed before job steps begin; code compilation and tests remain unverified.
 
 
-### Latest CI retry (2026-12-06)
+### Latest CI retry (2026-12-07)
 
 - The push workflow for the lightweight-plan changes was retried once. All five jobs again terminated before executing any step, with `runner_id=0` and zero steps. This remains an infrastructure/runner allocation failure; no Go test, build, race, fuzz, static-analysis, or benchmark result is available.
 
@@ -11729,7 +11729,7 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `BenchmarkDependencyGraphCloneSnapshot` for 100, 1,000, and 5,000 member chain graphs. Measurements have not yet run; this API makes snapshot copying explicit and does not claim it is cheaper than rebuilding.
 
 
-### P10-10 CI status (2026-12-06)
+### P10-10 CI status (2026-12-07)
 
 - Push workflow run `47572803624` failed before job execution. All five jobs report `runner_id=0` and `steps=0`.
 - This is consistent with the prior runner provisioning/assignment failures. No Go test, race detector, static analysis, fuzz campaign, or snapshot benchmark was executed; implementation correctness remains unverified by CI.
@@ -12193,7 +12193,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Actions run 47583583000 failed before runner allocation: all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
 
 
-## P9-84 — Defer List.Distinct resource charges until demand (2026-12-06)
+## P9-84 — Defer List.Distinct resource charges until demand (2026-12-07)
 
 - Updated budget-test scope to distinguish eager operations from lazy List.Distinct.
 - Added a retry regression: constructing List.Distinct consumes no output bytes; a zero-byte first demand fails without advancing; a fresh evaluation context resumes the same iterator and yields the distinct values.
@@ -12201,7 +12201,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Actions run 47583995140 failed before runner allocation: all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
 
 
-### P9-85 — List.Distinct source-level laziness contract (2026-12-06)
+### P9-85 — List.Distinct source-level laziness contract (2026-12-07)
 
 - Added an end-to-end M-source regression that parses and evaluates `List.Distinct({Gate, Gate, Next})` through the installed standard library.
 - Verified that call construction forces no source bindings, first output demand forces only `Gate`, the next demand skips the duplicate and forces `Next`, and EOF does not repeat evaluation.
@@ -12209,14 +12209,14 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI remain unverified. The preceding Actions run failed before runner allocation; no Go test pass is claimed.
 
 
-### P9-86 — Ordinary List.Union demand preservation (2026-12-06)
+### P9-86 — Ordinary List.Union demand preservation (2026-12-07)
 
 - Removed the eager outer-list probe from the union dispatcher; all List.Union inputs now use the iterator-backed implementation.
 - Added an end-to-end M source regression for `List.Union({First, Second})` with lazy outer and inner thunks, checking demand order, stable duplicate suppression, and terminal EOF.
 - CI for this exact HEAD remains pending; no validation pass is claimed.
 
 
-### P9-87 — Lazy Intersect and Difference outer inputs (2026-12-06)
+### P9-87 — Lazy Intersect and Difference outer inputs (2026-12-07)
 
 - Added a generated wrapper that defers reading the outer `lists` argument until output demand, then prepares membership indexes and streams the first input.
 - Routed List.Intersect and List.Difference through this path, closing the eager outer-list and ordinary first-list materialization gaps.
@@ -12224,7 +12224,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD validation remains pending; no Go test, formatting, race, vet, or fuzz pass is claimed.
 
 
-### P9-88 — Resumable set-membership preparation (2026-12-06)
+### P9-88 — Resumable set-membership preparation (2026-12-07)
 
 - Added a persistent membership-index builder retaining its iterator, successfully indexed prefix, and pending item.
 - Intersect/Difference now resume membership preparation after transient row/byte budget errors rather than rebuilding completed index entries.
@@ -12232,14 +12232,14 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added retry tests for partial membership construction. Exact-HEAD CI remains unverified because Actions jobs fail before exposing executed steps or logs.
 
 
-### P9-89 — Set-operation edge coverage (2026-12-06)
+### P9-89 — Set-operation edge coverage (2026-12-07)
 
 - Added source-level tests for empty outer lists, singleton inputs with duplicates, empty first inputs, and empty later membership inputs for both Intersect and Difference.
 - Expected stable ordering and duplicate suppression are asserted at the public M-expression boundary.
 - CI reruns remain pending/unverified; no test pass is claimed.
 
 
-### P9-90 — Resumable structural duplicate comparisons (2026-12-06)
+### P9-90 — Resumable structural duplicate comparisons (2026-12-07)
 
 - Added a cursor-aware set-index insertion method; the membership builder now retains its composite duplicate-comparison cursor across transient failures.
 - Added direct index and builder-level tests for nested generated-list equality that fails once and succeeds on retry, including duplicate suppression and no repeated storage charge.
@@ -12247,7 +12247,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD CI validation remains unavailable; Actions jobs fail without exposing execution steps or logs.
 
 
-### P9-91 — Output seen-set comparison recovery (2026-12-06)
+### P9-91 — Output seen-set comparison recovery (2026-12-07)
 
 - Completed resumable structural duplicate insertion in the Intersect/Difference output filter by retaining the seen-set insertion cursor across retries.
 - Added nested Record-with-generated-List equality retry coverage to membership-index construction.
@@ -12255,21 +12255,21 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Composite values intentionally remain on structural equality; no hash shortcut has been introduced. Exact-HEAD validation remains unverified.
 
 
-### P9-92 — Public composite set-expression coverage (2026-12-06)
+### P9-92 — Public composite set-expression coverage (2026-12-07)
 
 - Added parser/evaluator/standard-library expression tests for nested List Intersect, nested List Difference, Record Intersect with nested List fields, and Record equality when source field order differs.
 - Expected results are checked using runtime structural equality after materialization.
 - Exact-HEAD CI remains unverified; no successful run is claimed.
 
 
-### P9-93 — Multi-input and mixed-value set semantics (2026-12-06)
+### P9-93 — Multi-input and mixed-value set semantics (2026-12-07)
 
 - Added parser/evaluator/standard-library tests for Record Difference with nested List fields, mixed scalar/Record/List Intersect, three-list Intersect, and multi-list Difference.
 - The cases assert stable first-input output order and exclusion when a value occurs in any later Difference input.
 - Performance work remains measurement-led; no structural hash optimization is claimed. Exact-HEAD CI remains unverified.
 
 
-### P9-94 — Membership index work counters (2026-12-06)
+### P9-94 — Membership index work counters (2026-12-07)
 
 - Added per-index scalar lookup/hit and composite structural comparison/hit counters to `listValueSet`.
 - Added a regression test proving scalar probes use the scalar map and composite probes count each structural candidate examined.
@@ -12277,14 +12277,14 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD CI remains unverified. The previous workflow also failed its runner-only smoke job with no exposed steps/logs, so the CI failure cannot currently be attributed solely to Go source changes.
 
 
-### P9-95 — Composite lookup scaling benchmark (2026-12-06)
+### P9-95 — Composite lookup scaling benchmark (2026-12-07)
 
 - Added a benchmark for 100/1,000/10,000 composite Records with nested List payloads.
 - The benchmark probes the final entry, reports allocations and structural comparisons per operation, and excludes setup comparisons from the metric.
 - This is a baseline for the current linear fallback, not evidence of a performance improvement. Benchmark execution and exact-HEAD CI remain unverified.
 
 
-### P9-152 — SCC solver integration across cached topology and fresh evidence (2026-12-06)
+### P9-152 — SCC solver integration across cached topology and fresh evidence (2026-12-07)
 
 - Added an integration regression proving `Solve` reuses an unchanged SCC topology cache across evidence-only updates, while the next solve still observes the newly added lower bound.
 - Verified the downstream conflict identifies the propagated variable and carries both provenance and propagation-route fields.
@@ -12293,7 +12293,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD tests are unverified. Previous Actions runs failed before runner allocation (runner_id=0, zero steps); no Go test, race, vet, or fuzz pass is claimed.
 
 
-### P9-153 — Multi-entry cyclic SCC fixed points and deterministic diagnostics (2026-12-06)
+### P9-153 — Multi-entry cyclic SCC fixed points and deterministic diagnostics (2026-12-07)
 
 - Added a cyclic SCC regression with multiple lower-bound and upper-bound entry points; all SCC members must resolve to the compatible number substitution.
 - Added a conflicting multi-entry SCC regression that reverses relation and lower-evidence insertion order and requires identical diagnostic text.
@@ -12301,7 +12301,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Exact-HEAD tests remain unverified. The Actions environment has repeatedly failed before runner allocation; no test, race, vet, or fuzz pass is claimed.
 
 
-### P9-154 — Multi-seed SCC differential validation (2026-12-06)
+### P9-154 — Multi-seed SCC differential validation (2026-12-07)
 
 - Added an independent full-scan fixed-point oracle supporting multiple lower and upper evidence seeds.
 - Added 60 deterministic generated condensation-DAG cases, each with multiple cyclic SCCs, multiple lower/upper entry points, and forward/reverse insertion permutations.
@@ -12310,7 +12310,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests are committed but not yet executed in this environment; CI runner allocation remains the validation blocker.
 
 
-### P9-155 — Compatible multi-seed substitutions and dense SCC benchmark (2026-12-06)
+### P9-155 — Compatible multi-seed substitutions and dense SCC benchmark (2026-12-07)
 
 - Added 40 deterministic generated SCC-DAG cases with three lower seeds and two compatible Any upper seeds.
 - Compared the complete Solve() substitution map against the independent multi-seed full-scan reference, under forward and reverse relation/evidence insertion orders.
@@ -12319,7 +12319,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Execution remains unverified because GitHub Actions jobs have failed before runner allocation; no test or benchmark result is claimed.
 
 
-### P9-156 — Reuse SCC propagation queue across components (2026-12-06)
+### P9-156 — Reuse SCC propagation queue across components (2026-12-07)
 
 - Changed GenericConstraintSet.Solve to retain one propagation queue backing slice across SCCs and both polarity passes; the queue is reset for each active component and grown only when required.
 - Added BenchmarkGenericConstraintSolveManySingletonSCCs at 256, 1,024, and 4,096 components.
@@ -12327,7 +12327,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests and benchmarks are not yet executed; CI has been failing before runner allocation, so no performance or correctness pass is claimed.
 
 
-### P9-157 — Index SCC arc ranges by propagation polarity (2026-12-06)
+### P9-157 — Index SCC arc ranges by propagation polarity (2026-12-07)
 
 - Recorded per-component Lower/Upper boundaries for internal arcs and incoming cross-component arcs, then changed each polarity pass to iterate only its contiguous range.
 - Added a multi-SCC regression test verifying lower evidence travels forward, upper evidence travels backward, and conflict provenance plus propagation routes survive.
@@ -12335,7 +12335,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests and benchmarks have not been executed; CI runner allocation remains unavailable. No correctness pass or performance gain is claimed.
 
 
-### P9-158 — Compact per-node SCC adjacency storage (2026-12-06)
+### P9-158 — Compact per-node SCC adjacency storage (2026-12-07)
 
 - Replaced `map[string][]int` internal outgoing adjacency with a compact CSR-style index: a name-to-node index, prefix offsets, and a flat arc-index array. This removes separately growing per-node adjacency slices.
 - Added dense cyclic SCC coverage with forward lower-bound and reverse upper-bound seeds, plus a dense single-SCC benchmark at 64, 256, and 1,024 nodes.
@@ -12343,7 +12343,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests and benchmarks have not been executed in this environment; CI runner availability is still unreliable. No allocation reduction or performance improvement is claimed.
 
 
-### P9-159 — Flatten component-level SCC arc indexes (2026-12-06)
+### P9-159 — Flatten component-level SCC arc indexes (2026-12-07)
 
 - Replaced per-component `[][]int` storage for internal and incoming-cross arcs with flat integer arrays and prefix-offset ranges.
 - Retained per-component Lower/Upper split offsets and the per-node CSR adjacency introduced in P9-158.
@@ -12352,7 +12352,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests and benchmarks have not been executed in this environment. No measured performance improvement is claimed.
 
 
-### P9-160 — Validate flat SCC arc storage boundaries (2026-12-06)
+### P9-160 — Validate flat SCC arc storage boundaries (2026-12-07)
 
 - Added explicit regression coverage for isolated variables with evidence, disconnected SCCs, lower-only propagation ranges, empty incoming ranges, and a constraint set with no subtype relations.
 - These tests exercise components whose internal or incoming arc ranges are empty and the default Lower/Upper split boundary.
@@ -12361,7 +12361,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - P9-160 closes this focused storage-layout series. Next development should resume end-to-end M generic inference and evaluator integration rather than adding more local adjacency micro-optimizations.
 
 
-### P9-161 — End-to-end generic callback inference (2026-12-06)
+### P9-161 — End-to-end generic callback inference (2026-12-07)
 
 - Added public parser/resolver/inference coverage for a generic Transform callback whose unannotated parameter receives its type from the first data argument and whose arithmetic result determines the generic return variable.
 - Added a negative invocation case: a callback explicitly accepting text must not satisfy the numeric callback contract inferred from a list of numbers.
@@ -12370,7 +12370,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Go tests, gofmt, vet, race, fuzz, and benchmarks have not been executed in this environment. No validation pass is claimed.
 
 
-### P9-162 — Nested structural generic callback results (2026-12-06)
+### P9-162 — Nested structural generic callback results (2026-12-07)
 
 - Added an end-to-end generic Transform regression where the callback returns a record `[Value = item]` and the generic result variable is nested inside that record.
 - The expected invocation type is `list<record{Value: number}>`, combining input evidence for T with callback-result evidence for U.
@@ -12378,7 +12378,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests and formatting have not been executed in this environment; no pass is claimed.
 
 
-### P9-163 — Multi-argument generic evidence merging (2026-12-06)
+### P9-163 — Multi-argument generic evidence merging (2026-12-07)
 
 - Added positive coverage for `Merge(first: T, second: T) as T` with two number arguments, requiring the shared T to resolve to number.
 - Added negative coverage for number/text evidence conflict and checks that the diagnostic identifies earlier evidence from parameter `first`.
@@ -12387,7 +12387,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Go tests and formatting have not been executed in this environment; no passing result is claimed.
 
 
-### P9-164 — Open and closed Record generic contracts (2026-12-06)
+### P9-164 — Open and closed Record generic contracts (2026-12-07)
 
 - Added a positive end-to-end case: an open Record parameter with required `Value: T` accepts an actual record containing an additional field and infers T=number.
 - Added a negative case: the equivalent closed Record parameter rejects the undeclared extra field.
@@ -12395,7 +12395,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - No Go test or formatting command has been executed in this environment; passing status is not claimed.
 
 
-### P9-165 / P9-166 — Optional and nested Record generic constraints (2026-12-06)
+### P9-165 / P9-166 — Optional and nested Record generic constraints (2026-12-07)
 
 - P9-165: added direct unification coverage for present optional fields contributing evidence, absent optional fields contributing no binding, and required-vs-optional field incompatibility. Failure must not leak partial substitutions.
 - P9-166: added nested optional Record/List evidence propagation and conflicting evidence across nested List/Record paths, including atomic rollback.
@@ -12403,7 +12403,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - No Go test, formatting, vet, race, fuzz, or benchmark execution is claimed.
 
 
-### P9-167 — Runtime NativeFunction generic instantiation (2026-12-06)
+### P9-167 — Runtime NativeFunction generic instantiation (2026-12-07)
 
 - Added `(*NativeFunction).Instantiate`, which clones a native callable descriptor and substitutes generic variables throughout parameter and return type metadata using `semantic.SubstituteType`.
 - Preserves host implementation/validator callbacks and leaves the original registered descriptor unchanged; partial substitutions are supported.
@@ -12412,7 +12412,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Tests have not been executed in this environment; no passing result is claimed.
 
 
-### P9-168 — Automatic generic NativeFunction specialization (2026-12-06)
+### P9-168 — Automatic generic NativeFunction specialization (2026-12-07)
 
 - Added public atomic multi-argument `semantic.InferTypeArguments` and runtime `NativeFunction.InstantiateForArguments`.
 - Eager native evaluator dispatch now infers substitutions from supplied argument values and validates against the specialized parameter and return contracts.
@@ -12428,7 +12428,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Updated P9-168 task record: `docs/P9-168.md`.
 
 
-### P9-169 — Lazy NativeFunction generic specialization (2026-12-06)
+### P9-169 — Lazy NativeFunction generic specialization (2026-12-07)
 
 - Lazy native invocation now opportunistically infers generic substitutions from already-completed argument thunks only; pending thunks are never forced by inference.
 - Parameter validation remains deferred until each thunk is forced, while return validation uses the specialized return contract.
@@ -12441,7 +12441,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - GitHub Actions run `47603382275` completed with failure; all five jobs terminated immediately with no recorded steps. This is an infrastructure/runner-level failure signal without compiler or test diagnostics, so it cannot be interpreted as a code test failure or a pass. See `docs/P9-169.md`.
 
 
-### P9-170 — Static type metadata on lazy invocation thunks (2026-12-06)
+### P9-170 — Static type metadata on lazy invocation thunks (2026-12-07)
 
 - Invocation thunks now carry detached static semantic type annotations inferred conservatively from their AST without evaluating the expression.
 - Lazy NativeFunction generic inference prefers static evidence and falls back only to already-completed runtime values; pending thunks remain untouched.
@@ -12454,7 +12454,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - GitHub Actions run `47603688363` completed as failure, but all five jobs terminated immediately with empty step lists. No source compilation or test diagnostics were recorded; this run is neither a test pass nor evidence of a source-level failure. Local Go validation remains unexecuted. Details: `docs/P9-170.md`.
 
 
-### P9-171 — Shared generic specialization for NativeFunction and Closure (2026-12-06)
+### P9-171 — Shared generic specialization for NativeFunction and Closure (2026-12-07)
 
 - Added a shared non-forcing generic specialization boundary for callable parameter types.
 - NativeFunction and Closure invocation now use the same evidence ordering and substitution mechanism; Closure parameter and return contracts consume substituted types.
@@ -12462,7 +12462,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Limitation: the current user-facing AST type grammar does not yet declare generic type variables, so Closure integration prepares the runtime contract but does not add generic syntax.
 
 
-### P9-172 — Explicit generic type-variable syntax (2026-12-06)
+### P9-172 — Explicit generic type-variable syntax (2026-12-07)
 
 - Added explicit `typevar T` syntax in type annotations and the corresponding AST node with deep-clone support.
 - Semantic type conversion preserves the variable identity; source-level generic invocation inference now has a path from parsed M syntax into the existing generic unifier.
@@ -12716,7 +12716,7 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Local Go tests have not been executed. The latest Actions run failed across configured jobs; downloadable logs remain unavailable.
 
 
-## P9-209 — Stable subtype relation identity and source locations (2026-12-06)
+## P9-209 — Stable subtype relation identity and source locations (2026-12-07)
 
 - Added `GenericConstraintSet.AddSubtypeRelationAt`; the existing `AddSubtypeRelation` remains source-compatible.
 - Logical directed subtype edges receive deterministic IDs derived from their ordered endpoints. A later located declaration enriches an existing unlocated edge without changing its ID.
@@ -12734,7 +12734,7 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation: all five jobs reported `runner_id: 0`, an empty runner name, and zero steps. No Go test, formatting, race, vet, or fuzz command started. This is an infrastructure/runner-allocation failure, not evidence of a source-level test failure and not a passing validation result.
 
 
-## P9-210 — Declared generic-bound provenance integration (2026-12-06)
+## P9-210 — Declared generic-bound provenance integration (2026-12-07)
 
 - Generic signature instantiation now calls `AddSubtypeRelationAt` for direct variable-to-variable dependent lower and upper bounds, passing the corresponding `LowerBoundLocation` or `UpperBoundLocation`.
 - This connects declaration metadata already present on `GenericParameter` to stable relation IDs, graph snapshots, solver propagation edges, and structured diagnostics.
@@ -12747,7 +12747,7 @@ GitHub Actions run #11401 for commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` 
 P9-210 test expansion: added the dual upper-bound case as well. It verifies that `A.UpperBoundLocation` follows the logical `A <: B` relation into reverse upper-bound propagation `B -> A`, retaining relation identity, original endpoints, `BoundKind=upper`, and the exact declaration span. Both lower- and upper-bound declaration paths are now covered at signature-instantiation level. CI remains runner-allocation blocked.
 
 
-## P9-211 — Structural dependent-bound relation provenance (2026-12-06)
+## P9-211 — Structural dependent-bound relation provenance (2026-12-07)
 
 - Added an internal location-aware structural bound collector; the existing helper delegates with a nil location and retains its behavior.
 - Optional relation source metadata is threaded through nested nullable, list, table, record, and callback traversal.
@@ -12758,7 +12758,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - End-to-end nested conflict diagnostics and all local/CI validation remain outstanding. GitHub Actions has continued to fail before runner allocation; no Go commands were run locally.
 
 
-## P9-212 — End-to-end structural generic conflict diagnostics (2026-12-06)
+## P9-212 — End-to-end structural generic conflict diagnostics (2026-12-07)
 
 - Solver conflicts now recover originating lower/upper declaration spans from structured evidence paths such as `declared.T.lower`, including when the conflict is reported for a dependent binder U.
 - Missing evidence locations are enriched with the actual bound declaration span; the source is also exposed as related diagnostic information.
@@ -12768,7 +12768,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go validation has not been run. CI validation remains pending until a runner executes the workflow.
 
 
-## P9-213 — Deterministic generic diagnostic provenance (2026-12-06)
+## P9-213 — Deterministic generic diagnostic provenance (2026-12-07)
 
 - Related diagnostic locations are sorted canonically by file, byte start/end, start line/column, and message after all bound/relation/binder sources are attached.
 - Duplicate message/source-span pairs remain suppressed; distinct messages at one source span are preserved.
@@ -12777,7 +12777,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go validation was not run; CI must allocate a runner before formatting/tests can be verified.
 
 
-## P9-214 — Constraint merge provenance and cache isolation (2026-12-06)
+## P9-214 — Constraint merge provenance and cache isolation (2026-12-07)
 
 - Added regression coverage for merging duplicate structural bounds from independent sources; all distinct source paths must remain available in canonical order.
 - Added clone-isolation coverage for lower-bound provenance maps.
@@ -12787,7 +12787,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go validation was not run; recent Actions runs failed before runner allocation.
 
 
-## P9-215 — Multi-origin generic subtype relation provenance (2026-12-06)
+## P9-215 — Multi-origin generic subtype relation provenance (2026-12-07)
 
 - `GenericTypeRelation` retains every distinct declaration span in canonical `Locations`, while `Location` remains the primary compatibility span.
 - Duplicate endpoint pairs enrich one logical edge; repeated spans are deduplicated and relation IDs remain endpoint-derived.
@@ -12796,7 +12796,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting and test execution remain unverified pending a functioning Actions runner.
 
 
-## P9-216 — Stable identities for generic relation origins (2026-12-06)
+## P9-216 — Stable identities for generic relation origins (2026-12-07)
 
 - Added deterministic per-declaration `GenericRelationOrigin` IDs while retaining the existing logical relation ID and location compatibility fields.
 - Origin IDs are derived from the logical edge and full source span; declaration insertion order does not affect them.
@@ -12806,7 +12806,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting and tests remain unverified because recent Actions runs fail before runner allocation.
 
 
-## P9-217 — Transactional generic subtype relation lifecycle (2026-12-06)
+## P9-217 — Transactional generic subtype relation lifecycle (2026-12-07)
 
 - Added `RemoveSubtypeRelation` for complete logical-edge deletion, separate from removal of an individual declaration origin.
 - Added `ReplaceSubtypeRelationOrigins` for canonical, deduplicated provenance replacement while retaining the logical edge.
@@ -12815,7 +12815,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - CI remains blocked before runner allocation; Go formatting and tests are not yet verified.
 
 
-## P9-230 — Reference-backed generic relation diagnostic index (2026-12-06)
+## P9-230 — Reference-backed generic relation diagnostic index (2026-12-07)
 
 - The solve-local subtype relation index stores pointers to canonical relation-slice entries instead of copying relation structs into the map.
 - Evidence materialization continues to clone relation locations and origins, preserving detached diagnostic results.
@@ -12823,14 +12823,14 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - CI attempts continued to fail before runner allocation; no Go test result is claimed.
 
 
-## P9-231 — Detached evidence regression for indexed relations (2026-12-06)
+## P9-231 — Detached evidence regression for indexed relations (2026-12-07)
 
 - Added a regression that mutates the source relation ID, primary span, full span list, and origin list after evidence construction.
 - The evidence must retain its original relation identity and provenance, confirming the pointer-backed lookup does not leak aliases into diagnostics.
 - Formatting and test execution remain unverified until a GitHub Actions runner executes the workflow.
 
 
-## P9-232 — Lazy generic relation diagnostic index (2026-12-06)
+## P9-232 — Lazy generic relation diagnostic index (2026-12-07)
 
 - Added `genericConstraintRelationIndexForPaths`, which builds the solve-local relation map only when at least one diagnostic propagation path contains an actual subtype hop.
 - Direct-bound conflicts with one-node routes pass a nil index to evidence materialization and avoid allocating a map proportional to the full relation graph.
@@ -12839,7 +12839,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Formatting, tests, race detection, and vet remain unverified until a CI runner executes the workflow.
 
 
-## P9-233 — Topological fast path for incremental condensation edges (2026-12-06)
+## P9-233 — Topological fast path for incremental condensation edges (2026-12-07)
 
 - Optimized warm SCC-condensation updates for newly added relations between existing components.
 - When the new component edge respects the cached topological order, the cache now appends the edge and advances its version without rebuilding adjacency or running reachability DFS; the existing order is already a valid topological order.
@@ -12848,7 +12848,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Formatting and Go tests remain unverified; Actions runner allocation has been unreliable in recent runs.
 
 
-## P9-234 — Cached SCC topological positions (2026-12-06)
+## P9-234 — Cached SCC topological positions (2026-12-07)
 
 - Added a private component-index-to-topological-position cache alongside the versioned condensation graph.
 - Forward-edge insertion now checks the cached positions in O(1), avoiding the O(V) position-array reconstruction on each safe incremental insertion.
@@ -12858,7 +12858,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting/tests and race checks remain unverified pending a functioning CI runner.
 
 
-## P9-235 — Cached condensation adjacency (2026-12-06)
+## P9-235 — Cached condensation adjacency (2026-12-07)
 
 - Added a private adjacency-list cache parallel to the versioned SCC-condensation graph.
 - Backward-edge reachability checks now traverse the cached adjacency list instead of rebuilding it from every condensation edge.
@@ -12868,7 +12868,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting, unit tests, fuzzing, race detection, and vet remain unverified because recent GitHub Actions runs fail before providing usable job execution evidence.
 
 
-## P9-236 — Local condensation topological repair (2026-12-06)
+## P9-236 — Local condensation topological repair (2026-12-07)
 
 - Backward acyclic insertion now limits reachability search to the old topological interval between the destination and source components. A path capable of closing a cycle cannot leave that interval in a previously valid topological order.
 - After confirming acyclicity, the updater repairs only that interval with a stable Kahn pass. The ready heap prioritizes each component's old topological position, preserving deterministic order where constraints permit.
@@ -12877,7 +12877,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting, unit tests, fuzzing, race detection, and vet remain unverified until a GitHub Actions runner completes successfully.
 
 
-## P9-237 — Interval-sized incremental workspaces (2026-12-06)
+## P9-237 — Interval-sized incremental workspaces (2026-12-07)
 
 - Reduced backward-edge reachability scratch storage from O(V) to O(K), where K is the affected topological interval size, by indexing visited flags through cached topological positions.
 - Reduced local Kahn-sort indegree storage from O(V) to O(K); the ready heap and output buffer are now explicitly preallocated to the interval size.
@@ -12887,7 +12887,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go formatting, tests, fuzzing, race detection, and vet remain unverified pending successful CI runner execution.
 
 
-## P9-238 — Cached SCC name index (2026-12-06)
+## P9-238 — Cached SCC name index (2026-12-07)
 
 - Added a private `componentGraphComponentOf` index mapping each variable name to its cached SCC/component ID.
 - Full condensation-graph construction builds the index once. Incremental edge insertion and removal reuse it instead of rescanning every component and member name.
@@ -12896,7 +12896,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - No successful CI execution or local Go test result is available yet; formatting, tests, race detection, fuzzing, and vet remain unverified.
 
 
-## P9-239 — Cached condensation-edge indexes and local deletion (2026-12-06)
+## P9-239 — Cached condensation-edge indexes and local deletion (2026-12-07)
 
 - Added a cached condensation-edge membership set and variable-relation reference counts. Warm insertion checks for an existing component edge in expected O(1), and parallel variable-level relations update only the reference count.
 - Inter-component relation removal now decrements the cached reference count. Only removal of the final represented relation removes the condensation edge.
@@ -12906,7 +12906,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - CI/test execution remains unverified; no passing test result is claimed.
 
 
-## P10-121 — Duplicate dependency identity validation (2026-12-06)
+## P10-121 — Duplicate dependency identity validation (2026-12-07)
 
 - Incremental execution-plan validation now rejects duplicate dependency identities within one scheduled member instead of silently collapsing them while checking dependency order.
 - The check remains per-member, so the same dependency may legitimately be shared by multiple members.
@@ -12914,7 +12914,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - No public API or evaluation semantics changed. GitHub Actions execution remains unverified; no passing test result is claimed.
 
 
-## P10-122 — Session-bound diff/graph consistency (2026-12-06)
+## P10-122 — Session-bound diff/graph consistency (2026-12-07)
 
 - The session-bound incremental-plan validator now checks that added and modified member identities exist in the current graph.
 - Added dependency edges must match actual current graph edges; removed edges must be absent while their consumers remain present.
@@ -12923,7 +12923,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - No API or evaluation behavior changed. Exact-HEAD CI remains unverified until a successful workflow run is observed.
 
 
-## P10-123 — Topology-changing incremental differential coverage (2026-12-06)
+## P10-123 — Topology-changing incremental differential coverage (2026-12-07)
 
 - Added deterministic multi-revision generated programs with changing dependency edges and declaration membership.
 - Added full-vs-incremental value comparisons across nine revisions and worker counts 1, 2, 5, and 9.
@@ -12932,7 +12932,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Exact-HEAD CI/test result remains pending.
 
 
-## P10-124 — Validate generated plans during graph fuzzing (2026-12-06)
+## P10-124 — Validate generated plans during graph fuzzing (2026-12-07)
 
 - The incremental graph fuzz campaign now validates every generated plan against its current session graph before execution.
 - Fuzz failures include the revision and generated source for reproducibility.
@@ -12940,32 +12940,32 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Test-only change; no runtime API changes or external dependencies. Fuzz/CI result remains unverified.
 
 
-## P10-125 — Incremental SCC merge/split regression coverage (2026-12-06)
+## P10-125 — Incremental SCC merge/split regression coverage (2026-12-07)
 
 - Added an acyclic → cyclic SCC merge → acyclic split revision sequence.
 - Validates each plan against the current graph and checks SCC membership/cyclic flags.
 - Asserts an independent member remains unaffected through both topology edits.
 - Test-only; no API/runtime changes. Execution/CI result remains unverified.
 
-### P10-126 — Incremental SCC execution and recovery (2026-12-06)
+### P10-126 — Incremental SCC execution and recovery (2026-12-07)
 
 - Added an execution-level regression for acyclic → cyclic SCC → repaired DAG revisions.
 - Verifies the cycle is executed as a single failed SCC, while independent D completes.
 - Verifies the repaired incremental revision executes successfully and matches a fresh full evaluation for A/B/C/D.
 - Test-only; no runtime API changes. Execution and CI remain unverified.
-### P10-127 — Failed-branch cache isolation across revisions (2026-12-06)
+### P10-127 — Failed-branch cache isolation across revisions (2026-12-07)
 
 - Added a failure/blocked/dependent plus independent-success execution fixture.
 - Verifies only the successful independent member is committed to reusable cache.
 - Verifies a repaired descendant inherits exactly that one member and reschedules only the repaired branch.
 - Test-only; no runtime API changes. Execution and CI remain unverified.
-### P10-128 — Worker-count invariant failure propagation (2026-12-06)
+### P10-128 — Worker-count invariant failure propagation (2026-12-07)
 
 - Added a deterministic two-failure-branch topology with three transitive blocked members and two independent successful members.
 - Executes fresh sessions with 1, 2, 4, and 8 workers and compares per-member terminal states, published results, and reusable cache contents.
 - Asserts failed/blocked members never publish or enter reusable cache, while independent successful values remain available.
 - Test-only; no runtime API changes. Local execution is unavailable; exact-HEAD CI must be inspected before claiming validation.
-### P10-130 — Finalize unstarted work after in-flight cancellation (2026-12-06)
+### P10-130 — Finalize unstarted work after in-flight cancellation (2026-12-07)
 
 - Fixed an execution-report lifecycle gap: after at least one step has started, cancellation now marks every still-queued or dependency-pending step as Canceled once active workers have drained.
 - Existing dependent-blocking behavior is preserved: descendants of canceled running prerequisites remain Blocked.
@@ -12973,7 +12973,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added an executor regression with one gated running root, two independent unstarted roots, and a dependent; expects three Canceled, one Blocked, and no non-terminal steps.
 - Runtime behavior changed; local Go tests and exact-HEAD CI validation remain pending.
 
-## P9-240 — Indexed relation removal lookup and mutation differential tests (2026-12-06)
+## P9-240 — Indexed relation removal lookup and mutation differential tests (2026-12-07)
 
 - Updated RemoveSubtypeRelation to locate the logical edge through relationIndex instead of scanning the relation slice. Slice compaction and shifted-index repair remain O(n), but target lookup is now expected O(1).
 - Added a stale-index guard that refuses to remove an unrelated edge if the indexed slot does not match the requested endpoints.
@@ -12983,7 +12983,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Recent GitHub Actions runs continue to fail before job steps start; exact-HEAD Go test, race, fuzz, and vet results remain unavailable.
 
 
-## P10-131 — Allocation-free deterministic incremental task claims (2026-12-06)
+## P10-131 — Allocation-free deterministic incremental task claims (2026-12-07)
 
 - Replaced temporary candidate slices and sorting in both legacy and lease-based task claiming with a single scan that tracks the lexical minimum.
 - Lease claiming preserves the existing priority rule: expired leases are reclaimed before never-claimed ready tasks; lexical ordering is deterministic within each class.
@@ -12993,7 +12993,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests, race checks, and benchmarks remain unexecuted in this environment; GitHub Actions runner startup has not provided a successful validation run.
 
 
-## P10-132 — Incremental dependency readiness propagation (2026-12-06)
+## P10-132 — Incremental dependency readiness propagation (2026-12-07)
 
 - Replaced whole-run readiness refresh after successful task completion with direct-successor evaluation through the precomputed dependents adjacency map. A successor is released only after every dependency is Succeeded; fan-in semantics are preserved.
 - Applied the same incremental release path to lease-based completion and committed-result recovery. Initial run construction retains the full readiness initialization pass.
@@ -13003,7 +13003,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Tests, race checks, and benchmark measurements have not been run in this environment. No empirical performance claim is made. Recent Actions jobs continue to fail before the first step starts (zero steps).
 
 
-## P10-133 — Atomic batch task lease claims (2026-12-06)
+## P10-133 — Atomic batch task lease claims (2026-12-07)
 
 - Added `ClaimReadyTasksWithLease(workerID, duration, limit)`: one scheduler lock and one candidate scan allocate up to a bounded number of task leases to a worker.
 - Preserved the single-claim ordering contract across batches: expired running leases are considered before ready tasks; each class is lexically ordered by PlanNodeID.
@@ -13013,7 +13013,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests and race checks have not been executed in this environment. The latest workflow result must be checked independently; do not infer source correctness from runner startup failures.
 
 
-## P10-134 — Bounded batch-claim candidate selection (2026-12-06)
+## P10-134 — Bounded batch-claim candidate selection (2026-12-07)
 
 - Reworked `ClaimReadyTasksWithLease` to retain only the lexically smallest candidates needed for the requested batch, using bounded max-heaps for expired leases and Ready tasks.
 - Candidate selection is now O(n log k) for n task records and batch limit k, followed by sorting at most 2k retained candidates; it no longer sorts every eligible task. Auxiliary candidate storage is bounded by 2 × min(k, task count), and a caller-supplied huge limit cannot trigger an allocation proportional to that arbitrary value.
@@ -13023,7 +13023,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Tests, race checks, and benchmark execution remain unverified in this environment. Do not treat GitHub Actions jobs that fail with zero steps as code-test results.
 
 
-## P10-135 — Sorted Ready-task index (2026-12-06)
+## P10-135 — Sorted Ready-task index (2026-12-07)
 
 - Added a run-local, lexically sorted Ready-task index guarded by the scheduler mutex. Legacy single-task claims now select the first indexed Ready task rather than scanning every task record for the lexical minimum.
 - Lease-based single claims use the same Ready index while retaining the existing full scan for expired Running leases, which must continue to take priority.
@@ -13035,7 +13035,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests, race checks, and benchmarks have not been run in this environment. CI must be checked at the exact latest HEAD before making validation claims.
 
 
-## P10-136 — Incremental task-state counters (2026-12-06)
+## P10-136 — Incremental task-state counters (2026-12-07)
 
 - Added per-state task counters to the run controller. The authoritative snapshot remains unchanged; the counters are a derived in-memory aggregate protected by the scheduler mutex.
 - `setTaskStateLocked` now updates the old/new state counters together with the Ready index and task snapshot. `updateRunStateLocked` derives Pending/Running/Succeeded/Failed from counters in O(1), rather than scanning all task records after every transition.
@@ -13048,7 +13048,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Follow-up test hardening: the counter consistency helper now compares the full seven-state domain, including zero-count states, so transitions that leave a state at zero are checked as well (test commit e82fc9c7d6304a85db2e6af10c7091fc1c2bf550).
 
 
-## P10-137 — Indexed lease-expiration discovery (2026-12-06)
+## P10-137 — Indexed lease-expiration discovery (2026-12-07)
 
 - Added a run-local min-heap keyed by lease expiration time and PlanNodeID. Single and batch lease claims now inspect the expired heap prefix instead of scanning every Running task to discover expired leases.
 - Preserved the established scheduling contract: expired leases have priority over Ready tasks, and among all expired candidates the lexically smallest PlanNodeIDs are selected, independent of their relative expiration timestamps. Batch selection retains only the requested lexical minima.
@@ -13060,7 +13060,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests, race checks, and benchmarks have not been executed in this environment. CI must be checked at the latest HEAD; zero-step runner failures are not test results.
 
 
-## P10-138 — Member type cache concurrent lifecycle coverage (2026-12-06)
+## P10-138 — Member type cache concurrent lifecycle coverage (2026-12-07)
 
 - Added `semantic/member_type_cache_concurrency_test.go` to overlap `Get`, `Store`, `ApplyPlan`, `InvalidateSnapshot`, `Clear`, and `Stats` across immutable old/new dependency graph snapshots.
 - The regression uses eight goroutines with deterministic operation selection and asserts the cache does not retain duplicate/stale entries beyond the bounded lifecycle state.
@@ -13071,7 +13071,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Follow-up correction: fixed a malformed `t.Fatalf` string in the new concurrency regression before treating it as ready for CI. The corrected test is committed as `26da7a4`; validation remains pending.
 
 
-## P10-139 — Ambiguous identity invalidation (2026-12-06)
+## P10-139 — Ambiguous identity invalidation (2026-12-07)
 
 - Incremental plan construction now treats `DependencyGraphDiff.Ambiguous` identities as change seeds. The plan expands them through previous and current dependency topologies, restricted to the requested dependency kinds.
 - This closes a cache correctness gap when a formerly unique section member becomes duplicated: the identity and its affected consumers must not be carried into the new snapshot as if uniquely resolved.
@@ -13080,7 +13080,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Validation is pending. Existing Actions failures at this repository revision have been runner-provisioning failures with `runner_id=0` and no steps; no Go test success is claimed.
 
 
-## P10-140 — Complete invalidation identity closure (2026-12-06)
+## P10-140 — Complete invalidation identity closure (2026-12-07)
 
 - `KindAwareIncrementalAnalysisPlan` now retains `InvalidatedIdentities`: sorted identities for changed seeds plus consumers discovered in the previous graph's selected-kind reverse closure.
 - `MemberTypeCache.ApplyPlan` now invalidates from that full identity closure and additionally includes current affected SCC peers. Cache correctness no longer depends on every invalidated identity being representable in current-snapshot schedule components.
@@ -13088,7 +13088,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-140.md`. Validation commands are documented but have not yet been executed in this editing environment.
 
 
-## P10-141 — Current worklist identity coverage (2026-12-06)
+## P10-141 — Current worklist identity coverage (2026-12-07)
 
 - `KindAwareIncrementalAnalysisPlan.InvalidatedIdentities` now unions direct change seeds, previous-snapshot reverse consumers, and identities for every member in the current affected worklist; the result is sorted deterministically.
 - This makes the identity-level invalidation contract complete for cache consumers without requiring them to reconstruct worklist membership from SCC components.
@@ -13096,7 +13096,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-141.md`. Go tests and vet remain pending execution.
 
 
-## P10-142 — Differential incremental-plan oracle (2026-12-06)
+## P10-142 — Differential incremental-plan oracle (2026-12-07)
 
 - Added `semantic/dependency_incremental_oracle_test.go`, whose reference closure scans dependency occurrence edges directly instead of using production reverse indexes.
 - Added 36 deterministic seeded edit transitions over 14 declarations, comparing current affected identities and complete invalidation identities for value, type, and combined edge kinds.
@@ -13105,7 +13105,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-142.md`. Execution of Go tests and vet remains pending a functioning CI runner.
 
 
-## P10-143 — Boundary edits and multi-snapshot cache migration (2026-12-06)
+## P10-143 — Boundary edits and multi-snapshot cache migration (2026-12-07)
 
 - Added deterministic differential scenarios for member rename, duplicate declaration ambiguity, cross-section dependency edits, cycle introduction, and cycle removal.
 - Each scenario compares affected identities and invalidation identities against the independent occurrence-edge closure oracle.
@@ -13114,7 +13114,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-143.md`. Go test/race/vet execution remains pending a functioning CI runner.
 
 
-## P10-144 — Independent SCC oracle and incremental planning benchmark (2026-12-06)
+## P10-144 — Independent SCC oracle and incremental planning benchmark (2026-12-07)
 
 - Added an independent SCC oracle based on filtered occurrence-edge adjacency and mutual reachability, avoiding production SCC/scheduling helpers.
 - Added deterministic cycle creation, cycle splitting, and overlapping-cycle transitions; compare incremental component partitions for value, type, and combined dependency kinds.
@@ -13123,7 +13123,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-144.md`. Tests and benchmarks are committed but not executed; CI runner allocation must be restored before reporting results.
 
 
-## P10-145 — Random multi-snapshot differential validation (2026-12-06)
+## P10-145 — Random multi-snapshot differential validation (2026-12-07)
 
 - Added a reproducible 48-transition edit-chain test over a 12-member dependency graph.
 - Covered dependency rewrites, deletion/re-creation, member renaming, self-cycles, edge changes, and duplicate declarations that produce ambiguous identities.
@@ -13132,7 +13132,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added `docs/P10-145.md`. Test execution remains pending a functioning CI runner; no pass claim is made.
 
 
-## P10-146 — Cache snapshot and identity lifecycle (2026-12-06)
+## P10-146 — Cache snapshot and identity lifecycle (2026-12-07)
 
 - Added cache identity lifecycle coverage for unique → ambiguous → unique declaration transitions.
 - Verified cache rejection for ambiguous declarations, dependent invalidation when ambiguity is introduced/resolved, and preservation of unrelated cache entries.
@@ -13140,7 +13140,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Existing concurrent lifecycle test remains the race-detector target for overlapping Get, Store, ApplyPlan, InvalidateSnapshot, Stats, and Clear.
 - Added `docs/P10-146.md`. CI/test execution remains unverified until runners are allocated.
 
-## P10-147 — Explicit member type cache snapshot retention (2026-12-06)
+## P10-147 — Explicit member type cache snapshot retention (2026-12-07)
 
 - Added an opt-in atomic retention API that removes cached member types outside a caller-supplied set of live dependency-graph snapshot versions.
 - Empty retention sets clear all entries; duplicate versions are harmless; cloned snapshots share their source version and are retained together.
@@ -13148,7 +13148,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added tests for current/clone retention, old and future snapshot pruning, empty-set clearing, and statistics.
 - Added `docs/P10-147.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
 
-## P10-148 — Concurrent snapshot retention and migration (2026-12-06)
+## P10-148 — Concurrent snapshot retention and migration (2026-12-07)
 
 - Extended the member type cache concurrency suite with twelve workers concurrently exercising Get, Store, RetainSnapshots, ApplyPlan, InvalidateSnapshot, and Stats across three immutable graph snapshots.
 - The regression establishes a deterministic retention boundary after workers quiesce, then verifies the retained snapshot can be repopulated with the expected member entries.
@@ -13156,7 +13156,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Documented the concurrency contract: individual cache operations are serialized, but a caller's separate retention and store calls are not one transaction; writers must be coordinated before establishing a strict final retention boundary.
 - Added `docs/P10-148.md`. Exact-HEAD Go tests, race checks, and vet remain unverified; no local test execution is claimed.
 
-## P10-149 — Atomic member-cache metrics and performance baselines (2026-12-06)
+## P10-149 — Atomic member-cache metrics and performance baselines (2026-12-07)
 
 - Converted cumulative hit, miss, store, and invalidation counters to `atomic.Uint64`; cache lookup hit/miss accounting no longer requires taking the cache write lock after the map read.
 - Kept map access, entry replacement, and snapshot retention protected by the existing RWMutex. Type values remain detached on store and get.
@@ -13164,7 +13164,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added serial Get, parallel Get, Store, and 256-member RetainSnapshots benchmarks.
 - Added `docs/P10-149.md`. Exact-HEAD Go tests, race checks, benchmark measurements, and vet remain unverified; no performance gain is claimed without measurements.
 
-## P10-150 — Snapshot-partitioned member type cache (2026-12-06)
+## P10-150 — Snapshot-partitioned member type cache (2026-12-07)
 
 - Replaced the flat composite-key cache map with a two-level map partitioned by graph snapshot version and member identity.
 - Snapshot invalidation now deletes the target partition directly; incremental migration touches only the previous snapshot partition; retention iterates snapshot partitions rather than every member entry.
@@ -13172,7 +13172,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added partition-isolation and entry-accounting regressions, plus a benchmark invalidating one partition among 128 retained snapshots.
 - Complexity is documented in `docs/P10-150.md`. Exact-HEAD Go tests, race checks, benchmarks, and vet remain unverified; no measured performance gain is claimed.
 
-## P10-151 — Bounded LRU snapshot cache (2026-12-06)
+## P10-151 — Bounded LRU snapshot cache (2026-12-07)
 
 - Added `MemberTypeCacheOptions` and `NewMemberTypeCacheWithOptions` with configurable global `MaxSnapshots` and `MaxEntries`; the existing no-argument constructor remains unbounded.
 - Added atomic snapshot-level recency timestamps. Get updates LRU recency without acquiring the map write lock.
@@ -13182,7 +13182,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added LRU-order, hard-capacity, and counter-semantics regressions plus a repeated-cycle LRU eviction benchmark. See `docs/P10-151.md`.
 - Exact-HEAD formatting, compilation, tests, race checks, benchmarks, and vet remain unverified. The LRU is partition-level and approximate under concurrent access.
 
-## P10-152 — Cache TTL and idle expiration (2026-12-06)
+## P10-152 — Cache TTL and idle expiration (2026-12-07)
 
 - Added absolute snapshot-partition TTL and refreshable idle timeout options. Either expiration condition invalidates the whole partition.
 - Added lazy expiration on Get/Store, deterministic `PruneExpired(now)`, and an opt-in periodic janitor with an idempotent stop function. No background goroutine starts automatically.
@@ -13190,7 +13190,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Expired source partitions are not migrated; expired destination partitions are discarded before receiving migrated entries. Zero-value cache Store initializes its map safely.
 - See `docs/P10-152.md`. Exact-HEAD formatting, compilation, unit tests, race checks, and vet remain unverified.
 
-## P10-153 — Runtime cache reconfiguration (2026-12-06)
+## P10-153 — Runtime cache reconfiguration (2026-12-07)
 
 - Added atomic `SetOptions` to adjust snapshot/entry capacities, TTL, and idle timeout on a live cache. Negative values normalize to zero.
 - Reconfiguration immediately prunes newly expired partitions and enforces reduced capacity. Capacity eviction follows partition recency; when only part of a partition must be removed to satisfy MaxEntries, surviving identities remain cached.
@@ -13198,21 +13198,21 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added tests for snapshot-cap eviction, partial entry trimming, newly enabled expiration, hit-rate calculation, normalization, and concurrent read/store/reconfiguration.
 - See `docs/P10-153.md`. Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified.
 
-## P10-154 — Atomic native registry installation (2026-12-06)
+## P10-154 — Atomic native registry installation (2026-12-07)
 
 - Added `Environment.DefineValues` for atomic publication of initialized value bindings. It validates the complete batch before mutation and advances the environment revision once per successful non-empty batch.
 - Changed `NativeRegistry.Install` to publish its complete sorted callable snapshot atomically. A local binding conflict no longer leaves a partially installed registry; parent-scope shadowing remains supported.
 - Added regressions for batch validation, all-or-nothing conflict behavior, complete native callable installation, and parent shadowing.
 - See `docs/P10-154.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
 
-## P10-155 — Native registry lifecycle and consistent snapshots (2026-12-06)
+## P10-155 — Native registry lifecycle and consistent snapshots (2026-12-07)
 
 - Added atomic `RegisterBatch` and `UnregisterBatch`; malformed entries, duplicates, or missing names reject the whole operation without partial mutation. Single-item Register/Unregister APIs remain available.
 - Added deterministic `Names` and detached sorted `Snapshot` APIs. Centralized native descriptor cloning, including parameter and return type metadata.
 - Confirmed lifecycle semantics in tests: removing a registry entry does not revoke callables already installed into an Environment; concurrent register/get/snapshot/unregister cycles are serialized safely by the registry lock.
 - See `docs/P10-155.md`. Exact-HEAD gofmt, compilation, unit tests, and race validation remain unverified.
 
-## P10-156 — Versioned native registry and atomic replacement (2026-12-06)
+## P10-156 — Versioned native registry and atomic replacement (2026-12-07)
 
 - Added monotonic registry revisions, detached versioned snapshots, atomic `ReplaceBatch`, and `InstallVersioned` returning the exact revision installed into an Environment.
 - Successful non-empty registry mutations advance the revision once; rejected/empty operations do not. Previously installed environment callables remain stable snapshots after later registry replacement.
@@ -13337,21 +13337,21 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added regression coverage for dependency rollback context values, canceled-context detachment, and EvaluationSession registration-failure rollback.
 - Validation: no local Go toolchain execution is available. Exact-commit CI must be checked; previous workflow runs failed without retrievable job logs.
 
-## P10-194 — ResourcePool rollback context preservation (2026-12-06)
+## P10-194 — ResourcePool rollback context preservation (2026-12-07)
 
 - Replaced detached background cleanup in both ResourcePool compensating paths: factory failure after partial allocation, and successful factory completion racing with caller cancellation.
 - Rollback now uses the shared resourceRollbackContext(ctx) policy: caller values survive while cancellation and deadlines are detached so cleanup still runs.
 - Added regressions for both rollback paths and for retaining/retrying a failed cancellation rollback.
 - Exact-HEAD gofmt, compilation, unit tests, race checks, and vet remain unverified until CI jobs are inspected. See docs/P10-194.md.
 
-## P10-195 — Cache-hit dependency release context (2026-12-06)
+## P10-195 — Cache-hit dependency release context (2026-12-07)
 
 - Fixed the ResourceManager cache-hit path: when the primary resource already exists, its wrapped factory is not invoked and the newly acquired dependency leases are immediately released.
 - That compensating release now uses resourceRollbackContext(ctx), preserving request/trace values while detaching cancellation and deadlines, instead of context.Background().
 - Added regression coverage proving the primary factory is skipped, the cached value is reused, dependency cleanup receives caller context values, and the temporary dependency lease is not leaked.
 - Exact-HEAD Go formatting, compilation, unit tests, race checks, and vet remain unverified; the previous CI run failed all jobs without retrievable job logs. See docs/P10-195.md.
 
-## P10-196 — Transitive dependency lifecycle verification (2026-12-06)
+## P10-196 — Transitive dependency lifecycle verification (2026-12-07)
 
 - Added a three-level resource dependency chain regression: root depends on middle, middle depends on leaf.
 - Verified shared middle ownership: releasing its original lease does not clean it while root still holds a dependency lease.
@@ -13359,14 +13359,14 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a multi-hop cycle rejection regression (root -> middle -> leaf -> root) and asserted the rejected edge does not mutate the established graph.
 - Validation remains pending: the repository's Go Actions workflow is active, but recent runs have failed all jobs and downloadable job logs were unavailable. This commit will trigger a fresh run.
 
-## P10-197 — Serialized concurrent ResourceManager shutdown (2026-12-06)
+## P10-197 — Serialized concurrent ResourceManager shutdown (2026-12-07)
 
 - Added a manager-level shutdown mutex so concurrent `ResourceManager.Close` calls cannot independently enter the same set of pool shutdown operations.
 - A second caller now waits for the active shutdown attempt, then observes the resulting pool state rather than racing an in-progress cleanup and returning a transient `ErrResourcePoolBusy`.
 - Added a deterministic regression using a failed cleanup followed by a blocked retry, then overlapping two manager Close calls and verifying both complete successfully with exactly one retry.
 - Validation remains pending because the latest GitHub Actions run failed every job, including the runner smoke test; job step details were empty and downloadable logs were unavailable.
 
-## P10-198 — Context-cancelable manager shutdown coordination (2026-12-06)
+## P10-198 — Context-cancelable manager shutdown coordination (2026-12-07)
 
 - Replaced the uninterruptible manager shutdown mutex with a lazily initialized one-slot gate.
 - Concurrent Close calls remain serialized, but a caller waiting for the gate can now return promptly when its own context is canceled.
@@ -13375,7 +13375,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Validation remains pending: the current Actions run reports failures for all jobs and the connected interface cannot retrieve job logs. No test pass is claimed.
 
 
-## P10-199 — Partial pool draining across aggregate dependency cycles (2026-12-06)
+## P10-199 — Partial pool draining across aggregate dependency cycles (2026-12-07)
 
 - ResourcePool.Close now marks the pool closed and cleans all entries that are currently idle, even when other entries in the same pool still have active dependency leases or in-flight operations.
 - Busy entries remain intact and retryable; the pool reports ErrResourcePoolBusy after making all safe cleanup progress.
@@ -13384,7 +13384,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Go tests and race checks remain unverified locally. GitHub Actions has continued to fail all jobs without retrievable logs; no passing validation is claimed.
 
 
-## P10-200 — Concurrent cleanup retry coordination (2026-12-06)
+## P10-200 — Concurrent cleanup retry coordination (2026-12-07)
 
 - ResourcePool.RetryCleanup now waits for an in-flight cleanup/retry of the same entry instead of reporting a misleading non-retryable-state error.
 - Waiters observe entry state changes and re-evaluate under the pool mutex. If another retry removed the entry successfully, a waiter returns nil rather than attempting duplicate cleanup.
@@ -13393,7 +13393,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go tests and race checks remain unverified. Recent GitHub Actions runs fail all jobs and job logs remain unavailable; no passing validation is claimed.
 
 
-## P10-201 — Context-aware serialization of ResourcePool.Close (2026-12-06)
+## P10-201 — Context-aware serialization of ResourcePool.Close (2026-12-07)
 
 - Added a per-pool lazy one-slot Close gate, initialized under the pool mutex, so concurrent direct ResourcePool.Close calls cannot report transient busy errors solely because another Close is already cleaning entries.
 - Waiting Close calls can be canceled through their own context without interrupting the active shutdown attempt.
@@ -13402,7 +13402,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.
 
 
-## P10-202 — Close/factory publication race (2026-12-06)
+## P10-202 — Close/factory publication race (2026-12-07)
 
 - Fixed an acquisition race where a factory started before Close could finish afterward and publish a fresh lease into an already-closed pool.
 - Successful factory results now re-check the closed flag while holding the pool mutex immediately before publication. If shutdown won the race, the value is rolled back instead of becoming a new lease.
@@ -13411,7 +13411,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.
 
 
-## P10-203 — Resource lifecycle invariant validation (2026-12-06)
+## P10-203 — Resource lifecycle invariant validation (2026-12-07)
 
 - Added ResourcePool.Validate to check entry identity, reference-to-lease accounting, in-flight creation shape, mutually exclusive lifecycle states, failed-cleanup recoverability, cleanup callback presence, and lease ID validity.
 - Added ResourceManager.Validate to validate every named pool and dependency graph integrity, including declaration markers, referenced pool existence, and acyclic topological ordering.
@@ -13420,7 +13420,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Local Go tests and race checks remain unverified; recent GitHub Actions runs fail all jobs and job logs remain unavailable. No passing validation is claimed.
 
 
-## P10-204 — Strict terminal resource lifecycle validation (2026-12-06)
+## P10-204 — Strict terminal resource lifecycle validation (2026-12-07)
 
 - Strengthened ResourcePool.Validate to reject releasing entries with references or lease records, releasing entries without cleanup callbacks, and failed-cleanup entries that are still creating, while allowing the legitimate releasing state used by RetryCleanup.
 - Detect orphaned zero-reference entries that have neither a failure nor an active creation/release transition.
@@ -13428,7 +13428,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Tests, race detection, and vet remain unverified; no passing validation is claimed.
 
 
-## P10-205 — Explicit resource lifecycle snapshots (2026-12-06)
+## P10-205 — Explicit resource lifecycle snapshots (2026-12-07)
 
 - Added exported lifecycle states for creating, active, releasing, cleanup_failed, cleanup_retrying, and invalid entries.
 - Added ResourcePool.ResourceStatuses(), a key-sorted detached snapshot API that reports state, reference/lease counts, cleanup availability, creation time, and failure text without exposing mutable internals.
@@ -13436,7 +13436,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added coverage for all classifications, deterministic ordering, snapshot detachment, and the live active → cleanup_failed → cleanup_retrying → removed transition. Build, tests, race detection, and vet remain unverified.
 
 
-## P10-206 — Bounded resource lifecycle event history (2026-12-06)
+## P10-206 — Bounded resource lifecycle event history (2026-12-07)
 
 - Added ResourcePoolEvent and ResourcePool.LifecycleEvents() for detached chronological transition snapshots.
 - Record successful acquisition, final release, cleanup failure/retry, creation rollback, and pool shutdown transitions.
@@ -13445,7 +13445,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added retry-path, event ordering, snapshot detachment, and bounded-retention tests. Compilation, tests, race detection, and vet remain unverified.
 
 
-## P10-207 — Manager-wide failed cleanup recovery (2026-12-06)
+## P10-207 — Manager-wide failed cleanup recovery (2026-12-07)
 
 - Added ResourceManager.RetryFailedCleanups(ctx) to snapshot all managed pools and retry resources currently classified as cleanup_failed.
 - Process pools and keys in deterministic sorted order; return one detached result per attempted resource.
@@ -13454,7 +13454,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added coverage for deterministic ordering, partial recovery, aggregate errors, and pre-canceled contexts. Compilation, tests, race detection, and vet remain unverified.
 
  
-## P10-208 — Bounded resource recovery scheduler (2026-12-06)
+## P10-208 — Bounded resource recovery scheduler (2026-12-07)
 
 - Added ResourceRecoveryScheduler with a fixed worker count and bounded queue capacity.
 - Added per-resource task deduplication, configurable retry limits, and capped exponential backoff.
