@@ -369,6 +369,10 @@ func (r *TableIncrementalExecutionRun) RenewTaskLeaseWithStore(store TableIncrem
 	if err != nil { return TableIncrementalTaskLease{}, err }
 	expires := renewed.ExpiresAt
 	status.LeaseExpiresAt = &expires
+	// Keep the local expiry heap in sync with the authoritative shared lease.
+	// The previous entry is intentionally left stale; heap lookup discards it
+	// by comparing its token/expiry against the current task snapshot.
+	r.pushLeaseExpiryLocked(status)
 	r.snapshot.UpdatedAt = time.Now().UTC()
 	return renewed, nil
 }
