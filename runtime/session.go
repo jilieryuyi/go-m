@@ -92,10 +92,6 @@ func (s *EvaluationSession) MemberStatuses() []MemberEvaluationStatus {
 	defer s.mu.RUnlock()
 	statuses := make([]MemberEvaluationStatus, 0, len(s.memberStatusOrder))
 	for _, identity := range s.memberStatusOrder {
-		if _, excluded := s.memberCacheExcluded[identity]; excluded {
-			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkFailed})
-			continue
-		}
 		if _, reused := s.memberValues[identity]; reused {
 			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkCompleted, Reused: true})
 			continue
