@@ -172,3 +172,72 @@ func BenchmarkOutboxFileStoreLoadBySnapshotSize(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkOutboxBatchIDResolution(b *testing.B) {
+	for _, size := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
+			snapshot := newBenchmarkOutboxSnapshotV2(size)
+			ids := make(map[string]uint64, 32)
+			for i := 0; i < 32; i++ {
+				ids[fmt.Sprintf("outbox-%09d", size-1-i*17)] = 1
+			}
+			b.Run("indexed_binary_search", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if _, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&snapshot, ids); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+			b.Run("linear_scan_reference", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					found := make(map[string]int, len(ids))
+					for position := range snapshot.Outbox {
+						id := snapshot.Outbox[position].ID
+						if _, wanted := ids[id]; wanted {
+							found[id] = position
+						}
+					}
+					if len(found) != len(ids) {
+						b.Fatalf("resolved %d IDs, want %d", len(found), len(ids))
+					}
+				}
+			})
+		})
+	}
+}
+
+func BenchmarkOutboxIncrementalStateIndexTransition(b *testing.B) {
+	for _, size := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("records_%d", size), func(b *testing.B) {
+			base := newBenchmarkOutboxSnapshotV2(size)
+			batch := make(map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1, 32)
+			for i := 0; i < 32; i++ {
+				id := fmt.Sprintf("outbox-%09d", size-1-i*17)
+				batch[id] = resourceRecoveryTaskConsumerOutboxStateChangeV1{
+					From: ResourceRecoveryTaskConsumerOutboxPending,
+					To: ResourceRecoveryTaskConsumerOutboxDelivered,
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				snapshot := CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(base)
+				for id := range batch {
+					positions, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&snapshot, map[string]uint64{id: 1})
+					if err != nil {
+						b.Fatal(err)
+					}
+					snapshot.Outbox[positions[id]].State = ResourceRecoveryTaskConsumerOutboxDelivered
+				}
+				if err := applyResourceRecoveryTaskConsumerOutboxStateChangesV1(&snapshot, batch); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
