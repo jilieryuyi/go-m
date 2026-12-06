@@ -251,10 +251,6 @@ func TestFileCoordinationStoreV2CompareAndSwapHonorsDeadlineWhileWaitingForLock(
 func TestFileCoordinationStoreV2CleansOnlyItsAbandonedTemporaryFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "coordination.json")
-	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ownTemp := filepath.Join(dir, ".coordination.json.consumer-coordination-v2-abandoned.tmp")
 	otherTemp := filepath.Join(dir, ".other-store.consumer-coordination-v2-active.tmp")
 	for _, name := range []string{ownTemp, otherTemp} {
