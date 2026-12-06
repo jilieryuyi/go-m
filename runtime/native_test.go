@@ -993,16 +993,22 @@ func TestNativeFunctionInstantiateSubstitutesNestedTypeMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actual := RecordValueFromFields([]RecordField{
-		{Name: "Values", Value: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)})},
-		{Name: "Extra", Value: TextValue("allowed")},
-	})
+	actual, err := RecordValue(
+		RecordField{Name: "Values", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))},
+		RecordField{Name: "Extra", Value: TextValue("allowed")},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := instantiated.Invoke([]Value{actual}, NewEvaluationContext()); err != nil {
 		t.Fatalf("nested instantiated Record/List contract rejected valid value: %v", err)
 	}
-	invalid := RecordValueFromFields([]RecordField{
-		{Name: "Values", Value: ListValue([]Value{TextValue("wrong")})},
-	})
+	invalid, err := RecordValue(
+		RecordField{Name: "Values", Value: ListValue(TextValue("wrong"))},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := instantiated.Invoke([]Value{invalid}, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) {
 		t.Fatalf("nested instantiated contract error = %v, want ErrNativeArgumentType", err)
 	}
