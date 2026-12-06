@@ -153,15 +153,11 @@ func TestCoordinationHandoffRejectsMultiLeaseHolderAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	group.Assignment.TasksByConsumer["worker-c"] = []string{"task-b"}
-	if err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreMust(store).CommitHandoff(ctx, base.Revision, group, lease, owners); err == nil {
+	handoff, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStore(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := handoff.CommitHandoff(ctx, base.Revision, group, lease, owners); err == nil {
 		t.Fatal("assignment with multiple lease holders was accepted by single-lease schema")
 	}
-}
-
-func NewResourceRecoveryTaskConsumerCoordinationHandoffStoreMust(store ResourceRecoveryTaskConsumerCoordinationStore) *ResourceRecoveryTaskConsumerCoordinationHandoffStore {
-	adapter, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStore(store)
-	if err != nil {
-		panic(err)
-	}
-	return adapter
 }
