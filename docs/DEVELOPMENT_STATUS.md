@@ -12112,3 +12112,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Assertions compare conflict existence, earliest conflicting variable, and presence of source provenance against the reference reachability intersection.
 - Commit: b34a85cc121e31e2d45a62f00bb44eaf98b4be4a; task record docs/P9-154.md.
 - Tests are committed but not yet executed in this environment; CI runner allocation remains the validation blocker.
+
+
+### P9-155 — Compatible multi-seed substitutions and dense SCC benchmark (2026-12-06)
+
+- Added 40 deterministic generated SCC-DAG cases with three lower seeds and two compatible Any upper seeds.
+- Compared the complete Solve() substitution map against the independent multi-seed full-scan reference, under forward and reverse relation/evidence insertion orders.
+- Added BenchmarkGenericConstraintSolveDenseSCCDAG with 8/32/128/256 SCCs and complete bipartite links between adjacent SCCs; all cross-SCC edges point forward, preserving the intended SCC partition.
+- Commits: 8c03534eb6273dd66f21681cb8ef2f0fac024f84 (differential test), 3ff82034ef3c4d0322abd86724809c9be5238189 (benchmark); task record docs/P9-155.md.
+- Execution remains unverified because GitHub Actions jobs have failed before runner allocation; no test or benchmark result is claimed.
