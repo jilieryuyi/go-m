@@ -121,3 +121,63 @@ func TestGenericSignatureInstantiateReportsRecursiveActualShapeCodeAndPath(t *te
 		t.Fatalf("diagnostic code/path = %q/%q", got.Code, got.Path)
 	}
 }
+
+func TestGenericSignatureInstantiateRejectsEmptyAndDuplicateFormalNames(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	cases := []struct {
+		name       string
+		parameters []FunctionTypeParameter
+		wantPath   string
+		wantReason string
+	}{
+		{
+			name:       "empty formal name",
+			parameters: []FunctionTypeParameter{{Name: "", Type: variable}},
+			wantPath:   "function.parameters[0].name",
+			wantReason: "empty function parameter name",
+		},
+		{
+			name: "duplicate formal name",
+			parameters: []FunctionTypeParameter{
+				{Name: "value", Type: variable},
+				{Name: "value", Type: variable},
+			},
+			wantPath:   "function.parameters[1].name",
+			wantReason: "duplicate function parameter",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			signature := GenericSignature{
+				Parameters: []GenericParameter{{Name: "T"}},
+				Function: Type{Kind: TypeFunction, Parameters: test.parameters, Return: typePointer(variable)},
+			}
+			_, _, err := signature.Instantiate(Type{Kind: TypeFunction, Parameters: test.parameters, Return: typePointer(primitive("number"))})
+			got, ok := err.(*GenericSignatureError)
+			if !ok {
+				t.Fatalf("Instantiate() error = %T %v, want *GenericSignatureError", err, err)
+			}
+			if got.Code != GenericDiagnosticInvalidSignature || got.Path != test.wantPath || !strings.Contains(got.Reason, test.wantReason) {
+				t.Fatalf("diagnostic = %#v, want invalid signature at %q containing %q", got, test.wantPath, test.wantReason)
+			}
+		})
+	}
+}
+
+func TestGenericSignatureAllowsDistinctDottedFormalNames(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{{Name: "T"}},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "a.b", Type: variable},
+			{Name: "a", Type: variable},
+		}, Return: typePointer(variable)},
+	}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "a.b", Type: primitive("number")},
+		{Name: "a", Type: primitive("number")},
+	}, Return: typePointer(primitive("number"))}
+	if _, _, err := signature.Instantiate(actual); err != nil {
+		t.Fatalf("distinct dotted formal names should be valid: %v", err)
+	}
+}
