@@ -1,0 +1,95 @@
+package semantic
+
+import (
+	"errors"
+	"testing"
+)
+
+func genericTestFunction(parameter, result Type) Type {
+	return Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"value",Type:parameter}},
+		Return:typePointer(result),
+	}
+}
+
+func TestGenericSignatureInstantiateAndEnforceBounds(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	upper := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	if instantiated.Return == nil || instantiated.Return.Kind != TypePrimitive || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated return = %v, want number",instantiated)
+	}
+	if got := substitution["T"]; got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution[T] = %v, want number",got)
+	}
+}
+
+func TestGenericSignatureRejectsBoundViolation(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	upper := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("text"),primitive("text"))
+	_,_,err := signature.Instantiate(actual)
+	var signatureErr *GenericSignatureError
+	if !errors.As(err,&signatureErr) {
+		t.Fatalf("Instantiate() error = %v, want GenericSignatureError",err)
+	}
+	if signatureErr.Variable != "T" {
+		t.Fatalf("error variable = %q, want T",signatureErr.Variable)
+	}
+}
+
+func TestGenericSignatureValidateRejectsDuplicateAndFreeBinders(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	duplicate := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"},{Name:"T"}},
+		Function:genericTestFunction(variable,variable),
+	}
+	if err := duplicate.Validate(); err == nil {
+		t.Fatal("Validate() accepted duplicate binder")
+	}
+	free := Type{Kind:TypeVariable,Name:"U"}
+	unbound := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(free,free),
+	}
+	if err := unbound.Validate(); err == nil {
+		t.Fatal("Validate() accepted unbound function variable")
+	}
+}
+
+func TestGenericSignatureRejectsInconsistentBounds(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	lower, upper := primitive("text"), primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T",LowerBound:&lower,UpperBound:&upper}},
+		Function:genericTestFunction(variable,variable),
+	}
+	if err := signature.Validate(); err == nil {
+		t.Fatal("Validate() accepted incompatible lower and upper bounds")
+	}
+}
+
+func TestGenericSignatureInstantiationReturnsDetachedTypes(t *testing.T) {
+	variable := Type{Kind:TypeVariable,Name:"T"}
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{{Name:"T"}},
+		Function:genericTestFunction(variable,variable),
+	}
+	actual := genericTestFunction(primitive("number"),primitive("number"))
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatal(err) }
+	substitution["T"] = primitive("text")
+	if instantiated.Return == nil || instantiated.Return.Name != "number" {
+		t.Fatalf("instantiated type changed with substitution mutation: %v",instantiated)
+	}
+}
