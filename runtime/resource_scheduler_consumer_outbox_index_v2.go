@@ -149,3 +149,80 @@ func findResourceRecoveryTaskConsumerOutboxPositionsV1(
 	}
 	return positions, nil
 }
+
+
+type resourceRecoveryTaskConsumerOutboxStateChangeV1 struct {
+	From ResourceRecoveryTaskConsumerOutboxState
+	To   ResourceRecoveryTaskConsumerOutboxState
+}
+
+// applyResourceRecoveryTaskConsumerOutboxStateChangesV1 updates only the
+// affected state buckets. The globally sorted ID index and canonical positions
+// remain unchanged because this operation never inserts or removes records.
+func applyResourceRecoveryTaskConsumerOutboxStateChangesV1(
+	snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2,
+	changes map[string]resourceRecoveryTaskConsumerOutboxStateChangeV1,
+) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	if snapshot.OutboxIndex == nil {
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+	}
+	index := snapshot.OutboxIndex
+	if index.Version != 1 {
+		return fmt.Errorf("unsupported outbox index version %d", index.Version)
+	}
+	type resolvedChange struct {
+		id string
+		position int
+		from ResourceRecoveryTaskConsumerOutboxState
+		to ResourceRecoveryTaskConsumerOutboxState
+	}
+	resolved := make([]resolvedChange, 0, len(changes))
+	for id, change := range changes {
+		i := sort.Search(len(index.ByID), func(i int) bool { return index.ByID[i].ID >= id })
+		if i == len(index.ByID) || index.ByID[i].ID != id {
+			return fmt.Errorf("outbox state transition record %q not found in ID index", id)
+		}
+		entry := index.ByID[i]
+		if entry.Position < 0 || entry.Position >= len(snapshot.Outbox) {
+			return fmt.Errorf("outbox ID index position %d is out of range", entry.Position)
+		}
+		record := snapshot.Outbox[entry.Position]
+		if record.ID != id || record.State != change.To {
+			return fmt.Errorf("outbox state transition for %q does not match canonical record", id)
+		}
+		if change.From == change.To {
+			continue
+		}
+		resolved = append(resolved, resolvedChange{id: id, position: entry.Position, from: change.From, to: change.To})
+	}
+	// Validate every source bucket before changing any bucket.
+	for _, change := range resolved {
+		entries := index.ByState[change.from]
+		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
+		if i == len(entries) || entries[i].ID != change.id || entries[i].Position != change.position {
+			return fmt.Errorf("outbox source state index missing %q in state %q", change.id, change.from)
+		}
+	}
+	for _, change := range resolved {
+		entries := index.ByState[change.from]
+		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
+		entries = append(entries[:i], entries[i+1:]...)
+		if len(entries) == 0 {
+			delete(index.ByState, change.from)
+		} else {
+			index.ByState[change.from] = entries
+		}
+	}
+	for _, change := range resolved {
+		entries := index.ByState[change.to]
+		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
+		entries = append(entries, ResourceRecoveryTaskConsumerOutboxIndexEntryV1{})
+		copy(entries[i+1:], entries[i:])
+		entries[i] = ResourceRecoveryTaskConsumerOutboxIndexEntryV1{ID: change.id, Position: change.position}
+		index.ByState[change.to] = entries
+	}
+	return nil
+}
