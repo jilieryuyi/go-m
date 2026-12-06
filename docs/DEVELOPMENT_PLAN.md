@@ -6195,3 +6195,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add regression coverage proving nested function parameter names cannot leak across cache hits.
 - [x] Retain cache reuse for equivalent signatures whose record fields are declared in different orders.
 - [ ] Execute focused semantic tests, full Go tests, race detector, vet, and fuzz campaigns on the exact HEAD; CI runner execution remains unavailable.
+
+
+## P9-945 — Unambiguous callable identity in generic instantiation caches
+
+- [x] Add a dedicated length-delimited structural fingerprint that optionally retains function parameter names.
+- [x] Keep ordinary type-equivalence fingerprint semantics unchanged.
+- [x] Remove diagnostic display strings from generic instantiation cache identity.
+- [x] Cover ambiguous display signatures, nested callback names, and record-order canonicalization.
+- [ ] Run focused tests, full tests, race detector, vet, and fuzz campaigns on a functioning CI runner.
