@@ -1971,3 +1971,47 @@ func TestGenericSignatureDependentStructuralBoundsIgnoreBinderOrder(t *testing.T
 		}
 	}
 }
+
+// A structural bound can reveal a second binder whose own structural bound
+// reveals a third binder. The solver must run another propagation pass after
+// the first newly discovered candidate is solved.
+func TestGenericSignaturePropagatesMultiHopStructuralBounds(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	listU := Type{Kind: TypeList, Item: typePointer(uVar)}
+	listV := Type{Kind: TypeList, Item: typePointer(vVar)}
+	number := primitive("number")
+	signature := GenericSignature{
+		// Reverse dependency order deliberately: T -> U -> V.
+		Parameters: []GenericParameter{
+			{Name: "V", UpperBound: &number},
+			{Name: "U", UpperBound: &listV},
+			{Name: "T", UpperBound: &listU},
+		},
+		Function: genericTestFunction(tVar, tVar),
+	}
+	actualNested := Type{Kind: TypeList, Item: typePointer(Type{
+		Kind: TypeList, Item: typePointer(number),
+	})}
+	actual := genericTestFunction(actualNested, actualNested)
+
+	instantiated, substitution, err := signature.Instantiate(actual)
+	if err != nil {
+		t.Fatalf("Instantiate() error = %v", err)
+	}
+	want := map[string]Type{
+		"T": actualNested,
+		"U": {Kind: TypeList, Item: typePointer(number)},
+		"V": number,
+	}
+	for name, expected := range want {
+		got, exists := substitution[name]
+		if !exists || got.String() != expected.String() {
+			t.Fatalf("substitution[%s] = %v (exists=%v), want %v", name, got, exists, expected)
+		}
+	}
+	if instantiated.Return == nil || instantiated.Return.String() != actualNested.String() {
+		t.Fatalf("instantiated return = %v, want %v", instantiated.Return, actualNested)
+	}
+}
