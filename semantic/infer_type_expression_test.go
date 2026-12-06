@@ -8,41 +8,30 @@ import (
 )
 
 func TestInferTypeExpressionFromExplicitTypeValue(t *testing.T) {
-	program, diagnostics := parser.Parse("let x = 1 in x as type (type number)")
+	program, diagnostics := parser.Parse("let f = (x as type (type number)) => x in f")
 	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
 	result := InferTypes(program, Resolve(program))
-	var assertion *ast.AsExpr
-	var walk func(ast.Expr)
-	walk = func(expr ast.Expr) {
-		switch n := expr.(type) {
-		case *ast.AsExpr:
-			assertion = n
-		case *ast.LetExpr:
-			walk(n.In)
-		case *ast.ParenthesizedExpr:
-			walk(n.Expression)
-		}
-	}
-	walk(program.Expression)
-	if assertion == nil { t.Fatal("expected as expression") }
-	got, ok := result.TypeFor(assertion)
-	if !ok { t.Fatal("as expression was not inferred") }
-	if got.Kind != TypePrimitive || got.Name != "number" {
-		t.Fatalf("assertion type = %s, want number", got.String())
+	let, ok := program.Expression.(*ast.LetExpr)
+	if !ok { t.Fatalf("program expression = %T, want let", program.Expression) }
+	function, ok := let.Bindings[0].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("binding value = %T, want function", let.Bindings[0].Value) }
+	got, ok := result.TypeFor(function)
+	if !ok { t.Fatal("function expression was not inferred") }
+	if got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Type.Kind != TypePrimitive || got.Parameters[0].Type.Name != "number" {
+		t.Fatalf("function type = %s, want parameter type number", got.String())
 	}
 }
 
 func TestInferTypeExpressionKeepsDynamicExpressionUnknown(t *testing.T) {
-	program, diagnostics := parser.Parse("let x = 1 in x as type (x)")
+	program, diagnostics := parser.Parse("let f = (x as type (x)) => x in f")
 	if len(diagnostics) != 0 { t.Fatalf("Parse() diagnostics = %#v", diagnostics) }
 	result := InferTypes(program, Resolve(program))
-	var assertion *ast.AsExpr
-	if let, ok := program.Expression.(*ast.LetExpr); ok {
-		assertion, _ = let.In.(*ast.AsExpr)
-	}
-	if assertion == nil { t.Fatal("expected as expression") }
-	got, ok := result.TypeFor(assertion)
-	if !ok || got.Kind != TypeUnknown {
-		t.Fatalf("dynamic type expression = %s, %v; want unknown", got.String(), ok)
+	let, ok := program.Expression.(*ast.LetExpr)
+	if !ok { t.Fatalf("program expression = %T, want let", program.Expression) }
+	function, ok := let.Bindings[0].Value.(*ast.FunctionExpr)
+	if !ok { t.Fatalf("binding value = %T, want function", let.Bindings[0].Value) }
+	got, ok := result.TypeFor(function)
+	if !ok || got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Type.Kind != TypeUnknown {
+		t.Fatalf("dynamic type expression function type = %s, %v; want unknown parameter type", got.String(), ok)
 	}
 }
