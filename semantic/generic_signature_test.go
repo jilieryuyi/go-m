@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -545,8 +546,15 @@ func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
 			{Name: "t", Type: list(primitive("number"))}, {Name: "u", Type: primitive("text")},
 		}, Return: typePointer(primitive("boolean"))}
 		_, _, err := signature.Instantiate(actual)
-		if err == nil {
-			t.Fatal("Instantiate() succeeded, want the extracted U <: number constraint to reject text")
+		var conflict *GenericConstraintError
+		if !errors.As(err, &conflict) {
+			t.Fatalf("Instantiate() error = %v, want a propagated generic constraint conflict", err)
+		}
+		if conflict.Variable != "U" || conflict.Constraint != "lower bound is not assignable to upper bound" {
+			t.Fatalf("unexpected propagated conflict: %#v", conflict)
+		}
+		if !strings.Contains(conflict.FirstPath, "parameter.u") || !strings.Contains(conflict.SecondPath, "declared.T.lower") {
+			t.Fatalf("propagated conflict lost source paths: %#v", conflict)
 		}
 	})
 
@@ -570,4 +578,40 @@ func TestGenericSignaturePropagatesStructuralDependentBounds(t *testing.T) {
 			t.Fatalf("V = %s, want text", got)
 		}
 	})
+}
+
+
+// Structural dependencies can require multiple solver rounds: the first
+// bound infers U, whose own dependent bound then provides evidence for V.
+func TestGenericSignaturePropagatesMultiHopStructuralBounds(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	vVar := Type{Kind: TypeVariable, Name: "V"}
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	unknown := Type{Kind: TypeUnknown}
+
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "T", UpperBound: typePointer(list(uVar))},
+			{Name: "U", UpperBound: typePointer(list(vVar))},
+			{Name: "V"},
+		},
+		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+			{Name: "t", Type: tVar}, {Name: "u", Type: uVar}, {Name: "v", Type: vVar},
+		}, Return: typePointer(primitive("boolean"))},
+	}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "t", Type: list(list(primitive("number")))},
+		{Name: "u", Type: unknown},
+		{Name: "v", Type: unknown},
+	}, Return: typePointer(primitive("boolean"))}
+
+	_, substitution, err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v", err) }
+	if got := substitution["U"].String(); got != "list<number>" {
+		t.Fatalf("U = %s, want list<number>", got)
+	}
+	if got := substitution["V"].String(); got != "number" {
+		t.Fatalf("V = %s, want number", got)
+	}
 }
