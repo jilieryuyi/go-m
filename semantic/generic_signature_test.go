@@ -2168,8 +2168,8 @@ func TestGenericStructuralBoundPropagationOrderUsesDependencyGraph(t *testing.T)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("propagation order = %v, want dependency order %v", got, want)
 	}
-	// A cycle has no topological first member; its fallback order must remain
-	// deterministic while the fixed-point solver handles subsequent passes.
+	// A cycle has no topological first member; SCC grouping keeps its members
+	// deterministic while the component-local solver reaches a fixed point.
 	cycle := []GenericParameter{
 		{Name: "U", UpperBound: typePointer(list(tVar))},
 		{Name: "T", UpperBound: typePointer(list(uVar))},
