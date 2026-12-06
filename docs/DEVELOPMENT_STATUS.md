@@ -12172,3 +12172,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - The tests exercise contextual callback typing and final callback assignability at the M expression boundary; they do not claim evaluator execution or runtime specialization.
 - Commits: f4240401595eecc31400fdad8b22aad1461e6ebd (regression tests); 465f69879babecd37d01e44eb231221f874b41ca (test import correction); d630338447448e38a623a5edc9689a24f21d4ed1 (task record).
 - Go tests, gofmt, vet, race, fuzz, and benchmarks have not been executed in this environment. No validation pass is claimed.
+
+
+### P9-162 — Nested structural generic callback results (2026-12-06)
+
+- Added an end-to-end generic Transform regression where the callback returns a record `[Value = item]` and the generic result variable is nested inside that record.
+- The expected invocation type is `list<record{Value: number}>`, combining input evidence for T with callback-result evidence for U.
+- Test commit: 1452f26b5874361c35b556dcc456300aa8c7469a; task record: docs/P9-162.md.
+- Tests and formatting have not been executed in this environment; no pass is claimed.
