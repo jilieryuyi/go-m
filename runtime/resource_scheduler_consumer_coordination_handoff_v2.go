@@ -73,8 +73,16 @@ func (s *ResourceRecoveryTaskConsumerCoordinationHandoffStoreV2) CommitHandoff(
 	if oldGroup.Revision == ^uint64(0) || nextGroup.Revision != oldGroup.Revision+1 {
 		return fmt.Errorf("v2 handoff group revision must advance exactly once")
 	}
-	if oldGroup.Epoch == ^uint64(0) || nextGroup.Epoch != oldGroup.Epoch+1 {
-		return fmt.Errorf("v2 handoff assignment epoch must advance exactly once")
+	directEpochAdvance := oldGroup.Epoch < ^uint64(0) && nextGroup.Epoch == oldGroup.Epoch+1
+	stagedRebalanceCommit := nextGroup.Epoch == oldGroup.Epoch &&
+		oldGroup.Rebalance != nil &&
+		(oldGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalanceReady ||
+			oldGroup.Rebalance.Phase == ResourceRecoveryTaskConsumerRebalancePreparing) &&
+		oldGroup.Rebalance.Epoch == nextGroup.Epoch &&
+		reflect.DeepEqual(oldGroup.Rebalance.Assignment, nextGroup.Assignment) &&
+		len(oldGroup.Rebalance.PendingRevocations) == 0
+	if !directEpochAdvance && !stagedRebalanceCommit {
+		return fmt.Errorf("v2 handoff must advance exactly one epoch or finalize the current ready rebalance")
 	}
 
 	assignedTasks := make(map[string]string)
