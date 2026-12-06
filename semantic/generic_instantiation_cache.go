@@ -182,44 +182,68 @@ func genericInstantiationKey(signature Type, substitution map[string]Type) strin
 // cloneTypeGraph copies a type graph while preserving pointer cycles and
 // shared subgraphs. Cache entries are detached from caller-owned memory, but
 // cloning must remain bounded even when Store is used with an unchecked graph.
+type typeCloneTask struct {
+	source Type
+	target *Type
+}
+
+// cloneTypeGraph detaches a complete type graph without recursive calls.
+// Pointer nodes are memoized before their contents are scheduled, preserving
+// both cycles and shared subgraph identity.
 func cloneTypeGraph(source Type) Type {
+	var result Type
 	pointers := make(map[*Type]*Type)
-	return cloneTypeGraphValue(source, pointers)
-}
+	stack := []typeCloneTask{{source: source, target: &result}}
 
-func cloneTypeGraphPointer(source *Type, pointers map[*Type]*Type) *Type {
-	if source == nil {
-		return nil
+	clonePointer := func(source *Type, tasks *[]typeCloneTask) *Type {
+		if source == nil {
+			return nil
+		}
+		if existing, ok := pointers[source]; ok {
+			return existing
+		}
+		clone := new(Type)
+		pointers[source] = clone
+		*tasks = append(*tasks, typeCloneTask{source: *source, target: clone})
+		return clone
 	}
-	if existing, ok := pointers[source]; ok {
-		return existing
-	}
-	clone := new(Type)
-	pointers[source] = clone
-	*clone = cloneTypeGraphValue(*source, pointers)
-	return clone
-}
 
-func cloneTypeGraphValue(source Type, pointers map[*Type]*Type) Type {
-	result := source
-	result.Item = cloneTypeGraphPointer(source.Item, pointers)
-	result.Row = cloneTypeGraphPointer(source.Row, pointers)
-	result.Return = cloneTypeGraphPointer(source.Return, pointers)
-	if source.Fields != nil {
-		result.Fields = make([]TypeField, len(source.Fields))
-		for index, field := range source.Fields {
-			result.Fields[index] = TypeField{
-				Name: field.Name, Type: cloneTypeGraphValue(field.Type, pointers),
-				Optional: field.Optional,
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		task := stack[last]
+		stack = stack[:last]
+
+		*task.target = task.source
+		task.target.Item = clonePointer(task.source.Item, &stack)
+		task.target.Row = clonePointer(task.source.Row, &stack)
+		task.target.Return = clonePointer(task.source.Return, &stack)
+
+		if task.source.Fields == nil {
+			task.target.Fields = nil
+		} else {
+			task.target.Fields = make([]TypeField, len(task.source.Fields))
+			for index, field := range task.source.Fields {
+				task.target.Fields[index] = TypeField{
+					Name: field.Name, Optional: field.Optional,
+				}
+				stack = append(stack, typeCloneTask{
+					source: field.Type,
+					target: &task.target.Fields[index].Type,
+				})
 			}
 		}
-	}
-	if source.Parameters != nil {
-		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
-		for index, parameter := range source.Parameters {
-			result.Parameters[index] = FunctionTypeParameter{
-				Name: parameter.Name, Type: cloneTypeGraphValue(parameter.Type, pointers),
-				Optional: parameter.Optional,
+		if task.source.Parameters == nil {
+			task.target.Parameters = nil
+		} else {
+			task.target.Parameters = make([]FunctionTypeParameter, len(task.source.Parameters))
+			for index, parameter := range task.source.Parameters {
+				task.target.Parameters[index] = FunctionTypeParameter{
+					Name: parameter.Name, Optional: parameter.Optional,
+				}
+				stack = append(stack, typeCloneTask{
+					source: parameter.Type,
+					target: &task.target.Parameters[index].Type,
+				})
 			}
 		}
 	}
