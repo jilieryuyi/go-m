@@ -291,7 +291,10 @@ func TestResourceRecoverySchedulerTaskTimeoutCancelsCleanup(t *testing.T) {
 	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
 	got, ok, err := scheduler.Task(context.Background(), "pool", "deadline")
 	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", got, ok, err) }
-	if got.State != ResourceRecoveryTaskCanceled || got.LastError == "" || !got.LeaseExpiresAt.IsZero() {
+	if got.State != ResourceRecoveryTaskTimedOut || got.LastError == "" || !got.LeaseExpiresAt.IsZero() {
 		t.Fatalf("timed-out task state = %+v", got)
+	}
+	if stats := scheduler.Stats(); stats.TimedOut != 1 || stats.Canceled != 0 {
+		t.Fatalf("timeout statistics = %+v", stats)
 	}
 }
