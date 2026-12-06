@@ -22,6 +22,8 @@ func WaitForResourceRecoveryTaskEventConsumerLeaseSession(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	heartbeatInterval, err := normalizeResourceRecoveryConsumerHeartbeat(ttl, heartbeatInterval)
+	if err != nil { return nil, err }
 	lease, err := waitForResourceRecoveryTaskEventConsumerLease(ctx, store, groupID, consumerID, ttl, retryInterval)
 	if err != nil { return nil, err }
 	return startResourceRecoveryTaskEventConsumerLeaseSessionFromLease(ctx, store, lease, ttl, heartbeatInterval)
@@ -53,4 +55,16 @@ func waitForResourceRecoveryTaskEventConsumerLease(
 		case <-timer.C:
 		}
 	}
+}
+
+func normalizeResourceRecoveryConsumerHeartbeat(ttl, heartbeatInterval time.Duration) (time.Duration, error) {
+	if ttl <= 0 { return 0, fmt.Errorf("consumer lease TTL must be positive") }
+	if heartbeatInterval == 0 {
+		heartbeatInterval = ttl / 3
+		if heartbeatInterval <= 0 { heartbeatInterval = time.Nanosecond }
+	}
+	if heartbeatInterval <= 0 || heartbeatInterval >= ttl {
+		return 0, fmt.Errorf("heartbeat interval must be positive and shorter than lease TTL")
+	}
+	return heartbeatInterval, nil
 }
