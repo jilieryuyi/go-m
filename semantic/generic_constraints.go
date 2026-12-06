@@ -21,8 +21,10 @@ type GenericConstraintPropagationStep struct {
 	RelationSuper string
 	// RelationID is stable for the lifetime of the logical Sub <: Super edge.
 	RelationID string
-	// RelationLocation is the declaration location, when supplied.
+	// RelationLocation is the primary declaration location retained for compatibility.
 	RelationLocation *SourceSpan
+	// RelationLocations contains every distinct declaration span for this logical edge.
+	RelationLocations []SourceSpan
 	// BoundKind is "lower" or "upper", describing the direction in which
 	// this evidence travelled across the subtype relation.
 	BoundKind string
@@ -59,6 +61,7 @@ func genericConstraintEvidence(typ Type, sourcePath, propagationPath, boundKind 
 			if relation.Sub == step.RelationSub && relation.Super == step.RelationSuper {
 				step.RelationID = relation.ID
 				step.RelationLocation = cloneSourceSpan(relation.Location)
+				step.RelationLocations = cloneSourceSpans(relation.Locations)
 				break
 			}
 		}
@@ -126,6 +129,7 @@ func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
 		evidence[index].PropagationEdges = append([]GenericConstraintPropagationStep(nil), item.PropagationEdges...)
 		for edgeIndex := range evidence[index].PropagationEdges {
 			evidence[index].PropagationEdges[edgeIndex].RelationLocation = cloneSourceSpan(item.PropagationEdges[edgeIndex].RelationLocation)
+			evidence[index].PropagationEdges[edgeIndex].RelationLocations = cloneSourceSpans(item.PropagationEdges[edgeIndex].RelationLocations)
 		}
 		evidence[index].Location = cloneSourceSpan(item.Location)
 	}
@@ -186,6 +190,40 @@ type GenericTypeRelation struct {
 	// evidence travel direction and optional source metadata.
 	ID string
 	Location *SourceSpan
+	// Locations preserves every distinct source declaration of this edge.
+	// Location remains the primary span for source compatibility.
+	Locations []SourceSpan
+}
+
+
+func cloneSourceSpans(spans []SourceSpan) []SourceSpan {
+	if len(spans) == 0 { return nil }
+	return append([]SourceSpan(nil), spans...)
+}
+
+func appendGenericSourceSpanUnique(spans []SourceSpan, location SourceSpan) []SourceSpan {
+	for _, existing := range spans { if existing == location { return spans } }
+	return append(spans, location)
+}
+
+func sortGenericSourceSpans(spans []SourceSpan) {
+	sort.Slice(spans, func(i, j int) bool {
+		left, right := spans[i], spans[j]
+		if left.File != right.File { return left.File < right.File }
+		if left.Start != right.Start { return left.Start < right.Start }
+		if left.End != right.End { return left.End < right.End }
+		if left.StartLine != right.StartLine { return left.StartLine < right.StartLine }
+		if left.StartColumn != right.StartColumn { return left.StartColumn < right.StartColumn }
+		if left.EndLine != right.EndLine { return left.EndLine < right.EndLine }
+		return left.EndColumn < right.EndColumn
+	})
+}
+
+func canonicalGenericRelationLocations(relation GenericTypeRelation) []SourceSpan {
+	locations := cloneSourceSpans(relation.Locations)
+	if relation.Location != nil { locations = appendGenericSourceSpanUnique(locations, *relation.Location) }
+	sortGenericSourceSpans(locations)
+	return locations
 }
 
 // NewGenericConstraintSet creates an empty constraint system.
@@ -271,17 +309,24 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	for index := range s.relations {
 		relation := &s.relations[index]
 		if relation.Sub == sub && relation.Super == super {
-			if relation.Location == nil && location != nil {
-				relation.Location = cloneSourceSpan(location)
-				s.relationVersion++
-				s.componentGraphCached = false
-				s.componentGraphCache = GenericConstraintComponentGraph{}
+			if location != nil {
+				before := len(relation.Locations)
+				relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
+				if relation.Location == nil { relation.Location = cloneSourceSpan(location) }
+				if len(relation.Locations) != before {
+					sortGenericSourceSpans(relation.Locations)
+					s.relationVersion++
+					s.componentGraphCached = false
+					s.componentGraphCache = GenericConstraintComponentGraph{}
+				}
 			}
 			return nil
 		}
 	}
+	locations := []SourceSpan(nil)
+	if location != nil { locations = []SourceSpan{*cloneSourceSpan(location)} }
 	s.relations = append(s.relations, GenericTypeRelation{
-		Sub: sub, Super: super, ID: id, Location: cloneSourceSpan(location),
+		Sub: sub, Super: super, ID: id, Location: cloneSourceSpan(location), Locations: locations,
 	})
 	s.relationVersion++
 	s.componentGraphCached = false
@@ -336,8 +381,15 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 		}
 	}
 	for _, relation := range other.relations {
-		if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil {
-			return err
+		if len(relation.Locations) == 0 {
+			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
+		} else {
+			for _, location := range relation.Locations {
+				if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
+			}
+			if relation.Location != nil {
+				if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
+			}
 		}
 	}
 	*s = *staged
@@ -393,11 +445,11 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		write(relation.Sub)
 		write(relation.Super)
 		write(relation.ID)
-		if relation.Location == nil {
-			write("")
-		} else {
-			write(relation.Location.File)
-			write(fmt.Sprintf("%d:%d:%d:%d:%d:%d", relation.Location.Start, relation.Location.End, relation.Location.StartLine, relation.Location.StartColumn, relation.Location.EndLine, relation.Location.EndColumn))
+		locations := canonicalGenericRelationLocations(relation)
+		writeFingerprintUint(hash, uint64(len(locations)))
+		for _, location := range locations {
+			write(location.File)
+			write(fmt.Sprintf("%d:%d:%d:%d:%d:%d", location.Start, location.End, location.StartLine, location.StartColumn, location.EndLine, location.EndColumn))
 		}
 	}
 	return hex.EncodeToString(hash.Sum(nil))
@@ -653,12 +705,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		upper bool
 		relationID string
 		relationLocation *SourceSpan
+		relationLocations []SourceSpan
 	}
 	arcs := make([]propagationArc, 0, len(s.relations)*2)
 	for _, relation := range s.relations {
 		arcs = append(arcs,
-			propagationArc{source: relation.Sub, target: relation.Super, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location)},
-			propagationArc{source: relation.Super, target: relation.Sub, upper: true, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location)},
+			propagationArc{source: relation.Sub, target: relation.Super, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location), relationLocations: cloneSourceSpans(relation.Locations)},
+			propagationArc{source: relation.Super, target: relation.Sub, upper: true, relationID: relation.ID, relationLocation: cloneSourceSpan(relation.Location), relationLocations: cloneSourceSpans(relation.Locations)},
 		)
 	}
 	componentGraph := s.relationComponentGraph()
@@ -1186,6 +1239,7 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 	for index, relation := range source.relations {
 		clone.relations[index] = relation
 		clone.relations[index].Location = cloneSourceSpan(relation.Location)
+		clone.relations[index].Locations = cloneSourceSpans(relation.Locations)
 	}
 	clone.relationVersion = source.relationVersion
 	// Do not share the source's cached graph slices. The clone lazily builds
