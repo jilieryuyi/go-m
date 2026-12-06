@@ -1595,3 +1595,20 @@ func TestTypeDescriptorRecordsAcceptExactDescriptorShape(t *testing.T) {
 		t.Fatalf("function descriptor result = %v", function)
 	}
 }
+
+
+func TestTypeDescriptorFieldsRejectEmptyNames(t *testing.T) {
+	typeValue := TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "text"})
+	fields, err := RecordValue(RecordField{Name: "", Value: typeValue})
+	if err != nil {
+		t.Fatalf("construct empty-name record: %v", err)
+	}
+	for _, function := range []string{"Type.ForRecord", "Type.ForFunction"} {
+		t.Run(function, func(t *testing.T) {
+			if _, err := typeDescriptorFields(fields, NewEvaluationContext(), function); err == nil ||
+				!strings.Contains(err.Error(), "field name must not be empty") {
+				t.Fatalf("empty field name error = %v, want explicit validation error", err)
+			}
+		})
+	}
+}
