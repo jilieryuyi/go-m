@@ -165,9 +165,11 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	// from from the target proves that the new edge would merge SCCs.
 	adjacency := s.componentGraphAdjacency
 	low, high := position[to], position[from]
-	seen := make([]bool, len(graph.Components))
-	stack := []int{to}
-	seen[to] = true
+	intervalSize := high - low + 1
+	seen := make([]bool, intervalSize)
+	stack := make([]int, 1, intervalSize)
+	stack[0] = to
+	seen[position[to]-low] = true
 	for len(stack) > 0 {
 		current := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -178,10 +180,11 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		for _, next := range adjacency[current] {
 			// Any path from to to from must remain inside the old
 			// topological interval [low, high].
-			if position[next] < low || position[next] > high || seen[next] {
+			nextPosition := position[next]
+			if nextPosition < low || nextPosition > high || seen[nextPosition-low] {
 				continue
 			}
-			seen[next] = true
+			seen[nextPosition-low] = true
 			stack = append(stack, next)
 		}
 	}
@@ -238,25 +241,29 @@ func (h *genericComponentPositionHeap) Pop() any {
 func genericComponentLocalTopologicalOrder(
 	oldOrder []int, adjacency [][]int, positions []int, low, high int,
 ) ([]int, bool) {
-	indegree := make([]int, len(oldOrder))
+	intervalSize := high - low + 1
+	indegree := make([]int, intervalSize)
 	for source := low; source <= high; source++ {
 		component := oldOrder[source]
 		for _, next := range adjacency[component] {
 			nextPosition := positions[next]
 			if nextPosition >= low && nextPosition <= high {
-				indegree[next]++
+				indegree[nextPosition-low]++
 			}
 		}
 	}
-	ready := &genericComponentPositionHeap{positions: positions}
+	ready := &genericComponentPositionHeap{
+		components: make([]int, 0, intervalSize),
+		positions: positions,
+	}
 	heap.Init(ready)
 	for index := low; index <= high; index++ {
 		component := oldOrder[index]
-		if indegree[component] == 0 {
+		if indegree[index-low] == 0 {
 			heap.Push(ready, component)
 		}
 	}
-	order := make([]int, 0, high-low+1)
+	order := make([]int, 0, intervalSize)
 	for ready.Len() > 0 {
 		current := heap.Pop(ready).(int)
 		order = append(order, current)
@@ -265,8 +272,8 @@ func genericComponentLocalTopologicalOrder(
 			if nextPosition < low || nextPosition > high {
 				continue
 			}
-			indegree[next]--
-			if indegree[next] == 0 {
+			indegree[nextPosition-low]--
+			if indegree[nextPosition-low] == 0 {
 				heap.Push(ready, next)
 			}
 		}
