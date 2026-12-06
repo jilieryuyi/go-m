@@ -13294,4 +13294,4 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added EvaluationSession.AcquireResource to bind pooled leases to deterministic session cleanup and forward Close contexts to final release.
 - Manager shutdown blocks new acquisitions, attempts every pool, aggregates errors, and can be retried after active leases are released or failed cleanup is repaired.
 - ResourcePool now rolls back partial allocations when a factory returns an error; failed rollback is retained for explicit recovery.
-- Added regressions for cross-session sharing, manager shutdown retry, session-registration rollback, aggregate stats, and partial factory rollback. No successful exact-HEAD CI run has been confirmed; formatting, compilation, tests, race checks, and vet remain unverified. See docs/P10-188.md.
+- Added regressions for cross-session sharing, manager shutdown retry, session-registration rollback, aggregate stats, partial factory rollback, and Close-context propagation into pooled cleanup. No successful exact-HEAD CI run has been confirmed; formatting, compilation, tests, race checks, and vet remain unverified. See docs/P10-188.md.
