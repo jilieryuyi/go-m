@@ -68,8 +68,8 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
  if err=f.Chmod(0600);err!=nil{return cleanup(err)}
  identity, identityErr := readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
  if identityErr != nil && !errors.Is(identityErr, errResourceRecoveryTaskConsumerWALProcessIdentityUnsupportedV1) { return cleanup(identityErr) }
- metadata := fmt.Sprintf("pid=%d\\ncreated_at=%s\\n", os.Getpid(), time.Now().UTC().Format(time.RFC3339Nano))
- if identityErr == nil { metadata += fmt.Sprintf("process_start_ticks=%d\\n", identity.StartTicks) }
+ metadata := fmt.Sprintf("pid=%d\ncreated_at=%s\n", os.Getpid(), time.Now().UTC().Format(time.RFC3339Nano))
+ if identityErr == nil { metadata += fmt.Sprintf("process_start_ticks=%d\n", identity.StartTicks) }
  if _, err = f.WriteString(metadata); err != nil { return cleanup(err) }
  if err=f.Sync();err!=nil{return cleanup(err)}
  l.info,err=f.Stat();if err!=nil{return cleanup(err)}
