@@ -59,3 +59,62 @@ func TestGenericConstraintRelationComponentGraphIsDeterministicAndNilSafe(t *tes
 		t.Fatalf("graph is nondeterministic: %#v != %#v", first, second)
 	}
 }
+
+
+func TestGenericConstraintRelationComponentGraphIsDetachedFromCache(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatal(err)
+	}
+
+	first := constraints.RelationComponentGraph()
+	first.Components[0][0] = "corrupted"
+	first.Edges[0] = [2]int{99, 99}
+	first.TopologicalOrder[0] = 99
+
+	got := constraints.RelationComponentGraph()
+	want := GenericConstraintComponentGraph{
+		Components: [][]string{{"A"}, {"B"}},
+		Edges: [][2]int{{0, 1}},
+		TopologicalOrder: []int{0, 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("mutating returned graph corrupted cached snapshot: got %#v, want %#v", got, want)
+	}
+}
+
+func TestGenericConstraintRelationComponentGraphInvalidatesOnlyOnTopologyChanges(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil {
+		t.Fatal(err)
+	}
+	before := constraints.relationComponentGraph()
+	version := constraints.relationVersion
+
+	if err := constraints.AddLowerBound("A", primitive("number")); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBound("B", AnyType()); err != nil {
+		t.Fatal(err)
+	}
+	if constraints.relationVersion != version {
+		t.Fatalf("bound evidence changed relation version: got %d, want %d", constraints.relationVersion, version)
+	}
+	if got := constraints.relationComponentGraph(); !reflect.DeepEqual(got, before) {
+		t.Fatalf("bound-only mutation changed topology: got %#v, want %#v", got, before)
+	}
+
+	if err := constraints.AddSubtypeRelation("B", "C"); err != nil {
+		t.Fatal(err)
+	}
+	if constraints.relationVersion != version+1 {
+		t.Fatalf("relation version after topology mutation = %d, want %d", constraints.relationVersion, version+1)
+	}
+	after := constraints.relationComponentGraph()
+	if reflect.DeepEqual(after, before) {
+		t.Fatalf("new relation did not invalidate cached topology: %#v", after)
+	}
+	if want := [][]string{{"A"}, {"B"}, {"C"}}; !reflect.DeepEqual(after.Components, want) {
+		t.Fatalf("components after invalidation = %#v, want %#v", after.Components, want)
+	}
+}
