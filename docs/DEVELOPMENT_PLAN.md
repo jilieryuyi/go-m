@@ -6467,3 +6467,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Add task priority and dependency-aware scheduling.
 - [ ] Add retention/pruning policies for terminal task history.
 - [ ] Run focused tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-212 — Bounded terminal recovery task history
+
+- [x] Add optional terminal-record deletion capability without expanding the required task-store interface.
+- [x] Implement idempotent in-memory deletion and atomic file-store deletion.
+- [x] Add deterministic count-based and age-based terminal-history pruning.
+- [x] Preserve Pending and Running tasks under all pruning policies.
+- [x] Add count, age, cancellation, unsupported-store, and persistence regressions.
+- [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
