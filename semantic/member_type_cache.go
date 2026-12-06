@@ -117,6 +117,11 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 			affected[identity] = struct{}{}
 		}
 	}
+	// Removed declarations have no component in the current graph, but their
+	// old cached types must still be discarded rather than migrated.
+	for _, change := range plan.Diff.Removed {
+		affected[change.Identity] = struct{}{}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
