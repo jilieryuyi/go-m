@@ -87,3 +87,62 @@ func TestConsumerLeaseRejectsInvalidRequestsAndCanceledContext(t *testing.T) {
 	cancel()
 	if _, err := store.Acquire(ctx, "group", "worker", time.Second); !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
 }
+
+
+func TestFileConsumerLeaseInstancesSerializeConcurrentAcquire(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "shared", "leases.json")
+	first, err := NewFileResourceRecoveryTaskEventConsumerLeaseStore(path)
+	if err != nil { t.Fatal(err) }
+	second, err := NewFileResourceRecoveryTaskEventConsumerLeaseStore(path)
+	if err != nil { t.Fatal(err) }
+
+	type result struct {
+		lease ResourceRecoveryTaskEventConsumerLease
+		err error
+		store *FileResourceRecoveryTaskEventConsumerLeaseStore
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	var wg sync.WaitGroup
+	for _, item := range []struct {
+		store *FileResourceRecoveryTaskEventConsumerLeaseStore
+		consumer string
+	}{{first, "worker-a"}, {second, "worker-b"}} {
+		wg.Add(1)
+		go func(store *FileResourceRecoveryTaskEventConsumerLeaseStore, consumer string) {
+			defer wg.Done()
+			<-start
+			lease, err := store.Acquire(ctx, "shared-group", consumer, time.Minute)
+			results <- result{lease: lease, err: err, store: store}
+		}(item.store, item.consumer)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	granted := 0
+	var winner result
+	for got := range results {
+		if got.err == nil {
+			granted++
+			winner = got
+			continue
+		}
+		if !errors.Is(got.err, ErrResourceRecoveryConsumerLeaseHeld) {
+			t.Fatalf("unexpected acquire error: %v", got.err)
+		}
+	}
+	if granted != 1 { t.Fatalf("granted leases = %d, want exactly one", granted) }
+
+	// Both instances must observe the committed owner after refreshing under the shared lock.
+	if err := first.Validate(ctx, winner.lease); err != nil { t.Fatalf("first instance cannot validate winner: %v", err) }
+	if err := second.Validate(ctx, winner.lease); err != nil { t.Fatalf("second instance cannot validate winner: %v", err) }
+	loser := first
+	if winner.store == first { loser = second }
+	stale := winner.lease
+	stale.ConsumerID = "not-the-owner"
+	if err := loser.Validate(ctx, stale); !errors.Is(err, ErrResourceRecoveryConsumerLeaseLost) {
+		t.Fatalf("stale owner validation error = %v, want lease lost", err)
+	}
+}
