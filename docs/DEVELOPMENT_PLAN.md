@@ -6219,5 +6219,5 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 
 - [x] Reuse invocation binder diagnostics as the validity gate for generic evidence source mapping.
 - [x] Avoid guessed primary/evidence/related source locations when argument binding is invalid.
-- [x] Add a regression test for duplicate named arguments combined with a generic constraint conflict.
+- [x] Add regression tests for duplicate/unknown named arguments, excess positional arguments, and missing argument values combined with generic constraint conflicts.
 - [ ] Run focused semantic tests and the complete validation suite on a functioning runner.
