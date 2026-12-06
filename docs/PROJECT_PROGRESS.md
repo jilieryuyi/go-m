@@ -3676,3 +3676,8 @@ Added local membership-index counters for scalar probes/hits and composite struc
 ## P9-95 (2026-12-06)
 
 Added composite lookup scaling benchmark at 100, 1,000, and 10,000 Record entries, with nested List payloads and `cmp/op` plus allocation reporting. Next: benchmark execution and candidate index design; lazy evaluation and retry semantics remain non-negotiable constraints.
+
+
+## P9-173 (2026-12-06)
+
+Added source-level regression coverage for explicit generic type variables through nested structural evidence. A variable introduced by `typevar T` is inferred from a list element type, reused across a second scalar parameter, and rejected when the two evidence sources conflict. This is a semantic inference test increment, not a new runtime feature. Whole-project engineering completion remains approximately 38% (low confidence); this test-only milestone does not justify increasing the estimate. Exact-HEAD validation remains pending because no workflow run or status check is currently reported for the resulting commit.
