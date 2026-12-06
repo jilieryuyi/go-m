@@ -403,3 +403,45 @@ func TestRecoverFileWALRotationV1ReconcilesManifestRenameWithUncertainDirectoryS
 	if err != nil { t.Fatal(err) }
 	if !EqualWALManifestBytes(got, persisted) { t.Fatal("recovery result differs from persisted authoritative Manifest") }
 }
+
+func TestRecoverFileWALRotationV1ReconcilesUncertainCASInsideRecovery(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	injected := errors.New("injected directory sync failure after recovery CAS rename")
+	syncCalls := 0
+	store.syncDirectory = func(string) error {
+		syncCalls++
+		return injected
+	}
+
+	// The recovery function itself publishes the target Manifest. Its CAS
+	// reports an uncertain result after Rename, then its reconciliation Load
+	// must discover the installed target and finish the durable intent.
+	got, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil {
+		t.Fatalf("recovery did not reconcile its own uncertain CAS result: %v", err)
+	}
+	if syncCalls != 1 {
+		t.Fatalf("expected exactly one injected post-Rename sync failure, got %d", syncCalls)
+	}
+	if !walManifestMatchesRotationIntentTargetV1(got, intent) {
+		t.Fatalf("recovery returned a manifest not proven by intent: %+v", got)
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, persisted) {
+		t.Fatalf("recovery result differs from persisted Manifest: got=%+v persisted=%+v", got, persisted)
+	}
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("recovery did not finalize Intent after uncertain CAS: %s", committed.Phase)
+	}
+
+	// A second recovery must take the already-committed branch without trying
+	// to publish another generation or changing the authoritative bytes.
+	second, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+	if err != nil { t.Fatalf("repeated recovery failed: %v", err) }
+	if !EqualWALManifestBytes(got, second) {
+		t.Fatalf("repeated recovery changed Manifest: first=%+v second=%+v", got, second)
+	}
+}
