@@ -13607,3 +13607,12 @@ P10-222 validation note: GitHub Actions run 47678584081 failed all five jobs bef
 
 
 P10-222 CI retry note: failed jobs in run 47678584081 were rerun; all five failed again before any steps were reported. Source-level build/test/race/vet status remains unknown.
+
+
+## P10-223 — Automatic consumer lease heartbeat sessions (2026-12-07)
+
+- Added a managed lease session that acquires a group lease, renews periodically, exposes the latest lease and loss/done signals, and stops renewing after ownership loss.
+- Close stops and joins the heartbeat before releasing the latest lease; it does not release with a stale fencing token after loss.
+- Added tests for renewal, release on close, lease-loss detection, and interval validation.
+- Boundaries: heartbeat is process-local and cooperative; parent cancellation stops renewals, and callers should use a live cleanup context to release explicitly. Side effects still need fencing checks.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-223.md.
