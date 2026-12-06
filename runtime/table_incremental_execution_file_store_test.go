@@ -391,6 +391,11 @@ func TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard(t *testing.T
 	if current.LockID != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
 		t.Fatalf("lock owner changed unexpectedly: %#v", current)
 	}
+	releaseArtifacts, err := filepath.Glob(lockPath + ".release.*")
+	if err != nil { t.Fatal(err) }
+	if len(releaseArtifacts) != 0 {
+		t.Fatalf("replacement lock was not restored cleanly: %v", releaseArtifacts)
+	}
 	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
 	if _, err := store.InspectRunLock("lock-owner"); !os.IsNotExist(err) {
 		t.Fatalf("expected absent lock, got %v", err)
