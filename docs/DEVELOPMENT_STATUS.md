@@ -12121,3 +12121,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added BenchmarkGenericConstraintSolveDenseSCCDAG with 8/32/128/256 SCCs and complete bipartite links between adjacent SCCs; all cross-SCC edges point forward, preserving the intended SCC partition.
 - Commits: 8c03534eb6273dd66f21681cb8ef2f0fac024f84 (differential test), 3ff82034ef3c4d0322abd86724809c9be5238189 (benchmark); task record docs/P9-155.md.
 - Execution remains unverified because GitHub Actions jobs have failed before runner allocation; no test or benchmark result is claimed.
+
+
+### P9-156 — Reuse SCC propagation queue across components (2026-12-06)
+
+- Changed GenericConstraintSet.Solve to retain one propagation queue backing slice across SCCs and both polarity passes; the queue is reset for each active component and grown only when required.
+- Added BenchmarkGenericConstraintSolveManySingletonSCCs at 256, 1,024, and 4,096 components.
+- Code commit: 60717b7bb52a4badcfcfe23676a4eda1767fb097; benchmark commit: 693551f782b59b1a013345e99f4764af827df0c3; task record docs/P9-156.md.
+- Tests and benchmarks are not yet executed; CI has been failing before runner allocation, so no performance or correctness pass is claimed.
