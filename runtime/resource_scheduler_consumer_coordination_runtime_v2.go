@@ -120,6 +120,69 @@ func (r *ResourceRecoveryTaskConsumerCoordinationRuntimeV2) CommitRebalance(
 	return cloneResourceRecoveryTaskConsumerGroupState(next), nil
 }
 
+// CommitRecoveryRebalance publishes a ready rebalance while atomically
+// taking over any expired leases needed by its target assignment. The caller
+// supplies a positive TTL for those expired leases. Live leases retain their
+// generation and exact persisted expiry; expired leases advance one generation.
+// The new owner set and lease generations become visible in the same CAS.
+func (r *ResourceRecoveryTaskConsumerCoordinationRuntimeV2) CommitRecoveryRebalance(
+	ctx context.Context,
+	expectedGroupRevision uint64,
+	groupID string,
+	epoch uint64,
+	recoveryLeaseTTL time.Duration,
+) (ResourceRecoveryTaskConsumerGroupState, error) {
+	if r == nil || r.Store == nil || r.Coordinator == nil || r.Handoff == nil {
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("incomplete v2 coordination runtime")
+	}
+	if ctx == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("nil v2 recovery handoff context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if recoveryLeaseTTL <= 0 { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("recovery lease TTL must be positive") }
+	state, ok, err := r.Coordinator.Load(ctx, groupID)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if !ok { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group %q does not exist", groupID) }
+	if state.Revision != expectedGroupRevision { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedGroupRevision, state.Revision) }
+	if state.Epoch != epoch || state.Rebalance == nil || state.Rebalance.Epoch != epoch { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("stale or missing recovery rebalance epoch") }
+	if state.Rebalance.Phase != ResourceRecoveryTaskConsumerRebalanceReady || countResourceRecoveryTaskConsumerPending(*state.Rebalance) != 0 {
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("recovery handoff requires a ready rebalance with no pending revocations")
+	}
+	snapshot, err := r.Store.Load(ctx)
+	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if snapshot.Groups[groupID].Revision != expectedGroupRevision { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group changed during recovery handoff preparation") }
+	now := time.Now()
+	leases := make(map[string]ResourceRecoveryTaskEventConsumerLease)
+	tokens := make([]ResourceRecoveryTaskConsumerOwnershipToken, 0)
+	for consumerID, tasks := range state.Rebalance.Assignment.TasksByConsumer {
+		if len(tasks) == 0 { continue }
+		member, exists := state.Members[consumerID]
+		if !exists || !member.ExpiresAt.After(now) { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("assigned consumer %q is not a live group member", consumerID) }
+		lease, exists := snapshot.Leases[groupID][consumerID]
+		if !exists { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("assigned consumer %q has no persisted lease", consumerID) }
+		if !lease.ExpiresAt.After(now) {
+			if lease.Generation == ^uint64(0) { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer lease generation overflow for %q", consumerID) }
+			lease.Generation++
+			lease.ExpiresAt = now.Add(recoveryLeaseTTL)
+			lease.UpdatedAt = now
+		}
+		leases[consumerID] = lease
+		for _, taskID := range tasks {
+			tokens = append(tokens, ResourceRecoveryTaskConsumerOwnershipToken{
+				GroupID: groupID, ConsumerID: consumerID, TaskID: taskID,
+				AssignmentEpoch: epoch, MemberGeneration: member.Generation,
+				LeaseGeneration: lease.Generation,
+			})
+		}
+	}
+	next := cloneResourceRecoveryTaskConsumerGroupState(state)
+	next.Revision++
+	next.Rebalance.Phase = ResourceRecoveryTaskConsumerRebalanceCommitted
+	next.Assignment = cloneResourceRecoveryTaskConsumerAssignment(next.Rebalance.Assignment)
+	if err := r.Handoff.CommitRecoveryHandoff(ctx, snapshot.Revision, next, leases, tokens); err != nil {
+		return ResourceRecoveryTaskConsumerGroupState{}, err
+	}
+	return cloneResourceRecoveryTaskConsumerGroupState(next), nil
+}
+
 // OwnershipToken issues a token for a task using the consumer's current
 // per-consumer lease. The subsequent CommitFenced call remains authoritative.
 func (r *ResourceRecoveryTaskConsumerCoordinationRuntimeV2) OwnershipToken(
