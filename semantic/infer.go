@@ -259,6 +259,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			// previous pass so forward references and mutually recursive
 			// functions can acquire return information from their peers.
 			baseDiagnostics := len(in.result.Diagnostics)
+			baseGenericDiagnostics := len(in.result.GenericDiagnostics)
 			limit := len(n.Bindings)*2 + 2
 			for pass := 0; pass < limit; pass++ {
 				previous := make(map[*ast.LetBinding]Type, functionCount)
@@ -271,6 +272,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					if _, ok := previous[binding]; !ok { delete(in.declarations, binding) }
 				}
 				in.result.Diagnostics = in.result.Diagnostics[:baseDiagnostics]
+				in.result.GenericDiagnostics = in.result.GenericDiagnostics[:baseGenericDiagnostics]
 				for _, binding := range n.Bindings {
 					if binding == nil { continue }
 					in.declarations[binding] = CloneType(in.infer(binding.Value))
