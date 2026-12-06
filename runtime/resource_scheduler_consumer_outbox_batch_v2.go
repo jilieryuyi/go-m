@@ -53,6 +53,9 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimOutboxBa
 			claimed = append(claimed, cloneResourceRecoveryTaskConsumerOutboxRecord(*record))
 			changed = true
 		}
+		if changed {
+			rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
+		}
 		return changed, nil
 	})
 	if err != nil {
@@ -105,6 +108,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) AckOutboxBatc
 			record.LastError = ""
 			record.UpdatedAt = now
 		}
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 		return true, nil
 	})
 }
@@ -162,6 +166,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) RetryOutboxBa
 			}
 			states[id] = record.State
 		}
+		rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot)
 		return true, nil
 	})
 	if err != nil {
