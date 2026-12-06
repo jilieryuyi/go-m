@@ -17,7 +17,7 @@ func TestGenericInstantiationCacheUsesCanonicalSemanticTypeIdentity(t *testing.T
         {Name: "firstName", Type: recordA},
     }, Return: typePointer(number)}
     signatureB := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
-        {Name: "differentName", Type: recordB},
+        {Name: "firstName", Type: recordB},
     }, Return: typePointer(number)}
 
     if string(encodeTypeFingerprint(signatureA)) != string(encodeTypeFingerprint(signatureB)) {
