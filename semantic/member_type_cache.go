@@ -20,6 +20,7 @@ type MemberTypeCacheOptions struct {
 
 // MemberTypeCacheStats reports cache occupancy and cumulative activity.
 type MemberTypeCacheStats struct {
+	HitRate           float64
 	Hits              uint64
 	Misses            uint64
 	Stores            uint64
@@ -314,6 +315,91 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 // enforceLimitsLocked evicts least-recently-used partitions until snapshot and
 // entry limits are satisfied. If one protected partition alone exceeds the
 // entry limit after migration, it is trimmed to the configured bound.
+
+// CacheMaintenanceResult reports the work performed by a runtime option update.
+type CacheMaintenanceResult struct {
+	ExpiredEntries    int
+	EvictedEntries    int
+	EvictedPartitions int
+}
+
+// SetOptions changes cache limits and expiration policies atomically, then
+// immediately removes expired or over-capacity data. Zero limits disable a
+// policy; negative limits and durations are normalized to zero.
+func (c *MemberTypeCache) SetOptions(options MemberTypeCacheOptions) CacheMaintenanceResult {
+	if c == nil {
+		return CacheMaintenanceResult{}
+	}
+	if options.MaxSnapshots < 0 {
+		options.MaxSnapshots = 0
+	}
+	if options.MaxEntries < 0 {
+		options.MaxEntries = 0
+	}
+	if options.TTL < 0 {
+		options.TTL = 0
+	}
+	if options.MaxIdleTime < 0 {
+		options.MaxIdleTime = 0
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.options = options
+	beforeExpired := c.expiredEntries.Load()
+	beforeEvicted := c.evictedEntries.Load()
+	beforeEvictedPartitions := c.evictedPartitions.Load()
+
+	now := time.Now()
+	for version, partition := range c.entries {
+		if c.expired(partition, now) {
+			c.expirePartitionLocked(version)
+		}
+	}
+	c.enforceConfiguredLimitsLocked()
+
+	return CacheMaintenanceResult{
+		ExpiredEntries: int(c.expiredEntries.Load() - beforeExpired),
+		EvictedEntries: int(c.evictedEntries.Load() - beforeEvicted),
+		EvictedPartitions: int(c.evictedPartitions.Load() - beforeEvictedPartitions),
+	}
+}
+
+// evictOldestAnyPartitionLocked removes the least-recently-used partition.
+// The caller must hold c.mu for writing.
+func (c *MemberTypeCache) evictOldestAnyPartitionLocked() bool {
+	var oldestVersion uint64
+	var oldest *memberTypeCachePartition
+	var oldestTick int64
+	for version, partition := range c.entries {
+		tick := partition.lastUsed.Load()
+		if oldest == nil || tick < oldestTick {
+			oldestVersion, oldest, oldestTick = version, partition, tick
+		}
+	}
+	if oldest == nil {
+		return false
+	}
+	c.removePartitionLocked(oldestVersion, true)
+	return true
+}
+
+// enforceConfiguredLimitsLocked applies limits without protecting a particular
+// snapshot; used when the caller changes options at runtime.
+func (c *MemberTypeCache) enforceConfiguredLimitsLocked() {
+	for c.options.MaxSnapshots > 0 && len(c.entries) > c.options.MaxSnapshots {
+		if !c.evictOldestAnyPartitionLocked() {
+			break
+		}
+	}
+	for c.options.MaxEntries > 0 && c.entryCount > c.options.MaxEntries {
+		if c.evictOldestAnyPartitionLocked() {
+			continue
+		}
+		break
+	}
+}
+
 func (c *MemberTypeCache) enforceLimitsLocked(protected uint64) {
 	for c.options.MaxSnapshots > 0 && len(c.entries) > c.options.MaxSnapshots {
 		if !c.evictOldestPartitionLocked(protected) {
@@ -447,8 +533,14 @@ func (c *MemberTypeCache) Stats() MemberTypeCacheStats {
 		return MemberTypeCacheStats{}
 	}
 	c.mu.RLock()
+	hits, misses := c.hits.Load(), c.misses.Load()
+	totalLookups := hits + misses
+	hitRate := 0.0
+	if totalLookups > 0 {
+		hitRate = float64(hits) / float64(totalLookups)
+	}
 	stats := MemberTypeCacheStats{
-		Hits: c.hits.Load(), Misses: c.misses.Load(), Stores: c.stores.Load(),
+		Hits: hits, Misses: misses, HitRate: hitRate, Stores: c.stores.Load(),
 		Invalidated: c.invalidated.Load(), EvictedPartitions: c.evictedPartitions.Load(),
 		EvictedEntries: c.evictedEntries.Load(), ExpiredPartitions: c.expiredPartitions.Load(),
 		ExpiredEntries: c.expiredEntries.Load(), Entries: c.entryCount,
