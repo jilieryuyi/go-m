@@ -36,8 +36,18 @@ type HostRegistryCloser interface {
 	Close() error
 }
 
+type hostGeneration struct {
+	id       uint64
+	executor HostExecutor
+	inflight int
+	retired  bool
+	drained  chan struct{}
+	closeOnce sync.Once
+	closeErr error
+}
+
 type hostEntry struct {
-	executor     HostExecutor
+	generation   *hostGeneration
 	capabilities map[string]struct{}
 }
 
@@ -53,17 +63,23 @@ type HostFunctionSpec struct {
 
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
-	mu           sync.RWMutex
-	entries      map[string]hostEntry
+	mu            sync.RWMutex
+	entries       map[string]hostEntry
 	installations map[uint64]map[string]struct{}
-	closed       bool
-	inflight     sync.WaitGroup
-	closeDone    chan struct{}
-	closeErr     error
+	generations   map[uint64]*hostGeneration
+	nextGeneration uint64
+	closed        bool
+	inflight      sync.WaitGroup
+	closeDone     chan struct{}
+	closeErr      error
 }
 
 func NewHostRegistry() *HostRegistry {
-	return &HostRegistry{entries: make(map[string]hostEntry), closeDone: make(chan struct{})}
+	return &HostRegistry{
+		entries: make(map[string]hostEntry),
+		generations: make(map[uint64]*hostGeneration),
+		closeDone: make(chan struct{}),
+	}
 }
 
 // Register adds an executor under a stable name and declares the capabilities
@@ -93,8 +109,119 @@ func (r *HostRegistry) Register(name string, executor HostExecutor, capabilities
 	if _, exists := r.entries[name]; exists {
 		return fmt.Errorf("%w: %s", ErrDuplicateHost, name)
 	}
-	r.entries[name] = hostEntry{executor: executor, capabilities: allowed}
+	generation := r.newGenerationLocked(executor)
+	r.entries[name] = hostEntry{generation: generation, capabilities: allowed}
 	return nil
+}
+
+// newGenerationLocked creates a generation while r.mu is held.
+func (r *HostRegistry) newGenerationLocked(executor HostExecutor) *hostGeneration {
+	r.nextGeneration++
+	generation := &hostGeneration{
+		id: r.nextGeneration,
+		executor: executor,
+		drained: make(chan struct{}),
+	}
+	if r.generations == nil {
+		r.generations = make(map[uint64]*hostGeneration)
+	}
+	r.generations[generation.id] = generation
+	return generation
+}
+
+// ExecutorGeneration returns the active generation for a registered host.
+func (r *HostRegistry) ExecutorGeneration(name string) (uint64, error) {
+	if r == nil {
+		return 0, ErrUnknownHost
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed {
+		return 0, ErrHostRegistryClosed
+	}
+	entry, ok := r.entries[name]
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrUnknownHost, name)
+	}
+	return entry.generation.id, nil
+}
+
+// ReplaceExecutor publishes a new executor generation. New calls immediately
+// use the new generation; the method waits for calls using the retired
+// generation to finish before closing its resources. Capability grants must
+// remain identical so already-published NativeFunction descriptors stay valid.
+// Do not call this method synchronously from that executor's Execute method.
+func (r *HostRegistry) ReplaceExecutor(name string, executor HostExecutor, capabilities ...string) error {
+	if r == nil || name == "" || executor == nil {
+		return ErrInvalidHostExecutor
+	}
+	requested := make(map[string]struct{}, len(capabilities))
+	for _, capability := range capabilities {
+		if capability == "" {
+			return fmt.Errorf("%w: empty capability", ErrInvalidHostExecutor)
+		}
+		if _, exists := requested[capability]; exists {
+			return fmt.Errorf("%w: duplicate capability %q", ErrInvalidHostExecutor, capability)
+		}
+		requested[capability] = struct{}{}
+	}
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return ErrHostRegistryClosed
+	}
+	entry, exists := r.entries[name]
+	if !exists {
+		r.mu.Unlock()
+		return fmt.Errorf("%w: %s", ErrUnknownHost, name)
+	}
+	if !sameCapabilities(entry.capabilities, requested) {
+		r.mu.Unlock()
+		return fmt.Errorf("%w: replacement must preserve capability grants", ErrInvalidHostExecutor)
+	}
+	old := entry.generation
+	if old.executor == executor {
+		r.mu.Unlock()
+		return fmt.Errorf("%w: replacement executor must be a new instance", ErrInvalidHostExecutor)
+	}
+	old.retired = true
+	if old.inflight == 0 {
+		close(old.drained)
+	}
+	entry.generation = r.newGenerationLocked(executor)
+	r.entries[name] = entry
+	r.mu.Unlock()
+
+	<-old.drained
+	err := closeHostGeneration(old)
+	r.mu.Lock()
+	delete(r.generations, old.id)
+	r.mu.Unlock()
+	return err
+}
+
+func sameCapabilities(left, right map[string]struct{}) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for capability := range left {
+		if _, exists := right[capability]; !exists {
+			return false
+		}
+	}
+	return true
+}
+
+func closeHostGeneration(generation *hostGeneration) error {
+	if generation == nil {
+		return nil
+	}
+	generation.closeOnce.Do(func() {
+		if closer, ok := generation.executor.(io.Closer); ok {
+			generation.closeErr = closer.Close()
+		}
+	})
+	return generation.closeErr
 }
 
 // Function creates a NativeFunction adapter for a registered executor. Every
@@ -140,14 +267,6 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 		Name:       functionName,
 		Parameters: cloneNativeParameters(parameters),
 		Contextual: func(arguments []Value, evaluation *EvaluationContext) (Value, error) {
-			r.mu.Lock()
-			if r.closed {
-				r.mu.Unlock()
-				return Value{}, ErrHostRegistryClosed
-			}
-			r.inflight.Add(1)
-			r.mu.Unlock()
-			defer r.inflight.Done()
 			if evaluation == nil {
 				evaluation = NewEvaluationContext()
 			}
@@ -155,13 +274,36 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 			if err := hostContext.Err(); err != nil {
 				return Value{}, err
 			}
+			r.mu.Lock()
+			if r.closed {
+				r.mu.Unlock()
+				return Value{}, ErrHostRegistryClosed
+			}
+			current, exists := r.entries[executorName]
+			if !exists {
+				r.mu.Unlock()
+				return Value{}, fmt.Errorf("%w: %s", ErrUnknownHost, executorName)
+			}
+			generation := current.generation
+			generation.inflight++
+			r.inflight.Add(1)
+			r.mu.Unlock()
+			defer func() {
+				r.mu.Lock()
+				generation.inflight--
+				if generation.retired && generation.inflight == 0 {
+					close(generation.drained)
+				}
+				r.mu.Unlock()
+				r.inflight.Done()
+			}()
 			call := HostCall{
 				Function:     functionName,
 				Arguments:    append([]Value(nil), arguments...),
 				Capabilities: append([]string(nil), requested...),
 				Evaluation:   evaluation,
 			}
-			value, err := executeHostSafely(entry.executor, hostContext, call)
+			value, err := executeHostSafely(generation.executor, hostContext, call)
 			if err != nil {
 				return Value{}, fmt.Errorf("host %s function %s: %w", executorName, functionName, err)
 			}
@@ -332,21 +474,28 @@ func (r *HostRegistry) Close() error {
 		r.closeDone = make(chan struct{})
 	}
 	done := r.closeDone
-	entries := make([]hostEntry, 0, len(r.entries))
-	for _, entry := range r.entries {
-		entries = append(entries, entry)
+	generations := make([]*hostGeneration, 0, len(r.generations))
+	for _, generation := range r.generations {
+		generation.retired = true
+		if generation.inflight == 0 {
+			select {
+			case <-generation.drained:
+			default:
+				close(generation.drained)
+			}
+		}
+		generations = append(generations, generation)
 	}
 	r.mu.Unlock()
 
-	// Registration is now closed, so no new calls can increment inflight.
+	// closed is published under r.mu, so no later call can increment inflight.
 	r.inflight.Wait()
 
 	var closeErrors []error
-	for _, entry := range entries {
-		if closer, ok := entry.executor.(io.Closer); ok {
-			if err := closer.Close(); err != nil {
-				closeErrors = append(closeErrors, err)
-			}
+	for _, generation := range generations {
+		<-generation.drained
+		if err := closeHostGeneration(generation); err != nil {
+			closeErrors = append(closeErrors, err)
 		}
 	}
 	closeErr := errors.Join(closeErrors...)
