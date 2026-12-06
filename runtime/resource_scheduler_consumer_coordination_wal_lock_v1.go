@@ -7,47 +7,96 @@ import (
 	"path/filepath"
 )
 
+// fileResourceRecoveryTaskConsumerWALLockOpsV1 is an instance-scoped seam for
+// the filesystem boundaries that determine lock ownership and durability.
+// It deliberately avoids package-global hooks so parallel tests are isolated.
+type fileResourceRecoveryTaskConsumerWALLockOpsV1 struct {
+	openFile       func(string, int, os.FileMode) (*os.File, error)
+	lstat          func(string) (os.FileInfo, error)
+	remove         func(string) error
+	syncDirectory  func(string) error
+}
+
+func defaultFileResourceRecoveryTaskConsumerWALLockOpsV1() fileResourceRecoveryTaskConsumerWALLockOpsV1 {
+	return fileResourceRecoveryTaskConsumerWALLockOpsV1{
+		openFile: os.OpenFile,
+		lstat: os.Lstat,
+		remove: os.Remove,
+		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	}
+}
+
 // fileResourceRecoveryTaskConsumerWALLockV1 is a durable O_EXCL coordination
 // lock. The open descriptor pins the inode for ownership checks until release.
 type fileResourceRecoveryTaskConsumerWALLockV1 struct {
 	path string
 	file *os.File
 	info os.FileInfo
+	ops  fileResourceRecoveryTaskConsumerWALLockOpsV1
 }
 
 func acquireFileResourceRecoveryTaskConsumerWALLockV1(path string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
-	if path == "" { return nil, fmt.Errorf("WAL coordination lock path must not be empty") }
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil { return nil, err }
-	lock := &fileResourceRecoveryTaskConsumerWALLockV1{path:path, file:file}
+	return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, defaultFileResourceRecoveryTaskConsumerWALLockOpsV1())
+}
+
+func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fileResourceRecoveryTaskConsumerWALLockOpsV1) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+	if path == "" {
+		return nil, fmt.Errorf("WAL coordination lock path must not be empty")
+	}
+	if ops.openFile == nil || ops.lstat == nil || ops.remove == nil || ops.syncDirectory == nil {
+		return nil, fmt.Errorf("WAL coordination lock filesystem operations must be complete")
+	}
+	file, err := ops.openFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	lock := &fileResourceRecoveryTaskConsumerWALLockV1{path: path, file: file, ops: ops}
 	fail := func(cause error) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
 		owned, statErr := file.Stat()
 		closeErr := file.Close()
 		var removeErr error
 		if statErr == nil {
-			if current, lstatErr := os.Lstat(path); lstatErr == nil && os.SameFile(owned, current) {
-				removeErr = os.Remove(path)
-				if removeErr == nil { removeErr = syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)) }
-			} else if lstatErr != nil && !errors.Is(lstatErr, os.ErrNotExist) { removeErr = lstatErr
-			} else if lstatErr == nil { removeErr = ErrResourceRecoveryTaskConsumerWALLockLost }
-		} else { removeErr = statErr }
+			if current, lstatErr := ops.lstat(path); lstatErr == nil && os.SameFile(owned, current) {
+				removeErr = ops.remove(path)
+				if removeErr == nil {
+					removeErr = ops.syncDirectory(filepath.Dir(path))
+				}
+			} else if lstatErr != nil && !errors.Is(lstatErr, os.ErrNotExist) {
+				removeErr = lstatErr
+			} else if lstatErr == nil {
+				removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+			}
+		} else {
+			removeErr = statErr
+		}
 		return nil, errors.Join(cause, closeErr, removeErr)
 	}
-	if err := file.Chmod(0600); err != nil { return fail(fmt.Errorf("secure WAL coordination lock: %w", err)) }
-	if _, err := fmt.Fprintf(file, "pid=%d\n", os.Getpid()); err != nil { return fail(fmt.Errorf("write WAL coordination lock owner: %w", err)) }
-	if err := file.Sync(); err != nil { return fail(fmt.Errorf("sync WAL coordination lock: %w", err)) }
+	if err := file.Chmod(0600); err != nil {
+		return fail(fmt.Errorf("secure WAL coordination lock: %w", err))
+	}
+	if _, err := fmt.Fprintf(file, "pid=%d\n", os.Getpid()); err != nil {
+		return fail(fmt.Errorf("write WAL coordination lock owner: %w", err))
+	}
+	if err := file.Sync(); err != nil {
+		return fail(fmt.Errorf("sync WAL coordination lock: %w", err))
+	}
 	info, err := file.Stat()
-	if err != nil { return fail(fmt.Errorf("stat WAL coordination lock: %w", err)) }
+	if err != nil {
+		return fail(fmt.Errorf("stat WAL coordination lock: %w", err))
+	}
 	lock.info = info
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+	if err := ops.syncDirectory(filepath.Dir(path)); err != nil {
 		return fail(fmt.Errorf("sync WAL coordination lock directory: %w", err))
 	}
 	return lock, nil
 }
 
 func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
-	if l == nil || l.file == nil { return nil }
-	current, statErr := os.Lstat(l.path)
+	if l == nil || l.file == nil {
+		return nil
+	}
+	ops := l.ops
+	current, statErr := ops.lstat(l.path)
 	if statErr != nil {
 		closeErr := l.file.Close()
 		l.file = nil
@@ -61,11 +110,17 @@ func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
 		l.file = nil
 		return errors.Join(ErrResourceRecoveryTaskConsumerWALLockLost, closeErr)
 	}
-	removeErr := os.Remove(l.path)
-	if removeErr == nil { removeErr = syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(l.path)) }
+	removeErr := ops.remove(l.path)
+	if removeErr == nil {
+		removeErr = ops.syncDirectory(filepath.Dir(l.path))
+	}
 	closeErr := l.file.Close()
 	l.file = nil
-	if removeErr != nil { removeErr = fmt.Errorf("remove and persist WAL coordination lock: %w", removeErr) }
-	if closeErr != nil { closeErr = fmt.Errorf("close WAL coordination lock: %w", closeErr) }
+	if removeErr != nil {
+		removeErr = fmt.Errorf("remove and persist WAL coordination lock: %w", removeErr)
+	}
+	if closeErr != nil {
+		closeErr = fmt.Errorf("close WAL coordination lock: %w", closeErr)
+	}
 	return errors.Join(removeErr, closeErr)
 }
