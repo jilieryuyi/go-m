@@ -347,8 +347,10 @@ func (s *ResourceRecoveryScheduler) dependenciesReady(task resourceRecoveryTask)
 			continue
 		case ResourceRecoveryTaskFailed, ResourceRecoveryTaskCanceled, ResourceRecoveryTaskTimedOut:
 			return false, fmt.Errorf("dependency %q ended in state %q", id, record.State)
-		default:
+		case ResourceRecoveryTaskPending, ResourceRecoveryTaskRunning:
 			return false, nil
+		default:
+			return false, fmt.Errorf("dependency %q has invalid state %q", id, record.State)
 		}
 	}
 	return true, nil
