@@ -501,3 +501,22 @@ func TestTableBuiltinInferenceFollowsTypeConstantAliases(t *testing.T) {
 	want := "table<record{ID: number}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+
+func TestTableBuiltinInferenceReportsCyclicTypeValueAlias(t *testing.T) {
+	source := `let columnType = aliasType, aliasType = columnType in Table.TransformColumnTypes(Table.FromRecords({[ID = 1]}), {{"ID", columnType}})`
+	program, parseDiagnostics := parser.Parse(source)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse: %#v", parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if diagnostic.Code == DiagnosticStaticTypeValueCycle {
+			found = true
+			if len(diagnostic.Related) == 0 { t.Fatal("cycle diagnostic has no related alias locations") }
+		}
+	}
+	if !found { t.Fatalf("cyclic schema type alias did not produce a diagnostic: %#v", inferred.Diagnostics) }
+}
