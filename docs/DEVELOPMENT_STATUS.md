@@ -12397,3 +12397,11 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Existing Nullable/List/Record/Table dependent-bound coverage remains in place.
 - Cycle/convergence stress tests, callback variance combinations, and cache behavior under staged evidence remain future work.
 - See [P9-185](P9-185.md). Local Go validation has not been run; CI logs remain unavailable.
+
+
+## P9-186 — Structural propagation cache isolation and cycle rejection
+
+- Added a repeated-instantiation regression asserting that the initial and post-structural-propagation constraint states are separately cached and reused.
+- Added a mutually dependent structural upper-bound regression that rejects incompatible finite candidates.
+- Successful finite structural cycles, callback variance nested in structural bounds, and cycle-specific diagnostic provenance remain follow-up work.
+- See [P9-186](P9-186.md). Tests are committed but not executed locally; Actions logs remain unavailable.
