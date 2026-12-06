@@ -12388,3 +12388,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added regressions for lower-bound-derived upper constraints and upper-bound-derived nested lower evidence.
 - Arbitrary higher-kinded/recursive equation solving and inference from upper bounds without a concrete candidate remain out of scope.
 - See [P9-184](P9-184.md). Local Go validation has not been run; Actions diagnostics remain unavailable.
+
+
+## P9-185 — Multi-hop structural bound propagation and provenance
+
+- Added a three-binder regression requiring two structural-bound propagation rounds: T's upper bound infers U, then U's upper bound infers V.
+- Strengthened the structural lower-bound conflict test to assert the conflicting binder, lower/upper direction, and both original argument and nested declaration provenance paths.
+- Existing Nullable/List/Record/Table dependent-bound coverage remains in place.
+- Cycle/convergence stress tests, callback variance combinations, and cache behavior under staged evidence remain future work.
+- See [P9-185](P9-185.md). Local Go validation has not been run; CI logs remain unavailable.
