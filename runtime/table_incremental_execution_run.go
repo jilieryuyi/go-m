@@ -339,14 +339,20 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 		return nil, nil
 	}
 	now := time.Now().UTC()
-	expired := make([]int, 0)
-	ready := make([]int, 0)
+	// Bound both candidate heaps by the number of tasks, not the caller's
+	// arbitrary limit. Keeping only the lexical minima avoids sorting every
+	// eligible task when a worker requests a small batch.
+	capacity := limit
+	if capacity > len(r.snapshot.Tasks) { capacity = len(r.snapshot.Tasks) }
+	expired := make([]int, 0, capacity)
+	ready := make([]int, 0, capacity)
 	for i := range r.snapshot.Tasks {
 		status := &r.snapshot.Tasks[i]
-		if status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now) {
-			expired = append(expired, i)
-		} else if status.State == TableIncrementalTaskReady {
-			ready = append(ready, i)
+		switch {
+		case status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now):
+			expired = retainLexicalMinTaskIndices(expired, i, capacity, r.snapshot.Tasks)
+		case status.State == TableIncrementalTaskReady:
+			ready = retainLexicalMinTaskIndices(ready, i, capacity, r.snapshot.Tasks)
 		}
 	}
 	less := func(indices []int) {
@@ -356,16 +362,17 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 	}
 	less(expired)
 	less(ready)
-	selected := make([]int, 0, limit)
+	selected := make([]int, 0, capacity)
 	for _, group := range [][]int{expired, ready} {
-		for _, index := range group {
-			if len(selected) == limit { break }
-			if r.snapshot.Tasks[index].Attempt == int(^uint(0)>>1) {
-				return nil, fmt.Errorf("task %q attempt counter exhausted", r.snapshot.Tasks[index].PlanNodeID)
-			}
-			selected = append(selected, index)
+		remaining := capacity - len(selected)
+		if remaining <= 0 { break }
+		if remaining > len(group) { remaining = len(group) }
+		selected = append(selected, group[:remaining]...)
+	}
+	for _, index := range selected {
+		if r.snapshot.Tasks[index].Attempt == int(^uint(0)>>1) {
+			return nil, fmt.Errorf("task %q attempt counter exhausted", r.snapshot.Tasks[index].PlanNodeID)
 		}
-		if len(selected) == limit { break }
 	}
 	leases := make([]TableIncrementalTaskLease, 0, len(selected))
 	for _, index := range selected {
@@ -386,6 +393,37 @@ func (r *TableIncrementalExecutionRun) ClaimReadyTasksWithLease(workerID string,
 		r.updateRunStateLocked()
 	}
 	return leases, nil
+}
+
+// retainLexicalMinTaskIndices maintains a bounded max-heap of task indices.
+// The root is the lexically greatest retained ID, allowing O(log limit)
+// replacement when a smaller candidate is encountered.
+func retainLexicalMinTaskIndices(heap []int, candidate, limit int, tasks []TableIncrementalTaskStatus) []int {
+	if limit <= 0 { return heap }
+	less := func(i, j int) bool { return tasks[heap[i]].PlanNodeID > tasks[heap[j]].PlanNodeID }
+	if len(heap) < limit {
+		heap = append(heap, candidate)
+		for child := len(heap)-1; child > 0; {
+			parent := (child-1)/2
+			if !less(child, parent) { break }
+			heap[child], heap[parent] = heap[parent], heap[child]
+			child = parent
+		}
+		return heap
+	}
+	if tasks[candidate].PlanNodeID >= tasks[heap[0]].PlanNodeID { return heap }
+	heap[0] = candidate
+	for parent := 0; ; {
+		left := parent*2+1
+		if left >= len(heap) { break }
+		right := left+1
+		largest := left
+		if right < len(heap) && less(right, left) { largest = right }
+		if !less(largest, parent) { break }
+		heap[parent], heap[largest] = heap[largest], heap[parent]
+		parent = largest
+	}
+	return heap
 }
 
 // RenewTaskLease extends a lease only while its current fencing token is valid.
