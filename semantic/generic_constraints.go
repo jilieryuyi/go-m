@@ -532,13 +532,35 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
 		return arcs[i].target < arcs[j].target
 	})
-	internalOutgoing := make(map[string][]int, len(bounds))
+	nodeIndex := make(map[string]int, len(bounds))
+	nodeNames := make([]string, 0, len(bounds))
+	for _, component := range componentGraph.Components {
+		for _, name := range component {
+			nodeIndex[name] = len(nodeNames)
+			nodeNames = append(nodeNames, name)
+		}
+	}
+	// Store per-node internal outgoing arcs as a compact CSR-style adjacency
+	// table. A map of independently growing slices allocates once per node
+	// with outgoing edges; offsets plus one flat arc array avoid those objects.
+	internalOutgoingOffsets := make([]int, len(nodeNames)+1)
 	incomingCross := make([][]int, len(componentGraph.Components))
 	internalArcs := make([][]int, len(componentGraph.Components))
 	incomingUpperStart := make([]int, len(componentGraph.Components))
 	internalUpperStart := make([]int, len(componentGraph.Components))
 	incomingHasUpper := make([]bool, len(componentGraph.Components))
 	internalHasUpper := make([]bool, len(componentGraph.Components))
+	for _, arc := range arcs {
+		sourceComponent, targetComponent := componentOf[arc.source], componentOf[arc.target]
+		if sourceComponent == targetComponent {
+			internalOutgoingOffsets[nodeIndex[arc.source]+1]++
+		}
+	}
+	for index := 1; index < len(internalOutgoingOffsets); index++ {
+		internalOutgoingOffsets[index] += internalOutgoingOffsets[index-1]
+	}
+	internalOutgoingArcs := make([]int, internalOutgoingOffsets[len(nodeNames)])
+	internalOutgoingCursor := append([]int(nil), internalOutgoingOffsets...)
 	for index, arc := range arcs {
 		sourceComponent, targetComponent := componentOf[arc.source], componentOf[arc.target]
 		if sourceComponent == targetComponent {
@@ -547,7 +569,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				internalHasUpper[sourceComponent] = true
 			}
 			internalArcs[sourceComponent] = append(internalArcs[sourceComponent], index)
-			internalOutgoing[arc.source] = append(internalOutgoing[arc.source], index)
+			position := internalOutgoingCursor[nodeIndex[arc.source]]
+			internalOutgoingArcs[position] = index
+			internalOutgoingCursor[nodeIndex[arc.source]]++
 		} else {
 			if arc.upper && !incomingHasUpper[targetComponent] {
 				incomingUpperStart[targetComponent] = len(incomingCross[targetComponent])
@@ -696,7 +720,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				queued[arcIndex] = false
 				if !applyArc(arcIndex) { continue }
 				targetName := arcs[arcIndex].target
-				for _, nextArc := range internalOutgoing[targetName] { enqueue(nextArc) }
+				node := nodeIndex[targetName]
+				for _, nextArc := range internalOutgoingArcs[internalOutgoingOffsets[node]:internalOutgoingOffsets[node+1]] {
+					enqueue(nextArc)
+				}
 				// Release consumed queue storage on very long local traversals.
 				if cursor > 1024 && cursor*2 >= len(queue) {
 					remaining := copy(queue, queue[cursor+1:])
