@@ -805,3 +805,55 @@ func TestResourceRecoveryTaskEventSubscriptionNextCancellation(t *testing.T) {
 		t.Fatalf("Next with canceled context and buffered event = (_, %v, %v), want context.Canceled", ok, err)
 	}
 }
+
+func TestMemoryResourceRecoveryTaskStoreAtomicReplaySubscription(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	ctx := context.Background()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("replay", "one"), Pool: "replay", Key: "one",
+		State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	record.State = ResourceRecoveryTaskRunning
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+
+	replay, sub, err := store.SubscribeTaskEventsFrom(ctx, ResourceRecoveryTaskEventFilter{Pool: "replay"}, 1, 4)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	if len(replay) != 1 || replay[0].Sequence != 2 || replay[0].To != ResourceRecoveryTaskRunning {
+		t.Fatalf("replay after sequence 1 = %+v, want only running event", replay)
+	}
+
+	record.State = ResourceRecoveryTaskSucceeded
+	if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	select {
+	case event := <-sub.Events:
+		if event.Sequence != 3 || event.To != ResourceRecoveryTaskSucceeded {
+			t.Fatalf("live event = %+v, want sequence 3 succeeded", event)
+		}
+	default:
+		t.Fatal("expected event committed after replay subscription to arrive live")
+	}
+}
+
+func TestMemoryResourceRecoveryTaskStoreReplaySubscriptionHonorsFiltersAndCancellation(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	ctx := context.Background()
+	for _, key := range []string{"keep", "skip"} {
+		record := ResourceRecoveryTaskRecord{
+			ID: recoveryTaskID("filter", key), Pool: "filter", Key: key,
+			State: ResourceRecoveryTaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		}
+		if err := store.Save(ctx, record); err != nil { t.Fatal(err) }
+	}
+	replay, sub, err := store.SubscribeTaskEventsFrom(ctx, ResourceRecoveryTaskEventFilter{Key: "keep"}, 0, 2)
+	if err != nil { t.Fatal(err) }
+	defer sub.Close()
+	if len(replay) != 1 || replay[0].Key != "keep" { t.Fatalf("filtered replay = %+v", replay) }
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := store.SubscribeTaskEventsFrom(canceled, ResourceRecoveryTaskEventFilter{}, 0, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled replay subscription error = %v, want context.Canceled", err)
+	}
+}
