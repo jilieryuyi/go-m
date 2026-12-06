@@ -19,6 +19,8 @@ type GenericConstraintGraphNode struct {
 type GenericConstraintGraphEdge struct {
 	Sub string
 	Super string
+	ID string
+	Location *SourceSpan
 }
 
 // GenericConstraintGraphSnapshot is a deterministic, detached view of the
@@ -71,7 +73,10 @@ func (s *GenericConstraintSet) GraphSnapshot() GenericConstraintGraphSnapshot {
 	}
 	snapshot.Edges = make([]GenericConstraintGraphEdge, 0, len(s.relations))
 	for _, relation := range s.relations {
-		snapshot.Edges = append(snapshot.Edges, GenericConstraintGraphEdge{Sub:relation.Sub, Super:relation.Super})
+		snapshot.Edges = append(snapshot.Edges, GenericConstraintGraphEdge{
+			Sub: relation.Sub, Super: relation.Super, ID: relation.ID,
+			Location: cloneSourceSpan(relation.Location),
+		})
 	}
 	sort.Slice(snapshot.Edges, func(i,j int) bool {
 		if snapshot.Edges[i].Sub != snapshot.Edges[j].Sub { return snapshot.Edges[i].Sub < snapshot.Edges[j].Sub }
