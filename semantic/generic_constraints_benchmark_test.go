@@ -414,3 +414,43 @@ func BenchmarkGenericConstraintSolveDenseSingleSCC(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkGenericConstraintEvidenceRelationLookup isolates diagnostic
+// materialization for long propagated paths in a large relation set. The
+// indexed variant builds the relation index once and reuses it for both sides
+// of a conflict, matching Solve's diagnostic path.
+func BenchmarkGenericConstraintEvidenceRelationLookup(b *testing.B) {
+	const relationCount = 4096
+	const pathLength = 64
+	relations := make([]GenericTypeRelation, 0, relationCount)
+	for index := 0; index < relationCount; index++ {
+		relations = append(relations, GenericTypeRelation{
+			Sub: fmt.Sprintf("T%05d", index),
+			Super: fmt.Sprintf("T%05d", index+1),
+			ID: fmt.Sprintf("relation-%05d", index),
+		})
+	}
+	steps := make([]string, pathLength+1)
+	for index := range steps {
+		steps[index] = fmt.Sprintf("T%05d", index)
+	}
+	propagationPath := strings.Join(steps, " -> ")
+	b.Run("linear-scan-per-evidence", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for iteration := 0; iteration < b.N; iteration++ {
+			_ = genericConstraintEvidence(primitive("number"), "argument", propagationPath, "lower", relations...)
+			_ = genericConstraintEvidence(primitive("text"), "result", propagationPath, "upper", relations...)
+		}
+	})
+	b.Run("shared-index", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for iteration := 0; iteration < b.N; iteration++ {
+			index := indexGenericConstraintRelations(relations)
+			_ = genericConstraintEvidenceWithIndex(primitive("number"), "argument", propagationPath, "lower", index)
+			_ = genericConstraintEvidenceWithIndex(primitive("text"), "result", propagationPath, "upper", index)
+		}
+	})
+}
