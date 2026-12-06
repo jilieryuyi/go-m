@@ -392,3 +392,41 @@ func TestResourceManagerAllowsRepeatedIdenticalDependencyDeclarations(t *testing
 	}
 	if got := len(manager.DependencyGraph().Edges); got != 1 { t.Fatalf("edge count = %d, want 1",got) }
 }
+
+
+func TestResourceManagerCloseUsesDependencyAwareDeterministicPoolOrder(t *testing.T) {
+	manager := NewResourceManager()
+	for _, name := range []string{"z-unused","infra","app","cache"} {
+		if _, err := manager.Pool(name); err != nil { t.Fatal(err) }
+	}
+	if err := manager.addDependencyEdges(resourceNode{pool:"app",key:"service"}, []ResourceDependency{
+		{PoolName:"infra",Key:"database",Factory:func(context.Context)(any,func(context.Context)error,error){return nil,func(context.Context)error{return nil},nil}},
+		{PoolName:"cache",Key:"redis",Factory:func(context.Context)(any,func(context.Context)error,error){return nil,func(context.Context)error{return nil},nil}},
+	}); err != nil { t.Fatal(err) }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	var got []string
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "pool-close-start" { got = append(got,event.Pool) }
+	}
+	want := []string{"app","cache","infra","z-unused"}
+	if !reflect.DeepEqual(got,want) { t.Fatalf("pool close order = %v, want %v",got,want) }
+}
+
+func TestResourceManagerCloseRetriesFailedPoolAndAuditsOutcome(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(),"pool","item",func(context.Context)(any,func(context.Context)error,error){
+		return "value",func(context.Context)error{
+			if calls.Add(1)==1 { return errors.New("first cleanup fails") }
+			return nil
+		},nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected first cleanup failure") }
+	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
+	actions := make(map[string]int)
+	for _, event := range manager.AuditEvents(0) { actions[event.Action]++ }
+	if actions["pool-close-start"] != 1 || actions["pool-close-finished"] != 1 {
+		t.Fatalf("missing close audit transitions: %+v",actions)
+	}
+}
