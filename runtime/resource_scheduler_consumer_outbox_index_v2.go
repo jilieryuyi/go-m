@@ -180,6 +180,8 @@ func applyResourceRecoveryTaskConsumerOutboxStateChangesV1(
 		to ResourceRecoveryTaskConsumerOutboxState
 	}
 	resolved := make([]resolvedChange, 0, len(changes))
+	removals := make(map[ResourceRecoveryTaskConsumerOutboxState]map[string]struct{})
+	additions := make(map[ResourceRecoveryTaskConsumerOutboxState][]ResourceRecoveryTaskConsumerOutboxIndexEntryV1)
 	for id, change := range changes {
 		i := sort.Search(len(index.ByID), func(i int) bool { return index.ByID[i].ID >= id })
 		if i == len(index.ByID) || index.ByID[i].ID != id {
@@ -197,8 +199,13 @@ func applyResourceRecoveryTaskConsumerOutboxStateChangesV1(
 			continue
 		}
 		resolved = append(resolved, resolvedChange{id: id, position: entry.Position, from: change.From, to: change.To})
+		if removals[change.From] == nil {
+			removals[change.From] = make(map[string]struct{})
+		}
+		removals[change.From][id] = struct{}{}
+		additions[change.To] = append(additions[change.To], entry)
 	}
-	// Validate every source bucket before changing any bucket.
+	// Validate every source entry before mutating any bucket.
 	for _, change := range resolved {
 		entries := index.ByState[change.from]
 		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
@@ -206,23 +213,41 @@ func applyResourceRecoveryTaskConsumerOutboxStateChangesV1(
 			return fmt.Errorf("outbox source state index missing %q in state %q", change.id, change.from)
 		}
 	}
-	for _, change := range resolved {
-		entries := index.ByState[change.from]
-		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
-		entries = append(entries[:i], entries[i+1:]...)
-		if len(entries) == 0 {
-			delete(index.ByState, change.from)
+	// Filter each source bucket once, avoiding repeated O(bucket-size) shifts.
+	for state, remove := range removals {
+		entries := index.ByState[state]
+		kept := make([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1, 0, len(entries)-len(remove))
+		for _, entry := range entries {
+			if _, drop := remove[entry.ID]; !drop {
+				kept = append(kept, entry)
+			}
+		}
+		if len(kept) == 0 {
+			delete(index.ByState, state)
 		} else {
-			index.ByState[change.from] = entries
+			index.ByState[state] = kept
 		}
 	}
-	for _, change := range resolved {
-		entries := index.ByState[change.to]
-		i := sort.Search(len(entries), func(i int) bool { return entries[i].ID >= change.id })
-		entries = append(entries, ResourceRecoveryTaskConsumerOutboxIndexEntryV1{})
-		copy(entries[i+1:], entries[i:])
-		entries[i] = ResourceRecoveryTaskConsumerOutboxIndexEntryV1{ID: change.id, Position: change.position}
-		index.ByState[change.to] = entries
+	// Merge each sorted additions batch into its destination bucket once.
+	for state, added := range additions {
+		sort.Slice(added, func(i, j int) bool { return added[i].ID < added[j].ID })
+		existing := index.ByState[state]
+		merged := make([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1, 0, len(existing)+len(added))
+		i, j := 0, 0
+		for i < len(existing) && j < len(added) {
+			if existing[i].ID < added[j].ID {
+				merged = append(merged, existing[i])
+				i++
+			} else if added[j].ID < existing[i].ID {
+				merged = append(merged, added[j])
+				j++
+			} else {
+				return fmt.Errorf("duplicate outbox state index entry %q in state %q", existing[i].ID, state)
+			}
+		}
+		merged = append(merged, existing[i:]...)
+		merged = append(merged, added[j:]...)
+		index.ByState[state] = merged
 	}
 	return nil
 }
