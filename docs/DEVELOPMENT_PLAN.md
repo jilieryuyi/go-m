@@ -5937,3 +5937,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [ ] Cover callback variance combined with nested structural bounds.
 - [ ] Verify inference-cache behavior when later propagation rounds add evidence.
 - [ ] Run full tests, race detector, vet, and fuzz campaigns with retrievable CI logs.
+
+
+### P9-186 — Structural propagation cache isolation and cycle rejection
+
+- [x] Verify initial and post-propagation solver states use distinct inference-cache entries and are reused independently.
+- [x] Reject incompatible mutually dependent structural upper bounds with finite candidates.
+- [ ] Cover stable finite structural dependency cycles.
+- [ ] Cover callback variance nested in List/Record/Table dependent bounds.
+- [ ] Assert source provenance on cycle-induced failures.
+- [ ] Run full tests, race detector, vet, and fuzz campaigns with retrievable CI logs.
