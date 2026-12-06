@@ -678,3 +678,34 @@ func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
 		t.Fatalf("resources remain after manager close: %+v", stats)
 	}
 }
+
+
+func TestResourceManagerValidateChecksPoolsAndDependencyGraph(t *testing.T) {
+	manager := NewResourceManager()
+	if _, err := manager.Pool("alpha"); err != nil { t.Fatal(err) }
+	if _, err := manager.Pool("beta"); err != nil { t.Fatal(err) }
+	manager.mu.Lock()
+	manager.dependencies[resourceNode{pool: "alpha", key: "a"}] = map[resourceNode]struct{}{{pool: "beta", key: "b"}: {}}
+	manager.dependencyDeclared[resourceNode{pool: "alpha", key: "a"}] = true
+	manager.mu.Unlock()
+	if err := manager.Validate(); err != nil { t.Fatalf("valid manager: %v", err) }
+
+	manager.mu.Lock()
+	manager.dependencies[resourceNode{pool: "beta", key: "b"}] = map[resourceNode]struct{}{{pool: "alpha", key: "a"}: {}}
+	manager.dependencyDeclared[resourceNode{pool: "beta", key: "b"}] = true
+	manager.mu.Unlock()
+	if err := manager.Validate(); err == nil { t.Fatal("Validate accepted cyclic dependency graph") }
+}
+
+func TestResourceManagerValidateDetectsPoolLeaseMismatch(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := manager.Validate(); err != nil { t.Fatalf("valid manager: %v", err) }
+	lease.entry.refs++
+	if err := manager.Validate(); err == nil { t.Fatal("Validate accepted pool lease mismatch") }
+	lease.entry.refs--
+	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+}

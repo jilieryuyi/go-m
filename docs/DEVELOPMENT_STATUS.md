@@ -13409,3 +13409,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - If rollback fails, the entry is retained as a failed, zero-reference entry and remains recoverable through RetryCleanup, including after the pool is closed.
 - Added regressions for successful rollback and failed-rollback recovery during the Close/factory race.
 - Local Go tests and race checks remain unverified; GitHub Actions has continued failing all jobs with unavailable job logs. No passing validation is claimed.
+
+
+## P10-203 — Resource lifecycle invariant validation (2026-12-06)
+
+- Added ResourcePool.Validate to check entry identity, reference-to-lease accounting, in-flight creation shape, mutually exclusive lifecycle states, failed-cleanup recoverability, cleanup callback presence, and lease ID validity.
+- Added ResourceManager.Validate to validate every named pool and dependency graph integrity, including declaration markers, referenced pool existence, and acyclic topological ordering.
+- Manager validation snapshots manager-owned structures under its mutex, then validates pools after releasing that mutex to avoid introducing manager/pool lock-order coupling.
+- Added tests for valid transitional states, corrupted reference accounting, missing cleanup callbacks, and dependency cycles.
+- Local Go tests and race checks remain unverified; recent GitHub Actions runs fail all jobs and job logs remain unavailable. No passing validation is claimed.

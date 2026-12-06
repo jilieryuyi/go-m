@@ -1214,3 +1214,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-202 — Close/factory publication race](docs/P10-202.md)
+
+
+- [P10-203 — Resource lifecycle invariant validation](docs/P10-203.md)

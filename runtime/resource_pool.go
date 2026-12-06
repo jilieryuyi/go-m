@@ -422,6 +422,57 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 	return leaks
 }
 
+
+// Validate checks internal reference and lifecycle invariants without changing
+// the pool. It is intended for diagnostics, tests, and shutdown verification.
+func (p *ResourcePool) Validate() error {
+	if p == nil { return fmt.Errorf("nil M resource pool") }
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	keys := make([]string, 0, len(p.entries))
+	for key := range p.entries { keys = append(keys, key) }
+	sort.Strings(keys)
+	var failures []error
+	for _, key := range keys {
+		entry := p.entries[key]
+		if entry == nil {
+			failures = append(failures, fmt.Errorf("resource %q has a nil entry", key))
+			continue
+		}
+		if key == "" || entry.key != key {
+			failures = append(failures, fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key))
+		}
+		if entry.refs < 0 {
+			failures = append(failures, fmt.Errorf("resource %q has negative reference count %d", key, entry.refs))
+		}
+		if entry.creating && entry.releasing {
+			failures = append(failures, fmt.Errorf("resource %q is both creating and releasing", key))
+		}
+		if entry.creating {
+			if entry.refs != 1 || len(entry.leases) != 0 {
+				failures = append(failures, fmt.Errorf("resource %q has invalid in-flight acquisition state: refs=%d leases=%d", key, entry.refs, len(entry.leases)))
+			}
+		} else if entry.refs != len(entry.leases) {
+			failures = append(failures, fmt.Errorf("resource %q reference count %d does not match lease records %d", key, entry.refs, len(entry.leases)))
+		}
+		if entry.failed != nil && entry.refs != 0 {
+			failures = append(failures, fmt.Errorf("resource %q has failed cleanup with %d active references", key, entry.refs))
+		}
+		if entry.failed != nil && entry.cleanup == nil {
+			failures = append(failures, fmt.Errorf("resource %q has failed cleanup but no cleanup callback", key))
+		}
+		if !entry.creating && entry.refs > 0 && entry.cleanup == nil {
+			failures = append(failures, fmt.Errorf("resource %q has active leases but no cleanup callback", key))
+		}
+		for id := range entry.leases {
+			if id == 0 || id > p.nextLeaseID {
+				failures = append(failures, fmt.Errorf("resource %q has invalid lease id %d", key, id))
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
 // Stats returns aggregate pool state without exposing internal entries.
 func (p *ResourcePool) Stats() ResourcePoolStats {
 	if p == nil {

@@ -532,3 +532,37 @@ func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entry remains after retry: %+v", stats) }
 	if got := cleanupCalls.Load(); got != 2 { t.Fatalf("cleanup calls = %d, want 2", got) }
 }
+
+
+func TestResourcePoolValidateDetectsReferenceAndCleanupInvariants(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "valid", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := pool.Validate(); err != nil { t.Fatalf("valid pool: %v", err) }
+	pool.mu.Lock()
+	lease.entry.refs++
+	pool.mu.Unlock()
+	if err := pool.Validate(); err == nil { t.Fatal("Validate accepted mismatched reference and lease counts") }
+	pool.mu.Lock()
+	lease.entry.refs--
+	lease.entry.cleanup = nil
+	pool.mu.Unlock()
+	if err := pool.Validate(); err == nil { t.Fatal("Validate accepted active lease without cleanup callback") }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected cleanup callback panic/error to be contained") }
+	// Restore a valid terminal state for deterministic test teardown.
+	pool.mu.Lock()
+	delete(pool.entries, "valid")
+	pool.mu.Unlock()
+	if err := pool.Validate(); err != nil { t.Fatalf("empty pool: %v", err) }
+}
+
+func TestResourcePoolValidateAcceptsCreatingAndFailedCleanupStates(t *testing.T) {
+	pool := NewResourcePool()
+	creating := &resourcePoolEntry{key: "creating", refs: 1, creating: true, changed: make(chan struct{})}
+	failed := &resourcePoolEntry{key: "failed", failed: errors.New("cleanup failed"), cleanup: func(context.Context) error { return nil }, changed: make(chan struct{})}
+	pool.entries[creating.key] = creating
+	pool.entries[failed.key] = failed
+	if err := pool.Validate(); err != nil { t.Fatalf("valid transitional states: %v", err) }
+}

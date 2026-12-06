@@ -401,6 +401,61 @@ func (m *ResourceManager) recordAuditLocked(action,pool,key,owner string,err err
 	m.audit = append(m.audit,event)
 }
 
+
+// Validate checks every managed pool and the dependency graph for internal
+// consistency. Pool locks are acquired only after releasing the manager lock,
+// avoiding lock-order coupling with lifecycle operations.
+func (m *ResourceManager) Validate() error {
+	if m == nil { return fmt.Errorf("nil M resource manager") }
+	m.mu.Lock()
+	poolNames := make([]string, 0, len(m.pools))
+	pools := make(map[string]*ResourcePool, len(m.pools))
+	for name, pool := range m.pools {
+		poolNames = append(poolNames, name)
+		pools[name] = pool
+	}
+	graph := m.dependencyGraphLocked()
+	var failures []error
+	for from, targets := range m.dependencies {
+		if from.pool == "" || from.key == "" {
+			failures = append(failures, fmt.Errorf("dependency graph has invalid source node %q/%q", from.pool, from.key))
+		}
+		if !m.dependencyDeclared[from] {
+			failures = append(failures, fmt.Errorf("dependency graph source %q/%q has no declaration marker", from.pool, from.key))
+		}
+		for to := range targets {
+			if to.pool == "" || to.key == "" {
+				failures = append(failures, fmt.Errorf("dependency %q/%q points to invalid node %q/%q", from.pool, from.key, to.pool, to.key))
+			}
+		}
+	}
+	for node, declared := range m.dependencyDeclared {
+		if declared && (node.pool == "" || node.key == "") {
+			failures = append(failures, fmt.Errorf("dependency declaration has invalid node %q/%q", node.pool, node.key))
+		}
+	}
+	if len(graph.TopologicalOrder) != len(graph.Nodes) {
+		failures = append(failures, fmt.Errorf("resource dependency graph contains a cycle: ordered %d of %d nodes", len(graph.TopologicalOrder), len(graph.Nodes)))
+	}
+	for _, node := range graph.Nodes {
+		if pools[node.Pool] == nil {
+			failures = append(failures, fmt.Errorf("dependency graph references missing pool %q", node.Pool))
+		}
+	}
+	m.mu.Unlock()
+	sort.Strings(poolNames)
+	for _, name := range poolNames {
+		if pools[name] == nil {
+			failures = append(failures, fmt.Errorf("managed pool %q is nil", name))
+			continue
+		}
+		if err := pools[name].Validate(); err != nil {
+			failures = append(failures, fmt.Errorf("pool %q: %w", name, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
 // RetryCleanup retries a failed resource cleanup in a named pool. It
 // remains available after manager shutdown so callers can recover resources
 // whose final cleanup failed during Close.
