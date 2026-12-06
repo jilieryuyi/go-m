@@ -46,6 +46,13 @@ type ResourceDependency struct {
 	Factory ResourceFactory
 }
 
+// resourceRollbackContext preserves caller values while ensuring rollback cleanup
+// is not skipped merely because the acquisition context was canceled.
+func resourceRollbackContext(ctx context.Context) context.Context {
+	if ctx == nil { return context.Background() }
+	return context.WithoutCancel(ctx)
+}
+
 type resourceNode struct {
 	pool string
 	key string
@@ -192,7 +199,7 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	for _, dep := range deps {
 		lease, _, err := m.AcquireOwned(ctx, dep.PoolName, dep.Key, dep.Owner, dep.Factory)
 		if err != nil {
-			rollbackErr := releaseDependencies(context.Background())
+			rollbackErr := releaseDependencies(resourceRollbackContext(ctx))
 			return nil, nil, errors.Join(err, rollbackErr)
 		}
 		leases = append(leases, lease)
@@ -230,7 +237,7 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		dependencyErr := releaseDependencies(context.Background())
 		if err != nil { return nil, nil, errors.Join(err, dependencyErr) }
 		if dependencyErr != nil {
-			primaryErr := lease.Release(context.Background())
+			primaryErr := lease.Release(resourceRollbackContext(ctx))
 			return nil, nil, errors.Join(dependencyErr, primaryErr)
 		}
 	}
