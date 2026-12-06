@@ -453,7 +453,6 @@ func TestGenericSignatureInfersMultipleBindersAcrossNestedParameters(t *testing.
 
 func TestGenericSignatureReportsBinderMissingAcrossAllArguments(t *testing.T) {
 	tVar := Type{Kind: TypeVariable, Name: "T"}
-	uVar := Type{Kind: TypeVariable, Name: "U"}
 	signature := GenericSignature{
 		Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
 		Function: genericTestPairFunction(tVar, primitive("number"), tVar),
