@@ -13422,7 +13422,7 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 
 ## P10-204 — Strict terminal resource lifecycle validation (2026-12-06)
 
-- Strengthened ResourcePool.Validate to reject releasing entries with references or lease records, releasing entries without cleanup callbacks, and failed-cleanup entries that overlap another lifecycle transition.
+- Strengthened ResourcePool.Validate to reject releasing entries with references or lease records, releasing entries without cleanup callbacks, and failed-cleanup entries that are still creating, while allowing the legitimate releasing state used by RetryCleanup.
 - Detect orphaned zero-reference entries that have neither a failure nor an active creation/release transition.
 - Added table-driven regressions for each invalid state and a valid in-flight release state.
 - Tests, race detection, and vet remain unverified; no passing validation is claimed.
