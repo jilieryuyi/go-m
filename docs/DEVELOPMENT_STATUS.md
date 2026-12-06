@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-07
 
+## P10-271 — Stable paginated Outbox queries
+
+- Added `ListOutboxPage` with state filtering, an exclusive ID cursor, deterministic ID ordering, and a bounded page size of 1–1000.
+- Added regression coverage for page ordering/continuation, state filtering, detached payloads, and invalid bounds.
+- The current implementation still loads and scans the complete coordination snapshot; pagination bounds the response, not storage I/O. Cursors are not point-in-time snapshot tokens.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run in this environment. See docs/P10-271.md.
+
+
 ## P10-262 — Coordination revision overflow protection
 
 - Both built-in v2 coordination stores (file-backed and in-memory) now reject a CAS when the expected revision is `^uint64(0)`, before evaluating `expected + 1`. This prevents uint64 wraparound from publishing revision zero after the maximum generation.
