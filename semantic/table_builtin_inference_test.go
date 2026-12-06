@@ -488,3 +488,16 @@ func TestListScalarBuiltinsInferResultTypes(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTableBuiltinInferenceResolvesPrimitiveTypeConstant(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumnTypes(Table.FromRecords({[ID = 1]}), {{"ID", Number.Type}})`)
+	want := "table<record{ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceFollowsTypeConstantAliases(t *testing.T) {
+	got := inferWithStandardLibrary(t, `let baseType = Number.Type, columnType = baseType in Table.TransformColumnTypes(Table.FromRecords({[ID = 1]}), {{"ID", columnType}})`)
+	want := "table<record{ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
