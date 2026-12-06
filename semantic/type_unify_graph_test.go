@@ -300,3 +300,59 @@ func TestGenericConstraintEvidenceCompatibilityPreservesNullableNormalization(t 
 		t.Fatal("nullable without payload should normalize to unknown evidence")
 	}
 }
+
+
+func TestGenericConstraintEvidenceMergeHandlesDeepLists(t *testing.T) {
+	const depth = 20000
+	left, right := primitive("number"), primitive("number")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeList, Item: &l}
+		right = Type{Kind: TypeList, Item: &r}
+	}
+	merged, ok := mergeGenericConstraintTypes(left, right)
+	if !ok { t.Fatal("deep compatible list evidence should merge") }
+	for i := 0; i < depth; i++ {
+		if merged.Kind != TypeList || merged.Item == nil { t.Fatalf("merged list ended at depth %d", i) }
+		merged = *merged.Item
+	}
+	if merged.Kind != TypePrimitive || merged.Name != "number" {
+		t.Fatalf("deep merged leaf = %#v, want number", merged)
+	}
+}
+
+func TestGenericConstraintEvidenceMergeHandlesDeepNullableChains(t *testing.T) {
+	const depth = 20000
+	left := primitive("number")
+	for i := 0; i < depth; i++ {
+		child := left
+		left = Type{Kind: TypeNullable, Item: &child}
+	}
+	merged, ok := mergeGenericConstraintTypes(left, primitive("number"))
+	if !ok { t.Fatal("deep nullable evidence should merge") }
+	if merged.Kind != TypeNullable || merged.Item == nil || merged.Item.Kind != TypePrimitive || merged.Item.Name != "number" {
+		t.Fatalf("normalized nullable merge = %#v, want nullable number", merged)
+	}
+}
+
+func TestGenericConstraintEvidenceMergePreservesRecordShape(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "left", Type: primitive("text")},
+	}}
+	right := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "right", Type: primitive("logical")},
+		{Name: "shared", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}, Optional: true},
+	}}
+	merged, ok := mergeGenericConstraintTypes(left, right)
+	if !ok { t.Fatal("compatible record evidence should merge") }
+	if !merged.Open || len(merged.Fields) != 3 { t.Fatalf("merged record shape = %#v", merged) }
+	for _, field := range merged.Fields {
+		switch field.Name {
+		case "left", "right":
+			if !field.Optional { t.Fatalf("field %q should be optional", field.Name) }
+		case "shared":
+			if !field.Optional || field.Type.Kind != TypeList { t.Fatalf("shared field = %#v", field) }
+		}
+	}
+}
