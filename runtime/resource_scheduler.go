@@ -166,7 +166,9 @@ func NewResourceRecoveryScheduler(manager *ResourceManager, config ResourceRecov
 	if err != nil { return nil, fmt.Errorf("list persisted recovery tasks: %w", err) }
 	for _, record := range records {
 		if record.State != ResourceRecoveryTaskPending && record.State != ResourceRecoveryTaskRunning { continue }
-		if record.Pool == "" || record.Key == "" { return nil, fmt.Errorf("persisted recovery task %q has an empty pool or key", record.ID) }
+		if record.Pool == "" || record.Key == "" || record.ID != recoveryTaskID(record.Pool, record.Key) {
+			return nil, fmt.Errorf("persisted recovery task %q has an invalid identity", record.ID)
+		}
 		if len(s.queue) >= cap(s.queue) { return nil, fmt.Errorf("persisted recovery tasks exceed queue capacity %d", config.QueueCapacity) }
 		record.State = ResourceRecoveryTaskPending
 		record.UpdatedAt = time.Now()
@@ -210,8 +212,11 @@ func (s *ResourceRecoveryScheduler) ScheduleContext(ctx context.Context, pool, k
 	if existing, ok, err := s.store.Get(ctx, record.ID); err != nil {
 		return fmt.Errorf("read recovery task before scheduling: %w", err)
 	} else if ok {
-		record.CreatedAt = existing.CreatedAt
-		record.Attempts = existing.Attempts
+		if existing.State == ResourceRecoveryTaskSucceeded { return nil }
+		if existing.State == ResourceRecoveryTaskPending || existing.State == ResourceRecoveryTaskRunning {
+			record.CreatedAt = existing.CreatedAt
+			record.Attempts = existing.Attempts
+		}
 	}
 	if err := s.store.Save(ctx, record); err != nil {
 		return fmt.Errorf("persist recovery task before scheduling: %w", err)
