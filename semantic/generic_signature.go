@@ -568,61 +568,116 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 // structural bound may add evidence for U. A deterministic Kahn traversal
 // handles the acyclic portion; binders left in dependency cycles are appended
 // in lexical order and continue to rely on the fixed-point/convergence guard.
+// genericStructuralBoundPropagationOrder flattens dependency-ordered strongly
+// connected components. Members of a cyclic component are kept together and
+// sorted by name; the condensation graph is a DAG, so dependencies between
+// components always have a deterministic topological order.
 func genericStructuralBoundPropagationOrder(parameters []GenericParameter) []GenericParameter {
+	components := genericStructuralBoundPropagationComponents(parameters)
+	ordered := make([]GenericParameter, 0, len(parameters))
+	for _, component := range components { ordered = append(ordered, component...) }
+	return ordered
+}
+
+// genericStructuralBoundPropagationComponents computes SCCs for the directed
+// relation "binder -> variables mentioned by its bounds". Tarjan's algorithm
+// finds cyclic groups; Kahn's algorithm then orders the condensation DAG.
+func genericStructuralBoundPropagationComponents(parameters []GenericParameter) [][]GenericParameter {
 	byName := make(map[string]GenericParameter, len(parameters))
-	dependencies := make(map[string]map[string]struct{}, len(parameters))
-	indegree := make(map[string]int, len(parameters))
+	adjacency := make(map[string][]string, len(parameters))
 	names := make([]string, 0, len(parameters))
 	for _, parameter := range parameters {
 		byName[parameter.Name] = parameter
 		names = append(names, parameter.Name)
-		indegree[parameter.Name] = 0
 	}
 	sort.Strings(names)
 	for _, parameter := range parameters {
+		dependencies := make(map[string]struct{})
 		for _, bound := range []*Type{parameter.LowerBound, parameter.UpperBound} {
 			if bound == nil { continue }
 			for _, dependency := range freeTypeVariables(*bound) {
-				if _, declared := byName[dependency]; !declared { continue }
-				if dependencies[parameter.Name] == nil {
-					dependencies[parameter.Name] = make(map[string]struct{})
+				if _, declared := byName[dependency]; declared && dependency != parameter.Name {
+					dependencies[dependency] = struct{}{}
 				}
-				if _, exists := dependencies[parameter.Name][dependency]; exists { continue }
-				dependencies[parameter.Name][dependency] = struct{}{}
-				indegree[dependency]++
 			}
 		}
+		for dependency := range dependencies { adjacency[parameter.Name] = append(adjacency[parameter.Name], dependency) }
+		sort.Strings(adjacency[parameter.Name])
 	}
-	ready := make([]string, 0, len(names))
+
+	index := 0
+	indices, lowLinks := make(map[string]int, len(names)), make(map[string]int, len(names))
+	onStack := make(map[string]bool, len(names))
+	stack := make([]string, 0, len(names))
+	sccs := make([][]string, 0, len(names))
+	var visit func(string)
+	visit = func(name string) {
+		index++
+		indices[name], lowLinks[name] = index, index
+		stack = append(stack, name)
+		onStack[name] = true
+		for _, next := range adjacency[name] {
+			if indices[next] == 0 {
+				visit(next)
+				if lowLinks[next] < lowLinks[name] { lowLinks[name] = lowLinks[next] }
+			} else if onStack[next] && indices[next] < lowLinks[name] {
+				lowLinks[name] = indices[next]
+			}
+		}
+		if lowLinks[name] != indices[name] { return }
+		component := make([]string, 0, 1)
+		for {
+			last := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			onStack[last] = false
+			component = append(component, last)
+			if last == name { break }
+		}
+		sort.Strings(component)
+		sccs = append(sccs, component)
+	}
+	for _, name := range names { if indices[name] == 0 { visit(name) } }
+
+	componentOf := make(map[string]int, len(names))
+	for componentIndex, component := range sccs {
+		for _, name := range component { componentOf[name] = componentIndex }
+	}
+	componentEdges := make(map[int]map[int]struct{}, len(sccs))
+	indegree := make([]int, len(sccs))
 	for _, name := range names {
-		if indegree[name] == 0 { ready = append(ready, name) }
+		from := componentOf[name]
+		for _, dependency := range adjacency[name] {
+			to := componentOf[dependency]
+			if from == to { continue }
+			if componentEdges[from] == nil { componentEdges[from] = make(map[int]struct{}) }
+			if _, exists := componentEdges[from][to]; exists { continue }
+			componentEdges[from][to] = struct{}{}
+			indegree[to]++
+		}
 	}
-	orderedNames := make([]string, 0, len(names))
-	processed := make(map[string]struct{}, len(names))
+	componentKey := func(componentIndex int) string { return sccs[componentIndex][0] }
+	ready := make([]int, 0, len(sccs))
+	for componentIndex := range sccs { if indegree[componentIndex] == 0 { ready = append(ready, componentIndex) } }
+	sort.Slice(ready, func(i, j int) bool { return componentKey(ready[i]) < componentKey(ready[j]) })
+	orderedComponents := make([][]GenericParameter, 0, len(sccs))
 	for len(ready) > 0 {
-		name := ready[0]
+		current := ready[0]
 		ready = ready[1:]
-		orderedNames = append(orderedNames, name)
-		processed[name] = struct{}{}
-		neighbors := make([]string, 0, len(dependencies[name]))
-		for dependency := range dependencies[name] { neighbors = append(neighbors, dependency) }
-		sort.Strings(neighbors)
-		for _, dependency := range neighbors {
-			indegree[dependency]--
-			if indegree[dependency] == 0 {
-				ready = append(ready, dependency)
-				sort.Strings(ready)
+		component := make([]GenericParameter, 0, len(sccs[current]))
+		for _, name := range sccs[current] { component = append(component, byName[name]) }
+		orderedComponents = append(orderedComponents, component)
+		neighbors := make([]int, 0, len(componentEdges[current]))
+		for next := range componentEdges[current] { neighbors = append(neighbors, next) }
+		sort.Slice(neighbors, func(i, j int) bool { return componentKey(neighbors[i]) < componentKey(neighbors[j]) })
+		for _, next := range neighbors {
+			indegree[next]--
+			if indegree[next] == 0 {
+				ready = append(ready, next)
+				sort.Slice(ready, func(i, j int) bool { return componentKey(ready[i]) < componentKey(ready[j]) })
 			}
 		}
 	}
-	// A dependency cycle has no topological first member. Keep the remaining
-	// component members deterministic; later passes solve newly exposed bounds.
-	for _, name := range names {
-		if _, exists := processed[name]; !exists { orderedNames = append(orderedNames, name) }
-	}
-	ordered := make([]GenericParameter, 0, len(orderedNames))
-	for _, name := range orderedNames { ordered = append(ordered, byName[name]) }
-	return ordered
+	return orderedComponents
 }
 
 // InstantiateFromAST performs ordinary generic instantiation and enriches
