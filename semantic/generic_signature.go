@@ -372,6 +372,33 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
 		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types", Code:GenericDiagnosticInvalidSignature, Path:"function"}
 	}
+
+	// Formal parameter names are part of invocation binding, not merely
+	// display metadata. Reject ambiguous generic signatures before collecting
+	// constraints or mapping named call-site arguments to source locations.
+	parameterIndexes := make(map[string]int, len(s.Function.Parameters))
+	for index, parameter := range s.Function.Parameters {
+		path := fmt.Sprintf("function.parameters[%d].name", index)
+		if parameter.Name == "" {
+			return Type{}, nil, &GenericSignatureError{
+				Reason: "empty function parameter name",
+				Code: GenericDiagnosticInvalidSignature,
+				Path: path,
+			}
+		}
+		if first, exists := parameterIndexes[parameter.Name]; exists {
+			return Type{}, nil, &GenericSignatureError{
+				Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
+				Code: GenericDiagnosticInvalidSignature,
+				Path: path,
+				Related: []GenericRelatedInformation{{
+					Message: "first function parameter declaration",
+					Location: SourceSpan{Start: first, End: first + 1},
+				}},
+			}
+		}
+		parameterIndexes[parameter.Name] = index
+	}
 	if err := ValidateAcyclicType(actual); err != nil {
 		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"actual"}
 	}
