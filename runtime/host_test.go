@@ -1189,9 +1189,24 @@ func TestHostRegistryConcurrentExecuteReplaceMetricsAndClose(t *testing.T) {
 		defer close(metricsDone)
 		for i := 0; i < 200; i++ {
 			snapshots := hosts.ExecutorMetrics()
+			seen := make(map[uint64]struct{}, len(snapshots))
 			for _, snapshot := range snapshots {
-				if snapshot.ActiveCalls < 0 || snapshot.Successes+snapshot.Failures+snapshot.Cancellations > snapshot.TotalCalls {
-					errs <- fmt.Errorf("inconsistent metrics snapshot: %#v", snapshot)
+				if snapshot.ActiveCalls < 0 {
+					errs <- fmt.Errorf("negative active call count: %#v", snapshot)
+					return
+				}
+				if _, duplicate := seen[snapshot.Generation]; duplicate {
+					errs <- fmt.Errorf("duplicate generation in metrics snapshot: %#v", snapshot)
+					return
+				}
+				seen[snapshot.Generation] = struct{}{}
+				settled := snapshot.Successes + snapshot.Failures + snapshot.Cancellations
+				if settled+uint64(snapshot.ActiveCalls) != snapshot.TotalCalls {
+					errs <- fmt.Errorf("metrics lease accounting mismatch: %#v", snapshot)
+					return
+				}
+				if snapshot.State != "active" && snapshot.State != "draining" && snapshot.State != "closed" {
+					errs <- fmt.Errorf("unknown generation state in metrics snapshot: %#v", snapshot)
 					return
 				}
 			}
