@@ -40,7 +40,7 @@ func rebuildResourceRecoveryTaskConsumerOutboxIndexV1(snapshot *ResourceRecovery
 	index := &ResourceRecoveryTaskConsumerOutboxIndexV1{
 		Version: 1,
 		ByID: make([]ResourceRecoveryTaskConsumerOutboxIndexEntryV1, 0, len(snapshot.Outbox)),
-		ByState: make(map[ResourceRecoveryTaskConsumerOutboxState][]string),
+		ByState: make(map[ResourceRecoveryTaskConsumerOutboxState][]ResourceRecoveryTaskConsumerOutboxIndexEntryV1),
 	}
 	for _, record := range snapshot.Outbox {
 		entry := ResourceRecoveryTaskConsumerOutboxIndexEntryV1{ID: record.ID, Position: len(index.ByID)}
