@@ -12608,3 +12608,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Origin identity now travels through propagation evidence, diagnostic deep copies, fingerprints, and graph snapshots.
 - Added regressions for stable IDs, order-independent fingerprints, independent/idempotent removal, last-origin cleanup, and snapshot/evidence exposure.
 - Go formatting and tests remain unverified because recent Actions runs fail before runner allocation.
+
+
+## P9-217 — Transactional generic subtype relation lifecycle (2026-12-06)
+
+- Added `RemoveSubtypeRelation` for complete logical-edge deletion, separate from removal of an individual declaration origin.
+- Added `ReplaceSubtypeRelationOrigins` for canonical, deduplicated provenance replacement while retaining the logical edge.
+- Added `UpdateSubtypeRelations` for atomic batch removal/addition. Changes are staged on a clone and committed only after validation succeeds.
+- Added regression coverage for graph refresh, source canonicalization, provenance clearing, failed-operation rollback, and successful replacement.
+- CI remains blocked before runner allocation; Go formatting and tests are not yet verified.
