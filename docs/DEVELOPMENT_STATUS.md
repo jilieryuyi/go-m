@@ -13070,3 +13070,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Generated snapshots are validated before comparison; transitions cover dependency rewrites, declaration removal, member addition, and cyclic topologies.
 - Added repeated-build diff determinism assertions using stable identity signatures rather than AST pointer equality.
 - Added `docs/P10-142.md`. Execution of Go tests and vet remains pending a functioning CI runner.
+
+
+## P10-143 — Boundary edits and multi-snapshot cache migration (2026-12-06)
+
+- Added deterministic differential scenarios for member rename, duplicate declaration ambiguity, cross-section dependency edits, cycle introduction, and cycle removal.
+- Each scenario compares affected identities and invalidation identities against the independent occurrence-edge closure oracle.
+- Added checks that incremental scheduled SCC components and cyclic components match the current graph's dependency-first schedule restricted to affected members.
+- Added a three-transition member type cache test: invalidated entries must be absent, unaffected entries must migrate, and recomputed entries seed the next snapshot transition.
+- Added `docs/P10-143.md`. Go test/race/vet execution remains pending a functioning CI runner.
