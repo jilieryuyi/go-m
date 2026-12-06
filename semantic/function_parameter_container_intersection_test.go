@@ -54,3 +54,58 @@ func TestNarrowerFunctionParameterTypePreservesNullableWhenIntersectedWithAny(t 
 		})
 	}
 }
+
+
+func TestNarrowerFunctionParameterTypeHandlesDeepListDomains(t *testing.T) {
+	const depth = 20000
+	left, right := primitive("number"), primitive("number")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeList, Item: &l}
+		right = Type{Kind: TypeList, Item: &r}
+	}
+	got, ok := narrowerFunctionParameterType(left, right)
+	if !ok { t.Fatal("deep compatible list domains should intersect") }
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeList || got.Item == nil { t.Fatalf("intersection stopped at depth %d", i) }
+		got = *got.Item
+	}
+	if got.Kind != TypePrimitive || got.Name != "number" { t.Fatalf("intersection leaf = %#v, want number", got) }
+}
+
+func TestNarrowerFunctionParameterTypeHandlesDeepRecordDomains(t *testing.T) {
+	const depth = 12000
+	left, right := primitive("logical"), primitive("logical")
+	for i := 0; i < depth; i++ {
+		l, r := left, right
+		left = Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: l}}}
+		right = Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: r}}}
+	}
+	got, ok := narrowerFunctionParameterType(left, right)
+	if !ok { t.Fatal("deep compatible record domains should intersect") }
+	for i := 0; i < depth; i++ {
+		if got.Kind != TypeRecord || len(got.Fields) != 1 { t.Fatalf("intersection stopped at depth %d", i) }
+		got = got.Fields[0].Type
+	}
+	if got.Kind != TypePrimitive || got.Name != "logical" { t.Fatalf("intersection leaf = %#v, want logical", got) }
+}
+
+func TestNarrowerFunctionParameterTypeKeepsRecordIntersectionTargetsStable(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "z", Type: primitive("number")},
+		{Name: "a", Type: Type{Kind: TypeList, Item: typePointer(primitive("text"))}},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "z", Type: primitive("number")},
+		{Name: "a", Type: Type{Kind: TypeList, Item: typePointer(primitive("text"))}},
+	}}
+	got, ok := narrowerFunctionParameterType(left, right)
+	if !ok { t.Fatal("record domains should intersect") }
+	if len(got.Fields) != 2 || got.Fields[0].Name != "a" || got.Fields[1].Name != "z" {
+		t.Fatalf("record fields not canonical: %#v", got.Fields)
+	}
+	if got.Fields[0].Type.Kind != TypeList || got.Fields[0].Type.Item == nil || got.Fields[0].Type.Item.Name != "text" {
+		t.Fatalf("record field a = %#v", got.Fields[0])
+	}
+	if got.Fields[1].Type.Name != "number" { t.Fatalf("record field z = %#v", got.Fields[1]) }
+}
