@@ -28057,3 +28057,11 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added regression coverage for target Manifest publication succeeding while the final `committed` Intent write fails. The test verifies the target Manifest remains authoritative, the old durable Intent is preserved, and a later recovery finalizes the Intent without changing Manifest bytes.
 - This covers the Manifest-committed / Intent-not-finalized retry window; lock-release fault injection and subprocess crash testing remain open. See docs/P10-328.md.
 - Exact-HEAD formatting/build/test/race/vet remain unverified; current GitHub Actions failures still lack retrievable logs.
+
+
+## P10-337 — Validate checkpoint-authorized WAL prefix transitions
+
+- Added a pure structural validator for the dedicated retention Manifest transition. It requires the selected segments to be the exact current Manifest prefix, advances generation exactly once, preserves every unselected sealed segment byte-for-byte in metadata and order, and preserves the Active Segment identity.
+- Publication requires a Prepared intent; a later intent phase cannot be replayed to initiate another Manifest transition.
+- Added positive and negative tests for exact-prefix retention, middle-segment selection, forged prefix metadata, generation mismatch, suffix reorder/drop, and Active identity mutation.
+- This is not a deletion executor: callers must still hold the retention fence, reload authoritative state, recompute the proof, compare immutable proof identity, publish with generation CAS, and implement crash-recoverable unlink. Exact-HEAD gofmt/build/test/race/vet remain unverified; no passing CI is claimed. See docs/P10-337.md.
