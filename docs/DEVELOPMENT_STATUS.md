@@ -13462,3 +13462,14 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added scheduler statistics for queued/running tasks, attempts, successes, and failures.
 - Close stops new scheduling, drains accepted tasks, and supports caller-bounded waiting; if the wait context expires, shutdown continues in the background.
 - Added tests for retry success, deduplication, retry exhaustion, task cancellation, close waiting, and post-close rejection. Build, tests, race detection, and vet remain unverified.
+
+
+## P10-209 — Persisted resource recovery task lifecycle (2026-12-07)
+
+- Added ResourceRecoveryTaskStore with atomic-upsert semantics and detached Get/List snapshots.
+- Added a concurrency-safe in-memory store as the zero-dependency default; durable backends can implement the same interface.
+- Persist task states Pending, Running, Succeeded, Failed, and Canceled, including attempt count, timestamps, and last error.
+- Restore Pending and Running records when constructing a scheduler; interrupted Running records are reset to Pending and retried.
+- Expose Task and Tasks queries and count canceled tasks separately in scheduler statistics.
+- Re-submitting failed/canceled tasks starts a fresh retry budget; already succeeded tasks are treated as completed.
+- Added tests for detached store snapshots, restoration after scheduler recreation, durable terminal state, and cancellation state. Build, tests, race detection, and vet remain unverified.
