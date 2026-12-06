@@ -63,8 +63,16 @@ type memberValueCacheVersion struct {
 
 
 type sessionResource struct {
-	name    string
-	cleanup func() error
+	name         string
+	cleanup      func() error
+	dependencies map[uint64]struct{}
+}
+
+// SessionResourceHandle identifies one cleanup resource within its owning
+// EvaluationSession. Handles cannot be transferred between sessions.
+type SessionResourceHandle struct {
+	session *EvaluationSession
+	id      uint64
 }
 
 var ErrSessionResourceReleased = fmt.Errorf("M session resource has been released")
@@ -192,30 +200,35 @@ func (e *SessionCleanupError) Unwrap() []error {
 }
 
 // RegisterCleanup registers a resource release callback. Callbacks execute
-// once in reverse registration order when the session closes. The returned
-// unregister function is safe to call repeatedly and has no effect after
-// close has detached the resource registry.
+// once in reverse registration order when no dependency constraints apply.
 func (s *EvaluationSession) RegisterCleanup(name string, cleanup func() error) (func(), error) {
+	_, unregister, err := s.RegisterCleanupResource(name, cleanup)
+	return unregister, err
+}
+
+// RegisterCleanupResource registers a cleanup and returns its session-bound
+// handle together with an idempotent unregister function.
+func (s *EvaluationSession) RegisterCleanupResource(name string, cleanup func() error) (*SessionResourceHandle, func(), error) {
 	if s == nil {
-		return nil, fmt.Errorf("nil M evaluation session")
+		return nil, nil, fmt.Errorf("nil M evaluation session")
 	}
 	if cleanup == nil {
-		return nil, fmt.Errorf("nil session cleanup callback")
+		return nil, nil, fmt.Errorf("nil session cleanup callback")
 	}
 	s.resourceMu.Lock()
 	if state := s.State(); state != EvaluationSessionOpen {
 		s.resourceMu.Unlock()
 		if state == EvaluationSessionClosed {
-			return nil, ErrEvaluationSessionClosed
+			return nil, nil, ErrEvaluationSessionClosed
 		}
-		return nil, ErrEvaluationSessionClosing
+		return nil, nil, ErrEvaluationSessionClosing
 	}
 	s.nextResourceID++
 	id := s.nextResourceID
 	if s.resources == nil {
 		s.resources = make(map[uint64]sessionResource)
 	}
-	s.resources[id] = sessionResource{name: name, cleanup: cleanup}
+	s.resources[id] = sessionResource{name: name, cleanup: cleanup, dependencies: make(map[uint64]struct{})}
 	s.resourceOrder = append(s.resourceOrder, id)
 	s.resourceMu.Unlock()
 
@@ -227,7 +240,48 @@ func (s *EvaluationSession) RegisterCleanup(name string, cleanup func() error) (
 			s.resourceMu.Unlock()
 		})
 	}
-	return unregister, nil
+	return &SessionResourceHandle{session: s, id: id}, unregister, nil
+}
+
+// AddCleanupDependency declares that resource must be released before
+// dependency. Both handles must belong to this open session. A cycle is
+// rejected without changing the graph.
+func (s *EvaluationSession) AddCleanupDependency(resource, dependency *SessionResourceHandle) error {
+	if s == nil || resource == nil || dependency == nil {
+		return fmt.Errorf("session and both resource handles are required")
+	}
+	if resource.session != s || dependency.session != s {
+		return fmt.Errorf("cleanup dependency handles must belong to this session")
+	}
+	if resource.id == dependency.id {
+		return fmt.Errorf("cleanup resource cannot depend on itself")
+	}
+	s.resourceMu.Lock()
+	defer s.resourceMu.Unlock()
+	if state := s.State(); state != EvaluationSessionOpen {
+		if state == EvaluationSessionClosed {
+			return ErrEvaluationSessionClosed
+		}
+		return ErrEvaluationSessionClosing
+	}
+	entry, ok := s.resources[resource.id]
+	if !ok {
+		return fmt.Errorf("cleanup resource %d is not registered", resource.id)
+	}
+	if _, ok := s.resources[dependency.id]; !ok {
+		return fmt.Errorf("cleanup dependency %d is not registered", dependency.id)
+	}
+	if _, exists := entry.dependencies[dependency.id]; exists {
+		return nil
+	}
+	entry.dependencies[dependency.id] = struct{}{}
+	s.resources[resource.id] = entry
+	if _, cycle := s.cleanupOrderLocked(); cycle != nil {
+		delete(entry.dependencies, dependency.id)
+		s.resources[resource.id] = entry
+		return fmt.Errorf("cleanup dependency would create a cycle: %w", cycle)
+	}
+	return nil
 }
 
 func runSessionCleanup(cleanup func() error) (err error) {
@@ -239,12 +293,58 @@ func runSessionCleanup(cleanup func() error) (err error) {
 	return cleanup()
 }
 
+func (s *EvaluationSession) cleanupOrderLocked() ([]uint64, error) {
+	state := make(map[uint64]uint8, len(s.resources))
+	order := make([]uint64, 0, len(s.resources))
+	var visit func(uint64) error
+	visit = func(id uint64) error {
+		switch state[id] {
+		case 1:
+			return fmt.Errorf("cycle detected at cleanup resource %d", id)
+		case 2:
+			return nil
+		}
+		resource, ok := s.resources[id]
+		if !ok {
+			return nil
+		}
+		state[id] = 1
+		// Reverse registration order is the deterministic tie-breaker.
+		for i := len(s.resourceOrder) - 1; i >= 0; i-- {
+			dependencyID := s.resourceOrder[i]
+			if _, depends := resource.dependencies[dependencyID]; depends {
+				if err := visit(dependencyID); err != nil {
+					return err
+				}
+			}
+		}
+		state[id] = 2
+		order = append(order, id)
+		return nil
+	}
+	for i := len(s.resourceOrder) - 1; i >= 0; i-- {
+		if err := visit(s.resourceOrder[i]); err != nil {
+			return nil, err
+		}
+	}
+	return order, nil
+}
+
 func (s *EvaluationSession) takeCleanupCallbacks() []sessionResource {
 	s.resourceMu.Lock()
 	defer s.resourceMu.Unlock()
-	callbacks := make([]sessionResource, 0, len(s.resourceOrder))
-	for i := len(s.resourceOrder) - 1; i >= 0; i-- {
-		if resource, ok := s.resources[s.resourceOrder[i]]; ok {
+	order, err := s.cleanupOrderLocked()
+	if err != nil {
+		// Registration APIs prevent cycles; keep a safe LIFO fallback if the
+		// registry is ever corrupted rather than skipping resource release.
+		order = append(order[:0], s.resourceOrder...)
+		for left, right := 0, len(order)-1; left < right; left, right = left+1, right-1 {
+			order[left], order[right] = order[right], order[left]
+		}
+	}
+	callbacks := make([]sessionResource, 0, len(order))
+	for _, id := range order {
+		if resource, ok := s.resources[id]; ok {
 			callbacks = append(callbacks, resource)
 		}
 	}
