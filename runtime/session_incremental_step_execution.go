@@ -21,6 +21,13 @@ type IncrementalMemberResult struct {
 // members are never published. The caller must complete/fail the tracker step
 // only after this method returns.
 func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPlan, stepIndex int, context *EvaluationContext) ([]IncrementalMemberResult, error) {
+	return s.evaluateIncrementalStep(plan, stepIndex, context, true)
+}
+
+// evaluateIncrementalStep evaluates one SCC. When commit is false, results stay
+// hidden from reusable session caches until the scheduler records the step as
+// completed. This makes tracker completion the cache publication boundary.
+func (s *EvaluationSession) evaluateIncrementalStep(plan IncrementalExecutionPlan, stepIndex int, context *EvaluationContext, commit bool) ([]IncrementalMemberResult, error) {
 	if s == nil || s.result == nil {
 		return nil, fmt.Errorf("nil M evaluation session")
 	}
@@ -33,13 +40,24 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	step := plan.Steps[stepIndex]
+
+	// Exclude the entire SCC before forcing any member. A partial success,
+	// cancellation, or scheduler rejection must not become an ancestor-cache
+	// candidate merely because an individual thunk completed.
+	s.mu.Lock()
+	for _, member := range step.Members {
+		delete(s.memberValues, member.Identity)
+		s.memberCacheExcluded[member.Identity] = struct{}{}
+	}
+	s.mu.Unlock()
+
 	// Section initialization installs all mutually-visible lazy member thunks.
 	// It does not force member expressions.
 	if _, err := s.result.Force(context); err != nil {
 		return nil, err
 	}
 
-	step := plan.Steps[stepIndex]
 	results := make([]IncrementalMemberResult, 0, len(step.Members))
 	for _, member := range step.Members {
 		s.mu.RLock()
@@ -51,21 +69,35 @@ func (s *EvaluationSession) EvaluateIncrementalStep(plan IncrementalExecutionPla
 			continue
 		}
 		if thunk == nil {
-			return results, fmt.Errorf("member thunk not initialized for %s!%s", member.Identity.Section, member.Identity.Member)
+			return nil, fmt.Errorf("member thunk not initialized for %s!%s", member.Identity.Section, member.Identity.Member)
 		}
 		value, err := thunk.Force(context)
 		if err != nil {
-			return results, fmt.Errorf("evaluate %s!%s: %w", member.Identity.Section, member.Identity.Member, err)
+			return nil, fmt.Errorf("evaluate %s!%s: %w", member.Identity.Section, member.Identity.Member, err)
 		}
 		results = append(results, IncrementalMemberResult{Identity: member.Identity, Value: value})
-		if reusable, ok := cloneReusableScalar(value); ok {
-			s.mu.Lock()
-			// Do not overwrite a value published by another concurrent reader.
-			if _, exists := s.memberValues[member.Identity]; !exists {
-				s.memberValues[member.Identity] = reusable
-			}
-			s.mu.Unlock()
-		}
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if commit {
+		s.commitIncrementalStepResults(results)
 	}
 	return results, nil
+}
+
+// commitIncrementalStepResults publishes reusable values only after every
+// member in the SCC has evaluated and the caller has accepted the step.
+func (s *EvaluationSession) commitIncrementalStepResults(results []IncrementalMemberResult) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, result := range results {
+		delete(s.memberCacheExcluded, result.Identity)
+		if reusable, ok := cloneReusableScalar(result.Value); ok {
+			s.memberValues[result.Identity] = reusable
+		}
+	}
 }
