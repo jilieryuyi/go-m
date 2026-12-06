@@ -5741,3 +5741,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Document explicit validation for direct cache projection reports without changing the public return signature.
 - Next: P10-81 review semantic dependency-first SCC plans as a runtime scheduling input, preserving non-forcing behavior for unaffected members.
+
+
+## P9-151 — Generic constraint component-graph cache contract
+
+- Added regressions proving that the public component-graph snapshot is detached at every slice level: mutating returned components, edges, or topological order cannot corrupt the cached graph.
+- Added cache lifecycle coverage: lower/upper bound evidence must not invalidate relation topology, while adding a subtype relation must advance the topology version and rebuild the component graph.
+- This is a regression-hardening step for the relation-graph cache used by generic constraint solving; it does not claim a solver behavior or performance change.
+- Exact-HEAD Go execution is not yet confirmed. Latest Actions jobs failed before runner allocation (runner_id=0, zero steps), so no test pass is claimed.
+- Next: P9-152 audit cache publication and invalidation under graph mutation boundaries, then add end-to-end generic inference cases that exercise the component graph through Solve and function-signature constraint collection.
