@@ -172,3 +172,126 @@ func TestFileResourceRecoveryTaskStoreRestoresBackupWhenPrimaryMissing(t *testin
 		t.Fatalf("backup was not consumed after successful restore, stat error = %v", err)
 	}
 }
+
+func TestResourceRecoverySchedulerReclaimsExpiredRunningLease(t *testing.T) {
+	manager := NewResourceManager()
+	var calls int
+	lease, _, err := manager.Acquire(context.Background(), "pool", "expired", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			calls++
+			if calls == 1 { return fmt.Errorf("initial failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "expired"), Pool: "pool", Key: "expired",
+		State: ResourceRecoveryTaskRunning, Attempts: 1,
+		CreatedAt: time.Now().Add(-time.Minute), UpdatedAt: time.Now().Add(-time.Minute),
+		LeaseOwner: "dead-process", LeaseExpiresAt: time.Now().Add(-time.Second),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 3, Store: store,
+		LeaseDuration: 100 * time.Millisecond,
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	got, ok, err := scheduler.Task(context.Background(), "pool", "expired")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskSucceeded || !got.LeaseExpiresAt.IsZero() || got.LeaseOwner != "" {
+		t.Fatalf("expired lease was not reclaimed and cleared: %+v", got)
+	}
+}
+
+func TestResourceRecoverySchedulerDoesNotStealActiveLease(t *testing.T) {
+	manager := NewResourceManager()
+	store := NewMemoryResourceRecoveryTaskStore()
+	record := ResourceRecoveryTaskRecord{
+		ID: recoveryTaskID("pool", "active"), Pool: "pool", Key: "active",
+		State: ResourceRecoveryTaskRunning, Attempts: 1,
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		LeaseOwner: "another-scheduler", LeaseExpiresAt: time.Now().Add(time.Minute),
+	}
+	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, Store: store, LeaseDuration: time.Minute,
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	got, ok, err := store.Get(context.Background(), record.ID)
+	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
+	if got.LeaseOwner != record.LeaseOwner || !got.LeaseExpiresAt.Equal(record.LeaseExpiresAt) || got.State != ResourceRecoveryTaskRunning {
+		t.Fatalf("active lease was modified: %+v", got)
+	}
+}
+
+func TestResourceRecoverySchedulerEnforcesTaskTimeoutAndRenewsLease(t *testing.T) {
+	manager := NewResourceManager()
+	var calls int
+	lease, _, err := manager.Acquire(context.Background(), "pool", "timeout", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(ctx context.Context) error {
+			calls++
+			if calls == 1 { return fmt.Errorf("initial failure") }
+			select {
+			case <-time.After(150 * time.Millisecond):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	store := NewMemoryResourceRecoveryTaskStore()
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 2, Store: store,
+		LeaseDuration: 30 * time.Millisecond, TaskTimeout: 500 * time.Millisecond,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "timeout"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	got, ok, err := scheduler.Task(context.Background(), "pool", "timeout")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskSucceeded || got.Attempts != 1 {
+		t.Fatalf("task did not complete under renewed lease: %+v", got)
+	}
+}
+
+func TestResourceRecoverySchedulerTaskTimeoutCancelsCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var calls int
+	lease, _, err := manager.Acquire(context.Background(), "pool", "deadline", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(ctx context.Context) error {
+			calls++
+			if calls == 1 { return fmt.Errorf("initial failure") }
+			<-ctx.Done()
+			return ctx.Err()
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	store := NewMemoryResourceRecoveryTaskStore()
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{
+		Workers: 1, QueueCapacity: 2, MaxAttempts: 3, Store: store,
+		LeaseDuration: 100 * time.Millisecond, TaskTimeout: 20 * time.Millisecond,
+	})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("pool", "deadline"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	got, ok, err := scheduler.Task(context.Background(), "pool", "deadline")
+	if err != nil || !ok { t.Fatalf("Task = (%+v, %v, %v)", got, ok, err) }
+	if got.State != ResourceRecoveryTaskCanceled || got.LastError == "" || !got.LeaseExpiresAt.IsZero() {
+		t.Fatalf("timed-out task state = %+v", got)
+	}
+}
