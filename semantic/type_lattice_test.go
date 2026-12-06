@@ -58,3 +58,49 @@ func TestGreatestLowerBoundClosedRecordsRequireExactFieldNames(t *testing.T) {
 		t.Fatalf("closed records with different field names must be disjoint, got %s", got.String())
 	}
 }
+
+func TestGreatestLowerBoundDisjointListsRetainsEmptyList(t *testing.T) {
+	numberList := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	textList := Type{Kind: TypeList, Item: typePointer(primitive("text"))}
+
+	got := GreatestLowerBound(numberList, textList)
+	if got.Kind != TypeList || got.Item == nil || got.Item.Kind != TypeNever {
+		t.Fatalf("GLB(list<number>, list<text>) = %s, want list<never>", got)
+	}
+	if !IsAssignable(got, numberList) || !IsAssignable(got, textList) {
+		t.Fatalf("list<never> lower bound %s must be assignable to both list operands", got)
+	}
+	if GreatestLowerBound(numberList, textList).Kind == TypeNever {
+		t.Fatal("disjoint element domains do not make the list domains disjoint: the empty list remains")
+	}
+}
+
+func TestGreatestLowerBoundNestedDisjointListsRetainsEmptyContainers(t *testing.T) {
+	numberLists := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeList, Item: typePointer(primitive("number"))})}
+	textLists := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeList, Item: typePointer(primitive("text"))})}
+
+	got := GreatestLowerBound(numberLists, textLists)
+	if got.Kind != TypeList || got.Item == nil || got.Item.Kind != TypeList ||
+		got.Item.Item == nil || got.Item.Item.Kind != TypeNever {
+		t.Fatalf("nested list GLB = %s, want list<list<never>>", got)
+	}
+	if !IsAssignable(got, numberLists) || !IsAssignable(got, textLists) {
+		t.Fatalf("nested lower bound %s must be assignable to both operands", got)
+	}
+}
+
+func TestGreatestLowerBoundRejectsDuplicateRecordFields(t *testing.T) {
+	duplicate := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "id", Type: primitive("number")},
+		{Name: "id", Type: primitive("text")},
+	}}
+	valid := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "id", Type: primitive("number")},
+	}}
+	if got := GreatestLowerBound(duplicate, valid); got.Kind != TypeNever {
+		t.Fatalf("GLB with duplicate record fields = %s, want never", got)
+	}
+	if got := GreatestLowerBound(valid, duplicate); got.Kind != TypeNever {
+		t.Fatalf("reverse GLB with duplicate record fields = %s, want never", got)
+	}
+}
