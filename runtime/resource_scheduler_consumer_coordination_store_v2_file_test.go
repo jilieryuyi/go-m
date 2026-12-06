@@ -186,3 +186,56 @@ func TestFileCoordinationStoreV2IndependentInstancesCASHasSingleWinner(t *testin
 		t.Fatalf("persisted snapshot is invalid: %v", err)
 	}
 }
+
+
+func TestFileCoordinationStoreV2LoadHonorsCanceledContextWhileWaitingForLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := path + ".lock"
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(lockPath)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := store.Load(ctx); err != context.Canceled {
+		t.Fatalf("Load error = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("canceled Load unexpectedly created or changed snapshot: stat err = %v", err)
+	}
+}
+
+func TestFileCoordinationStoreV2CompareAndSwapHonorsDeadlineWhileWaitingForLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	store, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := path + ".lock"
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(lockPath)
+
+	next := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Millisecond)
+	defer cancel()
+	err = store.CompareAndSwap(ctx, 0, next)
+	if err != context.DeadlineExceeded {
+		t.Fatalf("CompareAndSwap error = %v, want context.DeadlineExceeded", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("timed-out CompareAndSwap unexpectedly created or changed snapshot: stat err = %v", err)
+	}
+}
