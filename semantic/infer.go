@@ -608,6 +608,10 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 	nextPositional := 0
 	for _, argument := range arguments {
 		if argument == nil {
+			diagnostics = append(diagnostics, Diagnostic{
+				Code: DiagnosticInvalidInvocation, Severity: SeverityError,
+				Message: "invocation contains a missing argument node",
+			})
 			continue
 		}
 		if argument.Value == nil {
