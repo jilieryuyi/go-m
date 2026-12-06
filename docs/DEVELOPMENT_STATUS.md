@@ -12886,3 +12886,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added regression coverage for lexical ordering in both claim APIs, expired-lease priority, and fencing-token advancement across reclamation.
 - Production commit: 40495f23e7d0a61d8deae382455f03be6e9bdf24; regression test: 8cc7b6f539a2cfb089ed5fc0ff0b42325e83b18a.
 - Go tests, race checks, and benchmarks remain unexecuted in this environment; GitHub Actions runner startup has not provided a successful validation run.
+
+
+## P10-132 — Incremental dependency readiness propagation (2026-12-06)
+
+- Replaced whole-run readiness refresh after successful task completion with direct-successor evaluation through the precomputed dependents adjacency map. A successor is released only after every dependency is Succeeded; fan-in semantics are preserved.
+- Applied the same incremental release path to lease-based completion and committed-result recovery. Initial run construction retains the full readiness initialization pass.
+- Failure handling continues to skip transitive descendants and does not release unrelated branches.
+- Added fan-in regression coverage, a legacy attempt-counter overflow guard/test, and comparative full-scan versus direct-successor benchmarks at 128/1024/8192 tasks. Benchmark code was corrected so both paths execute meaningful readiness transitions on equivalent graph shapes.
+- Production changes: 07cc1f69f8167b9df96d2893f9b898aed72f3032 and d0f72336f512e93a605d52a442d211341de3d33e. Tests/benchmarks: cd8071692db6d425c9730c026f306b78db92d233, e906501b1e7a3673d2d905590a93410e022c8fed, 891a01a439f471860d2942b7fc8ac13fc58007f6.
+- Tests, race checks, and benchmark measurements have not been run in this environment. No empirical performance claim is made. Recent Actions jobs continue to fail before the first step starts (zero steps).
