@@ -110,7 +110,7 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 			report.Entries = append(report.Entries, diagnostic)
 			continue
 		}
-		pid, createdAt, parseErr := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(metadata)
+		pid, createdAt, startTicks, parseErr := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(metadata)
 		if parseErr != nil {
 			diagnostic.MetadataIssue = parseErr.Error()
 		} else {
@@ -125,17 +125,17 @@ func InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(
 
 func parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(
 	metadata []byte,
-) (int, time.Time, error) {
+) (int, time.Time, uint64, error) {
 	scanner := bufio.NewScanner(strings.NewReader(string(metadata)))
 	scanner.Buffer(make([]byte, 256), 4096)
-	var pidText, createdAtText string
+	var pidText, createdAtText, startTicksText string
 	lineCount := 0
 	for scanner.Scan() {
 		lineCount++
 		line := scanner.Text()
 		key, value, ok := strings.Cut(line, "=")
 		if !ok || value == "" {
-			return 0, time.Time{}, fmt.Errorf("malformed reader lease metadata line %d", lineCount)
+			return 0, time.Time{}, 0, fmt.Errorf("malformed reader lease metadata line %d", lineCount)
 		}
 		switch key {
 		case "pid":
@@ -143,7 +143,7 @@ func parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(
 				return 0, time.Time{}, fmt.Errorf("duplicate reader lease pid field")
 			}
 			pidText = value
-		case "created_at":
+		case "process_start_ticks":\n\t\t\tif startTicksText != "" { return 0, time.Time{}, 0, fmt.Errorf("duplicate reader lease process_start_ticks field") }\n\t\t\tstartTicksText = value\n\t\tcase "created_at":
 			if createdAtText != "" {
 				return 0, time.Time{}, fmt.Errorf("duplicate reader lease created_at field")
 			}
@@ -155,7 +155,7 @@ func parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(
 	if err := scanner.Err(); err != nil {
 		return 0, time.Time{}, fmt.Errorf("scan reader lease metadata: %w", err)
 	}
-	if lineCount != 2 || pidText == "" || createdAtText == "" {
+	if (lineCount != 2 && lineCount != 3) || pidText == "" || createdAtText == "" || (lineCount == 3 && startTicksText == "") {
 		return 0, time.Time{}, fmt.Errorf("reader lease metadata must contain exactly pid and created_at")
 	}
 	pid, err := strconv.Atoi(pidText)
@@ -166,5 +166,5 @@ func parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1(
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("invalid reader lease created_at %q", createdAtText)
 	}
-	return pid, createdAt, nil
+	var startTicks uint64\n\tif startTicksText != "" {\n\t\tstartTicks, err = strconv.ParseUint(startTicksText, 10, 64)\n\t\tif err != nil || startTicks == 0 { return 0, time.Time{}, 0, fmt.Errorf("invalid reader lease process_start_ticks %q", startTicksText) }\n\t}\n\treturn pid, createdAt, startTicks, nil
 }
