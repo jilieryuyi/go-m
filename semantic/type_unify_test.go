@@ -1264,3 +1264,56 @@ func TestGenericConstraintSolverKeepsNeverWithinUpperBound(t *testing.T) {
 		t.Fatalf("solved T=%s,want never",solved["T"])
 	}
 }
+
+
+func TestUnifyTypeVariablesInfersOptionalRecordFieldWhenPresent(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: variable, Optional: true},
+	}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: primitive("number")},
+	}}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("optional field evidence should unify: %v", err)
+	}
+	if got := variables["T"].String(); got != "number" {
+		t.Fatalf("T = %s, want number", got)
+	}
+}
+
+func TestUnifyTypeVariablesAllowsAbsentOptionalRecordFieldWithoutInventingEvidence(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: variable, Optional: true},
+	}}
+	actual := Type{Kind: TypeRecord}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err != nil {
+		t.Fatalf("absent optional field should not make the record incompatible: %v", err)
+	}
+	if _, exists := variables["T"]; exists {
+		t.Fatalf("absent optional field must not invent a binding: %#v", variables)
+	}
+	if got := substituteTypeVariables(variable, variables).String(); got != "unknown" {
+		t.Fatalf("unresolved optional field type = %s, want unknown", got)
+	}
+}
+
+func TestUnifyTypeVariablesRejectsOptionalActualForRequiredGenericRecordField(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: variable},
+	}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: primitive("number"), Optional: true},
+	}}
+	variables := make(map[string]Type)
+	if err := unifyTypeVariablesDetailed(pattern, actual, variables); err == nil {
+		t.Fatal("optional actual field cannot satisfy a required generic field")
+	}
+	if _, exists := variables["T"]; exists {
+		t.Fatalf("failed optionality check leaked generic evidence: %#v", variables)
+	}
+}
