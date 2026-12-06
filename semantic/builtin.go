@@ -52,7 +52,7 @@ func NewBuiltinRegistry(version string, descriptors []BuiltinDescriptor) (*Built
             if err := descriptor.GenericSignature.Validate(); err != nil {
                 return nil, fmt.Errorf("builtin descriptor %q has invalid generic signature: %w", descriptor.Name, err)
             }
-            if descriptor.Signature != nil && !typeEqual(*descriptor.Signature, descriptor.GenericSignature.Function) {
+            if descriptor.Signature != nil && encodeTypeFingerprint(*descriptor.Signature) != encodeTypeFingerprint(descriptor.GenericSignature.Function) {
                 return nil, fmt.Errorf("builtin descriptor %q signature differs from its generic function type", descriptor.Name)
             }
         }
@@ -97,8 +97,34 @@ func cloneBuiltinDescriptor(source BuiltinDescriptor) BuiltinDescriptor {
 		result.Signature = &signature
 	}
 	if source.GenericSignature != nil {
-		generic := cloneGenericSignature(*source.GenericSignature)
+		generic := cloneBuiltinGenericSignature(*source.GenericSignature)
 		result.GenericSignature = &generic
+	}
+	return result
+}
+
+
+// cloneBuiltinGenericSignature detaches binder bounds, source locations, and
+// the callable type from host-owned descriptor memory.
+func cloneBuiltinGenericSignature(source GenericSignature) GenericSignature {
+	result := GenericSignature{Function: CloneType(source.Function)}
+	if source.Parameters != nil {
+		result.Parameters = make([]GenericParameter, len(source.Parameters))
+		for index, parameter := range source.Parameters {
+			copy := parameter
+			if parameter.LowerBound != nil {
+				bound := CloneType(*parameter.LowerBound)
+				copy.LowerBound = &bound
+			}
+			if parameter.UpperBound != nil {
+				bound := CloneType(*parameter.UpperBound)
+				copy.UpperBound = &bound
+			}
+			copy.Location = cloneSourceSpan(parameter.Location)
+			copy.LowerBoundLocation = cloneSourceSpan(parameter.LowerBoundLocation)
+			copy.UpperBoundLocation = cloneSourceSpan(parameter.UpperBoundLocation)
+			result.Parameters[index] = copy
+		}
 	}
 	return result
 }
