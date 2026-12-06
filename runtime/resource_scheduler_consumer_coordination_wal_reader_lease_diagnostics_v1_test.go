@@ -153,3 +153,16 @@ func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testin
   if pid != 42 || created.IsZero() || ticks != tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
  }) }
 }
+
+func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testing.T) {
+ when := "2026-12-07T00:00:00Z"
+ cases := []struct{name,data string; want uint64}{
+  {"legacy", "pid=42\ncreated_at="+when+"\n", 0},
+  {"identity", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\n", 12345},
+ }
+ for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
+  pid,created,ticks,err:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
+  if err!=nil { t.Fatal(err) }
+  if pid!=42 || created.IsZero() || ticks!=tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
+ }) }
+}
