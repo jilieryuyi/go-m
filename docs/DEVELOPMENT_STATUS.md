@@ -13365,3 +13365,11 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - A second caller now waits for the active shutdown attempt, then observes the resulting pool state rather than racing an in-progress cleanup and returning a transient `ErrResourcePoolBusy`.
 - Added a deterministic regression using a failed cleanup followed by a blocked retry, then overlapping two manager Close calls and verifying both complete successfully with exactly one retry.
 - Validation remains pending because the latest GitHub Actions run failed every job, including the runner smoke test; job step details were empty and downloadable logs were unavailable.
+
+## P10-198 — Context-cancelable manager shutdown coordination (2026-12-06)
+
+- Replaced the uninterruptible manager shutdown mutex with a lazily initialized one-slot gate.
+- Concurrent Close calls remain serialized, but a caller waiting for the gate can now return promptly when its own context is canceled.
+- The gate is initialized under the manager state mutex, preserving zero-value manager safety and avoiding races during first use.
+- Added a regression that blocks one Close inside retry cleanup, starts a second Close with a cancellable context, cancels the waiter, and verifies the waiter exits with context.Canceled while the first shutdown can finish.
+- Validation remains pending: the current Actions run reports failures for all jobs and the connected interface cannot retrieve job logs. No test pass is claimed.

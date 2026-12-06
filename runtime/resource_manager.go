@@ -13,10 +13,9 @@ import (
 // ResourceManager coordinates named resource pools and provides one
 // lifecycle boundary for runtime-owned external resources.
 type ResourceManager struct {
-	// closeMu serializes manager-wide shutdown attempts. Individual pools
-	// already serialize entry cleanup; this prevents concurrent manager Close
-	// calls from racing through the same pool set and reporting false busy errors.
-	closeMu sync.Mutex
+	// closeGate serializes manager-wide shutdown attempts while allowing a
+	// waiting caller to abandon its wait when its context is canceled.
+	closeGate chan struct{}
 	mu sync.Mutex
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
@@ -476,13 +475,23 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	if m == nil {
 		return nil
 	}
-	m.closeMu.Lock()
-	defer m.closeMu.Unlock()
 	if ctx == nil {
 		return fmt.Errorf("nil resource manager close context")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	m.mu.Lock()
+	if m.closeGate == nil {
+		m.closeGate = make(chan struct{}, 1)
+	}
+	gate := m.closeGate
+	m.mu.Unlock()
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 	m.mu.Lock()
 	m.closed = true

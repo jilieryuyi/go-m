@@ -604,3 +604,38 @@ func TestResourceManagerConcurrentCloseSerializesPoolCleanup(t *testing.T) {
 	if err := <-secondDone; err != nil { t.Fatalf("second Close: %v", err) }
 	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
 }
+
+func TestResourceManagerCloseWaitCanBeCanceled(t *testing.T) {
+	manager := NewResourceManager()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	allowCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "blocked", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-allowCleanup
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.Close(context.Background()) }()
+	select { case <-entered: case <-time.After(5 * time.Second): t.Fatal("first Close did not enter retry cleanup") }
+	waitCtx, cancel := context.WithCancel(context.Background())
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() { close(secondStarted); secondDone <- manager.Close(waitCtx) }()
+	<-secondStarted
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting Close error = %v, want context.Canceled", err) }
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting Close did not honor context cancellation")
+	}
+	close(allowCleanup)
+	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+}
