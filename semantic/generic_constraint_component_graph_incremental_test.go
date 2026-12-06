@@ -304,3 +304,63 @@ func assertGenericComponentGraphTopologicalOrder(t *testing.T, graph GenericCons
 		}
 	}
 }
+
+
+func TestCachedComponentNameIndexTracksIncrementalMutations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{{"A", "B"}, {"C", "D"}} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	graph := constraints.RelationComponentGraph()
+	index := constraints.componentGraphComponentOf
+	if len(index) != 4 {
+		t.Fatalf("cached component-name index has %d entries, want 4", len(index))
+	}
+	assertIndex := func(stage string) {
+		t.Helper()
+		want := genericComponentIndexByName(constraints.componentGraphCache.Components)
+		if !reflect.DeepEqual(constraints.componentGraphComponentOf, want) {
+			t.Fatalf("%s component-name index = %v, want %v",
+				stage, constraints.componentGraphComponentOf, want)
+		}
+	}
+	assertIndex("initial build")
+
+	// Existing variables reuse the same SCC index during incremental insertion.
+	if err := constraints.AddSubtypeRelation("D", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("backward acyclic insertion should preserve the cache")
+	}
+	if len(constraints.componentGraphComponentOf) != len(index) {
+		t.Fatalf("component-name index size changed after insertion: %d", len(constraints.componentGraphComponentOf))
+	}
+	assertIndex("backward insertion")
+
+	if !constraints.RemoveSubtypeRelation("D", "A") {
+		t.Fatal("expected to remove D <: A")
+	}
+	if !constraints.componentGraphCached {
+		t.Fatal("inter-component removal should preserve the cache")
+	}
+	assertIndex("edge removal")
+
+	// Introducing a variable outside the cached SCC set must invalidate it.
+	if err := constraints.AddSubtypeRelation("X", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if constraints.componentGraphCached {
+		t.Fatal("relation with a new variable must invalidate the component index")
+	}
+	if constraints.componentGraphComponentOf != nil {
+		t.Fatal("invalidated graph must release its component-name index")
+	}
+	rebuilt := constraints.RelationComponentGraph()
+	if len(rebuilt.Components) != len(graph.Components)+1 {
+		t.Fatalf("rebuilt component count = %d, want %d", len(rebuilt.Components), len(graph.Components)+1)
+	}
+	assertIndex("full rebuild")
+}
