@@ -12145,3 +12145,12 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added dense cyclic SCC coverage with forward lower-bound and reverse upper-bound seeds, plus a dense single-SCC benchmark at 64, 256, and 1,024 nodes.
 - Production commit: 6cbd626d9bf128c95c8e21b5b9486c94ccfbd98f; regression test: e106e3309c9987cf3ff42e09e33916679121a980; benchmark: 70a6731697158d90e68cfe82f1f4523855eab6cb; task record docs/P9-158.md.
 - Tests and benchmarks have not been executed in this environment; CI runner availability is still unreliable. No allocation reduction or performance improvement is claimed.
+
+
+### P9-159 — Flatten component-level SCC arc indexes (2026-12-06)
+
+- Replaced per-component `[][]int` storage for internal and incoming-cross arcs with flat integer arrays and prefix-offset ranges.
+- Retained per-component Lower/Upper split offsets and the per-node CSR adjacency introduced in P9-158.
+- Added a multi-component regression test covering lower-forward and upper-reverse propagation through cyclic SCCs.
+- Production commits: 3c02c9762b3187de20627f3db91f3f5117517745 and 15ba42b7d28557041b0d82e798ba06c8e17282d6; regression test: 09c294eb71616618394487476b6d48a0a4a2bc5f; task record docs/P9-159.md.
+- Tests and benchmarks have not been executed in this environment. No measured performance improvement is claimed.
