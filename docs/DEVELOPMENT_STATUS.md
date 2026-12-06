@@ -12560,3 +12560,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added a Record → Table → Record → List regression that checks the nested relation's endpoints, ID, and exact declaration span.
 - Ordinary argument evidence remains on the location-free path; invocation argument spans continue to be added by the AST invocation adapter.
 - End-to-end nested conflict diagnostics and all local/CI validation remain outstanding. GitHub Actions has continued to fail before runner allocation; no Go commands were run locally.
+
+
+## P9-212 — End-to-end structural generic conflict diagnostics (2026-12-06)
+
+- Solver conflicts now recover originating lower/upper declaration spans from structured evidence paths such as `declared.T.lower`, including when the conflict is reported for a dependent binder U.
+- Missing evidence locations are enriched with the actual bound declaration span; the source is also exposed as related diagnostic information.
+- Propagation-edge relation spans are emitted as related entries naming the original subtype relation.
+- Added an end-to-end AST invocation test that verifies both a call-site argument span and the originating structural bound span, plus a relation-diagnostic regression.
+- Existing primary locations are preserved and related entries use the established duplicate suppression helper.
+- Local Go validation has not been run. CI validation remains pending until a runner executes the workflow.
