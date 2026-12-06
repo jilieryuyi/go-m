@@ -1046,6 +1046,7 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-109 — Align recursive type equality with fingerprint identity](docs/P9-109.md)
 - [P9-110 — Verify type identity and generic cache key parity](docs/P9-110.md)
 - [P9-111 — Harden structural equality against malformed type kinds](docs/P9-111.md)
+- [P9-112 — Make type fingerprint traversal stack-safe](docs/P9-112.md)
 
 - [P9-84 — Defer List.Distinct resource charges until demand](docs/P9-84.md)
 
