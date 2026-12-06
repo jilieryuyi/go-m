@@ -6013,3 +6013,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a multi-variable propagation-chain regression.
 - [ ] Extend evidence chains to structural dependent-bound extraction and all validation failures.
 - [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns with retrievable CI diagnostics.
+
+
+## P9-194 — Unified generic diagnostic envelope
+
+- [x] Introduce shared GenericDiagnostic with stable code/path/message/evidence fields.
+- [x] Adapt GenericSignatureError and GenericConstraintError without breaking their existing APIs.
+- [x] Snapshot solver evidence with detached type graphs.
+- [x] Add unified-envelope, defensive-copy, and nil-receiver regressions.
+- [ ] Extend source spans and related-information collections through AST/type-checker integration.
+- [ ] Run semantic tests, full Go tests, race detector, vet, and fuzz campaigns.
