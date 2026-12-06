@@ -12489,3 +12489,13 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Added conversion regressions for offsets, coordinates, and related-information entries.
 - P9-195's workflow showed five failed jobs; GitHub's job-log download returned missing log blobs, preventing root-cause analysis.
 - Local Go validation has not been run; exact-HEAD CI remains pending.
+
+
+## P9-197 — Generic declaration location propagation
+
+- GenericParameter now retains optional binder, lower-bound, and upper-bound source spans.
+- Static bound inconsistency reports the lower-bound location and binder declaration.
+- Constraint solver conflicts gain related locations for the binder and both declared bounds.
+- Added tests for validation and solver diagnostic location propagation.
+- AST-driven signature construction and call-site argument evidence population remain follow-up integration tasks.
+- Local Go tests have not been executed; previous CI failures remain unexplained because job log blobs could not be downloaded.
