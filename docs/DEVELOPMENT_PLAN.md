@@ -6671,3 +6671,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Compare recovery result with a fresh persisted Manifest load.
 - [ ] Add subprocess crash/power-loss harness and platform-specific durability validation.
 - [ ] Diagnose CI failures and run formatting, focused tests, full suite, race detector and vet.
+
+## P10-327 — Reconcile uncertain CAS from inside WAL rotation recovery
+
+- [x] Inject post-Rename directory Sync failure from the recovery function's own Manifest CAS.
+- [x] Reconcile by reloading the authoritative Manifest and proving the exact intent target.
+- [x] Finalize Intent after uncertain CAS and compare with persisted Manifest bytes.
+- [x] Verify repeated recovery is idempotent.
+- [ ] Add deterministic seams for recovery Intent-write failures and lock-release failures.
+- [ ] Add subprocess interruption tests and diagnose the CI failure baseline.
