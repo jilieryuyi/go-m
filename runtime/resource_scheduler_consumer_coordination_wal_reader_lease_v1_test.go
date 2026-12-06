@@ -136,3 +136,74 @@ func TestWALReaderLeaseV1FenceAndGateOrdering(t *testing.T) {
 		t.Fatalf("retention gate observed %d readers, want existing lease count 1", count)
 	}
 }
+
+
+func TestWALReaderGateV1ConcurrentSubprocessContention(t *testing.T) {
+	dir := t.TempDir()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := gate.Release(); err != nil {
+			t.Errorf("release parent gate: %v", err)
+		}
+	}()
+
+	const workers = 8
+	start := make(chan struct{})
+	results := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			<-start
+			command := exec.Command(os.Args[0], "-test.run=^TestWALReaderGateV1SubprocessContentionHelper$")
+			command.Env = append(os.Environ(),
+				"GO_WAL_READER_GATE_CONTENTION_HELPER=1",
+				"GO_WAL_READER_GATE_CONTENTION_DIR="+dir,
+			)
+			output, runErr := command.CombinedOutput()
+			if runErr != nil {
+				results <- fmt.Errorf("contending child unexpectedly acquired or failed gate: %w: %s", runErr, output)
+				return
+			}
+			results <- nil
+		}()
+	}
+	close(start)
+	for i := 0; i < workers; i++ {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWALReaderGateV1MalformedLeaseStillBlocksLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	if err := os.MkdirAll(readerDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	leasePath := filepath.Join(readerDir, "reader-corrupt.lease")
+	if err := os.WriteFile(leasePath, []byte("not-valid-metadata\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, countErr := gate.ReaderCount()
+	releaseErr := gate.Release()
+	if countErr != nil {
+		t.Fatal(countErr)
+	}
+	if releaseErr != nil {
+		t.Fatal(releaseErr)
+	}
+	if count != 1 {
+		t.Fatalf("malformed lease was not counted conservatively: got %d, want 1", count)
+	}
+	if _, err := os.Stat(leasePath); err != nil {
+		t.Fatalf("malformed lease was removed during accounting: %v", err)
+	}
+}
