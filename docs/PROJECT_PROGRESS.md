@@ -3744,3 +3744,6 @@ Unified generic function instantiation with the constraint collector/solver. Add
 
 
 - P9-186 structural propagation cache isolation and cycle rejection: added a repeated-instantiation test proving initial and post-propagation constraint states occupy distinct inference-cache entries and are independently reused; added a mutually dependent structural upper-bound regression that rejects incompatible finite candidates. See [P9-186](P9-186.md). Tests committed but not executed locally; Actions diagnostics remain unavailable.
+
+
+- P9-187 nested callback variance: reject incompatible nested callback arity/result shapes atomically; add end-to-end inference coverage through Table/Record/List nesting, checking callback input upper-bound and result lower-bound inference. See [P9-187](P9-187.md). Tests committed, not locally executed.
