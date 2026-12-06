@@ -13630,3 +13630,6 @@ P10-223 CI note: run 47679093455 failed all five jobs with no steps reported. Bu
 - Added tests for takeover after release, takeover after expiry, context cancellation, and retry-interval validation.
 - This is polling-based failover, not group rebalance. External side effects still need generation validation; checkpoint fencing is not yet atomic.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-224.md.
+
+
+P10-224 CI note: no workflow run was returned for the milestone status commit. Build and test results remain unverified.
