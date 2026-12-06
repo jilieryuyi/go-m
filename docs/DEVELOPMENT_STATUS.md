@@ -13675,3 +13675,12 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Consumer Close is synchronized with overflow-driven subscription replacement and unblocks a pending Next call.
 - Overflow recovery requires an atomic replay-capable store. Application side effects still require idempotency/generation fencing. File stores remain single-process/single-writer.
 - Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-228.md.
+
+
+## P10-229 — Stop replay delivery after consumer close (2026-12-07)
+
+- Closed a lifecycle gap where a consumer closed before draining its initial replay batch could still return buffered events from a later Next call.
+- Next now checks the synchronized closed state before replay or live delivery. Close remains able to unblock a Next call waiting on the live subscription because it does not acquire the consumer's main mutex.
+- Added a regression for closing immediately after opening with pending replay data.
+- Close does not acknowledge pending events or advance the checkpoint; reopening resumes from the last durable acknowledgement and retains at-least-once semantics.
+- Exact-HEAD gofmt/build/tests/race/vet remain unverified. See docs/P10-229.md.
