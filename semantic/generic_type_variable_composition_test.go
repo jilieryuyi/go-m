@@ -6,21 +6,6 @@ import (
 	"github.com/jilieryuyi/go-m/parser"
 )
 
-func inferSourceForGenericComposition(t *testing.T, source string) (*TypeInference, astExpr) {
-	t.Helper()
-	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 {
-		t.Fatalf("parse diagnostics: %v", diagnostics)
-	}
-	inference := InferTypes(program, nil)
-	if len(inference.Diagnostics) != 0 {
-		t.Fatalf("inference diagnostics: %+v", inference.Diagnostics)
-	}
-	return inference, program.Expression
-}
-
-type astExpr = interface{}
-
 // TestSourceGenericTypeVariableFlowsThroughListShape verifies that explicit
 // type variables participate in structural unification, not only scalar
 // parameter matching.
