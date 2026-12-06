@@ -482,3 +482,71 @@ func TestRecoverFileWALRotationV1IntentFinalizationFailureIsRetryable(t *testing
 		t.Fatalf("retry did not finalize Intent: %s", committed.Phase)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1CancellationAfterActiveCreatedIsRetryable(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir, store, intent := func() (string, *FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1) {
+		baseCtx, directory, manifestStore, rotationIntent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
+		_ = baseCtx
+		return directory, manifestStore, rotationIntent
+	}()
+
+	ops := defaultWALRotationRecoveryOpsV1()
+	persistedActiveCreated := false
+	ops.saveIntent = func(saveCtx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(saveCtx, directory, next); err != nil {
+			return err
+		}
+		if next.Phase == ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+			persistedActiveCreated = true
+			cancel()
+		}
+		return nil
+	}
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(ctx, store, dir, ops); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation after durable ActiveCreated checkpoint, got %v", err)
+	}
+	if !persistedActiveCreated {
+		t.Fatal("recovery did not persist the ActiveCreated checkpoint before observing cancellation")
+	}
+	manifest, err := store.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Generation != intent.SourceGeneration {
+		t.Fatalf("canceled recovery published the target manifest: %+v", manifest)
+	}
+	checkpoint, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkpoint.Phase != ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+		t.Fatalf("durable checkpoint was not retained: %s", checkpoint.Phase)
+	}
+	activePath := filepath.Join(dir, intent.NextActiveFileName)
+	info, err := os.Stat(activePath)
+	if err != nil {
+		t.Fatalf("replacement active segment was not retained for retry: %v", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() != 0 {
+		t.Fatalf("replacement active segment is not the expected empty regular file: %+v", info)
+	}
+
+	recovered, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(context.Background(), store, dir)
+	if err != nil {
+		t.Fatalf("retry after cancellation did not complete recovery: %v", err)
+	}
+	if !walManifestMatchesRotationIntentTargetV1(recovered, intent) {
+		t.Fatalf("retry did not publish the intended target manifest: %+v", recovered)
+	}
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("retry did not finalize the intent: %s", committed.Phase)
+	}
+}
