@@ -93,3 +93,55 @@ func TestGenericSignatureInstantiationReturnsDetachedTypes(t *testing.T) {
 		t.Fatalf("instantiated type changed with substitution mutation: %v",instantiated)
 	}
 }
+
+func genericTestPairFunction(first, second, result Type) Type {
+	return Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{
+			{Name:"first",Type:first},
+			{Name:"second",Type:second},
+		},
+		Return:typePointer(result),
+	}
+}
+
+// Bounds can refer to other binders. They are resolved only after all
+// substitutions have been collected, so declaration order is irrelevant.
+func TestGenericSignatureResolvesDependentBoundsAcrossBinders(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number := primitive("number")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",LowerBound:&uVar,UpperBound:&number},
+			{Name:"U",UpperBound:&number},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actual := genericTestPairFunction(number,number,number)
+	instantiated,substitution,err := signature.Instantiate(actual)
+	if err != nil { t.Fatalf("Instantiate() error = %v",err) }
+	for _, name := range []string{"T","U"} {
+		if got:=substitution[name]; got.Kind!=TypePrimitive||got.Name!="number" {
+			t.Fatalf("substitution[%s] = %v, want number",name,got)
+		}
+	}
+	if instantiated.Return==nil||instantiated.Return.Name!="number" {
+		t.Fatalf("instantiated return = %v, want number",instantiated)
+	}
+}
+
+func TestGenericSignatureRejectsDependentBoundViolation(t *testing.T) {
+	tVar := Type{Kind:TypeVariable,Name:"T"}
+	uVar := Type{Kind:TypeVariable,Name:"U"}
+	number,textType := primitive("number"),primitive("text")
+	signature := GenericSignature{
+		Parameters:[]GenericParameter{
+			{Name:"T",LowerBound:&uVar,UpperBound:&number},
+			{Name:"U"},
+		},
+		Function:genericTestPairFunction(tVar,uVar,tVar),
+	}
+	actual := genericTestPairFunction(number,textType,number)
+	_,_,err := signature.Instantiate(actual)
+	if err==nil { t.Fatal("Instantiate() accepted U=text as lower bound of T=number") }
+}
