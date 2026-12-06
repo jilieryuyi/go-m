@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"sync"
+	"time"
 )
 
 var (
@@ -48,7 +49,12 @@ type hostGeneration struct {
 	nextCallID  uint64
 	activeCalls map[uint64]context.CancelFunc
 	closeOnce   sync.Once
-	closeErr  error
+	closeErr       error
+	totalCalls     uint64
+	successes      uint64
+	failures       uint64
+	cancellations  uint64
+	totalDuration  time.Duration
 }
 
 type hostEntry struct {
@@ -74,12 +80,27 @@ type HostExecutorStatus struct {
 	InFlight   int
 }
 
+// HostExecutorMetrics is an immutable point-in-time counter snapshot.
+type HostExecutorMetrics struct {
+	Name           string
+	Generation     uint64
+	State          string
+	TotalCalls     uint64
+	ActiveCalls    int
+	Successes      uint64
+	Failures       uint64
+	Cancellations  uint64
+	TotalDuration  time.Duration
+	AverageDuration time.Duration
+}
+
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
 	mu             sync.RWMutex
 	entries        map[string]hostEntry
 	installations  map[uint64]map[string]struct{}
 	generations    map[uint64]*hostGeneration
+	metricHistory  map[uint64]HostExecutorMetrics
 	nextGeneration uint64
 	closed         bool
 	shutdownOnce   sync.Once
@@ -92,6 +113,7 @@ func NewHostRegistry() *HostRegistry {
 	return &HostRegistry{
 		entries:     make(map[string]hostEntry),
 		generations: make(map[uint64]*hostGeneration),
+		metricHistory: make(map[uint64]HostExecutorMetrics),
 		closeDone:   make(chan struct{}),
 	}
 }
@@ -234,9 +256,60 @@ func (r *HostRegistry) finalizeGeneration(generation *hostGeneration) error {
 	<-generation.drained
 	err := closeHostGeneration(generation)
 	r.mu.Lock()
+	r.recordGenerationMetricsLocked(generation, "closed")
 	delete(r.generations, generation.id)
 	r.mu.Unlock()
 	return err
+}
+
+// ExecutorMetrics returns active, draining, and retained closed-generation
+// metrics. Results are immutable snapshots sorted by executor name and ID.
+func (r *HostRegistry) ExecutorMetrics() []HostExecutorMetrics {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	metrics := make([]HostExecutorMetrics, 0, len(r.generations)+len(r.metricHistory))
+	for _, generation := range r.generations {
+		state := "active"
+		if generation.retired {
+			state = "draining"
+		}
+		metrics = append(metrics, generationMetrics(generation, state))
+	}
+	for _, snapshot := range r.metricHistory {
+		metrics = append(metrics, snapshot)
+	}
+	sort.Slice(metrics, func(i, j int) bool {
+		if metrics[i].Name == metrics[j].Name {
+			return metrics[i].Generation < metrics[j].Generation
+		}
+		return metrics[i].Name < metrics[j].Name
+	})
+	return metrics
+}
+
+func generationMetrics(generation *hostGeneration, state string) HostExecutorMetrics {
+	metrics := HostExecutorMetrics{
+		Name: generation.name, Generation: generation.id, State: state,
+		TotalCalls: generation.totalCalls, ActiveCalls: generation.inflight,
+		Successes: generation.successes, Failures: generation.failures,
+		Cancellations: generation.cancellations, TotalDuration: generation.totalDuration,
+	}
+	if metrics.TotalCalls > 0 {
+		metrics.AverageDuration = metrics.TotalDuration / time.Duration(metrics.TotalCalls)
+	}
+	return metrics
+}
+
+// recordGenerationMetricsLocked retains the final snapshot before removing a
+// retired generation. Caller holds r.mu.
+func (r *HostRegistry) recordGenerationMetricsLocked(generation *hostGeneration, state string) {
+	if r.metricHistory == nil {
+		r.metricHistory = make(map[uint64]HostExecutorMetrics)
+	}
+	r.metricHistory[generation.id] = generationMetrics(generation, state)
 }
 
 // ExecutorStatuses returns a stable snapshot of active and draining generations.
@@ -376,6 +449,8 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 			}
 			generation := current.generation
 			generation.inflight++
+			generation.totalCalls++
+			startedAt := time.Now()
 			generation.nextCallID++
 			callID := generation.nextCallID
 			if generation.activeCalls == nil {
@@ -384,11 +459,21 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 			generation.activeCalls[callID] = cancelCall
 			r.inflight.Add(1)
 			r.mu.Unlock()
+			var callErr error
 			defer func() {
 				cancelCall()
+				elapsed := time.Since(startedAt)
 				r.mu.Lock()
 				delete(generation.activeCalls, callID)
 				generation.inflight--
+				generation.totalDuration += elapsed
+				if callErr == nil {
+					generation.successes++
+				} else if errors.Is(callErr, context.Canceled) || errors.Is(callErr, context.DeadlineExceeded) {
+					generation.cancellations++
+				} else {
+					generation.failures++
+				}
 				if generation.retired && generation.inflight == 0 {
 					close(generation.drained)
 				}
@@ -402,6 +487,7 @@ func (r *HostRegistry) functionLocked(functionName, executorName string, paramet
 				Evaluation:   evaluation,
 			}
 			value, err := executeHostSafely(generation.executor, callContext, call)
+			callErr = err
 			if err != nil {
 				return Value{}, fmt.Errorf("host %s function %s: %w", executorName, functionName, err)
 			}
@@ -598,6 +684,9 @@ func (r *HostRegistry) CloseContext(ctx context.Context) error {
 			}
 			closeErr := errors.Join(closeErrors...)
 			r.mu.Lock()
+			for _, generation := range generations {
+				r.recordGenerationMetricsLocked(generation, "closed")
+			}
 			clear(r.generations)
 			r.closeErr = closeErr
 			close(done)
