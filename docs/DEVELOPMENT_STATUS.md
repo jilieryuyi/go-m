@@ -11673,3 +11673,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added parser/evaluator/standard-library expression tests for nested List Intersect, nested List Difference, Record Intersect with nested List fields, and Record equality when source field order differs.
 - Expected results are checked using runtime structural equality after materialization.
 - Exact-HEAD CI remains unverified; no successful run is claimed.
+
+
+### P9-93 — Multi-input and mixed-value set semantics (2026-12-06)
+
+- Added parser/evaluator/standard-library tests for Record Difference with nested List fields, mixed scalar/Record/List Intersect, three-list Intersect, and multi-list Difference.
+- The cases assert stable first-input output order and exclusion when a value occurs in any later Difference input.
+- Performance work remains measurement-led; no structural hash optimization is claimed. Exact-HEAD CI remains unverified.
