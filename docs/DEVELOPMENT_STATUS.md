@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-280 — Graceful Outbox Dispatcher shutdown
+
+- Added Dispatcher.Run(ctx, pollInterval) for continuous batch processing and graceful stop.
+- Cancellation stops further job submission, cancels in-flight callbacks, and releases both failed and not-yet-started claims through atomic retry. Shutdown finalization uses a bounded five-second context so caller cancellation does not suppress cleanup.
+- Added regression coverage for callback cancellation, unstarted task release, polling-loop stop, and nil-context rejection.
+- Callbacks must honor context cancellation; a callback that ignores it can delay shutdown. Cleanup can still fail under store unavailability or fencing, in which case lease expiry remains the recovery path. At-least-once delivery and downstream idempotency requirements are unchanged. See docs/P10-280.md.
+- Exact-HEAD formatting, compilation, unit tests, race checks, and vet have not been run locally. No passing test result is claimed.
+
 ## P10-279 — Durable Outbox crash recovery and stale-worker fencing
 
 - Added a file-backed recovery regression: Worker A claims and disappears; a separately opened store observes the persisted lease; after expiry Worker B reclaims the same record with a higher delivery generation.
