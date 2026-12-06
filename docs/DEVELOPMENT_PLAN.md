@@ -5878,3 +5878,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Follow-up: carry static semantic invocation substitutions into runtime without re-inferring from values; define lazy NativeFunction generic behavior; share specialization contracts with Closure and compiled call sites.
 
 - P9-168 follow-up: nested List inference is verified with materialized runtime values; lazy containers remain unforced during generic evidence collection unless declared type metadata is available.
+
+
+## P9-169 — Lazy NativeFunction generic specialization
+
+- Lazy native calls can specialize from already-completed thunk values without evaluating pending arguments. Validators remain lazy and the specialized return contract is checked after execution.
+- Next: attach semantic type metadata to invocation thunks, propagate static substitutions to runtime, and unify NativeFunction/Closure specialization.
