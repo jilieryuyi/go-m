@@ -426,6 +426,11 @@ func (s *TableIncrementalExecutionFileStore) RepairUnpublishedHistory(runID stri
 	if err := validateCheckpointRevisionSequence(revisions); err != nil {
 		return nil, fmt.Errorf("repair checkpoint history: %w", err)
 	}
+	if latest.Revision > 0 {
+		found := false
+		for _, revision := range revisions { if revision == latest.Revision { found = true; break } }
+		if !found { return nil, fmt.Errorf("latest revision %d is missing from checkpoint history", latest.Revision) }
+	}
 	unpublished := make([]uint64, 0)
 	for _, revision := range revisions {
 		if revision > latest.Revision { unpublished = append(unpublished, revision) }
