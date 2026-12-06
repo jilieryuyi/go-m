@@ -39,7 +39,7 @@ func TestDependencyGraphSCCsAreFilteredByDependencyKind(t *testing.T) {
 	assertCycles("type", graph.CyclicComponentsByKind(MemberDependencyType),
 		[]string{"TypeA", "TypeB"}, []string{"TypeSelf"})
 	assertCycles("union", graph.CyclicComponentsByKind(MemberDependencyValue|MemberDependencyType),
-		[]string{"ValueA", "ValueB"}, []string{"TypeA", "TypeB"}, []string{"TypeSelf"})
+		[]string{"ValueA", "ValueB"}, []string{"TypeA", "TypeB"}, []string{"MixedA", "MixedB"}, []string{"TypeSelf"})
 }
 
 func TestDependencyGraphMixedKindCycleDoesNotLeakIntoFilteredSCCs(t *testing.T) {
