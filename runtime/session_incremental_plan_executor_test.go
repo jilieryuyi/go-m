@@ -30,11 +30,18 @@ func TestExecuteIncrementalPlanRunsIndependentStepsAndBlocksDependents(t *testin
 }
 
 func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
-	program := parseSessionProgram(t, `section Main; A = 1;`)
+	program := parseSessionProgram(t, `section Main; A = 1; B = 2;`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 8)
 	if err != nil { t.Fatal(err) }
 	snapshot := session.PlanSnapshot()
-	plan := IncrementalExecutionPlan{CurrentRevision:8, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion(), Steps:[]IncrementalExecutionStep{{Index:0,Members:[]EvaluationPlanMember{{Identity:snapshot.Components[0].Members[0].Identity, Dependencies:snapshot.Components[0].Members[0].Dependencies}}}}}
+	plan := IncrementalExecutionPlan{CurrentRevision:8, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion()}
+	for i, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index:i}
+		for _, member := range component.Members {
+			step.Members = append(step.Members, EvaluationPlanMember{Identity:member.Identity, Dependencies:append([]semantic.MemberIdentity(nil), member.Dependencies...)})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	report, err := session.ExecuteIncrementalPlan(ctx, plan, 1)
@@ -42,7 +49,12 @@ func TestExecuteIncrementalPlanCancellationIsReturned(t *testing.T) {
 	if report.Completed != 0 || report.Failed != 0 || report.Blocked != 0 || len(report.Results) != 0 {
 		t.Fatalf("pre-canceled execution must not publish work: %+v", report)
 	}
-	if len(report.Steps) != 1 || report.Steps[0].State != IncrementalStepReady {
-		t.Fatalf("pre-canceled execution must leave the unstarted step ready: %+v", report.Steps)
+	if len(report.Steps) != 2 {
+		t.Fatalf("steps = %d, want two independent steps: %+v", len(report.Steps), report.Steps)
+	}
+	for _, step := range report.Steps {
+		if step.State != IncrementalStepReady {
+			t.Fatalf("pre-canceled execution must leave every unstarted step ready: %+v", report.Steps)
+		}
 	}
 }
