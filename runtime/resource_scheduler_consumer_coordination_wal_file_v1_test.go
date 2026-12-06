@@ -181,3 +181,15 @@ func TestFileResourceRecoveryTaskConsumerWALV1WriterLockSyncFailureCleansUp(t *t
 		t.Fatalf("failed acquisition left lock file: stat error=%v", err)
 	}
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1CloseReleasesLockWithoutOpenFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	if err := wal.file.Close(); err != nil { t.Fatal(err) }
+	wal.file = nil // model an append failure that already closed the WAL descriptor
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Close left writer lock behind: stat error=%v", err)
+	}
+}
