@@ -6074,3 +6074,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve nested evidence-path prefix matching.
 - [ ] Add generic signature construction from a future generic declaration syntax or external signature provider.
 - [ ] Run local Go tests and restore a reliable CI signal with retrievable job logs.
+
+
+## P9-209 — Stable subtype relation identity and source locations
+
+- [x] Add a source-aware subtype-relation API while preserving the existing endpoint-only API.
+- [x] Assign deterministic identity to each logical directed subtype relation.
+- [x] Preserve relation identity and optional source spans through clone, merge, fingerprints, and graph snapshots.
+- [x] Carry relation metadata on lower/upper solver arcs and expose it in structured propagation evidence.
+- [x] Deep-copy nested relation locations in diagnostic snapshots.
+- [x] Add lower/upper propagation, identity stability, fingerprint invalidation, and snapshot-detachment regressions.
+- [ ] Populate relation spans automatically from AST-driven generic inference.
+- [ ] Run gofmt, semantic/full Go tests, race detection, vet, and fuzz campaigns on the exact commit.
