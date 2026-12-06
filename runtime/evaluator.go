@@ -647,10 +647,15 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.leftTableDone || pair.rightTableDone {
 				if pair.leftTableDone && pair.rightTableDone {
-					if err := invokeTableIteratorClose(pair.leftTableIterator); err != nil { return false, err }
+					leftCloseErr := invokeTableIteratorClose(pair.leftTableIterator)
 					pair.leftTableIterator = nil
-					if err := invokeTableIteratorClose(pair.rightTableIterator); err != nil { return false, err }
+					rightCloseErr := invokeTableIteratorClose(pair.rightTableIterator)
 					pair.rightTableIterator = nil
+					if leftCloseErr != nil || rightCloseErr != nil {
+						state.terminalErr = errors.Join(leftCloseErr, rightCloseErr)
+						state.finish(false)
+						return false, state.terminalErr
+					}
 					state.popPending()
 					continue
 				}
