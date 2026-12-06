@@ -13568,3 +13568,11 @@ P10-218 validation note: GitHub Actions run 47676981202 and its retry both faile
 - Returns one event, a clean closed-stream result, or the caller's context error. Nil subscription/context are rejected; pre-canceled context takes precedence over buffered events.
 - Added regressions for normal delivery, close behavior, pre-canceled contexts, and cancellation with buffered events.
 - Commits: d90bc61, 9582427, 2388381. Exact-HEAD formatting, compilation, focused/full tests, race detection, and vet remain unverified. The workflow lookup for the documentation commit returned no runs; this is not a passing validation result. See docs/P10-219.md.
+
+
+## P10-220 — Atomic replay-to-live task event handoff (2026-12-07)
+
+- Added optional `ResourceRecoveryTaskEventReplayStore` and `SubscribeTaskEventsFrom(ctx, filter, afterSequence, buffer)` to both built-in stores and the scheduler facade.
+- Replay snapshot and live-subscription registration are serialized with task-event commits under the store mutex, closing the replay/subscribe race: every committed event is either in replay or delivered live.
+- Added memory/file tests for cursor filtering, live continuation, cancellation, and persisted sequence continuity.
+- Commits: 8c5eb21, 837c020, 0413178. Exact-HEAD gofmt, compilation, focused/full tests, race detection, and vet remain unverified. See docs/P10-220.md.
