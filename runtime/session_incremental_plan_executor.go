@@ -1,0 +1,107 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	goruntime "runtime"
+	"sync"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// IncrementalExecutionReport is the detached outcome of executing an SCC plan.
+type IncrementalExecutionReport struct {
+	Steps []IncrementalStepStatus
+	Results map[semantic.MemberIdentity]IncrementalMemberResult
+	Completed int
+	Failed int
+	Blocked int
+}
+
+// ExecuteIncrementalPlan evaluates all runnable SCC steps with bounded
+// parallelism. Each worker receives its own EvaluationContext: evaluation
+// contexts track a single active thunk chain and must not be shared by
+// independent goroutines. A failed step blocks its transitive dependents while
+// independent branches continue. The first step error is returned alongside
+// the complete partial report.
+func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan IncrementalExecutionPlan, maxWorkers int) (IncrementalExecutionReport, error) {
+	report := IncrementalExecutionReport{Results: make(map[semantic.MemberIdentity]IncrementalMemberResult)}
+	if s == nil || s.result == nil {
+		return report, fmt.Errorf("nil M evaluation session")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if maxWorkers <= 0 {
+		maxWorkers = goruntime.GOMAXPROCS(0)
+		if maxWorkers < 1 { maxWorkers = 1 }
+	}
+	if maxWorkers > len(plan.Steps) { maxWorkers = len(plan.Steps) }
+	if maxWorkers == 0 {
+		report.Steps = NewIncrementalExecutionTracker(plan).Snapshot()
+		return report, nil
+	}
+
+	tracker := NewIncrementalExecutionTracker(plan)
+	type outcome struct {
+		index int
+		results []IncrementalMemberResult
+		err error
+	}
+	outcomes := make(chan outcome, len(plan.Steps))
+	running := 0
+	var firstErr error
+	var resultMu sync.Mutex
+
+	launch := func(index int) error {
+		if err := tracker.Start(index); err != nil { return err }
+		running++
+		go func() {
+			// EvaluationContext is intentionally per-step, not shared by workers.
+			evalContext := NewEvaluationContextWithContext(ctx)
+			results, err := s.EvaluateIncrementalStep(plan, index, evalContext)
+			outcomes <- outcome{index:index, results:results, err:err}
+		}()
+		return nil
+	}
+
+	for {
+		if ctx.Err() == nil {
+			for running < maxWorkers {
+				ready := tracker.Ready()
+				if len(ready) == 0 { break }
+				if err := launch(ready[0]); err != nil {
+					report.Steps = tracker.Snapshot()
+					return report, err
+				}
+			}
+		}
+		if running == 0 { break }
+		completed := <-outcomes
+		running--
+		if completed.err != nil {
+			_ = tracker.Fail(completed.index, completed.err)
+			if firstErr == nil { firstErr = completed.err }
+		} else {
+			if err := tracker.Complete(completed.index); err != nil {
+				if firstErr == nil { firstErr = err }
+			}
+			resultMu.Lock()
+			for _, result := range completed.results {
+				report.Results[result.Identity] = result
+			}
+			resultMu.Unlock()
+		}
+		if ctx.Err() != nil && firstErr == nil { firstErr = ctx.Err() }
+	}
+	report.Steps = tracker.Snapshot()
+	for _, step := range report.Steps {
+		switch step.State {
+		case IncrementalStepCompleted: report.Completed++
+		case IncrementalStepFailed: report.Failed++
+		case IncrementalStepBlocked: report.Blocked++
+		}
+	}
+	if firstErr == nil && ctx.Err() != nil { firstErr = ctx.Err() }
+	return report, firstErr
+}
