@@ -88,7 +88,10 @@ func ReadResourceRecoveryTaskConsumerWALFrameV1(reader io.Reader) (ResourceRecov
 		if errors.Is(err, io.EOF) && n == 0 {
 			return ResourceRecoveryTaskConsumerWALFrameV1{}, io.EOF
 		}
-		return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("%w: header: %v", ErrResourceRecoveryTaskConsumerWALTruncatedFrame, err)
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("%w: header: %v", ErrResourceRecoveryTaskConsumerWALTruncatedFrame, err)
+		}
+		return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("read WAL frame header: %w", err)
 	}
 	if string(header[:4]) != resourceRecoveryTaskConsumerWALMagicV1 {
 		return ResourceRecoveryTaskConsumerWALFrameV1{}, ErrResourceRecoveryTaskConsumerWALInvalidMagic
@@ -107,7 +110,10 @@ func ReadResourceRecoveryTaskConsumerWALFrameV1(reader io.Reader) (ResourceRecov
 	}
 	payload := make([]byte, int(payloadLength))
 	if _, err := io.ReadFull(reader, payload); err != nil {
-		return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("%w: payload: %v", ErrResourceRecoveryTaskConsumerWALTruncatedFrame, err)
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("%w: payload: %v", ErrResourceRecoveryTaskConsumerWALTruncatedFrame, err)
+		}
+		return ResourceRecoveryTaskConsumerWALFrameV1{}, fmt.Errorf("read WAL frame payload: %w", err)
 	}
 	want := binary.BigEndian.Uint32(header[18:22])
 	if got := resourceRecoveryTaskConsumerWALChecksumV1(header[4:18], payload); got != want {
