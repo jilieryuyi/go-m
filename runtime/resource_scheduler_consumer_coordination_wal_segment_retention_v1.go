@@ -63,7 +63,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 		}
 	}
 	if segment == nil { return proof, fmt.Errorf("sealed WAL segment %q is absent from manifest", segmentID) }
-	data, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, *segment)
+	data, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentWithLeaseV1(directory, *segment)
 	if err != nil { return proof, err }
 
 	snapshotReader, ok := r.Committer.Coordination.(resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1)

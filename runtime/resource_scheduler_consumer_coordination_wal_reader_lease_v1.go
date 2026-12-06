@@ -63,3 +63,19 @@ func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
  if errors.Is(err,os.ErrNotExist){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else if err!=nil{re=err}else if !os.SameFile(l.info,cur){re=ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}else{re=os.Remove(l.path);if re==nil{re=syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(l.path))}}
  return errors.Join(re,f.Close())
 }
+
+ 
+// ReadVerifiedResourceRecoveryTaskConsumerWALSegmentWithLeaseV1 protects the
+// complete filesystem read against concurrent retention. Returned bytes are
+// detached from the file; the lease is released after verification and close.
+func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentWithLeaseV1(
+ directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1,
+) ([]byte,error) {
+ lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory)
+ if err!=nil{return nil,fmt.Errorf("acquire WAL segment reader lease: %w",err)}
+ data,readErr:=ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory,segment)
+ releaseErr:=lease.Release()
+ if readErr!=nil{return nil,errors.Join(readErr,releaseErr)}
+ if releaseErr!=nil{return nil,fmt.Errorf("release WAL segment reader lease: %w",releaseErr)}
+ return data,nil
+}
