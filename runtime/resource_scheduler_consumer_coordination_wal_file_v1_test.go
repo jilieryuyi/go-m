@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestFileResourceRecoveryTaskConsumerWALV1AppendAndRecoverTail(t *testing.T) {
@@ -237,4 +239,76 @@ func mustReadWALForTest(t *testing.T, path string) []byte {
 	data, err := os.ReadFile(path)
 	if err != nil { t.Fatal(err) }
 	return data
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1CrossProcessWriterLock(t *testing.T) {
+	const helperEnv = "GO_M_WAL_LOCK_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		path := os.Getenv("GO_M_WAL_LOCK_PATH")
+		ready := os.Getenv("GO_M_WAL_LOCK_READY")
+		release := os.Getenv("GO_M_WAL_LOCK_RELEASE")
+		wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+		if err != nil { t.Fatalf("child open WAL: %v", err) }
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { t.Fatalf("child signal ready: %v", err) }
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if _, err := os.Stat(release); err == nil { break }
+			if time.Now().After(deadline) { t.Fatal("child timed out waiting for release signal") }
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := wal.Close(); err != nil { t.Fatalf("child close WAL: %v", err) }
+		return
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal")
+	ready := filepath.Join(dir, "child.ready")
+	release := filepath.Join(dir, "child.release")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestFileResourceRecoveryTaskConsumerWALV1CrossProcessWriterLock$")
+	cmd.Env = append(os.Environ(),
+		helperEnv+"=1",
+		"GO_M_WAL_LOCK_PATH="+path,
+		"GO_M_WAL_LOCK_READY="+ready,
+		"GO_M_WAL_LOCK_RELEASE="+release,
+	)
+	if output, err := cmd.StdoutPipe(); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = output
+	}
+	if err := cmd.Start(); err != nil { t.Fatalf("start child process: %v", err) }
+	defer func() {
+		_ = os.WriteFile(release, []byte("release"), 0600)
+		if cmd.Process != nil { _ = cmd.Process.Kill() }
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil { break }
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatal("child process did not acquire WAL lock in time")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
+		_ = os.WriteFile(release, []byte("release"), 0600)
+		t.Fatalf("parent open while child holds lock error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
+	}
+	if err := os.WriteFile(release, []byte("release"), 0600); err != nil { t.Fatal(err) }
+	if err := cmd.Wait(); err != nil { t.Fatalf("child process failed: %v", err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatalf("parent could not acquire lock after child exit: %v", err) }
+	if err := reopened.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestFileResourceRecoveryTaskConsumerWALV1CloseReportsMissingWriterLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(path + ".lock"); err != nil { t.Fatal(err) }
+	if err := wal.Close(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+		t.Fatalf("Close after external lock removal error=%v want ErrResourceRecoveryTaskConsumerWALLockLost", err)
+	}
 }
