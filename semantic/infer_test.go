@@ -1874,3 +1874,31 @@ func TestInferTypesFixedPointDoesNotDuplicateDiagnostics(t *testing.T) {
 		t.Fatalf("fixed-point passes emitted %d copies of branch diagnostic: %#v", count, inferred.Diagnostics)
 	}
 }
+
+
+func TestTypeInferenceExposesDetachedLetBindingTypes(t *testing.T) {
+	program, inferred := inferSource(t, "let value = 40, calculate = (x as number) => x + value in calculate(2)")
+	letExpr, ok := program.Expression.(*ast.LetExpr)
+	if !ok { t.Fatalf("program expression = %T, want let expression", program.Expression) }
+	valueType, ok := inferred.BindingTypeFor(letExpr.Bindings[0])
+	if !ok || valueType.String() != "number" {
+		t.Fatalf("value binding type = %s, present=%v; want number", valueType.String(), ok)
+	}
+	functionType, ok := inferred.BindingTypeFor(letExpr.Bindings[1])
+	if !ok || functionType.Kind != TypeFunction || functionType.Return == nil || functionType.Return.String() != "number" {
+		t.Fatalf("function binding type = %s, present=%v; want function returning number", functionType.String(), ok)
+	}
+	valueType.Name = "mutated"
+	if got, _ := inferred.BindingTypeFor(letExpr.Bindings[0]); got.String() != "number" {
+		t.Fatalf("mutating returned binding type changed inference: %s", got.String())
+	}
+	snapshot := inferred.Snapshot()
+	snapshotType, ok := snapshot.BindingTypeFor(letExpr.Bindings[0])
+	if !ok || snapshotType.String() != "number" {
+		t.Fatalf("snapshot binding type = %s, present=%v; want number", snapshotType.String(), ok)
+	}
+	snapshotType.Name = "snapshot mutation"
+	if got, _ := inferred.BindingTypeFor(letExpr.Bindings[0]); got.String() != "number" {
+		t.Fatalf("mutating snapshot binding type changed original inference: %s", got.String())
+	}
+}
