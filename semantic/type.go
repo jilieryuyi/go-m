@@ -410,44 +410,11 @@ func typeStringValue(t Type, active map[*Type]bool) string {
 	}
 }
 
-// cloneType returns an independent copy of a semantic type graph. Pointer
-// nodes are memoized before their children are copied so shared subgraphs stay
-// shared and recursive graphs terminate.
+// cloneType is the internal defensive-copy entry point. Keep all callers on
+// the graph-aware implementation shared with the public CloneType API and the
+// generic-instantiation cache.
 func cloneType(source Type) Type {
-	return cloneTypeValue(source, make(map[*Type]*Type))
-}
-
-func cloneTypePointer(source *Type, memo map[*Type]*Type) *Type {
-	if source == nil {
-		return nil
-	}
-	if existing, ok := memo[source]; ok {
-		return existing
-	}
-	cloned := new(Type)
-	memo[source] = cloned
-	*cloned = cloneTypeValue(*source, memo)
-	return cloned
-}
-
-func cloneTypeValue(source Type, memo map[*Type]*Type) Type {
-	result := source
-	result.Item = cloneTypePointer(source.Item, memo)
-	result.Row = cloneTypePointer(source.Row, memo)
-	result.Return = cloneTypePointer(source.Return, memo)
-	if source.Fields != nil {
-		result.Fields = make([]TypeField, len(source.Fields))
-		for index, field := range source.Fields {
-			result.Fields[index] = TypeField{Name: field.Name, Type: cloneTypeValue(field.Type, memo), Optional: field.Optional}
-		}
-	}
-	if source.Parameters != nil {
-		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
-		for index, parameter := range source.Parameters {
-			result.Parameters[index] = FunctionTypeParameter{Name: parameter.Name, Type: cloneTypeValue(parameter.Type, memo), Optional: parameter.Optional}
-		}
-	}
-	return result
+	return cloneTypeGraph(source)
 }
 
  
