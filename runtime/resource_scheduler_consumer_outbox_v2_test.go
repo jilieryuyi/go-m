@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -97,4 +98,29 @@ func TestOutboxListReturnsDetachedPayload(t *testing.T) {
 	list[0].Payload[0] = 'X'
 	again, err := adapter.ListOutbox(ctx)
 	if err != nil || string(again[0].Payload) != "payload" { t.Fatalf("payload was not detached: %+v %v", again, err) }
+}
+
+func TestOutboxSurvivesFileStoreReopen(t *testing.T) {
+	ctx := context.Background()
+	seed, token := newV2OwnershipFixture(t)
+	snapshot, err := seed.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "coordination.json")
+	fileStore, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	if err := fileStore.CompareAndSwap(ctx, 0, snapshot); err != nil { t.Fatal(err) }
+	adapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(fileStore)
+	if err != nil { t.Fatal(err) }
+	if err := adapter.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if err := adapter.CommitFencedOutbox(ctx, token, "file-effect", "file-outbox", []byte("durable")); err != nil { t.Fatal(err) }
+
+	reopened, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(path)
+	if err != nil { t.Fatal(err) }
+	reopenedAdapter, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(reopened)
+	if err != nil { t.Fatal(err) }
+	records, err := reopenedAdapter.ListOutbox(ctx)
+	if err != nil { t.Fatal(err) }
+	if len(records) != 1 || records[0].ID != "file-outbox" || string(records[0].Payload) != "durable" {
+		t.Fatalf("reopened outbox = %+v", records)
+	}
 }
