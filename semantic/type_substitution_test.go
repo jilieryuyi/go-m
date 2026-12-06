@@ -68,3 +68,41 @@ func TestInstantiateGenericTypeIsDetached(t *testing.T) {
 	if signature.Parameters[0].Type.Kind != TypeVariable { t.Fatal("signature was mutated") }
 	if got.Return.Fields[0].Name != "id" { t.Fatal("instantiated parameter and return share mutable fields") }
 }
+
+
+func TestSubstituteTypeHandlesDeeplyNestedTypes(t *testing.T) {
+	const depth = 20000
+	source := genericTestVariable("T")
+	for index := 0; index < depth; index++ {
+		child := source
+		source = Type{Kind: TypeList, Item: &child}
+	}
+
+	got := SubstituteType(source, map[string]Type{"T": primitive("number")})
+	for index := 0; index < depth; index++ {
+		if got.Kind != TypeList || got.Item == nil {
+			t.Fatalf("substitution stopped at depth %d", index)
+		}
+		got = *got.Item
+	}
+	if got.Kind != TypePrimitive || got.Name != "number" {
+		t.Fatalf("substitution leaf = %#v, want primitive number", got)
+	}
+}
+
+func TestSubstituteTypePreservesSharedPointerSubgraphs(t *testing.T) {
+	shared := Type{Kind: TypeList, Item: typePointer(genericTestVariable("T"))}
+	source := Type{
+		Kind: TypeFunction,
+		Item: &shared,
+		Row: &shared,
+		Return: &shared,
+	}
+	got := SubstituteType(source, map[string]Type{"T": primitive("number")})
+	if got.Item == nil || got.Item != got.Row || got.Item != got.Return {
+		t.Fatal("substitution did not preserve shared pointer-node identity")
+	}
+	if got.Item.String() != "list<number>" {
+		t.Fatalf("shared substituted node = %s", got.Item.String())
+	}
+}
