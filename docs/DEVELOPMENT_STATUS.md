@@ -12589,3 +12589,12 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Confirmed the current relation representation retains one primary declaration span per logical subtype edge; multiple declaration spans require a compatible model extension and remain open work.
 - The inference cache stores successful substitutions only; failed diagnostics are not cache entries.
 - Local Go validation was not run; recent Actions runs failed before runner allocation.
+
+
+## P9-215 — Multi-origin generic subtype relation provenance (2026-12-06)
+
+- `GenericTypeRelation` retains every distinct declaration span in canonical `Locations`, while `Location` remains the primary compatibility span.
+- Duplicate endpoint pairs enrich one logical edge; repeated spans are deduplicated and relation IDs remain endpoint-derived.
+- Merge, Clone, Fingerprint, propagation evidence, diagnostic cloning, Related output, and graph snapshots now preserve all locations.
+- Added regressions covering multiple source files, primary-span compatibility, duplicate suppression, merge/fingerprint behavior, deep-copy isolation, propagation evidence, diagnostics, and graph snapshots.
+- Go formatting and test execution remain unverified pending a functioning Actions runner.
