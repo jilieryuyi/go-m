@@ -12939,3 +12939,5 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - The Ready index remains maintained alongside counters. Expired lease discovery still scans Running tasks; an expiry index is a separate follow-up and must account for lease renewal, reclamation, cancellation, and recovery.
 - Implementation: ff57cb6bfd45a13fada107e2e461df5b9f5af78b. Restore integration: e66492ac71ce5c3c44e1d2421f46431999e5ab90. Tests/benchmarks: 7cc1404ff3dedea74257951653ca68ea567c972a.
 - Go tests, race checks, and benchmarks have not been executed in this environment. CI status must be checked at the latest source revision; zero-step runner failures are not test results.
+
+- Follow-up test hardening: the counter consistency helper now compares the full seven-state domain, including zero-count states, so transitions that leave a state at zero are checked as well (test commit e82fc9c7d6304a85db2e6af10c7091fc1c2bf550).
