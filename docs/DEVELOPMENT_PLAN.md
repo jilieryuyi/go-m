@@ -6096,3 +6096,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a signature-level regression proving a declared relation's source span reaches propagated conflict evidence.
 - [ ] Populate source spans for structural (non-variable) dependent-bound constraints and retain their originating AST path.
 - [ ] Run gofmt, `go test ./...`, `go test -race ./...`, `go vet ./...`, and fuzz campaigns on an exact commit.
+
+
+## P9-211 — Structural dependent-bound relation provenance
+
+- [x] Add a location-aware structural generic-bound collector while retaining the existing location-free helper.
+- [x] Thread the originating lower/upper bound span through nullable, list, table, record, and callback recursion.
+- [x] Create nested variable-to-variable relations through `AddSubtypeRelationAt`.
+- [x] Wire `GenericSignature.InstantiateCached` to pass the active dependent-bound declaration span.
+- [x] Add a Record → Table → Record → List regression for nested relation identity and exact declaration span.
+- [ ] Add end-to-end conflict diagnostics proving nested structural relation spans are visible alongside argument evidence.
+- [ ] Run gofmt, `go test ./...`, race detection, vet, and fuzz campaigns on an exact commit.
