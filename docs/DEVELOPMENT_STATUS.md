@@ -99,6 +99,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The regression checks that parameter names are discarded when positional labels disagree, Optional is retained if either callable accepts omission, and requiredness is retained when both require the argument.
 - Exact-HEAD CI and local Go execution remain pending; no passing test result is claimed.
 
+### P9-148 — Canonical Nullable Join normalization
+
+- Added a post-order normalization task to the iterative nested-type composer. Nullable Join wrappers are normalized only after their child result is available, so `nullable<any>` collapses to the canonical `any` representation.
+- The normalization applies recursively inside structural containers, not only at the root.
+- Corrected the earlier Optional/Any regression: `effectiveFunctionParameterType` delegates to `NullableType`, and `NullableType(any)` is canonical `any`, not a retained `nullable<any>` node.
+- Added regressions for nullable primitive Join, operand-order stability, nested list normalization, and idempotent canonical shape.
+- Exact-HEAD CI and local Go execution remain pending; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
