@@ -1043,6 +1043,7 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-83 — Unify semantic type graph cloning](docs/P9-83.md)
 - [P9-107 — Align semantic function equality with optional parameter domains](docs/P9-107.md)
 - [P9-108 — Unify public type equality and optional function parameter domains](docs/P9-108.md)
+- [P9-109 — Align recursive type equality with fingerprint identity](docs/P9-109.md)
 
 - [P9-84 — Defer List.Distinct resource charges until demand](docs/P9-84.md)
 
