@@ -5864,3 +5864,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Required fields reject optional actual fields.
 - Nested optional Record/List paths propagate generic evidence and reject contradictory evidence atomically.
 - Next: trace instantiated semantic types into runtime native/closure invocation and verify how runtime type validation handles unresolved type variables.
+
+
+## P9-167 — Runtime NativeFunction generic instantiation
+
+- Runtime can now create an isolated NativeFunction descriptor specialized by semantic type substitutions, including nested parameter and return types.
+- Generic specialization does not yet happen automatically during evaluator dispatch. Next: trace semantic invocation results into evaluator calls and unify specialized native/closure invocation contracts.
