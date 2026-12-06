@@ -103,6 +103,7 @@ func RestoreTableIncrementalExecutionRun(
 		}
 		run.snapshot.Tasks[index]=status
 	}
+	run.rebuildTaskStateCountsLocked()
 	run.snapshot.State=snapshot.State
 	if !validIncrementalRunState(snapshot.State){return nil,fmt.Errorf("snapshot has invalid run state %q",snapshot.State)}
 	run.snapshot.UpdatedAt=snapshot.UpdatedAt
