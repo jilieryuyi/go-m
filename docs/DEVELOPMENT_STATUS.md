@@ -13452,3 +13452,13 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Continue processing independent resources after an individual cleanup failure and return an aggregate error containing all failures.
 - Record each retry outcome in the manager audit stream and honor cancellation between attempts.
 - Added coverage for deterministic ordering, partial recovery, aggregate errors, and pre-canceled contexts. Compilation, tests, race detection, and vet remain unverified.
+
+ 
+## P10-208 — Bounded resource recovery scheduler (2026-12-06)
+
+- Added ResourceRecoveryScheduler with a fixed worker count and bounded queue capacity.
+- Added per-resource task deduplication, configurable retry limits, and capped exponential backoff.
+- Added ScheduleContext so callers can cancel queued/running retries; cancellation interrupts backoff and is passed to ResourceManager.RetryCleanup.
+- Added scheduler statistics for queued/running tasks, attempts, successes, and failures.
+- Close stops new scheduling, drains accepted tasks, and supports caller-bounded waiting; if the wait context expires, shutdown continues in the background.
+- Added tests for retry success, deduplication, retry exhaustion, task cancellation, close waiting, and post-close rejection. Build, tests, race detection, and vet remain unverified.
