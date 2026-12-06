@@ -18,6 +18,7 @@ import (
 type EvaluationSession struct {
 	mu                        sync.RWMutex
 	executionGate             chan struct{}
+	lifecycle                 atomic.Uint32
 	revision                  uint64
 	evaluator                 *Evaluator
 	program                   *ast.Program
@@ -66,6 +67,59 @@ type EvaluationSessionOptions struct {
 }
 
 
+
+var (
+	ErrEvaluationSessionClosed  = fmt.Errorf("M evaluation session is closed")
+	ErrEvaluationSessionClosing = fmt.Errorf("M evaluation session is closing")
+)
+
+type EvaluationSessionState uint32
+
+const (
+	EvaluationSessionOpen EvaluationSessionState = iota
+	EvaluationSessionClosing
+	EvaluationSessionClosed
+)
+
+// State returns the current lifecycle state without waiting for execution.
+func (s *EvaluationSession) State() EvaluationSessionState {
+	if s == nil {
+		return EvaluationSessionClosed
+	}
+	return EvaluationSessionState(s.lifecycle.Load())
+}
+
+// Close prevents new execution and waits for the current owner to leave the
+// session. If ctx expires, the close is aborted and the session becomes open
+// again; the active execution is never interrupted by Close itself.
+func (s *EvaluationSession) Close(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !s.lifecycle.CompareAndSwap(uint32(EvaluationSessionOpen), uint32(EvaluationSessionClosing)) {
+		switch s.State() {
+		case EvaluationSessionClosed:
+			return nil
+		default:
+			return ErrEvaluationSessionClosing
+		}
+	}
+	select {
+	case <-ctx.Done():
+		s.lifecycle.CompareAndSwap(uint32(EvaluationSessionClosing), uint32(EvaluationSessionOpen))
+		return ctx.Err()
+	case <-s.executionGate:
+	}
+	// We own the execution gate, so no execution can still be mutating the
+	// session. Publish Closed before returning the token to queued callers.
+	s.lifecycle.Store(uint32(EvaluationSessionClosed))
+	s.executionGate <- struct{}{}
+	return nil
+}
+
 // acquireExecution serializes mutations of one session while allowing callers
 // to abandon the wait when their request context is canceled.
 func (s *EvaluationSession) acquireExecution(ctx context.Context) (func(), error) {
@@ -74,6 +128,12 @@ func (s *EvaluationSession) acquireExecution(ctx context.Context) (func(), error
 	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if state := s.State(); state != EvaluationSessionOpen {
+		if state == EvaluationSessionClosed {
+			return nil, ErrEvaluationSessionClosed
+		}
+		return nil, ErrEvaluationSessionClosing
 	}
 	select {
 	case <-ctx.Done():
