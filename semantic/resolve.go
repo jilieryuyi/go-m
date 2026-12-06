@@ -293,20 +293,31 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 }
 
 
-// recordCapture records outer lexical variables referenced by a function.
+// recordCapture records every function environment that must retain an
+// outer binding. A nested closure may reference a value that its enclosing
+// function never mentions directly; each intervening closure must therefore
+// carry that value until the inner closure is created.
 func (r *Resolution) recordCapture(referenceScope, declarationScope *Scope, symbol *Symbol) {
 	if r == nil || symbol == nil || declarationScope == nil { return }
 	if symbol.Kind != SymbolLetBinding && symbol.Kind != SymbolParameter && symbol.Kind != SymbolEach { return }
-	var functionScope *Scope
-	for current := referenceScope; current != nil; current = current.Parent { if current.Kind == ScopeFunction { functionScope = current; break } }
-	if functionScope == nil { return }
-	isOuter := false
-	for current := functionScope.Parent; current != nil; current = current.Parent { if current == declarationScope { isOuter = true; break } }
-	if !isOuter { return }
-	function, ok := functionScope.Owner.(*ast.FunctionExpr)
-	if !ok || function == nil { return }
-	for _, existing := range r.Captures[function] { if existing == symbol { return } }
-	r.Captures[function] = append(r.Captures[function], symbol)
+	for current := referenceScope; current != nil; current = current.Parent {
+		if current.Kind != ScopeFunction { continue }
+		// A function only needs to capture bindings that already exist outside
+		// its activation scope. Locals declared inside an enclosing function
+		// belong to that activation and must not become captures of the parent.
+		isOuter := false
+		for ancestor := current.Parent; ancestor != nil; ancestor = ancestor.Parent {
+			if ancestor == declarationScope { isOuter = true; break }
+		}
+		if !isOuter { continue }
+		function, ok := current.Owner.(*ast.FunctionExpr)
+		if !ok || function == nil { continue }
+		alreadyCaptured := false
+		for _, existing := range r.Captures[function] {
+			if existing == symbol { alreadyCaptured = true; break }
+		}
+		if !alreadyCaptured { r.Captures[function] = append(r.Captures[function], symbol) }
+	}
 }
 
 // CapturedSymbols returns captured symbols in first-reference order.
