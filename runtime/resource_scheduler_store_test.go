@@ -424,3 +424,87 @@ func TestResourceRecoverySchedulerPropagatesCanceledPrerequisite(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("child task = (%+v, %v, %v)", got, ok, err) }
 	if got.State != ResourceRecoveryTaskCanceled { t.Fatalf("child state = %q, want canceled", got.State) }
 }
+
+
+func TestResourceRecoverySchedulerPauseResume(t *testing.T) {
+	manager := NewResourceManager()
+	var calls int
+	lease, _, err := manager.Acquire(context.Background(), "lifecycle", "resume", func(context.Context) (any, func(context.Context) error, error) {
+		return "resume", func(context.Context) error {
+			calls++
+			if calls == 1 { return errors.New("initial failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1, MaxAttempts: 1})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Pause(); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("lifecycle", "resume"); err != nil { t.Fatal(err) }
+	if stats := scheduler.Stats(); stats.Queued != 1 || stats.Running != 0 { t.Fatalf("paused scheduler dispatched work: %+v", stats) }
+	if err := scheduler.Resume(); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	record, ok, err := scheduler.Task(context.Background(), "lifecycle", "resume")
+	if err != nil || !ok { t.Fatalf("task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskSucceeded { t.Fatalf("task state = %q, want succeeded", record.State) }
+}
+
+func TestResourceRecoverySchedulerCancelsQueuedTaskWhilePaused(t *testing.T) {
+	manager := NewResourceManager()
+	lease, _, err := manager.Acquire(context.Background(), "lifecycle", "cancel-queued", func(context.Context) (any, func(context.Context) error, error) {
+		return "cancel-queued", func(context.Context) error { return errors.New("initial failure") }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Pause(); err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("lifecycle", "cancel-queued"); err != nil { t.Fatal(err) }
+	if err := scheduler.CancelTask("lifecycle", "cancel-queued"); err != nil { t.Fatal(err) }
+	record, ok, err := scheduler.Task(context.Background(), "lifecycle", "cancel-queued")
+	if err != nil || !ok { t.Fatalf("task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskCanceled { t.Fatalf("task state = %q, want canceled", record.State) }
+	if stats := scheduler.Stats(); stats.Canceled != 1 || stats.Queued != 0 { t.Fatalf("cancel stats = %+v", stats) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+}
+
+func TestResourceRecoverySchedulerCancelsRunningTask(t *testing.T) {
+	manager := NewResourceManager()
+	started := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "lifecycle", "cancel-running", func(context.Context) (any, func(context.Context) error, error) {
+		return "cancel-running", func(ctx context.Context) error {
+			select { case <-started: default: close(started) }
+			<-ctx.Done()
+			return ctx.Err()
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	scheduler, err := NewResourceRecoveryScheduler(manager, ResourceRecoverySchedulerConfig{Workers: 1, MaxAttempts: 2})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.Schedule("lifecycle", "cancel-running"); err != nil { t.Fatal(err) }
+	select { case <-started: case <-time.After(time.Second): t.Fatal("cleanup callback did not start") }
+	if err := scheduler.CancelTask("lifecycle", "cancel-running"); err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+	record, ok, err := scheduler.Task(context.Background(), "lifecycle", "cancel-running")
+	if err != nil || !ok { t.Fatalf("task = (%+v, %v, %v)", record, ok, err) }
+	if record.State != ResourceRecoveryTaskCanceled { t.Fatalf("task state = %q, want canceled", record.State) }
+}
+
+func TestResourceRecoverySchedulerRejectsCancelOfUnknownTask(t *testing.T) {
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{})
+	if err != nil { t.Fatal(err) }
+	if err := scheduler.CancelTask("missing", "task"); !errors.Is(err, ErrResourceRecoveryTaskNotFound) {
+		t.Fatalf("CancelTask error = %v, want ErrResourceRecoveryTaskNotFound", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := scheduler.Close(ctx); err != nil { t.Fatal(err) }
+}
