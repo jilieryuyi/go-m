@@ -77,6 +77,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The matrix directly exercises the unified composition helper, including contravariant parameter-domain switching and covariant return composition.
 - The first exact-HEAD Actions attempt (run #10987) failed across all five jobs; GitHub returned no step metadata and the job-log download endpoints returned 404, so this does not identify a source-level failure. Failed jobs were re-queued for retry; results are pending. No passing test result is claimed.
 
+### P9-145 — Callable GLB now composes variance structurally
+
+- Corrected the iterative GLB planner for function types: it now invokes the explicit-worklist callable composer instead of only selecting an already-assignable operand or returning `never`.
+- Function parameter domains are joined contravariantly; return domains are intersected covariantly. Optionality is represented in the effective parameter domain and preserved by the callable composer.
+- Added public `GreatestLowerBound` regressions for a non-comparable callable pair and a 4,096-level nested callable-parameter chain.
+- Added assertions for both lower-bound assignability and the expected optional/nullable parameter domain.
+- Exact-HEAD CI is pending; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
