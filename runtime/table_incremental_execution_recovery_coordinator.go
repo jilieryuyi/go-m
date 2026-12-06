@@ -16,6 +16,9 @@ type TableIncrementalExecutionRecoveryCoordinator struct {
 	CompletionManifests TableIncrementalTaskCompletionManifestStore
 	// LeaseRecords optionally validates journal fencing identities against the shared lease authority.
 	LeaseRecords TableIncrementalTaskLeaseRecordReader
+	// LeaseGuard serializes sink publication against shared ownership changes.
+	// If omitted, LeaseRecords is also checked for the guard capability.
+	LeaseGuard TableIncrementalTaskLeaseCommitGuard
 }
 
 // TableIncrementalExecutionRecoveryReceipt reports which durable stages were
@@ -43,11 +46,8 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task %q has no matching committed result", planNodeID)
 	}
 	if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
-	sinkReceipt, err := c.Sink.Apply(key, record.FencingToken, record.Result)
+	sinkReceipt, err := c.applyCommittedResultToSink(record, now)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
-	if sinkReceipt.IdempotencyKey != key || sinkReceipt.FencingToken < record.FencingToken || sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
-		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("sink returned a receipt inconsistent with committed task result")
-	}
 	if err := c.Run.ApplyCommittedTaskExecutionResult(c.Results, planNodeID, operationIdentity, now); err != nil {
 		return TableIncrementalExecutionRecoveryReceipt{Result:record, Sink:sinkReceipt}, err
 	}
@@ -55,6 +55,34 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 		return TableIncrementalExecutionRecoveryReceipt{Result:record, Sink:sinkReceipt, TaskMarkedSucceeded:true}, err
 	}
 	return TableIncrementalExecutionRecoveryReceipt{Result:record, Sink:sinkReceipt, TaskMarkedSucceeded:true, CheckpointSaved:true}, nil
+}
+
+
+func (c *TableIncrementalExecutionRecoveryCoordinator) applyCommittedResultToSink(record TableIncrementalTaskExecutionResult, now time.Time) (TableIncrementalSinkReceipt, error) {
+	if c == nil || c.Sink == nil { return TableIncrementalSinkReceipt{}, fmt.Errorf("transactional sink is required") }
+	guard := c.LeaseGuard
+	if guard == nil && c.LeaseRecords != nil {
+		var ok bool
+		guard, ok = c.LeaseRecords.(TableIncrementalTaskLeaseCommitGuard)
+		if !ok { return TableIncrementalSinkReceipt{}, fmt.Errorf("configured lease reader does not support atomic publication fencing") }
+	}
+	var receipt TableIncrementalSinkReceipt
+	publish := func() error {
+		var err error
+		receipt, err = c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+		return err
+	}
+	if guard != nil {
+		if err := guard.WithCurrentIdentity(record.RunID, record.PlanNodeID, record.WorkerID, record.FencingToken, now, true, publish); err != nil {
+			return TableIncrementalSinkReceipt{}, err
+		}
+	} else if err := publish(); err != nil {
+		return TableIncrementalSinkReceipt{}, err
+	}
+	if receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result) {
+		return TableIncrementalSinkReceipt{}, fmt.Errorf("sink returned a receipt inconsistent with committed task result")
+	}
+	return receipt, nil
 }
 
 // validateCommittedResultLease ensures a committed journal entry still belongs
@@ -72,7 +100,7 @@ func validateCommittedResultLease(reader TableIncrementalTaskLeaseRecordReader, 
 		return fmt.Errorf("%w: committed result for task %q uses token %d, shared lease is at token %d", ErrTableIncrementalTaskLeaseFenced, result.PlanNodeID, result.FencingToken, record.Token)
 	}
 	switch record.StateAt(now) {
-	case TableIncrementalTaskLeaseRecordActive, TableIncrementalTaskLeaseRecordExpired:
+	case TableIncrementalTaskLeaseRecordActive:
 		if record.WorkerID == "" || record.WorkerID != result.WorkerID {
 			return fmt.Errorf("%w: committed result worker does not match shared lease for task %q", ErrTableIncrementalTaskLeaseFenced, result.PlanNodeID)
 		}
