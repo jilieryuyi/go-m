@@ -1111,3 +1111,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-171 — Shared callable generic specialization](docs/P9-171.md)
 
 - [P9-172 — Explicit generic type-variable syntax](docs/P9-172.md)
+
+- [P9-173 — Structural evidence for explicit generic type variables](docs/P9-173.md)
+- [P9-174 — Generic type-variable binding isolation](docs/P9-174.md)
