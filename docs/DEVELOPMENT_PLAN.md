@@ -6477,3 +6477,15 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve Pending and Running tasks under all pruning policies.
 - [x] Add count, age, cancellation, unsupported-store, and persistence regressions.
 - [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
+
+
+## P10-213 — Priority and dependency-aware resource recovery scheduling
+
+- [x] Persist task priority and dependency metadata without breaking existing JSON snapshots.
+- [x] Add ScheduleWithOptions while preserving existing scheduling APIs.
+- [x] Dispatch ready tasks by descending priority with stable FIFO tie-breaking.
+- [x] Gate dependent tasks until all prerequisites succeed and propagate prerequisite failures.
+- [x] Reject missing, duplicate, self, invalid, and cyclic dependencies.
+- [x] Preserve detached dependency snapshots in memory and file stores.
+- [x] Protect prerequisites referenced by unfinished tasks from terminal-history pruning.
+- [ ] Run focused scheduler tests, full tests, race detection, and vet on a functioning runner.
