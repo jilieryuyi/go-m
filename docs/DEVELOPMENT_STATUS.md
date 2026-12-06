@@ -75,7 +75,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a deterministic Cartesian-product regression over 32 callable signatures, varying parameter domains (number, text, any, nullable number), optionality, and return domains.
 - For every ordered pair, the test checks that callable Meet is assignable to both inputs and that callable Join accepts both inputs.
 - The matrix directly exercises the unified composition helper, including contravariant parameter-domain switching and covariant return composition.
-- Exact-HEAD formatting, compilation, and execution remain pending; no passing test result is claimed.
+- The first exact-HEAD Actions attempt (run #10987) failed across all five jobs; GitHub returned no step metadata and the job-log download endpoints returned 404, so this does not identify a source-level failure. Failed jobs were re-queued for retry; results are pending. No passing test result is claimed.
 
 ## Active work
 
