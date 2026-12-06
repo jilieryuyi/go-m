@@ -118,3 +118,43 @@ func TestEvaluationSessionCannotShareResourceAfterClosingStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEvaluationSessionSharedResourceOwnershipCanBeDelegated(t *testing.T) {
+	owner := newResourceTestSession(t, 190)
+	child := newResourceTestSession(t, 191)
+	grandchild := newResourceTestSession(t, 192)
+	unrelated := newResourceTestSession(t, 193)
+	var releases atomic.Int32
+	resource, err := owner.RegisterSharedResource("delegated", func() error {
+		releases.Add(1)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unrelated.ShareTo(grandchild, resource, "forged-share"); err == nil {
+		t.Fatal("unrelated session unexpectedly shared a resource it does not hold")
+	}
+	if _, err := owner.ShareTo(child, resource, "child-share"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := child.ShareTo(grandchild, resource, "grandchild-share"); err != nil {
+		t.Fatalf("child could not delegate its held resource: %v", err)
+	}
+	if err := owner.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := releases.Load(); got != 0 {
+		t.Fatalf("resource released while grandchild still holds it: %d", got)
+	}
+	if err := grandchild.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := releases.Load(); got != 1 {
+		t.Fatalf("release count = %d, want 1", got)
+	}
+	_ = unrelated.Close(context.Background())
+}
