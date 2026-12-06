@@ -63,6 +63,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The tests deliberately assert semantic bounds rather than exact printed shapes, allowing equivalent representable signatures.
 - Exact-HEAD formatting, compilation, and test execution remain pending successful CI runner allocation; no passing result is claimed.
 
+### P9-143 — Deep mixed callable variance stress coverage
+
+- Added a 12,000-level callable type regression whose nesting alternates between parameter and return positions.
+- The test runs both meet and join through the unified callable composition worklist and checks that the resulting structural chain remains intact.
+- The fixture contains 6,000 parameter edges, exercising repeated contravariant operation switches while return edges preserve the current operation.
+- Exact-HEAD formatting, compilation, and execution remain pending; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
