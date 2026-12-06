@@ -636,3 +636,52 @@ func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
 		t.Fatal("returned status snapshot aliases pool state")
 	}
 }
+
+
+func TestResourcePoolResourceStatusesFollowCleanupRetryTransitions(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "transition", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-unblock
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	assertState := func(want ResourcePoolEntryState) {
+		t.Helper()
+		statuses := pool.ResourceStatuses()
+		if len(statuses) != 1 || statuses[0].State != want {
+			t.Fatalf("statuses = %+v, want state %q", statuses, want)
+		}
+	}
+	assertState(ResourcePoolEntryActive)
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+	assertState(ResourcePoolEntryCleanupFailed)
+
+	retryDone := make(chan error, 1)
+	go func() { retryDone <- pool.RetryCleanup(context.Background(), "transition") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("retry cleanup did not start")
+	}
+	assertState(ResourcePoolEntryCleanupRetrying)
+	close(unblock)
+	if err := <-retryDone; err != nil { t.Fatalf("RetryCleanup: %v", err) }
+	if statuses := pool.ResourceStatuses(); len(statuses) != 0 {
+		t.Fatalf("statuses after successful retry = %+v, want empty", statuses)
+	}
+}
