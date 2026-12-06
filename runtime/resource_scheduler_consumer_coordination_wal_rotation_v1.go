@@ -45,6 +45,14 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		return zero, fmt.Errorf("WAL rotation directory must match manifest directory")
 	}
 	directory = absoluteDirectory
+	// Share a filesystem fence with retention so a future GC transaction
+	// cannot race rotation's active-to-sealed publication window.
+	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return zero, fmt.Errorf("WAL retention is in progress; rotation refused: %w", err) }
+		return zero, fmt.Errorf("acquire WAL retention fence for rotation: %w", err)
+	}
+	defer func() { if releaseErr := retentionFence.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after rotation: %w", releaseErr)); result = zero } }()
 	lockPath := filepath.Join(directory, ".wal-rotation.lock")
 	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(lockPath)
 	if err != nil {
