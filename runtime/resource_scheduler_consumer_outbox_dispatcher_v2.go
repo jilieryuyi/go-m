@@ -60,13 +60,45 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 	}
 	jobs := make(chan ResourceRecoveryTaskConsumerOutboxRecord)
 	outcomes := make(chan outcome, len(records))
+	generations := make(map[string]uint64, len(records))
+	for _, record := range records {
+		generations[record.ID] = record.DeliveryGeneration
+	}
+	dispatchCtx, cancelDispatch := context.WithCancel(ctx)
+	defer cancelDispatch()
+	heartbeatDone := make(chan struct{})
+	heartbeatErr := make(chan error, 1)
+	go func() {
+		defer close(heartbeatDone)
+		interval := d.Lease / 3
+		if interval <= 0 {
+			interval = d.Lease
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-dispatchCtx.Done():
+				return
+			case <-ticker.C:
+				if err := d.Store.RenewOutboxBatch(dispatchCtx, d.WorkerID, generations, d.Lease); err != nil {
+					select {
+					case heartbeatErr <- fmt.Errorf("renew outbox delivery leases: %w", err):
+					default:
+					}
+					cancelDispatch()
+					return
+				}
+			}
+		}
+	}()
 	var workers sync.WaitGroup
 	for i := 0; i < d.Concurrency; i++ {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
 			for record := range jobs {
-				outcomes <- outcome{record: record, err: dispatchOutboxSafely(ctx, d.Dispatch, record)}
+				outcomes <- outcome{record: record, err: dispatchOutboxSafely(dispatchCtx, d.Dispatch, record)}
 			}
 		}()
 	}
@@ -110,6 +142,13 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 			}
 			break
 		}
+	}
+	cancelDispatch()
+	<-heartbeatDone
+	select {
+	case err := <-heartbeatErr:
+		return result, err
+	default:
 	}
 	if len(successes) > 0 {
 		if err := d.Store.AckOutboxBatch(ctx, d.WorkerID, successes); err != nil {
