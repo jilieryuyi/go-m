@@ -156,6 +156,13 @@ func (s *EvaluationSession) acquireExecution(ctx context.Context) (func(), error
 		s.executionGate <- struct{}{}
 		return nil, err
 	}
+	if state := s.State(); state != EvaluationSessionOpen {
+		s.executionGate <- struct{}{}
+		if state == EvaluationSessionClosed {
+			return nil, ErrEvaluationSessionClosed
+		}
+		return nil, ErrEvaluationSessionClosing
+	}
 	return func() { s.executionGate <- struct{}{} }, nil
 }
 
