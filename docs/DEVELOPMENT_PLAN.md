@@ -5927,3 +5927,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add lower-bound conflict and upper-bound nested-evidence regression tests.
 - [ ] Add structural dependent-bound conflict provenance assertions and multi-hop cyclic dependency tests.
 - [ ] Run full Go tests, race detector, vet, and fuzz campaigns in a diagnostic CI environment.
+
+
+### P9-185 — Multi-hop structural bound propagation and provenance
+
+- [x] Cover a three-binder structural dependency requiring multiple propagation rounds.
+- [x] Assert nested-bound conflict binder, polarity, and source provenance.
+- [ ] Add structural dependency cycle/convergence stress tests.
+- [ ] Cover callback variance combined with nested structural bounds.
+- [ ] Verify inference-cache behavior when later propagation rounds add evidence.
+- [ ] Run full tests, race detector, vet, and fuzz campaigns with retrievable CI logs.
