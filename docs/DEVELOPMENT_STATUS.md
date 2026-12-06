@@ -13490,6 +13490,6 @@ P9-210 test expansion: added the dual upper-bound case as well. It verifies that
 - Added persisted LeaseOwner and LeaseExpiresAt fields to recovery task records.
 - The scheduler claims a task before cleanup and renews its lease periodically while the cleanup callback is executing.
 - Expired or legacy Running records are reset to Pending during scheduler startup; a still-valid lease blocks competing scheduler startup rather than being silently stolen.
-- Added configurable LeaseDuration and per-attempt TaskTimeout. Timeout is persisted as a distinct TimedOut terminal state and counted separately from caller cancellation.
+- Added configurable LeaseDuration and TaskTimeout for cleanup callback execution. A timeout is persisted as a distinct TimedOut terminal state and stops automatic retries; it is counted separately from caller cancellation.
 - Added tests for expired-lease reclamation, active-lease rejection, long-running cleanup lease renewal, timeout cancellation, timeout metrics, and persistence of TimedOut records.
 - Cleanup callbacks must honor their context for TaskTimeout to bound execution. The store contract does not provide cross-process compare-and-swap; only one active scheduler may use a task store. Build, tests, race detection, and vet remain unverified.
