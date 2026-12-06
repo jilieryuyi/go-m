@@ -102,6 +102,7 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	mu sync.Mutex
 	path string
+	persist func(ResourceRecoveryTaskConsumerWALManifestV1) error
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, error) {
@@ -110,6 +111,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	if err != nil { return nil, fmt.Errorf("resolve WAL manifest path: %w", err) }
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create WAL manifest directory: %w", err) }
 	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
+	store.persist = store.writeAtomic
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
@@ -179,7 +181,10 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, next); err != nil { return err }
-	return s.writeAtomic(next)
+	if s.persist == nil {
+		return fmt.Errorf("WAL manifest persistence operation is not configured")
+	}
+	return s.persist(next)
 }
 
 // ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1 enforces the
