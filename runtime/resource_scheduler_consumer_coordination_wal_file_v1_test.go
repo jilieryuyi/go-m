@@ -39,6 +39,20 @@ func TestFileResourceRecoveryTaskConsumerWALV1AppendAndRecoverTail(t *testing.T)
 	}
 }
 
+func TestFileResourceRecoveryTaskConsumerWALV1RecoversPartialPayload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	frame, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 7, Payload: []byte("payload that is deliberately incomplete")})
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, frame[:len(frame)-3], 0600); err != nil { t.Fatal(err) }
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	defer wal.Close()
+	if got := wal.LastSequence(); got != 0 { t.Fatalf("sequence after discarding incomplete first frame=%d", got) }
+	if seq, err := wal.Append([]byte("replacement")); err != nil || seq != 1 {
+		t.Fatalf("append after tail recovery sequence=%d err=%v", seq, err)
+	}
+}
+
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsCorruption(t *testing.T) {
 	for _, name := range []string{"checksum", "middle"} {
 		t.Run(name, func(t *testing.T) {
