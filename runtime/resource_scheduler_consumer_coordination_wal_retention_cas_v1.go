@@ -63,8 +63,8 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 	directory := filepath.Dir(s.path)
 	if info, err := os.Stat(filepath.Join(directory, ".wal-retention.lock")); err != nil {
 		return fmt.Errorf("WAL retention fence is not held: %w", err)
-	} else if !info.IsDir() {
-		return fmt.Errorf("WAL retention fence marker is not a directory")
+	} else if !info.Mode().IsRegular() {
+		return fmt.Errorf("WAL retention fence marker is not a regular lock file")
 	}
 
 	s.mu.Lock()
