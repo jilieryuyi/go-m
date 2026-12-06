@@ -53,3 +53,26 @@ func TestConsumerLeaseSessionValidatesHeartbeatInterval(t *testing.T) {
 		t.Fatal("expected negative heartbeat interval to fail")
 	}
 }
+
+func TestConsumerLeaseSessionShutdownIsNotReportedAsLeaseLoss(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	store := NewMemoryResourceRecoveryTaskEventConsumerLeaseStore()
+	session, err := StartResourceRecoveryTaskEventConsumerLeaseSession(parent, store, "heartbeat-shutdown", "worker-a", time.Second, 10*time.Millisecond)
+	if err != nil { t.Fatal(err) }
+	cancel()
+	select {
+	case <-session.Done():
+	case <-time.After(time.Second):
+		t.Fatal("heartbeat did not stop after parent cancellation")
+	}
+	if err := session.Close(context.Background()); err != nil { t.Fatalf("Close after parent cancellation: %v", err) }
+	select {
+	case err, ok := <-session.Lost():
+		if ok && err != nil { t.Fatalf("normal shutdown reported lease loss: %v", err) }
+	case <-time.After(time.Second):
+		t.Fatal("lease loss channel did not close")
+	}
+	if _, err := store.Acquire(context.Background(), "heartbeat-shutdown", "worker-b", time.Minute); err != nil {
+		t.Fatalf("acquire after shutdown cleanup: %v", err)
+	}
+}
