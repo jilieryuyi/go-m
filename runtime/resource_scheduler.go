@@ -411,11 +411,27 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 			ready, dependencyErr := s.dependenciesReady(task)
 			if dependencyErr != nil {
 				task.record.State = ResourceRecoveryTaskFailed
+				for _, dependencyID := range task.record.DependsOn {
+					dependency, exists, readErr := s.store.Get(context.Background(), dependencyID)
+					if readErr == nil && exists {
+						switch dependency.State {
+						case ResourceRecoveryTaskCanceled:
+							task.record.State = ResourceRecoveryTaskCanceled
+						case ResourceRecoveryTaskTimedOut:
+							task.record.State = ResourceRecoveryTaskTimedOut
+						}
+						if task.record.State != ResourceRecoveryTaskFailed { break }
+					}
+				}
 				task.record.LastError = dependencyErr.Error()
 				task.record.UpdatedAt = time.Now()
 				_ = s.store.Save(context.Background(), task.record)
 				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
-				s.failed++
+				switch task.record.State {
+				case ResourceRecoveryTaskCanceled: s.canceled++
+				case ResourceRecoveryTaskTimedOut: s.timedOut++
+				default: s.failed++
+				}
 				s.queue = append(s.queue[:i], s.queue[i+1:]...)
 				i--
 				continue
@@ -441,12 +457,12 @@ func (s *ResourceRecoveryScheduler) nextTask() (resourceRecoveryTask, bool) {
 		}
 		if s.closing {
 			for _, task := range s.queue {
-				task.record.State = ResourceRecoveryTaskFailed
+				task.record.State = ResourceRecoveryTaskCanceled
 				task.record.LastError = "recovery dependency cannot complete during scheduler shutdown"
 				task.record.UpdatedAt = time.Now()
 				_ = s.store.Save(context.Background(), task.record)
 				delete(s.pending, resourceRecoveryTaskKey{pool: task.pool, key: task.key})
-				s.failed++
+				s.canceled++
 			}
 			s.queue = nil
 			return resourceRecoveryTask{}, false
