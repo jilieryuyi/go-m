@@ -3889,3 +3889,13 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Regression tests cover valid aggregate fixtures, activation, idempotent and conflicting writes, old-epoch fencing, concurrent duplicate commits, and invalid/cancelled inputs.
 - P10-241 is an adapter milestone, not yet the complete group/lease/owner/effect handoff. The current snapshot validator deliberately requires owner references to resolve to a group member and lease generation.
 - Exact-HEAD Go formatting, compilation, tests, race, vet, and CI remain unverified. Overall project estimate remains approximately 38% (33–43%, low confidence).
+
+## 2026-12-07 P10-242 atomic handoff update
+
+- Added `ResourceRecoveryTaskConsumerCoordinationHandoffStore.CommitHandoff` to atomically replace one group's committed assignment, lease, and task-owner token set through one aggregate snapshot CAS.
+- Handoff plans carry an expected aggregate revision. Stale plans fail rather than being silently rebased.
+- Group revision and assignment epoch advance exactly once; lease generation is preserved for same-holder continuation or incremented once for a consumer change.
+- Every assigned task must have exactly one owner token matching the new group epoch, lease holder, lease generation, and member generation. Old owner tokens for the group are replaced atomically; immutable effect history is retained.
+- Regression coverage includes A-to-B handoff, old-owner fencing, new-owner acceptance, historical effect retention, stale revision, token mismatch, and multi-holder rejection.
+- Important schema limitation: the current aggregate snapshot stores one lease per group. P10-242 explicitly rejects assignments requiring multiple simultaneous lease holders. A future schema version must introduce per-consumer leases before claiming support for multi-consumer group ownership.
+- Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI are not yet verified. Overall completion estimate remains approximately 38% (33–43%, low confidence).
