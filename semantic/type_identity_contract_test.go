@@ -126,3 +126,19 @@ func TestTypeIdentityDistinguishesUnknownFunctionParameterFromNoParameter(t *tes
 		t.Fatal("function parameter arity must participate in cache identity")
 	}
 }
+
+
+func TestTypeFingerprintHandlesDeeplyNestedTypesWithoutRecursion(t *testing.T) {
+	const depth = 20000
+	var nested Type = primitive("number")
+	for index := 0; index < depth; index++ {
+		nested = Type{Kind: TypeList, Item: typePointer(nested)}
+	}
+	encoded := encodeTypeFingerprint(nested)
+	if len(encoded) == 0 {
+		t.Fatal("deep type fingerprint must not be empty")
+	}
+	if !bytes.Equal(encoded, encodeTypeFingerprint(nested)) {
+		t.Fatal("deep type fingerprint must be deterministic")
+	}
+}
