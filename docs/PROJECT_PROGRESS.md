@@ -3696,3 +3696,8 @@ Introduced an explicit semantic generic-signature model: ordered binders, option
 ## P9-176 (2026-12-06)
 
 Added dependent generic-bound validation. Bounds may reference other binders; compatibility is checked after the full substitution environment is inferred and applied. Regression tests cover valid cross-binder bounds, violations, and stable diagnostics under reversed binder declaration order. This removes declaration-order dependence from dependent bound checking, but does not add fixed-point solving for cyclic constraints or source-level generic quantifier syntax. Local Go validation remains unexecuted.
+
+ 
+## P9-177 (2026-12-06)
+
+Extended generic-bound regression coverage across nested Record, Table, List, and Nullable structures. A positive case verifies that an inner binder is substituted before the enclosing record/table bound is checked; a negative case verifies rejection of a nested list element mismatch. This increment exercises existing graph-aware substitution and assignability rather than introducing duplicate traversal code. Cyclic fixed-point solving, source-level binder syntax, and Runtime integration remain open. Local Go validation remains unexecuted.
