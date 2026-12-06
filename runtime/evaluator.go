@@ -561,6 +561,22 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					return false, nil
 				}
 				continue
+			case KindError:
+				left, leftOK := pair.left.Error()
+				right, rightOK := pair.right.Error()
+				if !leftOK || !rightOK || left.Message != right.Message {
+					state.finish(false)
+					return false, nil
+				}
+				if err := reserveValueEqualityPairs(context, 1); err != nil {
+					return false, err
+				}
+				state.popPending()
+				state.pending = append(state.pending, valueEqualityPair{
+					left: left.Reason, right: right.Reason,
+					depth: pair.depth + 1,
+				})
+				continue
 			case KindList:
 				leftLength, leftOK := pair.left.ListLength()
 				rightLength, rightOK := pair.right.ListLength()
