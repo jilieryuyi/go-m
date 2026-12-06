@@ -20,6 +20,10 @@ type CapturedVariable struct {
 // expression inference pass. Missing or unsupported information is TypeUnknown.
 type TypeInference struct {
 	Types       map[ast.Expr]Type
+	// Bindings exposes the inferred value type for each let declaration. It is
+	// keyed by canonical AST nodes so runtime lowering can build lexical frames
+	// without rerunning semantic inference.
+	Bindings map[*ast.LetBinding]Type
 	// Captures associates each function with the resolved outer symbols and
 	// their inferred types, forming the static environment for closure lowering.
 	Captures map[*ast.FunctionExpr][]CapturedVariable
@@ -41,6 +45,22 @@ func (i *TypeInference) TypeFor(expression ast.Expr) (Type, bool) {
 
 // TypesSnapshot returns a detached map and detached type graph for every
 // expression. AST expression pointers remain canonical map keys.
+// BindingTypeFor returns a detached type for a let-bound declaration.
+func (i *TypeInference) BindingTypeFor(binding *ast.LetBinding) (Type, bool) {
+	if i == nil { return Type{}, false }
+	typ, ok := i.Bindings[binding]
+	if !ok { return Type{}, false }
+	return CloneType(typ), true
+}
+
+// BindingsSnapshot returns detached types keyed by canonical let-binding nodes.
+func (i *TypeInference) BindingsSnapshot() map[*ast.LetBinding]Type {
+	if i == nil { return nil }
+	result := make(map[*ast.LetBinding]Type, len(i.Bindings))
+	for binding, typ := range i.Bindings { result[binding] = CloneType(typ) }
+	return result
+}
+
 func (i *TypeInference) TypesSnapshot() map[ast.Expr]Type {
 	if i == nil { return nil }
 	result := make(map[ast.Expr]Type, len(i.Types))
@@ -75,6 +95,7 @@ func (i *TypeInference) Snapshot() *TypeInference {
 	}
 	return &TypeInference{
 		Types: i.TypesSnapshot(),
+		Bindings: i.BindingsSnapshot(),
 		Captures: captures,
 		Diagnostics: cloneDiagnostics(i.Diagnostics),
 		GenericDiagnostics: cloneGenericDiagnostics(i.GenericDiagnostics),
@@ -100,6 +121,12 @@ func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 		}
 	}
 	inferencer.infer(program.Expression)
+	result.Bindings = make(map[*ast.LetBinding]Type)
+	for declaration, typ := range inferencer.declarations {
+		if binding, ok := declaration.(*ast.LetBinding); ok && binding != nil {
+			result.Bindings[binding] = CloneType(typ)
+		}
+	}
 	if resolution != nil {
 		result.Captures = make(map[*ast.FunctionExpr][]CapturedVariable, len(resolution.Captures))
 		for function, symbols := range resolution.Captures {
