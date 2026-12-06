@@ -85,6 +85,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added assertions for both lower-bound assignability and the expected optional/nullable parameter domain.
 - Exact-HEAD CI is pending; no passing test result is claimed.
 
+### P9-146 — Normalize Optional callable domains exactly once
+
+- Corrected callable Meet parameter composition to join the declared parameter types while carrying omission semantics in the resulting `Optional` flag.
+- Removed an eager conversion to effective nullable domains that was followed by a second nullable conversion when the resulting function signature was checked or rendered.
+- Extended the GLB regression to assert both the stored parameter type (`any`) and its effective domain (`nullable<any>`), while retaining lower-bound assignability checks.
+- Exact-HEAD CI and local Go execution remain unavailable; no passing test result is claimed.
+
 ## Active work
 
 ### P9-141 — Shared Meet/Join composition worklist
