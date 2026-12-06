@@ -82,3 +82,92 @@ func TestResourceRecoverySchedulerPersistsTaskTransitions(t *testing.T) {
 		t.Fatalf("persisted terminal record = %+v", record)
 	}
 }
+
+
+func TestResourceRecoverySchedulerPrunesTerminalHistoryAndPreservesActiveTasks(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	now := time.Now().UTC()
+	records := []ResourceRecoveryTaskRecord{
+		{ID: recoveryTaskID("pool", "old"), Pool: "pool", Key: "old", State: ResourceRecoveryTaskSucceeded, CreatedAt: now.Add(-3 * time.Hour), UpdatedAt: now.Add(-3 * time.Hour)},
+		{ID: recoveryTaskID("pool", "middle"), Pool: "pool", Key: "middle", State: ResourceRecoveryTaskFailed, CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-2 * time.Hour)},
+		{ID: recoveryTaskID("pool", "new"), Pool: "pool", Key: "new", State: ResourceRecoveryTaskTimedOut, CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour)},
+		{ID: recoveryTaskID("pool", "pending"), Pool: "pool", Key: "pending", State: ResourceRecoveryTaskPending, CreatedAt: now, UpdatedAt: now},
+		{ID: recoveryTaskID("pool", "running"), Pool: "pool", Key: "running", State: ResourceRecoveryTaskRunning, CreatedAt: now, UpdatedAt: now},
+	}
+	for _, record := range records {
+		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	}
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store, QueueCapacity: 4})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+
+	deleted, err := scheduler.PruneTerminalTasks(context.Background(), 1, 0)
+	if err != nil { t.Fatal(err) }
+	if deleted != 2 { t.Fatalf("deleted = %d, want 2", deleted) }
+	remaining, err := scheduler.Tasks(context.Background())
+	if err != nil { t.Fatal(err) }
+	if len(remaining) != 3 { t.Fatalf("remaining records = %d, want newest terminal plus two active records: %+v", len(remaining), remaining) }
+	states := make(map[string]ResourceRecoveryTaskState, len(remaining))
+	for _, record := range remaining { states[record.Key] = record.State }
+	if states["new"] != ResourceRecoveryTaskTimedOut || states["pending"] != ResourceRecoveryTaskPending || states["running"] != ResourceRecoveryTaskRunning {
+		t.Fatalf("pruning removed or changed a protected record: %+v", states)
+	}
+}
+
+func TestResourceRecoverySchedulerPrunesByAgeAndValidatesLimits(t *testing.T) {
+	store := NewMemoryResourceRecoveryTaskStore()
+	now := time.Now().UTC()
+	for _, item := range []struct{key string; state ResourceRecoveryTaskState; age time.Duration}{
+		{"expired", ResourceRecoveryTaskCanceled, 2 * time.Hour},
+		{"fresh", ResourceRecoveryTaskSucceeded, time.Minute},
+		{"active", ResourceRecoveryTaskRunning, 3 * time.Hour},
+	} {
+		record := ResourceRecoveryTaskRecord{
+			ID: recoveryTaskID("pool", item.key), Pool: "pool", Key: item.key,
+			State: item.state, CreatedAt: now.Add(-item.age), UpdatedAt: now.Add(-item.age),
+		}
+		if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
+	}
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+	deleted, err := scheduler.PruneTerminalTasks(context.Background(), 0, time.Hour)
+	if err != nil { t.Fatal(err) }
+	if deleted != 1 { t.Fatalf("deleted = %d, want one expired terminal record", deleted) }
+	for _, key := range []string{"fresh", "active"} {
+		if _, ok, err := scheduler.Task(context.Background(), "pool", key); err != nil || !ok {
+			t.Fatalf("Task(%q) = (%v, %v), want retained", key, ok, err)
+		}
+	}
+	if _, err := scheduler.PruneTerminalTasks(context.Background(), -1, 0); err == nil {
+		t.Fatal("expected negative record limit to be rejected")
+	}
+	if _, err := scheduler.PruneTerminalTasks(context.Background(), 0, -time.Second); err == nil {
+		t.Fatal("expected negative age limit to be rejected")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := scheduler.PruneTerminalTasks(ctx, 1, 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled prune error = %v, want context.Canceled", err)
+	}
+}
+
+func TestResourceRecoverySchedulerPruningRequiresDeleterCapability(t *testing.T) {
+	store := &readOnlyRecoveryTaskStore{}
+	scheduler, err := NewResourceRecoveryScheduler(NewResourceManager(), ResourceRecoverySchedulerConfig{Store: store})
+	if err != nil { t.Fatal(err) }
+	defer scheduler.Close(context.Background())
+	if _, err := scheduler.PruneTerminalTasks(context.Background(), 1, 0); err == nil {
+		t.Fatal("expected unsupported deletion capability error")
+	}
+}
+
+type readOnlyRecoveryTaskStore struct{}
+
+func (*readOnlyRecoveryTaskStore) Save(context.Context, ResourceRecoveryTaskRecord) error { return nil }
+func (*readOnlyRecoveryTaskStore) Get(context.Context, string) (ResourceRecoveryTaskRecord, bool, error) {
+	return ResourceRecoveryTaskRecord{}, false, nil
+}
+func (*readOnlyRecoveryTaskStore) List(context.Context) ([]ResourceRecoveryTaskRecord, error) {
+	return nil, nil
+}
