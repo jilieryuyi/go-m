@@ -1226,3 +1226,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P10-206 — Bounded resource lifecycle event history](docs/P10-206.md)
+
+
+- [P10-207 — Manager-wide failed cleanup recovery](docs/P10-207.md)
