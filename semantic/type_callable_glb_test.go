@@ -32,8 +32,8 @@ func TestGreatestLowerBoundComposesCallableVariance(t *testing.T) {
 	if !got.Parameters[0].Optional {
 		t.Fatal("GLB parameter must be optional when either input accepts omission")
 	}
-	if got.Parameters[0].Type.Kind != TypeAny {
-		t.Fatalf("GLB parameter domain = %s, want any (contravariant join)", got.Parameters[0].Type)
+	if got.Parameters[0].Type.Kind != TypeNullable || got.Parameters[0].Type.Item == nil || got.Parameters[0].Type.Item.Kind != TypeAny {
+		t.Fatalf("GLB parameter domain = %s, want nullable<any> (optional contravariant join)", got.Parameters[0].Type)
 	}
 	if got.Return == nil || !TypesEqual(*got.Return, number) {
 		t.Fatalf("GLB return = %v, want number (covariant meet)", got.Return)
