@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-107 — Align semantic function equality with optional parameter domains
+
+- Updated TypesEqual to compare optional parameters by their effective nullable argument domain, matching type fingerprint encoding.
+- Added a regression that checks structural equality, identical fingerprints, and generic-instantiation cache reuse for optional number versus optional nullable number.
+- Required/optional distinction remains significant.
+- Exact-HEAD gofmt, semantic tests, full tests, race, vet and fuzz remain unverified.
+
+
 ### P9-83 — Unify semantic type graph cloning
 
 - Routed the internal cloneType helper through cloneTypeGraph, eliminating a duplicate graph-copy implementation.
