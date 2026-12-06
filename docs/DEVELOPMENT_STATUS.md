@@ -12370,3 +12370,12 @@ Graph snapshots now expose lower/upper evidence provenance in index-aligned arra
 - Verified that an unused declared binder is reported as uninferred, with a binder-specific diagnostic.
 - The batch tests existing solver functionality; it does not claim new syntax or solver capabilities.
 - See [P9-182](P9-182.md). Local Go validation has not been run; GitHub Actions currently fails without step-level diagnostics.
+
+
+## P9-183 — Declared generic-bound propagation
+
+- Non-dependent declared lower/upper bounds are inserted into the call-site constraint graph before solving.
+- Direct binder references are converted into subtype relations with the correct direction, enabling existing SCC/worklist propagation to infer variables with no direct argument evidence.
+- Added regression tests for both lower-bound and upper-bound propagation directions.
+- Composite dependent bounds remain validated after substitution; full structural dependent-bound propagation is not claimed.
+- See [P9-183](P9-183.md). Local Go validation has not been run; CI jobs currently fail without step-level diagnostics.
