@@ -58,6 +58,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-141 — Shared Meet/Join composition worklist
+
+- Added a common post-order worklist for type-pair composition; GLB and LUB now share frame scheduling and child-result propagation while retaining separate semantic planning callbacks.
+- Removed the obsolete recursive GLB implementation and record helper; the iterative path is now the sole Meet implementation.
+- Added a 10,000-level Nullable stress regression for both Meet and Join and a structural matrix checking lower-bound / upper-bound validity across primitives, nullable values, lists, open records and tables.
+- Function parameter-domain intersection remains a dedicated contravariant semantic helper and is explicitly outside the shared scheduler's deep-child guarantee pending a separate audit.
+- Validation remains pending: no local Go execution; exact-HEAD Actions result must be inspected.
+
 ### P9-140 — Stack-safe common-supertype merging
 
 - Routed `MergeTypes` / `LeastUpperBound` through an explicit post-order work stack for Nullable, List, Table, Record, and Function return structures.
