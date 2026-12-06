@@ -195,7 +195,7 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 			})
 		}
 		break
-	}	}
+	}
 	// Related information is a set for diagnostics, not a trace of collector
 	// traversal. Canonical ordering keeps IDE output and snapshots reproducible.
 	sortGenericRelatedInformation(constraintErr.Related)
