@@ -13,7 +13,7 @@ func prepareMultiOperationRecovery(t *testing.T, runID string) (*TableIncrementa
 	run,err:=NewTableIncrementalExecutionRun(runID,incrementalTestSchedule()); if err!=nil{t.Fatal(err)}
 	results:=NewMemoryTableIncrementalTaskResultStore()
 	keys:=[]string{"op-a","op-b"}
-	for i,key:=range keys {
+	for _,key:=range keys {
 		lease:=TableIncrementalTaskLease{RunID:runID,PlanNodeID:"source",WorkerID:"worker",Token:1,ExpiresAt:now.Add(time.Hour)}
 		if _,_,err:=results.Begin(lease,key,now);err!=nil{t.Fatal(err)}
 		if _,err:=results.Commit(lease,key,[]byte(key),now.Add(time.Second));err!=nil{t.Fatal(err)}
