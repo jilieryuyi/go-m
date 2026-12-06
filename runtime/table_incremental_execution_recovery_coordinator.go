@@ -42,6 +42,9 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 	// and checkpoint sequence from competing recovery callers.
 	c.Run.recoveryExecutionGate.Lock()
 	defer c.Run.recoveryExecutionGate.Unlock()
+	// Exclude producer batches before reading the journal and manifest.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
 	snapshot := c.Run.Snapshot()
 	key, err := TableIncrementalTaskIdempotencyKey(snapshot.RunID, planNodeID, operationIdentity)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
@@ -74,9 +77,7 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedTask(pl
 	if len(groups) != 1 || len(groups[0].Operations) != 1 || groups[0].Operations[0].IdempotencyKey != key {
 		return TableIncrementalExecutionRecoveryReceipt{}, fmt.Errorf("task %q has multiple committed operations; use run-wide recovery", planNodeID)
 	}
-	c.Run.operationCommitGate.Lock()
-	defer c.Run.operationCommitGate.Unlock()
-		if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
+	if err := validateCommittedResultLease(c.LeaseRecords, record, now); err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
 	sinkReceipt, err := c.applyCommittedResultToSink(record, now)
 	if err != nil { return TableIncrementalExecutionRecoveryReceipt{}, err }
 	if err := c.Run.ApplyCommittedTaskExecutionResult(c.Results, planNodeID, operationIdentity, now); err != nil {
