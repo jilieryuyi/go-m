@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
@@ -102,7 +103,7 @@ func TestValidateIncrementalExecutionPlanForSessionRejectsMetadataWithoutGraph(t
 			p.Removed = []semantic.MemberIdentity{{Section: "Main", Member: "Gone"}}
 		}},
 		{name: "added diff", mutate: func(p *IncrementalExecutionPlan) {
-			p.Diff.Added = []semantic.MemberChange{{Identity: semantic.MemberIdentity{Section: "Main", Member: "New"}, Kind: semantic.MemberAdded, Current: &semantic.MemberSnapshot{}}}
+			p.Diff.Added = []semantic.MemberChange{{Identity: semantic.MemberIdentity{Section: "Main", Member: "New"}, Kind: semantic.MemberAdded, Current: &ast.SectionMember{}}}
 		}},
 		{name: "ambiguous diff", mutate: func(p *IncrementalExecutionPlan) {
 			p.Diff.Ambiguous = []semantic.MemberIdentity{{Section: "Main", Member: "Maybe"}}
