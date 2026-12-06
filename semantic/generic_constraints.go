@@ -535,13 +535,35 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	internalOutgoing := make(map[string][]int, len(bounds))
 	incomingCross := make([][]int, len(componentGraph.Components))
 	internalArcs := make([][]int, len(componentGraph.Components))
+	incomingUpperStart := make([]int, len(componentGraph.Components))
+	internalUpperStart := make([]int, len(componentGraph.Components))
+	incomingHasUpper := make([]bool, len(componentGraph.Components))
+	internalHasUpper := make([]bool, len(componentGraph.Components))
 	for index, arc := range arcs {
 		sourceComponent, targetComponent := componentOf[arc.source], componentOf[arc.target]
 		if sourceComponent == targetComponent {
+			if arc.upper && !internalHasUpper[sourceComponent] {
+				internalUpperStart[sourceComponent] = len(internalArcs[sourceComponent])
+				internalHasUpper[sourceComponent] = true
+			}
 			internalArcs[sourceComponent] = append(internalArcs[sourceComponent], index)
 			internalOutgoing[arc.source] = append(internalOutgoing[arc.source], index)
 		} else {
+			if arc.upper && !incomingHasUpper[targetComponent] {
+				incomingUpperStart[targetComponent] = len(incomingCross[targetComponent])
+				incomingHasUpper[targetComponent] = true
+			}
 			incomingCross[targetComponent] = append(incomingCross[targetComponent], index)
+		}
+	}
+	// Arcs are sorted by polarity before component and endpoint. Record the
+	// lower/upper boundary once so each solve pass can visit only its own range.
+	for componentIndex := range componentGraph.Components {
+		if !internalHasUpper[componentIndex] {
+			internalUpperStart[componentIndex] = len(internalArcs[componentIndex])
+		}
+		if !incomingHasUpper[componentIndex] {
+			incomingUpperStart[componentIndex] = len(incomingCross[componentIndex])
 		}
 	}
 
@@ -628,19 +650,24 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			}
 			// First consume incoming arcs from already-finalized components.
 			// These arcs are visited exactly once for this polarity.
-			for _, arcIndex := range incomingCross[componentIndex] {
-				if arcs[arcIndex].upper == upper {
-					applyArc(arcIndex)
-				}
+			crossArcs := incomingCross[componentIndex]
+			crossStart, crossEnd := 0, incomingUpperStart[componentIndex]
+			if upper {
+				crossStart, crossEnd = crossEnd, len(crossArcs)
+			}
+			for _, arcIndex := range crossArcs[crossStart:crossEnd] {
+				applyArc(arcIndex)
 			}
 
 			// Then solve this SCC locally. No outgoing cross-SCC arc is
 			// scheduled here; its target component will consume it when reached.
 			componentInternalArcs := internalArcs[componentIndex]
-			activeArcCount := 0
-			for _, arcIndex := range componentInternalArcs {
-				if arcs[arcIndex].upper == upper { activeArcCount++ }
+			internalStart, internalEnd := 0, internalUpperStart[componentIndex]
+			if upper {
+				internalStart, internalEnd = internalEnd, len(componentInternalArcs)
 			}
+			activeArcs := componentInternalArcs[internalStart:internalEnd]
+			activeArcCount := len(activeArcs)
 			if activeArcCount == 0 {
 				continue
 			}
@@ -657,9 +684,8 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				queued[arcIndex] = true
 				queue = append(queue, arcIndex)
 			}
-			for _, arcIndex := range componentInternalArcs {
+			for _, arcIndex := range activeArcs {
 				arc := arcs[arcIndex]
-				if arc.upper != upper { continue }
 				source := bounds[arc.source]
 				hasEvidence := len(source.lower) != 0
 				if upper { hasEvidence = len(source.upper) != 0 }
