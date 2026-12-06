@@ -51,6 +51,9 @@ func (s *MemoryResourceRecoveryTaskConsumerCoordinationStoreV2) CompareAndSwap(c
 	if s.snapshot.Revision != expected {
 		return fmt.Errorf("coordination revision conflict: expected %d, actual %d", expected, s.snapshot.Revision)
 	}
+	if expected == ^uint64(0) {
+		return fmt.Errorf("coordination revision overflow: cannot advance beyond %d", expected)
+	}
 	if next.Revision != expected+1 {
 		return fmt.Errorf("next coordination revision must equal expected revision plus one")
 	}
