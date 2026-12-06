@@ -12281,3 +12281,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Added a negative case requiring a diagnostic when those two evidence sources conflict.
 - This increment strengthens the semantic test contract; it does not add runtime specialization or establish complete generic conformance.
 - Exact-HEAD formatting, compilation, tests, race, and vet remain unverified until CI provides an executable runner.
+
+
+## P9-174 — Generic type-variable binding isolation
+
+- Added two source-level regression tests: repeated calls to one generic function with different concrete types, and two independent generic declarations that both spell their variable `T`.
+- The tests assert concrete result types at each invocation, guarding against substitution leakage between calls or declarations.
+- The current inference design creates an invocation-local substitution map; this increment locks that behavior with parser-to-inference coverage.
+- Explicit binder metadata, constraints/bounds, and quantified type representation remain future work. No local Go validation has been run.
