@@ -775,6 +775,11 @@ func sameCallableIdentity(left, right Callable) bool {
 	if leftValue.Type() != rightValue.Type() || leftValue.Kind() != reflect.Ptr || rightValue.Kind() != reflect.Ptr {
 		return false
 	}
+	// A typed-nil pointer still inhabits a non-nil interface, but it does not
+	// identify a callable object and must never compare equal by address zero.
+	if leftValue.IsNil() || rightValue.IsNil() {
+		return false
+	}
 	return leftValue.Pointer() == rightValue.Pointer()
 }
 
