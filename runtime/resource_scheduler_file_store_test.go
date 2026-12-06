@@ -348,13 +348,15 @@ func TestFileResourceRecoveryTaskStorePersistsAndDetachesDependencies(t *testing
 		ID: recoveryTaskID("pool", "child"), Pool: "pool", Key: "child",
 		State: ResourceRecoveryTaskPending, Priority: 7,
 		DependsOn: []string{recoveryTaskID("pool", "root")},
+		History: []ResourceRecoveryAttemptRecord{{Number: 1, State: ResourceRecoveryTaskFailed, Error: "transient"}},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 	if err := store.Save(context.Background(), record); err != nil { t.Fatal(err) }
 	record.DependsOn[0] = "mutated-input"
+	record.History[0].Number = 99
 	got, ok, err := store.Get(context.Background(), record.ID)
 	if err != nil || !ok { t.Fatalf("Get = (%+v, %v, %v)", got, ok, err) }
-	if got.Priority != 7 || got.DependsOn[0] != recoveryTaskID("pool", "root") {
+	if got.Priority != 7 || got.DependsOn[0] != recoveryTaskID("pool", "root") || got.History[0].Number != 1 {
 		t.Fatalf("stored scheduling metadata = %+v", got)
 	}
 	got.DependsOn[0] = "mutated-output"
@@ -367,7 +369,7 @@ func TestFileResourceRecoveryTaskStorePersistsAndDetachesDependencies(t *testing
 	if err != nil { t.Fatal(err) }
 	restored, ok, err := reopened.Get(context.Background(), record.ID)
 	if err != nil || !ok { t.Fatalf("reopened Get = (%+v, %v, %v)", restored, ok, err) }
-	if restored.Priority != 7 || restored.DependsOn[0] != recoveryTaskID("pool", "root") {
+	if restored.Priority != 7 || restored.DependsOn[0] != recoveryTaskID("pool", "root") || restored.History[0].Number != 1 {
 		t.Fatalf("reopened scheduling metadata = %+v", restored)
 	}
 }
