@@ -517,21 +517,32 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 // including every declaration origin. It returns false when the edge is absent.
 func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
 	if s == nil { return false }
-	for index, relation := range s.relations {
-		if relation.Sub != sub || relation.Super != super { continue }
-		s.relations = append(s.relations[:index], s.relations[index+1:]...)
-		if s.relationIndex != nil {
-			delete(s.relationIndex, genericConstraintRelationKey{sub: sub, super: super})
-			for shifted := index; shifted < len(s.relations); shifted++ {
-				relation := s.relations[shifted]
-				s.relationIndex[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = shifted
-			}
+	key := genericConstraintRelationKey{sub: sub, super: super}
+	if s.relationIndex == nil {
+		s.relationIndex = make(map[genericConstraintRelationKey]int, len(s.relations))
+		for index, relation := range s.relations {
+			s.relationIndex[genericConstraintRelationKey{sub: relation.Sub, super: relation.Super}] = index
 		}
-		s.relationVersion++
-		s.updateCachedComponentGraphForRemovedRelation(relation.Sub, relation.Super)
-		return true
 	}
-	return false
+	index, exists := s.relationIndex[key]
+	if !exists || index < 0 || index >= len(s.relations) {
+		return false
+	}
+	relation := s.relations[index]
+	if relation.Sub != sub || relation.Super != super {
+		// Defend against a stale index rather than deleting an unrelated edge.
+		s.relationIndex = nil
+		return false
+	}
+	s.relations = append(s.relations[:index], s.relations[index+1:]...)
+	delete(s.relationIndex, key)
+	for shifted := index; shifted < len(s.relations); shifted++ {
+		current := s.relations[shifted]
+		s.relationIndex[genericConstraintRelationKey{sub: current.Sub, super: current.Super}] = shifted
+	}
+	s.relationVersion++
+	s.updateCachedComponentGraphForRemovedRelation(relation.Sub, relation.Super)
+	return true
 }
 
 // ReplaceSubtypeRelationOrigins atomically replaces all source declarations
