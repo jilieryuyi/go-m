@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -118,11 +119,16 @@ func TestFileResourceRecoveryTaskStoreHonorsCanceledContext(t *testing.T) {
 
 func TestResourceRecoverySchedulerRestoresFromFileStore(t *testing.T) {
 	manager := NewResourceManager()
+	var cleanupCalls int
 	lease, _, err := manager.Acquire(context.Background(), "pool", "durable", func(context.Context) (any, func(context.Context) error, error) {
-		return "value", func(context.Context) error { return nil }, nil
+		return "value", func(context.Context) error {
+			cleanupCalls++
+			if cleanupCalls == 1 { return fmt.Errorf("simulated initial cleanup failure") }
+			return nil
+		}, nil
 	})
 	if err != nil { t.Fatal(err) }
-	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
 	storePath := filepath.Join(t.TempDir(), "recovery.json")
 	store, err := NewFileResourceRecoveryTaskStore(storePath)
 	if err != nil { t.Fatal(err) }
