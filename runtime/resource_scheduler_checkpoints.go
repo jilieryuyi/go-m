@@ -193,23 +193,25 @@ func (s *FileResourceRecoveryTaskEventCheckpointStore) Save(ctx context.Context,
 	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskEvent{}, false, err }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.replayIndex < len(c.replay) {
-		event := c.replay[c.replayIndex]
-		c.replayIndex++
+	for {
+		if c.replayIndex < len(c.replay) {
+			event := c.replay[c.replayIndex]
+			c.replayIndex++
+			if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
+			return event, true, nil
+		}
+		event, ok, err := c.Subscription.Next(ctx)
+		if errors.Is(err, ErrResourceRecoveryTaskEventSubscriptionOverflow) {
+			if recoverErr := c.recoverSubscriptionLocked(ctx); recoverErr != nil {
+				return ResourceRecoveryTaskEvent{}, false, recoverErr
+			}
+			continue
+		}
+		if err != nil || !ok { return ResourceRecoveryTaskEvent{}, ok, err }
 		if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
 		return event, true, nil
 	}
-	event, ok, err := c.Subscription.Next(ctx)
-	if errors.Is(err, ErrResourceRecoveryTaskEventSubscriptionOverflow) {
-		if err := c.recoverSubscriptionLocked(ctx); err != nil {
-			return ResourceRecoveryTaskEvent{}, false, err
-		}
-		return c.Next(ctx)
-	}
-	if err != nil || !ok { return ResourceRecoveryTaskEvent{}, ok, err }
-	if event.Sequence > c.lastDelivered { c.lastDelivered = event.Sequence }
-	return event, true, nil
- }
+}
 
 // recoverSubscriptionLocked replaces an overflowed live subscription with
 // an atomic replay-plus-live subscription starting after the last delivered
