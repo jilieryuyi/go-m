@@ -6511,3 +6511,14 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Ensure Close wakes paused workers and drains accepted work.
 - [x] Add lifecycle regression tests.
 - [ ] Verify formatting, compilation, focused tests, full suite, race detector, and vet on a functioning CI runner.
+
+
+## P10-216 — Extensible recovery executors and per-pool concurrency
+
+- [x] Add named executor registration with backward-compatible default cleanup handler.
+- [x] Persist task executor name, opaque payload, and successful result.
+- [x] Validate executor availability when scheduling and restoring tasks.
+- [x] Add per-pool concurrency caps and saturated-pool dispatch skipping.
+- [x] Expose detached per-pool queue/running metrics.
+- [x] Add executor, payload isolation, pool fairness, validation, and file-store tests.
+- [ ] Verify formatting, compilation, focused tests, full suite, race detector, and vet on a functioning runner.
