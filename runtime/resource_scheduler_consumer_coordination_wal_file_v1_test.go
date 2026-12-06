@@ -89,3 +89,18 @@ func TestFileResourceRecoveryTaskConsumerWALV1CloseAndPathValidation(t *testing.
 	}
 	if err := wal.Close(); err != nil { t.Fatalf("second close: %v", err) }
 }
+
+func TestFileResourceRecoveryTaskConsumerWALV1CreatesPrivateFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+	info, err := os.Stat(path)
+	if err != nil { t.Fatal(err) }
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("WAL file permissions=%#o want 0600", got)
+	}
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+		t.Fatalf("sync WAL parent directory: %v", err)
+	}
+}
