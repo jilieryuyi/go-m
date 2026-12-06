@@ -383,3 +383,59 @@ func TestIncrementalExecutionTrackerHighFanInAndFanOut(t *testing.T) {
 		}
 	}
 }
+
+
+// A converging dependency graph must visit each blocked node once even when
+// many paths reach the same downstream node.
+func TestIncrementalExecutionTrackerFailurePropagationDeduplicatesDiamondClosure(t *testing.T) {
+	const branches = 64
+	const leaves = 256
+	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, 1+branches+1+leaves)}
+	root := semantic.MemberIdentity{Section: "Graph", Member: "Root"}
+	plan.Steps[0] = IncrementalExecutionStep{Index: 0, Members: []EvaluationPlanMember{{Identity: root}}}
+	branchIDs := make([]semantic.MemberIdentity, branches)
+	for i := 0; i < branches; i++ {
+		branchIDs[i] = semantic.MemberIdentity{Section: "Graph", Member: fmt.Sprintf("Branch%d", i)}
+		plan.Steps[i+1] = IncrementalExecutionStep{
+			Index: i+1,
+			Members: []EvaluationPlanMember{{Identity: branchIDs[i], Dependencies: []semantic.MemberIdentity{root}}},
+		}
+	}
+	hub := semantic.MemberIdentity{Section: "Graph", Member: "Hub"}
+	plan.Steps[branches+1] = IncrementalExecutionStep{
+		Index: branches+1,
+		Members: []EvaluationPlanMember{{Identity: hub, Dependencies: branchIDs}},
+	}
+	for i := 0; i < leaves; i++ {
+		identity := semantic.MemberIdentity{Section: "Graph", Member: fmt.Sprintf("Leaf%d", i)}
+		plan.Steps[branches+2+i] = IncrementalExecutionStep{
+			Index: branches+2+i,
+			Members: []EvaluationPlanMember{{Identity: identity, Dependencies: []semantic.MemberIdentity{hub}}},
+		}
+	}
+
+	tracker := NewIncrementalExecutionTracker(plan)
+	if index, ok := tracker.StartNext(); !ok || index != 0 {
+		t.Fatalf("root claim = (%d,%v)", index, ok)
+	}
+	if err := tracker.Fail(0, errors.New("root failed")); err != nil {
+		t.Fatal(err)
+	}
+	for index, step := range tracker.Snapshot() {
+		if index == 0 {
+			if step.State != IncrementalStepFailed {
+				t.Fatalf("root state = %s", step.State)
+			}
+			continue
+		}
+		if step.State != IncrementalStepBlocked {
+			t.Fatalf("step %d state = %s, want blocked", index, step.State)
+		}
+		if step.Error != "blocked by failed prerequisite step 0" {
+			t.Fatalf("step %d reason = %q", index, step.Error)
+		}
+	}
+	if _, ok := tracker.StartNext(); ok {
+		t.Fatal("blocked closure unexpectedly produced runnable work")
+	}
+}
