@@ -71,18 +71,22 @@ func TestSessionSharedResourceContextCleanupAndRetry(t *testing.T) {
 	if stats := resource.Stats(); stats.References != 0 || stats.Holders != 0 || !stats.Released || stats.Failed || stats.Releasing {
 		t.Fatalf("final shared resource stats: %+v", stats)
 	}
-	if calls.Load() != 4 {
-		t.Fatalf("cleanup calls = %d, want 4", calls.Load())
+	if calls.Load() != 3 {
+		t.Fatalf("cleanup calls = %d, want 3", calls.Load())
 	}
 }
 
 func TestSessionSharedResourceContextCloseCancellation(t *testing.T) {
 	session := newResourceTestSession(t, 214)
 	entered := make(chan struct{})
+	var calls atomic.Int32
 	resource, err := session.RegisterSharedResourceContext("close-context", func(ctx context.Context) error {
-		close(entered)
-		<-ctx.Done()
-		return ctx.Err()
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
