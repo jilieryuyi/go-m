@@ -256,7 +256,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 		return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 	}
 	if err := s.syncDirectory(dir); err != nil {
-		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, err)
+		return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, err)
 	}
 	return nil
 }
