@@ -87,3 +87,57 @@ func TestGenericSignatureInstantiateWithOnlyInstantiationCache(t *testing.T) {
 		t.Fatalf("instantiation cache stats = %+v", stats)
 	}
 }
+
+
+func TestGenericSignatureInstantiateWithCachesPropagatesNestedDependentBounds(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	listU := Type{Kind: TypeList, Item: typePointer(uVariable)}
+	bound := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: listU},
+	}}
+	signature := GenericSignature{
+		Parameters: []GenericParameter{
+			{Name: "T", UpperBound: &bound},
+			{Name: "U"},
+		},
+		Function: Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{
+				{Name: "record", Type: tVariable},
+				{Name: "element", Type: uVariable},
+			},
+			Return: typePointer(tVariable),
+		},
+	}
+	numberList := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	actualRecord := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "items", Type: numberList},
+	}}
+	actual := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "record", Type: actualRecord},
+			{Name: "element", Type: primitive("number")},
+		},
+		Return: typePointer(actualRecord),
+	}
+	inferenceCache := NewGenericInferenceCache(8)
+	instantiationCache := NewGenericInstantiationCache(8)
+	got, substitution, err := signature.InstantiateWithCaches(actual, inferenceCache, instantiationCache)
+	if err != nil {
+		t.Fatalf("InstantiateWithCaches() with nested dependent bound: %v", err)
+	}
+	if substitution["U"].String() != primitive("number").String() {
+		t.Fatalf("substitution U = %s, want number", substitution["U"])
+	}
+	if got.Return == nil || got.Return.String() != actualRecord.String() {
+		t.Fatalf("instantiated return = %v, want %s", got.Return, actualRecord.String())
+	}
+	if inferenceCache.Stats().Entries == 0 {
+		t.Fatal("nested dependent-bound inference did not populate inference cache")
+	}
+	if instantiationCache.Stats().Entries != 1 {
+		t.Fatalf("instantiation cache entries = %d, want 1", instantiationCache.Stats().Entries)
+	}
+}
