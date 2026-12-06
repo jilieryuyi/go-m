@@ -3762,3 +3762,6 @@ Extended generic subtype-relation provenance from endpoint-only edges to stable 
 This is a semantic-analysis observability and diagnostic-integrity increment. It does not add M grammar productions, runtime behavior, or automatic AST location wiring. Whole-project engineering completion remains **approximately 38% (low confidence)**; this focused increment does not justify increasing the estimate.
 
 Validation is pending: no local Go toolchain commands were run. The last observed pre-batch Actions run failed before a runner was assigned; the exact final commit's workflow result must be checked independently.
+
+
+P9-209 validation update: GitHub Actions run #11401 on source/test commit `89ff46646598b1e65ddbd9bf30c917903e9e9ee0` failed before runner allocation. All five jobs had `runner_id: 0`, no runner name, and zero steps, so no formatting or Go command ran. This remains unvalidated; it is not a source-level failure diagnosis.
