@@ -141,3 +141,112 @@ func TestListGenerateRetriesTransientNextFailureWithoutAdvancingState(t *testing
 		t.Fatalf("next callback calls = %d, want 2", nextCalls)
 	}
 }
+
+
+func TestListGenerateRetriesTransientInitialFailure(t *testing.T) {
+	initialCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		initialCalls++
+		if initialCalls == 1 {
+			return Value{}, ErrEvaluationRowLimit
+		}
+		return NumberFromInt64(11), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(12), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := generated.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first initial attempt error = %v, want ErrEvaluationRowLimit", err)
+	}
+	got, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "11" {
+		t.Fatalf("retried initial item = %s, err=%v; want 11", got.String(), err)
+	}
+	if initialCalls != 2 {
+		t.Fatalf("initial calls = %d, want 2", initialCalls)
+	}
+}
+
+func TestListGenerateRetriesConditionWithoutRepeatingNext(t *testing.T) {
+	conditionCalls := 0
+	nextCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		conditionCalls++
+		if conditionCalls == 2 {
+			return Value{}, ErrEvaluationRowLimit
+		}
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		nextCalls++
+		return NumberFromInt64(2), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := generated.ListItem(NewEvaluationContext(), 0); err != nil || got.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; want 1", got.String(), err)
+	}
+	if _, err := generated.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first condition attempt error = %v, want ErrEvaluationRowLimit", err)
+	}
+	if got, err := generated.ListItem(NewEvaluationContext(), 1); err != nil || got.String() != "2" {
+		t.Fatalf("retried second item = %s, err=%v; want 2", got.String(), err)
+	}
+	if nextCalls != 1 {
+		t.Fatalf("next calls = %d, want 1", nextCalls)
+	}
+	if conditionCalls != 3 {
+		t.Fatalf("condition calls = %d, want 3", conditionCalls)
+	}
+}
+
+func TestListGenerateRetriesSelectorWithoutRepeatingCondition(t *testing.T) {
+	conditionCalls := 0
+	selectorCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(5), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		conditionCalls++
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(6), nil
+	}))
+	selector := FunctionValue(stdlibFunction("test.selector", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		selectorCalls++
+		if selectorCalls == 1 {
+			return Value{}, ErrEvaluationRowLimit
+		}
+		return NumberFromInt64(50), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next, selector}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := generated.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first selector attempt error = %v, want ErrEvaluationRowLimit", err)
+	}
+	got, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "50" {
+		t.Fatalf("retried selected item = %s, err=%v; want 50", got.String(), err)
+	}
+	if conditionCalls != 1 {
+		t.Fatalf("condition calls = %d, want 1", conditionCalls)
+	}
+	if selectorCalls != 2 {
+		t.Fatalf("selector calls = %d, want 2", selectorCalls)
+	}
+}
