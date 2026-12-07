@@ -29032,3 +29032,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added post-source-item checkpoints before predicate invocation, and post-output-item checkpoints before advancing the result cursor, across predicate/count suffix views.
 - The checks keep cancellation from publishing a new scan/output boundary after an underlying operation completes under a canceled consumer context.
 - Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified; no pass is claimed.
+
+
+## P10-513 — Predicate Skip retry and boundary correctness
+
+- Fixed predicate-based `List.Skip` / `List.RemoveFirstN` to use the active evaluation context (the previous identifier was undefined).
+- Added nil-context fallback, per-demand cancellation checks, and a post-iterator-read checkpoint while retaining pending state.
+- Added regressions for cancellation immediately after a successful predicate and for preserving the first predicate-false item.
+- Source scan confirms no remaining `callCtx.HostContext()` in `runtime/stdlib_list_slices.go`.
+- Formatting, focused/full tests, race, vet, and exact-HEAD CI remain unverified.
