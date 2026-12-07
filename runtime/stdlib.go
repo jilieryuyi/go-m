@@ -81,7 +81,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNativeNames(stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}), []string{"number", "number"}, "number")
+			}), []string{"number", "number"}, "number"),
 			stdlibFunctionWithOptional("Number.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
 				return numberFromTextValue(a)
 			}),
@@ -109,13 +109,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
 			typedNativeNames(stdlibFunction("Text.Upper", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToUpper(s)), nil
-			}), []string{"text"}, "text"),,
+			}), []string{"text"}, "text"),
 			typedNativeNames(stdlibFunction("Text.Lower", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToLower(s)), nil
-			}), []string{"text"}, "text")
+			}), []string{"text"}, "text"),
 			typedNativeNames(stdlibFunction("Text.Trim", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.TrimSpace(s)), nil
-			}), []string{"text"}, "text")
+			}), []string{"text"}, "text"),
 			stdlibFunction("Text.Contains", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.Contains(s, part)), nil
 			}),
