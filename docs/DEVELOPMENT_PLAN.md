@@ -7068,3 +7068,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 2. Keep full field enumeration only for the default/null criteria path where comparison columns are inferred from the lookup record.
 3. Verify both RemoveMatchingRows and ReplaceMatchingRows through lazy lookup fields; selected fields may be evaluated, unrelated fields must not be forced.
 4. Run gofmt, focused matching-row tests, full tests, race, vet, and exact-HEAD CI when a functioning runner is available.
+
+
+## P10-665 — Matching-row rule storage budget admission
+
+1. Charge retained matching/replacement rule-vector capacity before allocation.
+2. Use checked arithmetic and the actual runtime struct slot size.
+3. Add exact budget-boundary coverage proving rejection occurs before allocation.
+4. Continue auditing per-rule column snapshots and temporary criterion materialization; do not assume this reservation covers all preparation allocations.
+5. Run gofmt, focused matching-row budget tests, full tests, race, vet, and exact-HEAD CI when a functioning runner is available.
