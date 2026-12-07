@@ -1848,3 +1848,20 @@ func TestValueMatchesTableTypeChargesSchemaScratchBeforeAllocation(t *testing.T)
 	if matches || !errors.Is(checkErr, ErrEvaluationByteLimit) { t.Fatalf("table type check = (%v, %v), want schema scratch byte-limit failure", matches, checkErr) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("rejected table scratch consumed %d bytes, want 0", got) }
 }
+
+
+func TestValueTypeTableScratchBytesOverflowAndBoundary(t *testing.T) {
+	if got, err := valueTypeTableScratchBytes(1, 2); err != nil || got != 72 {
+		t.Fatalf("scratch bytes = (%d, %v), want (72, nil)", got, err)
+	}
+	if _, err := valueTypeTableScratchBytes(-1, 0); err == nil {
+		t.Fatal("negative expected-field count was accepted")
+	}
+	if _, err := valueTypeTableScratchBytes(0, -1); err == nil {
+		t.Fatal("negative column count was accepted")
+	}
+	maxInt := int(^uint(0) >> 1)
+	if _, err := valueTypeTableScratchBytes(maxInt, maxInt); err == nil {
+		t.Fatal("overflowing schema scratch size was accepted")
+	}
+}
