@@ -11,11 +11,19 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 const resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 = 1
 
 type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
+	OperationID string `json:"operation_id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	PreparedAt time.Time `json:"prepared_at"`
+	QuarantinedAt time.Time `json:"quarantined_at,omitempty"`
+	OriginalRemovedAt time.Time `json:"original_removed_at,omitempty"`
+	CompletedAt time.Time `json:"completed_at,omitempty"`
 	Version int `json:"version"`
 	MetadataSHA256 string `json:"metadata_sha256"`
 	PID int `json:"pid"`
@@ -23,6 +31,20 @@ type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
 	RecordedBootID string `json:"recorded_boot_id"`
 	Phase string `json:"phase"`
 	QuarantineName string `json:"quarantine_name,omitempty"`
+}
+
+func newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1() (string, error) {
+	var raw [16]byte
+	if _, err := syscall.Getrandom(raw[:], 0); err != nil {
+		return "", fmt.Errorf("generate WAL recovery operation ID: %w", err)
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
+func validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(id string) bool {
+	if len(id) != 32 { return false }
+	raw, err := hex.DecodeString(id)
+	return err == nil && len(raw) == 16
 }
 
 func validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(digest string) bool {
@@ -36,7 +58,7 @@ func resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(lockPath, digest s
 }
 
 func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) error {
-	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return fmt.Errorf("invalid WAL lock recovery journal identity")
 	}
 	switch journal.Phase {
@@ -44,6 +66,12 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, jour
 	default:
 		return fmt.Errorf("invalid WAL lock recovery journal phase %q", journal.Phase)
 	}
+	now := time.Now().UTC()
+	if journal.UpdatedAt.IsZero() || now.After(journal.UpdatedAt) { journal.UpdatedAt = now }
+	if journal.Phase == "prepared" && journal.PreparedAt.IsZero() { journal.PreparedAt = now }
+	if journal.Phase == "quarantined" && journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = now }
+	if journal.Phase == "original-removed" && journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = now }
+	if journal.Phase == "complete" && journal.CompletedAt.IsZero() { journal.CompletedAt = now }
 	if journal.Phase != "prepared" && journal.QuarantineName == "" {
 		return fmt.Errorf("WAL recovery journal phase %q requires a quarantine name", journal.Phase)
 	}
@@ -98,7 +126,7 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	if err := decoder.Decode(&journal); err != nil { return journal, false, fmt.Errorf("decode WAL recovery journal: %w", err) }
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF { return journal, false, fmt.Errorf("WAL recovery journal contains trailing JSON") }
-	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
 	}
 	if journal.QuarantineName != "" && filepath.Base(journal.QuarantineName) != journal.QuarantineName {
@@ -112,4 +140,53 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 		return journal, false, fmt.Errorf("WAL recovery journal phase %q is invalid", journal.Phase)
 	}
 	return journal, true, nil
+}
+
+
+// ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1 is a read-only
+// view of the durable recovery journal associated with one lock fingerprint.
+type ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1 struct {
+	OperationID string
+	MetadataSHA256 string
+	PID int
+	RecordedStartTicks uint64
+	RecordedBootID string
+	Phase string
+	QuarantineName string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	PreparedAt time.Time
+	QuarantinedAt time.Time
+	OriginalRemovedAt time.Time
+	CompletedAt time.Time
+}
+
+// InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1 reads the
+// journal for a previously inspected lock fingerprint without modifying it.
+func InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(lockPath, metadataSHA256 string) (ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1, bool, error) {
+	var report ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1
+	if lockPath == "" { return report, false, fmt.Errorf("WAL lock path must not be empty") }
+	if !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(metadataSHA256) {
+		return report, false, fmt.Errorf("invalid WAL lock metadata SHA-256 fingerprint")
+	}
+	absolute, err := filepath.Abs(lockPath)
+	if err != nil { return report, false, fmt.Errorf("resolve WAL lock path: %w", err) }
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(absolute, metadataSHA256))
+	if err != nil || !found { return report, found, err }
+	report = ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1{
+		OperationID: journal.OperationID,
+		MetadataSHA256: journal.MetadataSHA256,
+		PID: journal.PID,
+		RecordedStartTicks: journal.RecordedStartTicks,
+		RecordedBootID: journal.RecordedBootID,
+		Phase: journal.Phase,
+		QuarantineName: journal.QuarantineName,
+		CreatedAt: journal.CreatedAt,
+		UpdatedAt: journal.UpdatedAt,
+		PreparedAt: journal.PreparedAt,
+		QuarantinedAt: journal.QuarantinedAt,
+		OriginalRemovedAt: journal.OriginalRemovedAt,
+		CompletedAt: journal.CompletedAt,
+	}
+	return report, true, nil
 }
