@@ -137,3 +137,78 @@ func TestTableFillUpSourceCloseFailureIsNotRetried(t *testing.T) {
 	if ok || !errors.Is(secondErr, closeErr) { t.Fatalf("second Next = (ok=%v, err=%v), want replayed close failure", ok, secondErr) }
 	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", sourceIterator.closeCalls) }
 }
+
+type retryFillUpSourceIterator struct {
+	rows []Value
+	index int
+	failOnce error
+	closeCalls int
+}
+
+func (it *retryFillUpSourceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.failOnce != nil {
+		err := it.failOnce
+		it.failOnce = nil
+		return Value{}, false, err
+	}
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *retryFillUpSourceIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableFillUpTransientSourceFailureResumesWithoutSkipping(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NullValue()})
+	if err != nil { t.Fatal(err) }
+	sourceIterator := &retryFillUpSourceIterator{rows: []Value{row}, failOnce: context.Canceled}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient cancellation", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.Kind() != KindNull { t.Fatalf("retry row id = %v found=%v, want null", id, found) }
+	if sourceIterator.index != 1 { t.Fatalf("source index = %d, want exactly one consumed row", sourceIterator.index) }
+}
+
+func TestTableFillUpByteBudgetFailureRetainsPendingRow(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(17)})
+	if err != nil { t.Fatal(err) }
+	sourceIterator := &retryFillUpSourceIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	small := NewEvaluationContextWithLimits(nil, 10, 1)
+	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want byte budget failure", ok, err)
+	}
+	if sourceIterator.index != 1 { t.Fatalf("source index after budget failure = %d, want 1", sourceIterator.index) }
+	large := NewEvaluationContextWithLimits(nil, 10, 1024)
+	got, ok, err := iterator.Next(large)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.String() != "17" { t.Fatalf("retry row id = %v found=%v, want 17", id, found) }
+	if sourceIterator.index != 1 { t.Fatalf("source index after retry = %d, want no duplicate source read", sourceIterator.index) }
+}
