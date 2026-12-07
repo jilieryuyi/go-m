@@ -478,7 +478,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			i:=it.rightTailIndex
 			if it.kind == JoinKindRightSemi {
 				it.rightTailIndex++
-				if !it.rightMatched[i] { continue }
+				if !it.rightMatched[i] {
+					if it.stats != nil {
+						it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1})
+					}
+					continue
+				}
 				return it.rightRows.rows[i], true, nil
 			}
 			if it.rightMatched[i] { it.rightTailIndex++; continue }
