@@ -103,6 +103,19 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if manifest.Generation != intent.TargetManifestGeneration {
 		return fmt.Errorf("WAL Manifest generation %d does not match retention target %d", manifest.Generation, intent.TargetManifestGeneration)
 	}
+	// Generation alone is not publication evidence: a different Manifest may
+	// have been rewritten at the same generation after the intent was stored.
+	// New intents carry the exact target digest; preserve compatibility with
+	// older intents that predate digest binding, but enforce it whenever present.
+	if intent.TargetManifestHash != ([32]byte{}) {
+		targetHash, err := WALManifestDigestV1(manifest)
+		if err != nil {
+			return fmt.Errorf("digest target WAL Manifest before retained-file removal: %w", err)
+		}
+		if targetHash != intent.TargetManifestHash {
+			return fmt.Errorf("target WAL Manifest digest does not match retention intent; refusing file removal")
+		}
+	}
 	referenced := make(map[string]struct{}, len(manifest.Segments))
 	for _, segment := range manifest.Segments {
 		referenced[segment.ID] = struct{}{}
