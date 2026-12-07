@@ -34,6 +34,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 		return report, fmt.Errorf("validate retained WAL Anchor: %w", err)
 	}
 	if anchor.StreamID != streamID { return report, fmt.Errorf("retained WAL Anchor stream ID mismatch") }
+	if anchor.WALInstanceID != r.Committer.WALInstanceID || anchor.WALPath != r.Committer.WALPath {
+		return report, fmt.Errorf("retained WAL Anchor file identity does not match the live WAL committer")
+	}
 	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return report, fmt.Errorf("WAL committer stream ID %q does not match Anchor stream %q", r.Committer.StreamID, streamID) }
 
 	// Replay and checkpoint publication must share one concrete coordination
