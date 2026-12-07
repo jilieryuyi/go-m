@@ -1,3 +1,10 @@
+## P10-761 — Table.View OnJoin cancellation and fresh-context retry
+
+- Added left- and right-view runtime coverage for OnJoin cancellation followed by a fresh-context retry.
+- Verifies the callback argument count and side indicator, cancellation propagation despite a returned table, and successful retry publication.
+- Documents synchronous callback retry semantics: exactly-once side effects are not promised.
+- Regression-only; no runtime/API/dependency/StandardLibraryVersion change. gofmt, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI remain unverified.
+
 ## P10-760 — Table.View OnJoin incompatible-schema fallback
 
 - Added an M-source regression for a successful OnJoin callback that returns an incompatible table schema.
