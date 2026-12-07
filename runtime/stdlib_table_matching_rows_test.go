@@ -119,3 +119,24 @@ func TestStandardLibraryMatchingRowsUsesNestedRecordEquality(t *testing.T) {
 		t.Fatalf("nested-record replace = %s, want %s", got, want)
 	}
 }
+
+
+func TestStandardLibraryMatchingRowsWithUnaryKeySelector(t *testing.T) {
+	remove := `Table.ToRecords(Table.RemoveMatchingRows(
+		Table.FromRecords({[id = 1, label = "a"], [id = 2, label = "b"], [id = 3, label = "c"]}),
+		{[id = 2]},
+		each [id]
+	))`
+	if got, want := evalWithStandardLibrary(t, remove).String(), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
+		t.Fatalf("remove with unary key selector = %s, want %s", got, want)
+	}
+
+	replace := `Table.ToRecords(Table.ReplaceMatchingRows(
+		Table.FromRecords({[id = 1, label = "a"], [id = 2, label = "b"]}),
+		{{[id = 2], [id = 20, label = "changed"]}},
+		each [id]
+	))`
+	if got, want := evalWithStandardLibrary(t, replace).String(), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
+		t.Fatalf("replace with unary key selector = %s, want %s", got, want)
+	}
+}
