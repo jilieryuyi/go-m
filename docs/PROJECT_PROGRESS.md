@@ -1,3 +1,7 @@
+## P10-702 follow-up — cancellation test import correction
+
+Corrected the test file's standard-library import so the cancellation regression references `context.WithCancel` and `context.Canceled` explicitly. This is a source-level correction to the P10-702 test commit; execution remains unverified because no Go test runner or Actions run is available in this workflow.
+
 ## P10-702 — NestedJoin cancellation cleanup and fresh-context retry
 
 Added a cancellation regression for the eager `NestedJoin` path. A pre-cancelled host context must abort the operation and release all invocation-owned input snapshot and index reservations; retrying with a fresh EvaluationContext must succeed and reuse the successfully evaluated lazy right key without re-running its thunk. This extends existing transient index-build rollback coverage to host cancellation and explicit fresh-context recovery. No runtime code change was needed based on the inspected cleanup structure (`defer` releases both snapshots and the invocation-local working set). Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
