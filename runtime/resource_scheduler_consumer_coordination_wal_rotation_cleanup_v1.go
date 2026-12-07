@@ -336,3 +336,52 @@ func verifyWALRotationIntentOwnershipOrCompletedCleanupV1(
 	}
 	return verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken)
 }
+
+
+var ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1 = errors.New("WAL rotation cleanup tombstone retirement durability is uncertain")
+
+// retireCompletedWALRotationCleanupUnderLifecycleLocksV1 removes a completed
+// tombstone only after the sidecar absence and exact target Manifest are
+// revalidated. The caller must hold retention, reader-gate, and rotation locks.
+func retireCompletedWALRotationCleanupUnderLifecycleLocksV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	if ctx == nil { return fmt.Errorf("nil WAL cleanup retirement context") }
+	if err := ctx.Err(); err != nil { return err }
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
+	if err != nil { return fmt.Errorf("load WAL cleanup tombstone for retirement: %w", err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		return fmt.Errorf("cannot retire WAL cleanup tombstone before SidecarRemoved")
+	}
+	if store == nil { return fmt.Errorf("nil WAL manifest store for cleanup retirement") }
+	manifest, err := store.Load(ctx)
+	if err != nil { return fmt.Errorf("load authoritative Manifest before cleanup tombstone retirement: %w", err) }
+	if manifest.Generation != record.TargetGeneration || manifest.ActiveFileName != record.ActiveFileName {
+		return fmt.Errorf("Manifest identity differs from completed cleanup tombstone; refusing retirement")
+	}
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil { return fmt.Errorf("digest Manifest before cleanup tombstone retirement: %w", err) }
+	if digest != record.TargetManifestHash {
+		return fmt.Errorf("Manifest digest differs from completed cleanup tombstone; refusing retirement")
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(directory, record.ActiveFileName)
+	if err != nil { return err }
+	if _, err := os.Lstat(ownerPath); err == nil {
+		return fmt.Errorf("ownership sidecar reappeared; refusing cleanup tombstone retirement")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect ownership sidecar before tombstone retirement: %w", err)
+	}
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+		return fmt.Errorf("%w: sync WAL directory before tombstone retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
+	}
+	if err := ctx.Err(); err != nil { return err }
+	if err := os.Remove(walRotationCleanupRecordPathV1(directory)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("unlink completed WAL cleanup tombstone: %w", err)
+	}
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+		return fmt.Errorf("%w: sync WAL directory after tombstone retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
+	}
+	return nil
+}
