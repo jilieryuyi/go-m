@@ -2007,7 +2007,7 @@ func TestListIteratorDoesNotPublishItemWhenGeneratorCancelsConsumer(t *testing.T
         t.Fatalf("retry Next = (ok=%v, err=%v), want cached item", ok, err)
     }
     number, isNumber := value.Number()
-    if !isNumber || number != 42 {
+    if !isNumber || number.RatString() != "42" {
         t.Fatalf("retried item = %v, want 42", value)
     }
     if got := secondContext.RowsConsumed(); got != 1 {
