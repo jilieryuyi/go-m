@@ -68,6 +68,7 @@ See:
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+- [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-219 — Context-aware live task-event consumption](docs/P10-219.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
 - [Project progress and capability estimates](docs/PROJECT_PROGRESS.md)
