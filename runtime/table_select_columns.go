@@ -26,8 +26,8 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
-	if err := ctx.consumeBytes(int64(len(table.columns))*64 + int64(len(requested))*64); err != nil {
-		return Value{}, fmt.Errorf("Table.SelectColumns workspace: %w", err)
+	if err := reserveTableColumnWorkspace(ctx, "Table.SelectColumns", int64(len(table.columns)), 64, int64(len(requested)), 64); err != nil {
+		return Value{}, err
 	}
 	sourceColumns := make(map[string]TableColumn, len(table.columns))
 	for _, column := range table.columns {
