@@ -135,6 +135,7 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 			}
 			comparison, compareErr = comparisonResultSign(result, "List.Sort")
 			if compareErr != nil {
+				compareErr = fmt.Errorf("List.Sort comparer items %d and %d: %w", values[i].index, values[j].index, compareErr)
 				return false
 			}
 		} else {
