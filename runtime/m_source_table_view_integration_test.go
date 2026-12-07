@@ -399,12 +399,12 @@ func TestMSourceTableViewOnDistinctFailureFallsBack(t *testing.T) {
 func TestMSourceTableViewOnGroupInterceptsGrouping(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
-		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) => Table.FromRecords({[id = 99]})])
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) => Table.FirstN(Table.SelectColumns(base, {"id"}), 1)])
 	in
-		Table.FirstValue(Table.Group(view, {"id"}, {})[id])`
+		Table.RowCount(Table.Group(view, {"id"}, {}))`
 	value := evaluateMSourceWithStandardLibrary(t, source)
-	if value.String() != "99" {
-		t.Fatalf("OnGroup result=%v, want 99", value)
+	if value.String() != "1" {
+		t.Fatalf("OnGroup result=%v, want 1", value)
 	}
 }
 
