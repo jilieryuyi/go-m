@@ -332,7 +332,7 @@ func TestRecoverWALReaderGateV1RetriesDirectorySyncAfterUnlink(t *testing.T) {
  if err!=nil { t.Fatal(err) }
  if identity.StartTicks==^uint64(0) { t.Skip("cannot construct a distinct process start tick") }
  gatePath:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1)
- metadata:="pid="+strconv.Itoa(identity.PID)+"\\nprocess_start_ticks="+strconv.FormatUint(identity.StartTicks+1,10)+"\\nprocess_boot_id="+identity.BootID+"\\n"
+ metadata:="pid="+strconv.Itoa(identity.PID)+"\nprocess_start_ticks="+strconv.FormatUint(identity.StartTicks+1,10)+"\nprocess_boot_id="+identity.BootID+"\n"
  if err:=os.WriteFile(gatePath,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
 
  syncFailure:=errors.New("injected WAL gate directory sync failure")
