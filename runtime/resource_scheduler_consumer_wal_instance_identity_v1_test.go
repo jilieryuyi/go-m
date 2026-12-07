@@ -56,6 +56,7 @@ func TestWALStreamIdentityV1RejectsDifferentFileAndAllowsOriginalReopen(t *testi
 	if _, err := committerB.AppendAndCommit(ctx, token, "effect-2", []byte("two")); err == nil {
 		t.Fatal("different WAL file was allowed to take over an existing stream")
 	}
+	if got := walB.LastSequence(); got != 0 { t.Fatalf("rejected WAL file was appended before identity claim: sequence=%d", got) }
 	if err := walB.Close(); err != nil { t.Fatal(err) }
 
 	walA2, err := OpenFileResourceRecoveryTaskConsumerWALV1(pathA)
@@ -119,6 +120,7 @@ func TestWALStreamIdentityV1RejectsLostSidecarRecreation(t *testing.T) {
 	if _, err := replacement.AppendAndCommit(ctx, token, "two", []byte("two")); err == nil {
 		t.Fatal("WAL with regenerated identity was allowed to inherit existing stream history")
 	}
+	if got := reopened.LastSequence(); got != 1 { t.Fatalf("rejected regenerated identity appended a frame: sequence=%d", got) }
 	stream, ok, err := coordination.GetWALStream(ctx, "durable-stream")
 	if err != nil || !ok { t.Fatalf("stream lookup: ok=%v err=%v", ok, err) }
 	if stream.WALInstanceID != originalID { t.Fatal("failed replacement attempt changed persisted stream identity") }
