@@ -29580,3 +29580,13 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Cancellation and producer errors are propagated at each read boundary; wrapped `ErrListIndexOutOfRange` remains the exact-two-items terminator.
 - Added dynamic `List.Generate` regressions proving a valid pair evaluates only two selected items (plus the EOF check), while an overlong pair evaluates only the third item and does not materialize the remainder.
 - Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD CI is not yet available; no passing result is claimed.
+
+
+## P10-668 — Incremental MatchingRows rule preparation
+
+- Standard-library `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows` now pass their input list directly into an iterator-backed preparation path instead of first calling `ListWithContext` to build a complete `[]Value` snapshot.
+- Known-length lists reserve an exact rule vector before allocation. Dynamic lists grow the retained rule vector geometrically, reserving each new backing allocation before creating it; old backing allocations remain accounted for during growth.
+- Rule preparation consumes one input row at a time, preserving cancellation, producer errors, and shared row-budget behavior. A row-budget rejection leaves later generated entries unrequested.
+- Existing Go slice-based Table methods remain available and route through the same preparation implementation.
+- Added generated-list tests for successful incremental preparation and early stop at the row budget.
+- Validation: local gofmt, focused/full tests, race, and vet were not run; no passing result is claimed.
