@@ -104,7 +104,7 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 	}
 }
 
-func listEquationCriteriaFunctions(equationCriteria Value, context *EvaluationContext, operation string) (keySelector, comparer Value, err error) {
+func listEquationCriteriaFunctions(equationCriteria Value, context *EvaluationContext, operation string) (keySelector, comparer Value, resultErr error) {
 	switch equationCriteria.Kind() {
 	case KindNull, KindInvalid:
 		// The default equation is structural M equality.
@@ -122,11 +122,34 @@ func listEquationCriteriaFunctions(equationCriteria Value, context *EvaluationCo
 			return Value{}, Value{}, fmt.Errorf("%s equationCriteria function must accept one or two arguments", operation)
 		}
 	case KindList:
-		parts, err := equationCriteria.ListWithContext(context)
+		// The criteria tuple has a fixed arity of two. Read at most three
+		// elements through an iterator rather than materializing an arbitrary
+		// generated list into a temporary []Value.
+		iterator, err := NewListIterator(equationCriteria, context)
 		if err != nil {
 			return Value{}, Value{}, fmt.Errorf("%s equationCriteria: %w", operation, err)
 		}
-		if len(parts) != 2 || parts[0].Kind() != KindFunction || parts[1].Kind() != KindFunction {
+		defer func() {
+			if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+				resultErr = errors.Join(resultErr, fmt.Errorf("%s equationCriteria iterator close: %w", operation, closeErr))
+			}
+		}()
+		var parts [2]Value
+		for index := 0; index < 3; index++ {
+			part, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil {
+				return Value{}, Value{}, fmt.Errorf("%s equationCriteria item %d: %w", operation, index, nextErr)
+			}
+			if !ok {
+				break
+			}
+			if index == 2 {
+				return Value{}, Value{}, fmt.Errorf("%s equationCriteria list must contain exactly two functions", operation)
+			}
+			parts[index] = part
+		}
+		// A third read distinguishes a two-item list from a one-item list.
+		if parts[0].Kind() != KindFunction || parts[1].Kind() != KindFunction {
 			return Value{}, Value{}, fmt.Errorf("%s equationCriteria list must contain a key selector and comparer function", operation)
 		}
 		keyArity, err := matchingFunctionArity(parts[0])
