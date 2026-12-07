@@ -4,6 +4,7 @@ import (
 	stdcontext "context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -1044,5 +1045,64 @@ func TestTableViewGetRowsTransientErrorRetriesWithoutOpeningIterator(t *testing.
 	}
 	if getRowsCalls != 2 || factoryCalls != 1 {
 		t.Fatalf("after retry GetRows=%d factory=%d, want 2/1", getRowsCalls, factoryCalls)
+	}
+}
+
+func TestTableViewOnAccessPanicBecomesTerminalAndReleasesHandlers(t *testing.T) {
+	source := tableViewTestSource(t)
+	calls := 0
+	onAccess := FunctionValue(&NativeFunction{Name: "test.panicOnAccess", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		panic("OnAccess exploded")
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "OnAccess", Value: onAccess})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || firstErr == nil || !strings.Contains(firstErr.Error(), "Table.View handler panicked: OnAccess exploded") {
+		t.Fatalf("first Next ok=%v err=%v, want contained panic", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || secondErr == nil || !strings.Contains(secondErr.Error(), "OnAccess exploded") {
+		t.Fatalf("terminal replay ok=%v err=%v", ok, secondErr)
+	}
+	if calls != 1 { t.Fatalf("OnAccess calls=%d, want 1", calls) }
+	if !iterator.(*tableViewIterator).closed { t.Fatal("iterator was not closed after callback panic") }
+}
+
+func TestTableViewGetRowsPanicBecomesTerminalWithoutOpeningRows(t *testing.T) {
+	source := tableViewTestSource(t)
+	calls, factoryCalls := 0, 0
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		factoryCalls++
+		return &tableViewRetryIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.panicGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		panic("GetRows exploded")
+	}})
+	_ = rows
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || firstErr == nil || !strings.Contains(firstErr.Error(), "GetRows exploded") {
+		t.Fatalf("first Next ok=%v err=%v, want contained panic", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || secondErr == nil || !strings.Contains(secondErr.Error(), "GetRows exploded") {
+		t.Fatalf("terminal replay ok=%v err=%v", ok, secondErr)
+	}
+	if calls != 1 || factoryCalls != 0 {
+		t.Fatalf("GetRows calls=%d factory calls=%d, want 1/0", calls, factoryCalls)
 	}
 }
