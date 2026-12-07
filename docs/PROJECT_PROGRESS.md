@@ -1,3 +1,7 @@
+## P10-732 — Preserve successful Table.View callbacks across invocation cancellation checks
+
+Fixed the invocation-layer cancellation check that previously masked a successful callback result after the callback canceled its consumer context. Added internal completion-boundary invocation paths for native functions and closures; ordinary invocation semantics remain unchanged. Table.View now receives the successful callback result, commits it, then reports cancellation at its own checkpoint. Commits: ac6fda7, 4b765fc, 48b9cc2. CI jobs still fail immediately without diagnostics; local tests were not run.
+
 ## P10-731 — Table.View callback cancellation regression coverage
 
 Added deterministic OnAccess and GetRows cancellation-from-callback regressions. Both verify cancellation is returned to the first consumer, the completed callback is not replayed on a fresh-context retry, and the row is delivered exactly once. Test commit: 9820453. GitHub Actions run 47934091937 failed across all jobs immediately without usable step diagnostics; local Go execution was unavailable, so validation remains unresolved.
