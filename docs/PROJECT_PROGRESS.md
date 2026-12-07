@@ -1,3 +1,7 @@
+## P10-700 — Join match statistics across all join kinds
+
+Added an eight-kind `IterateWithStats` regression matrix. Each case uses one matching and one unmatched row on each side and checks build/probe rows, candidate pairs, matches, emitted row counts, and unmatched-side counters. The matrix exposed a missing diagnostic increment in the `RightSemi` right-tail path: unmatched build-side rows were correctly skipped but were not included in `UnmatchedRight`. The runtime now records that count while preserving the existing right-tail cursor behavior. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-699 — Hash and semantic-fallback join equivalence
 
 Added a cross-strategy regression matrix for all eight join kinds: inner, left/right/full outer, left/right anti, and left/right semi. The same duplicate/missing-key input shape is executed twice, once with scalar keys that use the hash index and once with single-element list keys that require semantic fallback. The test compares normalized output rows in order, including side selection, multiplicity, and null-extended fields. This is test-only coverage; runtime implementation and `StandardLibraryVersion` are unchanged. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
