@@ -1,3 +1,11 @@
+## P10-711 — Resume composite Join equality across transient failures
+
+Composite-key fallback now retains its structural value-equality state for the active candidate. If nested List/Record equality is interrupted by cancellation or a retryable evaluation budget error, the next call resumes the existing equality cursor rather than constructing a new comparison and replaying the already-visited prefix. The state is retained until the candidate is committed, and is cleared when the candidate or probe row advances and when the iterator closes.
+
+This uses the runtime's existing resumable `valueEqualityState`; it does not memoize arbitrary comparison outcomes across different rows or change equality semantics. Exact scalar Hash Bucket matching remains unchanged.
+
+Extended the fallback retry regression to assert that the in-flight equality state survives cancellation. Added a benchmark for repeated probes against wide nested composite keys. No Go formatting, tests, or benchmarks have been executed in this session.
+
 ## P10-710 — Trust exact scalar-key buckets and avoid repeated semantic comparisons
 
 The streaming Join iterator now records whether its current candidates came from an exact scalar-key hash bucket. Since the type-tagged scalar key encoding is the bucket key itself, every row in that bucket has the same encoded join key as the probe. The iterator can therefore accept those candidates without re-reading join fields and running a second semantic equality pass. Composite keys continue to use the existing semantic fallback comparison.
