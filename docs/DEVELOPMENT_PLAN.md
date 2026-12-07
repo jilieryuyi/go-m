@@ -1,3 +1,7 @@
+## P10-765 — Table.View exact callback-budget boundary and context normalization
+
+Ensure callback contexts are non-nil and OnJoin's key-list plus five-argument tuple reservations have a precise boundary test. Next audit all Table.View handler shapes for consistent accounting and double charging; run focused and full validation once Actions runner execution is available.
+
 ## P10-764 — Table.View callback argument budget admission
 
 Charge Table.View callback argument tuples before callback entry, and reserve OnJoin key-list slots before allocating them. Next check the Actions re-run, expand cleanup/Close error lifecycle coverage, and validate all handler argument shapes against budget accounting.
