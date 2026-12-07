@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"errors"
+	stdcontext "context"
 	"testing"
 )
 
@@ -88,7 +88,7 @@ func TestTableViewRetriesTransientGetRowsFailure(t *testing.T) {
 	attempts := 0
 	getRows := FunctionValue(&NativeFunction{Name: "test.GetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
 		attempts++
-		if attempts == 1 { return Value{}, contextCanceledForTableViewTest }
+		if attempts == 1 { return Value{}, stdcontext.Canceled }
 		return TableValue(source), nil
 	}})
 	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
