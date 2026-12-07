@@ -15,15 +15,15 @@ func TestWALRetentionEffectIndexV1FindsExactEffect(t *testing.T) {
 	if duplicate || got == nil || got.EffectID != "effect-8" {
 		t.Fatalf("lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
-	got, duplicate = index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-b", TaskID: "task-a"}, 7)
+	got, duplicate = index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-b", TaskID: "task-a"}, 7)
 	if duplicate || got == nil || got.EffectID != "other-group" {
 		t.Fatalf("group-scoped lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
-	got, duplicate = index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-a", TaskID: "task-b"}, 7)
+	got, duplicate = index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-a", TaskID: "task-b"}, 7)
 	if duplicate || got == nil || got.EffectID != "other-task" {
 		t.Fatalf("task-scoped lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
-	if got, duplicate = index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "missing", TaskID: "task-a"}, 7); got != nil || duplicate {
+	if got, duplicate = index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "missing", TaskID: "task-a"}, 7); got != nil || duplicate {
 		t.Fatalf("missing lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
 }
@@ -36,11 +36,11 @@ func TestWALRetentionEffectIndexV1PreservesDuplicateDetection(t *testing.T) {
 	}
 	index := newResourceRecoveryTaskConsumerWALEffectIndexV1(effects)
 
-	got, duplicate := index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group", TaskID: "task"}, 9)
+	got, duplicate := index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group", TaskID: "task"}, 9)
 	if got != nil || !duplicate {
 		t.Fatalf("duplicate key lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
-	got, duplicate = index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group", TaskID: "other"}, 9)
+	got, duplicate = index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group", TaskID: "other"}, 9)
 	if duplicate || got == nil || got.EffectID != "unrelated" {
 		t.Fatalf("unrelated key was affected by duplicate: effect=%+v duplicate=%v", got, duplicate)
 	}
