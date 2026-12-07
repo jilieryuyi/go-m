@@ -44,8 +44,11 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 			if !ok {
 				builder.done = true
 				if builder.iterator != nil {
-					if err := builder.iterator.Close(); err != nil { return false, fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, err) }
+					closeErr := builder.iterator.Close()
 					builder.iterator = nil
+					if closeErr != nil {
+						return false, fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
+					}
 				}
 				return true, nil
 			}
