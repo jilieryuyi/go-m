@@ -218,6 +218,20 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	next.ActiveSegmentID = intent.NextActiveSegmentID
 	next.ActiveFileName = intent.NextActiveFileName
 	next.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+
+	// Validate the exact target state before publishing it. Checking only the
+	// source digest is insufficient: a forged or stale target digest would
+	// otherwise let recovery commit a Manifest that the durable intent cannot
+	// later prove or safely retire.
+	if intent.TargetManifestHash != ([32]byte{}) {
+		targetDigest, digestErr := WALManifestDigestV1(next)
+		if digestErr != nil {
+			return zero, fmt.Errorf("digest reconstructed target WAL manifest before recovery publication: %w", digestErr)
+		}
+		if targetDigest != intent.TargetManifestHash {
+			return zero, fmt.Errorf("reconstructed target WAL manifest digest differs from durable rotation intent; refusing publication")
+		}
+	}
 	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, next); err != nil {
 		latest, loadErr := store.Load(ctx)
 		if loadErr != nil { return zero, errors.Join(fmt.Errorf("publish recovered WAL rotation: %w", err), loadErr) }
