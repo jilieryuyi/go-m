@@ -153,3 +153,11 @@ func TestRecordSelectFieldsPreservesInputOrder(t *testing.T) {
 		t.Fatalf("SelectFields = %s, want input field order %s", got, want)
 	}
 }
+
+
+func TestRecordRenameFieldsAcceptsSinglePairShorthand(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Record.RenameFields([old = 1, keep = 2], {"old", "new"})`).String()
+	if want := `[new = 1, keep = 2]`; got != want {
+		t.Fatalf("single-pair RenameFields = %s, want %s", got, want)
+	}
+}
