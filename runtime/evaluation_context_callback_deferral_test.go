@@ -199,3 +199,25 @@ func TestTypedNativeAndClosureResultsCanBeCommittedBeforeCancellation(t *testing
 		}
 	})
 }
+
+func TestScopedDeferralDoesNotBypassPreInvocationCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	called := false
+	function := &NativeFunction{
+		Name: "MustNotRun",
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			called = true
+			return NumberFromInt64(1), nil
+		},
+	}
+	restore := evaluation.deferPostCancellationForCallback()
+	defer restore()
+	if _, err := function.Invoke(nil, evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-canceled invocation error = %v, want context.Canceled", err)
+	}
+	if called {
+		t.Fatal("callback ran despite pre-invocation cancellation")
+	}
+}
