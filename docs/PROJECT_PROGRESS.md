@@ -4676,3 +4676,8 @@ The matching-row preparation path now shares normalized explicit comparison colu
 ## P10-667 — Bounded replacement-pair inspection
 
 `Table.ReplaceMatchingRows` now inspects each pair with indexed reads rather than materializing its entire list. It reads the old row, replacement row, and at most one trailing item to prove exact pair cardinality. Dynamic `List.Generate` tests cover a valid pair and an overlong list with bounded callback demand. This removes one intermediate allocation per replacement and avoids forcing an arbitrarily long replacement pair. Outer rule-list materialization remains a separate API boundary. Overall capability estimate is unchanged at approximately 38% (33–43%, low confidence); validation remains pending.
+
+
+## P10-668 — Incremental MatchingRows rule preparation
+
+The standard-library matching-row functions now feed their input list directly into an iterator-backed preparation path. This avoids building a second complete `[]Value` snapshot before constructing the retained rule vector. Known-length lists reserve exact rule capacity; dynamic lists grow with pre-reserved backing storage. Added tests cover generated input and early termination at the shared row budget. This is an incremental improvement: rule objects are still retained because the matching operation needs them while scanning source rows. Validation remains pending; no test pass is claimed.
