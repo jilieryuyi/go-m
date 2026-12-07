@@ -75,6 +75,7 @@ func TestParseWALReaderLeaseMetadataV1RejectsAmbiguousMetadata(t *testing.T) {
 		{name: "missing field", data: "pid=1\n"},
 		{name: "nonpositive pid", data: "pid=0\ncreated_at=" + validTime + "\n"},
 		{name: "invalid timestamp", data: "pid=1\ncreated_at=tomorrow\n"},
+		{name: "invalid boot id", data: "pid=1\ncreated_at=" + validTime + "\nprocess_start_ticks=1\nprocess_boot_id=not-a-boot-id\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,12 +173,13 @@ func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testin
  when := "2026-12-07T00:00:00Z"
  cases := []struct{name,data string; want uint64}{
   {"legacy", "pid=42\ncreated_at="+when+"\n", 0},
+  {"intermediate", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\n", 12345},
   {"identity", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\nprocess_boot_id=01234567-89ab-cdef-0123-456789abcdef\n", 12345},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
   pid,created,ticks,bootID,err:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
   if err!=nil { t.Fatal(err) }
-  if pid!=42 || created.IsZero() || ticks!=tc.want || (tc.name=="identity" && bootID!="01234567-89ab-cdef-0123-456789abcdef") { t.Fatalf("got pid=%d created=%v ticks=%d boot=%q",pid,created,ticks,bootID) }
+  if pid!=42 || created.IsZero() || ticks!=tc.want || (tc.name=="identity" && bootID!="01234567-89ab-cdef-0123-456789abcdef") || (tc.name!="identity" && bootID!="") { t.Fatalf("got pid=%d created=%v ticks=%d boot=%q",pid,created,ticks,bootID) }
  }) }
 }
 
