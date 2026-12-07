@@ -13,6 +13,7 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1 struct {
  Directory string
  Inspected int
  Removed int
+ DirectorySynced bool
  Retained int
  Skipped int
  Entries []ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1
@@ -21,7 +22,12 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1 struct {
 // ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1 removes only
 // lease files whose recorded process instance is proven to have exited or
 // been replaced. Unknown and legacy identities remain counted and untouched.
-func ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory string) (report ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,retErr error) {
+func ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory string) (ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,error) {
+ return reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directory,syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directory string,syncDirectory func(string)error) (report ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,retErr error) {
+ if syncDirectory==nil { return report,fmt.Errorf("nil WAL reader lease directory sync function") }
  if directory=="" { return report,fmt.Errorf("empty WAL reader lease reap directory") }
  absolute,err:=filepath.Abs(directory)
  if err!=nil { return report,fmt.Errorf("resolve WAL reader lease directory: %w",err) }
@@ -38,20 +44,21 @@ func ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory strin
  if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink!=0 { return report,fmt.Errorf("WAL reader lease path is not a real directory") }
  entries,err:=os.ReadDir(readerDir)
  if err!=nil { return report,fmt.Errorf("read WAL reader lease directory: %w",err) }
- removedAny:=false
  for _,entry:=range entries {
   d,removed,entryErr:=reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,entry.Name())
   report.Inspected++
-  if removed { report.Removed++; removedAny=true
+  if removed { report.Removed++
   } else if d.ProcessStatus==resourceRecoveryTaskConsumerWALProcessStatusRunningV1 { report.Retained++
   } else { report.Skipped++ }
   report.Entries=append(report.Entries,d)
   if entryErr!=nil { retErr=errors.Join(retErr,entryErr) }
  }
- if removedAny {
-  if err:=syncResourceRecoveryTaskConsumerWALDirectoryV1(readerDir);err!=nil {
-   retErr=errors.Join(retErr,fmt.Errorf("sync WAL reader lease directory after reap: %w",err))
-  }
+ // Always sync, including empty retries. This closes the crash window where
+ // unlink succeeded but the prior directory fsync failed or the process died.
+ if err:=syncDirectory(readerDir);err!=nil {
+  retErr=errors.Join(retErr,fmt.Errorf("sync WAL reader lease directory after reap: %w",err))
+ } else {
+  report.DirectorySynced=true
  }
  return report,retErr
 }
