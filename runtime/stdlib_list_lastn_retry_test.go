@@ -211,3 +211,81 @@ func TestListRemoveLastNCountIsLazyAndResumesCancellation(t *testing.T) {
 		t.Fatalf("item after retained prefix = %v, want EOF", err)
 	}
 }
+
+
+func TestListSkipConditionResumesAfterPredicateCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	predicateCalls := 0
+	predicate := stdlibFunction("test.skip", []string{"item"}, nil, func(arguments []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		number, ok := arguments[0].Number()
+		if !ok {
+			return Value{}, ErrTypeMismatch
+		}
+		if predicateCalls == 1 {
+			cancel()
+		}
+		return LogicalValue(number.Num().Int64() < 2), nil
+	})
+	result, err := listSkipCondition(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+		FunctionValue(predicate),
+		NewEvaluationContext(),
+		"List.Skip",
+	)
+	if err != nil {
+		t.Fatalf("construct: %v", err)
+	}
+	if predicateCalls != 0 {
+		t.Fatalf("predicate ran eagerly: %d calls", predicateCalls)
+	}
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled read = %v, want context.Canceled", err)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls after cancellation = %d, want 1", predicateCalls)
+	}
+	first, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "2" {
+		t.Fatalf("first retained item = %s, err=%v; want 2", first.String(), err)
+	}
+	second, err := result.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "3" {
+		t.Fatalf("second retained item = %s, err=%v; want 3", second.String(), err)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls = %d, want 1 after skip boundary", predicateCalls)
+	}
+}
+
+func TestListSkipConditionKeepsFirstPredicateFalseItem(t *testing.T) {
+	predicateCalls := 0
+	predicate := stdlibFunction("test.skipFalse", []string{"item"}, nil, func(arguments []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		number, ok := arguments[0].Number()
+		if !ok {
+			return Value{}, ErrTypeMismatch
+		}
+		return LogicalValue(number.Num().Int64() < 2), nil
+	})
+	result, err := listSkipCondition(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+		FunctionValue(predicate),
+		NewEvaluationContext(),
+		"List.Skip",
+	)
+	if err != nil {
+		t.Fatalf("construct: %v", err)
+	}
+	for index, want := range []string{"2", "3"} {
+		got, err := result.ListItem(NewEvaluationContext(), int64(index))
+		if err != nil || got.String() != want {
+			t.Fatalf("item %d = %s, err=%v; want %s", index, got.String(), err, want)
+		}
+	}
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls = %d, want 2 (stop at first false)", predicateCalls)
+	}
+}
