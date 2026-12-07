@@ -7223,3 +7223,8 @@ Probe-row replacement and permanent candidate errors now have byte-accounting re
 ## Current continuation: P10-718 — Join build-key cancellation rollback
 
 A lazy build-key thunk that cancels the consumer while returning a valid key must not allow the local hash index to publish. The completed build snapshot remains charged to its original owner; the unpublished index reservation rolls back; a fresh-context retry reuses the memoized key and owns the published index. Continue by validating equivalent cancellation boundaries in probe-key preparation and output construction, then audit Right/Full join tail emission and close behavior.
+
+
+## Current continuation: P10-720 — Join tail lifecycle matrix
+
+Extend the cancellation/resource matrix across RightOuter, FullOuter, RightAnti, and RightSemi. Focus on empty build/probe sides, multiple unmatched tail rows, cancellation between consecutive emissions, repeated EOF/Close, and exact ownership of retained build snapshot, match bitmap, index, and escaped output. Avoid duplicating existing cancellation tests; add coverage only for missing state transitions or fix concrete runtime defects.
