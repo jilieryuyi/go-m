@@ -3,9 +3,11 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
+	callbackBytes := int64(unsafe.Sizeof(Value{}))
 	tests := []struct {
 		name string
 		limit int64
@@ -19,7 +21,7 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 			},
 		},
 		{
-			name: "List.Select", limit: 72, wantBytes: 72,
+			name: "List.Select", limit: 2*callbackBytes + 48, wantBytes: 2*callbackBytes + 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepAll",
@@ -48,6 +50,7 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 }
 
 func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
+	callbackBytes := int64(unsafe.Sizeof(Value{}))
 	tests := []struct {
 		name string
 		limit int64
@@ -63,7 +66,7 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 			want: "{1}",
 		},
 		{
-			name: "List.Select", limit: 72, wantBytes: 72,
+			name: "List.Select", limit: 2*callbackBytes + 48, wantBytes: 2*callbackBytes + 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepOdd",
