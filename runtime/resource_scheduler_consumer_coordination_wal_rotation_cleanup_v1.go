@@ -125,6 +125,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL rotation cleanup record: %w", io.ErrShortWrite) }
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL rotation cleanup record: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation cleanup record: %w", err) }
+	if err := ctx.Err(); err != nil { return err }
 	if err := os.Rename(tempPath, walRotationCleanupRecordPathV1(directory)); err != nil { return fmt.Errorf("publish WAL rotation cleanup record: %w", err) }
 	renamed = true
 	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
