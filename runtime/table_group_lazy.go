@@ -407,7 +407,7 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 		aggregation := it.aggregations[it.aggregationIndex]
 		if !it.hasPendingAggregationValue {
 			if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
-			value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(it.aggregationSubtable)}, context)
+			value, err := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(it.aggregationSubtable), context, "Table.Group aggregation")
 			if err != nil {
 				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
 			}
