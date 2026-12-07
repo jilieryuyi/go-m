@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"sort"
+	"strings"
 )
 
 func recoverFileResourceRecoveryTaskConsumerWALLockPlatformV1(
@@ -49,7 +51,12 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
 
 	first, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(absolute, readIdentity)
-	if err != nil { return "", fmt.Errorf("reinspect WAL lock under lifecycle gate: %w", err) }
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(absolute, expected, readIdentity, syncDirectory)
+		}
+		return "", fmt.Errorf("reinspect WAL lock under lifecycle gate: %w", err)
+	}
 	if !sameResourceRecoveryTaskConsumerWALLockOwnerReportV1(first, expected) {
 		return "", fmt.Errorf("WAL lock metadata or owner state changed since inspection")
 	}
@@ -69,8 +76,8 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	if err != nil { return "", fmt.Errorf("stat pinned WAL lock: %w", err) }
 	if !info.Mode().IsRegular() { return "", fmt.Errorf("WAL lock is not a regular file") }
 	lockStat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || lockStat.Uid != uint32(os.Geteuid()) || lockStat.Nlink != 1 {
-		return "", fmt.Errorf("WAL lock must be owned by the effective user and have exactly one link")
+	if !ok || lockStat.Uid != uint32(os.Geteuid()) || lockStat.Nlink < 1 {
+		return "", fmt.Errorf("WAL lock must be owned by the effective user and have at least one link")
 	}
 	if info.Mode().Perm() != 0600 { return "", fmt.Errorf("WAL lock permissions must be 0600") }
 	current, err := os.Lstat(absolute)
@@ -95,8 +102,12 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 		return "", fmt.Errorf("WAL lock inode changed before quarantine")
 	}
 
-	quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
-	if err != nil { return quarantinePath, err }
+	quarantinePath, err = findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info, lockStat.Nlink)
+	if err != nil { return "", err }
+	if quarantinePath == "" {
+		quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
+		if err != nil { return quarantinePath, err }
+	}
 	if err := syncDirectory(directory); err != nil {
 		return quarantinePath, fmt.Errorf("sync WAL quarantine link; original lock retained: %w", err)
 	}
@@ -108,7 +119,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	if err := os.Remove(absolute); err != nil {
 		return quarantinePath, fmt.Errorf("remove original WAL lock after quarantine: %w", err)
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := syncDirectory(directory); err != nil {
 		return quarantinePath, fmt.Errorf("sync WAL directory after quarantine: %w", err)
 	}
 	return quarantinePath, nil
@@ -152,4 +163,66 @@ func resourceRecoveryTaskConsumerWALLockMetadataDigestV1(raw []byte) string {
 	// Keep the digest algorithm identical to the read-only inspection report.
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:])
+}
+
+func findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path string, pinned os.FileInfo, linkCount uint64) (string, error) {
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil { return "", fmt.Errorf("list WAL quarantine directory: %w", err) }
+	prefix := filepath.Base(path) + ".quarantine."
+	var found []string
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), prefix) { continue }
+		candidate := filepath.Join(filepath.Dir(path), entry.Name())
+		info, err := os.Lstat(candidate)
+		if err != nil { return "", fmt.Errorf("inspect existing WAL quarantine %q: %w", candidate, err) }
+		if !info.Mode().IsRegular() { continue }
+		if os.SameFile(pinned, info) { found = append(found, candidate) }
+	}
+	if uint64(len(found))+1 != linkCount {
+		return "", fmt.Errorf("WAL lock link count does not match its original and quarantine names")
+	}
+	if len(found) == 0 { return "", nil }
+	sort.Strings(found)
+	return found[0], nil
+}
+
+func resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(
+	originalPath string,
+	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
+	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
+	syncDirectory func(string) error,
+) (string, error) {
+	entries, err := os.ReadDir(filepath.Dir(originalPath))
+	if err != nil { return "", fmt.Errorf("list WAL quarantine directory for recovery resume: %w", err) }
+	prefix := filepath.Base(originalPath) + ".quarantine."
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), prefix) { continue }
+		candidate := filepath.Join(filepath.Dir(originalPath), entry.Name())
+		fd, err := syscall.Open(candidate, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+		if err != nil { continue }
+		file := os.NewFile(uintptr(fd), candidate)
+		info, statErr := file.Stat()
+		if statErr != nil || !info.Mode().IsRegular() {
+			_ = file.Close()
+			continue
+		}
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || stat.Uid != uint32(os.Geteuid()) || stat.Nlink < 1 || info.Mode().Perm() != 0600 {
+			_ = file.Close()
+			continue
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(file, 4097))
+		closeErr := file.Close()
+		if readErr != nil || closeErr != nil || len(raw) > 4096 || resourceRecoveryTaskConsumerWALLockMetadataDigestV1(raw) != expected.MetadataSHA256 { continue }
+		report, inspectErr := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(candidate, readIdentity)
+		if inspectErr != nil || !sameResourceRecoveryTaskConsumerWALLockOwnerReportV1(report, expected) { continue }
+		switch report.State {
+		case ResourceRecoveryTaskConsumerWALLockOwnerExitedV1, ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1, ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1:
+		default:
+			continue
+		}
+		if err := syncDirectory(filepath.Dir(originalPath)); err != nil { return candidate, fmt.Errorf("sync resumed WAL quarantine evidence: %w", err) }
+		return candidate, nil
+	}
+	return "", fmt.Errorf("original WAL lock is absent and no matching quarantine evidence was found")
 }
