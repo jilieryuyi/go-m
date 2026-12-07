@@ -28818,3 +28818,9 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - P10-465 test-harness follow-up: subprocess stdout and stderr now use separate buffers to avoid a shared bytes.Buffer race when child processes fail concurrently. Push workflow run 14341 (`47776296049`) for this test commit again reported all five jobs as failure; job-step details were unavailable. The exact failure cause is unknown, and no Go validation pass is claimed.
+
+
+## P10-466 CI observation
+
+- Push workflow run 14343 (`47776678590`) for the fresh-process regression commit completed with all five jobs marked failure: static/race, pinned Unicode, lexer/parser fuzz, unit tests, and runner/artifact smoke.
+- GitHub job-log retrieval returned BlobNotFound, and the job listing did not expose step summaries. The failure cause is unknown; do not attribute it to the new test or runtime change without logs. Exact-HEAD gofmt, focused/full Go tests, race, and vet remain unverified. No pass is claimed.
