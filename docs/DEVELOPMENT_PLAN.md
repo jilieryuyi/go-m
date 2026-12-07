@@ -7181,3 +7181,8 @@ Implemented and registered `List.Range(list, offset, optional count)` in the Lis
 
 Add regression tests that establish cancellation is transient, the source cursor can retry the same index under a fresh context, bounded ranges release their iterator at EOF, and permanent source failures are memoized while producer references are released. No public API change; StandardLibraryVersion remains 91. Next development should shift from repeated List.Range-only increments toward the broader List standard-library compatibility inventory and type-signature coverage.
 
+
+## P10-679 — List slicing conformance matrix
+
+Establish shared behavior and regression coverage for List.FirstN, List.Take, List.LastN, List.Skip, List.RemoveFirstN, and List.RemoveLastN. Cover count boundaries, default/null arguments, laziness, zero-count short-circuiting, and validation before source demand. The next feature increment should inspect missing List functions and move into broader Record/Table/Text coverage rather than continuing to add isolated slice-only tests. StandardLibraryVersion remains 91 because no public intrinsic was added.
+
