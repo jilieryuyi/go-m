@@ -1,3 +1,7 @@
+## P10-691 — Snapshot ownership for lazy Group plans
+
+Unified lazy Group aggregation descriptor snapshotting across blocking GroupLazy and bounded-state GroupLocalStreaming. Both now own nested InputColumns dependency slices instead of retaining caller-owned backing arrays. Added regression coverage that mutates the original slice after plan construction and verifies the deferred iterator retains the original dependencies. No public intrinsic or compatibility version changed. Exact-HEAD gofmt, tests, race, vet, fuzz, and Actions are not yet verified.
+
 ## P10-690 — Per-cell cancellation and culture parser regression coverage
 
 Added a cancellation check between each field conversion in the lazy Table.TransformColumnTypes row callback, so wide records yield promptly after host cancellation. Added parser tests for invariant, German, and French numeric formatting, malformed grouping, NBSP normalization, unknown culture rejection, and culture-name normalization. No public intrinsic or compatibility version changed. Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified; earlier CI jobs failed before recording executed steps.
