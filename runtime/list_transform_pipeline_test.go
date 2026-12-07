@@ -473,3 +473,92 @@ func TestConcurrentReadersShareFusedTransformOutput(t *testing.T) {
 		t.Fatal("completed pipeline retained fusion metadata")
 	}
 }
+
+
+// TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer verifies
+// that a producer's exhausted evaluation budget is transient and that a
+// waiting consumer can resume the pending transform stage with its own budget.
+func TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer(t *testing.T) {
+	var sourceCalls atomic.Int32
+	var transformCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls.Add(1)
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(6), true, nil
+	}
+	transform := FunctionValue(&NativeFunction{
+		Name: "PipelineConsumerBudgetIsolation",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			if transformCalls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			if err := context.consumeRows(1); err != nil {
+				return Value{}, err
+			}
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 7), nil
+		},
+	})
+	list := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{transform})
+
+	type result struct {
+		value Value
+		err error
+	}
+	limitedResult := make(chan result, 1)
+	healthyResult := make(chan result, 1)
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	go func() {
+		value, err := list.ListItem(limited, 0)
+		limitedResult <- result{value: value, err: err}
+	}()
+	<-started
+
+	go func() {
+		value, err := list.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+		healthyResult <- result{value: value, err: err}
+	}()
+
+	generator := list.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("healthy consumer did not join the in-flight pipeline")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+
+	limitedGot := <-limitedResult
+	if !errors.Is(limitedGot.err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited consumer error = %v, want row budget error", limitedGot.err)
+	}
+	healthyGot := <-healthyResult
+	if healthyGot.err != nil || healthyGot.value.String() != "42" {
+		t.Fatalf("healthy consumer = (%v, %v), want (42, nil)", healthyGot.value, healthyGot.err)
+	}
+	if got := sourceCalls.Load(); got != 1 {
+		t.Fatalf("source calls = %d, want one source item shared across consumers", got)
+	}
+	if got := transformCalls.Load(); got != 2 {
+		t.Fatalf("transform calls = %d, want failed limited attempt plus healthy retry", got)
+	}
+	generator.mu.Lock()
+	defer generator.mu.Unlock()
+	if generator.err != nil || len(generator.items) != 1 || generator.items[0].String() != "42" {
+		t.Fatalf("generator terminal/cache state: err=%v items=%v; want retryable success [42]", generator.err, generator.items)
+	}
+}
