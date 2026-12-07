@@ -121,7 +121,8 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 					if compareErr != nil {
 						wrapped := fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
 						if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
-						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
+						terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
+						return Value{}, false, terminalErr
 					}
 				}
 				if operation == "intersect" && !foundInList {
@@ -150,7 +151,8 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				if snapshotErr != nil {
 					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
 					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
+					terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
+						return Value{}, false, terminalErr
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
