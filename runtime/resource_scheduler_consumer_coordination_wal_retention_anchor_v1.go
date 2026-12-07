@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/hex"
+	"strings"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +25,8 @@ const resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 = 1
 type ResourceRecoveryTaskConsumerWALRetentionAnchorV1 struct {
 	Version int `json:"version"`
 	StreamID string `json:"stream_id"`
+	WALInstanceID string `json:"wal_instance_id,omitempty"`
+	WALPath string `json:"wal_path,omitempty"`
 	ThroughSequence uint64 `json:"through_sequence"`
 	WALPrefixHash [32]byte `json:"wal_prefix_hash"`
 	CheckpointRevision uint64 `json:"checkpoint_revision"`
@@ -37,6 +41,12 @@ func canonicalWALRetentionAnchorHashV1(anchor ResourceRecoveryTaskConsumerWALRet
 	var b bytes.Buffer
 	_ = binary.Write(&b, binary.BigEndian, uint64(len(anchor.StreamID)))
 	b.WriteString(anchor.StreamID)
+	if anchor.WALInstanceID != "" || anchor.WALPath != "" {
+		_ = binary.Write(&b, binary.BigEndian, uint64(len(anchor.WALInstanceID)))
+		b.WriteString(anchor.WALInstanceID)
+		_ = binary.Write(&b, binary.BigEndian, uint64(len(anchor.WALPath)))
+		b.WriteString(anchor.WALPath)
+	}
 	_ = binary.Write(&b, binary.BigEndian, anchor.ThroughSequence)
 	b.Write(anchor.WALPrefixHash[:])
 	_ = binary.Write(&b, binary.BigEndian, anchor.CheckpointRevision)
@@ -64,7 +74,8 @@ func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	}
 	anchor = ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
 		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
-		StreamID: proof.StreamID, ThroughSequence: proof.ThroughSequence,
+		StreamID: proof.StreamID, WALInstanceID: proof.WALInstanceID, WALPath: proof.WALPath,
+		ThroughSequence: proof.ThroughSequence,
 		WALPrefixHash: proof.WALPrefixHash, CheckpointRevision: proof.CheckpointRevision,
 		SnapshotRevision: proof.SnapshotRevision, ManifestGeneration: manifestGeneration,
 		CreatedAt: now.UTC(),
@@ -89,6 +100,18 @@ func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 func ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1) error {
 	if anchor.Version != resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 { return fmt.Errorf("unsupported WAL retention anchor version %d", anchor.Version) }
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(anchor.StreamID, false); err != nil { return err }
+	if (anchor.WALInstanceID == "") != (anchor.WALPath == "") {
+		return fmt.Errorf("WAL retention Anchor has incomplete file identity binding")
+	}
+	if anchor.WALInstanceID != "" {
+		decoded, err := hex.DecodeString(anchor.WALInstanceID)
+		if err != nil || len(decoded) != 32 || anchor.WALInstanceID != strings.ToLower(anchor.WALInstanceID) {
+			return fmt.Errorf("WAL retention Anchor has malformed file instance identity")
+		}
+		if !filepath.IsAbs(anchor.WALPath) || filepath.Clean(anchor.WALPath) != anchor.WALPath {
+			return fmt.Errorf("WAL retention Anchor has non-canonical WAL path")
+		}
+	}
 	if anchor.ThroughSequence == 0 || anchor.WALPrefixHash == ([32]byte{}) ||
 		anchor.CheckpointRevision == 0 || anchor.SnapshotRevision < anchor.CheckpointRevision ||
 		anchor.ManifestGeneration == 0 || anchor.CreatedAt.IsZero() {
