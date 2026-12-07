@@ -100,7 +100,7 @@ func equalWALRetentionIntentIdentityV1(a, b ResourceRecoveryTaskConsumerWALReten
 		a.SourceManifestHash != b.SourceManifestHash || a.TargetManifestHash != b.TargetManifestHash ||
 		a.CheckpointThroughSequence != b.CheckpointThroughSequence || a.CheckpointRevision != b.CheckpointRevision ||
 		a.SnapshotRevision != b.SnapshotRevision || a.ProofHash != b.ProofHash ||
-		!a.CreatedAt.Equal(b.CreatedAt) || len(a.Segments) != len(b.Segments) { return false }
+		a.Anchor != b.Anchor || !a.CreatedAt.Equal(b.CreatedAt) || len(a.Segments) != len(b.Segments) { return false }
 	for i := range a.Segments {
 		if !equalResourceRecoveryTaskConsumerWALSegmentV1(a.Segments[i], b.Segments[i]) { return false }
 	}
