@@ -124,6 +124,39 @@ func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *
 }
 
 
+
+func TestExpandListColumnAccountsForDynamicOuterFieldWidth(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"items", Value:ListValue(TextValue("x"))},
+		RecordField{Name:"runtime_extra", Value:TextValue("dynamic")},
+	)
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"items"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows:[]Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, ok := resultValue.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	// The schema has two fields but the runtime row has three. The live set
+	// is 48 fixed + 3 detached source fields + 3 output fields = 192 bytes.
+	// A 180-byte limit must reject the row; charging only the schema width
+	// would miss the extra dynamic field.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 180)
+	if _, ok, err := iterator.Next(ctx); ok {
+		t.Fatal("unexpected expanded row under an under-sized dynamic-width budget")
+	} else if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected row = %d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
 func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
 	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, nil)
 	if err != nil { t.Fatal(err) }
