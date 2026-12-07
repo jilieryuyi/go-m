@@ -1,3 +1,7 @@
+## P10-625 — FillUp → Join cancellation and close lifecycle
+
+Added cross-operator lifecycle regressions for a canceled FillUp source read followed by explicit close of the Filter → Join → FillUp chain, asserting both build/probe sources close exactly once even after repeated Close. Added a terminal-path regression proving a FillUp source Close failure survives propagation through Join and is not retried during cleanup. Existing Join lifecycle tests already cover simultaneous build-read/build-close/probe-close aggregation, so this stage adds the missing FillUp composition rather than duplicating that matrix. Exact-HEAD Go tests, race detector, and vet remain pending.
+
 ## P10-624 — FillUp → Join → Filter pipeline retry
 
 Added a lazy composition regression that reverse-fills nullable join keys before an inner join and a downstream row predicate. The predicate returns a transient cancellation on the first joined row; retry must emit all four joined rows in order without rebuilding or skipping the FillUp input. The test asserts the logical plan shape, four source rows consumed, and five predicate calls (one retry plus four joined rows). Exact-HEAD Go tests, race detector, and vet remain pending.
