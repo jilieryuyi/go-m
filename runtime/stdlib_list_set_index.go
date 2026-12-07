@@ -165,6 +165,28 @@ func (set *listValueSet) addWithContext(value Value, context *EvaluationContext,
 // listValueSetSliceGrowthBytes reports the additional backing-array storage
 // needed for one append. The caller reserves the returned amount before
 // allocating, then grows the slice explicitly so append cannot allocate again.
+// growBudgetedValueSlice reserves and performs one Value-slice backing-array
+// growth. Callers append only after this succeeds, so append cannot allocate
+// an unaccounted replacement array.
+func growBudgetedValueSlice(values []Value, context *EvaluationContext, operation string) ([]Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	growthBytes, nextCapacity, err := listValueSetSliceGrowthBytes(len(values), cap(values))
+	if err != nil {
+		return nil, fmt.Errorf("%s slice capacity: %w", operation, err)
+	}
+	if growthBytes == 0 {
+		return values, nil
+	}
+	if err := context.consumeBytes(growthBytes); err != nil {
+		return nil, fmt.Errorf("%s slice allocation: %w", operation, err)
+	}
+	grown := make([]Value, len(values), nextCapacity)
+	copy(grown, values)
+	return grown, nil
+}
+
 func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
 	if length < 0 || capacity < length {
 		return 0, 0, ErrEvaluationByteLimit
