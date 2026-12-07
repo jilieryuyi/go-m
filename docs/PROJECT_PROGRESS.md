@@ -1,3 +1,7 @@
+## P10-567 — Fingerprint encoder growth budget
+
+The eager composite fingerprint encoder now reserves a conservative backing-buffer growth allowance before expanding its strings.Builder storage. Writes are preflighted through a shared capacity check, while the initial 128-byte reservation remains unchanged. Added a regression test proving a large Text fingerprint fails before buffer growth. Exact-HEAD formatting, tests, race detection, and vet remain unverified because GitHub Actions jobs still fail before runner allocation.
+
 ## P10-566 — Rational fingerprint formatting budget
 
 Numeric fingerprinting now estimates decimal formatting memory from
