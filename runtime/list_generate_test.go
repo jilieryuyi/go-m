@@ -505,7 +505,7 @@ func TestListGenerateCanceledProducerHandsOffToIndependentWaiter(t *testing.T) {
 		conditionCalls++
 		return LogicalValue(true), nil
 	}))
-	next := FunctionValue(stdlibFunction("test.next", []Value{}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
 		return NumberFromInt64(74), nil
 	}))
 	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
