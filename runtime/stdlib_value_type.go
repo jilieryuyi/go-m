@@ -163,12 +163,12 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		}
 		seenFields := make(map[string]struct{}, len(expected.Fields))
 		for _, field := range expected.Fields {
-			if err := context.HostContext().Err(); err != nil { return false, err }
+			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 			if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 			seenFields[field.Name] = struct{}{}
 		}
 		for _, field := range expected.Fields {
-			if err := context.HostContext().Err(); err != nil { return false, err }
+			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 			actual, found, err := value.FieldWithContext(field.Name, context)
 			if err != nil { return false, err }
 			if !found {
@@ -183,23 +183,23 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 			if recordValue.lazyFields != nil {
 				names = make([]string, len(recordValue.lazyFields))
 				for i, field := range recordValue.lazyFields {
-					if err := context.HostContext().Err(); err != nil { return false, err }
+					if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 					names[i] = field.Name
 				}
 			} else {
 				names = make([]string, len(recordValue.record))
 				for i, field := range recordValue.record {
-					if err := context.HostContext().Err(); err != nil { return false, err }
+					if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 					names[i] = field.Name
 				}
 			}
 			allowed := make(map[string]struct{}, len(expected.Fields))
 			for _, field := range expected.Fields {
-				if err := context.HostContext().Err(); err != nil { return false, err }
+				if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 				allowed[field.Name] = struct{}{}
 			}
 			for _, name := range names {
-				if err := context.HostContext().Err(); err != nil { return false, err }
+				if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 				if _, ok := allowed[name]; !ok { return false, nil }
 			}
 		}
@@ -244,7 +244,7 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (matches bool, resultErr error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return false, err }
+	if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 	// Value owns an immutable table snapshot; inspect its private backing
 	// directly instead of cloning every materialized row for a schema check.
 	table := value.table
@@ -259,18 +259,18 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	}
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
 	for _, field := range expectedRow.Fields {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 		seenFields[field.Name] = struct{}{}
 	}
 	columnIndexes := make(map[string]int, len(columns))
 	for index, column := range columns {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 		if _, duplicate := columnIndexes[column.Name]; duplicate { return false, nil }
 		columnIndexes[column.Name] = index
 	}
 	for _, field := range expectedRow.Fields {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 		index, found := columnIndexes[field.Name]
 		if !found {
 			if !field.Optional { return false, nil }
@@ -282,7 +282,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	}
 	if !expectedRow.Open {
 		for _, column := range columns {
-			if err := context.HostContext().Err(); err != nil { return false, err }
+			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 			if _, known := seenFields[column.Name]; !known { return false, nil }
 		}
 	}
@@ -295,7 +295,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	}()
 	rowIndex := 0
 	for {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 		if !ok { return true, nil }
