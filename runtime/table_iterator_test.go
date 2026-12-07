@@ -3579,3 +3579,71 @@ func TestFusedFilterRetriesTransientPredicateFailureWithoutAdvancingSource(t *te
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestProjectFilterRetainsAcquiredRowAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(31)})
+	host, cancel := context.WithCancel(context.Background())
+	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{Name: "ProjectedKeep", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
+		predicateCalls++
+		id, _ := args[0].Field("id")
+		return LogicalValue(id.String() == "31"), nil
+	}})
+	iterator := &projectFilterTableIterator{inner: upstream, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0}}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err) }
+	id, _ := got.Field("id")
+	if id.String() != "31" || predicateCalls != 1 || upstream.nextCalls != 1 {
+		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 31/1/1", id, predicateCalls, upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestFilterProjectRetainsAcquiredRowAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(37)}, RecordField{Name: "extra", Value: TextValue("kept")})
+	host, cancel := context.WithCancel(context.Background())
+	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{Name: "SourceKeep", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
+		predicateCalls++
+		id, _ := args[0].Field("id")
+		return LogicalValue(id.String() == "37"), nil
+	}})
+	iterator := &filterProjectTableIterator{inner: upstream, predicates: []Value{predicate}, indexes: []int{0}, names: []string{"extra"}, outputNames: []string{"label"}}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err) }
+	label, found := got.Field("label")
+	if !found || label.String() != "kept" || predicateCalls != 1 || upstream.nextCalls != 1 {
+		t.Fatalf("retry label=%s found=%t predicate calls=%d source Next calls=%d", label, found, predicateCalls, upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTransformIteratorRetainsSourceRowAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)})
+	host, cancel := context.WithCancel(context.Background())
+	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
+	transformCalls := 0
+	iterator := &transformTableIterator{inner: upstream, label: "test transform", transform: func(value Value, _ *EvaluationContext) (Value, error) {
+		transformCalls++
+		id, _ := value.Field("id")
+		return id, nil
+	}}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want transformed row", ok, err) }
+	if got.String() != "41" || transformCalls != 1 || upstream.nextCalls != 1 {
+		t.Fatalf("retry result=%s transform calls=%d source Next calls=%d, want 41/1/1", got, transformCalls, upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
