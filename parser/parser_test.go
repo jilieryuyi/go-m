@@ -1280,3 +1280,37 @@ func TestGeneralizedIdentifierPreservesExactSpellingAndSourceSpan(t *testing.T) 
 		}
 	}
 }
+
+
+func TestGeneralizedIdentifierPreservesSpellingInRecordTypes(t *testing.T) {
+	source := "type [1998 Sales Q1 = number, A.B C = text, let = logical]"
+	expression := parseOK(t, source)
+	typeValue, ok := expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %T, want type value", expression)
+	}
+	record, ok := typeValue.Type.(*ast.RecordType)
+	if !ok || len(record.Fields) != 3 {
+		t.Fatalf("type = %#v, want record type with three fields", typeValue.Type)
+	}
+	for _, test := range []struct {
+		index int
+		name  string
+	}{
+		{0, "1998 Sales Q1"},
+		{1, "A.B C"},
+		{2, "let"},
+	} {
+		field := record.Fields[test.index].Name
+		if field.Name != test.name || !field.Generalized {
+			t.Errorf("record type field %d = %#v, want generalized name %q", test.index, field, test.name)
+			continue
+		}
+		start := strings.Index(source, test.name)
+		span := field.GetSpan()
+		if span.Start.Offset != start || span.End.Offset != start+len(test.name) {
+			t.Errorf("record type field %q span = [%d,%d), want [%d,%d)", test.name,
+				span.Start.Offset, span.End.Offset, start, start+len(test.name))
+		}
+	}
+}
