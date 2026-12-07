@@ -76,3 +76,34 @@ func TestListCombineKeepsStreamingPathForUnknownSegmentLength(t *testing.T) {
 		t.Fatalf("generated Combine item = %s, err=%v; want 7", item.String(), err)
 	}
 }
+
+
+func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
+	innerCalls := 0
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		innerCalls++
+		if index >= 2 { return Value{}, false, nil }
+		return NumberFromInt64(index + 11), true, nil
+	}
+	combined := evaluateListExpressionWithSource(t, "List.Combine(source)", ListValue(Value{kind: KindList, listGenerator: inner}))
+	iterator, err := NewListIterator(combined, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	if _, _, err := iterator.NextWithContext(limited); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first Combine read = %v; want row budget error", err)
+	}
+	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	first, ok, err := iterator.NextWithContext(healthy)
+	if err != nil || !ok || first.String() != "11" {
+		t.Fatalf("retried Combine first item = %v, ok:%t err:%v; want 11", first, ok, err)
+	}
+	second, ok, err := iterator.NextWithContext(healthy)
+	if err != nil || !ok || second.String() != "12" {
+		t.Fatalf("Combine second item = %v, ok:%t err:%v; want 12", second, ok, err)
+	}
+	if innerCalls != 3 {
+		t.Fatalf("inner generator calls = %d; want 3 (two items and EOF)", innerCalls)
+	}
+}
