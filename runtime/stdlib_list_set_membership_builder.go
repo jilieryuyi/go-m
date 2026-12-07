@@ -7,17 +7,18 @@ import (
 
 // listSetMembershipBuilder incrementally prepares one later-input membership
 // index. It retains the current item until index insertion succeeds, so a
-// resource-budget or structural-comparison failure can be retried with a new
-// EvaluationContext without consuming the source item twice.
+// transient resource-budget or structural-comparison failure can be retried
+// with a new EvaluationContext without consuming the source item twice.
+// Permanent failures are retained and returned by every subsequent advance.
 type listSetMembershipBuilder struct {
-	iterator   *ListIterator
-	set        listValueSet
-	pending    Value
-	hasPending bool
-	itemIndex  int64
+	iterator        *ListIterator
+	set             listValueSet
+	pending         Value
+	hasPending      bool
+	itemIndex       int64
 	duplicateCursor int
-	done       bool
-	terminalErr error
+	done            bool
+	terminalErr     error
 }
 
 func newListSetMembershipBuilder(list Value, context *EvaluationContext) (listSetMembershipBuilder, error) {
@@ -28,8 +29,9 @@ func newListSetMembershipBuilder(list Value, context *EvaluationContext) (listSe
 	return listSetMembershipBuilder{iterator: iterator}, nil
 }
 
-// advance prepares the complete membership index. On error, all successfully
-// indexed items and the pending item/cursor remain available for a retry.
+// advance prepares the complete membership index. Transient errors preserve
+// successfully indexed items and the pending item/cursor for a later retry;
+// permanent errors become sticky terminal state.
 func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, operation string, inputIndex int) (bool, error) {
 	if builder.terminalErr != nil {
 		return false, builder.terminalErr
