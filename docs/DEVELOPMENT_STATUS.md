@@ -1,3 +1,11 @@
+## P10-678 — List.Range cancellation and lifecycle conformance
+
+- Added cancellation/retry coverage: a source item produced during cancellation is not published, and a fresh context retries the same source index.
+- Added bounded-EOF lifecycle coverage: the source iterator and range adapter release producer callbacks after the bounded result is exhausted.
+- Added permanent-source-error coverage: the failure is memoized and both producer callbacks are released.
+- No production behavior or public API changed; StandardLibraryVersion remains 91.
+- Go formatting, focused/full tests, race, vet, and exact-HEAD Actions remain unverified.
+
 ## P10-677 — List.Range argument and boundary conformance
 
 - Expanded the List.Range regression matrix for fractional/non-numeric offsets, negative/fractional/non-numeric counts, and invalid-argument no-demand guarantees.
