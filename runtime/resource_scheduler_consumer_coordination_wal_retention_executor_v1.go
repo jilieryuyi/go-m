@@ -197,6 +197,15 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if err != nil { return fmt.Errorf("digest source WAL Manifest: %w", err) }
 	targetManifestHash, err := WALManifestDigestV1(next)
 	if err != nil { return fmt.Errorf("digest target WAL Manifest: %w", err) }
+	var previousAnchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1
+	loadedAnchor, anchorErr := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, absolute)
+	if anchorErr == nil {
+		previousAnchor = &loadedAnchor
+	} else if !errors.Is(anchorErr, os.ErrNotExist) {
+		return fmt.Errorf("load previous WAL retention anchor: %w", anchorErr)
+	}
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, next.Generation, previousAnchor, now)
+	if err != nil { return fmt.Errorf("construct next WAL retention anchor: %w", err) }
 	intent = ResourceRecoveryTaskConsumerWALRetentionIntentV1{
 		Version:resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
 		RetentionID:retentionID, Phase:ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
@@ -205,7 +214,7 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		SourceManifestHash:sourceManifestHash, TargetManifestHash:targetManifestHash,
 		CheckpointThroughSequence:proof.ThroughSequence,
 		CheckpointRevision:proof.CheckpointRevision, SnapshotRevision:proof.SnapshotRevision,
-		ProofHash:proof.ProofHash, Segments:selected, CreatedAt:now, UpdatedAt:now,
+		ProofHash:proof.ProofHash, Anchor:anchor, Segments:selected, CreatedAt:now, UpdatedAt:now,
 	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
 		return fmt.Errorf("persist Prepared WAL retention intent: %w", err)
