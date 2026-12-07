@@ -124,6 +124,21 @@ func (c *Closure) InvokeWithContext(arguments []Value, context *EvaluationContex
 // InvokeWithThunks binds delayed argument expressions. An argument is evaluated
 // at most once, and only if the function body reads its parameter.
 func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+	return c.invokeWithThunksAndCompletionCheck(arguments, context, true)
+}
+
+// invokeWithContextForCompletionBoundary allows a lifecycle owner to retain
+// a successful callback result before observing consumer cancellation.
+func (c *Closure) invokeWithContextForCompletionBoundary(arguments []Value, context *EvaluationContext) (Value, error) {
+	thunks := make([]*Thunk, len(arguments))
+	for i, argument := range arguments {
+		value := argument
+		thunks[i] = NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })
+	}
+	return c.invokeWithThunksAndCompletionCheck(thunks, context, false)
+}
+
+func (c *Closure) invokeWithThunksAndCompletionCheck(arguments []*Thunk, context *EvaluationContext, checkCompletion bool) (Value, error) {
 	if c == nil || c.function == nil || c.captured == nil { return Value{}, ErrInvalidClosure }
 	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
 	if context == nil { context = NewEvaluationContext() }
@@ -180,7 +195,9 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if err != nil {
 		return Value{}, err
 	}
-	if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
+	if checkCompletion {
+		if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
+	}
 	if c.function.ReturnType != nil {
 		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)
 		matches, matchErr := valueMatchesType(result, expected, context)
