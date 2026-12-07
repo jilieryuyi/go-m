@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -164,7 +165,11 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		_ = activeFile.Close()
 		return fmt.Errorf("active WAL proof input identity changed")
 	}
-	activeBytes, readErr := os.ReadFile(activePath)
+	// Read from the exact descriptor whose inode was checked above. Reopening
+	// activePath here would reintroduce a pathname race: a rename or symlink
+	// replacement between Stat and ReadFile could make the proof cover a
+	// different file from the one whose identity was validated.
+	activeBytes, readErr := io.ReadAll(activeFile)
 	closeErr := activeFile.Close()
 	if readErr != nil { return fmt.Errorf("read active WAL proof input: %w", readErr) }
 	if closeErr != nil { return fmt.Errorf("close active WAL proof input: %w", closeErr) }
