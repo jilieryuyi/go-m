@@ -7,6 +7,7 @@
 ## P10-499 — List element accessors
 
 - Added and registered `List.First(list, optional default)`, `List.Last(list, optional default)`, and zero-based `List.Item(list, index)`.
+- Advanced `StandardLibraryVersion` from 80 to 81; empty-list default detection now recognizes wrapped exhaustion errors and tests explicit `null` defaults.
 - First and Item delegate to lazy indexed access; First does not force a generated list's tail. Last completes a dynamic list to determine its final index, then reads that item.
 - Added tests for optional defaults, explicit null elements, generated-list access, invalid types/indices, and empty-list errors.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
