@@ -67,6 +67,45 @@ func TestWALRotationIntentV1RejectsRegressionAndIdentityMutation(t *testing.T) {
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil { t.Fatal("intent identity mutation was accepted") }
 }
 
+func TestWALRotationIntentV1RejectsTimestampRegression(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := testWALRotationIntentV1(t)
+	intent.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := os.ReadFile(filepath.Join(dir, ".wal-rotation.intent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range []ResourceRecoveryTaskConsumerWALRotationIntentV1{
+		func() ResourceRecoveryTaskConsumerWALRotationIntentV1 {
+			next := intent
+			next.UpdatedAt = intent.UpdatedAt.Add(-time.Second)
+			return next
+		}(),
+		func() ResourceRecoveryTaskConsumerWALRotationIntentV1 {
+			next := intent
+			next.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+			next.UpdatedAt = intent.UpdatedAt.Add(-time.Nanosecond)
+			return next
+		}(),
+	} {
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, candidate); err == nil {
+			t.Fatal("WAL rotation intent accepted a regressing update timestamp")
+		}
+		after, readErr := os.ReadFile(filepath.Join(dir, ".wal-rotation.intent.json"))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if !bytes.Equal(before, after) {
+			t.Fatal("rejected timestamp regression changed the durable intent")
+		}
+	}
+}
+
 func TestWALRotationIntentV1RejectsCorruptJournal(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
