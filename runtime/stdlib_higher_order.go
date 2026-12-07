@@ -25,14 +25,14 @@ func listHigherOrderFunctions() []*NativeFunction {
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate initial: %w", err) }
 					initialized = true
 				} else if advance {
-					nextState, err := invokeMFunction(a[2], []Value{state}, callCtx)
+					nextState, err := invokeMFunctionWithBudgetedArg(a[2], state, callCtx, "List.Generate next")
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate next at item %d: %w", index-1, err) }
 					state = nextState
 					advance = false
 				}
 				var err error
 				if !conditionEvaluated {
-					keepValue, err := invokeMFunction(a[1], []Value{state}, callCtx)
+					keepValue, err := invokeMFunctionWithBudgetedArg(a[1], state, callCtx, "List.Generate condition")
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate condition at item %d: %w", index, err) }
 					keep, ok := keepValue.Logical()
 					if !ok { return Value{}, false, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
@@ -43,7 +43,7 @@ func listHigherOrderFunctions() []*NativeFunction {
 				if index >= maxGeneratedListItems { return Value{}, false, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems) }
 				selected := state
 				if len(a) > 3 && a[3].Kind() != KindNull {
-					selected, err = invokeMFunction(a[3], []Value{state}, callCtx)
+					selected, err = invokeMFunctionWithBudgetedArg(a[3], state, callCtx, "List.Generate selector")
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate selector at item %d: %w", index, err) }
 				}
 				advance = true
