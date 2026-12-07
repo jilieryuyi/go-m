@@ -40,7 +40,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	if path == "" { return "", fmt.Errorf("WAL lock path must not be empty") }
 	if readIdentity == nil { return "", fmt.Errorf("WAL process identity reader must not be nil") }
 	if syncDirectory == nil { return "", fmt.Errorf("WAL recovery directory sync function must not be nil") }
-	if expected.PID <= 0 || expected.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(expected.RecordedBootID) || expected.MetadataSHA256 == "" {
+	if expected.PID <= 0 || expected.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(expected.RecordedBootID) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(expected.MetadataSHA256) {
 		return "", fmt.Errorf("expected WAL lock report is incomplete; obtain it from InspectResourceRecoveryTaskConsumerWALLockOwnerV1")
 	}
 	absolute, err := filepath.Abs(path)
