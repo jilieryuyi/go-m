@@ -1,3 +1,7 @@
+## P10-676 — Demand-driven List.Range
+
+Added the List.Range intrinsic with a lazy positive-offset path, an end-relative negative-offset path, optional count handling, and retry-safe publication under byte-budget failure. Regression coverage exercises bounded demand and source cursor preservation. This is a standard-library capability increment; it does not materially change the whole-project estimate. Retain approximately 38% overall completion (33–43%, low confidence) until the capability inventory and conformance suite are refreshed. Exact-HEAD validation remains unverified.
+
 ## P10-639 — ExpandTableColumn working-set accounting
 
 Fixed a production undercount in lazy `ExpandTableColumn`: the detached outer field vector, selected nested field vector, and replacement output field vector coexist while building a row, but the prior estimate counted only one selected-field vector. The iterator now charges both selected and output vectors before allocation and uses checked item reservations for static and dynamic widths. A budget-boundary regression distinguishes the previous 120-byte admission from the corrected 144-byte requirement. This is Runtime resource correctness, not M-language feature coverage. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
