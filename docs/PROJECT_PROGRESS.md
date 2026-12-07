@@ -4686,3 +4686,8 @@ The standard-library matching-row functions now feed their input list directly i
 ## P10-669 — Replacement normalization input budgeting
 
 Added a pre-allocation reservation for the one-element `[]Value` passed into replacement-row normalization. A boundary test verifies that an insufficient byte budget rejects the operation before the normalization constructor is invoked. This closes one explicit temporary-slice gap; it does not imply all allocations inside table normalization are newly covered. Validation remains pending.
+
+
+## P10-670 — Reserve dynamic rule capacity before list demand
+
+Dynamic MatchingRows rule storage is now reserved before requesting the next list entry. This ensures a byte-budget failure does not first invoke a lazy list generator or consume its row budget. An explicit cancellation check also prevents allocating the next capacity for an already-cancelled operation. Regression tests cover both initial reservation and geometric-growth boundaries. Local validation remains pending.
