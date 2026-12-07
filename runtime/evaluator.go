@@ -480,13 +480,21 @@ func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
 	return context.consumeBytes(int64(count) * valueEqualityPairRetainedBytes)
 }
 
+func (state *valueEqualityState) reservePendingFrame(context *EvaluationContext) error {
+	if state.pendingReservation == nil {
+		state.pendingReservation = newRetainedByteReservation(context)
+	}
+	return state.pendingReservation.Reserve(valueEqualityPairRetainedBytes)
+}
+
 func (state *valueEqualityState) popPending() {
 	last := len(state.pending) - 1
-	if last < 0 {
-		return
-	}
+	if last < 0 { return }
 	state.pending[last] = valueEqualityPair{}
 	state.pending = state.pending[:last]
+	if last > 0 && state.pendingReservation != nil {
+		_ = state.pendingReservation.ReleaseBytes(valueEqualityPairRetainedBytes)
+	}
 }
 
 func (state *valueEqualityState) finish(equal bool) {
@@ -497,12 +505,17 @@ func (state *valueEqualityState) finish(equal bool) {
 	}
 	clear(state.pending)
 	state.pending = nil
+	if state.pendingReservation != nil {
+		state.pendingReservation.Release()
+		state.pendingReservation = nil
+	}
 	state.done = true
 	state.equal = equal
 }
 
 type valueEqualityState struct {
 	pending []valueEqualityPair
+	pendingReservation *retainedByteReservation
 	done bool
 	equal bool
 	terminalErr error
@@ -526,6 +539,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 	}
 	if state.done {
 		return state.equal, nil
+	}
+	if state.pendingReservation != nil {
+		if err := state.pendingReservation.Transfer(context); err != nil {
+			return false, err
+		}
 	}
 	for len(state.pending) > 0 {
 		if err := context.HostContext().Err(); err != nil {
@@ -606,7 +624,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					state.finish(false)
 					return false, nil
 				}
-				if err := reserveValueEqualityPairs(context, 1); err != nil {
+				if err := state.reservePendingFrame(context); err != nil {
 					return false, err
 				}
 				state.popPending()
@@ -755,7 +773,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		// Reserve one child frame before advancing the parent cursor. If the
 		// reservation fails, the current child and any one-sided dynamic read
 		// remain buffered in the parent frame for retry.
-		if err := reserveValueEqualityPairs(context, 1); err != nil {
+		if err := state.reservePendingFrame(context); err != nil {
 			return false, err
 		}
 		var childLeft, childRight Value
