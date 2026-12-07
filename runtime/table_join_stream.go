@@ -245,8 +245,10 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			fallbackRows = append(fallbackRows, i)
 			continue
 		}
-		_, exists := buckets[key]
-		bucket := buckets[key]
+		// Fetch the bucket and its existence bit in one map lookup. A second
+		// lookup for every build row is avoidable on both unique and duplicate
+		// key distributions.
+		bucket, exists := buckets[key]
 		nextCapacity := cap(bucket)
 		var slackBytes int64
 		if len(bucket) == cap(bucket) {
