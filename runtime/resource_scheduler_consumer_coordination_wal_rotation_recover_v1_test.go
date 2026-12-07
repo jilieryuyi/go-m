@@ -14,7 +14,7 @@ func TestWALRotationRecoveryV1LeavesPreCommitEvidenceUntouched(t *testing.T) {
 	store,intent,_,_:=prepareWALRotationReconciliationFixtureV1(t,dir)
 	intentPath:=filepath.Join(dir,".wal-rotation.intent.json")
 	before,err:=os.ReadFile(intentPath); if err!=nil { t.Fatal(err) }
-	err=RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
+	err=RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx,dir,store)
 	if !errors.Is(err,ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1) {
 		t.Fatalf("pre-commit state did not require operator reconciliation: %v",err)
 	}
@@ -30,7 +30,7 @@ func TestWALRotationRecoveryV1NoIntentIsIdempotent(t *testing.T) {
 	store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
 	if err!=nil { t.Fatal(err) }
 	for i:=0;i<2;i++ {
-		if err:=RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store); err!=nil { t.Fatalf("recovery attempt %d: %v",i,err) }
+		if err:=RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx,dir,store); err!=nil { t.Fatalf("recovery attempt %d: %v",i,err) }
 	}
 }
 
@@ -39,7 +39,7 @@ func TestWALRotationRecoveryV1RejectsCanceledContext(t *testing.T) {
 	store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
 	if err!=nil { t.Fatal(err) }
 	ctx,cancel:=context.WithCancel(context.Background()); cancel()
-	if err:=RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store); !errors.Is(err,context.Canceled) {
+	if err:=RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx,dir,store); !errors.Is(err,context.Canceled) {
 		t.Fatalf("canceled context was not preserved: %v",err)
 	}
 }
@@ -61,7 +61,7 @@ func TestWALRotationRecoveryV1FinalizesCommittedIntentAndIsIdempotent(t *testing
 		t.Fatal(err)
 	}
 
-	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, dir, store); err != nil {
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx, dir, store); err != nil {
 		t.Fatalf("first recovery failed: %v", err)
 	}
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
@@ -77,7 +77,7 @@ func TestWALRotationRecoveryV1FinalizesCommittedIntentAndIsIdempotent(t *testing
 	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed); err != nil {
 		t.Fatalf("recovery damaged sealed segment: %v", err)
 	}
-	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, dir, store); err != nil {
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx, dir, store); err != nil {
 		t.Fatalf("second recovery was not idempotent: %v", err)
 	}
 }
@@ -101,7 +101,7 @@ func TestWALRotationRecoveryV1PreservesIntentWhenSealedSegmentIsCorrupt(t *testi
 	if err := os.WriteFile(sealedPath, []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, dir, store); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1) {
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx, dir, store); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1) {
 		t.Fatalf("corrupt sealed segment was not rejected conservatively: %v", err)
 	}
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
@@ -121,7 +121,7 @@ func TestWALRotationRecoveryV1PreservesIntentWhenReplacementActiveIsMissing(t *t
 	if err := store.CompareAndSwap(ctx, intent.SourceGeneration, target); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, dir, store); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1) {
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx, dir, store); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1) {
 		t.Fatalf("missing replacement active file was not rejected: %v", err)
 	}
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
