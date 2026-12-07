@@ -1,3 +1,9 @@
+## P10-498 CI observation
+
+- Push workflow run 14479 (`47792454045`) for the P10-498 documentation/status HEAD completed with all five jobs marked failure: pinned Unicode validation, runner/artifact smoke, unit tests, lexer/parser fuzz, and static/race.
+- GitHub exposed no job-step summaries, and all five job-log downloads returned `BlobNotFound`. The failure cause is unknown; this run does not establish that the List.Generate changes caused the failures.
+- Exact-HEAD validation remains unresolved. Do not claim gofmt, tests, race, or vet passed.
+
 ## P10-498 — List.Generate callback-boundary recovery
 
 - Added a resumable condition/selector boundary: transient selector failure resumes at the selector without re-running a successful condition callback.
