@@ -6847,3 +6847,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Add state-publication checkpoints to streaming `List.FirstN`, `List.Take`, and `List.Range`, preserving output indices and iterator ownership on retry.
 3. Add M-source integration tests for predicate overload dispatch, omitted optional counts, and EOF/error behavior.
 4. Run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
+
+
+## Next batch after P10-514
+
+1. Add streaming cancellation/retry regressions for count-based `List.FirstN`, `List.Take`, and offset/count `List.Range`.
+2. Audit adapter EOF and close behavior, especially early termination at Take/Range count boundaries and source errors while skipping offsets.
+3. Add differential tests comparing eager finite-list results with streaming generator results for FirstN, Take, Skip, RemoveFirstN, and Range.
+4. Run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD; diagnose the previously failing CI jobs before claiming validation.
