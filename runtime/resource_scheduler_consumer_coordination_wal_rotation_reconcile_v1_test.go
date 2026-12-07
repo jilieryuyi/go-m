@@ -121,3 +121,17 @@ func TestWALRotationReconciliationV1RejectsCanceledContext(t *testing.T) {
 		t.Fatalf("canceled context was not preserved: %v",err)
 	}
 }
+
+func TestWALRotationReconciliationV1RejectsManifestFromDifferentDirectoryWithoutIntent(t *testing.T) {
+	ctx := context.Background()
+	intentDir := t.TempDir()
+	manifestDir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(manifestDir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+
+	// Even the no-intent fast path must enforce that the intent directory and
+	// authoritative Manifest belong to one lifecycle namespace.
+	if _, err := ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx, intentDir, store); err == nil {
+		t.Fatal("reconciliation accepted an intent directory unrelated to the Manifest store")
+	}
+}
