@@ -98,6 +98,13 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 			if manifest.Generation != intent.SourceManifestGeneration {
 				return fmt.Errorf("Prepared retention intent conflicts with Manifest generation %d", manifest.Generation)
 			}
+			if intent.SourceManifestHash != ([32]byte{}) {
+				sourceHash, hashErr := WALManifestDigestV1(manifest)
+				if hashErr != nil { return fmt.Errorf("digest current source Manifest during Prepared recovery: %w", hashErr) }
+				if sourceHash != intent.SourceManifestHash {
+					return fmt.Errorf("Prepared retention source Manifest digest mismatch; refusing to reuse stale intent")
+				}
+			}
 			// A Prepared intent whose source Manifest is still current did not
 			// publish. Do not overwrite immutable evidence; require explicit
 			// operator reconciliation rather than silently changing intent.
@@ -254,6 +261,13 @@ func validatePreparedWALRetentionPublicationV1(
 	}
 	if manifest.Generation != intent.TargetManifestGeneration {
 		return fmt.Errorf("target generation %d does not match intent generation %d", manifest.Generation, intent.TargetManifestGeneration)
+	}
+	if intent.TargetManifestHash != ([32]byte{}) {
+		targetHash, err := WALManifestDigestV1(manifest)
+		if err != nil { return fmt.Errorf("digest target Manifest for Prepared recovery: %w", err) }
+		if targetHash != intent.TargetManifestHash {
+			return fmt.Errorf("target Manifest digest does not match Prepared intent publication evidence")
+		}
 	}
 	selectedIDs := make(map[string]struct{}, len(intent.Segments))
 	selectedNames := make(map[string]struct{}, len(intent.Segments))
