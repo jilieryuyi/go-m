@@ -1,3 +1,7 @@
+## P10-733 — Table.View closure-handler cancellation regression coverage
+
+Added closure-backed OnAccess and GetRows cancellation/retry regressions to complement the native-handler tests. They exercise the dedicated Closure invocation path and assert exactly-once callback behavior with successful retry. Commit: 15cb7cc. Local Go tests were not run; exact-HEAD CI validation remains outstanding.
+
 ## P10-732 — Preserve successful Table.View callbacks across invocation cancellation checks
 
 Fixed the invocation-layer cancellation check that previously masked a successful callback result after the callback canceled its consumer context. Added internal completion-boundary invocation paths for native functions and closures; ordinary invocation semantics remain unchanged. Table.View now receives the successful callback result, commits it, then reports cancellation at its own checkpoint. Commits: ac6fda7, 4b765fc, 48b9cc2. CI jobs still fail immediately without diagnostics; local tests were not run.
