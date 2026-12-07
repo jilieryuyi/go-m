@@ -4,7 +4,7 @@
 - Both parsers re-check cancellation after workspace admission and immediately before outer-list materialization, closing the cancellation window between reservation and snapshot.
 - Added direct regression tests asserting a pre-cancelled evaluation returns context.Canceled without consuming evaluation byte budget.
 - Existing per-entry cancellation checks and lazy row execution remain unchanged.
-- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions have not been run in this session; no passing result is claimed.
+- Exact-HEAD Actions created five jobs, but all concluded failure with no step records (steps=null); this is runner/setup failure evidence, not a source-level diagnostic. Local execution was unavailable because the environment could not resolve github.com. gofmt, focused/full tests, race, vet, and fuzz therefore remain unverified; no passing result is claimed.
 
 ## P10-688 — Table.TransformColumnTypes nested argument budget regressions
 
