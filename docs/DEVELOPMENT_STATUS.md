@@ -29186,3 +29186,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Found an integration gap: `NativeFunction.Invoke` and interpreted closure invocation performed a post-callback cancellation check before `List.Generate` could commit a successfully returned callback result.
 - Added a scoped post-cancellation deferral to `EvaluationContext`. `List.Generate` enables it only while invoking one callback; entry cancellation checks remain active, and the generator checks cancellation immediately after committing each successful result. Ordinary function calls retain their existing post-invocation cancellation behavior.
 - The scoped behavior is exercised by the P10-538 cancellation regressions and P10-539 M-source nested pipeline test. Exact-HEAD Go validation remains pending.
+
+
+### P10-539 CI follow-up
+
+- Workflow run `47813685437` for the preceding P10-539 test/documentation commit failed in all five jobs. A rerun of failed jobs (attempt 2) also failed in all five jobs.
+- Both attempts returned empty job-step lists; job-log downloads returned `BlobNotFound`, and the run exposed no artifacts. This indicates the jobs did not provide actionable execution diagnostics; the exact infrastructure or workflow failure cause remains unknown.
+- Do not interpret this as a source-test failure or as a passing validation. Exact-HEAD formatting, unit tests, race, vet, and fuzz campaigns remain unverified.
