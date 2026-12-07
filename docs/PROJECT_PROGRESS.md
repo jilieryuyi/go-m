@@ -3995,3 +3995,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - P10-465 follow-up adds a synchronized two-process retirement race test. It validates cooperating-process convergence and Manifest immutability, but remains unexecuted pending a functioning Go validation runner. The whole-project estimate remains approximately 38% (33–43%, low confidence); this reliability work does not materially expand language compatibility.
+
+
+- CI observation for the subprocess regression: push run 14333 completed with all five jobs marked failure; job-step summaries were absent and the unit-test log endpoint returned BlobNotFound. The cause is unknown, so no regression is attributed to this change and no test pass is claimed. The whole-project estimate remains approximately 38% (33–43%, low confidence).
