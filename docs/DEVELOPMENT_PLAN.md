@@ -6823,3 +6823,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify pre-unlink sync failure preserves the tombstone.
 - [x] Verify post-unlink sync failure returns durability-uncertain and retry confirms absence with another directory sync.
 - [ ] Execute focused/full Go tests, race detector, vet, and exact-HEAD CI.
+
+
+## Next batch after P10-511
+
+1. Execute focused `List.LastN` / `List.RemoveLastN` tests, then `go test ./...`, `go test -race ./...`, `go vet ./...`, and gofmt on the exact HEAD.
+2. Audit count- and predicate-based suffix adapters as a single semantic family: retry boundaries, permanent-error memoization, indexed repeatability, cancellation after successful callbacks/reads, and composition through nested List views.
+3. Consolidate shared suffix-discovery state only after differential tests prove identical callback counts, output order, error timing, and context isolation.
+4. Resume standard-library signature/conformance inventory beyond the recent List slicing additions; API presence is not equivalent to Microsoft M semantic compatibility.
