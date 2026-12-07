@@ -275,3 +275,57 @@ func TestMatchingRowsPreparationDoesNotPublishRulesAfterCancellation(t *testing.
 		t.Fatalf("preparation result=%v err=%v, want nil result and cancellation", result, err)
 	}
 }
+
+
+func TestMatchingRowsExplicitCriteriaDoesNotForceUnusedLookupFields(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		name := "remove"
+		if replace { name = "replace" }
+		t.Run(name, func(t *testing.T) {
+			sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+			table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+			if err != nil { t.Fatal(err) }
+
+			selectedCalls, unusedCalls := 0, 0
+			lookupRow := lazyRecordValue([]LazyRecordField{
+				{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					selectedCalls++
+					return NumberFromInt64(1), nil
+				})},
+				{Name: "unused", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					unusedCalls++
+					return Value{}, errors.New("unselected lookup field must remain lazy")
+				})},
+			})
+
+			var result *Table
+			if replace {
+				replacement := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
+				result, err = table.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(lookupRow, replacement)}, TextValue("id"))
+			} else {
+				result, err = table.RemoveMatchingRowsLazy(NewEvaluationContext(), []Value{lookupRow}, TextValue("id"))
+			}
+			if err != nil { t.Fatal(err) }
+			if selectedCalls != 1 || unusedCalls != 0 {
+				t.Fatalf("preparation field calls selected=%d unused=%d, want 1/0", selectedCalls, unusedCalls)
+			}
+
+			iterator, err := result.Iterate()
+			if err != nil { t.Fatal(err) }
+			defer iterator.Close()
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			if replace {
+				if err != nil || !ok { t.Fatalf("replacement Next=(ok=%v, err=%v), want one row", ok, err) }
+				id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+				if fieldErr != nil || !found || id.String() != "9" {
+					t.Fatalf("replacement id=%v found=%v err=%v, want 9", id, found, fieldErr)
+				}
+			} else if err != nil || ok {
+				t.Fatalf("removal Next=(ok=%v, err=%v), want EOF", ok, err)
+			}
+			if selectedCalls != 1 || unusedCalls != 0 {
+				t.Fatalf("execution field calls selected=%d unused=%d, want 1/0", selectedCalls, unusedCalls)
+			}
+		})
+	}
+}
