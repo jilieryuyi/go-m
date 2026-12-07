@@ -55,9 +55,14 @@ func TestWALRotationReconciliationV1ClassifiesDurableBoundaries(t *testing.T) {
 			ctx:=context.Background(); dir:=t.TempDir()
 			store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
 			if tc.phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
-				intent.Phase=tc.phase
+				intent.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 				intent.UpdatedAt=intent.CreatedAt.Add(time.Second)
 				if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+				if tc.phase == ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+					intent.Phase=ResourceRecoveryTaskConsumerWALRotationCommittedV1
+					intent.UpdatedAt=intent.CreatedAt.Add(2*time.Second)
+					if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+				}
 			}
 			if tc.commitManifest {
 				if err:=store.CompareAndSwap(ctx,intent.SourceGeneration,target); err!=nil { t.Fatal(err) }
