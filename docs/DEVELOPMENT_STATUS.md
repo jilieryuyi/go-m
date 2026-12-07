@@ -1,3 +1,13 @@
+## P10-681 — Record.FieldOrDefault
+
+- Added and registered `Record.FieldOrDefault(record, field, optional defaultValue)`.
+- Missing fields return the supplied default; omitted default returns null. Present fields containing null remain distinguishable from missing fields.
+- Null records return the default. Invalid record and non-text field arguments return type errors.
+- Lookup uses contextual field access and does not enumerate or force unrelated lazy fields.
+- Added end-to-end, laziness, invalid-input, and optional-signature tests.
+- StandardLibraryVersion advanced from 91 to 92 because a public intrinsic was added.
+- gofmt/tests/race/vet and exact-HEAD CI remain unverified.
+
 ## P10-680 — Record.Combine overwrite semantics
 
 - Corrected duplicate-field behavior: later records replace earlier values; first-seen field order is retained.
