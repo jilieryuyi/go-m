@@ -422,7 +422,7 @@ func TestListValueSetCompositeSliceGrowthUsesCapacityDoubling(t *testing.T) {
 	if len(set.composites) != 5 || cap(set.composites) != 8 {
 		t.Fatalf("composite slice len/cap = %d/%d, want 5/8", len(set.composites), cap(set.composites))
 	}
-	wantGrowth := int64(1+2+4) * int64(unsafe.Sizeof(Value{}))
+	wantGrowth := int64(1+1+2+4) * int64(unsafe.Sizeof(Value{}))
 	// Every fingerprint encoder also reserves 128 bytes; entry costs are
 	// charged separately, while backing-array growth is charged by capacity.
 	minimum := int64(5*128) + wantGrowth
