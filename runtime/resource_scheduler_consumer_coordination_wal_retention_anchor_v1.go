@@ -120,7 +120,15 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Contex
 // publication, and segment deletion.
 func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+) error {
+	return saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, directory, next, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+	syncDirectory func(string) error,
 ) (retErr error) {
+	if syncDirectory == nil { return fmt.Errorf("nil WAL retention anchor directory sync operation") }
 	if ctx == nil { return fmt.Errorf("nil WAL retention anchor context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" { return fmt.Errorf("empty WAL retention anchor directory") }
@@ -129,7 +137,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, directory)
 	if err == nil {
 		if current == next {
-			if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+			if err := syncDirectory(directory); err != nil {
 				return fmt.Errorf("sync WAL retention anchor directory on idempotent retry: %w", err)
 			}
 			return nil
