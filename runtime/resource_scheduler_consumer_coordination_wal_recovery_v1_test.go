@@ -313,3 +313,72 @@ func TestWALRecoveryV1RetentionProofRejectsSequenceGap(t *testing.T) {
 		t.Fatal("retention proof accepted a WAL prefix with a sequence gap")
 	}
 }
+
+
+func TestWALRecoveryV1BuildsRetentionProofFromPersistedAnchorSuffix(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "anchored-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+
+	// Establish the first, legacy-compatible checkpoint and derive the durable
+	// retention Anchor from its exact committed prefix.
+	prefix := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")},
+	)
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "anchored-proof-stream", prefix); err != nil { t.Fatal(err) }
+	firstProof, err := recovery.BuildRetentionProof(ctx, "anchored-proof-stream", prefix)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(firstProof, 2, nil, now)
+	if err != nil { t.Fatal(err) }
+
+	// The original prefix is intentionally not supplied to the anchored proof
+	// builder. Only newly committed suffix frames are retained and verified.
+	suffix := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 2, Payload: []byte("two")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 3, Payload: []byte("three")},
+	)
+	if err := coordination.CommitWALFenced(ctx, token, 2, "anchored-2", []byte("two")); err != nil { t.Fatal(err) }
+	if err := coordination.CommitWALFenced(ctx, token, 3, "anchored-3", []byte("three")); err != nil { t.Fatal(err) }
+
+	through, count, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
+		anchor.ThroughSequence, anchor.AnchorHash, suffix,
+	)
+	if err != nil { t.Fatal(err) }
+	if through != 3 || count != 2 { t.Fatalf("suffix through/count=%d/%d, want 3/2", through, count) }
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	chainCheckpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
+		"anchored-proof-stream", through, anchor.ThroughSequence, anchor.AnchorHash,
+		digest, snapshot.Revision+1, now.Add(time.Second),
+	)
+	if err != nil { t.Fatal(err) }
+	chainStore, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(store)
+	if err != nil { t.Fatal(err) }
+	if err := chainStore.CommitAnchored(ctx, snapshot.Revision, chainCheckpoint, anchor); err != nil {
+		t.Fatalf("commit anchored suffix checkpoint: %v", err)
+	}
+
+	proof, err := recovery.BuildRetentionProofFromAnchor(ctx, "anchored-proof-stream", suffix, anchor)
+	if err != nil { t.Fatalf("build proof from retained suffix without old prefix: %v", err) }
+	if proof.ThroughSequence != 3 || proof.VerifiedFrames != 2 ||
+		proof.CheckpointRevision != chainCheckpoint.CoordinationRevision ||
+		proof.SnapshotRevision <= proof.CheckpointRevision || proof.ProofHash == ([32]byte{}) {
+		t.Fatalf("invalid anchored suffix proof: %+v", proof)
+	}
+	again, err := recovery.BuildRetentionProofFromAnchor(ctx, "anchored-proof-stream", suffix, anchor)
+	if err != nil { t.Fatal(err) }
+	if again.ProofHash != proof.ProofHash {
+		t.Fatalf("anchored proof is not deterministic: %x != %x", again.ProofHash, proof.ProofHash)
+	}
+}
