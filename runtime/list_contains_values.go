@@ -59,43 +59,42 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 }
 
 func listEquationCriteriaFunctions(equationCriteria Value, context *EvaluationContext, operation string) (keySelector, comparer Value, err error) {
-		var keySelector, comparer Value
-		switch equationCriteria.Kind() {
-		case KindNull, KindInvalid:
-				// The default equation is structural M equality.
-		case KindFunction:
-				arity, err := matchingFunctionArity(equationCriteria)
-				if err != nil {
-						return Value{}, fmt.Errorf("%s equationCriteria: %w", name, err)
-				}
-				switch arity {
-				case 1:
-						keySelector = equationCriteria
-				case 2:
-						comparer = equationCriteria
-				default:
-						return Value{}, fmt.Errorf("%s equationCriteria function must accept one or two arguments", name)
-				}
-		case KindList:
-				parts, err := equationCriteria.ListWithContext(context)
-				if err != nil {
-						return Value{}, fmt.Errorf("%s equationCriteria: %w", name, err)
-				}
-				if len(parts) != 2 || parts[0].Kind() != KindFunction || parts[1].Kind() != KindFunction {
-						return Value{}, fmt.Errorf("%s equationCriteria list must contain a key selector and comparer function", name)
-				}
-				keyArity, err := matchingFunctionArity(parts[0])
-				if err != nil || keyArity != 1 {
-						return Value{}, fmt.Errorf("%s equationCriteria key selector must accept one argument", name)
-				}
-				comparerArity, err := matchingFunctionArity(parts[1])
-				if err != nil || comparerArity != 2 {
-						return Value{}, fmt.Errorf("%s equationCriteria comparer must accept two arguments", name)
-				}
-				keySelector, comparer = parts[0], parts[1]
-		default:
-				return Value{}, fmt.Errorf("%s equationCriteria must be a function, a two-function list, or null", name)
+	switch equationCriteria.Kind() {
+	case KindNull, KindInvalid:
+		// The default equation is structural M equality.
+	case KindFunction:
+		arity, err := matchingFunctionArity(equationCriteria)
+		if err != nil {
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria: %w", operation, err)
 		}
+		switch arity {
+		case 1:
+			keySelector = equationCriteria
+		case 2:
+			comparer = equationCriteria
+		default:
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria function must accept one or two arguments", operation)
+		}
+	case KindList:
+		parts, err := equationCriteria.ListWithContext(context)
+		if err != nil {
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria: %w", operation, err)
+		}
+		if len(parts) != 2 || parts[0].Kind() != KindFunction || parts[1].Kind() != KindFunction {
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria list must contain a key selector and comparer function", operation)
+		}
+		keyArity, err := matchingFunctionArity(parts[0])
+		if err != nil || keyArity != 1 {
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria key selector must accept one argument", operation)
+		}
+		comparerArity, err := matchingFunctionArity(parts[1])
+		if err != nil || comparerArity != 2 {
+			return Value{}, Value{}, fmt.Errorf("%s equationCriteria comparer must accept two arguments", operation)
+		}
+		keySelector, comparer = parts[0], parts[1]
+	default:
+		return Value{}, Value{}, fmt.Errorf("%s equationCriteria must be a function, a two-function list, or null", operation)
+	}
 
 	return keySelector, comparer, nil
 }
