@@ -1421,3 +1421,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-528 — Deep-stage retry and consumer budget isolation](docs/P10-528.md)
 
 - [P10-529 — Permanent deep-stage failure in fused List.Transform](docs/P10-529.md)
+
+- [P10-530 — Concurrent publication of terminal List.Transform failures](docs/P10-530.md)
