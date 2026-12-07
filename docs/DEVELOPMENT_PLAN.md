@@ -7186,3 +7186,8 @@ Add regression tests that establish cancellation is transient, the source cursor
 
 Establish shared behavior and regression coverage for List.FirstN, List.Take, List.LastN, List.Skip, List.RemoveFirstN, and List.RemoveLastN. Cover count boundaries, default/null arguments, laziness, zero-count short-circuiting, and validation before source demand. The next feature increment should inspect missing List functions and move into broader Record/Table/Text coverage rather than continuing to add isolated slice-only tests. StandardLibraryVersion remains 91 because no public intrinsic was added.
 
+
+## P10-680 — Record.Combine overwrite semantics
+
+Correct the duplicate-field behavior of Record.Combine: process input records in order, replace earlier values with later ones, and preserve the first-seen field position. Preserve laziness, validate all input values before publication, and reserve output storage before allocation. Follow with a systematic Record/Table/Text compatibility inventory and executable conformance cases. StandardLibraryVersion remains 91 because the public intrinsic inventory did not expand.
+
