@@ -20,6 +20,7 @@ type tableViewHandlers struct {
 	onSelectColumns Value
 	onDistinct Value
 	onGroup Value
+	onJoin Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
@@ -72,7 +73,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}, {"OnSelectColumns", &handlers.onSelectColumns}, {"OnDistinct", &handlers.onDistinct}, {"OnGroup", &handlers.onGroup}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}, {"OnSelectColumns", &handlers.onSelectColumns}, {"OnDistinct", &handlers.onDistinct}, {"OnGroup", &handlers.onGroup}, {"OnJoin", &handlers.onJoin}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -267,7 +268,50 @@ func tableViewHandlerValue(table *Table, name string) Value {
 		return table.viewHandlers.onDistinct
 	case "OnGroup":
 		return table.viewHandlers.onGroup
+	case "OnJoin":
+		return table.viewHandlers.onJoin
 	default:
 		return Value{}
 	}
+}
+
+ // tableViewApplyJoin offers the view on either side of a join a chance to
+ // fold it. JoinSide.Left is 0 and JoinSide.Right is 1. The key list is the
+ // key-column list belonging to the view receiving the callback.
+func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind JoinKind, kindValue Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
+	attempt := func(source *Table, side int64, keys []string) (*Table, bool, error) {
+		if source == nil || source.viewHandlers == nil {
+			return nil, false, nil
+		}
+		keyValues := make([]Value, len(keys))
+		for i, key := range keys { keyValues[i] = TextValue(key) }
+		joinSide := NumberFromInt64(side)
+		result, handled, err := tableViewTryOperationWithArgs(
+			source,
+			tableViewHandlerValue(source, "OnJoin"),
+			[]Value{joinSide, TableValue(left), TableValue(right), ListValue(keyValues...), kindValue},
+			nil,
+			context,
+		)
+		if err != nil { return nil, false, err }
+		if !handled { return nil, false, nil }
+		return result, true, nil
+	}
+
+	// The output schema is determined by the local join implementation. Build
+	// it before invoking a handler so handler output can be checked exactly.
+	expected, err := fallback()
+	if err != nil { return nil, err }
+	if left != nil && left.viewHandlers != nil && left.viewHandlers.onJoin.Kind() == KindFunction {
+		handled, ok, handlerErr := attempt(left, 0, leftKeys)
+		if handlerErr != nil { return nil, handlerErr }
+		if ok && sameTableSchema(expected.columns, handled.columns) { return handled, nil }
+	}
+	if right != nil && right.viewHandlers != nil && right.viewHandlers.onJoin.Kind() == KindFunction {
+		handled, ok, handlerErr := attempt(right, 1, rightKeys)
+		if handlerErr != nil { return nil, handlerErr }
+		if ok && sameTableSchema(expected.columns, handled.columns) { return handled, nil }
+	}
+	_ = kind
+	return expected, nil
 }
