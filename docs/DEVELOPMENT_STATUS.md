@@ -29047,3 +29047,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - Workflow run `47802682914` for HEAD `1f225531bbbeca43c66ff79be097b78e3a022a61` completed with all five jobs marked failed (Unicode validation, static analysis/race, runner/artifact smoke, unit tests, lexer/parser fuzz).
 - Job-step summaries were empty and log retrieval returned BlobNotFound; root cause is unknown. CI is therefore failed/unexplained, not validated.
+
+
+## P10-514 — List iterator context normalization and Skip retry
+
+- Normalized nil consumer contexts in predicate `List.FirstN` and `List.Skip` / `List.RemoveFirstN` generator callbacks.
+- Added regressions for nil generator contexts and count-based Skip cancellation after source item production.
+- Confirmed `ListIterator.NextWithContext` checks cancellation after item production and before cursor advancement; adapter retry can reuse the memoized source item.
+- Formatting, focused/full tests, race detector, vet, and exact-HEAD CI remain unverified.
