@@ -28734,3 +28734,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - Follow-up hardening: cleanup preparation now recognizes an existing matching tombstone before requiring the sidecar to exist. This preserves replay when a crash occurs after sidecar unlink but before the `SidecarRemoved` phase is durably advanced. Added a regression for that exact window.
+
+
+## P10-461 CI observation
+
+- Workflow run `47773084801` (run 14291), associated with the cleanup-unlink replay regression commit, completed with all five jobs marked `failure` (static/race, fuzz, runner/artifact smoke, unit tests, Unicode validation).
+- GitHub returned empty step lists for all five jobs; the failure cause is unavailable. This does not establish that the P10-461 changes caused the failures, and no passing result is claimed.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified.
