@@ -57,6 +57,15 @@ func TestWALJournalLifecycleGateSubprocessHelperV1(t *testing.T) {
 		if cleanupErr != nil { t.Fatal(cleanupErr) }
 		if releaseErr != nil { t.Fatal(releaseErr) }
 		if err := os.WriteFile(filepath.Join(dir, "cleanup.completed"), []byte("completed"), 0600); err != nil { t.Fatal(err) }
+	case "journal-cleaner":
+		for i := 0; i < 20; i++ {
+			release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+			if err != nil { t.Fatal(err) }
+			_, cleanupErr := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, time.Now().UTC())
+			releaseErr := release()
+			if cleanupErr != nil { t.Fatal(cleanupErr) }
+			if releaseErr != nil { t.Fatal(releaseErr) }
+		}
 	case "journal-writer":
 		id := os.Getenv(walJournalProcessIDEnvV1)
 		path := filepath.Join(dir, "shared.journal")
