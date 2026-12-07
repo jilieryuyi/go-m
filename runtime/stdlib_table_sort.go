@@ -48,7 +48,21 @@ func tableSort(args []Value, ctx *EvaluationContext) (Value, error) {
 		criteria = append(criteria, SortCriterion{Column: column, Descending: descending})
 	}
 	table, _ := args[0].Table()
-	sorted, err := table.SortBy(ctx, criteria, Value{})
+	viewCriteria := make([]Value, 0, len(criteria))
+	for _, criterion := range criteria {
+		order := int64(0)
+		if criterion.Descending { order = 1 }
+		record, recordErr := RecordValue(
+			RecordField{Name: "Name", Value: TextValue(criterion.Column)},
+			RecordField{Name: "Order", Value: NumberFromInt64(order)},
+		)
+		if recordErr != nil { return Value{}, recordErr }
+		viewCriteria = append(viewCriteria, record)
+	}
+	viewArgument := ListValue(viewCriteria...)
+	sorted, err := tableViewApplyOperation(table, tableViewHandlerValue(table, "OnSort"), viewArgument, ctx, func() (*Table, error) {
+		return table.SortBy(ctx, criteria, Value{})
+	})
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.Sort: %w", err)
 	}
