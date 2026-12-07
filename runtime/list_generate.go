@@ -32,6 +32,8 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 	initialized := false
 	advancePending := false
 	conditionAccepted := false
+	selectorPending := false
+	selectorResult := Value{}
 	finished := false
 
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -71,13 +73,20 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 		}
 
 		if !initialized {
-			initial, err := invoke(args[0], nil, "initial")
+			initial, err := invokeHostFunction(args[0], nil, callContext)
 			if err != nil {
+				err = fmt.Errorf("List.Generate initial: %w", err)
 				_, _, failure := fail(err)
 				return Value{}, false, failure
 			}
+			// The callback completed successfully. Commit its result before
+			// observing cancellation so retries do not repeat initial work.
 			state = initial
 			initialized = true
+			if err := callContext.HostContext().Err(); err != nil {
+				_, _, failure := fail(err)
+				return Value{}, false, failure
+			}
 		}
 
 		// A transition belongs to the demand for the next item, not the
@@ -103,8 +112,9 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 		}
 
 		if !conditionAccepted {
-			condition, err := invoke(args[1], []Value{state}, "condition")
+			condition, err := invokeHostFunction(args[1], []Value{state}, callContext)
 			if err != nil {
+				err = fmt.Errorf("List.Generate condition: %w", err)
 				_, _, failure := fail(err)
 				return Value{}, false, failure
 			}
@@ -118,20 +128,38 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 				state = Value{}
 				return Value{}, false, nil
 			}
-			// Preserve a successful condition decision if selector evaluation
-			// is interrupted. A retry resumes at selector rather than invoking
-			// the condition callback a second time for the same state.
+			// Commit the decision before checking cancellation. A successful
+			// condition must not be re-run merely because its consumer stopped.
 			conditionAccepted = true
+			if err := callContext.HostContext().Err(); err != nil {
+				_, _, failure := fail(err)
+				return Value{}, false, failure
+			}
 		}
 
 		result := state
 		if hasSelector {
-			var err error
-			result, err = invoke(selector, []Value{state}, "selector")
-			if err != nil {
-				_, _, failure := fail(err)
-				return Value{}, false, failure
+			if selectorPending {
+				result = selectorResult
+			} else {
+				selected, err := invokeHostFunction(selector, []Value{state}, callContext)
+				if err != nil {
+					err = fmt.Errorf("List.Generate selector: %w", err)
+					_, _, failure := fail(err)
+					return Value{}, false, failure
+				}
+				// Retain the successful projection across cancellation. It is
+				// output for this state, not work to repeat on a later demand.
+				selectorResult = selected
+				selectorPending = true
+				result = selected
+				if err := callContext.HostContext().Err(); err != nil {
+					_, _, failure := fail(err)
+					return Value{}, false, failure
+				}
 			}
+			selectorPending = false
+			selectorResult = Value{}
 		}
 		conditionAccepted = false
 		advancePending = true
