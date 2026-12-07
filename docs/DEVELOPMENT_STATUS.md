@@ -3,7 +3,7 @@
 - WAL rotation-intent loading now runs the same recursive duplicate-object-key validation used for WAL Manifests before typed JSON decoding.
 - Duplicate keys are rejected at every object depth, including escaped-equivalent spellings; existing unknown-field and trailing-data checks remain in place.
 - Regression coverage includes duplicate top-level phase keys, duplicate nested sealed-segment identity keys, and escaped-equivalent top-level keys.
-- Implementation: `e792b52ce98bac7881ec76fed14a207e3176a34b`; tests: `8d9781b9045a57520252af3faaa7c16c9f45792b`; task record: `9f1d7faad164c840307a83d95aa3019818e36113`.
+- Implementation: `e792b52ce98bac7881ec76fed14a207e3176a34b`; tests: `8d9781b9045a57520252af3faaa7c16c9f45792b`, escaped-fixture correction `a51d2398cf0e94762bc9d39a7478eb105b0dadbe`; task record: `9f1d7faad164c840307a83d95aa3019818e36113`, example correction `9e5888af8cfc85ae7ea688a9247734764553f9a9`.
 - Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
 
 ## P10-445 — Verify reconstructed target Manifest before recovery publication
