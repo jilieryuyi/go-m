@@ -339,3 +339,19 @@ func TestInspectWALRecoveryJournalV1ReturnsReadOnlyAuditReport(t *testing.T) {
 	if found || missing.OperationID!=""{t.Fatalf("unexpected missing journal result: %+v found=%v",missing,found)}
 	if _,_,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,"../../bad");err==nil{t.Fatal("invalid fingerprint was accepted")}
 }
+
+
+func TestWALRecoveryJournalRejectsIncompleteCompletedPhase(t *testing.T) {
+	path:=filepath.Join(t.TempDir(),"invalid-complete-journal")
+	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID:4242,
+		RecordedStartTicks:100,
+		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:"complete",
+		QuarantineName:"events.wal.lock.quarantine.test",
+	}
+	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("completed journal without prior phase timestamps was persisted")}
+	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("invalid completed journal exists: %v",err)}
+}
