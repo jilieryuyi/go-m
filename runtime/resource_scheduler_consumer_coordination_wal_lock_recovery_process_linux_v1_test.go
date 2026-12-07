@@ -106,3 +106,44 @@ func TestWALRecoveryAcrossIndependentProcessesConvergesOnOneQuarantineV1(t *test
 	}
 	if quarantines != 1 { t.Fatalf("quarantine link count=%d want=1", quarantines) }
 }
+
+func TestWALRecoveryCleanupWaitsForLifecycleGateBeforeRemovingStaleTempsV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+
+	tempPath := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"active-writer"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(tempPath, []byte("active writer temp"), 0600); err != nil { t.Fatal(err) }
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(tempPath, old, old); err != nil { t.Fatal(err) }
+
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	if err != nil { t.Fatalf("acquire parent lifecycle gate: %v", err) }
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryProcessHelperV1$")
+	cmd.Env = append(os.Environ(),
+		walRecoveryProcessRoleEnvV1+"=recover",
+		walRecoveryProcessPathEnvV1+"="+path,
+	)
+	if err := cmd.Start(); err != nil {
+		_ = release()
+		t.Fatalf("start recovery process: %v", err)
+	}
+
+	// The recovery process cannot reach stale-temp cleanup until this process
+	// releases the same cross-process lifecycle gate.
+	time.Sleep(150 * time.Millisecond)
+	if _, err := os.Lstat(tempPath); err != nil {
+		_ = release()
+		_ = cmd.Wait()
+		t.Fatalf("stale temp disappeared while recovery was excluded by lifecycle gate: %v", err)
+	}
+	if err := release(); err != nil { t.Fatalf("release parent lifecycle gate: %v", err) }
+	output, waitErr := cmd.CombinedOutput()
+	if waitErr != nil { t.Fatalf("recovery process failed after gate release: %v: %s", waitErr, output) }
+	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("stale temp was not cleaned after recovery acquired gate: %v", err)
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("original lock remains after recovery: %v", err)
+	}
+}
