@@ -1433,3 +1433,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-534 — Preserve published list prefix after terminal failure](docs/P10-534.md)
 
 - [P10-535 — Centralize List Generator lifecycle states](docs/P10-535.md)
+
+- [P10-536 — Centralize List Generator production transitions](docs/P10-536.md)
