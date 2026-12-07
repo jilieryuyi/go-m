@@ -4132,3 +4132,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 ### P10-538 CI observation
 
 - Exact-HEAD push workflow `47812907026` completed with all five jobs marked failed. GitHub's job-log downloads returned `BlobNotFound` for all five jobs, so no actionable step-level diagnosis is available. The root cause is unknown; do not attribute the failures to the P10-538 source changes without evidence. No test pass is claimed.
+
+
+## 2026-12-07 P10-539 — Nested List.Generate runtime coverage
+
+- Added M-source integration tests covering nested `List.Generate → List.Transform → List.FirstN` composition, cancellation after selector success, Row Budget/Byte Budget retry, and 24 same-index concurrent consumers.
+- This improves confidence in lazy runtime composition; it does not establish additional M language feature compatibility. Keep whole-project completion estimate at approximately 38% (33–43%, low confidence).
+- New tests are committed but not yet validated by exact-HEAD Go tooling or CI.
