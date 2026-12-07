@@ -1,3 +1,7 @@
+## P10-579 — Transfer completed lazy membership index ownership
+
+After a lazy set-membership builder reaches EOF, its map is transferred into the membership slice and the builder's set field is immediately zeroed. This avoids retaining a second map reference in the completed builder array for the lifetime of the streamed result. Public behavior is unchanged; exact-HEAD formatting, unit, race, and vet validation remain unconfirmed because the latest Actions jobs fail without retrievable logs.
+
 ## P10-578 — Lazy set cursor isolation across both failure phases
 
 Expanded failed-cursor isolation to both List.Intersect and List.Difference. Added a second regression for permanent errors raised while building a membership index: closing the first failed cursor must not alter the terminal cause observed by an independent cursor. Exact-HEAD formatting, unit tests, race, vet, and fuzz remain pending CI evidence.
