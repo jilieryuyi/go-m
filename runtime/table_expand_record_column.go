@@ -102,6 +102,9 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 			label: "Table.ExpandRecordColumn",
 			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
 				workingSet := newTableWorkingSet(rowContext)
+				// Install cleanup before the first reservation: every later
+				// reservation can fail independently.
+				defer workingSet.Release()
 				if reserveErr := workingSet.Reserve(48); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set: %w", reserveErr)
 				}
@@ -118,7 +121,6 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				if reserveErr := workingSet.ReserveItems(len(outputNames), 24); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn output fields: %w", reserveErr)
 				}
-				defer workingSet.Release()
 				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
 				if fieldErr != nil { return Value{}, fieldErr }
 				if !found { return Value{}, fmt.Errorf("source row is missing column %q", columnName) }
