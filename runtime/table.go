@@ -580,6 +580,8 @@ const (
 	JoinKindFullOuter
 	JoinKindLeftAnti
 	JoinKindRightAnti
+	JoinKindLeftSemi
+	JoinKindRightSemi
 )
 
 // NestedJoin matches rows using one or more key columns. The result contains
@@ -592,7 +594,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		return nil, fmt.Errorf("Table.NestedJoin requires equally sized, non-empty key lists")
 	}
 	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
-	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported nested join kind %d", kind) }
 	if len(keyComparers) > 1 {
 		return nil, fmt.Errorf("Table.NestedJoin accepts at most one keyEqualityComparers list")
 	}
