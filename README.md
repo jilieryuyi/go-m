@@ -1,3 +1,4 @@
+- [P10-756 — Table.View OnGroup dispatch](docs/P10-756.md)
 - [P10-755 — Table.View column projection and distinct dispatch](docs/P10-755.md)
 - [P10-754 — Table.View selection and sorting dispatch](docs/P10-754.md)
 - [P10-753 — Table.View OnTake / OnSkip dispatch](docs/P10-753.md)
