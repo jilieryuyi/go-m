@@ -172,9 +172,6 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 	if digest != intent.TargetManifestHash {
 		return fmt.Errorf("authoritative Manifest digest differs from committed rotation; refusing cleanup preparation")
 	}
-	if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
-		return fmt.Errorf("verify ownership proof before cleanup tombstone: %w", err)
-	}
 	next := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
 		Version: walRotationCleanupRecordVersionV1,
 		RotationID: intent.RotationID,
@@ -184,6 +181,9 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 		ActiveCreationToken: intent.ActiveCreationToken,
 		TargetManifestHash: intent.TargetManifestHash,
 	}
+	// An existing matching tombstone is authoritative even if the sidecar
+	// has already been unlinked: that is the expected crash-replay window
+	// between unlink and phase advancement.
 	current, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
 	if loadErr == nil {
 		if !sameWALRotationCleanupIdentityV1(current, next) {
@@ -192,6 +192,9 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 		return nil
 	}
 	if !os.IsNotExist(loadErr) { return fmt.Errorf("load existing WAL rotation cleanup tombstone: %w", loadErr) }
+	if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
+		return fmt.Errorf("verify ownership proof before cleanup tombstone: %w", err)
+	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory, next); err != nil {
 		return fmt.Errorf("persist ownership cleanup tombstone before intent retirement: %w", err)
 	}
