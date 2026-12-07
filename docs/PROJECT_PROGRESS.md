@@ -3998,3 +3998,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - CI observation for the subprocess regression: push run 14333 completed with all five jobs marked failure; job-step summaries were absent and the unit-test log endpoint returned BlobNotFound. The cause is unknown, so no regression is attributed to this change and no test pass is claimed. The whole-project estimate remains approximately 38% (33–43%, low confidence).
+
+
+## 2026-12-07 P10-466 — Fresh-process WAL cleanup replay
+
+- Added a subprocess restart regression for the Prepared tombstone state after sidecar unlink but before phase advancement. The child process reopens the Manifest store and uses the public cleanup executor; parent assertions verify SidecarRemoved, absent sidecar, and successful subsequent replay.
+- This improves WAL lifecycle recovery test coverage, not the M language feature surface. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Test is committed but unexecuted. CI history currently contains failures with inaccessible job logs; no pass or root cause is asserted.
