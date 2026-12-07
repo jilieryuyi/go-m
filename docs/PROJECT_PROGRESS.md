@@ -1,3 +1,13 @@
+## P10-562 — List membership builder terminal state
+
+The incremental `List.Intersect` / `List.Difference` membership builder now
+retains permanent read, insertion, and iterator-close failures. Repeated
+advances return the same terminal error instead of attempting to use a closed
+iterator. Transient budget/cancellation failures remain resumable. Added a
+regression test for repeated advancement after a permanent source failure.
+Go formatting, tests, race detection, and vet remain unverified because the
+available GitHub Actions jobs have not started runner steps.
+
 ## P10-561 — List.Sort comparer diagnostics
 
 Invalid results from a binary `List.Sort` comparer now report the original
