@@ -29411,4 +29411,4 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Replaced the unbudgeted exact-size tuple allocation in `Value.ListItem` for Zip values with the shared `growBudgetedValueSlice` reservation path.
 - Reserve the complete tuple before reading any source so an allocation-limit failure performs no source work and cannot publish a partial row.
 - Added exact-budget, rejected-growth, source-not-consumed-on-rejection, and empty-tuple regressions in `runtime/list_zip_item_budget_test.go`.
-- Hosted Actions run for commit `bd1fcd49` was queued when this status was written; no test result is claimed. Local gofmt, focused/full tests, race, and vet have not been run in this session.
+- Hosted Actions run [47850847427](https://github.com/jilieryuyi/go-m/actions/runs/47850847427) failed all five jobs within two seconds, with zero steps reported for every job. This points to a runner/job initialization failure rather than a test assertion, but the available API data does not establish the root cause. Local gofmt, focused/full tests, race, and vet have not been run in this session; no passing result is claimed.
