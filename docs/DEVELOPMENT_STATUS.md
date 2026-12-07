@@ -1,3 +1,13 @@
+## P10-684 — MissingField compatibility for Record shape APIs
+
+- Added optional third `missingField` argument to Record.RemoveFields, Record.SelectFields, and Record.RenameFields.
+- Implemented Error/Ignore/UseNull semantics; RemoveFields treats UseNull like Ignore because a nonexistent field cannot be removed.
+- SelectFields now preserves source-record field order, as documented by Microsoft, and appends requested missing fields as null under UseNull.
+- RenameFields supports the documented single-pair and list-of-pairs forms, preserves simultaneous swaps, and handles missing sources according to policy.
+- Added regression coverage for policy behavior, field order, and single-pair rename syntax.
+- Budgeted nested rename-pair materialization; fixed Record.AddField's active context callback binding.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-683 — Budgeted Record shape operations
 
 - Extracted Record.RemoveFields, Record.SelectFields, and Record.RenameFields into dedicated runtime helpers in `runtime/stdlib_record_shape.go`.
