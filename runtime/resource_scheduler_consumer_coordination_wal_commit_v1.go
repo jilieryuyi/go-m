@@ -67,6 +67,25 @@ func NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(
 	return committer, nil
 }
 
+func (c *ResourceRecoveryTaskConsumerWALCommitterV1) validateStreamBinding() error {
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(c.StreamID, true); err != nil { return err }
+	if c.StreamID == "" {
+		if c.WALInstanceID != "" || c.WALPath != "" { return fmt.Errorf("legacy WAL committer cannot carry a named file identity") }
+		return nil
+	}
+	provider, ok := c.WAL.(interface {
+		WALIdentity() (string, error)
+		WALLocation() string
+	})
+	if !ok { return fmt.Errorf("WAL appender does not expose a durable file identity") }
+	identity, err := provider.WALIdentity()
+	if err != nil { return fmt.Errorf("read WAL file identity: %w", err) }
+	if identity != c.WALInstanceID || provider.WALLocation() != c.WALPath {
+		return fmt.Errorf("WAL appender identity changed after committer construction")
+	}
+	return nil
+}
+
 // AppendAndCommit syncs a WAL frame first, then commits its sequence and
 // payload under the current owner token in the coordination store. If the
 // second step fails, the returned sequence identifies the durable frame that
@@ -82,7 +101,7 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
 	}
 	if ctx == nil { return 0, fmt.Errorf("nil WAL commit context") }
 	if err := ctx.Err(); err != nil { return 0, err }
-	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(c.StreamID, true); err != nil { return 0, err }
+	if err := c.validateStreamBinding(); err != nil { return 0, err }
 	if effectID == "" { return 0, fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return 0, err }
 	sequence, err := c.WAL.Append(payload)
@@ -114,7 +133,7 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) ReplayFrame(
 	if ctx == nil { return fmt.Errorf("nil WAL replay context") }
 	if err := ctx.Err(); err != nil { return err }
 	if frame.Sequence == 0 { return ErrResourceRecoveryTaskConsumerWALInvalidSequence }
-	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(c.StreamID, true); err != nil { return err }
+	if err := c.validateStreamBinding(); err != nil { return err }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if c.StreamID != "" {
