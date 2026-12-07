@@ -265,3 +265,55 @@ func TestWALRotationIntentNextUpdatedAtSurvivesClockRollback(t *testing.T) {
 		t.Fatalf("forward clock update was not preserved: got %s, want %s", got, advanced)
 	}
 }
+
+
+func TestWALRotationIntentRetirementV1UsesLifecycleFences(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+
+	t.Run("active reader blocks retirement", func(t *testing.T) {
+		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+		if err != nil { t.Fatal(err) }
+		err = RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store)
+		if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
+			t.Fatalf("retirement did not honor active reader lease: %v", err)
+		}
+		if err := lease.Release(); err != nil { t.Fatal(err) }
+	})
+
+	t.Run("retention fence blocks retirement", func(t *testing.T) {
+		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if err != nil { t.Fatal(err) }
+		err = RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store)
+		if err == nil { t.Fatal("retirement bypassed active retention fence") }
+		if releaseErr := fence.release(); releaseErr != nil { t.Fatal(releaseErr) }
+	})
+
+	t.Run("rotation lock serializes retirement", func(t *testing.T) {
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err != nil { t.Fatal(err) }
+		err = RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store)
+		if !errors.Is(err, os.ErrExist) {
+			t.Fatalf("retirement did not contend on shared rotation lock: %v", err)
+		}
+		if err := lock.release(); err != nil { t.Fatal(err) }
+	})
+}
+
+func TestWALRotationIntentRetirementV1RejectsCanceledContextBeforeMutation(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled retirement context was not preserved: %v", err)
+	}
+	for _, name := range []string{".wal-rotation.lock", ".wal-retention.lock", ".wal-retention.readers.gate.lock"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("canceled retirement left lifecycle artifact %s: %v", name, err)
+		}
+	}
+}
