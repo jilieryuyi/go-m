@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const (
@@ -119,12 +118,11 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 		if err != nil {
 			return removed, fmt.Errorf("encode WAL journal temp name %q: %w", name, err)
 		}
-		_, _, errno := syscall.Syscall(syscall.SYS_UNLINKAT, uintptr(fd), uintptr(unsafePointer(namePtr)), 0)
-		if errno != 0 {
-			if errno == syscall.ENOENT {
+		if err := syscall.Unlinkat(fd, name); err != nil {
+			if err == syscall.ENOENT {
 				continue
 			}
-			return removed, fmt.Errorf("unlink stale WAL journal temp %q relative to pinned directory: %w", name, errno)
+			return removed, fmt.Errorf("unlink stale WAL journal temp %q relative to pinned directory: %w", name, err)
 		}
 		removed++
 	}
@@ -136,6 +134,3 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 	return removed, nil
 }
 
-// unsafePointer is isolated so the raw unlinkat syscall does not spread unsafe
-// conversions through the cleanup implementation.
-func unsafePointer(p *byte) unsafe.Pointer { return unsafe.Pointer(p) }
