@@ -2,9 +2,9 @@
 
 Composite fallback previously re-read every left-side join field for every candidate row. Lazy thunks memoize successful values, so this did not necessarily rerun the underlying expression, but it still repeated field lookup and key dispatch for high-candidate fallback buckets.
 
-The probe preparation path now snapshots the left key values only after scalar key encoding identifies a composite fallback. All candidate comparisons for that probe row reuse this small slice. The scalar Hash Join path remains allocation-free because it never creates the fallback value slice. The snapshot is cleared when the probe row advances and when the iterator closes; the existing resumable equality cursor continues to own nested comparison progress.
+The probe preparation path now snapshots the left key values only after scalar key encoding identifies a composite fallback. All candidate comparisons for that probe row reuse this small slice. The scalar Hash Join path remains allocation-free because it never creates the fallback value slice. The snapshot is charged through a retained-byte reservation before allocation, and that reservation is released when the probe row advances or the iterator closes. The existing resumable equality cursor continues to own nested comparison progress.
 
-Added a focused helper test for mixed scalar/composite key snapshots. No Go formatting, tests, or benchmarks have been executed in this session.
+Added focused tests for mixed scalar/composite key snapshots and exact reservation release. No Go formatting, tests, or benchmarks have been executed in this session.
 
 ## P10-711 — Resume composite Join equality across transient failures
 
