@@ -1,3 +1,7 @@
+## P10-576 — Lazy set cursor close isolation
+
+Added lifecycle coverage for shared List.Intersect and List.Difference results. Closing an independent cursor before demand or after reading a cached item must not close the shared generator or interrupt another cursor. Repeated Close and Next-after-Close are also checked. Exact-HEAD gofmt, tests, race, and vet remain unverified because current Actions jobs fail before runner steps execute.
+
 ## P10-575 — Cancellation isolation between lazy set consumers
 
 Added independent-cursor cancellation isolation coverage for List.Intersect and List.Difference. A pre-canceled cursor must not advance or poison the shared lazy result; a separate live cursor drains the result, after which the canceled cursor resumes from its original position and observes the complete ordered output. Exact-HEAD gofmt, tests, race, and vet remain unverified because recent Actions jobs fail before runner steps execute.
