@@ -296,8 +296,7 @@ func TestWALStreamLifecycleV1ConcurrentCloseAndCommitAreSerialized(t *testing.T)
 	coordinationB, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
 	if err := coordinationA.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
 	if err := coordinationA.CommitWALFencedStream(ctx, token, "race-stream", 1, "one", []byte("one")); err != nil { t.Fatal(err) }
-	stream, _, err := coordinationA.GetWALStream(ctx, "race-stream")
-	if err != nil { t.Fatal(err) }
+	if _, _, err := coordinationA.GetWALStream(ctx, "race-stream"); err != nil { t.Fatal(err) }
 
 	start := make(chan struct{})
 	closeErr := make(chan error, 1)
