@@ -4585,3 +4585,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added regressions for cancellation from a lazy outer-field thunk and cancellation inside the nested iterator factory. Both resume with a fresh EvaluationContext and assert no duplicate outer read/open, correct output, and exactly-once cleanup.
 - This closes two cancellation gaps beyond the earlier Next-yield boundaries; it does not change the M compatibility estimate or standard-library inventory version (90).
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-562 — Consistent cancellation checkpoints during Expand field evaluation
+
+- Table.ExpandListColumn now checks cancellation immediately after evaluating its lazy list-column field. The source row remains pending and list initialization is deferred until a fresh EvaluationContext is supplied.
+- Table.ExpandRecordColumn now checks cancellation after resolving the record-valued source, after each selected nested field, and after each pass-through field. A lazy field thunk that cancels the consumer stops the current transformation before later fields are evaluated; the shared transform iterator retains the source row for retry.
+- Added regressions proving that list expansion resumes without rereading its source, and record expansion does not evaluate later selected fields after cancellation but completes them on retry.
+- Together with P10-561, ExpandListColumn, ExpandRecordColumn, and ExpandTableColumn now have explicit cancellation boundaries around source acquisition, lazy field evaluation, and (for nested-table expansion) iterator opening and row publication.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
