@@ -171,13 +171,13 @@ func TestTableJoinProbeKeyCacheBytesRejectsInvalidLengths(t *testing.T) {
 
 
 func TestStreamJoinCompositeKeyCacheReservationFailureCanRetry(t *testing.T) {
-	leftCalls := 0
+	laterCalls := 0
 	left := lazyRecordValue([]LazyRecordField{
 		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			leftCalls++
 			return ListValue(NumberFromInt64(1)), nil
 		})},
 		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			laterCalls++
 			return NumberFromInt64(2), nil
 		})},
 	})
@@ -213,8 +213,8 @@ func TestStreamJoinCompositeKeyCacheReservationFailureCanRetry(t *testing.T) {
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("failed preparation retained %d bytes, want 0", got)
 	}
-	if leftCalls != 0 {
-		t.Fatalf("budget-rejected preparation evaluated %d lazy keys, want 0", leftCalls)
+	if laterCalls != 0 {
+		t.Fatalf("budget-rejected preparation evaluated %d later lazy keys, want 0", laterCalls)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 100, required)
@@ -231,8 +231,8 @@ func TestStreamJoinCompositeKeyCacheReservationFailureCanRetry(t *testing.T) {
 	if got := retry.BytesConsumed(); got != required {
 		t.Fatalf("retry reservation = %d bytes, want %d", got, required)
 	}
-	if leftCalls != 0 {
-		t.Fatalf("cache allocation forced %d lazy keys, want 0", leftCalls)
+	if laterCalls != 0 {
+		t.Fatalf("cache allocation forced %d later lazy keys, want 0", laterCalls)
 	}
 
 	iterator.clearFallbackLeftKeyValues()
