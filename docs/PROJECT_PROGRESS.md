@@ -1,3 +1,7 @@
+## P10-610 — Budget List.Sort callbacks
+
+Added pre-invocation argument-slot reservations to both List.Sort callback forms: the unary key selector reserves one Value slot per source item, and the binary comparer reserves two slots per comparison. A denied reservation is propagated as the sort error before user code executes. Added regressions for both callback arities. This is a blocking operation, so a failed sort returns no partial sorted value; its callback side effects before a later failure are not rolled back. Exact-HEAD tests and CI validation remain pending.
+
 ## P10-609 — Budget ReplaceValue and Pivot callbacks
 
 Extended callback argument accounting to the three-argument Table.ReplaceValue replacer and the one-argument Table.Pivot aggregation function. Both paths now reserve callback tuple slots before invoking user code; Pivot continues to account separately for the aggregation input list container. Added a ReplaceValue regression asserting that insufficient callback-argument budget prevents user-code execution. Exact-HEAD tests and CI validation remain pending.
