@@ -683,3 +683,117 @@ func TestTableViewRetainsOpenedRowIteratorAcrossCancellation(t *testing.T) {
 		t.Fatalf("inner Close calls after repeated close=%d, want 1", inner.closeCalls)
 	}
 }
+
+func TestTableViewTypedClosureGetRowsPreservesNullableColumnType(t *testing.T) {
+	nullableNumber := semantic.NullableType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})
+	row, err := RecordValue(RecordField{Name: "value", Value: NullValue()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := NewTable([]TableColumn{{Name: "value", Type: &nullableNumber}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable(rows.Columns(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	returnType := &ast.TableType{Row: &ast.RecordType{Fields: []*ast.RecordTypeField{{
+		Name: &ast.Identifier{Name: "value"},
+		Type: &ast.NullableType{Inner: &ast.PrimitiveType{Name: "number"}},
+	}}}}
+	calls := 0
+	getRows := tableViewTestTypedClosure(returnType, func(*EvaluationContext) (Value, error) {
+		calls++
+		return TableValue(rows), nil
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next row=%v ok=%v err=%v", got, ok, err)
+	}
+	value, found, err := got.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("nullable field value=%v found=%v err=%v, want null", value, found, err)
+	}
+	if calls != 1 {
+		t.Fatalf("GetRows calls=%d, want 1", calls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF ok=%v err=%v", ok, err)
+	}
+}
+
+func TestTableViewTypedClosureGetRowsPreservesNestedOptionalRecordField(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	payloadType := semantic.Type{
+		Kind: semantic.TypeRecord,
+		Fields: []semantic.TypeField{{Name: "code", Type: number, Optional: true}},
+	}
+	payload, err := RecordValue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := RecordValue(RecordField{Name: "payload", Value: payload})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := NewTable([]TableColumn{{Name: "payload", Type: &payloadType}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable(rows.Columns(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	returnType := &ast.TableType{Row: &ast.RecordType{Fields: []*ast.RecordTypeField{{
+		Name: &ast.Identifier{Name: "payload"},
+		Type: &ast.RecordType{Fields: []*ast.RecordTypeField{{
+			Name: &ast.Identifier{Name: "code"},
+			Type: &ast.PrimitiveType{Name: "number"},
+			Optional: true,
+		}}},
+	}}}}
+	calls := 0
+	getRows := tableViewTestTypedClosure(returnType, func(*EvaluationContext) (Value, error) {
+		calls++
+		return TableValue(rows), nil
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next row=%v ok=%v err=%v", got, ok, err)
+	}
+	gotPayload, found, err := got.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("payload found=%v err=%v", found, err)
+	}
+	fields, ok := gotPayload.Fields()
+	if !ok || len(fields) != 0 {
+		t.Fatalf("payload fields=%v, want empty record with omitted optional code", fields)
+	}
+	if calls != 1 {
+		t.Fatalf("GetRows calls=%d, want 1", calls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF ok=%v err=%v", ok, err)
+	}
+}
