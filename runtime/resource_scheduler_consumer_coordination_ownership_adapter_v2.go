@@ -252,6 +252,26 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 		if walSequence <= lastSequence {
 			return false, fmt.Errorf("WAL sequence %d is not greater than committed sequence %d for stream %q task %q", walSequence, lastSequence, streamID, token.TaskID)
 		}
+		if streamID != "" {
+			if snapshot.WALStreams == nil { snapshot.WALStreams = make(map[string]ResourceRecoveryTaskConsumerWALStreamV1) }
+			stream, exists := snapshot.WALStreams[streamID]
+			now := time.Now().UTC()
+			if !exists {
+				// Older snapshots predate the registry. Adopt their stream identity
+				// once, then persist the lifecycle record in this same CAS.
+				stream = ResourceRecoveryTaskConsumerWALStreamV1{
+					StreamID: streamID, State: ResourceRecoveryTaskConsumerWALStreamStateActiveV1,
+					Generation: 1, CreatedAt: now, UpdatedAt: now,
+				}
+			} else {
+				if stream.State != ResourceRecoveryTaskConsumerWALStreamStateActiveV1 {
+					return false, fmt.Errorf("WAL stream %q is closed and cannot accept new commits", streamID)
+				}
+				if now.Before(stream.UpdatedAt) { now = stream.UpdatedAt }
+				stream.UpdatedAt = now
+			}
+			snapshot.WALStreams[streamID] = stream
+		}
 		snapshot.Effects = append(snapshot.Effects, ResourceRecoveryTaskConsumerFencedEffect{
 			GroupID: token.GroupID, TaskID: token.TaskID, EffectID: effectID,
 			ConsumerID: token.ConsumerID, AssignmentEpoch: token.AssignmentEpoch,
