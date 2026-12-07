@@ -29896,3 +29896,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - No runtime semantics changed. This keeps a future failure report consistent with the deterministic accounting contract already asserted by the test.
 - The preceding Actions run (47928065748) failed all five jobs, including runner smoke, unit tests, static analysis/race, Unicode validation, and fuzzing. The job-log endpoint returned BlobNotFound, so the run is non-diagnostic and cannot establish whether source tests passed or failed.
 - A rerun of that run also failed all five jobs without accessible logs. Treat this as infrastructure/setup uncertainty, not a code verdict. Local Go tests, race, vet, and fuzz campaigns remain unexecuted here.
+
+
+## P10-677 — Cover completed nested Group-key equality at the cancellation boundary
+
+- Added `runtime/table_group_local_key_equality_completion_cancel_test.go` with a deterministic host context that becomes canceled only after the right nested table iterator reports EOF.
+- This places cancellation after `valueEqualityState.Next` has completed and cached an equal result, but before `localGroupStreamingIterator.Next` passes its post-comparison host-context check.
+- The regression asserts that the completed equality checkpoint remains attached to the candidate, retry with a fresh context emits exactly one group, nested iterator factories are not reopened, and nested iterator cleanup runs exactly once.
+- This complements the existing cancellation-during-nested-read regression: it covers the distinct completion-to-publication boundary that motivated the checkpoint ordering fix.
+- Validation: GitHub Actions run [47929171175](https://github.com/jilieryuyi/go-m/actions/runs/47929171175) was created for implementation commit 4519f43d33a37d45e885b9a7ee44d811e797121e. All five jobs failed with no step summaries or accessible job logs; the result is non-diagnostic. The test has been committed but has not been executed in a local Go environment. Do not claim it passes until a runner reports actual test steps and results.
