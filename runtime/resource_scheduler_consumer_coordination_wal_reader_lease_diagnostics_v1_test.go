@@ -41,7 +41,7 @@ func TestInspectWALReaderLeasesV1ReportsValidMalformedAndNonRegularEntries(t *te
 		switch {
 		case entry.Name == filepath.Base(lease.path):
 			valid++
-			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessStartTicks == 0 || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusRunningV1 {
+			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessBootID == "" || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusRunningV1 {
 				t.Fatalf("live lease metadata was not parsed: %+v", entry)
 			}
 		case entry.Name == "reader-malformed.lease":
@@ -78,7 +78,7 @@ func TestParseWALReaderLeaseMetadataV1RejectsAmbiguousMetadata(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, _, _, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data)); err == nil {
+			if _, _, _, _, err := parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data)); err == nil {
 				t.Fatal("ambiguous metadata unexpectedly accepted")
 			}
 		})
@@ -149,17 +149,18 @@ func TestClassifyWALReaderLeaseProcessIdentityV1(t *testing.T) {
   pid int
   ticks uint64
   observed resourceRecoveryTaskConsumerWALProcessIdentityV1
+  bootID string
   err error
   want string
  }{
   {name:"invalid",pid:0,ticks:0,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
-  {name:"same process",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,State:'S'},want:resourceRecoveryTaskConsumerWALProcessStatusRunningV1},
-  {name:"pid reused",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:101,State:'S'},want:resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1},
-  {name:"zombie",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,State:'Z'},want:resourceRecoveryTaskConsumerWALProcessStatusExitedV1},
+  {name:"same process",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'S',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusRunningV1},
+  {name:"pid reused",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:101,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'S',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1},
+  {name:"zombie",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'Z',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusExitedV1},
   {name:"unavailable",pid:42,ticks:100,err:os.ErrPermission,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
-  got:=classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(tc.pid,tc.ticks,tc.observed,tc.err)
+  got:=classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(tc.pid,tc.ticks,tc.bootID,tc.observed,tc.err)
   if got!=tc.want { t.Fatalf("got %q want %q",got,tc.want) }
  }) }
 }
@@ -168,12 +169,12 @@ func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testin
  when := "2026-12-07T00:00:00Z"
  cases := []struct{name,data string; want uint64}{
   {"legacy", "pid=42\ncreated_at="+when+"\n", 0},
-  {"identity", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\n", 12345},
+  {"identity", "pid=42\ncreated_at="+when+"\nprocess_start_ticks=12345\nprocess_boot_id=01234567-89ab-cdef-0123-456789abcdef\n", 12345},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
-  pid,created,ticks,err:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
+  pid,created,ticks,bootID,err:=parseResourceRecoveryTaskConsumerWALReaderLeaseMetadataV1([]byte(tc.data))
   if err!=nil { t.Fatal(err) }
-  if pid!=42 || created.IsZero() || ticks!=tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
+  if pid!=42 || created.IsZero() || ticks!=tc.want || (tc.name=="identity" && bootID!="01234567-89ab-cdef-0123-456789abcdef") { t.Fatalf("got pid=%d created=%v ticks=%d boot=%q",pid,created,ticks,bootID) }
  }) }
 }
 
