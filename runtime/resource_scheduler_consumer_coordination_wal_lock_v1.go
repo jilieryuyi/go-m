@@ -24,6 +24,7 @@ type fileResourceRecoveryTaskConsumerWALLockOpsV1 struct {
 	lstat          func(string) (os.FileInfo, error)
 	remove         func(string) error
 	syncDirectory  func(string) error
+	acquireGate    func(string) (func() error, error)
 }
 
 func defaultFileResourceRecoveryTaskConsumerWALLockOpsV1() fileResourceRecoveryTaskConsumerWALLockOpsV1 {
@@ -32,6 +33,7 @@ func defaultFileResourceRecoveryTaskConsumerWALLockOpsV1() fileResourceRecoveryT
 		lstat: os.Lstat,
 		remove: os.Remove,
 		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
+		acquireGate: acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1,
 	}
 }
 
@@ -52,7 +54,7 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 	if path == "" {
 		return nil, fmt.Errorf("WAL coordination lock path must not be empty")
 	}
-	if ops.openFile == nil || ops.lstat == nil || ops.remove == nil || ops.syncDirectory == nil {
+	if ops.openFile == nil || ops.lstat == nil || ops.remove == nil || ops.syncDirectory == nil || ops.acquireGate == nil {
 		return nil, fmt.Errorf("WAL coordination lock filesystem operations must be complete")
 	}
 	file, err := ops.openFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -78,7 +80,7 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 		} else {
 			removeErr = statErr
 		}
-		return nil, errors.Join(cause, closeErr, removeErr)
+		return nil, errors.Join(cause, closeErr, removeErr, releaseGate())
 	}
 	if err := file.Chmod(0600); err != nil {
 		return fail(fmt.Errorf("secure WAL coordination lock: %w", err))
