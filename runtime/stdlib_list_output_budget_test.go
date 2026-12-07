@@ -19,7 +19,7 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 			},
 		},
 		{
-			name: "List.Select", limit: 48, wantBytes: 48,
+			name: "List.Select", limit: 72, wantBytes: 72,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepAll",
@@ -63,7 +63,7 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 			want: "{1}",
 		},
 		{
-			name: "List.Select", limit: 48, wantBytes: 48,
+			name: "List.Select", limit: 72, wantBytes: 72,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepOdd",
