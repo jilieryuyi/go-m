@@ -101,6 +101,9 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				}
 				builders[index] = builder
 			}
+			// Builders now own the per-input iterators; drop the temporary
+			// outer-input slice so its backing array can be reclaimed.
+			remaining = nil
 		}
 
 		for membershipIndex < len(builders) {
