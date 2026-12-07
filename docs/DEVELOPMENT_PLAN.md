@@ -6804,3 +6804,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Verify the lease retains its descriptor and records the removed-name state for retry.
 - [x] Verify retry performs the directory sync without repeating unlink or reporting lost ownership.
 - [ ] Run gofmt, focused reader-lease tests, full tests, race detector, and vet on a functioning runner.
+
+
+## P10-465 — Idempotent completed WAL cleanup retirement replay
+
+- [x] Treat an absent cleanup tombstone as the already-completed terminal state during retirement replay.
+- [x] Preserve fail-closed checks for every present tombstone: SidecarRemoved phase, exact Manifest generation/name/digest, and absent ownership sidecar.
+- [x] Add a regression that retires a real committed rotation tombstone, repeats retirement, and verifies the authoritative Manifest digest is unchanged.
+- [ ] Add independent-process contention and subprocess restart coverage from P10-464.
+- [ ] Run gofmt, focused cleanup tests, full tests, race detector, vet, and exact-HEAD CI.
