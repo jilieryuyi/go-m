@@ -209,6 +209,8 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
+	var predicateCompleted bool
+	var predicateKeep bool
 	var stopped bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -233,24 +235,29 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 			}
 			pending, hasPending = item, true
 		}
-		result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
-		if callErr != nil {
-			wrapped := fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr)
-			if isTransientEvaluationError(callErr) {
-				return Value{}, false, wrapped
+		if !predicateCompleted {
+			result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
+			if callErr != nil {
+				wrapped := fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr)
+				if isTransientEvaluationError(callErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
 			}
-			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
-		}
-		keep, valid := result.Logical()
-		if !valid {
-			wrapped := fmt.Errorf("%w: List.FirstN condition must return logical", ErrTypeMismatch)
-			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+			keep, valid := result.Logical()
+			if !valid {
+				wrapped := fmt.Errorf("%w: List.FirstN condition must return logical", ErrTypeMismatch)
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+			}
+			predicateKeep, predicateCompleted = keep, true
 		}
 		if err := callContext.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
 		item := pending
 		pending, hasPending = Value{}, false
+		keep := predicateKeep
+		predicateCompleted, predicateKeep = false, false
 		if !keep {
 			stopped = true
 			if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil {
