@@ -169,9 +169,19 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 			return fmt.Errorf("WAL rotation intent identity is immutable")
 		}
 		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
-		if walRotationIntentPhaseRankV1(next.Phase) > walRotationIntentPhaseRankV1(current.Phase)+1 { return fmt.Errorf("WAL rotation intent phase cannot skip a durable stage") }
+		currentRank := walRotationIntentPhaseRankV1(current.Phase)
+		nextRank := walRotationIntentPhaseV1(next.Phase)
+		if nextRank > currentRank+1 { return fmt.Errorf("WAL rotation intent phase cannot skip a durable stage") }
 		if next.UpdatedAt.Before(current.UpdatedAt) {
 			return fmt.Errorf("WAL rotation intent update timestamp cannot move backwards")
+		}
+		// A durable phase is an immutable snapshot. Retrying the same phase
+		// with the same timestamp is allowed (and deliberately republishes and
+		// directory-syncs the record after an uncertain prior result), but a
+		// timestamp-only rewrite would make one phase appear to have multiple
+		// durable identities without advancing the protocol.
+		if nextRank == currentRank && !next.UpdatedAt.Equal(current.UpdatedAt) {
+			return fmt.Errorf("WAL rotation intent timestamp may change only when advancing phase")
 		}
 	} else if os.IsNotExist(err) {
 		// A newly published intent is the durable start of the protocol.
