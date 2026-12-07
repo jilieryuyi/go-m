@@ -4666,3 +4666,8 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 ## P10-665 — Matching-row rule storage budget admission
 
 The matching-row preparation path now reserves the retained rule-vector backing storage before allocating it. The charge uses `unsafe.Sizeof(matchingRowRule{})` with checked multiplication, and the new regression verifies rejection one byte below the required capacity and success at the exact boundary. This closes one specific retained-allocation gap; per-rule field-name copies and criterion-list materialization remain separate audit items. No overall M compatibility percentage increase is claimed. Exact-HEAD validation remains unverified.
+
+
+## P10-666 — Matching-row criteria and fallback snapshot accounting
+
+The matching-row preparation path now shares normalized explicit comparison columns across all rules, budgets list conversion staging and column-name storage, and pre-reserves default-criteria field snapshots before forcing lazy records. Avoidable fallback copies and the duplicate-check map were removed. Added exact-budget coverage for text criteria, list criteria, and fallback field admission. This closes specific preparation-time allocation gaps; it does not claim complete accounting for every allocation inside the source values or textList. Overall capability estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
