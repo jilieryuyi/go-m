@@ -1,5 +1,6 @@
 # go-m
 
+- [P10-668 — Incremental MatchingRows rule preparation](docs/P10-668.md)
 - [P10-667 — Bounded replacement-pair inspection](docs/P10-667.md)
 
 - [P10-666 — Matching-row criteria and fallback snapshot accounting](docs/P10-666.md)
