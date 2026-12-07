@@ -1285,3 +1285,28 @@ func TestTableViewOnJoinPermanentErrorsFallbackAndTransientLimitsPropagate(t *te
 		})
 	}
 }
+
+func TestTableViewOnJoinReservesCallbackArgumentsBeforeInvocation(t *testing.T) {
+	viewSource := tableViewTestSource(t)
+	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
+	if err != nil { t.Fatal(err) }
+	calls, fallbackCalls := 0, 0
+	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinBudget", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		return TableValue(expected), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: onJoin})
+	viewValue, err := tableView([]Value{TableValue(viewSource), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := viewValue.Table()
+	fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
+	context := NewEvaluationContextWithLimits(nil, 10, 0)
+	result, gotErr := tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), context, fallback)
+	if !errors.Is(gotErr, ErrEvaluationByteLimit) { t.Fatalf("OnJoin budget error=%v, want ErrEvaluationByteLimit", gotErr) }
+	if result != nil { t.Fatal("budget-rejected OnJoin unexpectedly returned a table") }
+	if calls != 0 { t.Fatalf("OnJoin calls=%d, want 0", calls) }
+	if fallbackCalls != 1 { t.Fatalf("fallback calls=%d, want 1", fallbackCalls) }
+	if context.BytesConsumed() != 0 { t.Fatalf("bytes consumed=%d, want 0 after rejected first reservation", context.BytesConsumed()) }
+}
