@@ -1,3 +1,10 @@
+## P10-637 — Blocking table-operator composition budget regression
+
+- Added GroupIncremental → Distinct → SortBy end-to-end coverage with semantic assertions and baseline-aware byte accounting at each operator boundary.
+- Verifies GroupIncremental returns with only its output allocation retained; Distinct and SortBy preserve earlier output charges while releasing their own temporary snapshots and working sets.
+- The test validates grouped counts, operator counters, final ordering, and exact composed budget totals.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI. Actions failures also affect runner smoke and logs remain unavailable; cause unknown.
+
 ## P10-636 — Multi-destination reservation transfer interleavings
 
 - Added repeated three-destination concurrent transfers; all serialized transfers must leave exactly one charged final owner, with prior contexts refunded and Release returning the final balance.
