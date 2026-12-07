@@ -63,8 +63,10 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) CommitAnchored(
 	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint); err != nil { return err }
 	if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 ||
 		checkpoint.StreamID != anchor.StreamID || checkpoint.BaseSequence != anchor.ThroughSequence ||
-		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence {
-		return fmt.Errorf("anchored WAL checkpoint does not extend the supplied Anchor")
+		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence ||
+		checkpoint.CoordinationRevision <= anchor.SnapshotRevision ||
+		!checkpoint.CreatedAt.UTC().After(anchor.CreatedAt.UTC()) {
+		return fmt.Errorf("anchored WAL checkpoint does not advance the supplied Anchor")
 	}
 	snapshot, err := s.Store.Load(ctx)
 	if err != nil { return err }
