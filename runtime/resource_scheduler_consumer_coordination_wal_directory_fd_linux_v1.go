@@ -106,14 +106,59 @@ func validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name string) bool {
 }
 
 
+
+// lockExclusive acquires the advisory exclusive lock associated with this
+// directory's open file description. All cooperating WAL directory mutators
+// must use the same lock protocol; this does not constrain non-cooperating
+// processes or replace filesystem permissions.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) lockExclusive() error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	if err := syscall.Flock(int(h.file.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("acquire WAL directory recovery lock: %w", err)
+	}
+	return nil
+}
+
+// tryLockExclusive is the non-blocking form, primarily useful for coordination
+// checks and deterministic contention tests.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) tryLockExclusive() error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	if err := syscall.Flock(int(h.file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return fmt.Errorf("try acquire WAL directory recovery lock: %w", err)
+	}
+	return nil
+}
+
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) unlockExclusive() error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	if err := syscall.Flock(int(h.file.Fd()), syscall.LOCK_UN); err != nil {
+		return fmt.Errorf("release WAL directory recovery lock: %w", err)
+	}
+	return nil
+}
+
 // exchangeEntriesVerified keeps both expected inodes open across the atomic
 // rename exchange and verifies the postcondition through fresh descriptor-
 // relative opens. A failed postcondition is reported without an unsafe
 // best-effort rollback: another writer may already have changed either name.
-func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerified(first, second string, expectedFirst, expectedSecond os.FileInfo) error {
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerified(first, second string, expectedFirst, expectedSecond os.FileInfo) (resultErr error) {
 	if expectedFirst == nil || expectedSecond == nil {
 		return fmt.Errorf("verified WAL exchange requires both expected inode identities")
 	}
+	if err := h.lockExclusive(); err != nil {
+		return err
+	}
+	defer func() {
+		if err := h.unlockExclusive(); err != nil && resultErr == nil {
+			resultErr = err
+		}
+	}()
 	firstFile, err := h.openRegularFile(first, expectedFirst)
 	if err != nil {
 		return fmt.Errorf("verify first WAL entry before exchange: %w", err)
