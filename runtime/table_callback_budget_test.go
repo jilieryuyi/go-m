@@ -149,3 +149,72 @@ func TestAggregateTableColumnReservesArgumentBeforeCallback(t *testing.T) {
 		t.Fatalf("nested aggregation calls = %d, want 0", calls)
 	}
 }
+
+func TestRecordTransformFieldsReservesArgumentBeforeCallback(t *testing.T) {
+	record := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(5)})
+	calls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "recordTransform",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			(*calls)++
+			return args[0], nil
+		},
+	})
+	result, err := transformRecordFields([]Value{record, ListValue(TextValue("value"), transform)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, int64(valueSlotSize())-1)
+	_, found, err := result.FieldWithContext("value", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) || !found {
+		t.Fatalf("Record.TransformFields field lookup = (found=%v, err=%v), want present field and byte-limit error", found, err)
+	}
+	if calls != 0 {
+		t.Fatalf("Record.TransformFields callback calls = %d, want 0", calls)
+	}
+}
+
+func TestMatchingRowsKeySelectorReservesArgumentBeforeCallback(t *testing.T) {
+	left := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	right := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	calls := 0
+	selector := FunctionValue(&NativeFunction{
+		Name: "matchingKeySelector",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			(*calls)++
+			return args[0], nil
+		},
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 10, int64(valueSlotSize())-1)
+	_, err := matchingRowEqualWithComparer(left, right, nil, selector, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("key selector error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("key selector calls = %d, want 0", calls)
+	}
+}
+
+func TestMatchingRowsComparerReservesArgumentsBeforeCallback(t *testing.T) {
+	left := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	right := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "matchingComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			(*calls)++
+			return LogicalValue(true), nil
+		},
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 10, 2*int64(valueSlotSize())-1)
+	_, err := matchingRowEqualWithComparer(left, right, nil, comparer, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("comparer error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("comparer calls = %d, want 0", calls)
+	}
+}
