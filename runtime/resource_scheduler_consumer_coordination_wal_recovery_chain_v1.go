@@ -27,6 +27,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 	if r == nil || r.Committer == nil || r.Committer.Coordination == nil || r.Resolver == nil {
 		return report, fmt.Errorf("incomplete WAL recovery configuration")
 	}
+	if err := validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(ctx, r.Committer); err != nil {
+		return report, fmt.Errorf("validate anchored WAL recovery file identity: %w", err)
+	}
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil {
 		return report, fmt.Errorf("validate retained WAL Anchor: %w", err)
 	}
