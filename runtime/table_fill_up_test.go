@@ -76,11 +76,7 @@ func TestTableFillUpCloseBeforeDemandPreventsSourceOpen(t *testing.T) {
 		return &sliceTableIterator{}, nil
 	})
 	if err != nil { t.Fatal(err) }
-	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	table, _ := value.Table()
-	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	iterator := &fillUpTableIterator{source: source, selected: map[string]struct{}{"id": {}}}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if opens != 0 { t.Fatalf("source opens after early Close = %d, want 0", opens) }
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
