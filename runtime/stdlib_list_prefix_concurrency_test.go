@@ -87,6 +87,8 @@ func TestPrefixPredicateAdapterCanceledWaiterDoesNotCancelProducer(t *testing.T)
 		t.Run(functionName, func(t *testing.T) {
 			started := make(chan struct{})
 			release := make(chan struct{})
+			var releaseOnce sync.Once
+			defer releaseOnce.Do(func() { close(release) })
 			calls := 0
 			predicate := &NativeFunction{
 				Name:       "BlockingPrefixPredicate",
@@ -136,7 +138,7 @@ func TestPrefixPredicateAdapterCanceledWaiterDoesNotCancelProducer(t *testing.T)
 			if err := <-waiterDone; !errors.Is(err, context.Canceled) {
 				t.Fatalf("waiting consumer error = %v, want context cancellation", err)
 			}
-			close(release)
+			releaseOnce.Do(func() { close(release) })
 			owner := <-ownerDone
 			if owner.err != nil || owner.value.String() != "2" {
 				t.Fatalf("producer result = %s, err=%v; want 2", owner.value.String(), owner.err)
