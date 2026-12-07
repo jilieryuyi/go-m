@@ -83,7 +83,15 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 	if err := file.Chmod(0600); err != nil {
 		return fail(fmt.Errorf("secure WAL coordination lock: %w", err))
 	}
-	if _, err := fmt.Fprintf(file, "pid=%d\n", os.Getpid()); err != nil {
+	metadata := fmt.Sprintf("pid=%d\n", os.Getpid())
+	identity, identityErr := readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+	if identityErr != nil && !errors.Is(identityErr, errResourceRecoveryTaskConsumerWALProcessIdentityUnsupportedV1) {
+		return fail(fmt.Errorf("read WAL coordination lock owner identity: %w", identityErr))
+	}
+	if identityErr == nil {
+		metadata += fmt.Sprintf("process_start_ticks=%d\nprocess_boot_id=%s\n", identity.StartTicks, identity.BootID)
+	}
+	if _, err := io.WriteString(file, metadata); err != nil {
 		return fail(fmt.Errorf("write WAL coordination lock owner: %w", err))
 	}
 	if err := file.Sync(); err != nil {
