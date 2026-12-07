@@ -74,3 +74,26 @@ func TestTableStopFoldingIsRegisteredAsUnaryFunction(t *testing.T) {
 		t.Fatalf("Table.StopFolding=%v found=%t, want function", value, found)
 	}
 }
+
+func TestTableStopFoldingPreservesDetachedSchemaAndColumnLineage(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	source.columnLineage = []ColumnLineage{{
+		OutputName: "id", SourceName: "id", SourceOperation: "Source",
+		SourcePath: []string{"nested", "id"},
+	}}
+	result, err := tableStopFolding([]Value{TableValue(source)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	stopped, _ := result.Table()
+	if len(stopped.Columns()) != 1 || stopped.Columns()[0].Name != "id" {
+		t.Fatalf("columns=%+v, want original id schema", stopped.Columns())
+	}
+	lineage := stopped.columnLineage
+	if len(lineage) != 1 || lineage[0].OutputName != "id" || len(lineage[0].SourcePath) != 2 {
+		t.Fatalf("lineage=%+v, want preserved lineage", lineage)
+	}
+	lineage[0].SourcePath[0] = "mutated"
+	if source.columnLineage[0].SourcePath[0] != "nested" {
+		t.Fatal("StopFolding lineage aliases mutable source storage")
+	}
+}
