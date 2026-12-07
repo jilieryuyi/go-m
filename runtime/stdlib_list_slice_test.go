@@ -593,8 +593,8 @@ func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 		{`List.Skip({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
 		{`List.Skip({1, 2, 3})`, `{2, 3}`},
 		{`List.Skip({1, 2, 3}, null)`, `{2, 3}`},
-		{`List.SkipWhile({1, 2}, each true)`, `{}`},
-		{`List.SkipWhile({1, 2}, each false)`, `{1, 2}`},
+		{`List.Skip({1, 2}, each true)`, `{}`},
+		{`List.Skip({1, 2}, each false)`, `{1, 2}`},
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {
@@ -605,7 +605,7 @@ func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 	}
 }
 
-func TestStandardLibraryListRemoveAndSkipWhileRejectInvalidArguments(t *testing.T) {
+func TestStandardLibraryListRemovalAndSkipRejectInvalidArguments(t *testing.T) {
 	for _, source := range []string{
 		`List.RemoveFirstN(1, 2)`,
 		`List.RemoveFirstN({1, 2}, -1)`,
