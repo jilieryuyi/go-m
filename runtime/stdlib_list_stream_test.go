@@ -598,13 +598,17 @@ func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			source, calls := test.build()
 			var result Value
+			var err error
 			if test.name == "distinct" {
-				result, _ = listDistinctValue(source, NewEvaluationContext())
+				result, err = listDistinctValue(source, NewEvaluationContext())
 			} else {
-				result, _ = listUnionValue(source, NewEvaluationContext())
+				result, err = listUnionValue(source, NewEvaluationContext())
 			}
+			if err != nil { t.Fatal(err) }
 			first, err := result.ListItem(NewEvaluationContext(), 0)
-			if err != nil || first.String() == "" { t.Fatalf("first item = %s, err=%v", first.String(), err) }
+			firstWant := "31"
+			if test.name == "union-inner" { firstWant = "41" }
+			if err != nil || first.String() != firstWant { t.Fatalf("first item = %s, err=%v; want %s", first.String(), err, firstWant) }
 			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
 				t.Fatalf("transient second read = %v, want row limit", err)
 			}
