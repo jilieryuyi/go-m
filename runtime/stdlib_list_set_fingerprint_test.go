@@ -310,10 +310,10 @@ func TestEagerCompositeFingerprintReservesRecordSortScratchBeforeCopy(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 128 bytes for the initial encoder plus 2*128 bytes for the shallow
-	// Record-field sorting slice. The second reservation must fail before
-	// the field slice is copied or sorted.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 383)
+	// The initial encoder reservation succeeds, but the exact Go-layout
+	// reservation for the shallow Record-field slice must fail before copy.
+	limit := int64(128) + 2*distinctFingerprintRecordFieldScratchBytes - 1
+	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
 	if _, ok, err := eagerCompositeFingerprintWithContext(value, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", ok, err)
 	}
