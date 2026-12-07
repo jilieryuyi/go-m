@@ -73,8 +73,11 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 		}
 		if err := builder.set.addWithContextCursor(builder.pending, context,
 			fmt.Sprintf("List.%s input %d item %d", operation, inputIndex, builder.itemIndex), &builder.duplicateCursor); err != nil {
-			if isTransientEvaluationError(err) { return false, err }
-			builder.terminalErr = errors.Join(err, builder.close(operation, inputIndex))
+			wrapped := fmt.Errorf("List.%s input %d item %d: %w", operation, inputIndex, builder.itemIndex, err)
+			if isTransientEvaluationError(err) {
+				return false, wrapped
+			}
+			builder.terminalErr = errors.Join(wrapped, builder.close(operation, inputIndex))
 			return false, builder.terminalErr
 		}
 		builder.pending = Value{}
