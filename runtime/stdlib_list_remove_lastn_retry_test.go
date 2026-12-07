@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"sync"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -74,4 +75,87 @@ func TestListRemoveLastNConditionResumesAfterSuccessfulPredicateCancellation(t *
 	if calls != 3 {
 		t.Fatalf("predicate calls after EOF = %d, want 3", calls)
 	}
+}
+
+
+func TestListRemoveLastNConditionPermanentPredicateErrorIsTerminal(t *testing.T) {
+	failure := errors.New("permanent suffix predicate failure")
+	calls := 0
+	predicate := &NativeFunction{
+		Name:       "FailingSuffixPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			calls++
+			return Value{}, failure
+		},
+	}
+	program, diagnostics := parser.Parse("List.RemoveLastN(source, each FailingSuffixPredicate(_))")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
+	if err := env.Define("FailingSuffixPredicate", FunctionValue(predicate)); err != nil { t.Fatal(err) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("construct RemoveLastN: %v", err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+			t.Fatalf("attempt %d error = %v, want permanent predicate error", attempt+1, err)
+		}
+	}
+	if calls != 1 { t.Fatalf("predicate calls = %d, want 1 after terminal failure", calls) }
+}
+
+func TestListRemoveLastNConditionConcurrentConsumersShareSuffixScan(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	predicate := &NativeFunction{
+		Name:       "CountSuffixPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
+			mu.Lock()
+			calls++
+			mu.Unlock()
+			value, ok := arguments[0].Number()
+			if !ok { return Value{}, ErrTypeMismatch }
+			return LogicalValue(value.Num().Int64() > 2), nil
+		},
+	}
+	program, diagnostics := parser.Parse("List.RemoveLastN(source, each CountSuffixPredicate(_))")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4))); err != nil { t.Fatal(err) }
+	if err := env.Define("CountSuffixPredicate", FunctionValue(predicate)); err != nil { t.Fatal(err) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("construct RemoveLastN: %v", err) }
+
+	var wg sync.WaitGroup
+	values := make([]string, 2)
+	errs := make([]error, 2)
+	for index := range values {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			item, itemErr := result.ListItem(NewEvaluationContext(), int64(index))
+			if itemErr != nil { errs[index] = itemErr; return }
+			values[index] = item.String()
+		}(index)
+	}
+	wg.Wait()
+	for index, want := range []string{"1", "2"} {
+		if errs[index] != nil { t.Fatalf("consumer %d: %v", index, errs[index]) }
+		if values[index] != want { t.Fatalf("consumer %d = %s, want %s", index, values[index], want) }
+	}
+	mu.Lock()
+	gotCalls := calls
+	mu.Unlock()
+	if gotCalls != 3 { t.Fatalf("suffix predicate calls = %d, want exactly 3", gotCalls) }
+	if _, err := result.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("item after retained prefix = %v, want EOF", err)
+	}
+	mu.Lock()
+	gotCalls = calls
+	mu.Unlock()
+	if gotCalls != 3 { t.Fatalf("predicate calls after EOF = %d, want 3", gotCalls) }
 }
