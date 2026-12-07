@@ -340,3 +340,29 @@ func TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess(t *test
 		}
 	}
 }
+
+
+func TestWALRotationIntentRetirementV1ReleasesLifecycleLocksAfterIntentLoadFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+	if err := os.WriteFile(intentPath, []byte("{malformed"), 0600); err != nil { t.Fatal(err) }
+
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
+		t.Fatal("retirement accepted a malformed durable intent")
+	}
+	if _, err := os.Stat(intentPath); err != nil {
+		t.Fatalf("failed retirement removed the malformed intent needed for diagnosis: %v", err)
+	}
+	for _, name := range []string{
+		".wal-retention.lock",
+		resourceRecoveryTaskConsumerWALReaderGateV1,
+		".wal-rotation.lock",
+	} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("failed retirement leaked lifecycle lock %s: %v", name, err)
+		}
+	}
+}
