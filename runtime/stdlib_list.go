@@ -208,6 +208,7 @@ func listFindFirst(list, target Value, context *EvaluationContext, functionName 
 	if err != nil {
 		return 0, false, fmt.Errorf("%s: %w", functionName, err)
 	}
+	defer iterator.Close()
 	var index int64
 	for {
 		item, ok, nextErr := iterator.NextWithContext(context)
