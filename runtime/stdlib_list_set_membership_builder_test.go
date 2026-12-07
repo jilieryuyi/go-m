@@ -8,29 +8,20 @@ import (
 
 
 func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *testing.T) {
-	generator := &listGeneratorData{}
-	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		switch index {
-		case 0:
-			return NumberFromInt64(11), true, nil
-		case 1:
-			return Value{}, false, ErrEvaluationRowLimit
-		default:
-			return Value{}, false, nil
-		}
-	}
 	builder, err := newListSetMembershipBuilder(
-		Value{kind: KindList, listGenerator: generator},
+		ListValue(NumberFromInt64(11), NumberFromInt64(12)),
 		NewEvaluationContext(),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(advanceErr, ErrEvaluationRowLimit) || done {
-		t.Fatalf("advance = done:%t err:%v; want retryable row-limit error", done, advanceErr)
+	limited := NewEvaluationContextWithLimits(nil, 20, 66)
+	if done, advanceErr := builder.advance(limited, "intersect", 2); !errors.Is(advanceErr, ErrEvaluationByteLimit) || done {
+		t.Fatalf("advance = done:%t err:%v; want retryable byte-limit error", done, advanceErr)
 	}
-	if len(builder.set.scalars) == 0 {
-		t.Fatal("expected partial membership index before close")
+	if len(builder.set.scalars) != 1 || !builder.hasPending || builder.pending.String() != "12" {
+		t.Fatalf("expected one indexed value and pending second item: scalars:%d hasPending:%t pending:%v",
+			len(builder.set.scalars), builder.hasPending, builder.pending)
 	}
 	if err := builder.close("intersect", 2); err != nil {
 		t.Fatalf("close builder: %v", err)
