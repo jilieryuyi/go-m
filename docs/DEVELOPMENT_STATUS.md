@@ -1,3 +1,11 @@
+## P10-628 — FillUp reverse-stage memory accounting
+
+- Accounted the carry-forward map and per-row reverse working set against the active byte budget.
+- Transfer retained reservations when retries switch contexts after source EOF.
+- Removed the per-row temporary updates map and added cancellation checks before publishing reverse-row state.
+- Added a regression for reverse scratch budget exhaustion followed by a successful retry without rereading or reclosing the source.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-627 — FillUp retained-buffer budget transfer
 
 - Replaced per-call-only FillUp row charging with an iterator-owned retained-buffer reservation.
