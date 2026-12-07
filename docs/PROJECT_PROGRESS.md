@@ -4175,3 +4175,6 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 
 - Added typed-result mismatch regressions to ensure scoped cancellation deferral does not mask Native or Closure return-type violations.
 - Compatibility estimate unchanged; Go tests and race/vet remain unverified.
+
+
+- Workflow run `47816132834` for the latest typed-validation regression commit also failed in all five jobs (unit tests, pinned Unicode validation, static analysis/race, runner/artifact smoke, lexer/parser fuzz). Job records contain no actionable step output; the cause remains undetermined. Local Go validation has not been performed, so source correctness is not yet established.
