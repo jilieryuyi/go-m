@@ -859,8 +859,7 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
 		if err != nil { return false, err }
 		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
-		if err := reserveCallbackArgumentBytes(context, 2, "Table.NestedJoin key comparer"); err != nil { return false, fmt.Errorf("key comparer %d arguments: %w", i, err) }
-		result, err := invokeMFunction(comparers[i], []Value{lv, rv}, context)
+		result, err := invokeMFunctionWithBudgetedArgs2(comparers[i], lv, rv, context, "Table.NestedJoin key comparer")
 		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
 		number, ok := result.Number()
 		if !ok || !number.IsInt() { return false, fmt.Errorf("key comparer %d must return integer -1, 0, or 1", i) }
