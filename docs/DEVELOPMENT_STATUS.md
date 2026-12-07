@@ -1,3 +1,11 @@
+## P10-498 — List.Generate callback-boundary recovery
+
+- Added a resumable condition/selector boundary: transient selector failure resumes at the selector without re-running a successful condition callback.
+- Confirmed the next-state transition is not repeated when the subsequent condition callback fails transiently.
+- Added retry regressions for initial, condition, and selector callbacks.
+- Added cancellation-after-initial-callback coverage: a value returned after host cancellation is not published, and a fresh consumer context can retry initialization.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
+
 ## P10-497 — Lazy List.Generate state machine
 
 - Registered and implemented `List.Generate` as a demand-driven state machine with optional selector support.
