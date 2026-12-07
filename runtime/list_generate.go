@@ -31,6 +31,7 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 	var state Value
 	initialized := false
 	advancePending := false
+	conditionAccepted := false
 	finished := false
 
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -92,30 +93,38 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 			advancePending = false
 		}
 
-		condition, err := invoke(args[1], []Value{state}, "condition")
-		if err != nil {
-			_, _, failure := fail(err)
-			return Value{}, false, failure
-		}
-		keepGoing, ok := condition.Logical()
-		if !ok {
-			_, _, failure := fail(fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch))
-			return Value{}, false, failure
-		}
-		if !keepGoing {
-			finished = true
-			state = Value{}
-			return Value{}, false, nil
+		if !conditionAccepted {
+			condition, err := invoke(args[1], []Value{state}, "condition")
+			if err != nil {
+				_, _, failure := fail(err)
+				return Value{}, false, failure
+			}
+			keepGoing, ok := condition.Logical()
+			if !ok {
+				_, _, failure := fail(fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch))
+				return Value{}, false, failure
+			}
+			if !keepGoing {
+				finished = true
+				state = Value{}
+				return Value{}, false, nil
+			}
+			// Preserve a successful condition decision if selector evaluation
+			// is interrupted. A retry resumes at selector rather than invoking
+			// the condition callback a second time for the same state.
+			conditionAccepted = true
 		}
 
 		result := state
 		if hasSelector {
+			var err error
 			result, err = invoke(selector, []Value{state}, "selector")
 			if err != nil {
 				_, _, failure := fail(err)
 				return Value{}, false, failure
 			}
 		}
+		conditionAccepted = false
 		advancePending = true
 		return result, true, nil
 	}
