@@ -1401,3 +1401,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-518 — Shared Generator cache and iterator budget isolation](docs/P10-518.md)
 
 - [P10-519 — Concurrent shared List iterator production](docs/P10-519.md)
+
+- [P10-520 — Cancellation isolation for shared List production](docs/P10-520.md)
