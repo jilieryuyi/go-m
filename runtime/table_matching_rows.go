@@ -117,10 +117,67 @@ type matchingRowsIterator struct {
 	hasPending bool
 	ruleIndex int
 	pendingMatched bool
+	pendingRuleDone bool
+	pendingRuleMatched bool
+	pendingColumnIndex int
+	pendingLeftField Value
+	hasPendingLeftField bool
+	pendingRightField Value
+	hasPendingRightField bool
 	pendingLeftKey Value
 	hasPendingLeftKey bool
 	pendingRightKey Value
 	hasPendingRightKey bool
+}
+
+
+func (it *matchingRowsIterator) clearPendingRuleState() {
+	it.pendingRuleDone = false
+	it.pendingRuleMatched = false
+	it.pendingColumnIndex = 0
+	it.pendingLeftField, it.pendingRightField = Value{}, Value{}
+	it.hasPendingLeftField, it.hasPendingRightField = false, false
+	it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
+	it.hasPendingLeftKey, it.hasPendingRightKey = false, false
+}
+
+func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, context *EvaluationContext) (bool, error) {
+	for it.pendingColumnIndex < len(rule.columns) {
+		name := rule.columns[it.pendingColumnIndex]
+		if !it.hasPendingLeftField {
+			value, found, err := it.pending.FieldWithContext(name, context)
+			if err != nil { return false, err }
+			if !found {
+				it.pendingRuleDone, it.pendingRuleMatched = true, false
+				return false, nil
+			}
+			it.pendingLeftField, it.hasPendingLeftField = value, true
+			if err := context.HostContext().Err(); err != nil { return false, err }
+		}
+		if !it.hasPendingRightField {
+			value, found, err := rule.old.FieldWithContext(name, context)
+			if err != nil { return false, err }
+			if !found {
+				it.pendingRuleDone, it.pendingRuleMatched = true, false
+				return false, nil
+			}
+			it.pendingRightField, it.hasPendingRightField = value, true
+			if err := context.HostContext().Err(); err != nil { return false, err }
+		}
+		equal, err := valuesEqualWithContext(it.pendingLeftField, it.pendingRightField, context)
+		if err != nil { return false, err }
+		it.pendingColumnIndex++
+		it.pendingLeftField, it.pendingRightField = Value{}, Value{}
+		it.hasPendingLeftField, it.hasPendingRightField = false, false
+		if !equal {
+			it.pendingRuleDone, it.pendingRuleMatched = true, false
+			if err := context.HostContext().Err(); err != nil { return false, err }
+			return false, nil
+		}
+		if err := context.HostContext().Err(); err != nil { return false, err }
+	}
+	it.pendingRuleDone, it.pendingRuleMatched = true, true
+	return true, nil
 }
 
 func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -157,12 +214,17 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 					equal, err = matchingRowEqualWithComparer(it.pending, rule.old, rule.columns, rule.comparer, context)
 				}
 			} else {
-				equal, err = matchingRowEqualWithComparer(it.pending, rule.old, rule.columns, rule.comparer, context)
+				equal, err = it.comparePendingRuleColumns(rule, context)
+				if err == nil && it.pendingRuleDone {
+					equal = it.pendingRuleMatched
+				} else if err == nil {
+					// The current rule still has unprocessed columns.
+					continue
+				}
 			}
 			if err != nil { return Value{}, false, fmt.Errorf("source row %d rule %d: %w", it.rowIndex, it.ruleIndex, err) }
 			it.ruleIndex++
-			it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
-			it.hasPendingLeftKey, it.hasPendingRightKey = false, false
+			it.clearPendingRuleState()
 			it.pendingMatched = equal
 			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		}
@@ -190,8 +252,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 func (it *matchingRowsIterator) Close() error {
 	it.pending, it.hasPending = Value{}, false
 	it.pendingMatched = false
-	it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
-	it.hasPendingLeftKey, it.hasPendingRightKey = false, false
+	it.clearPendingRuleState()
 	return it.inner.Close()
 }
 
