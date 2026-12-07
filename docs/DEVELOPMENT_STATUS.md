@@ -3,7 +3,7 @@
 - Added optional `equationCriteria` to `List.Contains`, `List.ContainsAll`, and `List.ContainsAny`.
 - Unary criteria functions act as key selectors; binary comparer functions return -1/0/1; a two-item list combines selector and comparer. Default/null criteria retains structural M equality.
 - Preserved lazy iterator traversal, all/any short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
-- Added M-source tests for key selectors, binary predicates, short-circuit behavior, invalid criteria, callback failures, and optional-argument metadata.
+- Added M-source tests for key selectors, three-way comparers, selector/comparer pairs, short-circuit behavior, invalid criteria, callback failures, and optional-argument metadata.
 - Advanced `StandardLibraryVersion` from 86 to 88 and declared semantic signatures for all three functions.
 - Exact-HEAD formatting, compilation, unit tests, vet, and race checks remain unverified; GitHub Actions runner startup failures have prevented useful diagnostics.
 
