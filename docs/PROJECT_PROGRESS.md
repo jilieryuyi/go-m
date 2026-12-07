@@ -1,3 +1,7 @@
+## P10-609 — Budget ReplaceValue and Pivot callbacks
+
+Extended callback argument accounting to the three-argument Table.ReplaceValue replacer and the one-argument Table.Pivot aggregation function. Both paths now reserve callback tuple slots before invoking user code; Pivot continues to account separately for the aggregation input list container. Added a ReplaceValue regression asserting that insufficient callback-argument budget prevents user-code execution. Exact-HEAD tests and CI validation remain pending.
+
 ## P10-608 — Budget Table.TransformColumnNames callbacks
 
 Applied the shared callback-argument reservation helpers to both the name-generator (one argument) and optional comparer (two arguments) paths. Reservations happen before constructing callback tuples or entering user functions. Added tests asserting that a denied name-generator/comparer call does not invoke user code. Exact-HEAD tests and CI remain pending.
