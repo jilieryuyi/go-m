@@ -27,7 +27,7 @@ type fillUpTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
-	reservation evaluationByteReservation
+	reservation *retainedByteReservation
 	rowsCapacityBytes int64
 	pendingRowReserved bool
 	previousStateReserved bool
@@ -98,8 +98,7 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 	copy(rows, it.rows)
 	it.rows = rows
 	if it.rowsCapacityBytes > 0 {
-		it.reservation.context.releaseBytes(it.rowsCapacityBytes)
-		it.reservation.bytes -= it.rowsCapacityBytes
+		if err := it.reservation.ReleaseBytes(it.rowsCapacityBytes); err != nil { return err }
 	}
 	it.rowsCapacityBytes = newCapacityBytes
 	return nil
@@ -109,7 +108,9 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 // the outstanding reservation rather than silently treating previously
 // buffered rows as free memory.
 func (it *fillUpTableIterator) reserveRetainedBytes(ctx *EvaluationContext, additional int64) error {
-	return it.reservation.Reserve(ctx, additional)
+	if it.reservation == nil { it.reservation = newRetainedByteReservation(ctx) }
+	if err := it.reservation.Transfer(ctx); err != nil { return err }
+	return it.reservation.Reserve(additional)
 }
 
 func (it *fillUpTableIterator) fillReverse(ctx *EvaluationContext) error {
@@ -193,7 +194,7 @@ func (it *fillUpTableIterator) Close() error {
 	it.closed = true
 	it.rows = nil
 	it.output = nil
-	it.reservation.Release()
+	if it.reservation != nil { it.reservation.Release(); it.reservation = nil }
 	it.rowsCapacityBytes = 0
 	it.previousStateReserved = false
 	it.previous = nil
