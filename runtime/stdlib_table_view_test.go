@@ -1725,3 +1725,46 @@ func TestTableViewFailureJoinsAndCachesUpstreamCloseError(t *testing.T) {
 		t.Fatalf("upstream Close calls after repeated Close=%d, want 1", upstream.closeCalls)
 	}
 }
+
+
+type tableViewClosePanicIterator struct {
+	nextErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewClosePanicIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.nextErr
+}
+
+func (it *tableViewClosePanicIterator) Close() error {
+	it.closeCalls++
+	panic("cleanup panic")
+}
+
+func TestTableViewClosePanicDoesNotMaskEvaluationFailure(t *testing.T) {
+	evaluationFailure := errors.New("source read failed")
+	upstream := &tableViewClosePanicIterator{nextErr: evaluationFailure}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return upstream, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, _, firstErr := iterator.Next(NewEvaluationContext())
+	if !errors.Is(firstErr, evaluationFailure) || !strings.Contains(firstErr.Error(), "table iterator Close panicked: cleanup panic") {
+		t.Fatalf("Next error=%v, want evaluation failure and recovered cleanup panic", firstErr)
+	}
+	_, _, secondErr := iterator.Next(NewEvaluationContext())
+	if secondErr == nil || secondErr.Error() != firstErr.Error() {
+		t.Fatalf("cached Next error=%v, want original combined error %v", secondErr, firstErr)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 1 {
+		t.Fatalf("upstream Next/Close calls=%d/%d, want 1/1", upstream.nextCalls, upstream.closeCalls)
+	}
+}
