@@ -1,6 +1,6 @@
 package runtime
 
-import (
+import (\n\t"errors"
 	"context"
 	"os"
 	"path/filepath"
@@ -126,5 +126,44 @@ func TestWALRetentionAnchorV1SaveRejectsRehashedSnapshotRegression(t *testing.T)
 	}
 	if loaded != first {
 		t.Fatalf("rejected save changed persisted anchor: got %+v, want %+v", loaded, first)
+	}
+}
+
+func TestWALRetentionAnchorV1IdempotentSaveRetriesDirectorySync(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor); err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected directory sync failure")
+	calls := 0
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor, func(string) error {
+		calls++
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("idempotent retry did not propagate directory sync failure: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("directory sync called %d times, want 1", calls)
+	}
+
+	calls = 0
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor, func(string) error {
+		calls++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("idempotent retry after sync failure: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("successful retry synchronized directory %d times, want 1", calls)
 	}
 }
