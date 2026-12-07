@@ -84,6 +84,13 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
+	// The generic intent fixture writes its sealed segment into a private
+	// temporary directory. Recreate the exact bytes in this fixture's WAL
+	// directory so startup recovery can verify the manifest-referenced file.
+	sealedBytes := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
+	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed.ID, intent.Sealed.FileName, sealedBytes)
+	if err != nil { t.Fatal(err) }
+	intent.Sealed = sealed
 	intent.SourceGeneration = source.Generation
 	intent.TargetGeneration = source.Generation + 1
 	intent.ActiveCreationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
