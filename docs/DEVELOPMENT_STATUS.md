@@ -28751,3 +28751,7 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Handles crash replay after unlink but before phase advancement; a reappearing sidecar after SidecarRemoved is rejected and preserved.
 - Added tests for successful unlink/phase advancement, unlink replay, Manifest mismatch, active-reader and rotation-lock exclusion, and sidecar reappearance.
 - Tombstone retirement is intentionally not implemented in this milestone. Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified. See `docs/P10-462.md`.
+
+
+- P10-462 hardening: the unlink helper now rechecks the sidecar's regular-file inode with `Lstat`/`SameFile` immediately before removal, in addition to checking exact token bytes. A mismatched/replaced sidecar is preserved; this remains serialized against cooperating WAL processes by lifecycle locks.
+- CI observation for run `47773447345` (run 14295): all five jobs were marked `failure` (static/race, Unicode, fuzz, runner/artifact smoke, unit tests). The job endpoint exposed no usable step details; cause is unknown and is not attributed to these changes. Exact-HEAD validation remains unverified.
