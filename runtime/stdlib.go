@@ -683,7 +683,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 					default: return Value{}, fmt.Errorf("unsupported JoinKind value %s", number.RatString())
 					}
 				}
-				result, err := left.Join(ctx, right, leftKeys, rightKeys, kind)
+				kindValue := NumberFromInt64(int64(kind))
+				result, err := tableViewApplyJoin(left, right, leftKeys, rightKeys, kind, kindValue, ctx, func() (*Table, error) {
+					return left.Join(ctx, right, leftKeys, rightKeys, kind)
+				})
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
