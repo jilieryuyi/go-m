@@ -424,11 +424,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// equality here would repeat work already completed during index
 				// construction and probe-key extraction. Composite keys remain
 				// on the semantic fallback path.
-				 equal := it.candidatesHashable
-				 if !it.candidatesHashable {
+				equal := it.candidatesHashable
+				if !it.candidatesHashable {
 					var matchErr error
-					equal, matchErr = tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
-					if matchErr != nil { return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,matchErr) }
+					equal, matchErr = tableRowsMatch(it.currentLeft, right, it.leftKeys, it.rightKeys, ctx)
+					if matchErr != nil {
+						return Value{}, false, fmt.Errorf("Table.Join left row %d right row %d: %w", it.leftIndex-1, ri, matchErr)
+					}
 				}
 				// Key comparison can force lazy fields. Do not advance the candidate
 				// cursor or publish match state if that work canceled this consumer.
