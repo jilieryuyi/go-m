@@ -4603,3 +4603,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added regressions for source-yield cancellation and callback-success-plus-cancellation. They assert that the callback is not started under an already canceled context and that a completed callback result is not replayed.
 - This aligns the memoized TransformRows generator more closely with the table transform iterator's pending-row/pending-result contract.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-564 — TransformColumns field-snapshot cancellation boundary
+
+- Added a cancellation checkpoint immediately after `FieldsWithContext` completes and the materialized field slice is committed to iterator state.
+- This covers the final lazy field thunk successfully returning while canceling the consumer: the iterator retains the completed field snapshot, returns cancellation before invoking any column transform, and resumes from that snapshot under a fresh context.
+- Added a regression asserting the lazy field thunk runs once, no transform callback runs in the canceled turn, and retry transforms/publishes the row exactly once.
+- Existing per-cell progress and pending-result handling remain unchanged.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
