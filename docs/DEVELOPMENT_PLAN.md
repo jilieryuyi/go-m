@@ -1,3 +1,7 @@
+## P10-774 — Distinct comparer cancellation and retry state
+
+Added coverage for custom comparer success followed by cancellation and transient comparer failure. Audited retained-byte reservation transfer and Project+Distinct nested cleanup. Next verify structural `valueEqualityState` retry cursor semantics and fused projection cleanup under cancellation and budget-transfer failure.
+
 ## P10-773 — projection/filter fusion and transform cancellation recovery
 
 Added source-side cancellation recovery coverage for project/filter fusion in both execution orders and for the generic transform wrapper. Next audit Distinct and Project+Distinct retry state, especially custom comparer callbacks, pending equality decisions, and retained-byte reservation transfer across EvaluationContexts.
