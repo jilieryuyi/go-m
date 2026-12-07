@@ -279,7 +279,7 @@ func tableViewHandlerValue(table *Table, name string) Value {
  // fold it. JoinSide.Left is 0 and JoinSide.Right is 1. The key list is the
  // key-column list belonging to the view receiving the callback.
 func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind JoinKind, kindValue Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
-	attempt := func(source *Table, side int64, keys []string) (*Table, bool, error) {
+	attempt := func(source *Table, side int64, keys []string, expectedSchema []TableColumn) (*Table, bool, error) {
 		if source == nil || source.viewHandlers == nil {
 			return nil, false, nil
 		}
@@ -303,12 +303,12 @@ func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind J
 	expected, err := fallback()
 	if err != nil { return nil, err }
 	if left != nil && left.viewHandlers != nil && left.viewHandlers.onJoin.Kind() == KindFunction {
-		handled, ok, handlerErr := attempt(left, 0, leftKeys)
+		handled, ok, handlerErr := attempt(left, 0, leftKeys, expected.columns)
 		if handlerErr != nil { return nil, handlerErr }
 		if ok && sameTableSchema(expected.columns, handled.columns) { return handled, nil }
 	}
 	if right != nil && right.viewHandlers != nil && right.viewHandlers.onJoin.Kind() == KindFunction {
-		handled, ok, handlerErr := attempt(right, 1, rightKeys)
+		handled, ok, handlerErr := attempt(right, 1, rightKeys, expected.columns)
 		if handlerErr != nil { return nil, handlerErr }
 		if ok && sameTableSchema(expected.columns, handled.columns) { return handled, nil }
 	}
