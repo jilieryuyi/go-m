@@ -1,3 +1,7 @@
+## P10-772 — fused filter cancellation and retry invariants
+
+Added regression coverage for fused SelectRows pending-row retention across source-side cancellation and transient predicate failure. Next extend the same checks to project/filter fusion and fused transform/distinct wrappers, with emphasis on retaining partially computed projection fields and callback results.
+
 ## P10-771 — validating iterator retry and terminal error invariants
 
 Added shared validating-wrapper coverage for retained-row retry after cancellation, exactly-once cleanup, and joined/cached terminal errors. Next audit fused filter/project/transform/distinct wrappers for the same lifecycle invariants and add targeted regressions where behavior differs.
