@@ -1,3 +1,4 @@
+- [P10-740 — Typed Table.View nullable and nested optional schema round-trip](docs/P10-740.md)
 - [P10-739 — Retain opened Table.View row iterators across cancellation](docs/P10-739.md)
 - [P10-738 — Table.View close lifecycle before and after initialization](docs/P10-738.md)
 - [P10-737 — Table.View nullable and nested optional schema fidelity](docs/P10-737.md)
