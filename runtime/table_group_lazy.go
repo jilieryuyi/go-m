@@ -511,8 +511,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 				// values and repeat side effects after the outer row checkpoint.
 				return Value{}, false, err
 			}
-			it.candidateEquality = nil
+			// Next may complete the comparison immediately before the host
+			// context is canceled. Keep the completed state until this boundary
+			// check passes so retry consumes its cached result instead of
+			// reopening nested lazy iterators.
 			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			it.candidateEquality = nil
 			it.candidateCompareIndex++
 			if !equal { matched = false; break }
 		}
