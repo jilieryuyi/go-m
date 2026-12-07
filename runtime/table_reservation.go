@@ -100,6 +100,19 @@ func (r *retainedByteReservation) Bytes() int64 {
 	return r.bytes
 }
 
+// Detach transfers the reservation's existing charge to a longer-lived
+// owner (for example, an emitted output value). The context remains charged,
+// but this token no longer owns the bytes and cannot be reused.
+func (r *retainedByteReservation) Detach() {
+	if r == nil { return }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released { return }
+	r.released = true
+	r.bytes = 0
+	r.context = nil
+}
+
 // Release returns only this token's charges. It is safe for concurrent and
 // repeated calls; a token cannot be reused after release.
 func (r *retainedByteReservation) Release() {
