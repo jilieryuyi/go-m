@@ -28755,3 +28755,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - P10-462 hardening: the unlink helper now rechecks the sidecar's regular-file inode with `Lstat`/`SameFile` immediately before removal, in addition to checking exact token bytes. A mismatched/replaced sidecar is preserved; this remains serialized against cooperating WAL processes by lifecycle locks.
 - CI observation for run `47773447345` (run 14295): all five jobs were marked `failure` (static/race, Unicode, fuzz, runner/artifact smoke, unit tests). The job endpoint exposed no usable step details; cause is unknown and is not attributed to these changes. Exact-HEAD validation remains unverified.
+
+
+## P10-463 — Startup recovery replays ownership cleanup
+
+- Added `RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1`: replay an existing tombstone, run lifecycle-fenced rotation reconciliation, then replay a tombstone created by committed-intent retirement.
+- Recovery accepts an absent ownership sidecar only when the exact matching intent-bound tombstone is durably `SidecarRemoved` and the path remains absent. Missing proof or a reappeared sidecar is rejected.
+- Added startup integration tests for committed-intent retirement + cleanup, Prepared tombstone replay before intent reconciliation, standalone tombstone replay after intent retirement, and reappeared-sidecar rejection.
+- Fixed the cleanup test fixture to materialize its sealed segment in the WAL directory for recovery verification.
+- Tombstone retirement and preventing a later rotation from overtaking pending cleanup remain open. Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified. See `docs/P10-463.md`.
