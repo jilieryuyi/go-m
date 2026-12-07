@@ -650,7 +650,7 @@ func TestListPositionOfEquationCriteria(t *testing.T) {
 		{`List.PositionOf({"A", "b", "C"}, "c", Occurrence.First, (x) => Text.Lower(x))`, "2"},
 		{`List.PositionOf({"A", "b", "C"}, "c", Occurrence.First, {(x) => Text.Lower(x), Comparer.Ordinal})`, "2"},
 		{`List.PositionOf({"A", "b", "C"}, "B", Occurrence.First, (x, y) => if Text.Lower(x) < Text.Lower(y) then -1 else if Text.Lower(x) > Text.Lower(y) then 1 else 0)`, "1"},
-		{`List.PositionOf({10, 15, 20, 25, 30}, 28, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "3"},
+		{`List.PositionOf({10, 15, 20, 25, 30}, 28, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "4"},
 		{`List.PositionOf({"A", "b", "A"}, "A", Occurrence.Last)`, "2"},
 		{`List.PositionOf({"A", "b", "A"}, "A", Occurrence.All)`, "{0, 2}"},
 		{`List.PositionOf({"A", "b", "C"}, "missing", Occurrence.All, Comparer.OrdinalIgnoreCase)`, "-1"},
