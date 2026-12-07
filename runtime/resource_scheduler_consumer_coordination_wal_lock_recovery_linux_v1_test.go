@@ -110,6 +110,10 @@ func TestRecoverWALLockV1PreservesBothNamesWhenQuarantineSyncFails(t *testing.T)
 	originalInfo,err:=os.Lstat(path);if err!=nil{t.Fatalf("original lock not retained: %v",err)}
 	quarantineInfo,err:=os.Lstat(quarantine);if err!=nil{t.Fatalf("quarantine link missing: %v",err)}
 	if !os.SameFile(originalInfo,quarantineInfo){t.Fatal("original and quarantine names do not reference same inode")}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
+	journal,found,journalErr:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if journalErr!=nil{t.Fatal(journalErr)}
+	if !found || journal.Phase!="quarantined"{t.Fatalf("journal after first sync failure: %+v found=%v",journal,found)}
 }
 
 func TestRecoverWALLockV1ReportsFinalDirectorySyncFailure(t *testing.T) {
@@ -124,6 +128,10 @@ func TestRecoverWALLockV1ReportsFinalDirectorySyncFailure(t *testing.T) {
 	if calls!=2{t.Fatalf("directory sync calls=%d want=2",calls)}
 	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after removal: %v",err)}
 	if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine evidence missing: %v",err)}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
+	journal,found,journalErr:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if journalErr!=nil{t.Fatal(journalErr)}
+	if !found || journal.Phase!="original-removed"{t.Fatalf("journal after final sync failure: %+v found=%v",journal,found)}
 }
 
 func TestRecoverWALLockV1QuarantinesPIDReuseAndBootMismatch(t *testing.T) {
