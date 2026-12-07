@@ -442,3 +442,71 @@ func TestConcurrentListIteratorsShareInFlightProductionWithIsolatedBudgets(t *te
 		t.Fatalf("producer calls = %d, want one shared in-flight production", producerCalls.Load())
 	}
 }
+
+
+// TestListIteratorCancellationDoesNotPoisonAnotherConsumer verifies that a
+// canceled producer attempt is retryable by a healthy independent cursor.
+func TestListIteratorCancellationDoesNotPoisonAnotherConsumer(t *testing.T) {
+	firstHost, cancelFirst := context.WithCancel(context.Background())
+	defer cancelFirst()
+	var producerCalls atomic.Int32
+	producerStarted := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(evalContext *EvaluationContext, index int64) (Value, bool, error) {
+		call := producerCalls.Add(1)
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		if call == 1 {
+			close(producerStarted)
+			<-evalContext.HostContext().Done()
+			return Value{}, false, evalContext.HostContext().Err()
+		}
+		return NumberFromInt64(779), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	first, err := NewListIterator(list, NewEvaluationContextWithContext(firstHost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	healthy, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer healthy.Close()
+
+	type result struct {
+		item Value
+		ok   bool
+		err  error
+	}
+	firstResult := make(chan result, 1)
+	go func() {
+		item, ok, nextErr := first.Next()
+		firstResult <- result{item: item, ok: ok, err: nextErr}
+	}()
+	<-producerStarted
+
+	healthyStarted := make(chan struct{})
+	healthyResult := make(chan result, 1)
+	go func() {
+		close(healthyStarted)
+		item, ok, nextErr := healthy.Next()
+		healthyResult <- result{item: item, ok: ok, err: nextErr}
+	}()
+	<-healthyStarted
+	cancelFirst()
+
+	firstGot := <-firstResult
+	if !errors.Is(firstGot.err, context.Canceled) || firstGot.ok {
+		t.Fatalf("canceled consumer = (%v, %t, %v), want context.Canceled", firstGot.item, firstGot.ok, firstGot.err)
+	}
+	healthyGot := <-healthyResult
+	if healthyGot.err != nil || !healthyGot.ok || healthyGot.item.String() != "779" {
+		t.Fatalf("healthy consumer = (%v, %t, %v), want (779, true, nil)", healthyGot.item, healthyGot.ok, healthyGot.err)
+	}
+	if got := producerCalls.Load(); got != 2 {
+		t.Fatalf("producer calls = %d, want canceled attempt plus one healthy retry", got)
+	}
+}
