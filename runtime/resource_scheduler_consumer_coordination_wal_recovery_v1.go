@@ -31,6 +31,7 @@ type ResourceRecoveryTaskConsumerWALRecoveryReportV1 struct {
 	AlreadyCommitted int
 	LastSequence uint64
 	Checkpoint *ResourceRecoveryTaskConsumerWALCheckpointV1
+	CheckpointChain *ResourceRecoveryTaskConsumerWALCheckpointChainV1
 }
 
 // ResourceRecoveryTaskConsumerWALRecoveryV1 scans and reconciles a WAL against
