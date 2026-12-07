@@ -827,3 +827,37 @@ func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t
 		t.Fatalf("retry unexpectedly recreated or retained ownership sidecar: %v", err)
 	}
 }
+
+func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	removeCalls, syncCalls := 0, 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.remove = func(string) error {
+		removeCalls++
+		// Model another actor removing the tombstone between validation
+		// and unlink. The post-operation directory barrier is still required.
+		return os.ErrNotExist
+	}
+	ops.syncDir = func(path string) error {
+		syncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
+		t.Fatalf("retirement did not converge when tombstone was already absent: %v", err)
+	}
+	if removeCalls != 1 {
+		t.Fatalf("remove called %d times, want 1", removeCalls)
+	}
+	if syncCalls != 2 {
+		t.Fatalf("directory sync called %d times, want pre- and post-unlink barriers", syncCalls)
+	}
+}
