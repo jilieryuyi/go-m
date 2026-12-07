@@ -4,7 +4,7 @@
 - Verifies the old V1 record remains readable and unchanged, the temp file is removed, and a fresh retry can publish one valid V2 journal.
 - Documents the operation-ID boundary: an ID from a failed, unpublished attempt is not durable identity; the ID in the successfully published V2 record is.
 - Commit: 01053d8ca350f8e68e99fb67ed48a3abcebedb14; design record: dd1cc27ba065a4a114fc28ae97e02cdab07f6164.
-- Exact-HEAD CI and local Go formatting/tests/race/vet are pending; no passing result is claimed.
+- Exact-commit GitHub Actions run #14030 for test commit 01053d8c completed with all five jobs marked failed; no step records or logs were available, so the cause is unknown. Local Go formatting/tests/race/vet were not run; no passing result is claimed.
 - See [P10-412](P10-412.md).
 
 ## P10-411 — Resume V2 WAL recovery after migration sync uncertainty
