@@ -1,3 +1,13 @@
+## P10-693 — Flat semi-join support
+
+- Added JoinKindLeftSemi and JoinKindRightSemi for the flat Table.Join execution path.
+- Left semi join emits each qualifying left row once even when several right rows match. Right semi join emits each qualifying right row once in right-input order, even when several left rows match.
+- Semi joins project only their retained side. Because the opposite side is not part of the output schema, overlapping non-key column names are allowed for these two kinds.
+- Exposed JoinKind.LeftSemi (6) and JoinKind.RightSemi (7), wired the Table.Join intrinsic parser, and incremented StandardLibraryVersion from 92 to 93.
+- NestedJoin deliberately continues to reject semi kinds: its nested-column result contract is distinct and was not changed in this batch.
+- Added direct iterator tests for duplicate matches, output schemas, order and overlapping column names, plus M-level Table.Join and JoinKind module tests.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions have not been verified in this session.
+
 ## P10-692 — Snapshot ownership for lazy Join key plans
 
 - JoinLazy now copies left and right key-column slices at plan construction, rather than waiting until the deferred iterator factory runs.
