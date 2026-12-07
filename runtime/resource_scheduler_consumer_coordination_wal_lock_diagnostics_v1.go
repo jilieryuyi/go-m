@@ -56,15 +56,17 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 	opened, statErr := file.Stat()
 	if statErr != nil { _ = file.Close(); return report, fmt.Errorf("stat opened WAL lock metadata: %w", statErr) }
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) { _ = file.Close(); return report, fmt.Errorf("WAL lock metadata changed while opening") }
-	data, readErr := io.ReadAll(file)
+	data, readErr := io.ReadAll(io.LimitReader(file, 4097))
 	closeErr := file.Close()
 	if readErr != nil { return report, fmt.Errorf("read WAL lock metadata: %w", readErr) }
+	if len(data) > 4096 { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "lock metadata exceeds 4 KiB limit"; return report, nil }
 	if closeErr != nil { return report, fmt.Errorf("close WAL lock metadata: %w", closeErr) }
 	fields := make(map[string]string, 3)
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		parts := strings.SplitN(line, "=", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "malformed lock metadata line"; return report, nil }
 		if _, exists := fields[parts[0]]; exists { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "duplicate lock metadata key"; return report, nil }
+		if parts[0] != "pid" && parts[0] != "process_start_ticks" && parts[0] != "process_boot_id" { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "unknown lock metadata key"; return report, nil }
 		fields[parts[0]] = parts[1]
 	}
 	pidText, ok := fields["pid"]
@@ -86,6 +88,10 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 		return report, nil
 	}
 	report.ObservedStartTicks, report.ObservedBootID = observed.StartTicks, observed.BootID
+	if observed.PID != pid || observed.StartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(observed.BootID) {
+		report.Detail = "observed process identity is incomplete or inconsistent"
+		return report, nil
+	}
 	if observed.BootID != bootID { report.State = ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1; report.Detail = "lock belongs to a different boot"; return report, nil }
 	if observed.StartTicks != start { report.State = ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1; report.Detail = "PID now identifies a different process"; return report, nil }
 	if observed.State == 'Z' || observed.State == 'X' { report.State = ResourceRecoveryTaskConsumerWALLockOwnerExitedV1; report.Detail = "recorded process is a zombie or dead"; return report, nil }
