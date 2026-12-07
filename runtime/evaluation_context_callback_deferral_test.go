@@ -221,3 +221,47 @@ func TestScopedDeferralDoesNotBypassPreInvocationCancellation(t *testing.T) {
 		t.Fatal("callback ran despite pre-invocation cancellation")
 	}
 }
+
+func TestScopedDeferralDoesNotMaskTypedCallbackValidationErrors(t *testing.T) {
+	t.Run("native return type", func(t *testing.T) {
+		host, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		evaluation := NewEvaluationContextWithContext(host)
+		function := &NativeFunction{
+			Name: "WrongTypedCancelAndReturn",
+			ReturnType: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+			Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+				cancel()
+				return TextValue("wrong"), nil
+			},
+		}
+		restore := evaluation.deferPostCancellationForCallback()
+		_, err := function.Invoke(nil, evaluation)
+		restore()
+		if !errors.Is(err, ErrNativeReturnType) {
+			t.Fatalf("typed native validation error = %v, want ErrNativeReturnType", err)
+		}
+	})
+
+	t.Run("closure return type", func(t *testing.T) {
+		host, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		evaluation := NewEvaluationContextWithContext(host)
+		closure, err := NewClosure(&ast.FunctionExpr{
+			Body:       identifier("body"),
+			ReturnType: &ast.PrimitiveType{Name: "number"},
+		}, NewEnvironment(nil), ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+			cancel()
+			return TextValue("wrong"), nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore := evaluation.deferPostCancellationForCallback()
+		_, err = closure.InvokeWithContext(nil, evaluation)
+		restore()
+		if !errors.Is(err, ErrFunctionTypeMismatch) {
+			t.Fatalf("typed closure validation error = %v, want ErrFunctionTypeMismatch", err)
+		}
+	})
+}
