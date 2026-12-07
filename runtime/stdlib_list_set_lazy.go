@@ -120,7 +120,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				builder, builderErr := newListSetMembershipBuilder(list, callContext)
 				if builderErr != nil {
 					wrapped := fmt.Errorf("List.%s input %d: %w", operation, index+1, builderErr)
-					terminalErr = errors.Join(finishListStreamIterator(&outer, wrapped, "List."+operation), closeListSetBuilders(builders, operation))
+					terminalErr = errors.Join(wrapped, releaseState())
 					return Value{}, false, terminalErr
 				}
 				builders[index] = builder
@@ -152,6 +152,9 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			result, resultErr := listSetFilterValueWithMembership(first, membership, callContext, operation)
 			if resultErr != nil {
 				prepared = false
+				if isTransientEvaluationError(resultErr) {
+					return Value{}, false, resultErr
+				}
 				terminalErr = errors.Join(resultErr, releaseState())
 				return Value{}, false, terminalErr
 			}
