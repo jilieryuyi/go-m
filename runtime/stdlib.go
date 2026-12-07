@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 87
+const StandardLibraryVersion = 88
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -1102,6 +1102,7 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Text.ToList": {[]string{"text"}, "list"},
 		"Text.Reverse": {[]string{"text"}, "text"},
 		"Text.From": {[]string{"any", "any"}, "text"},
+		"List.Contains": {[]string{"list", "any", "any"}, "logical"},
 		"List.ContainsAll": {[]string{"list", "list", "any"}, "logical"},
 		"List.ContainsAny": {[]string{"list", "list", "any"}, "logical"},
 		"Record.Field": {[]string{"record", "text"}, "any"},
