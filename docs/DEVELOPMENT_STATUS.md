@@ -1,3 +1,11 @@
+## P10-690 — Per-cell cancellation and culture parser regression coverage
+
+- Table.TransformColumnTypes now checks the active evaluation context between converted cells, preventing a wide row from continuing through all conversions after cancellation.
+- Added culture-number parser regressions for invariant, German, and French decimal/grouping separators, including NBSP normalization.
+- Added malformed grouping and unknown-culture rejection coverage, plus underscore-to-hyphen culture normalization.
+- These changes preserve lazy row iteration and do not add public intrinsics or change StandardLibraryVersion.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions are not verified in this session. Prior Actions runs failed before exposing executed steps; no passing result is claimed.
+
 ## P10-689 — Early cancellation for Table transform argument parsing
 
 - Table.TransformColumns and Table.TransformColumnTypes now check the active host context before measuring or snapshotting the caller-owned operation list.
