@@ -1,3 +1,11 @@
+## P10-677 — List.Range argument and boundary conformance
+
+- Expanded the List.Range regression matrix for fractional/non-numeric offsets, negative/fractional/non-numeric counts, and invalid-argument no-demand guarantees.
+- Added boundary coverage for offsets beyond either end, negative suffix selection, omitted count, and explicit null count.
+- Added negative-offset output-budget rejection coverage; the rejected reservation leaves consumed output bytes unchanged.
+- No runtime API change was needed; StandardLibraryVersion remains 91.
+- Formatting, focused/full Go tests, race, vet, and exact-HEAD Actions remain unverified.
+
 ## P10-676 — Demand-driven List.Range with retry-safe output publication
 
 - Added `List.Range(list, offset, optional count)` to the List standard-library module and advanced `StandardLibraryVersion` to 91.
