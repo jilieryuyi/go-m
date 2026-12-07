@@ -1,0 +1,128 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+)
+
+// groupEqualityBoundaryContext becomes canceled only after the right nested
+// iterator reports EOF. valueEqualityState can then finish and cache equality;
+// the outer Group cancellation check observes cancellation immediately after
+// the completed comparison returns.
+type groupEqualityBoundaryContext struct {
+	done <-chan struct{}
+	cancelAtEOF *bool
+	cancelOnce *sync.Once
+	cancel func()
+}
+
+func newGroupEqualityBoundaryContext(cancelAtEOF *bool) *groupEqualityBoundaryContext {
+	done := make(chan struct{})
+	var once sync.Once
+	return &groupEqualityBoundaryContext{
+		done: done,
+		cancelAtEOF: cancelAtEOF,
+		cancelOnce: &once,
+		cancel: func() { once.Do(func() { close(done) }) },
+	}
+}
+
+func (ctx *groupEqualityBoundaryContext) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (ctx *groupEqualityBoundaryContext) Done() <-chan struct{} { return ctx.done }
+func (ctx *groupEqualityBoundaryContext) Value(any) any { return nil }
+func (ctx *groupEqualityBoundaryContext) Err() error {
+	if ctx.cancelAtEOF != nil && *ctx.cancelAtEOF {
+		ctx.cancel()
+	}
+	select {
+	case <-ctx.done:
+		return context.Canceled
+	default:
+		return nil
+	}
+}
+
+type groupEqualityBoundaryIterator struct {
+	row Value
+	index int
+	cancelAtEOF *bool
+	closeCalls int
+}
+
+func (it *groupEqualityBoundaryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index == 0 {
+		it.index++
+		return it.row, true, nil
+	}
+	if it.cancelAtEOF != nil {
+		*it.cancelAtEOF = true
+	}
+	return Value{}, false, nil
+}
+
+func (it *groupEqualityBoundaryIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	cancelAtEOF := false
+	host := newGroupEqualityBoundaryContext(&cancelAtEOF)
+
+	leftIterator := &groupEqualityBoundaryIterator{row: nestedRow}
+	rightIterator := &groupEqualityBoundaryIterator{row: nestedRow, cancelAtEOF: &cancelAtEOF}
+	leftFactoryCalls, rightFactoryCalls := 0, 0
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftFactoryCalls++
+		return leftIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation after completed equality", ok, err)
+	}
+	if iterator.closed {
+		t.Fatal("GroupLocalStreaming closed after a context-scoped cancellation")
+	}
+	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || !iterator.candidateEquality.equal {
+		t.Fatal("completed nested equality checkpoint was not retained across cancellation")
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want one grouped row", ok, err)
+	}
+	key, found := result.Field("key")
+	if !found || key.Kind() != KindTable {
+		t.Fatalf("group key=%v found=%t, want nested table", key, found)
+	}
+	if leftFactoryCalls != 1 || rightFactoryCalls != 1 {
+		t.Fatalf("nested iterator factories left=%d right=%d, want exactly one each", leftFactoryCalls, rightFactoryCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested iterator Close calls left=%d right=%d, want exactly one each", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
+	}
+}
