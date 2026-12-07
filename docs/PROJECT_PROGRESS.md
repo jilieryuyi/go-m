@@ -4046,3 +4046,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - P10-481 — Added Table type-check lifecycle regressions for combined traversal/Close errors and Close failure after row mismatch; both assert exactly-once upstream cleanup. Validation remains pending; no passing test claim.
 - P10-482 — Fixed asymmetric List type-check row accounting: materialized lists previously bypassed row charges, while generated lists performed a full length traversal before checking. A single shared-context ListIterator now charges each item exactly once, including nested lists. Added three targeted regressions; validation pending.
 - P10-483 — Accounted for Record type-check temporary maps and closed-record scratch before allocation, with nested checks sharing one byte budget. Table type checking now reads the immutable Value-owned snapshot rather than cloning all materialized rows and reserves schema-map scratch before allocation. Added three focused regressions; validation pending.
+
+
+## 2026-12-07 P10-511 — Dynamic RemoveLastN retry boundary
+
+- Hardened dynamic count-based `List.RemoveLastN` with retryable transient failures, terminal permanent-error memoization, and cancellation checks around length/item publication.
+- This is a focused List runtime reliability improvement. Retain the existing whole-project estimate at approximately 38% (plausible range 33–43%, low confidence); it does not materially expand grammar coverage, standard-library breadth, or differential compatibility.
+- Implementation and regression sources are committed, but local formatting, focused/full tests, race, and vet were not executed. Do not count this milestone as validated until exact-HEAD CI and local checks are available.
