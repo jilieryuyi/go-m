@@ -144,6 +144,8 @@ func TestWALReaderLeaseV1SurvivesOwnerProcessExit(t *testing.T) {
 
 
 func TestClassifyWALReaderLeaseProcessIdentityV1(t *testing.T) {
+ boot := "01234567-89ab-cdef-0123-456789abcdef"
+ otherBoot := "11234567-89ab-cdef-0123-456789abcdef"
  cases := []struct {
   name string
   pid int
@@ -154,10 +156,11 @@ func TestClassifyWALReaderLeaseProcessIdentityV1(t *testing.T) {
   want string
  }{
   {name:"invalid",pid:0,ticks:0,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
-  {name:"same process",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'S',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusRunningV1},
-  {name:"pid reused",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:101,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'S',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1},
-  {name:"zombie",pid:42,ticks:100,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:"01234567-89ab-cdef-0123-456789abcdef",State:'Z',bootID:"01234567-89ab-cdef-0123-456789abcdef"},want:resourceRecoveryTaskConsumerWALProcessStatusExitedV1},
-  {name:"unavailable",pid:42,ticks:100,err:os.ErrPermission,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
+  {name:"same process",pid:42,ticks:100,bootID:boot,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:boot,State:'S'},want:resourceRecoveryTaskConsumerWALProcessStatusRunningV1},
+  {name:"pid reused",pid:42,ticks:100,bootID:boot,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:101,BootID:boot,State:'S'},want:resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1},
+  {name:"boot changed",pid:42,ticks:100,bootID:boot,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:otherBoot,State:'S'},want:resourceRecoveryTaskConsumerWALProcessStatusBootChangedV1},
+  {name:"zombie",pid:42,ticks:100,bootID:boot,observed:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:42,StartTicks:100,BootID:boot,State:'Z'},want:resourceRecoveryTaskConsumerWALProcessStatusExitedV1},
+  {name:"unavailable",pid:42,ticks:100,bootID:boot,err:os.ErrPermission,want:resourceRecoveryTaskConsumerWALProcessStatusUnknownV1},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T) {
   got:=classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(tc.pid,tc.ticks,tc.bootID,tc.observed,tc.err)
