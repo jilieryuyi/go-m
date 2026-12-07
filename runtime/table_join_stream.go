@@ -428,6 +428,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.stats != nil {
 					it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
 				}
+				// Left Semi Join is an existence test: after the first match,
+				// remaining rows in this key bucket cannot change the output.
+				// Right Semi Join must continue scanning to mark every matching
+				// build row for its later right-side emission.
+				if it.kind == JoinKindLeftSemi {
+					it.candidateIndex = len(it.candidates)
+				}
 			}
 			left,matched:=it.currentLeft,it.matched
 			if matched && it.kind == JoinKindLeftSemi {
