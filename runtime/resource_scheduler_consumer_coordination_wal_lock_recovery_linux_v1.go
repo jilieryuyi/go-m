@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func recoverFileResourceRecoveryTaskConsumerWALLockPlatformV1(
@@ -58,8 +59,15 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 			return "", fmt.Errorf("WAL recovery journal identity does not match requested lock")
 		}
 	} else {
+		operationID, idErr := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
+		if idErr != nil { return "", idErr }
+		now := time.Now().UTC()
 		journal = resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
 			Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+			OperationID: operationID,
+			CreatedAt: now,
+			UpdatedAt: now,
+			PreparedAt: now,
 			MetadataSHA256: expected.MetadataSHA256,
 			PID: expected.PID,
 			RecordedStartTicks: expected.RecordedStartTicks,
