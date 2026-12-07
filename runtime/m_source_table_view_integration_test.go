@@ -498,3 +498,17 @@ func TestMSourceTableViewOnJoinRightSideReceivesSideSpecificKeysAndKind(t *testi
 		t.Fatalf("right-side OnJoin argument contract result=%v, want 1", value)
 	}
 }
+
+func TestMSourceTableViewOnJoinRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
+		right = Table.FromRecords({[key = 1, rightValue = "x"], [key = 2, rightValue = "y"]}),
+		wrong = Table.FromRecords({[unexpected = 99]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => wrong])
+	in
+		Table.RowCount(Table.Join(view, "id", right, "key", JoinKind.LeftOuter))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnJoin incompatible-schema fallback result=%v, want 2", value)
+	}
+}
