@@ -19,6 +19,7 @@ type tableViewHandlers struct {
 	onSort Value
 	onSelectColumns Value
 	onDistinct Value
+	onGroup Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
@@ -71,7 +72,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}, {"OnSelectColumns", &handlers.onSelectColumns}, {"OnDistinct", &handlers.onDistinct}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}, {"OnSelectColumns", &handlers.onSelectColumns}, {"OnDistinct", &handlers.onDistinct}, {"OnGroup", &handlers.onGroup}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -217,11 +218,11 @@ func (it *tableViewIterator) Close() error {
 // supported table operation. Per the M Table.View contract, a handler failure
 // falls back to the ordinary local operation. A successful handler must return
 // a table with the view's declared schema.
-func tableViewTryOperation(source *Table, handler Value, argument Value, expectedSchema []TableColumn, context *EvaluationContext) (*Table, bool, error) {
+func tableViewTryOperationWithArgs(source *Table, handler Value, args []Value, expectedSchema []TableColumn, context *EvaluationContext) (*Table, bool, error) {
 	if source == nil || source.viewHandlers == nil || handler.Kind() != KindFunction {
 		return nil, false, nil
 	}
-	value, err := invokeTableViewFunctionWithArgs(handler, []Value{argument}, context)
+	value, err := invokeTableViewFunctionWithArgs(handler, args, context)
 	if err != nil {
 		if isTransientEvaluationError(err) { return nil, false, err }
 		return nil, false, nil
@@ -234,6 +235,10 @@ func tableViewTryOperation(source *Table, handler Value, argument Value, expecte
 		return nil, false, nil
 	}
 	return result, true, nil
+}
+
+func tableViewTryOperation(source *Table, handler Value, argument Value, expectedSchema []TableColumn, context *EvaluationContext) (*Table, bool, error) {
+	return tableViewTryOperationWithArgs(source, handler, []Value{argument}, expectedSchema, context)
 }
 
 func tableViewApplyOperation(source *Table, handler Value, argument Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
@@ -260,6 +265,8 @@ func tableViewHandlerValue(table *Table, name string) Value {
 		return table.viewHandlers.onSelectColumns
 	case "OnDistinct":
 		return table.viewHandlers.onDistinct
+	case "OnGroup":
+		return table.viewHandlers.onGroup
 	default:
 		return Value{}
 	}
