@@ -162,7 +162,16 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", sourceColumn.Name) }
 					out = append(out, RecordField{Name:sourceColumn.Name, Value:value})
 				}
-				return RecordValue(out...)
+				result, resultErr := RecordValue(out...)
+				if resultErr != nil { return Value{}, resultErr }
+				// Do not publish a fully assembled row into the generic
+				// transform iterator after its host context was canceled.
+				// Returning a transient error keeps the source row pending;
+				// a later Next can retry without advancing the source.
+				if cancelErr := rowContext.HostContext().Err(); cancelErr != nil {
+					return Value{}, cancelErr
+				}
+				return result, nil
 			},
 		}, nil
 	})
