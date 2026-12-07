@@ -166,3 +166,21 @@ func TestClearCommittedRotationPersistsCleanupTombstoneBeforeIntentUnlink(t *tes
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil { t.Fatalf("intent should remain after failed unlink: %v", err) }
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil { t.Fatalf("cleanup tombstone should survive failed intent unlink: %v", err) }
 }
+
+func TestPrepareWALRotationCleanupV1ReplaysAfterSidecarUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatalf("matching durable tombstone did not permit replay after sidecar unlink: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("unexpected cleanup phase after replay: %q", record.Phase)
+	}
+}
