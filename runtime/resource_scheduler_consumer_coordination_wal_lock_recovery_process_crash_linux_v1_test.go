@@ -284,3 +284,71 @@ func TestWALRecoveryRejectsTamperedQuarantineEvidenceV1(t *testing.T) {
 		})
 	}
 }
+
+func TestWALRecoveryResumeRejectsQuarantinePathSwapDuringDirectorySyncV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryCrashBoundaryHelperV1$")
+	cmd.Env = append(os.Environ(), walRecoveryCrashStageEnvV1+"=after-unlink", walRecoveryCrashPathEnvV1+"="+path)
+	output, runErr := cmd.CombinedOutput()
+	exitErr, ok := runErr.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != walRecoveryCrashAfterUnlinkExitV1 {
+		t.Fatalf("crash helper error=%v output=%s", runErr, output)
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	before, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil || !found { t.Fatalf("read journal: found=%v err=%v", found, err) }
+	quarantine := filepath.Join(dir, before.QuarantineName)
+	backup := quarantine + ".pinned-evidence"
+	swapped := false
+	_, err = resumeResourceRecoveryTaskConsumerWALLockQuarantineWithHookV1(path, report, reader, func(string) error { return nil },
+		func(candidate string) error {
+			if candidate != quarantine { t.Fatalf("unexpected candidate %q", candidate) }
+			if err := os.Rename(candidate, backup); err != nil { return err }
+			if err := os.Symlink(backup, candidate); err != nil { return err }
+			swapped = true
+			return nil
+		})
+	if err == nil || !swapped { t.Fatalf("path replacement was not rejected: swapped=%v err=%v", swapped, err) }
+	info, err := os.Lstat(quarantine)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 { t.Fatalf("replacement symlink not preserved: info=%v err=%v", info, err) }
+	if _, err := os.Lstat(backup); err != nil { t.Fatalf("pinned evidence target not preserved: %v", err) }
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil || !found || after.OperationID != before.OperationID || after.Phase != before.Phase {
+		t.Fatalf("journal changed after rejected path swap: before=%+v after=%+v found=%v err=%v", before, after, found, err)
+	}
+}
+
+func TestWALRecoveryRejectsOriginalLockInodeSwapBeforeUnlinkV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	displaced := path + ".displaced"
+	hooks := resourceRecoveryTaskConsumerWALRecoveryHooksV1{
+		AfterQuarantineLink: func(string) error {
+			if err := os.Rename(path, displaced); err != nil { return err }
+			return os.WriteFile(path, []byte("replacement lock must not be removed"), 0600)
+		},
+	}
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, report, reader, func(string) error { return nil }, hooks)
+	if err == nil { t.Fatal("recovery accepted a replaced original lock inode") }
+	if quarantine == "" { t.Fatal("expected quarantine path to remain available") }
+	for _, candidate := range []string{path, displaced, quarantine} {
+		if _, statErr := os.Lstat(candidate); statErr != nil { t.Fatalf("evidence %q was removed: %v", candidate, statErr) }
+	}
+	replacement, err := os.ReadFile(path)
+	if err != nil || string(replacement) != "replacement lock must not be removed" {
+		t.Fatalf("replacement lock was modified: data=%q err=%v", replacement, err)
+	}
+}
