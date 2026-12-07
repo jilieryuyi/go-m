@@ -91,5 +91,19 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planDetails = "columns=" + fmt.Sprint(outputNames)
 	result.planSources = []*Table{table}
 	result.columnLineage = tableIdentityColumnLineage(table, outputColumns, nil)
+
+	// MissingField.UseNull requires local synthesis of absent columns. For the
+	// other modes, expose only columns that exist in the current schema to the
+	// connector handler; the local result supplies the expected output schema.
+	if mode != 2 {
+		existing := make([]Value, 0, len(outputNames))
+		for _, name := range outputNames { existing = append(existing, TextValue(name)) }
+		argument := ListValue(existing...)
+		if handled, ok, handlerErr := tableViewTryOperation(table, tableViewHandlerValue(table, "OnSelectColumns"), argument, result.columns, ctx); handlerErr != nil {
+			return Value{}, handlerErr
+		} else if ok {
+			return TableValue(handled), nil
+		}
+	}
 	return TableValue(result), nil
 }
