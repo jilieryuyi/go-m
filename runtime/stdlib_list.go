@@ -96,9 +96,9 @@ func standardListFunctions() []*NativeFunction {
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange list: %w", ErrTypeMismatch) }
 			if a[2].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange values: %w", ErrTypeMismatch) }
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.InsertRange index")
+			if err != nil { return Value{}, err }
+			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) { return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items)) }
 			values, err := a[2].ListWithContext(ctx)
@@ -115,11 +115,11 @@ func standardListFunctions() []*NativeFunction {
 		}),
 		stdlibFunction("List.RemoveRange", []string{"list", "index", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch) }
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.RemoveRange index")
 			if err != nil { return Value{}, err }
 			count, err := listCountArgument(a[2], "List.RemoveRange count")
+			if err != nil { return Value{}, err }
+			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			outputCount := int64(len(items)) - count
@@ -132,11 +132,11 @@ func standardListFunctions() []*NativeFunction {
 		stdlibFunction("List.ReplaceRange", []string{"list", "index", "count", "replacement"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch) }
 			if a[3].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange replacement: %w", ErrTypeMismatch) }
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.ReplaceRange index")
 			if err != nil { return Value{}, err }
 			count, err := listCountArgument(a[2], "List.ReplaceRange count")
+			if err != nil { return Value{}, err }
+			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			replacement, err := a[3].ListWithContext(ctx)
