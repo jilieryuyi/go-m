@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestListSetMembershipBuilderResumesAfterByteBudgetFailure(t *testing.T) {
@@ -244,9 +245,10 @@ func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testi
 		t.Fatal(err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 20, 1)
+	outerStorage := int64(2) * int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 20, outerStorage)
 	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
-		t.Fatalf("limited first result = ok:%t err:%v; want retryable state-allocation budget error", ok, nextErr)
+		t.Fatalf("limited first result = ok:%t err:%v; want retryable membership-state allocation budget error", ok, nextErr)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 20, 4096)
