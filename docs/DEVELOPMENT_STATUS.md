@@ -1,3 +1,11 @@
+## P10-548 — List.ContainsAll and List.ContainsAny
+
+- Added lazy two-argument `List.ContainsAll(list, values)` and `List.ContainsAny(list, values)` using the runtime's structural equality and iterator paths.
+- Both the requested-values traversal and each source membership search short-circuit; generated lists are supported without whole-list materialization.
+- Hardened `listFindFirst` to close its iterator on every return path.
+- Bumped `StandardLibraryVersion` from 85 to 86 and added M-source tests plus `docs/P10-548.md`.
+- Optional equation-criteria overloads remain unimplemented. gofmt, focused/full tests, race, vet, and exact-HEAD CI are unverified.
+
 ## P10-547 — List.MatchesAll and List.MatchesAny
 
 - Added both predicate-quantifier intrinsics to the List module with native signatures `list / function -> logical`; advanced `StandardLibraryVersion` from 84 to 85.
