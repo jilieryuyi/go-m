@@ -29024,3 +29024,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added lazy-construction/cancellation-retry and permanent-error memoization regressions in `runtime/stdlib_list_lastn_retry_test.go`.
 - Implementation commit `35ff33aa40ebd73c6d7f974f6a3c36ff0f2a29f8`; test commit `41c378050e1c87bed10326fe5356cd01492ace27`; milestone doc commit recorded separately.
 - Local gofmt, focused/full tests, race, and vet were not run. Exact-HEAD CI must be checked; no passing test claim is made.
+
+
+## P10-512 — List suffix cancellation publication boundaries
+
+- Added post-length-discovery cancellation checkpoints to predicate-based `List.LastN` and `List.RemoveLastN`.
+- Added post-source-item checkpoints before predicate invocation, and post-output-item checkpoints before advancing the result cursor, across predicate/count suffix views.
+- The checks keep cancellation from publishing a new scan/output boundary after an underlying operation completes under a canceled consumer context.
+- Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified; no pass is claimed.
