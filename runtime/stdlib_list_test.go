@@ -682,3 +682,39 @@ func TestListPositionOfRejectsInvalidOccurrenceAndEquationCriteria(t *testing.T)
 		}
 	}
 }
+
+func TestListPositionOfAnyOccurrenceAndEquationCriteria(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.PositionOfAny({"a", "b", "c"}, {"B", "C"})`, "-1"},
+		{`List.PositionOfAny({"a", "b", "c"}, {"b", "c"})`, "1"},
+		{`List.PositionOfAny({"a", "b", "c", "b"}, {"b", "c"}, Occurrence.Last)`, "3"},
+		{`List.PositionOfAny({"a", "b", "c", "b"}, {"b", "c"}, Occurrence.All)`, "{1, 2, 3}"},
+		{`List.PositionOfAny({"a", "B", "c"}, {"b"}, Occurrence.First, Comparer.OrdinalIgnoreCase)`, "1"},
+		{`List.PositionOfAny({"ALPHA", "beta"}, {"Beta"}, Occurrence.First, (x) => Text.Lower(x))`, "1"},
+		{`List.PositionOfAny({10, 20, 30}, {18, 28}, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "1"},
+		{`List.PositionOfAny({1, 2, 3}, {})`, "-1"},
+		{`List.PositionOfAny({1, 2, 3}, {9}, Occurrence.All)`, "-1"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListPositionOfAnyRejectsInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.PositionOfAny(1, {})`,
+		`List.PositionOfAny({}, 1)`,
+		`List.PositionOfAny({}, {}, 9)`,
+		`List.PositionOfAny({}, {}, Occurrence.First, 42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected argument error", source)
+		}
+	}
+}
