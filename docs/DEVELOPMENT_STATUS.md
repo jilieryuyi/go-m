@@ -1,3 +1,11 @@
+## P10-689 — Early cancellation for Table transform argument parsing
+
+- Table.TransformColumns and Table.TransformColumnTypes now check the active host context before measuring or snapshotting the caller-owned operation list.
+- Both parsers re-check cancellation after workspace admission and immediately before outer-list materialization, closing the cancellation window between reservation and snapshot.
+- Added direct regression tests asserting a pre-cancelled evaluation returns context.Canceled without consuming evaluation byte budget.
+- Existing per-entry cancellation checks and lazy row execution remain unchanged.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions have not been run in this session; no passing result is claimed.
+
 ## P10-688 — Table.TransformColumnTypes nested argument budget regressions
 
 - Added direct runtime regressions for rejecting outer operation/schema workspace before the operation-list snapshot.
