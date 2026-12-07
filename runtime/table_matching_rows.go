@@ -98,6 +98,9 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 			columnCount, lengthErr = criteria.ListLengthWithContext(context)
 			if lengthErr != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", lengthErr) }
 		}
+		if criteria.Kind() == KindList {
+			if err := reserveMatchingRowStorage(context, columnCount, unsafe.Sizeof(Value{}), "Table matching rows criteria values"); err != nil { return nil, err }
+		}
 		if err := reserveMatchingRowStorage(context, columnCount, unsafe.Sizeof(""), "Table matching rows comparison columns"); err != nil { return nil, err }
 		var criteriaErr error
 		explicitColumns, criteriaErr = matchingCriteria(criteria, nil, context, "Table matching rows")
