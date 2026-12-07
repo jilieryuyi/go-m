@@ -16,11 +16,21 @@ const resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1 = ".wal-writer-li
 // lock-path mutations across cooperating writers and recovery actors. The
 // persistent gate inode is never unlinked; flock is released by process death.
 func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory string) (func() error, error) {
+	dirInfo, err := os.Lstat(directory)
+	if err != nil { return nil, fmt.Errorf("stat WAL directory: %w", err) }
+	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("WAL directory is not a real directory")
+	}
+	if dirInfo.Mode().Perm()&0022 != 0 {
+		return nil, fmt.Errorf("WAL directory must not be group- or world-writable")
+	}
+	dirStat, ok := dirInfo.Sys().(*syscall.Stat_t)
+	if !ok || dirStat.Uid != uint32(os.Geteuid()) {
+		return nil, fmt.Errorf("WAL directory must be owned by the effective user")
+	}
 	path := filepath.Join(directory, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
 	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
-	if err != nil {
-		return nil, fmt.Errorf("open WAL writer lifecycle gate: %w", err)
-	}
+	if err != nil { return nil, fmt.Errorf("open WAL writer lifecycle gate: %w", err) }
 	file := os.NewFile(uintptr(fd), path)
 	fail := func(cause error) (func() error, error) {
 		return nil, errors.Join(cause, file.Close())
@@ -28,6 +38,10 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory strin
 	info, err := file.Stat()
 	if err != nil { return fail(fmt.Errorf("stat WAL writer lifecycle gate: %w", err)) }
 	if !info.Mode().IsRegular() { return fail(fmt.Errorf("WAL writer lifecycle gate is not a regular file")) }
+	gateStat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || gateStat.Uid != uint32(os.Geteuid()) || gateStat.Nlink != 1 {
+		return fail(fmt.Errorf("WAL writer lifecycle gate must be owned by the effective user and have one link"))
+	}
 	if err := file.Chmod(0600); err != nil { return fail(fmt.Errorf("secure WAL writer lifecycle gate: %w", err)) }
 	for {
 		err = syscall.Flock(fd, syscall.LOCK_EX)
