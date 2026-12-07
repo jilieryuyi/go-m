@@ -41,7 +41,7 @@ func TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues(t *testing.T) 
 }
 
 func TestRecordShapeOperationsValidateDuplicatesAndRenameCollisions(t *testing.T) {
-	source := RecordValueMustForTest(RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)})
+	source := recordValueMustForP10682(RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)})
 	if _, err := recordSelectFields([]Value{source, ListValue(TextValue("a"), TextValue("a"))}, NewEvaluationContext()); err == nil {
 		t.Fatal("SelectFields accepted duplicate requested names")
 	}
