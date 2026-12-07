@@ -421,7 +421,7 @@ func TestListGenerateCanceledWaiterDoesNotAbortSharedProducer(t *testing.T) {
 	go func() {
 		value, itemErr := generated.ListItem(NewEvaluationContext(), 0)
 		if itemErr == nil && value.String() != "41" {
-			itemErr = fmt.Errorf("producer value = %s, want 41", value.String())
+			itemErr = errors.New("producer returned an unexpected value")
 		}
 		producerResult <- itemErr
 	}()
