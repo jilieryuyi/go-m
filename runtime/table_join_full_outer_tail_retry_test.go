@@ -154,3 +154,95 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 		t.Fatal("Close incorrectly refunded the escaped output row")
 	}
 }
+
+
+func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	payloadCalls := 0
+	firstRight := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(1)},
+		RecordField{Name: "payload", Value: TextValue("first")},
+	)
+	secondRight := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			cancel()
+			return TextValue("second"), nil
+		})},
+	})
+	iterator := &streamJoinIterator{
+		left: &countingJoinIterator{},
+		kind: JoinKindRightOuter,
+		leftColumns: []TableColumn{{Name: "id"}},
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows: []Value{firstRight, secondRight},
+		},
+		trackRight: true,
+		rightMatched: []bool{false, false},
+		leftDone: true,
+	}
+
+	firstContext := NewEvaluationContextWithLimits(host, 4096, 4096)
+	firstRow, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first tail row = (ok=%t, err=%v), want first unmatched row", ok, err)
+	}
+	firstPayload, found, err := firstRow.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || firstPayload.String() != "first" {
+		t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err)
+	}
+	firstEscapedBytes := firstContext.BytesConsumed()
+	if firstEscapedBytes == 0 || iterator.rightTailIndex != 1 {
+		t.Fatalf("after first row: bytes=%d tailIndex=%d, want positive/1", firstEscapedBytes, iterator.rightTailIndex)
+	}
+
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("second tail row = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if iterator.rightTailIndex != 1 || !iterator.hasPendingOutput || payloadCalls != 1 {
+		t.Fatalf("canceled second row checkpoint: tailIndex=%d pending=%t payloadCalls=%d, want 1/true/1",
+			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
+	}
+	if got := firstContext.BytesConsumed(); got <= firstEscapedBytes {
+		t.Fatalf("first context bytes after cancellation=%d, want escaped first row plus pending second row beyond %d",
+			got, firstEscapedBytes)
+	}
+
+	secondContext := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	secondRow, ok, err := iterator.Next(secondContext)
+	if err != nil || !ok {
+		t.Fatalf("second-row retry = (ok=%t, err=%v), want retained second row", ok, err)
+	}
+	secondPayload, found, err := secondRow.FieldWithContext("payload", secondContext)
+	if err != nil || !found || secondPayload.String() != "second" {
+		t.Fatalf("second payload = (%v, found=%t, err=%v), want second", secondPayload, found, err)
+	}
+	if got := firstContext.BytesConsumed(); got != firstEscapedBytes {
+		t.Fatalf("old context bytes after transfer=%d, want only first escaped row charge %d", got, firstEscapedBytes)
+	}
+	if got := secondContext.BytesConsumed(); got == 0 {
+		t.Fatal("second context did not retain the second escaped row charge")
+	}
+	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput || payloadCalls != 1 {
+		t.Fatalf("after second row: tailIndex=%d pending=%t payloadCalls=%d, want 2/false/1",
+			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
+	}
+	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
+		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got != firstEscapedBytes {
+		t.Fatalf("first context bytes after Close=%d, want escaped first row charge %d", got, firstEscapedBytes)
+	}
+	if got := secondContext.BytesConsumed(); got == 0 {
+		t.Fatal("Close refunded the second row after it escaped to the caller")
+	}
+}
