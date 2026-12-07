@@ -1,0 +1,116 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func tableViewTestSource(t *testing.T) *Table {
+	t.Helper()
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	return table
+}
+
+func tableViewHandlersValue(t *testing.T, fields ...RecordField) Value {
+	t.Helper()
+	value, err := RecordValue(fields...)
+	if err != nil { t.Fatal(err) }
+	return value
+}
+
+func TestTableViewDefersHandlersUntilFirstRowAndUsesConsumerContext(t *testing.T) {
+	source := tableViewTestSource(t)
+	accesses, reads := 0, 0
+	onAccess := FunctionValue(&NativeFunction{
+		Name: "test.OnAccess",
+		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
+			accesses++
+			if context == nil { t.Fatal("handler did not receive evaluation context") }
+			return NullValue(), nil
+		},
+	})
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.GetRows",
+		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
+			reads++
+			if context == nil { t.Fatal("handler did not receive evaluation context") }
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	if accesses != 0 || reads != 0 { t.Fatalf("handlers ran during construction: access=%d rows=%d", accesses, reads) }
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if accesses != 0 || reads != 0 { t.Fatalf("handlers ran during iterator creation: access=%d rows=%d", accesses, reads) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: row=%v ok=%v err=%v", row, ok, err) }
+	if accesses != 1 || reads != 1 { t.Fatalf("handler calls access=%d rows=%d, want one each", accesses, reads) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTableViewFallsBackToSourceWithoutGetRows(t *testing.T) {
+	source := tableViewTestSource(t)
+	handlers := tableViewHandlersValue(t)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	count, err := view.CountRows(NewEvaluationContext())
+	if err != nil || count != 1 { t.Fatalf("count=%d err=%v, want 1", count, err) }
+	if view.Plan().Operation != "View" { t.Fatalf("plan operation=%q, want View", view.Plan().Operation) }
+}
+
+func TestTableViewRejectsHandlerSchemaMismatch(t *testing.T) {
+	source := tableViewTestSource(t)
+	other, err := NewTable([]TableColumn{{Name: "other", TypeName: "number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.GetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(other), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	_, err = view.CountRows(NewEvaluationContext())
+	if err == nil { t.Fatal("GetRows with incompatible schema was accepted") }
+}
+
+func TestTableViewRetriesTransientGetRowsFailure(t *testing.T) {
+	source := tableViewTestSource(t)
+	attempts := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.GetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		attempts++
+		if attempts == 1 { return Value{}, contextCanceledForTableViewTest }
+		return TableValue(source), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, _, err = iterator.Next(NewEvaluationContext())
+	if err == nil { t.Fatal("first GetRows call unexpectedly succeeded") }
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next ok=%v err=%v", ok, err) }
+	if attempts != 2 { t.Fatalf("GetRows attempts=%d, want 2", attempts) }
+	_ = iterator.Close()
+}
+
+var contextCanceledForTableViewTest = errors.New("temporary Table.View callback failure")
+
+func TestTableViewRejectsNonFunctionHandler(t *testing.T) {
+	source := tableViewTestSource(t)
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: NumberFromInt64(1)})
+	if _, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext()); err == nil {
+		t.Fatal("non-function GetRows handler was accepted")
+	}
+}
