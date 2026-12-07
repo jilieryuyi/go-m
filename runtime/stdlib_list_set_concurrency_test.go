@@ -373,6 +373,72 @@ func TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors(t *testi
 	}
 }
 
+
+func TestListSetMembershipIndexesRemainIndependentAfterBuilderTeardown(t *testing.T) {
+	context := NewEvaluationContext()
+	inputs := []Value{
+		ListValue(NumberFromInt64(2), NumberFromInt64(4)),
+		ListValue(NumberFromInt64(4)),
+	}
+	builders := make([]listSetMembershipBuilder, len(inputs))
+	membership := make([]listValueSet, len(inputs))
+	for index, input := range inputs {
+		builder, err := newListSetMembershipBuilder(input, context)
+		if err != nil {
+			t.Fatalf("builder %d: %v", index, err)
+		}
+		builders[index] = builder
+	}
+	for index := range builders {
+		for {
+			done, err := builders[index].advance(context, "intersect", index+1)
+			if err != nil {
+				t.Fatalf("advance builder %d: %v", index, err)
+			}
+			if done {
+				break
+			}
+		}
+		membership[index] = takeListSetMembershipIndex(&builders[index])
+		if !reflect.DeepEqual(builders[index].set, listValueSet{}) {
+			t.Fatalf("builder %d retained transferred index: %#v", index, builders[index].set)
+		}
+	}
+	for index := range builders {
+		if err := builders[index].close("intersect", index+1); err != nil {
+			t.Fatalf("close builder %d: %v", index, err)
+		}
+	}
+	result, err := listSetFilterValueWithMembership(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4)),
+		membership,
+		context,
+		"intersect",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(result, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	var got []string
+	for {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			t.Fatal(nextErr)
+		}
+		if !ok {
+			break
+		}
+		got = append(got, item.String())
+	}
+	if !reflect.DeepEqual(got, []string{"4"}) {
+		t.Fatalf("intersection after independent builder teardown = %v, want [4]", got)
+	}
+}
+
 func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
 	context := NewEvaluationContext()
 	builder, err := newListSetMembershipBuilder(
