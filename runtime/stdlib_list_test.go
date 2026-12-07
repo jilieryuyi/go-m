@@ -917,3 +917,79 @@ func TestListRangePreservesPendingItemAcrossOutputBudgetRetry(t *testing.T) {
 		t.Fatalf("source calls = %d, want 1 (pending item must not be consumed twice)", calls)
 	}
 }
+
+func TestListRangeArgumentValidationDoesNotDemandSource(t *testing.T) {
+	tests := []struct {
+		name   string
+		offset Value
+		count  Value
+		hasCount bool
+	}{
+		{name: "fractional offset", offset: NumberValue(big.NewRat(3, 2))},
+		{name: "text offset", offset: TextValue("1")},
+		{name: "negative count", offset: NumberFromInt64(0), count: NumberFromInt64(-1), hasCount: true},
+		{name: "fractional count", offset: NumberFromInt64(0), count: NumberValue(big.NewRat(3, 2)), hasCount: true},
+		{name: "text count", offset: NumberFromInt64(0), count: TextValue("2"), hasCount: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+				calls++
+				return Value{}, false, nil
+			}
+			_, err := listRangeValue(Value{kind: KindList, listGenerator: source}, test.offset, test.count, test.hasCount, NewEvaluationContext())
+			if !errors.Is(err, ErrTypeMismatch) {
+				t.Fatalf("error = %v, want ErrTypeMismatch", err)
+			}
+			if calls != 0 {
+				t.Fatalf("source calls = %d, want 0 for invalid arguments", calls)
+			}
+		})
+	}
+}
+
+func TestListRangeBoundaryAndOptionalCountSemantics(t *testing.T) {
+	tests := []struct {
+		name string
+		offset int64
+		count Value
+		hasCount bool
+		want string
+	}{
+		{name: "offset beyond end", offset: 99, want: "{}"},
+		{name: "negative offset beyond start", offset: -99, want: "{1, 2, 3}"},
+		{name: "negative offset without count", offset: -2, want: "{2, 3}"},
+		{name: "null count means remainder", offset: 1, count: NullValue(), hasCount: true, want: "{2, 3}"},
+		{name: "zero offset omitted count", offset: 0, want: "{1, 2, 3}"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := listRangeValue(
+				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+				NumberFromInt64(test.offset), test.count, test.hasCount, NewEvaluationContext(),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 24)
+	_, err := listRangeValue(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+		NumberFromInt64(-2), NumberFromInt64(2), true, ctx,
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want ErrEvaluationByteLimit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("charged bytes = %d, want 0 after rejected reservation", got)
+	}
+}
