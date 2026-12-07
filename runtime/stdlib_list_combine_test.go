@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -105,5 +106,32 @@ func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
 	}
 	if innerCalls != 3 {
 		t.Fatalf("inner generator calls = %d; want 3 (two items and EOF)", innerCalls)
+	}
+}
+
+
+func TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	segment := &listGeneratorData{}
+	segment.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			cancel()
+			return NumberFromInt64(42), true, nil
+		}
+		return Value{}, false, nil
+	}
+	combined := evaluateListExpressionWithSource(t, "List.Combine(source)", ListValue(Value{kind: KindList, listGenerator: segment}))
+	canceledIterator, err := NewListIterator(combined, NewEvaluationContextWithContext(host))
+	if err != nil { t.Fatal(err) }
+	if _, _, err := canceledIterator.Next(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Combine consumer read = %v; want context cancellation", err)
+	}
+
+	healthyIterator, err := NewListIterator(combined, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	defer healthyIterator.Close()
+	item, ok, err := healthyIterator.Next()
+	if err != nil || !ok || item.String() != "42" {
+		t.Fatalf("healthy Combine consumer read = %v, ok:%t err:%v; want 42", item, ok, err)
 	}
 }
