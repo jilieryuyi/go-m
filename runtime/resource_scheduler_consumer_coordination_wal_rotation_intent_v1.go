@@ -231,6 +231,17 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 // a prior intent only when the authoritative manifest proves that exact
 // rotation was committed. It must be called while holding .wal-rotation.lock.
 func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context, directory string, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1) error {
+	return clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, directory, store, defaultWALRotationIntentFileOpsV1())
+}
+
+// The injected operations keep the unlink/directory-sync durability boundary
+// testable without changing the public storage contract.
+func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	ops walRotationIntentFileOpsV1,
+) error {
 	if ctx == nil { return fmt.Errorf("nil WAL rotation intent context") }
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
@@ -252,12 +263,13 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 			return fmt.Errorf("authoritative WAL manifest digest differs from committed rotation intent; refusing intent cleanup")
 		}
 	}
+	if ops.remove == nil || ops.openDir == nil { return fmt.Errorf("WAL rotation intent clear file operations are not fully configured") }
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
+	if err := ops.remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
 	// Once unlink succeeds, any later failure means the directory entry's
 	// crash durability is unknown. Report that distinct state so callers do
 	// not mistake an absent path for a durably completed retirement.
-	dir, err := os.Open(directory)
+	dir, err := ops.openDir(directory)
 	if err != nil {
 		return fmt.Errorf("%w: open WAL rotation intent directory after unlink: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1, err)
 	}
@@ -270,7 +282,6 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 	}
 	return nil
 }
-
 
 // RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1 serializes
 // intent retirement with both rotation and recovery. Unlike the low-level
