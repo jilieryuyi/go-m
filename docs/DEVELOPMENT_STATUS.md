@@ -3,7 +3,7 @@
 - Added a dedicated sentinel for failures after the committed rotation intent has been unlinked but before directory durability is confirmed.
 - Directory open, Sync, and Close failures now preserve the uncertainty classification; Sync and Close causes are joined.
 - Failures before unlink remain ordinary errors. The manifest continues to be authoritative.
-- Added regression coverage for successful committed-intent retirement. Exact-HEAD tests, race detector, vet, and CI remain unverified.
+- Added an injectable filesystem-operations seam and post-unlink fault matrix for directory open, Sync, Close, and combined failures; assertions cover the uncertainty sentinel and cause preservation. Exact-HEAD tests, race detector, vet, and CI remain unverified.
 
 ## P10-451 — Keep WAL rotation phase snapshots immutable
 
