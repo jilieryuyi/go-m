@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listElementFunctions implements the scalar accessors in the M List module.
 // First and Item are demand-driven; Last must determine the end of a dynamic
@@ -18,7 +21,7 @@ func listElementFunctions() []*NativeFunction {
 			if err == nil {
 				return item, nil
 			}
-			if err == ErrListIndexOutOfRange && len(args) > 1 {
+			if errors.Is(err, ErrListIndexOutOfRange) && len(args) > 1 {
 				return args[1], nil
 			}
 			return Value{}, fmt.Errorf("List.First: %w", err)
