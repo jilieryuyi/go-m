@@ -7045,3 +7045,8 @@ does not count as additional M grammar or standard-library compatibility.
 ## P10-636 — Reservation concurrency matrix
 
 Extend retained-byte reservation verification beyond two-operation races. Acceptance requires multi-destination transfer convergence, partial-refund/transfer ordering, exact per-context balance assertions, and successful exact-HEAD formatting, unit, race, vet, and CI validation. Do not count this reliability work as new M-language feature coverage.
+
+
+## P10-637 — Blocking operator composition gate
+
+Add end-to-end tests for sequences of eager/blocking table operators. At each boundary, assert both semantic output and the expected budget equation: prior retained outputs + new output + required source-validation charges, with temporary operator working sets fully released. Expand from GroupIncremental → Distinct → SortBy to Group, Join, and other blocking operators after the baseline is validated.
