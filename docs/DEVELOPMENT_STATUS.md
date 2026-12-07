@@ -1,3 +1,10 @@
+## P10-450 — Require Prepared as the first durable WAL rotation phase
+
+- A missing rotation-intent file now accepts only the `prepared` phase; later phases require a previously persisted predecessor.
+- Added regressions proving that first-write `active_created` and `committed` intents are rejected without publishing the authoritative file.
+- Updated the committed-intent digest-mismatch fixture to persist each phase in order.
+- Exact-HEAD formatting, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
+
 ## P10-449 — Bound WAL rotation-intent reads
 
 - Added a 1 MiB maximum for the durable rotation-intent JSON document.
