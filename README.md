@@ -1361,3 +1361,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-391 — Checkpoint and retention-anchor file identity closure](docs/P10-391.md)
 
 - [P10-392 — Exact Manifest binding for WAL rotation intents](docs/P10-392.md)
+
+- [P10-393 — Monotonic WAL rotation intent timestamps](docs/P10-393.md)
