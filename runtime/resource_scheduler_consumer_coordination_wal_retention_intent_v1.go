@@ -108,7 +108,15 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 
 // SaveFile... advances one durable intent. The caller MUST hold the
 // .wal-retention.lock fence across load, proof revalidation, and this update.
-func SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionIntentV1) (retErr error) {
+func SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionIntentV1) error {
+	return saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionIntentV1,
+	syncDirectory func(string) error,
+) (retErr error) {
+	if syncDirectory == nil { return fmt.Errorf("nil WAL retention intent directory sync operation") }
 	if ctx == nil { return fmt.Errorf("nil WAL retention intent context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" { return fmt.Errorf("empty WAL retention intent directory") }
@@ -119,6 +127,12 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 	if err == nil {
 		if !equalWALRetentionIntentIdentityV1(current, next) { return fmt.Errorf("WAL retention intent identity is immutable") }
 		if next.UpdatedAt.Before(current.UpdatedAt) { return fmt.Errorf("WAL retention intent update timestamp cannot move backwards") }
+		if current.Phase == next.Phase && current.UpdatedAt.Equal(next.UpdatedAt) {
+			if err := syncDirectory(directory); err != nil {
+				return fmt.Errorf("sync WAL retention intent directory on idempotent retry: %w", err)
+			}
+			return nil
+		}
 		if walRetentionPhaseRankV1(next.Phase) < walRetentionPhaseRankV1(current.Phase) { return fmt.Errorf("WAL retention intent phase cannot move backwards") }
 		if walRetentionPhaseRankV1(next.Phase) > walRetentionPhaseRankV1(current.Phase)+1 { return fmt.Errorf("WAL retention intent phase cannot skip a durable stage") }
 	} else if !errors.Is(err, os.ErrNotExist) { return err }
@@ -142,7 +156,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL retention intent: %w", err) }
 	if err := os.Rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL retention intent: %w", err) }
 	renamed = true
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("WAL retention intent installed but directory durability is uncertain: %w", err)
 	}
 	return nil
