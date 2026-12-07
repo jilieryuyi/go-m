@@ -147,6 +147,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 			next.ThroughSequence <= current.ThroughSequence ||
 			next.CheckpointRevision < current.CheckpointRevision ||
 			next.SnapshotRevision < current.SnapshotRevision ||
+			!next.CreatedAt.UTC().After(current.CreatedAt.UTC()) ||
 			next.ManifestGeneration <= current.ManifestGeneration {
 			return fmt.Errorf("WAL retention anchor chain does not advance current anchor")
 		}
