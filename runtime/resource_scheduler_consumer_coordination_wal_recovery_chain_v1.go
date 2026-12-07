@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 )
 
@@ -29,6 +30,19 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 		return report, fmt.Errorf("validate retained WAL Anchor: %w", err)
 	}
 	if anchor.StreamID != streamID { return report, fmt.Errorf("retained WAL Anchor stream ID mismatch") }
+
+	// Replay and checkpoint publication must share one concrete coordination
+	// store instance. Merely matching revisions in two independent stores is
+	// insufficient: replay could commit effects to one store while the
+	// checkpoint CAS certifies another.
+	committerValue := reflect.ValueOf(r.Committer.Coordination)
+	storeValue := reflect.ValueOf(checkpoints.Store)
+	if !committerValue.IsValid() || !storeValue.IsValid() ||
+		committerValue.Kind() != reflect.Ptr || storeValue.Kind() != reflect.Ptr ||
+		committerValue.IsNil() || storeValue.IsNil() ||
+		committerValue.Pointer() != storeValue.Pointer() {
+		return report, fmt.Errorf("anchored WAL replay and checkpoint must use the same coordination store instance")
+	}
 
 	// Reject a stale or substituted Anchor before replay can produce any
 	// coordination side effects. CommitAnchored repeats this check at CAS time
