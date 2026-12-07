@@ -25,7 +25,9 @@ type expandListColumnIterator struct {
 }
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 	workingSet := newTableWorkingSet(ctx)
 	defer workingSet.Release()
 	for {
@@ -52,12 +54,14 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 			if it.nullPending {
 				row, err := it.withValue(NullValue(), ctx, workingSet)
 				if err != nil { return Value{}, false, it.fail(err) }
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 				it.clearPending()
 				return row, true, nil
 			}
 			if it.hasPendingItem {
 				row, err := it.withValue(it.pendingItem, ctx, workingSet)
 				if err != nil { return Value{}, false, it.fail(err) }
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 				it.pendingItem = Value{}
 				it.hasPendingItem = false
 				it.itemIndex++
