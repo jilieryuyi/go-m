@@ -28951,3 +28951,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Successful predicate decisions survive cancellation; retries resume without repeating completed callbacks.
 - Added callback-count regression coverage for cancellation immediately after a successful predicate result.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
+
+## P10-503 — Prefix predicate cancellation recovery
+
+- Added cancellation-after-successful-predicate resume coverage for `List.Skip` and predicate-based `List.RemoveFirstN`.
+- The regression verifies lazy construction, cancellation propagation, callback non-repetition on retry, suffix values, and EOF.
+- Together with P10-502, prefix and suffix predicate-removal operations have direct cancellation-resume coverage.
+- Local gofmt, focused/full tests, race, and vet remain unverified; no passing result is claimed.
