@@ -96,7 +96,7 @@ func listSliceFunctions() []*NativeFunction {
 		}),
 		stdlibFunctionWithOptional("List.RemoveFirstN", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.RemoveFirstN expects a list", ErrTypeMismatch) }
-			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipWhileCondition(a[0], a[1], ctx) }
+			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipCondition(a[0], a[1], ctx, "List.RemoveFirstN") }
 			count := int64(1)
 			var err error
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.RemoveFirstN count"); if err != nil { return Value{}, err } }
@@ -116,7 +116,7 @@ func listSliceFunctions() []*NativeFunction {
 		}),
 		stdlibFunctionWithOptional("List.Skip", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
-			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipWhileCondition(a[0], a[1], ctx) }
+			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipCondition(a[0], a[1], ctx, "List.Skip") }
 			count := int64(1)
 			var err error
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.Skip count"); if err != nil { return Value{}, err } }
@@ -256,12 +256,12 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 // listSkipWhileCondition keeps the first predicate-false item pending, then
 // streams the remainder unchanged. Successful predicate results survive a
 // cancellation boundary so user callbacks are not repeated on retry.
-func listSkipWhileCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
-	if source.Kind() != KindList { return Value{}, fmt.Errorf("List.SkipWhile list: %w", ErrTypeMismatch) }
-	if predicate.Kind() != KindFunction { return Value{}, fmt.Errorf("List.SkipWhile condition: %w", ErrTypeMismatch) }
+func listSkipCondition(source, predicate Value, context *EvaluationContext, functionName string) (Value, error) {
+	if source.Kind() != KindList { return Value{}, fmt.Errorf("%s list: %w", functionName, ErrTypeMismatch) }
+	if predicate.Kind() != KindFunction { return Value{}, fmt.Errorf("%s condition: %w", functionName, ErrTypeMismatch) }
 	if context == nil { context = NewEvaluationContext() }
 	iterator, err := NewListIterator(source, context)
-	if err != nil { return Value{}, fmt.Errorf("List.SkipWhile: %w", err) }
+	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
@@ -274,12 +274,12 @@ func listSkipWhileCondition(source, predicate Value, context *EvaluationContext)
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
-					wrapped := fmt.Errorf("List.SkipWhile item %d: %w", sourceIndex, nextErr)
+					wrapped := fmt.Errorf("%s item %d: %w", functionName, sourceIndex, nextErr)
 					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.SkipWhile")
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
 				}
 				if !ok {
-					if closeErr := finishListStreamIterator(&iterator, nil, "List.SkipWhile"); closeErr != nil { return Value{}, false, closeErr }
+					if closeErr := finishListStreamIterator(&iterator, nil, functionName); closeErr != nil { return Value{}, false, closeErr }
 					return Value{}, false, nil
 				}
 				pending, hasPending = item, true
@@ -287,13 +287,13 @@ func listSkipWhileCondition(source, predicate Value, context *EvaluationContext)
 			if skipping && !predicateCompleted {
 				result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
 				if callErr != nil {
-					wrapped := fmt.Errorf("List.SkipWhile condition item %d: %w", sourceIndex, callErr)
+					wrapped := fmt.Errorf("%s condition item %d: %w", functionName, sourceIndex, callErr)
 					if isTransientEvaluationError(callErr) { return Value{}, false, wrapped }
 					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.SkipWhile")
 				}
 				keep, valid := result.Logical()
 				if !valid {
-					wrapped := fmt.Errorf("%w: List.SkipWhile condition must return logical", ErrTypeMismatch)
+					wrapped := fmt.Errorf("%w: %s condition must return logical", ErrTypeMismatch, functionName)
 					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.SkipWhile")
 				}
 				predicateKeep, predicateCompleted = keep, true
