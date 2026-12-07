@@ -592,6 +592,7 @@ func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 		{`List.RemoveLastN({1, 2, 3}, null)`, `{1, 2}`},
 		{`List.RemoveLastN({1, 2, 3}, 0)`, `{1, 2, 3}`},
 		{`List.RemoveLastN({5, 4, 2, 6, 4}, each _ > 3)`, `{5, 4, 2}`},
+		{`List.RemoveLastN(List.Generate(() => 1, each _ < 6, each _ + 1), each _ > 3)`, `{1, 2, 3}`},
 		{`List.Skip({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
 		{`List.Skip({1, 2, 3})`, `{2, 3}`},
 		{`List.Skip({1, 2, 3}, null)`, `{2, 3}`},
