@@ -1,3 +1,7 @@
+## P10-583 — Closing a membership builder releases partial state
+
+Changed the membership builder's explicit close path to release its iterator, pending item, and every membership-index container it still owns. A completed index must be transferred with `takeListSetMembershipIndex` before the builder is closed; after transfer, close remains harmless because the builder no longer owns that map. Added a budget-boundary regression that first indexes one scalar, retains the next item as pending after a byte-limit error, closes the builder, and verifies that both the partial index and pending value are cleared. Exact-HEAD test and race-test results remain unverified.
+
 ## P10-582 — Independent membership indexes survive multiple builder teardowns
 
 Added a multi-builder regression that constructs two distinct membership indexes, completes and transfers them independently, closes both original builders, and then runs the combined Intersect filter. The expected result is `[4]`, proving that each transferred index remains independent and usable after both source builders are torn down. This is committed regression coverage; exact-HEAD Go test and race-test results remain unverified.
