@@ -625,3 +625,48 @@ func TestListTransformPipelineRetriesOnlyTheFailingDeepStage(t *testing.T) {
 			sourceCalls.Load(), firstCalls.Load(), secondCalls.Load(), thirdCalls.Load())
 	}
 }
+
+
+func TestListTransformPipelinePermanentDeepStageFailureIsMemoized(t *testing.T) {
+	source := benchmarkGeneratedList(1)
+	var firstCalls, secondCalls, thirdCalls int
+	failure := errors.New("permanent deep-stage failure")
+	first := FunctionValue(&NativeFunction{
+		Name:       "PipelinePermanentDeepFirst",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 1), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name:       "PipelinePermanentDeepSecond",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			secondCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 2), nil
+		},
+	})
+	third := FunctionValue(&NativeFunction{
+		Name:       "PipelinePermanentDeepThird",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			thirdCalls++
+			return Value{}, failure
+		},
+	})
+	value := listTransformPipelineValue(source, []Value{first, second, third})
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+			t.Fatalf("attempt %d error = %v, want permanent deep-stage failure", attempt+1, err)
+		}
+	}
+	if firstCalls != 1 || secondCalls != 1 || thirdCalls != 1 {
+		t.Fatalf("stage calls = %d/%d/%d, want 1/1/1; terminal failure must be memoized",
+			firstCalls, secondCalls, thirdCalls)
+	}
+	if value.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("permanently failed generator retained transform pipeline metadata")
+	}
+}
