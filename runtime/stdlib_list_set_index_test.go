@@ -585,3 +585,46 @@ func TestListValueSetSliceGrowthDoesNotAllocateWhenCapacityRemains(t *testing.T)
 		t.Fatalf("growth with spare capacity = (%d, %d); want (0, 4)", bytes, capacity)
 	}
 }
+
+
+func TestGrowBudgetedValueSliceReservesBeforeAllocation(t *testing.T) {
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	context := NewEvaluationContextWithLimits(nil, 10, valueSize-1)
+	grown, err := growBudgetedValueSlice(nil, context, "test")
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("growth below budget = %v, want byte-limit error", err)
+	}
+	if grown != nil {
+		t.Fatalf("failed growth returned slice with len/cap %d/%d, want nil", len(grown), cap(grown))
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("failed growth consumed %d bytes, want 0", got)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, valueSize)
+	grown, err = growBudgetedValueSlice(nil, allowed, "test")
+	if err != nil {
+		t.Fatalf("growth at exact budget: %v", err)
+	}
+	if len(grown) != 0 || cap(grown) != 1 {
+		t.Fatalf("grown slice len/cap = %d/%d, want 0/1", len(grown), cap(grown))
+	}
+	if got := allowed.BytesConsumed(); got != valueSize {
+		t.Fatalf("successful growth charged %d bytes, want %d", got, valueSize)
+	}
+}
+
+func TestGrowBudgetedValueSliceDoesNotChargeWithSpareCapacity(t *testing.T) {
+	values := make([]Value, 1, 4)
+	context := NewEvaluationContextWithLimits(nil, 10, 0)
+	grown, err := growBudgetedValueSlice(values, context, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cap(grown) != cap(values) || &grown[0] != &values[0] {
+		t.Fatal("slice with spare capacity was unexpectedly replaced")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("spare-capacity check consumed %d bytes, want 0", got)
+	}
+}
