@@ -1,3 +1,12 @@
+## P10-774 — Distinct comparer cancellation and retry state
+
+- Added regression tests for successful custom-comparer decisions followed by host cancellation and transient comparer failures.
+- Successful equality decisions survive cancellation and are committed on retry without re-invoking user code; transient comparer errors leave the fallback cursor on the same comparison.
+- Audited Distinct retained-resource transfer and Project+Distinct nested reservation/cleanup; existing tests already cover complete-balance transfer, failed transfer ownership preservation, iterator retry, and pending comparer decisions across context transfer.
+- Regression-only; no production/API/dependency/StandardLibraryVersion change.
+- Test commit: `51ad6fc`; task record: `docs/P10-774.md`.
+- Local gofmt, focused/full tests, race, vet, fuzz, and benchmarks remain unverified.
+
 ## P10-773 — projection/filter fusion and transform cancellation recovery
 
 - Added source-side cancellation/retry tests for `projectFilterTableIterator`, `filterProjectTableIterator`, and `transformTableIterator`.
