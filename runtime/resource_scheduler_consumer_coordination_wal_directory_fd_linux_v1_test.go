@@ -70,3 +70,29 @@ func TestWALDirectoryHandleRejectsUnexpectedInodeV1(t *testing.T) {
 		t.Fatal("accepted a replacement inode")
 	}
 }
+
+func TestWALDirectoryHandleRejectsFIFOWithoutBlockingV1(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if file, err := handle.openRegularFile("pipe", nil); err == nil {
+		_ = file.Close()
+		t.Fatal("accepted a FIFO as regular WAL evidence")
+	}
+}
+
+func TestWALDirectoryHandleSyncUsesPinnedDescriptorV1(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	moved := filepath.Join(root, "wal-moved")
+	if err := os.Rename(dir, moved); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	if err := handle.sync(); err != nil { t.Fatalf("sync pinned directory: %v", err) }
+}
