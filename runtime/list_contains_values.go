@@ -60,20 +60,24 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 			if _, scalar := scalarListValueKey(value); scalar {
 				if !scalarIndexReady {
 					scalarIndexReady = true
-					candidateIndex := &listValueSet{}
 					allScalar := true
-					for sourceIndex, candidate := range list.list {
+					for _, candidate := range list.list {
 						if _, ok := scalarListValueKey(candidate); !ok {
 							allScalar = false
 							break
 						}
-						if err := candidateIndex.addWithContext(candidate, context, fmt.Sprintf("%s source index item %d", name, sourceIndex)); err != nil {
-							findErr = err
-							break
-						}
 					}
-					if findErr == nil && allScalar {
-						scalarIndex = candidateIndex
+					if allScalar {
+						candidateIndex := &listValueSet{}
+						for sourceIndex, candidate := range list.list {
+							if err := candidateIndex.addWithContext(candidate, context, fmt.Sprintf("%s source index item %d", name, sourceIndex)); err != nil {
+								findErr = err
+								break
+							}
+						}
+						if findErr == nil {
+							scalarIndex = candidateIndex
+						}
 					}
 				}
 				if findErr == nil && scalarIndex != nil {
