@@ -945,22 +945,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return lazyRecordValue(fields), nil
 			}),
-			stdlibFunction("Record.Combine", []string{"records"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				records, err := a[0].ListWithContext(ctx)
-				if err != nil { return Value{}, err }
-				fields := make([]LazyRecordField, 0)
-				seen := make(map[string]struct{})
-				for i, record := range records {
-					recordFields, fieldErr := recordFieldThunks(record)
-					if fieldErr != nil { return Value{}, fmt.Errorf("Record.Combine item %d: %w", i, fieldErr) }
-					for _, field := range recordFields {
-						if _, duplicate := seen[field.Name]; duplicate { return Value{}, fmt.Errorf("Record.Combine: duplicate field %q", field.Name) }
-						seen[field.Name] = struct{}{}
-						fields = append(fields, field)
-					}
-				}
-				return lazyRecordValue(fields), nil
-			}),
+			stdlibFunction("Record.Combine", []string{"records"}, listUnary, recordCombine),
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
 			}),
