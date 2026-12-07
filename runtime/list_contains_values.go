@@ -99,6 +99,26 @@ func listEquationCriteriaFunctions(equationCriteria Value, context *EvaluationCo
 	return keySelector, comparer, nil
 }
 
+// listContainsSingleValue implements List.Contains with the same equation
+// criteria forms as the all/any membership functions.
+func listContainsSingleValue(list, value, equationCriteria Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.Contains list: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	keySelector, comparer, err := listEquationCriteriaFunctions(equationCriteria, context, "List.Contains")
+	if err != nil {
+		return Value{}, err
+	}
+	found, err := listContainsValueWithCriteria(list, value, keySelector, comparer, context, "List.Contains")
+	if err != nil {
+		return Value{}, err
+	}
+	return LogicalValue(found), nil
+}
+
 // listContainsValueWithCriteria performs one membership probe without
 // materializing the source. A unary function selects keys; a binary comparer
 // returns the three-way ordering value -1, 0, or 1.
