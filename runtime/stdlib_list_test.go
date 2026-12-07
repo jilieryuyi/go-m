@@ -811,3 +811,109 @@ func TestListPositionAllHonorsOutputBudget(t *testing.T) {
 		t.Fatalf("charged bytes = %d, want 24", got)
 	}
 }
+
+
+func TestListRangeLazyPositiveOffsetAndCount(t *testing.T) {
+	calls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 4 {
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.Range(source, 1, 2)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatalf("source calls at construction = %d, want 0", calls)
+	}
+	for index, want := range []string{"2", "3"} {
+		item, itemErr := result.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("range item %d = %s, err=%v; want %s", index, item.String(), itemErr, want)
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("source calls after two range items = %d, want 3 (one skipped plus two emitted)", calls)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 2); err != ErrListIndexOutOfRange {
+		t.Fatalf("item after bounded range = %v, want end of list", err)
+	}
+	if calls != 3 {
+		t.Fatalf("source calls after bounded range = %d, want 3 (tail must remain untouched)", calls)
+	}
+}
+
+func TestListRangeZeroCountDoesNotDemandSource(t *testing.T) {
+	calls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls++
+		return Value{}, false, ErrEvaluationRowLimit
+	}
+	result, err := listRangeValue(Value{kind: KindList, listGenerator: source}, NumberFromInt64(5), NumberFromInt64(0), true, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.String() != "{}" {
+		t.Fatalf("zero-count range = %s, want {}", result.String())
+	}
+	if calls != 0 {
+		t.Fatalf("source calls = %d, want 0", calls)
+	}
+}
+
+func TestListRangeNegativeOffsetUsesEndRelativePosition(t *testing.T) {
+	result, err := listRangeValue(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4)),
+		NumberFromInt64(-2), NumberFromInt64(1), true, NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.String(); got != "{3}" {
+		t.Fatalf("negative-offset range = %s, want {3}", got)
+	}
+}
+
+func TestListRangePreservesPendingItemAcrossOutputBudgetRetry(t *testing.T) {
+	calls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(42), true, nil
+	}
+	result, err := listRangeValue(Value{kind: KindList, listGenerator: source}, NumberFromInt64(0), NumberFromInt64(1), true, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 0)
+	if _, err := result.ListItem(tooSmall, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first read error = %v, want byte-limit error", err)
+	}
+	retry := NewEvaluationContextWithLimits(nil, 100, 24)
+	item, err := result.ListItem(retry, 0)
+	if err != nil || item.String() != "42" {
+		t.Fatalf("retried item = %s, err=%v; want 42", item.String(), err)
+	}
+	if calls != 1 {
+		t.Fatalf("source calls = %d, want 1 (pending item must not be consumed twice)", calls)
+	}
+}
