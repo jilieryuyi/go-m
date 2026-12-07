@@ -740,7 +740,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.FirstN", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.FirstN", []string{"table", "countOrCondition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
 				var result *Table
@@ -748,14 +748,16 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if a[1].Kind() == KindFunction {
 					result, err = table.FirstNRowsByConditionLazy(a[1])
 				} else {
-					var count int
-					count, err = tableWindowCount(a[1], "Table.FirstN")
-					if err == nil { result, err = table.TakeRowsLazy(count) }
+					count, countErr := tableWindowCount(a[1], "Table.FirstN")
+					if countErr != nil { return Value{}, countErr }
+					result, err = tableViewApplyOperation(table, tableViewHandlerValue(table, "OnTake"), NumberFromInt64(int64(count)), ctx, func() (*Table, error) {
+						return table.TakeRowsLazy(count)
+					})
 				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.Skip", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.Skip", []string{"table", "countOrCondition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
 				var result *Table
@@ -763,9 +765,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if a[1].Kind() == KindFunction {
 					result, err = table.SkipRowsByConditionLazy(a[1])
 				} else {
-					var count int
-					count, err = tableWindowCount(a[1], "Table.Skip")
-					if err == nil { result, err = table.SkipRowsLazy(count) }
+					count, countErr := tableWindowCount(a[1], "Table.Skip")
+					if countErr != nil { return Value{}, countErr }
+					result, err = tableViewApplyOperation(table, tableViewHandlerValue(table, "OnSkip"), NumberFromInt64(int64(count)), ctx, func() (*Table, error) {
+						return table.SkipRowsLazy(count)
+					})
 				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
