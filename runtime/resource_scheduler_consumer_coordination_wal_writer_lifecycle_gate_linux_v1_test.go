@@ -70,8 +70,7 @@ func TestWALWriterLifecycleGateV1ChildHoldsUntilKilled(t *testing.T) {
 		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
 		if err != nil { t.Fatalf("child acquire gate: %v", err) }
 		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { t.Fatalf("child ready marker: %v", err) }
-		_ = release
-		for { time.Sleep(time.Hour) }
+		for { _ = release; time.Sleep(time.Hour) }
 	}
 
 	dir := t.TempDir()
