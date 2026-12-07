@@ -1,3 +1,9 @@
+## P10-467 — Confirm durable absence after WAL cleanup retirement
+
+- Fixed a durability gap: when retirement replay observes an absent cleanup tombstone, it now synchronizes the containing WAL directory before returning success. This closes the case where a prior unlink succeeded but its directory sync failed.
+- Added private injectable retirement filesystem operations and regressions for pre-unlink sync failure, post-unlink sync failure, and retry-time sync confirmation.
+- Runtime and tests are committed; local Go execution is unavailable in this workflow. Exact-HEAD gofmt, focused/full tests, race, vet, and CI are not yet verified.
+
 ## P10-466 — Fresh-process replay of Prepared WAL cleanup
 
 - Added a subprocess regression for the crash window after ownership-sidecar unlink and before the Prepared tombstone advances to SidecarRemoved.
