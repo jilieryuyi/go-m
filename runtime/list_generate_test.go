@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -678,3 +679,92 @@ func TestListGenerateMultipleCanceledWaitersLeaveLiveWaiterUnaffected(t *testing
 	}
 }
 
+
+
+func TestListGenerateBudgetsConditionCallbackBeforeInvocation(t *testing.T) {
+	conditionCalls := 0
+	initial := FunctionValue(stdlibFunction("budget.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("budget.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		conditionCalls++
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("budget.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(2), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, int64(unsafe.Sizeof(Value{}))-1)
+	_, err = generated.ListItem(ctx, 0)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("condition callback error = %v, want byte-limit error", err)
+	}
+	if conditionCalls != 0 {
+		t.Fatalf("condition calls = %d, want 0", conditionCalls)
+	}
+}
+
+func TestListGenerateBudgetsNextCallbackBeforeInvocation(t *testing.T) {
+	nextCalls := 0
+	initial := FunctionValue(stdlibFunction("budget.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("budget.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("budget.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		nextCalls++
+		return NumberFromInt64(2), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := generated.ListItem(NewEvaluationContext(), 0); err != nil || got.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; want 1", got.String(), err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, int64(unsafe.Sizeof(Value{}))-1)
+	_, err = generated.ListItem(ctx, 1)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("next callback error = %v, want byte-limit error", err)
+	}
+	if nextCalls != 0 {
+		t.Fatalf("next calls = %d, want 0", nextCalls)
+	}
+}
+
+func TestListGenerateBudgetsSelectorAfterCondition(t *testing.T) {
+	conditionCalls, selectorCalls := 0, 0
+	initial := FunctionValue(stdlibFunction("budget.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("budget.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		conditionCalls++
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("budget.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(2), nil
+	}))
+	selector := FunctionValue(stdlibFunction("budget.selector", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		selectorCalls++
+		return NumberFromInt64(10), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next, selector}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, int64(unsafe.Sizeof(Value{})))
+	_, err = generated.ListItem(ctx, 0)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("selector callback error = %v, want byte-limit error", err)
+	}
+	if conditionCalls != 1 {
+		t.Fatalf("condition calls = %d, want 1", conditionCalls)
+	}
+	if selectorCalls != 0 {
+		t.Fatalf("selector calls = %d, want 0", selectorCalls)
+	}
+}
