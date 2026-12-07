@@ -1935,6 +1935,7 @@ type p10487CancelDuringTableIterator struct {
     row Value
     nextCalls int
     closeCalls int
+    closeErr error
 }
 
 func (it *p10487CancelDuringTableIterator) Next(_ *EvaluationContext) (Value, bool, error) {
@@ -1948,7 +1949,7 @@ func (it *p10487CancelDuringTableIterator) Next(_ *EvaluationContext) (Value, bo
 
 func (it *p10487CancelDuringTableIterator) Close() error {
     it.closeCalls++
-    return nil
+    return it.closeErr
 }
 
 func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
@@ -1956,7 +1957,8 @@ func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
     if err != nil { t.Fatal(err) }
     host, cancel := context.WithCancel(context.Background())
     defer cancel()
-    source := &p10487CancelDuringTableIterator{cancel: cancel, row: row}
+    closeFailure := errors.New("cancelled table iterator cleanup failed")
+    source := &p10487CancelDuringTableIterator{cancel: cancel, row: row, closeErr: closeFailure}
     table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
         return source, nil
     })
@@ -1965,8 +1967,8 @@ func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
         Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
     }}}
     matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(host))
-    if matches || !errors.Is(checkErr, context.Canceled) {
-        t.Fatalf("cancelled table type check = (%v, %v), want false and context.Canceled", matches, checkErr)
+    if matches || !errors.Is(checkErr, context.Canceled) || !errors.Is(checkErr, closeFailure) {
+        t.Fatalf("cancelled table type check = (%v, %v), want cancellation and cleanup causes", matches, checkErr)
     }
     if source.nextCalls != 1 {
         t.Fatalf("iterator Next calls = %d, want 1 after cancellation", source.nextCalls)
