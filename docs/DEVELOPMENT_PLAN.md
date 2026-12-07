@@ -7167,3 +7167,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 
 Implemented and registered `List.Range(list, offset, optional count)` in the List module. Positive offsets are lazy and bounded counts do not demand the source tail; negative offsets are end-relative and require source materialization. Zero count avoids source demand. Output budget failures preserve a pending item for retry with a fresh EvaluationContext. StandardLibraryVersion is 91. Tests cover source-level invocation, demand boundaries, negative offsets, and retry behavior. Formatting, Go tests, race, vet, and exact-HEAD Actions remain unverified until executed.
 
+
+## P10-677 — List.Range argument and boundary conformance
+
+1. Expand invalid scalar argument coverage and assert no source demand for malformed offset/count values.
+2. Cover offsets beyond both ends, negative suffix semantics, omitted count, and explicit null count.
+3. Verify negative-offset output allocation is rejected before publication and leaves no partial output charge.
+4. Keep StandardLibraryVersion unchanged because the public intrinsic surface did not change.
+5. Next: inspect list iterator ownership/close behavior for range adapters, then run formatting, focused/full tests, race, and vet on the exact resulting HEAD.
+
