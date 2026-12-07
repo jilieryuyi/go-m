@@ -28764,3 +28764,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added startup integration tests for committed-intent retirement + cleanup, Prepared tombstone replay before intent reconciliation, standalone tombstone replay after intent retirement, and reappeared-sidecar rejection.
 - Fixed the cleanup test fixture to materialize its sealed segment in the WAL directory for recovery verification.
 - Tombstone retirement and preventing a later rotation from overtaking pending cleanup remain open. Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified. See `docs/P10-463.md`.
+
+
+- P10-463 follow-up lifecycle fence: `RotateFileResourceRecoveryTaskConsumerWALV1` now refuses to begin a new generation while a cleanup tombstone exists. This prevents a later Manifest publication from invalidating the prior tombstone's exact target digest and stranding its sidecar. Added a regression proving the Manifest, sidecar, and tombstone remain unchanged when rotation is blocked.
