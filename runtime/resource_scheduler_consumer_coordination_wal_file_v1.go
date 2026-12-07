@@ -241,12 +241,22 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 // race identity creation.
 func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() error {
 	identityPath := w.path + ".identity"
-	data, err := os.ReadFile(identityPath)
-	if err == nil {
-		info, statErr := os.Lstat(identityPath)
-		if statErr != nil { return fmt.Errorf("stat WAL identity sidecar: %w", statErr) }
+	info, statErr := os.Lstat(identityPath)
+	if statErr == nil {
 		if !info.Mode().IsRegular() { return fmt.Errorf("WAL identity sidecar is not a regular file") }
-		if err := os.Chmod(identityPath, 0600); err != nil { return fmt.Errorf("secure WAL identity sidecar: %w", err) }
+		file, openErr := os.Open(identityPath)
+		if openErr != nil { return fmt.Errorf("open WAL identity sidecar: %w", openErr) }
+		openedInfo, fileStatErr := file.Stat()
+		if fileStatErr != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
+			_ = file.Close()
+			if fileStatErr != nil { return fmt.Errorf("stat opened WAL identity sidecar: %w", fileStatErr) }
+			return fmt.Errorf("WAL identity sidecar changed while opening")
+		}
+		if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure WAL identity sidecar: %w", err) }
+		data, readErr := io.ReadAll(file)
+		closeErr := file.Close()
+		if readErr != nil { return fmt.Errorf("read WAL identity sidecar: %w", readErr) }
+		if closeErr != nil { return fmt.Errorf("close WAL identity sidecar: %w", closeErr) }
 		value := strings.TrimSpace(string(data))
 		decoded, decodeErr := hex.DecodeString(value)
 		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
@@ -255,7 +265,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		w.instanceID = value
 		return nil
 	}
-	if !errors.Is(err, os.ErrNotExist) { return fmt.Errorf("read WAL identity sidecar: %w", err) }
+	if !errors.Is(statErr, os.ErrNotExist) { return fmt.Errorf("stat WAL identity sidecar: %w", statErr) }
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil { return fmt.Errorf("generate WAL instance identity: %w", err) }
 	value := hex.EncodeToString(raw[:])
@@ -277,7 +287,6 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 	}
 	w.instanceID = value
 	return nil
-}
 
 // WALIdentity returns the durable random identity stored in the sidecar.
 func (w *FileResourceRecoveryTaskConsumerWALV1) WALIdentity() (string, error) {
