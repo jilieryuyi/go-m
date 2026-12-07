@@ -29997,3 +29997,10 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Scope limitation: this is an initial subset, not full Power Query `Table.View` compatibility. Handlers such as `GetType`, `GetRowCount`, `OnTake`, `OnSkip`, projection/filter/sort/join handlers and connector query folding are not implemented. No remote query-folding optimizer is implied.
 - Commits: runtime `af5e0ff`, iterator-context fix `4a6afae`, retry-safety fix `1956839`, standard-library registration `a49d134`, semantic registry `fd2792d`, runtime tests `e23ee86`, retry test correction `7a70242`, semantic tests `f9018f6` and `212a683`, final runtime tests `f59faaa`.
 - Validation: no local Go test execution was available during this batch. After the final commit, the GitHub Actions query returned no visible workflow runs; local Go tests were not executed. A pushed commit alone is not evidence that tests pass.
+
+## P10-758 — Table.View OnJoin argument contract
+
+- Added an M-source integration regression that validates all five OnJoin callback arguments together: left-side indicator, both input tables, receiving-view key list, and inner join kind.
+- The callback returns a deliberately reduced table only when the complete argument contract matches; otherwise it raises an M error.
+- Regression-only change; no runtime behavior, public API, dependency, or StandardLibraryVersion change.
+- Formatting, focused/full tests, race, vet, fuzz, and exact-HEAD CI were not executed. No passing validation is claimed.
