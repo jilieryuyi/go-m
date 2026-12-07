@@ -10,6 +10,7 @@ import (
 type resourceRecoveryTaskConsumerWALProcessIdentityV1 struct {
 	PID        int
 	StartTicks uint64
+	BootID string
 	State      byte
 }
 
