@@ -275,21 +275,129 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 // the condition remains true. A dynamic source must be completed to determine
 // its final item; known-length sources only force the tested suffix.
 func listLastNCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
-	if context == nil { context = NewEvaluationContext() }
-	length, err := source.ListLengthWithContext(context)
-	if err != nil { return Value{}, fmt.Errorf("List.LastN length: %w", err) }
-	start := length
-	for index := length-1; index >= 0; index-- {
-		item, itemErr := source.ListItem(context, index)
-		if itemErr != nil { return Value{}, fmt.Errorf("List.LastN item %d: %w", index, itemErr) }
-		result, callErr := invokeHostFunction(predicate, []Value{item}, context)
-		if callErr != nil { return Value{}, fmt.Errorf("List.LastN predicate item %d: %w", index, callErr) }
-		keep, valid := result.Logical()
-		if !valid { return Value{}, fmt.Errorf("%w: List.LastN condition must return logical", ErrTypeMismatch) }
-		if !keep { break }
-		start = index
+	if source.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.LastN list: %w", ErrTypeMismatch)
 	}
-	return listSliceView(source, start, length-start), nil
+	if predicate.Kind() != KindFunction {
+		return Value{}, fmt.Errorf("List.LastN condition: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+
+	// Suffix discovery is deferred until the result is consumed. The pending
+	// item and completed predicate result survive transient failures so a
+	// retry never repeats a successful callback.
+	generator := &listGeneratorData{}
+	var length int64
+	var scanIndex int64
+	var suffixStart int64
+	var outputIndex int64
+	var lengthKnown bool
+	var scanComplete bool
+	var pending Value
+	var hasPending bool
+	var predicateCompleted bool
+	var predicateKeep bool
+	var terminalErr error
+
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
+		if callContext == nil {
+			callContext = context
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+
+		if !lengthKnown {
+			discoveredLength, err := source.ListLengthWithContext(callContext)
+			if err != nil {
+				wrapped := fmt.Errorf("List.LastN length: %w", err)
+				if isTransientEvaluationError(err) {
+					return Value{}, false, wrapped
+				}
+				terminalErr = wrapped
+				return Value{}, false, terminalErr
+			}
+			length = discoveredLength
+			scanIndex = length - 1
+			suffixStart = length
+			lengthKnown = true
+		}
+
+		for !scanComplete && scanIndex >= 0 {
+			if !hasPending {
+				item, err := source.ListItem(callContext, scanIndex)
+				if err != nil {
+					wrapped := fmt.Errorf("List.LastN item %d: %w", scanIndex, err)
+					if isTransientEvaluationError(err) {
+						return Value{}, false, wrapped
+					}
+					terminalErr = wrapped
+					return Value{}, false, terminalErr
+				}
+				pending, hasPending = item, true
+			}
+			if !predicateCompleted {
+				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
+				if err != nil {
+					wrapped := fmt.Errorf("List.LastN predicate item %d: %w", scanIndex, err)
+					if isTransientEvaluationError(err) {
+						return Value{}, false, wrapped
+					}
+					terminalErr = wrapped
+					return Value{}, false, terminalErr
+				}
+				keep, valid := result.Logical()
+				if !valid {
+					terminalErr = fmt.Errorf("%w: List.LastN condition must return logical", ErrTypeMismatch)
+					return Value{}, false, terminalErr
+				}
+				predicateKeep, predicateCompleted = keep, true
+			}
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			if !predicateKeep {
+				suffixStart = scanIndex + 1
+				scanComplete = true
+				pending, hasPending = Value{}, false
+				predicateCompleted, predicateKeep = false, false
+				break
+			}
+			suffixStart = scanIndex
+			scanIndex--
+			pending, hasPending = Value{}, false
+			predicateCompleted, predicateKeep = false, false
+		}
+		if scanIndex < 0 {
+			scanComplete = true
+		}
+		if !scanComplete {
+			return Value{}, false, nil
+		}
+		if outputIndex >= length-suffixStart {
+			return Value{}, false, nil
+		}
+		item, err := source.ListItem(callContext, suffixStart+outputIndex)
+		if err != nil {
+			wrapped := fmt.Errorf("List.LastN output item %d: %w", suffixStart+outputIndex, err)
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
+			terminalErr = wrapped
+			return Value{}, false, terminalErr
+		}
+		outputIndex++
+		return item, true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}, nil
 }
 
 // listSkipCountView returns a lazy suffix after removing a fixed prefix.
