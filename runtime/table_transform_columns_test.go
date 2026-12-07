@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"errors"
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -238,5 +239,40 @@ func TestStandardLibraryTableTransformColumnsExplicitOperationOverridesDefault(t
 	got := evalWithStandardLibrary(t, `Table.ToRows(Table.TransformColumns(Table.FromRows({{3, 5}}, {"a", "b"}), {{"a", each _ + 1}}, each _ * 2))`).String()
 	if got != `{{4, 10}}` {
 		t.Fatalf("explicit operation/default transformation result = %s, want {{4, 10}}", got)
+	}
+}
+
+func TestTableTransformColumnsClosureCallbackPromotesMError(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("CallbackResult", ErrorValue("column transform failed", NullValue())); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`Table.TransformColumns(Table.FromRows({{1}}, {"id"}), {{"id", each CallbackResult}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate lazy transform: %v", err)
+	}
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("result kind = %v, want table", value.Kind())
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next = (ok=%v, err=%v), want propagated M callback error", ok, err)
+	} else {
+		var mErr *MError
+		if !errors.As(err, &mErr) {
+			t.Fatalf("error = %T %v, want *MError", err, err)
+		}
 	}
 }
