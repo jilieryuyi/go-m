@@ -25,6 +25,7 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1 struct {
  ProcessStatus string
  CreatedAt time.Time
  MetadataIssue string
+ RemovalIssue string
 }
 
 type ResourceRecoveryTaskConsumerWALReaderLeaseReportV1 struct {
