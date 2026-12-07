@@ -28767,3 +28767,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - P10-463 follow-up lifecycle fence: `RotateFileResourceRecoveryTaskConsumerWALV1` now refuses to begin a new generation while a cleanup tombstone exists. This prevents a later Manifest publication from invalidating the prior tombstone's exact target digest and stranding its sidecar. Added a regression proving the Manifest, sidecar, and tombstone remain unchanged when rotation is blocked.
+
+
+- P10-463 tombstone lifecycle completion: added safe retirement for `SidecarRemoved` records. Under the existing retention -> reader gate -> rotation lock, retirement revalidates exact Manifest generation/name/digest and confirms the sidecar remains absent, then unlinks the tombstone with directory sync barriers. Rotation now retires a completed tombstone before publishing the next generation; Prepared/ambiguous records still block rotation. Added tests for Prepared rejection, successful retirement, and reappeared-sidecar rejection.
