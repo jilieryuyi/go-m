@@ -1,3 +1,7 @@
+## P10-773 — projection/filter fusion and transform cancellation recovery
+
+Added source-side cancellation recovery coverage for project/filter fusion in both execution orders and for the generic transform wrapper. Next audit Distinct and Project+Distinct retry state, especially custom comparer callbacks, pending equality decisions, and retained-byte reservation transfer across EvaluationContexts.
+
 ## P10-772 — fused filter cancellation and retry invariants
 
 Added regression coverage for fused SelectRows pending-row retention across source-side cancellation and transient predicate failure. Next extend the same checks to project/filter fusion and fused transform/distinct wrappers, with emphasis on retaining partially computed projection fields and callback results.
