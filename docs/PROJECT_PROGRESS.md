@@ -1,3 +1,7 @@
+## P10-693 — Flat semi-join support
+
+Implemented the two semi-join variants for flat Table.Join. LeftSemi returns each matching left row once; RightSemi returns each matching right row once, retaining right-input order. The non-retained side is omitted from the output schema, so overlapping column names do not create false duplicate-column errors. The standard library now exports JoinKind.LeftSemi = 6 and JoinKind.RightSemi = 7, Table.Join accepts both values, and StandardLibraryVersion is 93. NestedJoin remains restricted to its existing six kinds. Added runtime and M-level regression tests. Test, race, vet, fuzz, formatting, and CI results remain unverified.
+
 ## P10-692 — Snapshot ownership for lazy Join key plans
 
 JoinLazy now snapshots both key-column argument slices when the lazy plan is created. Previously the iterator factory copied them only when iteration began, leaving a window where caller mutation could alter the retained plan. Added a regression test that mutates both source slices before materialization and verifies the original key columns still drive the join. No public API or compatibility version changed. Exact-HEAD gofmt, tests, race, vet, fuzz, and Actions are unverified.
