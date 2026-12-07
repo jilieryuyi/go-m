@@ -76,6 +76,9 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 		t.Fatalf("after retry: candidate=%d generator calls=%d source reads=%d, want 2/2/1",
 			iterator.candidateIndex, produced, source.nextCalls)
 	}
+	if iterator.pendingEquality != nil || iterator.pendingEqualityActive {
+		t.Fatal("completed candidate retained stale composite equality state")
+	}
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
 		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, got)
 	}
