@@ -331,3 +331,57 @@ func TestClosingOneDynamicListIteratorDoesNotAffectAnother(t *testing.T) {
 		t.Fatalf("shared generator calls=%d, want 1", calls)
 	}
 }
+
+
+func TestIndependentListIteratorsUseIsolatedBudgetsForSharedCachedItem(t *testing.T) {
+	producerCalls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		producerCalls++
+		if index >= 1 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(777), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	limitedContext := NewEvaluationContextWithLimits(nil, 1, 1024)
+	if err := limitedContext.consumeRows(1); err != nil {
+		t.Fatal(err)
+	}
+	limited, err := NewListIterator(list, limitedContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthyContext := NewEvaluationContextWithLimits(nil, 1, 1024)
+	healthy, err := NewListIterator(list, healthyContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := limited.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("limited iterator = (ok=%t, err=%v), want row limit", ok, err)
+	}
+	if limited.Remaining() != -1 {
+		t.Fatalf("limited iterator remaining = %d, want -1", limited.Remaining())
+	}
+
+	item, ok, err := healthy.Next()
+	if err != nil || !ok || item.String() != "777" {
+		t.Fatalf("healthy iterator = (%v, %t, %v), want (777, true, nil)", item, ok, err)
+	}
+	if healthyContext.RowsConsumed() != 1 {
+		t.Fatalf("healthy rows consumed = %d, want 1", healthyContext.RowsConsumed())
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 1, 1024)
+	item, ok, err = limited.NextWithContext(retryContext)
+	if err != nil || !ok || item.String() != "777" {
+		t.Fatalf("limited retry = (%v, %t, %v), want cached (777, true, nil)", item, ok, err)
+	}
+	if retryContext.RowsConsumed() != 1 {
+		t.Fatalf("retry rows consumed = %d, want 1", retryContext.RowsConsumed())
+	}
+	if producerCalls != 1 {
+		t.Fatalf("generator calls = %d, want one shared production", producerCalls)
+	}
+}
