@@ -4112,3 +4112,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - A budget-rejected cursor can retry the same cached item with a fresh context after another cursor consumes it.
 - No production behavior changed. Overall progress remains approximately 38% (33–43%, low confidence).
 - Test execution, formatting, race, vet, and exact-HEAD CI remain unverified.
+
+
+## 2026-12-07 P10-537 — List.Generate transition retry correctness
+
+- Fixed the successful-`next`-callback cancellation boundary: the new state is committed before the post-callback cancellation is surfaced, so a fresh consumer resumes at condition evaluation without repeating a completed state transition.
+- This is a narrow lazy-runtime correctness improvement, not a broad language-compatibility milestone. Retain the conservative whole-project estimate at approximately 38% (plausible range 33–43%, low confidence); the capability-weighted inventory remains approximately 40.75% before the existing uncertainty discount.
+- P10-537 code and regression test are committed. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; do not count the regression as validated until those checks run.
