@@ -32,14 +32,21 @@ type FileResourceRecoveryTaskConsumerWALV1 struct {
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecoveryTaskConsumerWALV1, error) {
+	return OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(path, 0)
+}
+
+// OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1 opens one active segment
+// whose sequence space continues after previousSequence. Existing frames must
+// be strictly later than that boundary.
+func OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
+	path string, previousSequence uint64,
+) (*FileResourceRecoveryTaskConsumerWALV1, error) {
 	if path == "" { return nil, fmt.Errorf("WAL path must not be empty") }
 	absolute, err := filepath.Abs(path)
 	if err != nil { return nil, fmt.Errorf("resolve WAL path: %w", err) }
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
 		return nil, fmt.Errorf("create WAL directory: %w", err)
 	}
-	// Normalize symlinked parent directories and an existing WAL symlink so
-	// alternate path spellings converge on the same lock-file name.
 	if resolved, resolveErr := filepath.EvalSymlinks(absolute); resolveErr == nil {
 		absolute = resolved
 	} else if errors.Is(resolveErr, os.ErrNotExist) {
@@ -50,8 +57,8 @@ func OpenFileResourceRecoveryTaskConsumerWALV1(path string) (*FileResourceRecove
 		return nil, fmt.Errorf("resolve WAL path symlinks: %w", resolveErr)
 	}
 	w := &FileResourceRecoveryTaskConsumerWALV1{
-		path: absolute,
-		lockPath: absolute + ".lock",
+		path: absolute, lockPath: absolute + ".lock",
+		lastSequence: previousSequence,
 		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	}
 	if err := w.acquireWriterLock(); err != nil { return nil, err }
@@ -215,8 +222,12 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 		last = frame.Sequence
 	}
 	if _, err := file.Seek(0, io.SeekEnd); err != nil { _ = file.Close(); return fmt.Errorf("seek WAL append position: %w", err) }
+	if last != 0 && last <= w.lastSequence {
+		_ = file.Close()
+		return fmt.Errorf("%w: recovered segment ends at %d, previous segment ends at %d", ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence, last, w.lastSequence)
+	}
 	w.file = file
-	w.lastSequence = last
+	if last != 0 { w.lastSequence = last }
 	return nil
 }
 
