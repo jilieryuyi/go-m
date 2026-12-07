@@ -18,6 +18,13 @@ func eagerCompositeFingerprint(value Value) (string, bool) {
 // checking cancellation during traversal and reserving its row cost atomically.
 // Unsupported lazy values do not consume rows because they use structural equality.
 func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContext) (string, bool, error) {
+	// Account for the initial scratch buffer before allocating it. The final
+	// fingerprint is separately charged when it becomes a persistent index key.
+	if context != nil {
+		if err := context.consumeBytes(128); err != nil {
+			return "", false, err
+		}
+	}
 	var encoded strings.Builder
 	encoded.Grow(128)
 	var appendValue func(Value, int) bool
@@ -85,6 +92,20 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			// M record equality is field-name based and ignores declaration
 			// order. Canonicalize a shallow copy so equal records share keys
 			// without mutating the immutable-by-convention Value.
+			// Sorting needs a shallow field slice. Reserve its backing storage before
+			// copying so large Records cannot bypass the evaluation byte limit.
+			if context != nil && len(current.record) > 0 {
+				const recordFieldScratchBytes int64 = 32
+				count := int64(len(current.record))
+				if count > int64(^uint64(0)>>1)/recordFieldScratchBytes {
+					fingerprintErr = ErrEvaluationByteLimit
+					return false
+				}
+				if err := context.consumeBytes(count * recordFieldScratchBytes); err != nil {
+					fingerprintErr = err
+					return false
+				}
+			}
 			fields := append([]RecordField(nil), current.record...)
 			sort.Slice(fields, func(i, j int) bool {
 				return fields[i].Name < fields[j].Name
