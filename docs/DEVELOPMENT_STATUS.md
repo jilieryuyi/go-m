@@ -1,3 +1,10 @@
+## P10-635 — Concurrent retained-reservation ownership verification
+
+- Added repeated Transfer-versus-Release races, asserting that the token and both contexts finish with zero retained balance regardless of which operation linearizes first.
+- Added repeated Reserve-versus-Transfer races, asserting that the full accumulated balance is owned by the destination context and is refunded exactly once.
+- This extends the shared reservation lifecycle matrix across FillUp, Join, and Distinct; no runtime semantics were changed.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-634 — Distinct reservation transfer and Group audit
 
 - Migrated Distinct retained-resource context switching to retainedByteReservation.Transfer; removed duplicate token migration logic.
