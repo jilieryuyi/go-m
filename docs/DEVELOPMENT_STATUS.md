@@ -29888,3 +29888,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Every operation has exact-budget success and one-byte-under rejection cases. Rejection must return ErrEvaluationByteLimit without retaining output bytes.
 - Runtime semantics unchanged; this stage protects the existing reserve-before-allocation invariant.
 - Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed.
+
+
+## P10-676 — Correct Group hash-index accounting regression diagnostic
+
+- Corrected the expected-value text in the blocking Group hash-index byte assertion: the asserted value is 200 bytes, so the failure message now reports `want 200` rather than the stale `want 208`.
+- No runtime semantics changed. This keeps a future failure report consistent with the deterministic accounting contract already asserted by the test.
+- The preceding Actions run (47928065748) failed all five jobs, including runner smoke, unit tests, static analysis/race, Unicode validation, and fuzzing. The job-log endpoint returned BlobNotFound, so the run is non-diagnostic and cannot establish whether source tests passed or failed.
+- A rerun of that run also failed all five jobs without accessible logs. Treat this as infrastructure/setup uncertainty, not a code verdict. Local Go tests, race, vet, and fuzz campaigns remain unexecuted here.
