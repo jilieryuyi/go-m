@@ -62,9 +62,11 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 	var foundInList bool
 	var completedOutput Value
 	var hasCompletedOutput bool
+	var terminalErr error
 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if terminalErr != nil { return Value{}, false, terminalErr }
 		for {
 			if hasCompletedOutput {
 				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -78,10 +80,11 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				if nextErr != nil {
 					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex, nextErr)
 					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
+					terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
+					return Value{}, false, terminalErr
 				}
 				if !ok {
-					if closeErr := finishListStreamIterator(&iterator, nil, "List."+operation); closeErr != nil { return Value{}, false, closeErr }
+					if closeErr := finishListStreamIterator(&iterator, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
 					return Value{}, false, nil
 				}
 				pending = item
@@ -101,7 +104,8 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			if compareErr != nil {
 				wrapped := fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
 				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
-				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
+				terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
+					return Value{}, false, terminalErr
 			}
 			if duplicate {
 				pending = Value{}
@@ -153,7 +157,8 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			}
 			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
-				return Value{}, false, finishListStreamIterator(&iterator, err, "List."+operation)
+				terminalErr = finishListStreamIterator(&iterator, err, "List."+operation)
+				return Value{}, false, terminalErr
 			}
 			// The membership set is already mutated. Keep the output in a
 			// durable pending slot until the generator successfully publishes it;
