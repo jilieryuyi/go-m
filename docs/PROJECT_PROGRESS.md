@@ -4594,3 +4594,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added regressions proving that list expansion resumes without rereading its source, and record expansion does not evaluate later selected fields after cancellation but completes them on retry.
 - Together with P10-561, ExpandListColumn, ExpandRecordColumn, and ExpandTableColumn now have explicit cancellation boundaries around source acquisition, lazy field evaluation, and (for nested-table expansion) iterator opening and row publication.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-563 — TransformRows cancellation-safe row and result handoff
+
+- Added a cancellation checkpoint after the source iterator is opened and after a source row is acquired. If a factory or source cancels the consumer while returning a usable cursor/row, TransformRows retains ownership and defers cursor advancement, row charging, and callback execution until a fresh context is used.
+- Added a pending-result slot. If the user transform callback successfully returns a value while canceling the consumer, TransformRows retains that completed result and publishes it on retry without invoking user code a second time.
+- Added regressions for source-yield cancellation and callback-success-plus-cancellation. They assert that the callback is not started under an already canceled context and that a completed callback result is not replayed.
+- This aligns the memoized TransformRows generator more closely with the table transform iterator's pending-row/pending-result contract.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
