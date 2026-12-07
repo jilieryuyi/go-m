@@ -28934,3 +28934,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 ## P10-467 CI observation
 
 - Push workflow run 14352 (`47777270905`) for the retirement sync-failure regression commit completed with all five jobs marked failure: unit tests, lexer/parser fuzz, pinned Unicode, runner/artifact smoke, and static/race. The job listing exposed no step summaries; the failure cause is unknown. No test pass is claimed.
+
+## P10-501 — List removal and predicate-skip conformance
+
+- Added source-level regressions for numeric and predicate overloads of `List.RemoveFirstN` and `List.RemoveLastN`, including zero-count behavior.
+- Added `List.Skip` predicate coverage and verified omitted/null count defaults to skipping one item.
+- Added rejection tests for predicates that return non-logical values.
+- Implementation is unchanged in this batch; this is executable regression coverage for the P10-500 runtime surface.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified. No passing result is claimed.
+- Follow-up: cancellation-after-predicate callback-count tests and `List.RemoveLastN` suffix-scan cancellation/budget-retry coverage.
