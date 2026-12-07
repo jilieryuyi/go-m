@@ -42,6 +42,7 @@ func TestListSetOperationsPublishIndexedOutputAfterCancellation(t *testing.T) {
 	}
 
 	for _, test := range cases {
+		test := test
 		t.Run(test.name, func(t *testing.T) {
 			for checkpoint := int32(1); checkpoint <= 32; checkpoint++ {
 				result := evaluateListExpressionWithSource(t, test.expression, test.source)
