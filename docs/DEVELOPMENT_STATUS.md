@@ -29116,3 +29116,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - `ListWithContext` and dynamic `ListLengthWithContext` now defer Close for the iterator they own, covering success and every error/early-return path.
 - Added a regression verifying Close clears list/context references, is idempotent, and makes subsequent Next return clean exhaustion.
 - No public API or dependency changes. Exact-HEAD formatting, focused/full tests, race detector, and vet remain unverified.
+
+
+## P10-533 — Release ListIterator references at EOF
+
+- ListIterator now releases its retained list Value and construction EvaluationContext on normal EOF for both known-length and dynamic lists; index/length metadata remains available and Remaining stays zero.
+- Explicit Close remains the early-exit cleanup path; exhausting a cursor does not close the shared generator.
+- Added static and dynamic EOF regressions, including exactly-once producer EOF probing on repeated Next calls.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
