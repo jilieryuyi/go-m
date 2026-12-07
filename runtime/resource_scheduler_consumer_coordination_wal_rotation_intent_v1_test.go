@@ -366,3 +366,36 @@ func TestWALRotationIntentRetirementV1ReleasesLifecycleLocksAfterIntentLoadFailu
 		}
 	}
 }
+
+
+func TestLoadWALRotationIntentV1RejectsDuplicateJSONKeys(t *testing.T) {
+	fixtures := []struct {
+		name string
+		data string
+	}{
+		{
+			name: "duplicate top-level phase",
+			data: `{"version":1,"phase":"prepared","phase":"committed"}`,
+		},
+		{
+			name: "duplicate nested sealed identity",
+			data: `{"sealed_segment":{"id":"first","i\\u0064":"second"}}`,
+		},
+		{
+			name: "escaped-equivalent top-level key",
+			data: `{"version":1,"versio\\u006e":1}`,
+		},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, ".wal-rotation.intent.json")
+			if err := os.WriteFile(path, []byte(fixture.data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir); err == nil {
+				t.Fatal("loader accepted duplicate JSON object keys")
+			}
+		})
+	}
+}
