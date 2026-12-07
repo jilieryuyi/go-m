@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-380 — Anchor atomic-publication failures and Prepared recovery
+
+- Added injectable Anchor persistence operations for temp creation, chmod, write, file Sync, Close, Rename, and directory Sync; production defaults remain standard filesystem calls.
+- Added seven independent failure-injection cases, verifying pre-Rename cleanup and idempotent retry after uncertain post-Rename directory durability.
+- Added an executor restart test for the crash window after target Manifest publication but before Prepared advances to ManifestPublished; exact target digest and retained-history boundary are revalidated before cleanup.
+- Local Go tests and exact-HEAD CI remain unverified; Actions still produces no step records/logs.
+- See [P10-380](P10-380.md).
+
 ## P10-379 — Deterministic unlink and directory-sync failure recovery
 
 - Refactored the public finalizer through a private operation-injected implementation; production defaults remain `os.Remove` and the existing directory fsync helper.
