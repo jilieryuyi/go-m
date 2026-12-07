@@ -3971,3 +3971,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Scope clarification recorded: process lock-recovery Journal and WAL rotation Intent are distinct durable records; no incorrect cross-link fields were added to the lock-recovery Journal.
 - Overall Go-M estimate remains approximately 38% (33–43%, low confidence); this is a focused persistence-integrity improvement, not a language-compatibility milestone.
 - Exact-HEAD formatting, compilation, focused/full tests, race detector, vet, and CI are unverified.
+
+
+- P10-444 follow-up also rejects unknown top-level and nested WAL Manifest fields before canonical digest use. This preserves a single schema interpretation for the persisted manifest bytes.
