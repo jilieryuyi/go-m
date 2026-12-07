@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -10,9 +11,18 @@ type matchingRowsTestIterator struct {
 	index int
 	closeCalls int
 	closeErr error
+	nextCalls int
+	nextErr error
+	nextErrOnce bool
 }
 
 func (it *matchingRowsTestIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextErr != nil {
+		err := it.nextErr
+		if it.nextErrOnce { it.nextErr = nil }
+		return Value{}, false, err
+	}
 	if it.index >= len(it.rows) { return Value{}, false, nil }
 	row := it.rows[it.index]
 	it.index++
@@ -148,4 +158,56 @@ func TestMatchingRowsCloseErrorIsReplayedWithoutReclosingSource(t *testing.T) {
 	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, closeFailure) {
 		t.Fatalf("Next after failed Close=(ok=%v, err=%v), want cached close failure", ok, nextErr)
 	}
+}
+
+
+func TestMatchingRowsPermanentSourceErrorClosesAndCachesCombinedError(t *testing.T) {
+	sourceFailure := errors.New("matching rows source read failed")
+	closeFailure := errors.New("matching rows source cleanup failed")
+	source := &matchingRowsTestIterator{nextErr: sourceFailure, closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return source, nil })
+	if err != nil { t.Fatal(err) }
+	result, err := table.RemoveMatchingRowsLazy(NewEvaluationContext(), nil, NullValue())
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, sourceFailure) || !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want source and cleanup errors", ok, firstErr)
+	}
+	_, ok, replayErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(replayErr, sourceFailure) || !errors.Is(replayErr, closeFailure) {
+		t.Fatalf("terminal replay=(ok=%v, err=%v), want both original causes", ok, replayErr)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("source calls Next=%d Close=%d, want 1 and 1", source.nextCalls, source.closeCalls)
+	}
+	if closeErr := iterator.Close(); !errors.Is(closeErr, closeFailure) {
+		t.Fatalf("Close after terminal error=%v, want cached cleanup failure", closeErr)
+	}
+}
+
+func TestMatchingRowsTransientSourceErrorCanBeRetried(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)})
+	source := &matchingRowsTestIterator{rows: []Value{row}, nextErr: context.Canceled, nextErrOnce: true}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return source, nil })
+	if err != nil { t.Fatal(err) }
+	result, err := table.RemoveMatchingRowsLazy(NewEvaluationContext(), nil, NullValue())
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if _, ok, firstErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want transient cancellation", ok, firstErr)
+	}
+	got, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if retryErr != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want row", ok, retryErr) }
+	id, found, err := got.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.String() != "41" { t.Fatalf("retry row id=%v found=%v err=%v", id, found, err) }
+	if source.nextCalls != 2 || source.closeCalls != 0 {
+		t.Fatalf("source calls Next=%d Close=%d, want 2 and 0 before EOF", source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
