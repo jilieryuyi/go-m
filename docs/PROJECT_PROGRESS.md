@@ -1,3 +1,11 @@
+## P10-710 — Trust exact scalar-key buckets and avoid repeated semantic comparisons
+
+The streaming Join iterator now records whether its current candidates came from an exact scalar-key hash bucket. Since the type-tagged scalar key encoding is the bucket key itself, every row in that bucket has the same encoded join key as the probe. The iterator can therefore accept those candidates without re-reading join fields and running a second semantic equality pass. Composite keys continue to use the existing semantic fallback comparison.
+
+This preserves candidate ordering, multiplicity, outer/semi/anti join state transitions, and stats accounting. The optimization relies only on exact Go string map-key equality; it does not use a lossy hash-only match.
+
+Added a focused streaming regression test for duplicate scalar-key candidates and output ordering. Existing hash-versus-composite equivalence and cancellation/retry fallback tests remain the semantic safety net. Go formatting and tests have not been run in this session.
+
 ## P10-709 — Remove per-row temporary slices from Join key extraction
 
 Refactored scalar key encoding into a shared writeTableValueKey helper. tableRowKey now reads each join-key field and appends its type-tagged representation directly to a strings.Builder, instead of first allocating a temporary []Value for every build and probe row. tableValuesKey uses the same encoder, preserving the exact key format and composite-value fallback behavior.
