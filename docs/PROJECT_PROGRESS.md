@@ -3982,3 +3982,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added positive and negative regressions: matching digest completes recovery; mismatching digest preserves the source Manifest and the unadvanced intent.
 - This closes a specific gap in the existing source/target digest binding; it does not establish broader M language compatibility.
 - Overall Go-M estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD Go validation and CI remain unverified.
+
+
+- P10-445 CI observation: push run 14198 (`47763857285`) failed in all five jobs, including runner/artifact smoke. GitHub exposed no job steps or logs, so the cause remains unknown; no passing test result is claimed.
