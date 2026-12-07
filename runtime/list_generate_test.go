@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -396,3 +397,91 @@ func TestListGenerateTerminalPathsReleaseProducer(t *testing.T) {
 		})
 	}
 }
+
+func TestListGenerateCanceledWaiterDoesNotAbortSharedProducer(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	initial := FunctionValue(stdlibFunction("test.blockingInitial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		close(started)
+		<-release
+		return NumberFromInt64(41), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(42), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	producerResult := make(chan error, 1)
+	go func() {
+		value, itemErr := generated.ListItem(NewEvaluationContext(), 0)
+		if itemErr == nil && value.String() != "41" {
+			itemErr = fmt.Errorf("producer value = %s, want 41", value.String())
+		}
+		producerResult <- itemErr
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("producer callback did not start")
+	}
+
+	waiterHost, cancelWaiter := context.WithCancel(context.Background())
+	waiterResult := make(chan error, 1)
+	go func() {
+		_, itemErr := generated.ListItem(NewEvaluationContextWithContext(waiterHost), 0)
+		waiterResult <- itemErr
+	}()
+
+	generator := generated.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancelWaiter()
+			close(release)
+			t.Fatal("second consumer did not enter the producer wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelWaiter()
+	select {
+	case waiterErr := <-waiterResult:
+		if !errors.Is(waiterErr, context.Canceled) {
+			close(release)
+			t.Fatalf("canceled waiter error = %v, want context.Canceled", waiterErr)
+		}
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("canceled waiter did not wake promptly")
+	}
+
+	close(release)
+	select {
+	case producerErr := <-producerResult:
+		if producerErr != nil {
+			t.Fatalf("shared producer failed after waiter cancellation: %v", producerErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("shared producer did not complete")
+	}
+
+	// The successfully published item remains available to a fresh consumer.
+	got, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "41" {
+		t.Fatalf("fresh consumer item = %s, err=%v; want 41", got.String(), err)
+	}
+}
+
