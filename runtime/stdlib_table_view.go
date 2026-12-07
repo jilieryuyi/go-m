@@ -39,7 +39,15 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			value = Value{}
-			err = fmt.Errorf("Table.View handler panicked: %v", recovered)
+			// A callback panic is normally a permanent handler failure, but it
+			// must not turn a canceled consumer into a terminal failure. Keep
+			// cancellation retryable even when the callback panics while
+			// unwinding its own work.
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				err = contextErr
+			} else {
+				err = fmt.Errorf("Table.View handler panicked: %v", recovered)
+			}
 		}
 	}()
 	if handler.Kind() != KindFunction {
