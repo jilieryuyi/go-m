@@ -167,3 +167,21 @@ func TestWALRetentionIntentV1IdempotentSaveRetriesDirectorySync(t *testing.T) {
 		t.Fatalf("successful retry synchronized directory %d times, want 1", calls)
 	}
 }
+
+ 
+func TestWALRetentionIntentV1ManifestDigestPairValidation(t *testing.T) {
+	intent := validWALRetentionIntentForTestV1()
+	// Zero digests remain accepted for pre-digest V1 intents already persisted
+	// by earlier releases.
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		t.Fatalf("legacy V1 intent without manifest digests rejected: %v", err)
+	}
+	intent.SourceManifestHash = [32]byte{1}
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil {
+		t.Fatal("intent accepted only one of source/target manifest digests")
+	}
+	intent.TargetManifestHash = [32]byte{2}
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		t.Fatalf("intent with paired manifest digests rejected: %v", err)
+	}
+}
