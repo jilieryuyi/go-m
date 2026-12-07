@@ -173,3 +173,36 @@ func TestWALCommitterV1PersistsSequenceAcrossCoordinationRestart(t *testing.T) {
 		t.Fatalf("reopened WAL effect=%+v", effect)
 	}
 }
+
+
+func TestWALCommitterV1PersistsIndependentStreamSequences(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+
+	// Two independent WAL streams may legitimately start at sequence one for
+	// the same task. Their coordination identities must remain distinct.
+	if err := coordination.CommitWALFencedStream(ctx, token, "stream-alpha", 1, "effect-alpha", []byte("alpha")); err != nil {
+		t.Fatalf("commit first stream: %v", err)
+	}
+	if err := coordination.CommitWALFencedStream(ctx, token, "stream-beta", 1, "effect-beta", []byte("beta")); err != nil {
+		t.Fatalf("commit second stream with reused sequence: %v", err)
+	}
+	for _, tc := range []struct{ stream, effect, payload string }{
+		{"stream-alpha", "effect-alpha", "alpha"},
+		{"stream-beta", "effect-beta", "beta"},
+	} {
+		got, ok, err := coordination.GetWALCommitStream(ctx, token.GroupID, token.TaskID, tc.stream, 1)
+		if err != nil || !ok { t.Fatalf("lookup %s: ok=%v err=%v", tc.stream, ok, err) }
+		if got.WALStreamID != tc.stream || got.EffectID != tc.effect || string(got.Payload) != tc.payload {
+			t.Fatalf("wrong stream commit for %s: %+v", tc.stream, got)
+		}
+	}
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		t.Fatalf("snapshot with independent WAL stream sequences is invalid: %v", err)
+	}
+}
