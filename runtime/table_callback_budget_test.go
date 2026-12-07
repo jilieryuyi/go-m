@@ -3,7 +3,10 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
+
+func valueSlotSize() uintptr { return unsafe.Sizeof(Value{}) }
 
 func budgetProbeFunction(name string, calls *int, observedBytes *int64) Value {
 	return FunctionValue(&NativeFunction{
