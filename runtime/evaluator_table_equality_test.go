@@ -57,6 +57,7 @@ type equalityCloseTrackingIterator struct {
 	rows []Value
 	index int
 	closed bool
+	closeErr error
 }
 
 func (it *equalityCloseTrackingIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -71,7 +72,7 @@ func (it *equalityCloseTrackingIterator) Next(context *EvaluationContext) (Value
 func (it *equalityCloseTrackingIterator) Close() error {
 	it.closed = true
 	it.rows = nil
-	return nil
+	return it.closeErr
 }
 
 func TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails(t *testing.T) {
@@ -209,5 +210,35 @@ func TestTableEqualityReleasesTemporarySchemaIndexBudget(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes retained after table equality = %d, want 0", got)
+	}
+}
+
+
+func TestValuesEqualWithContextPropagatesIteratorCloseErrors(t *testing.T) {
+	leftCloseErr := errors.New("left table iterator close failed")
+	rightCloseErr := errors.New("right table iterator close failed")
+	leftRow, err := RecordValue(RecordField{Name: "value", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	rightRow, err := RecordValue(RecordField{Name: "value", Value: NumberFromInt64(2)})
+	if err != nil { t.Fatal(err) }
+
+	leftIterator := &equalityCloseTrackingIterator{rows: []Value{leftRow}, closeErr: leftCloseErr}
+	rightIterator := &equalityCloseTrackingIterator{rows: []Value{rightRow}, closeErr: rightCloseErr}
+	left, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	equal, err := valuesEqualWithContext(TableValue(left), TableValue(right), NewEvaluationContext())
+	if equal { t.Fatal("different table rows unexpectedly compared equal") }
+	if !errors.Is(err, leftCloseErr) || !errors.Is(err, rightCloseErr) {
+		t.Fatalf("equality error = %v, want both iterator close errors", err)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("iterators closed: left=%t right=%t, want both", leftIterator.closed, rightIterator.closed)
 	}
 }
