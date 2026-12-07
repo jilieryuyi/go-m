@@ -61,17 +61,6 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 			state = Value{}
 			return Value{}, false, err
 		}
-		invoke := func(function Value, parameters []Value, label string) (Value, error) {
-			value, err := invokeHostFunction(function, parameters, callContext)
-			if contextErr := callContext.HostContext().Err(); contextErr != nil {
-				return Value{}, contextErr
-			}
-			if err != nil {
-				return Value{}, fmt.Errorf("List.Generate %s: %w", label, err)
-			}
-			return value, nil
-		}
-
 		if !initialized {
 			initial, err := invokeHostFunction(args[0], nil, callContext)
 			if err != nil {
