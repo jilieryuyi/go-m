@@ -59,6 +59,14 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		}
 	}()
 
+	// A prior attempt may have unlinked the committed intent successfully
+	// but failed its directory fsync. Synchronize before observing the intent
+	// namespace so a retry repairs that uncertain durability boundary before
+	// starting or retiring another transaction.
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+		return fmt.Errorf("sync WAL directory before retention recovery: %w", err)
+	}
+
 	// Recover an interrupted transaction before planning another one. A
 	// committed intent may be retired only while holding the same fence.
 	intent, intentErr := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute)
