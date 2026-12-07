@@ -287,6 +287,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 	}
 	w.instanceID = value
 	return nil
+}
 
 // WALIdentity returns the durable random identity stored in the sidecar.
 func (w *FileResourceRecoveryTaskConsumerWALV1) WALIdentity() (string, error) {
