@@ -13,8 +13,8 @@ import (
 type cancelAfterErrContext struct {
 	context.Context
 	cancel context.CancelFunc
-	limit int32
-	calls atomic.Int32
+	limit  int32
+	calls  atomic.Int32
 }
 
 func newCancelAfterErrContext(limit int32) *cancelAfterErrContext {
@@ -31,9 +31,9 @@ func (ctx *cancelAfterErrContext) Err() error {
 
 func TestListSetOperationsPublishIndexedOutputAfterCancellation(t *testing.T) {
 	cases := []struct {
-		name string
+		name       string
 		expression string
-		source Value
+		source     Value
 	}{
 		{name: "distinct", expression: "List.Distinct(source)", source: ListValue(NumberFromInt64(7))},
 		{name: "union", expression: "List.Union(source)", source: ListValue(ListValue(NumberFromInt64(7)))},
@@ -66,13 +66,12 @@ func TestListSetOperationsPublishIndexedOutputAfterCancellation(t *testing.T) {
 	}
 }
 
-
 func TestListSetOperationSupportsConcurrentIndependentIterators(t *testing.T) {
 	cases := []struct {
-		name string
+		name       string
 		expression string
-		source Value
-		want []string
+		source     Value
+		want       []string
 	}{
 		{name: "distinct", expression: "List.Distinct(source)", source: ListValue(NumberFromInt64(1), NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)), want: []string{"1", "2", "3"}},
 		{name: "union", expression: "List.Union(source)", source: ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(2)), ListValue(NumberFromInt64(2), NumberFromInt64(3))), want: []string{"1", "2", "3"}},
@@ -81,6 +80,7 @@ func TestListSetOperationSupportsConcurrentIndependentIterators(t *testing.T) {
 	}
 
 	for _, test := range cases {
+		test := test
 		t.Run(test.name, func(t *testing.T) {
 			result := evaluateListExpressionWithSource(t, test.expression, test.source)
 			const consumers = 2
