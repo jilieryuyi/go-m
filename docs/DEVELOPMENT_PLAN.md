@@ -1,3 +1,7 @@
+## P10-766 — Cancellation precedence over permanent Table.View callback errors
+
+Make consumer cancellation win over an ordinary callback error so cancellation is not swallowed by permanent-error fallback. Cover GetRows retry and prevent second-side OnJoin dispatch after cancellation. Next review panic/M-error paths under canceled contexts and rerun focused/full validation when Actions runners recover.
+
 ## P10-765 — Table.View exact callback-budget boundary and context normalization
 
 Ensure callback contexts are non-nil and OnJoin's key-list plus five-argument tuple reservations have a precise boundary test. Next audit all Table.View handler shapes for consistent accounting and double charging; run focused and full validation once Actions runner execution is available.
