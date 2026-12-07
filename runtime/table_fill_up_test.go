@@ -369,16 +369,16 @@ func TestTableFillUpRetainedBudgetTransfersAcrossRepeatedContextRetries(t *testi
 	final := NewEvaluationContextWithLimits(nil, 10, 512)
 	if err := iterator.reserveRetainedBytes(first, 128); err != nil { t.Fatal(err) }
 	if err := iterator.reserveRetainedBytes(second, 0); err != nil { t.Fatal(err) }
-	if got := first.BytesConsumed(); got != 0 { t.Fatalf("first context after transfer = %d, want 0", got) }
-	if got := second.BytesConsumed(); got != 128 { t.Fatalf("second context after transfer = %d, want 128", got) }
+	if err := first.consumeBytes(512); err != nil { t.Fatalf("first context retained stale reservation: %v", err) }
+	if err := second.consumeBytes(385); !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("second context did not retain transferred 128-byte charge: %v", err) }
 	if err := iterator.reserveRetainedBytes(tooSmall, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer error = %v, want byte limit", err)
 	}
-	if got := second.BytesConsumed(); got != 0 { t.Fatalf("second context after failed transfer = %d, want 0", got) }
+	if err := second.consumeBytes(512); err != nil { t.Fatalf("second context retained stale reservation after failed transfer: %v", err) }
 	if err := iterator.reserveRetainedBytes(final, 0); err != nil { t.Fatalf("final retry transfer: %v", err) }
-	if got := final.BytesConsumed(); got != 128 { t.Fatalf("final context reservation = %d, want 128", got) }
+	if err := final.consumeBytes(385); !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("final context did not own transferred charge: %v", err) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := final.BytesConsumed(); got != 0 { t.Fatalf("final context after Close = %d, want 0", got) }
+	if err := final.consumeBytes(512); err != nil { t.Fatalf("Close did not release final context reservation: %v", err) }
 }
 
 func TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce(t *testing.T) {
@@ -392,10 +392,10 @@ func TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce(t *testing.T
 	if err := iterator.reserveRetainedBytes(ctx, 160); err != nil { t.Fatal(err) }
 	iterator.rowsCapacityBytes = 64
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after Close = %d, want 0", got) }
+	if err := ctx.consumeBytes(512); err != nil { t.Fatalf("Close did not release retained reservations: %v", err) }
 	if iterator.rows != nil || iterator.output != nil || iterator.hasPendingRow {
 		t.Fatal("Close did not clear retained row/output state")
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after repeated Close = %d, want 0", got) }
+	if err := ctx.consumeBytes(512); err != nil { t.Fatalf("repeated Close changed released budget: %v", err) }
 }
