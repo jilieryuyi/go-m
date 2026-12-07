@@ -1,0 +1,48 @@
+//go:build linux && (amd64 || arm64)
+
+package runtime
+
+import (
+ "errors"
+ "os"
+ "os/exec"
+ "testing"
+ "time"
+)
+
+func TestWALPIDFDV1TracksCurrentProcess(t *testing.T) {
+ fd,err:=openResourceRecoveryTaskConsumerWALPIDFDV1(os.Getpid())
+ if errors.Is(err,errResourceRecoveryTaskConsumerWALPIDFDUnsupportedV1) { t.Skipf("pidfd unavailable: %v",err) }
+ if err!=nil { t.Fatal(err) }
+ defer closeResourceRecoveryTaskConsumerWALPIDFDV1(fd)
+ exited,err:=resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd)
+ if err!=nil { t.Fatal(err) }
+ if exited { t.Fatal("current process pidfd reported exited") }
+}
+
+func TestWALPIDFDV1TracksChildExit(t *testing.T) {
+ command:=exec.Command("sh","-c","sleep 30")
+ if err:=command.Start(); err!=nil { t.Skipf("start helper process: %v",err) }
+ fd,err:=openResourceRecoveryTaskConsumerWALPIDFDV1(command.Process.Pid)
+ if errors.Is(err,errResourceRecoveryTaskConsumerWALPIDFDUnsupportedV1) {
+  _=command.Process.Kill(); _=command.Wait()
+  t.Skipf("pidfd unavailable: %v",err)
+ }
+ if err!=nil { _=command.Process.Kill(); _=command.Wait(); t.Fatal(err) }
+ defer closeResourceRecoveryTaskConsumerWALPIDFDV1(fd)
+ exited,err:=resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd)
+ if err!=nil { t.Fatal(err) }
+ if exited { t.Fatal("running child pidfd reported exited") }
+ if err:=command.Process.Kill(); err!=nil { t.Fatal(err) }
+ if err:=command.Wait(); err!=nil {
+  var exitErr *exec.ExitError
+  if !errors.As(err,&exitErr) { t.Fatal(err) }
+ }
+ if err:=waitResourceRecoveryTaskConsumerWALPIDFDExitV1(fd,time.Now().Add(2*time.Second));err!=nil {
+  t.Fatalf("pidfd did not report child exit: %v",err)
+ }
+}
+
+func TestWALPIDFDV1RejectsInvalidPID(t *testing.T) {
+ if _,err:=openResourceRecoveryTaskConsumerWALPIDFDV1(0);err==nil { t.Fatal("expected invalid PID error") }
+}
