@@ -117,9 +117,15 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 		if _, err := invokeTableViewFunction(it.handlers.onAccess, context); err != nil {
 			return fmt.Errorf("Table.View OnAccess: %w", err)
 		}
+		// Commit a successful callback before checking cancellation. If the
+		// callback completed its side effect and canceled the caller, a retry
+		// must not invoke OnAccess a second time.
 		it.onAccessDone = true
 	} else {
 		it.onAccessDone = true
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return err
 	}
 	if it.rows == nil {
 		rows := it.source
@@ -133,7 +139,12 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 				return fmt.Errorf("Table.View GetRows returned a table with a different schema")
 			}
 		}
+		// Retain a successfully resolved row source before observing
+		// cancellation. A retry can then continue without replaying GetRows.
 		it.rows = rows
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return err
 	}
 	inner, err := it.rows.Iterate()
 	if err != nil { return err }
