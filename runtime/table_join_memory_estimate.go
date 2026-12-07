@@ -82,7 +82,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	if len(rightKeys) == 0 {
 		return estimate, fmt.Errorf("EstimateJoinBuildMemory requires at least one key column")
 	}
-	if kind < JoinKindInner || kind > JoinKindRightAnti {
+	if kind < JoinKindInner || kind > JoinKindRightSemi {
 		return estimate, fmt.Errorf("unsupported join kind %d", kind)
 	}
 	if right.iteratorFactory != nil {
@@ -100,7 +100,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	estimate.HashIndexBase = tableHashIndexBaseBytes
 	estimate.Hashable = true
 	estimate.CompositeFallbackAt = -1
-	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti || kind == JoinKindRightSemi {
 		trackingBytes, sizeErr := tableJoinMatchTrackingBytes(len(right.rows))
 		if sizeErr != nil { return JoinBuildMemoryEstimate{}, sizeErr }
 		estimate.RightMatchTracking = trackingBytes
