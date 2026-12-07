@@ -1,3 +1,4 @@
+- [P10-753 — Table.View OnTake / OnSkip dispatch](docs/P10-753.md)
 - [P10-752 — Table.View handler compatibility boundaries](docs/P10-752.md)
 - [P10-751 — Table.View handler invocation semantics](docs/P10-751.md)
 - [P10-750 — M-source Table.View pipeline coverage](docs/P10-750.md)
