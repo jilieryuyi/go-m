@@ -24,7 +24,24 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	return finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
+		ctx, directory, store, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+}
+
+// The operation seam keeps unlink and directory durability failures
+// deterministic in tests without changing the public finalization contract.
+func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	removeFile func(string) error,
+	syncDirectory func(string) error,
 ) (retErr error) {
+	if removeFile == nil || syncDirectory == nil {
+		return fmt.Errorf("WAL retention finalization operations are required")
+	}
 	if ctx == nil {
 		return fmt.Errorf("nil WAL retention finalization context")
 	}
@@ -172,14 +189,14 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
 			return fmt.Errorf("retained WAL segment %q changed identity before removal", segment.ID)
 		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("remove retained WAL segment %q: %w", segment.ID, err)
 		}
 		removedAny = true
 	}
 	// Sync even when every file was already absent: this closes the crash
 	// window where an earlier unlink succeeded but its directory sync failed.
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+	if err := syncDirectory(absolute); err != nil {
 		return fmt.Errorf("sync WAL directory after retained-file removal: %w", err)
 	}
 	_ = removedAny // retained for diagnostics/debugger inspection without changing semantics.
