@@ -217,7 +217,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 		if !ok { return true, nil }
-		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth)
+		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth+1)
 		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
 		if !rowMatches { return false, nil }
 		rowIndex++
