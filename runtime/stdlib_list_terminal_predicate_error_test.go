@@ -42,7 +42,7 @@ func TestListPredicateRemovalCachesPermanentPredicateErrors(t *testing.T) {
 			}
 
 			for attempt := 0; attempt < 2; attempt++ {
-				_, got := value.ListItem(NewEvaluationContext(nil), 0)
+				_, got := value.ListItem(NewEvaluationContext(), 0)
 				if !errors.Is(got, permanent) {
 					t.Fatalf("attempt %d error = %v, want permanent predicate failure", attempt+1, got)
 				}
