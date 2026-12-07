@@ -7055,3 +7055,8 @@ Add end-to-end tests for sequences of eager/blocking table operators. At each bo
 ## P10-638 — NestedJoin resource accounting
 
 Align eager NestedJoin's temporary index accounting with streaming Join. Charge hash bucket and composite fallback slice capacity slack before allocation, use shared checked key and match-tracking estimators, and cover arithmetic boundaries. Follow-up: audit other eager operators for slices/maps whose geometric allocation exceeds their logical entry count.
+
+
+## P10-639 — ExpandTableColumn working-set accounting
+
+Audit lazy expansion operators for simultaneous temporary vectors. For each row, reserve detached source fields, selected nested fields, and output fields independently before allocation; use checked item arithmetic and account for dynamic-width records. Extend the same lifetime analysis to ExpandRecordColumn, ExpandListColumn, and Unpivot.
