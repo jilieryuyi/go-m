@@ -6871,3 +6871,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Verify FirstN/Take/Range early termination releases iterator-held references promptly, including when the consumer abandons the result before requesting EOF.
 3. Add cancellation and row-budget retry tests for independent iterators sharing a generator.
 4. Obtain a successful exact-HEAD CI run and diagnose any failing workflow jobs before claiming validation.
+
+
+## Next batch after P10-517
+
+1. Inspect adapter-owned iterator lifetime on consumer abandonment; decide whether explicit close/cancel ownership belongs in the public List generator contract or a dedicated stream wrapper.
+2. Add row-budget exhaustion and retry tests for two independent iterators sharing one dynamic generator.
+3. Add error-boundary tests for Range and Skip where the source fails during offset traversal versus output traversal.
+4. Diagnose failing CI jobs from accessible logs or reproduce locally; do not mark the branch green without exact-HEAD evidence.
