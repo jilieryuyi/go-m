@@ -40,3 +40,17 @@ func TestEvaluationByteReservationRejectsInvalidGrowth(t *testing.T) {
         t.Fatalf("invalid reservation mutated state: %+v", reservation)
     }
 }
+
+func TestEvaluationByteReservationGrowthFailureKeepsExistingCharge(t *testing.T) {
+    ctx := NewEvaluationContextWithLimits(nil, 10, 160)
+    reservation := evaluationByteReservation{}
+    if err := reservation.Reserve(ctx, 128); err != nil { t.Fatal(err) }
+    if err := reservation.Reserve(ctx, 64); !errors.Is(err, ErrEvaluationByteLimit) {
+        t.Fatalf("growth error = %v, want byte limit", err)
+    }
+    if reservation.bytes != 128 || reservation.context != ctx {
+        t.Fatalf("reservation after failed growth = %+v, want existing 128-byte charge", reservation)
+    }
+    reservation.Release()
+    if err := ctx.consumeBytes(160); err != nil { t.Fatalf("Release did not return existing charge: %v", err) }
+}
