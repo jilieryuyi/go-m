@@ -35,6 +35,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		if terminalErr != nil { return Value{}, false, terminalErr }
+		if callContext == nil { callContext = NewEvaluationContext() }
 		if !outerCollected {
 			for {
 				candidate, ok, nextErr := outer.NextWithContext(callContext)
@@ -65,11 +66,17 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			// for this lazy operation. Reserve their backing storage before
 			// allocating either slice so large argument lists cannot bypass the
 			// evaluation byte budget.
-			builderBytes := int64(len(remaining)) * int64(unsafe.Sizeof(listSetMembershipBuilder{}))
-			membershipBytes := int64(len(remaining)) * int64(unsafe.Sizeof(listValueSet{}))
-			if len(remaining) > 0 && (builderBytes/int64(len(remaining)) != int64(unsafe.Sizeof(listSetMembershipBuilder{})) ||
-				membershipBytes/int64(len(remaining)) != int64(unsafe.Sizeof(listValueSet{})) ||
-				builderBytes > int64(^uint64(0)>>1)-membershipBytes) {
+			builderSize := int64(unsafe.Sizeof(listSetMembershipBuilder{}))
+			membershipSize := int64(unsafe.Sizeof(listValueSet{}))
+			maxInt64 := int64(^uint64(0) >> 1)
+			count := int64(len(remaining))
+			if (builderSize > 0 && count > maxInt64/builderSize) ||
+				(membershipSize > 0 && count > maxInt64/membershipSize) {
+				return Value{}, false, ErrEvaluationByteLimit
+			}
+			builderBytes := count * builderSize
+			membershipBytes := count * membershipSize
+			if builderBytes > maxInt64-membershipBytes {
 				return Value{}, false, ErrEvaluationByteLimit
 			}
 			if err := callContext.consumeBytes(builderBytes + membershipBytes); err != nil {
