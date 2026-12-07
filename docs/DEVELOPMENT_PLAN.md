@@ -6973,3 +6973,10 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add M-source regressions for empty inputs, generated inputs, invalid arguments, and early termination.
 - [ ] Implement optional equation-criteria overloads with M-compatible comparison callback semantics.
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before acceptance.
+
+## P10-549 — Build validation gate
+
+- [x] Repair missing separators in standard-library module registration.
+- [x] Record the observed workflow failure mode and validation limitation.
+- [ ] Obtain a runner-backed workflow execution with job steps and logs.
+- [ ] Verify formatting, full tests, vet, and race detector before expanding the next compatibility surface.
