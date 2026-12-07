@@ -887,9 +887,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 				fields = append(fields, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })})
 				return lazyRecordValue(fields), nil
 			}),
-			stdlibFunction("Record.RemoveFields", []string{"record", "fields"}, nil, recordRemoveFields),
-			stdlibFunction("Record.SelectFields", []string{"record", "fields"}, nil, recordSelectFields),
-			stdlibFunction("Record.RenameFields", []string{"record", "renames"}, nil, recordRenameFields),
+			stdlibFunctionWithOptional("Record.RemoveFields", []string{"record", "fields", "missingField"}, []int{2}, recordRemoveFields),
+			stdlibFunctionWithOptional("Record.SelectFields", []string{"record", "fields", "missingField"}, []int{2}, recordSelectFields),
+			stdlibFunctionWithOptional("Record.RenameFields", []string{"record", "renames", "missingField"}, []int{2}, recordRenameFields),
 			stdlibFunction("Record.Combine", []string{"records"}, listUnary, recordCombine),
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
@@ -1039,9 +1039,9 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Record.HasFields": {[]string{"record", "any"}, "logical"},
 		"Record.FieldNames": {[]string{"record"}, "list"},
 		"Record.AddField": {[]string{"record", "text", "any"}, "record"},
-		"Record.RemoveFields": {[]string{"record", "any"}, "record"},
-		"Record.SelectFields": {[]string{"record", "any"}, "record"},
-		"Record.RenameFields": {[]string{"record", "list"}, "record"},
+		"Record.RemoveFields": {[]string{"record", "any", "number"}, "record"},
+		"Record.SelectFields": {[]string{"record", "any", "number"}, "record"},
+		"Record.RenameFields": {[]string{"record", "list", "number"}, "record"},
 		"Record.Combine": {[]string{"list"}, "record"},
 		"Value.Metadata": {[]string{"any"}, "record"},
 		"Value.RemoveMetadata": {[]string{"any"}, "any"},
