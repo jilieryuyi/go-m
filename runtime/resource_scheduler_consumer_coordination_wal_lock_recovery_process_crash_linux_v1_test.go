@@ -1,0 +1,137 @@
+//go:build linux
+
+package runtime
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+	"path/filepath"
+	"testing"
+)
+
+const (
+	walRecoveryCrashStageEnvV1 = "GO_M_WAL_RECOVERY_CRASH_STAGE_V1"
+	walRecoveryCrashPathEnvV1 = "GO_M_WAL_RECOVERY_CRASH_PATH_V1"
+	walRecoveryCrashPreparedExitV1 = 91
+	walRecoveryCrashQuarantinedExitV1 = 92
+	walRecoveryCrashOriginalRemovedExitV1 = 93
+	walRecoveryCrashCompleteExitV1 = 94
+)
+
+func TestWALRecoveryCrashBoundaryHelperV1(t *testing.T) {
+	stage := os.Getenv(walRecoveryCrashStageEnvV1)
+	if stage == "" { return }
+	path := os.Getenv(walRecoveryCrashPathEnvV1)
+	if path == "" { os.Exit(89) }
+
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { os.Exit(88) }
+
+	if stage == "prepared" {
+		now := time.Now().UTC()
+		journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+			Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+			OperationID: "abcdef0123456789abcdef0123456789",
+			CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+			MetadataSHA256: report.MetadataSHA256, PID: report.PID,
+			RecordedStartTicks: report.RecordedStartTicks, RecordedBootID: report.RecordedBootID,
+			Phase: "prepared",
+		}
+		journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+		if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { os.Exit(87) }
+		os.Exit(walRecoveryCrashPreparedExitV1)
+	}
+
+	syncCalls := 0
+	syncDirectory := func(string) error {
+		syncCalls++
+		switch stage {
+		case "quarantined":
+			if syncCalls == 1 { os.Exit(walRecoveryCrashQuarantinedExitV1) }
+		case "original-removed":
+			if syncCalls == 2 { os.Exit(walRecoveryCrashOriginalRemovedExitV1) }
+		}
+		return nil
+	}
+	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, syncDirectory)
+	if err != nil { os.Exit(86) }
+	if stage == "complete" { os.Exit(walRecoveryCrashCompleteExitV1) }
+	os.Exit(85)
+}
+
+func TestWALRecoveryRestartsAfterSubprocessCrashAtDurablePhasesV1(t *testing.T) {
+	cases := []struct {
+		stage string
+		exitCode int
+		phase string
+	}{
+		{stage:"prepared", exitCode:walRecoveryCrashPreparedExitV1, phase:"prepared"},
+		{stage:"quarantined", exitCode:walRecoveryCrashQuarantinedExitV1, phase:"quarantined"},
+		{stage:"original-removed", exitCode:walRecoveryCrashOriginalRemovedExitV1, phase:"original-removed"},
+		{stage:"complete", exitCode:walRecoveryCrashCompleteExitV1, phase:"complete"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.stage, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+			reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+				return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+			}
+			report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+			if err != nil { t.Fatal(err) }
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryCrashBoundaryHelperV1$")
+			cmd.Env = append(os.Environ(),
+				walRecoveryCrashStageEnvV1+"="+tc.stage,
+				walRecoveryCrashPathEnvV1+"="+path,
+			)
+			output, runErr := cmd.CombinedOutput()
+			exitErr, ok := runErr.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != tc.exitCode {
+				t.Fatalf("crash helper error=%v output=%s; want exit %d", runErr, output, tc.exitCode)
+			}
+
+			journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+			before, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+			if err != nil { t.Fatalf("read journal after %s crash: %v", tc.stage, err) }
+			if !found || before.Phase != tc.phase {
+				t.Fatalf("journal after %s crash = phase %q found=%v; want %q", tc.stage, before.Phase, found, tc.phase)
+			}
+			operationID := before.OperationID
+			if !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(operationID) {
+				t.Fatalf("invalid operation ID after crash: %q", operationID)
+			}
+
+			quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+			if err != nil { t.Fatalf("restart recovery after %s crash: %v", tc.stage, err) }
+			if quarantine == "" { t.Fatal("restart returned empty quarantine path") }
+			after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+			if err != nil { t.Fatalf("read journal after restart: %v", err) }
+			if !found || after.Phase != "complete" || after.OperationID != operationID {
+				t.Fatalf("restart did not preserve operation identity and complete: before=%+v after=%+v found=%v", before, after, found)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("original lock remains after restart: %v", err)
+			}
+			info, err := os.Lstat(quarantine)
+			if err != nil { t.Fatalf("quarantine missing after restart: %v", err) }
+			if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+				t.Fatalf("quarantine has unsafe type or mode: %v", info.Mode())
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil { t.Fatal(err) }
+			count := 0
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), filepath.Base(path)+".quarantine.") { count++ }
+			}
+			if count != 1 { t.Fatalf("quarantine link count after restart=%d want=1", count) }
+		})
+	}
+}
