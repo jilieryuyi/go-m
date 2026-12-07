@@ -7,7 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
-	"time"\n\t"unsafe"
+	"time"
+	"unsafe"
 )
 
 const (
