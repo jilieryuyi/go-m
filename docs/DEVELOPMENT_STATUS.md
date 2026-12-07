@@ -1,3 +1,10 @@
+## P10-464 — WAL cleanup concurrency and restart verification
+
+- Added `docs/P10-464.md` to define the next test milestone after P10-463 startup cleanup recovery.
+- Scope: independent-process races among startup recovery, tombstone replay, cleanup, readers, and the next rotation; deterministic crash-boundary replay; replacement-inode/token safety; and exact Manifest/tombstone assertions.
+- This commit records the test matrix and completion criteria only. The subprocess test implementation and exact-HEAD Go validation are not yet complete; no test pass is claimed.
+- Preserve pure Go, standard-library-only constraints and the existing retention-fence → reader-gate → rotation-lock order.
+
 ## P10-453 — WAL rotation intent retirement pre-unlink failure boundary
 
 - Added a regression for a filesystem unlink failure before the intent is removed.
