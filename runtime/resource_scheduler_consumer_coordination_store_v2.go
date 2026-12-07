@@ -18,6 +18,7 @@ type ResourceRecoveryTaskConsumerCoordinationSnapshotV2 struct {
 	OutboxIndex *ResourceRecoveryTaskConsumerOutboxIndexV1 `json:"outbox_index,omitempty"`
 	WALCheckpoints map[string]ResourceRecoveryTaskConsumerWALCheckpointV1 `json:"wal_checkpoints,omitempty"`
 	WALCheckpointChains map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1 `json:"wal_checkpoint_chains,omitempty"`
+	WALStreams map[string]ResourceRecoveryTaskConsumerWALStreamV1 `json:"wal_streams,omitempty"`
 }
 
 // MigrateResourceRecoveryTaskConsumerCoordinationSnapshotV1 converts a v1
@@ -195,6 +196,26 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 			return fmt.Errorf("v2 outbox record has no matching fenced effect")
 		}
 	}
+	for streamID, stream := range snapshot.WALStreams {
+		if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil {
+			return fmt.Errorf("invalid v2 WAL stream key: %w", err)
+		}
+		if stream.StreamID != streamID || stream.Generation != 1 || stream.CreatedAt.IsZero() ||
+			stream.UpdatedAt.IsZero() || stream.UpdatedAt.Before(stream.CreatedAt) {
+			return fmt.Errorf("invalid v2 WAL stream registry entry %q", streamID)
+		}
+		switch stream.State {
+		case ResourceRecoveryTaskConsumerWALStreamStateActiveV1:
+			if !stream.ClosedAt.IsZero() { return fmt.Errorf("active WAL stream %q has a close timestamp", streamID) }
+		case ResourceRecoveryTaskConsumerWALStreamStateClosedV1:
+			if stream.ClosedAt.IsZero() || stream.ClosedAt.Before(stream.CreatedAt) ||
+				!stream.UpdatedAt.Equal(stream.ClosedAt) {
+				return fmt.Errorf("closed WAL stream %q has invalid close metadata", streamID)
+			}
+		default:
+			return fmt.Errorf("WAL stream %q has unsupported lifecycle state %q", streamID, stream.State)
+		}
+	}
 	for streamID, checkpoint := range snapshot.WALCheckpoints {
 		if streamID == "" || checkpoint.StreamID != streamID || checkpoint.ThroughSequence == 0 ||
 			checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision ||
@@ -268,6 +289,10 @@ func CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 	out.WALCheckpointChains = make(map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1, len(in.WALCheckpointChains))
 	for streamID, checkpoint := range in.WALCheckpointChains {
 		out.WALCheckpointChains[streamID] = checkpoint
+	}
+	out.WALStreams = make(map[string]ResourceRecoveryTaskConsumerWALStreamV1, len(in.WALStreams))
+	for streamID, stream := range in.WALStreams {
+		out.WALStreams[streamID] = stream
 	}
 	return out
 }
