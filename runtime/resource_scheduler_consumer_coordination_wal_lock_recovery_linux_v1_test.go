@@ -1,0 +1,95 @@
+//go:build linux
+
+package runtime
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+)
+
+const testResourceRecoveryTaskConsumerWALBootIDV1 = "01234567-89ab-cdef-0123-456789abcdef"
+
+func writeTestResourceRecoveryTaskConsumerWALLockV1(t *testing.T, path string, pid int, ticks uint64) []byte {
+	t.Helper()
+	raw := []byte("pid=" + strconv.Itoa(pid) + "\nprocess_start_ticks=" + strconv.FormatUint(ticks, 10) + "\nprocess_boot_id=" + testResourceRecoveryTaskConsumerWALBootIDV1 + "\n")
+	if err := os.WriteFile(path, raw, 0600); err != nil { t.Fatal(err) }
+	return raw
+}
+
+func TestRecoverWALLockV1RequiresExplicitConfirmation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALLockV1(path, report, false); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockRecoveryConfirmationRequiredV1) {
+		t.Fatalf("confirmation error=%v", err)
+	}
+	if _, err := os.Stat(path); err != nil { t.Fatalf("lock was changed without confirmation: %v", err) }
+}
+
+func TestRecoverWALLockV1QuarantinesProvenExitedOwner(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	raw := writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil { t.Fatal(err) }
+	if quarantine == "" { t.Fatal("missing quarantine path") }
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) { t.Fatalf("original lock still exists: %v", err) }
+	got, err := os.ReadFile(quarantine)
+	if err != nil { t.Fatal(err) }
+	if string(got) != string(raw) { t.Fatalf("quarantine metadata changed: %q", got) }
+	if _, err := os.Lstat(filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil {
+		t.Fatalf("persistent lifecycle gate missing: %v", err)
+	}
+}
+
+func TestRecoverWALLockV1RejectsLiveAndUnknownOwners(t *testing.T) {
+	for _, tc := range []struct{name string; reader resourceRecoveryTaskConsumerWALProcessIdentityReaderV1}{
+		{name:"live",reader:func(pid int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:pid,StartTicks:100,BootID:testResourceRecoveryTaskConsumerWALBootIDV1,State:'S'},nil}},
+		{name:"unknown",reader:func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},os.ErrPermission}},
+	} {
+		t.Run(tc.name,func(t *testing.T){
+			path:=filepath.Join(t.TempDir(),"events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+			report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,tc.reader)
+			if err!=nil{t.Fatal(err)}
+			if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,tc.reader);!errors.Is(err,ErrResourceRecoveryTaskConsumerWALLockRecoveryNotStaleV1){
+				t.Fatalf("recovery error=%v",err)
+			}
+			if _,err:=os.Stat(path);err!=nil{t.Fatalf("lock changed for %s owner: %v",tc.name,err)}
+		})
+	}
+}
+
+func TestRecoverWALLockV1RejectsChangedMetadataAndHardLinks(t *testing.T) {
+	t.Run("changed metadata",func(t *testing.T){
+		path:=filepath.Join(t.TempDir(),"events.wal.lock")
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+		reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+		report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4243,101)
+		if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);err==nil{t.Fatal("changed lock metadata was accepted")}
+	})
+	t.Run("hard link",func(t *testing.T){
+		dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+		alias:=filepath.Join(dir,"alias")
+		if err:=os.Link(path,alias);err!=nil{t.Skipf("hard links unavailable: %v",err)}
+		reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+		report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+		if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);err==nil{t.Fatal("hard-linked lock was accepted")}
+		if _,err:=os.Stat(path);err!=nil{t.Fatalf("original lock missing: %v",err)}
+		if _,err:=os.Stat(alias);err!=nil{t.Fatalf("alias missing: %v",err)}
+	})
+}
