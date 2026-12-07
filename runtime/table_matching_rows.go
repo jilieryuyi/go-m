@@ -13,10 +13,7 @@ type matchingRowRule struct {
 }
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
-	if value.Kind() == KindFunction {
-		if _, err := matchingFunctionArity(value); err != nil { return nil, fmt.Errorf("%s equationCriteria: %w", operation, err) }
-		return nil, nil
-	}
+	if value.Kind() == KindFunction { return nil, nil }
 	if value.Kind() == KindNull || !value.IsValid() { return append([]string(nil), fallback...), nil }
 	if name, ok := value.Text(); ok {
 		if name == "" { return nil, fmt.Errorf("%s equationCriteria must not be empty", operation) }
@@ -79,7 +76,11 @@ func validateMatchingRow(row Value, columns []string, context *EvaluationContext
 func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
 	rules := make([]matchingRowRule, 0, len(entries))
 	isComparer := criteria.Kind() == KindFunction
+	if isComparer {
+		if _, err := matchingFunctionArity(criteria); err != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err) }
+	}
 	for index, entry := range entries {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		old := entry
 		var replacement Value
 		if replace {
@@ -88,10 +89,14 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 			old, replacement = pair[0], pair[1]
 			if replacement.Kind() != KindRecord { return nil, fmt.Errorf("Table.ReplaceMatchingRows replacement %d new row must be a record", index) }
 		}
-		fields, fieldErr := old.FieldsWithContext(context)
-		if fieldErr != nil { return nil, fmt.Errorf("matching row %d: %w", index, fieldErr) }
-		fallback := make([]string, len(fields))
-		for i, field := range fields { fallback[i] = field.Name }
+		if old.Kind() != KindRecord { return nil, fmt.Errorf("matching row %d must be a record", index) }
+		fallback := []string(nil)
+		if !isComparer {
+			fields, fieldErr := old.FieldsWithContext(context)
+			if fieldErr != nil { return nil, fmt.Errorf("matching row %d: %w", index, fieldErr) }
+			fallback = make([]string, len(fields))
+			for i, field := range fields { fallback[i] = field.Name }
+		}
 		selected, criteriaErr := matchingCriteria(criteria, fallback, context, "Table matching rows")
 		if criteriaErr != nil { return nil, criteriaErr }
 		if !isComparer && len(selected) == 0 { return nil, fmt.Errorf("matching row %d has no comparison fields", index) }
