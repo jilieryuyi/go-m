@@ -126,10 +126,8 @@ type streamJoinIterator struct {
 	replayTerminalErr bool
 	stats *TableExecutionStats
 	nodeID string
-	// outputReservedContext makes output construction retries idempotent
-	// within one evaluation context after the byte reservation succeeds.
-	outputReservedContext *EvaluationContext
-	outputReservedBytes int64
+	// outputReservation owns the provisional charge for one unpublished row.
+	outputReservation *retainedByteReservation
 	// Keep a fully constructed output row until the candidate cursor and
 	// match bitmap can be committed under a live consumer context.
 	pendingOutput Value
@@ -502,35 +500,36 @@ func chargeJoinOutputRecord(context *EvaluationContext, fieldCount int) error {
 }
 
 func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount int) error {
-	if it.outputReservedContext == ctx { return nil }
-	// A reservation belongs to one not-yet-published output row. If the caller
-	// retries with a different context, return the old provisional charge before
-	// acquiring the replacement so abandoned contexts do not leak budget.
-	it.releaseOutputReservation()
+	if it.outputReservation == nil {
+		it.outputReservation = newRetainedByteReservation(ctx)
+	}
+	if err := it.outputReservation.Transfer(ctx); err != nil { return err }
+	if it.outputReservation.Bytes() > 0 { return nil }
 	if err := chargeJoinOutputRecord(ctx, fieldCount); err != nil { return err }
-	// chargeJoinOutputRecord validated the multiplication before this estimate.
 	bytes := int64(24) + int64(fieldCount)*24
-	it.outputReservedContext = ctx
-	it.outputReservedBytes = bytes
+	if err := it.outputReservation.Reserve(bytes); err != nil { return err }
 	return nil
 }
 
-// commitOutputReservation keeps the successful output charge in its context:
-// the emitted record now owns that logical allocation.
+// commitOutputReservation transfers the successful output charge to the
+// emitted record. The context remains charged, but the iterator relinquishes
+// ownership so Close cannot refund memory now owned by the caller.
 func (it *streamJoinIterator) commitOutputReservation() {
-	it.outputReservedContext = nil
-	it.outputReservedBytes = 0
+	if it.outputReservation != nil {
+		it.outputReservation.Detach()
+		it.outputReservation = nil
+	}
 }
 
 // releaseOutputReservation refunds a provisional charge for an output row
-// that was never emitted (for example after Close or a context switch).
+// that was never emitted (for example after Close).
 func (it *streamJoinIterator) releaseOutputReservation() {
-	if it.outputReservedContext != nil && it.outputReservedBytes > 0 {
-		it.outputReservedContext.releaseBytes(it.outputReservedBytes)
+	if it.outputReservation != nil {
+		it.outputReservation.Release()
+		it.outputReservation = nil
 	}
-	it.outputReservedContext = nil
-	it.outputReservedBytes = 0
 }
+
 
 func joinRecord(left,right Value,ctx *EvaluationContext)(Value,error) {
 	lf,err:=left.FieldsWithContext(ctx);if err!=nil{return Value{},err}
@@ -590,8 +589,6 @@ func (it *streamJoinIterator) Close() error {
 	it.nodeID = ""
 	it.rightTailIndex = 0
 	it.candidateIndex = 0
-	it.outputReservedContext = nil
-	it.outputReservedBytes = 0
 	if it.indexReservation != nil {
 		it.indexReservation.Release()
 		it.indexReservation = nil
