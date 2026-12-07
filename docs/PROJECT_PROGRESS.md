@@ -4671,3 +4671,8 @@ The matching-row preparation path now reserves the retained rule-vector backing 
 ## P10-666 — Matching-row criteria and fallback snapshot accounting
 
 The matching-row preparation path now shares normalized explicit comparison columns across all rules, budgets list conversion staging and column-name storage, and pre-reserves default-criteria field snapshots before forcing lazy records. Avoidable fallback copies and the duplicate-check map were removed. Added exact-budget coverage for text criteria, list criteria, and fallback field admission. This closes specific preparation-time allocation gaps; it does not claim complete accounting for every allocation inside the source values or textList. Overall capability estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+## P10-667 — Bounded replacement-pair inspection
+
+`Table.ReplaceMatchingRows` now inspects each pair with indexed reads rather than materializing its entire list. It reads the old row, replacement row, and at most one trailing item to prove exact pair cardinality. Dynamic `List.Generate` tests cover a valid pair and an overlong list with bounded callback demand. This removes one intermediate allocation per replacement and avoids forcing an arbitrarily long replacement pair. Outer rule-list materialization remains a separate API boundary. Overall capability estimate is unchanged at approximately 38% (33–43%, low confidence); validation remains pending.
