@@ -30,13 +30,6 @@ func readResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int) (resourceReco
  return identity,nil
 }
 
-func validResourceRecoveryTaskConsumerWALBootIDV1(value string) bool {
- compact:=strings.ReplaceAll(value,"-","")
- if len(compact)!=32 { return false }
- decoded,err:=hex.DecodeString(compact)
- return err==nil && len(decoded)==16
-}
-
 func parseResourceRecoveryTaskConsumerWALProcessStatV1(pid int,stat string) (resourceRecoveryTaskConsumerWALProcessIdentityV1,error) {
  if pid<=0 { return resourceRecoveryTaskConsumerWALProcessIdentityV1{},fmt.Errorf("invalid process id %d",pid) }
  open:=strings.IndexByte(stat,'(')
