@@ -227,6 +227,10 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	var canonical bytes.Buffer
 	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(streamID)))
 	canonical.WriteString(streamID)
+	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(proof.WALInstanceID)))
+	canonical.WriteString(proof.WALInstanceID)
+	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(proof.WALPath)))
+	canonical.WriteString(proof.WALPath)
 	_ = binary.Write(&canonical, binary.BigEndian, proof.ThroughSequence)
 	_ = binary.Write(&canonical, binary.BigEndian, proof.VerifiedFrames)
 	canonical.Write(proof.WALPrefixHash[:])
