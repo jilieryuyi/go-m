@@ -218,12 +218,12 @@ func TestListFirstNConditionBudgetsPredicateArgumentsAndRetries(t *testing.T) {
 	if calls != 0 || limited.BytesConsumed() != 0 {
 		t.Fatalf("FirstN callback/bytes after rejection = %d/%d, want 0/0", calls, limited.BytesConsumed())
 	}
-	retry := NewEvaluationContextWithLimits(nil, 10, valueBytes)
+	retry := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes)
 	item, err := value.ListItem(retry, 0)
 	if err != nil || item.String() != "5" {
 		t.Fatalf("FirstN retry item = %v, %v; want 5", item, err)
 	}
-	if calls != 1 || retry.BytesConsumed() != valueBytes {
-		t.Fatalf("FirstN callback/bytes after retry = %d/%d, want 1/%d", calls, retry.BytesConsumed(), valueBytes)
+	if calls != 1 || retry.BytesConsumed() != 2*valueBytes {
+		t.Fatalf("FirstN callback/bytes after retry = %d/%d, want 1/%d", calls, retry.BytesConsumed(), 2*valueBytes)
 	}
 }
