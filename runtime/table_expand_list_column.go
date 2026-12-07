@@ -95,6 +95,12 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 		}
 		it.pendingRow = row
 		it.hasPendingRow = true
+		// The source may complete a row read while canceling this consumer.
+		// Retain the row before returning so a fresh context can resume without
+		// advancing the upstream iterator or constructing partial output.
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 	}
 }
 
