@@ -66,6 +66,12 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 		return Value{}, false, nil
 	}
 	value, err := it.list.ListItem(context, it.index)
+	// A generator can be cancelled while producing an item. Do not publish the
+	// value or advance this cursor under a cancelled consumer context; the
+	// memoized item can be retried by a later context.
+	if contextErr := context.HostContext().Err(); contextErr != nil {
+		return Value{}, false, contextErr
+	}
 	// Dynamic list implementations may wrap the exhaustion sentinel while
 	// adding source/index context. Treat wrapped and unwrapped sentinels alike:
 	// exhaustion is not a permanent evaluation failure.
