@@ -58,6 +58,13 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 			journal.RecordedStartTicks != expected.RecordedStartTicks || journal.RecordedBootID != expected.RecordedBootID {
 			return "", fmt.Errorf("WAL recovery journal identity does not match requested lock")
 		}
+		if journal.Version == resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 {
+			journal, err = migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journal)
+			if err != nil { return "", err }
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
+				return "", fmt.Errorf("persist migrated WAL recovery journal: %w", err)
+			}
+		}
 	} else {
 		operationID, idErr := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
 		if idErr != nil { return "", idErr }
