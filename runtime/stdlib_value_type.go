@@ -188,6 +188,20 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 }
 
 
+func valueTypeTableScratchBytes(expectedFields, columns int) (int64, error) {
+	// Each schema entry is represented in a temporary lookup map.
+	const bytesPerEntry int64 = 24
+	if expectedFields < 0 || columns < 0 {
+		return 0, fmt.Errorf("table type-check scratch size overflow")
+	}
+	maximum := int64(1<<63 - 1)
+	expected, actual := int64(expectedFields), int64(columns)
+	if expected > maximum/bytesPerEntry || actual > maximum/bytesPerEntry-expected {
+		return 0, fmt.Errorf("table type-check scratch size overflow")
+	}
+	return (expected + actual) * bytesPerEntry, nil
+}
+
 // valueMatchesTableType validates the declared row shape and then checks rows
 // incrementally. The iterator is always closed, and cleanup failures are
 // preserved rather than silently turning a failed traversal into a true type
@@ -205,7 +219,11 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	table := value.table
 	if table == nil { return false, nil }
 	columns := table.columns
-	if err := context.consumeBytes(int64(len(expectedRow.Fields)+len(columns)) * 24); err != nil {
+	scratchBytes, err := valueTypeTableScratchBytes(len(expectedRow.Fields), len(columns))
+	if err != nil {
+		return false, err
+	}
+	if err := context.consumeBytes(scratchBytes); err != nil {
 		return false, fmt.Errorf("table type-check schema maps: %w", err)
 	}
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
