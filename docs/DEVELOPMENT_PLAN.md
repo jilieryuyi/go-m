@@ -7104,3 +7104,11 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Reserve exact rule storage for known-length lists and pre-budget each geometric backing allocation for dynamic lists.
 4. Preserve existing slice-based Go APIs while sharing the iterator-backed implementation.
 5. Add generated-list and row-budget tests; next inspect retained replacement normalization and callback lifecycle costs.
+
+
+## P10-669 — Replacement normalization input budgeting
+
+1. Account for the temporary one-element `[]Value` used to normalize each replacement row.
+2. Reserve its slot before invoking the table constructor.
+3. Add a byte-budget boundary test that verifies rejection before normalization.
+4. Continue auditing transient per-rule normalization allocations and constructor snapshots.
