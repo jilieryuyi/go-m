@@ -17,6 +17,8 @@ type tableViewHandlers struct {
 	onSkip   Value
 	onSelectRows Value
 	onSort Value
+	onSelectColumns Value
+	onDistinct Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
@@ -69,7 +71,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}, {"OnSelectColumns", &handlers.onSelectColumns}, {"OnDistinct", &handlers.onDistinct}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -215,21 +217,30 @@ func (it *tableViewIterator) Close() error {
 // supported table operation. Per the M Table.View contract, a handler failure
 // falls back to the ordinary local operation. A successful handler must return
 // a table with the view's declared schema.
-func tableViewApplyOperation(source *Table, handler Value, argument Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
+func tableViewTryOperation(source *Table, handler Value, argument Value, expectedSchema []TableColumn, context *EvaluationContext) (*Table, bool, error) {
 	if source == nil || source.viewHandlers == nil || handler.Kind() != KindFunction {
-		return fallback()
+		return nil, false, nil
 	}
 	value, err := invokeTableViewFunctionWithArgs(handler, []Value{argument}, context)
 	if err != nil {
-		if isTransientEvaluationError(err) { return nil, err }
-		return fallback()
+		if isTransientEvaluationError(err) { return nil, false, err }
+		return nil, false, nil
 	}
-	if context != nil { if err := context.HostContext().Err(); err != nil { return nil, err } }
+	if context != nil {
+		if err := context.HostContext().Err(); err != nil { return nil, false, err }
+	}
 	result, ok := value.Table()
-	if !ok || result == nil || !sameTableSchema(source.columns, result.columns) {
-		return fallback()
+	if !ok || result == nil || !sameTableSchema(expectedSchema, result.columns) {
+		return nil, false, nil
 	}
-	return result, nil
+	return result, true, nil
+}
+
+func tableViewApplyOperation(source *Table, handler Value, argument Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
+	result, handled, err := tableViewTryOperation(source, handler, argument, source.columns, context)
+	if err != nil { return nil, err }
+	if handled { return result, nil }
+	return fallback()
 }
 
 func tableViewHandlerValue(table *Table, name string) Value {
@@ -245,6 +256,10 @@ func tableViewHandlerValue(table *Table, name string) Value {
 		return table.viewHandlers.onSelectRows
 	case "OnSort":
 		return table.viewHandlers.onSort
+	case "OnSelectColumns":
+		return table.viewHandlers.onSelectColumns
+	case "OnDistinct":
+		return table.viewHandlers.onDistinct
 	default:
 		return Value{}
 	}
