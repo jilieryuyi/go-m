@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 92
+const StandardLibraryVersion = 93
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -657,6 +657,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 					case "3": kind = JoinKindFullOuter
 					case "4": kind = JoinKindLeftAnti
 					case "5": kind = JoinKindRightAnti
+					case "6": kind = JoinKindLeftSemi
+					case "7": kind = JoinKindRightSemi
 					default: return Value{}, fmt.Errorf("unsupported JoinKind value %s", number.RatString())
 					}
 				}
@@ -919,6 +921,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 		RecordField{Name:"FullOuter", Value:NumberFromInt64(int64(JoinKindFullOuter))},
 		RecordField{Name:"LeftAnti", Value:NumberFromInt64(int64(JoinKindLeftAnti))},
 		RecordField{Name:"RightAnti", Value:NumberFromInt64(int64(JoinKindRightAnti))},
+		RecordField{Name:"LeftSemi", Value:NumberFromInt64(int64(JoinKindLeftSemi))},
+		RecordField{Name:"RightSemi", Value:NumberFromInt64(int64(JoinKindRightSemi))},
 	)
 	if err != nil { return nil, err }
 	result["JoinKind"] = joinKindModule
