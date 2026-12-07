@@ -1,3 +1,7 @@
+## P10-761 — Table.View OnJoin cancellation and fresh-context retry
+
+Cover transient cancellation during OnJoin for both left and right view placement. Ensure a callback result is not published after the consumer context is canceled, and a fresh-context retry can complete. Explicitly treat OnJoin as a synchronous callback: retry may invoke it again, so do not imply exactly-once side effects. Next inspect permanent-error fallback versus transient resource-error propagation, then evaluate repeated local fallback/schema work.
+
 ## P10-760 — Table.View OnJoin incompatible-schema fallback
 
 Verify that a successful callback returning a table with the wrong output schema is rejected and the local join is executed. Follow with cancellation/retry coverage for the callback boundary on both left and right views.
