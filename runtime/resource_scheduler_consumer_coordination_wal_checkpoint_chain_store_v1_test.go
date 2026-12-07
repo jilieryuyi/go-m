@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -90,5 +91,35 @@ func TestWALCheckpointChainStoreRejectsAnchorNotMatchingPriorCheckpoint(t *testi
 	if err != nil { t.Fatal(err) }
 	if got.Revision != 2 || got.WALCheckpoints["orders"].WALPrefixHash != [32]byte{1} {
 		t.Fatal("rejected checkpoint mutated authoritative snapshot")
+	}
+}
+
+func TestWALCheckpointChainV1RejectsAnchorWithDifferentFileIdentity(t *testing.T) {
+	now := time.Now().UTC()
+	path := filepath.Join(t.TempDir(), "orders.wal")
+	instanceID := strings.Repeat("b", 64)
+	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: "orders", WALInstanceID: instanceID, WALPath: path,
+		ThroughSequence: 10, WALPrefixHash: [32]byte{1},
+		CheckpointRevision: 5, SnapshotRevision: 6, ManifestGeneration: 2,
+		CreatedAt: now,
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil { t.Fatal(err) }
+	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
+		"orders", 11, 10, anchor.AnchorHash, [32]byte{2}, 7, now.Add(time.Second),
+	)
+	if err != nil { t.Fatal(err) }
+	checkpoint.WALInstanceID = instanceID
+	checkpoint.WALPath = path
+	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint); err != nil { t.Fatal(err) }
+
+	substituted := anchor
+	substituted.WALPath = filepath.Join(filepath.Dir(path), "replacement.wal")
+	substituted.AnchorHash = canonicalWALRetentionAnchorHashV1(substituted)
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(substituted); err != nil { t.Fatal(err) }
+	if _, err := VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint, substituted, nil); err == nil {
+		t.Fatal("checkpoint accepted an Anchor for a different WAL file path")
 	}
 }
