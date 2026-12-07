@@ -1,3 +1,12 @@
+## P10-683 — Budgeted Record shape operations
+
+- Extracted Record.RemoveFields, Record.SelectFields, and Record.RenameFields into dedicated runtime helpers in `runtime/stdlib_record_shape.go`.
+- Standard-library registration now delegates to those helpers; Record.AddField also passes its active EvaluationContext to the shared thunk snapshot routine.
+- Field-name and rename-pair snapshots are charged before materialization; operation workspace is reserved before building maps/output slices.
+- All operations preserve field thunks. SelectFields preserves requested order and rejects duplicate/missing names. RenameFields supports simultaneous cyclic renames and rejects duplicate source mappings and final-name collisions.
+- Added `runtime/stdlib_record_shape_test.go` for output order, lazy forcing, duplicate/collision behavior, rename cycles, and budget boundaries.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and Actions remain unverified; no pass is claimed.
+
 ## P10-682 — Record field inspection conformance
 
 - Added end-to-end coverage for Record.HasFields with scalar names, name lists, missing fields, empty requests, and empty records.
