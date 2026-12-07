@@ -7095,3 +7095,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Preserve dynamic-list EOF, cancellation, and producer-error semantics.
 4. Add `List.Generate` regressions for valid pairs and overlong pairs, proving bounded demand.
 5. Next audit outer replacement argument materialization and repeated normalized replacement-row retention.
+
+
+## P10-668 — Incremental MatchingRows rule preparation
+
+1. Remove the standard-library adapter's eager `ListWithContext` snapshot for matching-row inputs.
+2. Prepare rules directly from `ListIterator`, one entry at a time.
+3. Reserve exact rule storage for known-length lists and pre-budget each geometric backing allocation for dynamic lists.
+4. Preserve existing slice-based Go APIs while sharing the iterator-backed implementation.
+5. Add generated-list and row-budget tests; next inspect retained replacement normalization and callback lifecycle costs.
