@@ -640,6 +640,27 @@ func NewStandardLibrary() (map[string]Value, error) {
 					result, err = table.GroupLazy(keys, aggregations, kind)
 				}
 				if err != nil { return Value{}, err }
+				if comparer.Kind() != KindFunction {
+					keyValues := make([]Value, len(keys))
+					for i, key := range keys { keyValues[i] = TextValue(key) }
+					aggregateValues := make([]Value, len(pairs))
+					for i, pair := range pairs {
+						parts, pairErr := pair.ListWithContext(ctx)
+						if pairErr != nil { return Value{}, pairErr }
+						typeValue := TypeValue(semantic.AnyType())
+						if len(parts) == 3 && parts[2].Kind() != KindNull { typeValue = parts[2] }
+						aggregate, recordErr := RecordValue(
+							RecordField{Name:"Name", Value:parts[0]},
+							RecordField{Name:"Function", Value:parts[1]},
+							RecordField{Name:"Type", Value:typeValue},
+						)
+						if recordErr != nil { return Value{}, recordErr }
+						aggregateValues[i] = aggregate
+					}
+					handled, ok, handlerErr := tableViewTryOperationWithArgs(table, tableViewHandlerValue(table, "OnGroup"), []Value{ListValue(keyValues...), ListValue(aggregateValues...)}, result.columns, ctx)
+					if handlerErr != nil { return Value{}, handlerErr }
+					if ok { result = handled }
+				}
 				return TableValue(result), nil
 			}),
 			stdlibFunction("Table.Join", []string{"table1", "key1", "table2", "key2", "joinKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
