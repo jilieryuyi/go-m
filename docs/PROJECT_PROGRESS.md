@@ -1,3 +1,7 @@
+## P10-572 — Lazy set-filter cancellation retry windows
+
+Added deterministic cancellation-window coverage for List.Intersect and List.Difference. Each operation is exercised across 64 cancellation checkpoints; canceled first demands are retried on the same iterator with a fresh EvaluationContext, and the complete output sequence is checked for loss, duplication, and ordering changes. Exact-HEAD gofmt, tests, race, and vet remain unverified until Actions runner steps execute.
+
 ## P10-571 follow-up — Cleanup on outer-input failures
 
 Extended the same terminal cleanup path to permanent outer-iterator errors, invalid outer elements, and outer cursor-close failures. This prevents retained first/remaining inputs and pending values from surviving those terminal paths.
