@@ -781,3 +781,49 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 		t.Fatalf("tombstone must remain available for a later retry: %v", err)
 	}
 }
+
+func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	unlinkErr := errors.New("injected tombstone unlink failure")
+	removeCalls := 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.remove = func(string) error {
+		removeCalls++
+		return unlinkErr
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, unlinkErr) {
+		t.Fatalf("expected injected unlink failure, got %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+		t.Fatalf("tombstone must remain after failed unlink: %v", err)
+	}
+	if removeCalls != 1 {
+		t.Fatalf("remove called %d times, want 1", removeCalls)
+	}
+
+	// A later attempt must retire the same completion record without
+	// repeating the already durable sidecar cleanup transition.
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("retry after unlink failure did not complete: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstone remains after successful retry: %v", err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retry unexpectedly recreated or retained ownership sidecar: %v", err)
+	}
+}
