@@ -142,3 +142,55 @@ func TestWALRecoveryRestartsAfterSubprocessCrashAtDurablePhasesV1(t *testing.T) 
 		})
 	}
 }
+
+func TestWALRecoveryRejectsMultipleIndependentQuarantineEvidenceV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryCrashBoundaryHelperV1$")
+	cmd.Env = append(os.Environ(),
+		walRecoveryCrashStageEnvV1+"=after-unlink",
+		walRecoveryCrashPathEnvV1+"="+path,
+	)
+	output, runErr := cmd.CombinedOutput()
+	exitErr, ok := runErr.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != walRecoveryCrashAfterUnlinkExitV1 {
+		t.Fatalf("crash helper error=%v output=%s", runErr, output)
+	}
+
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || journal.Phase != "quarantined" || journal.QuarantineName == "" {
+		t.Fatalf("unexpected journal after injected crash: %+v found=%v", journal, found)
+	}
+	canonical := filepath.Join(dir, journal.QuarantineName)
+	raw, err := os.ReadFile(canonical)
+	if err != nil { t.Fatal(err) }
+	duplicate := path + ".quarantine.0123456789abcdef0123456789abcdef"
+	if duplicate == canonical { t.Fatal("test duplicate unexpectedly equals canonical path") }
+	if err := os.WriteFile(duplicate, raw, 0600); err != nil { t.Fatal(err) }
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader); err == nil {
+		t.Fatal("recovery accepted multiple independent quarantine files")
+	}
+	for _, candidate := range []string{canonical, duplicate} {
+		if _, err := os.Lstat(candidate); err != nil {
+			t.Fatalf("ambiguous recovery evidence was modified or removed (%s): %v", candidate, err)
+		}
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("unexpected original lock after crash: %v", err)
+	}
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || after.Phase != "quarantined" || after.OperationID != journal.OperationID {
+		t.Fatalf("journal changed despite ambiguous evidence: before=%+v after=%+v found=%v", journal, after, found)
+	}
+}
