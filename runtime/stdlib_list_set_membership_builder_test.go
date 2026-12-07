@@ -165,3 +165,34 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 			builder.itemIndex, len(builder.set.composites))
 	}
 }
+
+
+func TestListSetMembershipBuilderClosesCursorAtEOF(t *testing.T) {
+	builder, err := newListSetMembershipBuilder(ListValue(NumberFromInt64(1)), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
+	if err != nil || !done { t.Fatalf("advance = done:%t err:%v; want complete", done, err) }
+	if builder.iterator != nil {
+		t.Fatal("membership builder retained its iterator after EOF")
+	}
+	if !builder.done {
+		t.Fatal("membership builder did not record completion")
+	}
+}
+
+func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.T) {
+	terminal := errors.New("terminal source failure")
+	generator := &listGeneratorData{}
+	generator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		return Value{}, false, terminal
+	}
+	builder, err := newListSetMembershipBuilder(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	done, err := builder.advance(NewEvaluationContext(), "difference", 3)
+	if done || !errors.Is(err, terminal) {
+		t.Fatalf("advance = done:%t err:%v; want terminal source failure", done, err)
+	}
+	if builder.iterator != nil {
+		t.Fatal("membership builder retained its iterator after permanent failure")
+	}
+}
