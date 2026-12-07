@@ -170,7 +170,19 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if closeErr != nil { return fmt.Errorf("close active WAL proof input: %w", closeErr) }
 	walData = append(walData, activeBytes...)
 
-	proof, err := recovery.BuildRetentionProof(ctx, streamID, walData)
+	var previousAnchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1
+	loadedAnchor, anchorErr := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, absolute)
+	if anchorErr == nil {
+		previousAnchor = &loadedAnchor
+	} else if !errors.Is(anchorErr, os.ErrNotExist) {
+		return fmt.Errorf("load previous WAL retention anchor: %w", anchorErr)
+	}
+	var proof ResourceRecoveryTaskConsumerWALRetentionProofV1
+	if previousAnchor == nil {
+		proof, err = recovery.BuildRetentionProof(ctx, streamID, walData)
+	} else {
+		proof, err = recovery.BuildRetentionProofFromAnchor(ctx, streamID, walData, *previousAnchor)
+	}
 	if err != nil { return fmt.Errorf("build fresh checkpoint-bound WAL retention proof: %w", err) }
 	selected := make([]ResourceRecoveryTaskConsumerWALSegmentV1, 0, len(manifest.Segments))
 	var selectedFrames uint64
@@ -197,13 +209,6 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if err != nil { return fmt.Errorf("digest source WAL Manifest: %w", err) }
 	targetManifestHash, err := WALManifestDigestV1(next)
 	if err != nil { return fmt.Errorf("digest target WAL Manifest: %w", err) }
-	var previousAnchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1
-	loadedAnchor, anchorErr := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, absolute)
-	if anchorErr == nil {
-		previousAnchor = &loadedAnchor
-	} else if !errors.Is(anchorErr, os.ErrNotExist) {
-		return fmt.Errorf("load previous WAL retention anchor: %w", anchorErr)
-	}
 	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, next.Generation, previousAnchor, now)
 	if err != nil { return fmt.Errorf("construct next WAL retention anchor: %w", err) }
 	intent = ResourceRecoveryTaskConsumerWALRetentionIntentV1{
