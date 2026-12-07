@@ -61,3 +61,15 @@ func TestWALRotationCleanupRecordV1RejectsUnsafeOrAmbiguousInput(t *testing.T) {
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err == nil { t.Fatal("accepted duplicate JSON keys") }
 	if _, err := os.Stat(filepath.Join(dir, ".wal-rotation.cleanup.json")); err != nil { t.Fatal(err) }
 }
+
+func TestWALRotationCleanupRecordV1HonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dir := t.TempDir()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, validWALRotationCleanupRecordForTestV1()); err == nil {
+		t.Fatal("published cleanup record with canceled context")
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !os.IsNotExist(err) {
+		t.Fatalf("canceled save left a published cleanup record: %v", err)
+	}
+}
