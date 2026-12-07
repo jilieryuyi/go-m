@@ -80,3 +80,103 @@ func TestMSourceTableViewGetRowsMustPreserveSourceSchema(t *testing.T) {
 		t.Fatal("M Table.View accepted a GetRows result with a different schema")
 	}
 }
+
+func TestMSourceTableViewDefersOnAccessUntilRowsAreRequested(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[OnAccess = () => error "OnAccess must remain deferred"]
+		)
+	in
+		Table.ColumnCount(view)`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View metadata-only result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewPropagatesOnAccessFailureOnDemand(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[OnAccess = () => error "OnAccess callback failed"]
+		)
+	in
+		Table.RowCount(view)`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil || !strings.Contains(err.Error(), "OnAccess callback failed") {
+		t.Fatalf("M OnAccess error=%v, want callback failure", err)
+	}
+}
+
+func TestMSourceTableViewPropagatesGetRowsFailureOnDemand(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[GetRows = () => error "GetRows callback failed"]
+		)
+	in
+		Table.RowCount(view)`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil || !strings.Contains(err.Error(), "GetRows callback failed") {
+		t.Fatalf("M GetRows error=%v, want callback failure", err)
+	}
+}
+
+func TestMSourceTableViewHandlersAreInvokedWithoutArguments(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[OnAccess = (required as number) => null]
+		)
+	in
+		Table.RowCount(view)`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil {
+		t.Fatal("OnAccess handler with a required positional parameter unexpectedly succeeded")
+	}
+}
+
+func TestMSourceTableViewIgnoresOnAccessReturnValue(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[OnAccess = () => 123]
+		)
+	in
+		Table.RowCount(view)`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View ignored OnAccess return result incorrectly: %v", value)
+	}
+}
+
