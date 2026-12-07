@@ -1,0 +1,76 @@
+package runtime
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+func TestFileWALInstanceIdentityV1PersistsAcrossReopenAndDiffersByFile(t *testing.T) {
+	dir := t.TempDir()
+	pathA := filepath.Join(dir, "a.wal")
+	first, err := OpenFileResourceRecoveryTaskConsumerWALV1(pathA)
+	if err != nil { t.Fatal(err) }
+	idA, err := first.WALIdentity()
+	if err != nil { t.Fatal(err) }
+	if idA == "" || first.WALLocation() == "" { t.Fatal("WAL returned empty identity or location") }
+	if err := first.Close(); err != nil { t.Fatal(err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALV1(pathA)
+	if err != nil { t.Fatal(err) }
+	defer reopened.Close()
+	idAgain, err := reopened.WALIdentity()
+	if err != nil { t.Fatal(err) }
+	if idAgain != idA { t.Fatalf("identity changed after reopen: %q != %q", idAgain, idA) }
+
+	other, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(dir, "b.wal"))
+	if err != nil { t.Fatal(err) }
+	defer other.Close()
+	idB, err := other.WALIdentity()
+	if err != nil { t.Fatal(err) }
+	if idB == idA { t.Fatal("different WAL files received the same instance identity") }
+}
+
+func TestWALStreamIdentityV1RejectsDifferentFileAndAllowsOriginalReopen(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+
+	dir := t.TempDir()
+	pathA := filepath.Join(dir, "primary.wal")
+	walA, err := OpenFileResourceRecoveryTaskConsumerWALV1(pathA)
+	if err != nil { t.Fatal(err) }
+	committerA, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(walA, coordination, "orders")
+	if err != nil { t.Fatal(err) }
+	if _, err := committerA.AppendAndCommit(ctx, token, "effect-1", []byte("one")); err != nil { t.Fatalf("initial stream commit: %v", err) }
+	identityA, _ := walA.WALIdentity()
+	if err := walA.Close(); err != nil { t.Fatal(err) }
+
+	walB, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(dir, "replacement.wal"))
+	if err != nil { t.Fatal(err) }
+	committerB, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(walB, coordination, "orders")
+	if err != nil { t.Fatal(err) }
+	if _, err := committerB.AppendAndCommit(ctx, token, "effect-2", []byte("two")); err == nil {
+		t.Fatal("different WAL file was allowed to take over an existing stream")
+	}
+	if err := walB.Close(); err != nil { t.Fatal(err) }
+
+	walA2, err := OpenFileResourceRecoveryTaskConsumerWALV1(pathA)
+	if err != nil { t.Fatal(err) }
+	defer walA2.Close()
+	identityA2, err := walA2.WALIdentity()
+	if err != nil { t.Fatal(err) }
+	if identityA2 != identityA { t.Fatal("reopened original WAL lost its durable identity") }
+	committerA2, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(walA2, coordination, "orders")
+	if err != nil { t.Fatal(err) }
+	if sequence, err := committerA2.AppendAndCommit(ctx, token, "effect-2", []byte("two")); err != nil || sequence != 2 {
+		t.Fatalf("original WAL could not continue after reopen: sequence=%d err=%v", sequence, err)
+	}
+	stream, ok, err := coordination.GetWALStream(ctx, "orders")
+	if err != nil || !ok { t.Fatalf("stream registry lookup: ok=%v err=%v", ok, err) }
+	if stream.WALInstanceID != identityA || stream.WALPath != pathA {
+		t.Fatalf("stream identity binding changed: %+v", stream)
+	}
+}
