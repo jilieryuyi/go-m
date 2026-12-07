@@ -1,3 +1,11 @@
+## P10-601 — Shared budgeted Value-slice growth
+
+- Added shared `growBudgetedValueSlice` for checked capacity calculation, pre-allocation byte reservation, and replacement-array copying.
+- Reused it in List.PositionOf/PositionOfAny occurrence-all output and PositionOfAny requested-key preparation.
+- Added exact-budget, rejected-budget, and spare-capacity/no-charge regression tests.
+- Added `docs/P10-601.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-600 — Budget List.PositionOf result backing arrays
 
 - Added explicit, pre-allocation byte-budget reservations for every replacement backing array in the shared `List.PositionOf` / `List.PositionOfAny` occurrence-all scanner.
