@@ -6971,7 +6971,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve lazy traversal and short-circuit both requested-values iteration and source searches.
 - [x] Close the shared list-search iterator on all return paths.
 - [x] Add M-source regressions for empty inputs, generated inputs, invalid arguments, and early termination.
-- [ ] Implement optional equation-criteria overloads with M-compatible comparison callback semantics.
+- [x] Implement optional equation-criteria overloads with M-compatible comparison callback semantics (completed in P10-551).
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before acceptance.
 
 ## P10-549 — Build validation gate
@@ -6990,8 +6990,8 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 
 ## P10-551 — List membership equation criteria
 
-- [x] Add optional third-argument metadata and semantic signatures for List.ContainsAll/Any.
-- [x] Support unary key selectors, three-way binary comparers, and selector/comparer pairs.
+- [x] Add optional third-argument metadata and semantic signatures for List.Contains, List.ContainsAll, and List.ContainsAny.
+- [x] Support unary key selectors, three-way binary comparers, and selector/comparer pairs across all three membership functions.
 - [x] Preserve lazy traversal, short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
 - [x] Add M-source and signature metadata regression cases.
 - [ ] Verify gofmt, full tests, vet, race, and exact-HEAD CI when the runner executes jobs.
