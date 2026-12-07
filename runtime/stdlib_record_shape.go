@@ -2,22 +2,44 @@ package runtime
 
 import "fmt"
 
+// recordShapeNames validates and snapshots a scalar or list of field names.
+// The output slice is charged before textList materializes the list.
+func recordShapeNames(value Value, context *EvaluationContext, operation string) ([]string, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	count := int64(1)
+	if value.Kind() == KindList {
+		var err error
+		count, err = value.ListLengthWithContext(context)
+		if err != nil {
+			return nil, fmt.Errorf("%s fields: %w", operation, err)
+		}
+	} else if _, ok := value.Text(); !ok {
+		return nil, fmt.Errorf("%s fields must be text or a list of text", operation)
+	}
+	if err := reserveRecordOperationStorage(context, operation+" field-name snapshot", count, 16); err != nil {
+		return nil, err
+	}
+	return textListOrSingle(value, context)
+}
+
 // recordRemoveFields returns a lazy record containing all fields not named by
 // the removal set. Field values are never forced while changing record shape.
 func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 2 {
 		return Value{}, fmt.Errorf("Record.RemoveFields requires record and fields")
 	}
-	names, err := textListOrSingle(args[1], context)
+	names, err := recordShapeNames(args[1], context, "Record.RemoveFields")
 	if err != nil {
-		return Value{}, fmt.Errorf("Record.RemoveFields fields: %w", err)
+		return Value{}, err
 	}
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RemoveFields record: %w", err)
 	}
 	if err := reserveRecordOperationStorage(context, "Record.RemoveFields",
-		int64(len(names)), 48,
+		int64(len(names)), 32,
 		int64(len(fields)), 32); err != nil {
 		return Value{}, err
 	}
@@ -40,9 +62,9 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	if len(args) < 2 {
 		return Value{}, fmt.Errorf("Record.SelectFields requires record and fields")
 	}
-	names, err := textListOrSingle(args[1], context)
+	names, err := recordShapeNames(args[1], context, "Record.SelectFields")
 	if err != nil {
-		return Value{}, fmt.Errorf("Record.SelectFields fields: %w", err)
+		return Value{}, err
 	}
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil {
@@ -50,7 +72,7 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	if err := reserveRecordOperationStorage(context, "Record.SelectFields",
 		int64(len(fields)), 48,
-		int64(len(names)), 80); err != nil {
+		int64(len(names)), 64); err != nil {
 		return Value{}, err
 	}
 	byName := make(map[string]LazyRecordField, len(fields))
@@ -83,6 +105,13 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	pairCount, err := args[1].ListLengthWithContext(context)
+	if err != nil {
+		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err)
+	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair snapshot", pairCount, 32); err != nil {
+		return Value{}, err
+	}
 	pairs, err := args[1].ListWithContext(context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err)
@@ -93,7 +122,7 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	if err := reserveRecordOperationStorage(context, "Record.RenameFields",
 		int64(len(fields)), 48,
-		int64(len(pairs)), 96); err != nil {
+		int64(len(pairs)), 64); err != nil {
 		return Value{}, err
 	}
 	index := make(map[string]int, len(fields))
