@@ -97,3 +97,78 @@ func TestListSetFilterConcurrentIndependentConsumersSharePublishedResults(t *tes
 		t.Fatalf("membership source reads=%d, want two items plus one EOF probe", got)
 	}
 }
+
+
+func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.T) {
+	tests := []struct {
+		name string
+		operation string
+		inputs Value
+		want []string
+	}{
+		{
+			name: "intersect",
+			operation: "intersect",
+			inputs: ListValue(
+				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+				ListValue(NumberFromInt64(2), NumberFromInt64(3)),
+			),
+			want: []string{"2", "3"},
+		},
+		{
+			name: "difference",
+			operation: "difference",
+			inputs: ListValue(
+				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+				ListValue(NumberFromInt64(2)),
+			),
+			want: []string{"1", "3"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
+			if err != nil { t.Fatal(err) }
+			canceledCursor, err := NewListIterator(result, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			liveCursor, err := NewListIterator(result, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+
+			host, cancel := context.WithCancel(context.Background())
+			cancel()
+			if _, ok, nextErr := canceledCursor.NextWithContext(NewEvaluationContextWithContext(host)); !errors.Is(nextErr, context.Canceled) || ok {
+				t.Fatalf("canceled cursor first read = ok:%t err:%v; want context.Canceled", ok, nextErr)
+			}
+
+			var live []string
+			for {
+				item, ok, nextErr := liveCursor.NextWithContext(NewEvaluationContext())
+				if nextErr != nil { t.Fatalf("live cursor: %v", nextErr) }
+				if !ok { break }
+				live = append(live, item.String())
+			}
+			if len(live) != len(test.want) { t.Fatalf("live results=%v, want %v", live, test.want) }
+			for i := range live {
+				if live[i] != test.want[i] { t.Fatalf("live results=%v, want %v", live, test.want) }
+			}
+
+			first, ok, retryErr := canceledCursor.NextWithContext(NewEvaluationContext())
+			if retryErr != nil || !ok || first.String() != test.want[0] {
+				t.Fatalf("canceled cursor retry = %v, ok:%t err:%v; want %s", first, ok, retryErr, test.want[0])
+			}
+			remaining := []string{first.String()}
+			for {
+				item, more, nextErr := canceledCursor.NextWithContext(NewEvaluationContext())
+				if nextErr != nil { t.Fatalf("retried cursor: %v", nextErr) }
+				if !more { break }
+				remaining = append(remaining, item.String())
+			}
+			if len(remaining) != len(test.want) { t.Fatalf("retried results=%v, want %v", remaining, test.want) }
+			for i := range remaining {
+				if remaining[i] != test.want[i] { t.Fatalf("retried results=%v, want %v", remaining, test.want) }
+			}
+			_ = canceledCursor.Close()
+			_ = liveCursor.Close()
+		})
+	}
+}
