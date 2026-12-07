@@ -781,3 +781,27 @@ func TestRecoverFileWALRotationV1RejectsSameGenerationSourceManifestRewrite(t *t
 		t.Fatalf("digest rejection changed durable intent phase: %s", loaded.Phase)
 	}
 }
+
+func TestRecoverFileWALRotationV1PreservesFutureIntentTimestamp(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationPreparedV1, false)
+	// Simulate a durable timestamp written by a host whose clock is ahead of
+	// the recovery host. Phase transitions must not move this timestamp back.
+	future := time.Now().UTC().Add(24 * time.Hour)
+	intent.UpdatedAt = future
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err != nil {
+		t.Fatalf("recovery rejected a valid future-dated intent: %v", err)
+	}
+	committed, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if committed.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		t.Fatalf("recovery did not commit intent: %s", committed.Phase)
+	}
+	if committed.UpdatedAt.Before(future) {
+		t.Fatalf("recovery moved durable intent timestamp backwards: got %s, want >= %s", committed.UpdatedAt, future)
+	}
+}
