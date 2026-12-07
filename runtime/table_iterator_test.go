@@ -3447,3 +3447,81 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 		t.Fatalf("retry bytes consumed = %d, want %d", got, unsafe.Sizeof(Value{}))
 	}
 }
+
+
+type validatingRetryIterator struct {
+	row Value
+	nextErr error
+	onFirst func()
+	nextCalls int
+	closeCalls int
+	closeErr error
+}
+
+func (it *validatingRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		if it.onFirst != nil { it.onFirst() }
+		if it.nextErr != nil { return Value{}, false, it.nextErr }
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *validatingRetryIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestValidatingIteratorRetainsAcquiredRowAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(42)})
+	host, cancel := context.WithCancel(context.Background())
+	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
+	iterator := &validatingTableIterator{
+		inner: upstream,
+		columns: []TableColumn{{Name: "id"}},
+		normalizeRows: false,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want cancellation with pending row retained", ok, err)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 0 {
+		t.Fatalf("after cancellation upstream Next/Close=%d/%d, want 1/0", upstream.nextCalls, upstream.closeCalls)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want retained row", ok, err)
+	}
+	id, _ := got.Field("id")
+	if id.String() != "42" { t.Fatalf("retried row id=%s, want 42", id) }
+	if upstream.nextCalls != 1 {
+		t.Fatalf("upstream Next calls after retry=%d, want 1 (row must not be skipped)", upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if upstream.closeCalls != 1 { t.Fatalf("upstream Close calls=%d, want 1", upstream.closeCalls) }
+}
+
+func TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors(t *testing.T) {
+	evaluationFailure := errors.New("validation source failed")
+	cleanupFailure := errors.New("validation source cleanup failed")
+	upstream := &validatingRetryIterator{nextErr: evaluationFailure, closeErr: cleanupFailure}
+	iterator := &validatingTableIterator{
+		inner: upstream,
+		columns: []TableColumn{{Name: "id"}},
+		normalizeRows: false,
+	}
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, evaluationFailure) || !errors.Is(firstErr, cleanupFailure) {
+		t.Fatalf("first Next ok=%t err=%v, want both error causes", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, evaluationFailure) || !errors.Is(secondErr, cleanupFailure) {
+		t.Fatalf("repeated Next ok=%t err=%v, want cached error causes", ok, secondErr)
+	}
+	if firstErr.Error() != secondErr.Error() {
+		t.Fatalf("terminal error changed: first=%q second=%q", firstErr, secondErr)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 1 {
+		t.Fatalf("upstream Next/Close=%d/%d, want 1/1", upstream.nextCalls, upstream.closeCalls)
+	}
+}
