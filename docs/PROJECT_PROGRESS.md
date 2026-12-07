@@ -1,3 +1,7 @@
+## P10-624 — FillUp → Join → Filter pipeline retry
+
+Added a lazy composition regression that reverse-fills nullable join keys before an inner join and a downstream row predicate. The predicate returns a transient cancellation on the first joined row; retry must emit all four joined rows in order without rebuilding or skipping the FillUp input. The test asserts the logical plan shape, four source rows consumed, and five predicate calls (one retry plus four joined rows). Exact-HEAD Go tests, race detector, and vet remain pending.
+
 ## P10-623 — FillUp → Filter → Distinct pipeline retry
 
 Added a composed lazy-operator regression for reverse-fill buffering followed by row filtering and distinct elimination. The first downstream predicate call returns a transient cancellation after FillUp has buffered and processed its source; retry must continue from the preserved output checkpoint. The test checks the reverse-fill result sequence (`2, 3, null` after duplicate suppression), exact source consumption (five rows), and predicate calls (six, including one retry). Exact-HEAD Go tests, race detector, and vet remain pending.
