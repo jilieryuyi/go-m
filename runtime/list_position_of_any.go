@@ -58,17 +58,9 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 			allScalarKeys = false
 		}
 
-		growthBytes, nextCapacity, growthErr := listValueSetSliceGrowthBytes(len(wantedKeys), cap(wantedKeys))
-		if growthErr != nil {
-			return Value{}, fmt.Errorf("%s values index capacity: %w", operation, growthErr)
-		}
-		if growthBytes != 0 {
-			if reserveErr := context.consumeBytes(growthBytes); reserveErr != nil {
-				return Value{}, fmt.Errorf("%s values index allocation: %w", operation, reserveErr)
-			}
-			grown := make([]Value, len(wantedKeys), nextCapacity)
-			copy(grown, wantedKeys)
-			wantedKeys = grown
+		wantedKeys, err = growBudgetedValueSlice(wantedKeys, context, operation+" values index")
+		if err != nil {
+			return Value{}, err
 		}
 		wantedKeys = append(wantedKeys, key)
 	}
