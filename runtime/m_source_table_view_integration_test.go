@@ -323,3 +323,27 @@ func TestMSourceTableViewOnSelectRowsRejectsIncompatibleSchemaAndFallsBack(t *te
 		t.Fatalf("OnSelectRows schema fallback result=%v, want 2", value)
 	}
 }
+
+func TestMSourceTableViewOnSortInterceptsSort(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSort = (criteria as list) => Table.Sort(base, {{"id", Order.Descending}})])
+	in
+		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "3" {
+		t.Fatalf("OnSort result=%v, want 3 (handler result)", value)
+	}
+}
+
+func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 3], [id = 1], [id = 2]}),
+		view = Table.View(base, [OnSort = (criteria as list) => error "folding unavailable"])
+	in
+		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSort fallback result=%v, want 1", value)
+	}
+}
