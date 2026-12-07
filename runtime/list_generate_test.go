@@ -112,8 +112,7 @@ func TestListGenerateRetriesTransientNextFailureWithoutAdvancingState(t *testing
 		return NumberFromInt64(1), nil
 	}))
 	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-		n, _ := a[0].Number()
-		return LogicalValue(n.Int64() <= 2), nil
+		return LogicalValue(a[0].String() != "3"), nil
 	}))
 	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
 		nextCalls++
