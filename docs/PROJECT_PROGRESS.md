@@ -1,3 +1,7 @@
+## P10-680 — Record.Combine semantics
+
+Corrected Record.Combine so later records win on duplicate field names while the first occurrence determines field order. The result preserves lazy field thunks, and superseded values are not evaluated. Added regression tests for precedence, order, laziness, and invalid inputs. StandardLibraryVersion remains 91 because this is a semantic correction to an existing function. Overall progress estimate remains approximately 38% (33–43%, low confidence); one intrinsic correction does not justify changing the project-wide estimate.
+
 ## P10-679 — List slicing conformance
 
 Expanded the List slicing regression matrix across List.FirstN, List.Take, List.LastN, List.Skip, List.RemoveFirstN, and List.RemoveLastN. Coverage includes zero/ordinary/oversized counts, omitted and null defaults, lazy construction, bounded source demand, zero-count no-demand, and invalid argument validation before source evaluation. This is conformance coverage only; StandardLibraryVersion remains 91. Project completion estimate remains approximately 38% (33–43%, low confidence); no progress percentage adjustment is justified by tests alone.
