@@ -29085,3 +29085,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - One iterator exhausts its row budget; the other still reads the shared memoized item using its own budget; the first then retries with a fresh context.
 - Confirms producer cache sharing without sharing cursor position or consumer row-budget accounting.
 - Test committed; execution and exact-HEAD CI remain unverified.
+
+
+## P10-529 — Permanent deep-stage failure in fused List.Transform
+
+- Added a three-stage regression where the final callback returns a permanent error after two earlier stages succeed.
+- Repeated requests for the same output index must observe the terminal error without re-running any callback.
+- Verified the test contract also requires transform-pipeline metadata to be released after terminal failure.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
