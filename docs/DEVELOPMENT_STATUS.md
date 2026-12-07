@@ -1,3 +1,10 @@
+## P10-597 — List-set slice growth boundary hardening
+
+- Simplified slice shape validation and added regressions for negative length, undersized capacity, capacity-doubling overflow, and spare-capacity no-growth.
+- Growth arithmetic rejects invalid/overflowing states before reservation or allocation; spare capacity reports zero replacement bytes.
+- Added `docs/P10-597.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-596 — Fingerprint validity is independent of fingerprint bytes
 
 - Fixed a validity/representation mismatch: a valid empty fingerprint is indexed as eager instead of being misclassified as lazy.
