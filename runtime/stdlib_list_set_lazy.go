@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 )
 
 // listSetFilterListsValue delays reading the outer argument list until the
@@ -60,6 +61,20 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				outerIndex++
 			}
 			outerCollected = true
+			// The parallel builder and membership slices are persistent state
+			// for this lazy operation. Reserve their backing storage before
+			// allocating either slice so large argument lists cannot bypass the
+			// evaluation byte budget.
+			builderBytes := int64(len(remaining)) * int64(unsafe.Sizeof(listSetMembershipBuilder{}))
+			membershipBytes := int64(len(remaining)) * int64(unsafe.Sizeof(listValueSet{}))
+			if len(remaining) > 0 && (builderBytes/int64(len(remaining)) != int64(unsafe.Sizeof(listSetMembershipBuilder{})) ||
+				membershipBytes/int64(len(remaining)) != int64(unsafe.Sizeof(listValueSet{})) ||
+				builderBytes > int64(^uint64(0)>>1)-membershipBytes) {
+				return Value{}, false, ErrEvaluationByteLimit
+			}
+			if err := callContext.consumeBytes(builderBytes + membershipBytes); err != nil {
+				return Value{}, false, err
+			}
 			builders = make([]listSetMembershipBuilder, len(remaining))
 			membership = make([]listValueSet, len(remaining))
 			for index, list := range remaining {
