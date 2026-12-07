@@ -50,6 +50,12 @@ func standardListFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			return LogicalValue(found), nil
 		}),
+		stdlibFunction("List.ContainsAll", []string{"list", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listContainsValuesValue(a[0], a[1], ctx, true)
+		}),
+		stdlibFunction("List.ContainsAny", []string{"list", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listContainsValuesValue(a[0], a[1], ctx, false)
+		}),
 		stdlibFunction("List.PositionOf", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			index, found, err := listFindFirst(a[0], a[1], ctx, "List.PositionOf")
 			if err != nil { return Value{}, err }
