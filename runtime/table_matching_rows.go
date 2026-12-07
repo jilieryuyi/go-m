@@ -50,13 +50,13 @@ func matchingRowEqualWithComparer(left, right Value, columns []string, criteria 
 	arity, err := matchingFunctionArity(criteria)
 	if err != nil { return false, err }
 	if arity == 1 {
-		leftKey, err := invokeHostFunction(criteria, []Value{left}, context)
+		leftKey, err := invokeHostFunctionWithBudgetedArg(criteria, left, context, "equationCriteria key selector")
 		if err != nil { return false, fmt.Errorf("equationCriteria key selector (source row): %w", err) }
-		rightKey, err := invokeHostFunction(criteria, []Value{right}, context)
+		rightKey, err := invokeHostFunctionWithBudgetedArg(criteria, right, context, "equationCriteria key selector")
 		if err != nil { return false, fmt.Errorf("equationCriteria key selector (lookup row): %w", err) }
 		return valuesEqualWithContext(leftKey, rightKey, context)
 	}
-	result, err := invokeHostFunction(criteria, []Value{left, right}, context)
+	result, err := invokeHostFunctionWithBudgetedArgs2(criteria, left, right, context, "equationCriteria comparer")
 	if err != nil { return false, err }
 	matched, ok := result.Logical()
 	if !ok { return false, fmt.Errorf("equationCriteria comparer must return a logical value") }
