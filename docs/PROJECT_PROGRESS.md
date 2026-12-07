@@ -4072,3 +4072,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 ### CI note for P10-513
 
 - Exact recorded HEAD has a completed failing GitHub Actions run (`47802682914`); all five jobs are marked failed, but job steps/logs are unavailable (BlobNotFound). Root cause remains unknown and no test success is claimed.
+
+
+## 2026-12-07 P10-514 — List iterator context hardening
+
+- Hardened predicate FirstN/Skip callbacks against nil consumer contexts and tested count-based Skip retry after cancellation during source item production.
+- Reused the iterator's existing post-read cancellation/cursor-publication contract rather than adding duplicate buffering.
+- Overall project estimate remains approximately 38% (33–43%, low confidence). This is a narrow runtime reliability increment, not a major feature milestone.
+- Go formatting, focused/full tests, race, vet, and exact-HEAD CI are not verified.
