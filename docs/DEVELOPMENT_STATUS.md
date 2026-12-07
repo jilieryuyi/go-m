@@ -1,3 +1,10 @@
+## P10-636 — Multi-destination reservation transfer interleavings
+
+- Added repeated three-destination concurrent transfers; all serialized transfers must leave exactly one charged final owner, with prior contexts refunded and Release returning the final balance.
+- Added concurrent partial-refund/Transfer coverage; the destination must receive the exact post-refund balance.
+- Extends the P10-635 reservation ownership matrix without changing production runtime behavior.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI. Previous Actions runs showed all jobs failing with unavailable step summaries/log blobs; root cause remains unknown.
+
 ## P10-635 — Concurrent retained-reservation ownership verification
 
 - Added repeated Transfer-versus-Release races, asserting that the token and both contexts finish with zero retained balance regardless of which operation linearizes first.
