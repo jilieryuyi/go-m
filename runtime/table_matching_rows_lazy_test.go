@@ -261,3 +261,17 @@ func TestMatchingRowsComparerPreparationDoesNotForceUnusedLookupFields(t *testin
 	}
 	if lookupFieldCalls != 0 { t.Fatalf("lookup field forced despite comparer not reading it: %d", lookupFieldCalls) }
 }
+
+func TestMatchingRowsPreparationDoesNotPublishRulesAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	lookupRow := lazyRecordValue([]LazyRecordField{{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		cancel()
+		return NumberFromInt64(1), nil
+	})}})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	result, err := table.RemoveMatchingRowsLazy(NewEvaluationContextWithContext(host), []Value{lookupRow}, NullValue())
+	if result != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("preparation result=%v err=%v, want nil result and cancellation", result, err)
+	}
+}
