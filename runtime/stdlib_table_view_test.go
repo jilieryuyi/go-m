@@ -1399,3 +1399,49 @@ func TestTableViewOnJoinCancellationOverridesPermanentHandlerError(t *testing.T)
 	if leftCalls != 1 || rightCalls != 0 { t.Fatalf("left/right callback calls=%d/%d, want 1/0", leftCalls, rightCalls) }
 	if fallbackCalls != 1 { t.Fatalf("fallback calls=%d, want 1", fallbackCalls) }
 }
+
+
+func TestTableViewCanceledHandlerPanicRemainsRetryable(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	attempts := 0
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.GetRowsPanicAfterCancel",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			attempts++
+			if attempts == 1 {
+				cancel()
+				panic("connector panic during canceled request")
+			}
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if attempts != 1 {
+		t.Fatalf("GetRows attempts after canceled panic=%d, want 1", attempts)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+	}
+	if attempts != 2 {
+		t.Fatalf("GetRows attempts after retry=%d, want 2", attempts)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
