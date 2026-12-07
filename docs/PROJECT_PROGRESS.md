@@ -1,3 +1,7 @@
+## P10-578 — Lazy set cursor isolation across both failure phases
+
+Expanded failed-cursor isolation to both List.Intersect and List.Difference. Added a second regression for permanent errors raised while building a membership index: closing the first failed cursor must not alter the terminal cause observed by an independent cursor. Exact-HEAD formatting, unit tests, race, vet, and fuzz remain pending CI evidence.
+
 ## P10-577 — Failed lazy set cursor isolation
 
 Added a regression for shared List.Intersect results where one independent cursor consumes a published prefix, observes a permanent source failure, and closes. A second cursor must still replay the complete prefix and observe the same terminal cause. Exact-HEAD formatting, tests, race, and vet remain unverified; recent Actions runs fail before exposing runner steps.
