@@ -1,3 +1,12 @@
+## P10-687 — Budgeted Table column transformation arguments
+
+- Extracted Table.TransformColumnTypes argument parsing into a dedicated helper for direct conformance/budget testing.
+- Table.TransformColumns and Table.TransformColumnTypes now measure outer operation-list lengths, reject non-representable slice sizes, and reserve operation/schema workspace before snapshot allocation.
+- Both parsers reserve nested operation-pair workspace before materializing each pair and check cancellation between entries.
+- Added outer-list and nested-pair byte-budget regression tests for both operators.
+- Lazy execution, culture conversion, nullability, MissingField and lineage behavior were intentionally preserved.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-686 — Budgeted Table reorder and column-name transforms
 
 - Table.ReorderColumns now uses the shared budgeted scalar/list column-name parser and shared MissingField validator.
