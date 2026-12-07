@@ -97,3 +97,53 @@ func TestListPredicateRemovalCachesInvalidPredicateResults(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListPredicateRemovalCachesPermanentDynamicSourceErrors(t *testing.T) {
+	for _, functionName := range []string{"List.Skip", "List.RemoveFirstN", "List.RemoveLastN"} {
+		t.Run(functionName, func(t *testing.T) {
+			failure := errors.New("permanent dynamic source failure")
+			sourceCalls := 0
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+				sourceCalls++
+				return Value{}, false, failure
+			}
+			predicate := &NativeFunction{
+				Name:       "NeverReachedPredicate",
+				Parameters: []NativeParameter{{Name: "value"}},
+				Contextual: func([]Value, *EvaluationContext) (Value, error) {
+					t.Fatal("predicate must not run after source failure")
+					return LogicalValue(true), nil
+				},
+			}
+			program, diagnostics := parser.Parse(functionName + "(source, each NeverReachedPredicate(_))")
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("NeverReachedPredicate", FunctionValue(predicate)); err != nil {
+				t.Fatal(err)
+			}
+			value, err := NewEvaluator().Evaluate(program.Expression, env)
+			if err != nil {
+				t.Fatalf("construct %s: %v", functionName, err)
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				_, got := value.ListItem(NewEvaluationContext(), 0)
+				if !errors.Is(got, failure) {
+					t.Fatalf("attempt %d error = %v, want dynamic source failure", attempt+1, got)
+				}
+			}
+			if sourceCalls != 1 {
+				t.Fatalf("dynamic source invoked %d times after permanent failure, want exactly once", sourceCalls)
+			}
+		})
+	}
+}
