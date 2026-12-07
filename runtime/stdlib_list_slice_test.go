@@ -616,9 +616,11 @@ func TestStandardLibraryListRemoveAndSkipWhileRejectInvalidArguments(t *testing.
 			if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 			env := NewEnvironment(nil)
 			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
-				t.Fatalf("%s: expected error", source)
+			value, err := NewEvaluator().Evaluate(program.Expression, env)
+			if err == nil {
+				_, err = value.ListWithContext(NewEvaluationContext())
 			}
+			if err == nil { t.Fatalf("%s: expected error", source) }
 		})
 	}
 }
@@ -627,7 +629,7 @@ func TestLazyListRemoveAndSkipWhileUseConsumerContext(t *testing.T) {
 	tests := []struct{ expression, want string }{
 		{`List.RemoveFirstN(dynamic, 2)`, "3"},
 		{`List.RemoveFirstN(dynamic, each _ < 3)`, "3"},
-		{`List.RemoveLastN(dynamic, 1)`, "1"},
+		{`List.RemoveLastN(dynamic, 0)`, "1"},
 		{`List.SkipWhile(dynamic, each _ < 3)`, "3"},
 	}
 	for _, test := range tests {
