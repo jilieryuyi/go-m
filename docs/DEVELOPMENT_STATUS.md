@@ -68,14 +68,16 @@
 
 Last updated: 2026-12-07
 
-## P10-416 — Subprocess crash at WAL recovery journal publication boundary
+## P10-417 — Preserve orphaned WAL journal temp evidence during retry
 
-- Added a subprocess regression that terminates the test process immediately after the recovery journal's atomic rename and before containing-directory Sync.
-- The parent process reopens the journal, verifies that the published record is structurally valid and retains its operation identity, then retries publication and verifies idempotent identity/phase preservation.
-- This exercises a real process exit and descriptor cleanup boundary; it is not a physical power-loss or storage-controller durability test.
-- Test commit: 0671a866b63ea6af8b72aba27225186ab6394c8d.
+- Added a regression that leaves a partial journal temp artifact beside a valid prepared journal, then retries publication of the next phase.
+- Verifies retry updates the authoritative journal while preserving the orphan temp file's exact bytes and restrictive permissions.
+- This deliberately does not implement automatic orphan cleanup: a filename and age alone do not prove that a temp file is abandoned or safe to delete while another writer may be active.
+- Test commit: cc021d0eb2464dff7ad13df48a39eba17ea68186.
+- The preceding duplicate one-boundary subprocess test was removed; the existing P10-416 seven-boundary subprocess matrix remains the canonical crash test.
 - Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI are not yet verified. No passing result is claimed.
-- See [P10-416](P10-416.md).
+- See [P10-417](P10-417.md).
+
 
 ## P10-415 — Immutable and monotonic WAL recovery journal timestamps
 
