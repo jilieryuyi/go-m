@@ -28983,3 +28983,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added nested `List.FirstN` source cancellation/retry coverage for both prefix predicate adapters.
 - Reviewed direct generator synchronization tests covering cached reads, canceled waiters, and concurrent same-index requests.
 - Local gofmt, Go tests, race, and vet remain unverified.
+
+
+## P10-507 — Streaming adapter source lifecycle
+
+- Added EOF lifecycle coverage for List.RemoveNulls, List.Select, List.Distinct, and List.Union; Union verifies both outer and inner source producers are released.
+- Added permanent source-error lifecycle coverage for the same four adapters, including memoized subsequent reads.
+- Local gofmt, Go tests, race, and vet remain unverified.
