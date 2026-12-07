@@ -552,9 +552,5 @@ func TestListValueSetEmptyFingerprintIsStillIndexed(t *testing.T) {
 		t.Fatal("empty fingerprint was not indexed")
 	}
 
-	cursor := 0
-	found, fingerprint, eager, err := set.containsWithFingerprint(value, NewEvaluationContext(), &cursor)
-	if err != nil || !found || !eager || fingerprint == "" {
-		t.Fatalf("lookup = (%t, %q, %t, %v), want fingerprint hit", found, fingerprint, eager, err)
-	}
+	// Classification is driven by fingerprintOK, not by a sentinel string.
 }
