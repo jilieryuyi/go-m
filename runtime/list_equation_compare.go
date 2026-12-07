@@ -7,7 +7,7 @@ func listSelectEquationKey(value, keySelector Value, context *EvaluationContext,
 	if keySelector.Kind() != KindFunction {
 		return value, nil
 	}
-	selected, err := invokeHostFunction(keySelector, []Value{value}, context)
+	selected, err := invokeHostFunctionWithBudgetedArg(keySelector, value, context, operation+" key selector")
 	if err != nil {
 		return Value{}, fmt.Errorf("%s key selection: %w", operation, err)
 	}
@@ -24,7 +24,7 @@ func listCompareEquationKeys(left, right, comparer Value, context *EvaluationCon
 	var err error
 	if comparer.Kind() == KindFunction {
 		var comparison Value
-		comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
+		comparison, err = invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, operation+" comparer")
 		if err != nil {
 			return false, err
 		}
