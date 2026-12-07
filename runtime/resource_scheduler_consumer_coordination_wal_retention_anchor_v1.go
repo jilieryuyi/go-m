@@ -88,7 +88,8 @@ func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 
 func ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1) error {
 	if anchor.Version != resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 { return fmt.Errorf("unsupported WAL retention anchor version %d", anchor.Version) }
-	if anchor.StreamID == "" || anchor.ThroughSequence == 0 || anchor.WALPrefixHash == ([32]byte{}) ||
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(anchor.StreamID, false); err != nil { return err }
+	if anchor.ThroughSequence == 0 || anchor.WALPrefixHash == ([32]byte{}) ||
 		anchor.CheckpointRevision == 0 || anchor.SnapshotRevision < anchor.CheckpointRevision ||
 		anchor.ManifestGeneration == 0 || anchor.CreatedAt.IsZero() {
 		return fmt.Errorf("incomplete WAL retention anchor")
