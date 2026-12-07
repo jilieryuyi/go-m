@@ -90,3 +90,72 @@ func TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer(t *testing.T)
 		t.Fatalf("source close calls=%d, want 1", sourceIterator.closed)
 	}
 }
+
+func TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	firstCalls, secondCalls := 0, 0
+	nested := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			cancel()
+			return TextValue("first-value"), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			return TextValue("second-value"), nil
+		})},
+	})
+	outerRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(8), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return nested, nil
+		})},
+	})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return &p8194SingleRowIterator{row: outerRow}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"),
+		ListValue(TextValue("first"), TextValue("second")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, _ := value.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("field calls after cancellation first=%d second=%d; want 1/0", firstCalls, secondCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("resumed Next = (ok=%v, err=%v), want expanded row", ok, err)
+	}
+	for name, want := range map[string]string{"first": "first-value", "second": "second-value"} {
+		got, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found {
+			t.Fatalf("field %q found=%v err=%v", name, found, fieldErr)
+		}
+		if text, _ := got.Text(); text != want {
+			t.Fatalf("field %q=%q, want %q", name, text, want)
+		}
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("field calls after resume first=%d second=%d; want 1/1", firstCalls, secondCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
