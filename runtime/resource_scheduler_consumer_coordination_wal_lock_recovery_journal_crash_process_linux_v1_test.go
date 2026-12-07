@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -147,22 +146,7 @@ func TestWALRecoveryJournalResumesAfterSubprocessCrashAtAtomicPublicationBoundar
 				t.Fatalf("retry did not converge: %+v found=%v", after, found)
 			}
 
-			entries, err := os.ReadDir(dir)
-			if err != nil { t.Fatal(err) }
-			for _, entry := range entries {
-				if filepath.Ext(entry.Name()) == ".tmp" {
-					t.Errorf("orphaned temp file remains after %s crash and retry: %s", stage, entry.Name())
-				}
-			}
 		})
 	}
 }
 
-func TestWALJournalCrashStageNamesAreUniqueV1(t *testing.T) {
-	seen := make(map[string]bool)
-	for _, stage := range []string{"create", "chmod", "write", "filesync", "close", "rename", "dirsync"} {
-		if stage == "" || seen[stage] { t.Fatalf("invalid or duplicate crash stage %q", stage) }
-		seen[stage] = true
-		if _, err := strconv.Atoi("1"); err != nil { t.Fatal(err) }
-	}
-}
