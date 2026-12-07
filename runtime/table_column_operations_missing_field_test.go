@@ -134,3 +134,21 @@ func TestTableColumnNamesArgumentValidatesScalarAndListItems(t *testing.T) {
 		t.Fatalf("scalar names = %v, err = %v", names, err)
 	}
 }
+
+
+func TestReserveTableColumnWorkspaceChecksOverflowAndExactBudget(t *testing.T) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	if err := reserveTableColumnWorkspace(NewEvaluationContext(), "overflow", maxInt64, 2); err == nil {
+		t.Fatal("expected multiplication overflow")
+	}
+	if err := reserveTableColumnWorkspace(NewEvaluationContext(), "overflow", maxInt64, 1, 1, 1); err == nil {
+		t.Fatal("expected total workspace overflow")
+	}
+	context := NewEvaluationContextWithLimits(nil, 10, 48)
+	if err := reserveTableColumnWorkspace(context, "exact", 2, 24); err != nil {
+		t.Fatalf("exact workspace reservation failed: %v", err)
+	}
+	if got := context.BytesConsumed(); got != 48 {
+		t.Fatalf("exact workspace consumed %d bytes, want 48", got)
+	}
+}
