@@ -113,3 +113,17 @@ func TestTableViewRejectsNonFunctionHandler(t *testing.T) {
 		t.Fatal("non-function GetRows handler was accepted")
 	}
 }
+
+func TestTableViewAvailableThroughMStandardLibrary(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.RowCount(Table.View(Table.FromRecords({[id = 7]}), []))`)
+	if value.String() != "1" { t.Fatalf("Table.View row count=%s, want 1", value.String()) }
+}
+
+func TestTableViewIsRegisteredAsBinaryFunction(t *testing.T) {
+	library, err := NewStandardLibrary()
+	if err != nil { t.Fatal(err) }
+	module, ok := library["Table"]
+	if !ok { t.Fatal("Table module is missing") }
+	value, found := module.Field("View")
+	if !found || value.Kind() != KindFunction { t.Fatalf("Table.View=%v found=%t, want function", value, found) }
+}
