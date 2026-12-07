@@ -148,6 +148,9 @@ type streamJoinIterator struct {
 	pendingEqualityActive bool
 	pendingEqualityComplete bool
 	pendingEqualityResult bool
+	// The probe-side composite key values are reused across every fallback
+	// candidate for this row, avoiding repeated lazy-record field lookups.
+	fallbackLeftKeyValues []Value
 	matched, haveLeft bool
 	closed bool
 	closeErr error
@@ -193,15 +196,25 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 	for it.pendingEqualityKeyIndex < len(it.leftKeys) {
 		if it.pendingEquality == nil {
 			keyIndex := it.pendingEqualityKeyIndex
-			leftValue, leftFound, err := it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
-			if err != nil {
-				return false, err
+			var leftValue Value
+			if len(it.fallbackLeftKeyValues) == len(it.leftKeys) {
+				leftValue = it.fallbackLeftKeyValues[keyIndex]
+			} else {
+				var leftFound bool
+				var err error
+				leftValue, leftFound, err = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
+				if err != nil {
+					return false, err
+				}
+				if !leftFound {
+					return false, fmt.Errorf("join key missing from row")
+				}
 			}
 			rightValue, rightFound, err := right.FieldWithContext(it.rightKeys[keyIndex], context)
 			if err != nil {
 				return false, err
 			}
-			if !leftFound || !rightFound {
+			if !rightFound {
 				return false, fmt.Errorf("join key missing from row")
 			}
 			it.pendingEquality = newValueEqualityState(leftValue, rightValue)
@@ -393,6 +406,14 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
+		values, valueErr := tableRowKeyValues(it.currentLeft, it.leftKeys, ctx)
+		if valueErr != nil {
+			return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, valueErr)
+		}
+		if err := ctx.HostContext().Err(); err != nil {
+			return err
+		}
+		it.fallbackLeftKeyValues = values
 		it.candidatesHashable = false
 		// A composite probe key can only match build rows with the same
 		// composite key shape, which are retained in this fallback index.
@@ -431,6 +452,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	}
 	it.currentLeft = row
 	it.resetPendingEquality()
+	it.fallbackLeftKeyValues = nil
 	it.leftIndex++
 	it.candidateIndex = 0
 	it.matched = false
@@ -734,6 +756,7 @@ func (it *streamJoinIterator) Close() error {
 	it.candidates = nil
 	it.currentLeft = Value{}
 	it.resetPendingEquality()
+	it.fallbackLeftKeyValues = nil
 	it.pendingOutput = Value{}
 	it.hasPendingOutput = false
 	it.releaseOutputReservation()
