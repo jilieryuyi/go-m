@@ -29304,3 +29304,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Corrected the initial implementation to the documented four-parameter signature: `list`, `value`, optional `occurrence`, optional `equationCriteria`. The occurrence values are `First=0`, `Last=1`, and `All=2`; omitted/null defaults to First.
 - `Occurrence.All` returns all matching zero-based positions; no match returns -1. The fourth argument accepts the equation-criteria forms, including logical custom equality predicates and numeric three-way comparers.
 - See `docs/P10-552.md` for the corrected contract. Exact-HEAD formatting and tests remain unverified.
+
+
+## P10-553 — List.PositionOfAny
+
+- Added `List.PositionOfAny(list, values, optional occurrence, optional equationCriteria)` with First/Last/All modes and the same key-selector/comparer criteria model as `List.PositionOf`.
+- Traverses the source once in source order; materializes the requested-values list once; each source item is emitted at most once even if it matches multiple requested values. Returns -1 when no match is found, including `Occurrence.All`.
+- Supports logical custom equality predicates and numeric three-way comparers, checks cancellation, reserves output budget for All results, and closes the source iterator on every exit path.
+- Added M-source regression tests for default/empty inputs, all occurrence modes, case-insensitive comparer, key selector, custom comparer, and invalid arguments. `StandardLibraryVersion` advanced from 89 to 90.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and GitHub Actions remain unverified; no passing result is claimed.
