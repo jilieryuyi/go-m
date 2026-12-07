@@ -1,3 +1,12 @@
+## P10-632 — Unify retained reservation ownership
+
+- Extended the synchronized retainedByteReservation with destination-first context transfer.
+- A failed transfer now preserves the old context's charge and reservation ownership.
+- Migrated FillUp from its duplicate reservation type to the shared Join/FillUp token; removed duplicate implementation.
+- FillUp backing-array shrink accounting now uses checked ReleaseBytes.
+- Added regression coverage for failed-transfer ownership preservation and subsequent recovery.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-631 — Shared transferable byte reservations
 
 - Added a reusable evaluationByteReservation primitive for context-owned retained byte charges.
