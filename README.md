@@ -1336,3 +1336,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-375 — Restart after partial WAL segment unlink](docs/P10-375.md)
 - [P10-376 — Linear-time anchored retention proof lookup](docs/P10-376.md)
 - [P10-377 — Retention proof from an anchored WAL suffix](docs/P10-377.md)
+- [P10-378 — Two file-backed WAL retention rounds across restarts](docs/P10-378.md)
