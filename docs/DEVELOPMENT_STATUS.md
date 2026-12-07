@@ -1,3 +1,12 @@
+## P10-770 — Table.View evaluation and cleanup error composition
+
+- Added tests proving an upstream Next error and Close error remain discoverable via `errors.Is`.
+- Verified the combined terminal error is cached, replayed unchanged, and upstream Next/Close each run exactly once.
+- Added coverage for a panic during upstream Close; it is contained and does not mask the original evaluation failure.
+- Regression-only; no production/API/dependency/StandardLibraryVersion change.
+- Tests: `f5d0198`, `2aaf0e5`; task record: `docs/P10-770.md`.
+- Local gofmt, focused/full tests, race, vet, fuzz, and benchmarks remain unverified.
+
 ## P10-769 — Table.View iterator Close lifecycle and cleanup errors
 
 - Added regression coverage for Close before first Next (no lazy handler execution), repeated Close (upstream Close exactly once), explicit cleanup-error preservation, and cleanup failure at natural exhaustion.
