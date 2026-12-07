@@ -29,17 +29,17 @@ func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *tes
 	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(advanceErr, ErrEvaluationRowLimit) || done {
 		t.Fatalf("advance = done:%t err:%v; want retryable row-limit error", done, advanceErr)
 	}
-	if len(builder.set.values) == 0 {
+	if len(builder.set.scalars) == 0 {
 		t.Fatal("expected partial membership index before close")
 	}
 	if err := builder.close("intersect", 2); err != nil {
 		t.Fatalf("close builder: %v", err)
 	}
-	if builder.iterator != nil || builder.hasPending || builder.pending != (Value{}) {
+	if builder.iterator != nil || builder.hasPending || builder.pending.Kind() != KindInvalid {
 		t.Fatalf("builder retained iterator or pending item after close: iterator:%v hasPending:%t pending:%#v",
 			builder.iterator, builder.hasPending, builder.pending)
 	}
-	if len(builder.set.values) != 0 || len(builder.set.composites) != 0 {
+	if len(builder.set.scalars) != 0 || len(builder.set.composites) != 0 || len(builder.set.lazyComposites) != 0 || len(builder.set.fingerprinted) != 0 {
 		t.Fatalf("builder retained partial index after close: %#v", builder.set)
 	}
 	if err := builder.close("intersect", 2); err != nil {
