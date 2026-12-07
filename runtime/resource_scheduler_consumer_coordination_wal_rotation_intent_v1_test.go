@@ -303,6 +303,52 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	}
 }
 
+func TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	target := source
+	target.Generation = source.Generation + 1
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = target.Generation
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	path := filepath.Join(dir, ".wal-rotation.intent.json")
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	removeErr := errors.New("injected unlink failure")
+	ops := defaultWALRotationIntentFileOpsV1()
+	ops.remove = func(string) error { return removeErr }
+	got := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, ops)
+	if !errors.Is(got, removeErr) { t.Fatalf("pre-unlink error was not preserved: %v", got) }
+	if errors.Is(got, ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1) {
+		t.Fatalf("pre-unlink failure was incorrectly classified as post-unlink uncertainty: %v", got)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatalf("intent was removed after unlink failure: %v", err) }
+	if !bytes.Equal(before, after) { t.Fatal("intent bytes changed after unlink failure") }
+}
+
 func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain(t *testing.T) {
 	for _, stage := range []string{"open", "sync", "close", "sync-close"} {
 		t.Run(stage, func(t *testing.T) {
