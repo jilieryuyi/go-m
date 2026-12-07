@@ -171,6 +171,25 @@ func (w *tableWorkingSet) Release() {
 	w.reservation.Release()
 }
 
+
+// tableIndexAppendReservation computes the charge for appending one logical
+// index entry, including the unused capacity introduced by geometric growth.
+// It saturates on overflow so the subsequent reservation fails closed.
+func tableIndexAppendReservation(currentLength, currentCapacity int, elementBytes int64) (int, int64, error) {
+	if currentLength < 0 || currentCapacity < 0 || currentLength > currentCapacity || elementBytes < 0 {
+		return currentCapacity, 0, fmt.Errorf("invalid table index append estimate: length=%d capacity=%d elementBytes=%d", currentLength, currentCapacity, elementBytes)
+	}
+	if currentLength < currentCapacity {
+		return currentCapacity, elementBytes, nil
+	}
+	nextCapacity, slackBytes := tableSliceGrowthSlack(currentCapacity, currentLength+1, elementBytes)
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if slackBytes > maxInt64-elementBytes {
+		return nextCapacity, maxInt64, nil
+	}
+	return nextCapacity, elementBytes + slackBytes, nil
+}
+
 // tableSliceGrowthSlack returns an explicit geometric capacity and the bytes
 // for its unused slots. Callers charge the slack before allocating/appending;
 // each logical element is charged separately by the owning index.
