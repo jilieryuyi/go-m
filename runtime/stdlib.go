@@ -976,6 +976,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	modules["Number"] = append(modules["Number"], numberIntegerFunctions()...)
 	modules["List"] = append(modules["List"], listAdditionalFunctions()...)
+	modules["List"] = append(modules["List"], listElementFunctions()...)
 	modules["List"] = append(modules["List"], listLazyFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
