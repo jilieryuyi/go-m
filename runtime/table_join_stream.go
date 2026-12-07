@@ -151,6 +151,7 @@ type streamJoinIterator struct {
 	// The probe-side composite key values are reused across every fallback
 	// candidate for this row, avoiding repeated lazy-record field lookups.
 	fallbackLeftKeyValues []Value
+	fallbackLeftKeyValueReady []bool
 	fallbackLeftKeyValuesReservation *retainedByteReservation
 	matched, haveLeft bool
 	closed bool
@@ -190,6 +191,7 @@ func (it *streamJoinIterator) resetPendingEquality() {
 // refunds the exact retained slice charge.
 func (it *streamJoinIterator) clearFallbackLeftKeyValues() {
 	it.fallbackLeftKeyValues = nil
+	it.fallbackLeftKeyValueReady = nil
 	if it.fallbackLeftKeyValuesReservation != nil {
 		it.fallbackLeftKeyValuesReservation.Release()
 		it.fallbackLeftKeyValuesReservation = nil
@@ -209,17 +211,18 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		if it.pendingEquality == nil {
 			keyIndex := it.pendingEqualityKeyIndex
 			var leftValue Value
-			if len(it.fallbackLeftKeyValues) == len(it.leftKeys) {
+			if keyIndex < len(it.fallbackLeftKeyValueReady) && it.fallbackLeftKeyValueReady[keyIndex] {
 				leftValue = it.fallbackLeftKeyValues[keyIndex]
 			} else {
 				var leftFound bool
-				var err error
-				leftValue, leftFound, err = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
-				if err != nil {
-					return false, err
-				}
-				if !leftFound {
-					return false, fmt.Errorf("join key missing from row")
+				var fieldErr error
+				leftValue, leftFound, fieldErr = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
+				if fieldErr != nil { return false, fieldErr }
+				if !leftFound { return false, fmt.Errorf("join key missing from row") }
+				if err := context.HostContext().Err(); err != nil { return false, err }
+				if keyIndex < len(it.fallbackLeftKeyValueReady) {
+					it.fallbackLeftKeyValues[keyIndex] = leftValue
+					it.fallbackLeftKeyValueReady[keyIndex] = true
 				}
 			}
 			rightValue, rightFound, err := right.FieldWithContext(it.rightKeys[keyIndex], context)
@@ -426,16 +429,15 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		if reserveErr := reservation.Reserve(int64(len(it.leftKeys)) * valueHeaderBytes); reserveErr != nil {
 			return fmt.Errorf("Table.Join left row %d composite key snapshot: %w", it.leftIndex-1, reserveErr)
 		}
-		values, valueErr := tableRowKeyValues(it.currentLeft, it.leftKeys, ctx)
-		if valueErr != nil {
-			reservation.Release()
-			return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, valueErr)
-		}
+		// Allocate cache slots only. Later key fields must remain lazy until
+		// candidate comparison reaches them, preserving left-to-right
+		// short-circuit evaluation and error timing.
 		if err := ctx.HostContext().Err(); err != nil {
 			reservation.Release()
 			return err
 		}
-		it.fallbackLeftKeyValues = values
+		it.fallbackLeftKeyValues = make([]Value, len(it.leftKeys))
+		it.fallbackLeftKeyValueReady = make([]bool, len(it.leftKeys))
 		it.fallbackLeftKeyValuesReservation = reservation
 		it.candidatesHashable = false
 		// A composite probe key can only match build rows with the same
