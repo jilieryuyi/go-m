@@ -71,3 +71,29 @@ func TestBoundedDynamicListViewsReleaseSourceAfterPermanentError(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListFirstNConditionClosesSourceAfterPredicateStops(t *testing.T) {
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		return NumberFromInt64(index + 1), true, nil
+	}
+	predicateCalls := 0
+	predicate := stdlibFunction("test.stop", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+		predicateCalls++
+		return LogicalValue(false), nil
+	})
+	result, err := listFirstNCondition(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("first read = %v, want EOF after false predicate", err)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("repeated read = %v, want memoized EOF", err)
+	}
+	if sourceCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("source calls=%d predicate calls=%d, want 1 and 1", sourceCalls, predicateCalls)
+	}
+}
