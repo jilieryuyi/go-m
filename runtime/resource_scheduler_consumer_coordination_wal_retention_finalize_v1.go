@@ -129,6 +129,14 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 			return fmt.Errorf("retained WAL file %q is still referenced by Manifest", segment.FileName)
 		}
 	}
+	// Publish the immutable checkpoint anchor only after the exact target
+	// Manifest is authoritative, but before the first unlink. The complete
+	// anchor is embedded in the durable intent, so a crash here is retryable.
+	if intent.Anchor.Version != 0 {
+		if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, absolute, intent.Anchor); err != nil {
+			return fmt.Errorf("persist WAL retention anchor before file removal: %w", err)
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
