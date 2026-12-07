@@ -978,3 +978,69 @@ func TestTableViewExplicitClosePropagatesInnerCloseErrorOnce(t *testing.T) {
 		t.Fatalf("inner Next=%d Close=%d, want 1/1", inner.nextCalls, inner.closeCalls)
 	}
 }
+
+func TestTableViewOnAccessTransientErrorRetriesOnlyIncompleteCallback(t *testing.T) {
+	source := tableViewTestSource(t)
+	onAccessCalls := 0
+	onAccess := FunctionValue(&NativeFunction{Name: "test.retryOnAccess", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		onAccessCalls++
+		if onAccessCalls == 1 { return Value{}, stdcontext.Canceled }
+		return NullValue(), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "OnAccess", Value: onAccess})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, stdcontext.Canceled) {
+		t.Fatalf("first Next ok=%v err=%v, want cancellation", ok, firstErr)
+	}
+	if onAccessCalls != 1 { t.Fatalf("OnAccess calls after cancellation=%d, want 1", onAccessCalls) }
+
+	row, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if retryErr != nil || !ok { t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, retryErr) }
+	if onAccessCalls != 2 { t.Fatalf("OnAccess calls after retry=%d, want 2", onAccessCalls) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF ok=%v err=%v", ok, err)
+	}
+}
+
+func TestTableViewGetRowsTransientErrorRetriesWithoutOpeningIterator(t *testing.T) {
+	source := tableViewTestSource(t)
+	getRowsCalls := 0
+	factoryCalls := 0
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		factoryCalls++
+		return &tableViewRetryIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.retryGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		getRowsCalls++
+		if getRowsCalls == 1 { return Value{}, stdcontext.Canceled }
+		return TableValue(rows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, stdcontext.Canceled) {
+		t.Fatalf("first Next ok=%v err=%v, want cancellation", ok, firstErr)
+	}
+	if getRowsCalls != 1 || factoryCalls != 0 {
+		t.Fatalf("after failed callback GetRows=%d factory=%d, want 1/0", getRowsCalls, factoryCalls)
+	}
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if retryErr != nil || !ok {
+		t.Fatalf("retry Next ok=%v err=%v, want row", ok, retryErr)
+	}
+	if getRowsCalls != 2 || factoryCalls != 1 {
+		t.Fatalf("after retry GetRows=%d factory=%d, want 2/1", getRowsCalls, factoryCalls)
+	}
+}
