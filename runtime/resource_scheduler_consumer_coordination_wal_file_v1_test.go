@@ -182,7 +182,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1WriterLockSyncFailureCleansUp(t *t
 	if err := wal.acquireWriterLock(); !errors.Is(err, injected) {
 		t.Fatalf("acquire error=%v want injected failure", err)
 	}
-	if wal.lockFile != nil { t.Fatal("lock handle must be closed after failed acquisition") }
+	if wal.writerLock != nil { t.Fatal("lock handle must be nil after failed acquisition") }
 	if syncCalls != 2 { t.Fatalf("directory sync calls=%d want initial sync plus cleanup sync (2)", syncCalls) }
 	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed acquisition left lock file: stat error=%v", err)
@@ -196,6 +196,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1CloseReleasesLockWithoutOpenFile(t
 	if err := wal.file.Close(); err != nil { t.Fatal(err) }
 	wal.file = nil // model an append failure that already closed the WAL descriptor
 	if err := wal.Close(); err != nil { t.Fatal(err) }
+	if wal.writerLock != nil { t.Fatal("writer lock handle was not cleared") }
 	if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Close left writer lock behind: stat error=%v", err)
 	}
