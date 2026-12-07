@@ -172,6 +172,25 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 		journal.UpdatedAt.Before(journal.CompletedAt) {
 		return fmt.Errorf("WAL recovery journal phase timestamps are out of order")
 	}
+	if previous, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path); err != nil {
+		return fmt.Errorf("validate existing WAL recovery journal before update: %w", err)
+	} else if found {
+		if previous.MetadataSHA256 != journal.MetadataSHA256 || previous.PID != journal.PID ||
+			previous.RecordedStartTicks != journal.RecordedStartTicks || previous.RecordedBootID != journal.RecordedBootID {
+			return fmt.Errorf("WAL recovery journal identity cannot change during an operation")
+		}
+		if previous.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 &&
+			previous.OperationID != journal.OperationID {
+			return fmt.Errorf("WAL recovery journal operation ID cannot change")
+		}
+		if resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(journal.Phase) <
+			resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(previous.Phase) {
+			return fmt.Errorf("WAL recovery journal phase cannot move backwards from %q to %q", previous.Phase, journal.Phase)
+		}
+		if previous.QuarantineName != "" && previous.QuarantineName != journal.QuarantineName {
+			return fmt.Errorf("WAL recovery journal quarantine name cannot change once recorded")
+		}
+	}
 	data, err := json.Marshal(journal)
 	if err != nil { return fmt.Errorf("encode WAL recovery journal: %w", err) }
 	dir := filepath.Dir(path)
@@ -319,4 +338,20 @@ func InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(lockPath, m
 		TimestampsEstimated: journal.TimestampsEstimated,
 	}
 	return report, true, nil
+}
+
+
+func resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(phase string) int {
+	switch phase {
+	case "prepared":
+		return 1
+	case "quarantined":
+		return 2
+	case "original-removed":
+		return 3
+	case "complete":
+		return 4
+	default:
+		return 0
+	}
 }
