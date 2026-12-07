@@ -1671,3 +1671,57 @@ func TestTableViewExhaustionReturnsAndCachesCloseError(t *testing.T) {
 		t.Fatalf("upstream Close calls=%d, want exactly 1", upstream.closeCalls)
 	}
 }
+
+
+type tableViewFailingIterator struct {
+	nextErr error
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewFailingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.nextErr
+}
+
+func (it *tableViewFailingIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableViewFailureJoinsAndCachesUpstreamCloseError(t *testing.T) {
+	evaluationFailure := errors.New("upstream iteration failed")
+	cleanupFailure := errors.New("upstream cleanup failed")
+	upstream := &tableViewFailingIterator{nextErr: evaluationFailure, closeErr: cleanupFailure}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return upstream, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, evaluationFailure) || !errors.Is(firstErr, cleanupFailure) {
+		t.Fatalf("first Next ok=%t err=%v, want both evaluation and cleanup causes", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, evaluationFailure) || !errors.Is(secondErr, cleanupFailure) {
+		t.Fatalf("repeated Next ok=%t err=%v, want both cached causes", ok, secondErr)
+	}
+	if firstErr.Error() != secondErr.Error() {
+		t.Fatalf("terminal error changed after retry: first=%q second=%q", firstErr, secondErr)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 1 {
+		t.Fatalf("upstream Next/Close calls=%d/%d, want 1/1", upstream.nextCalls, upstream.closeCalls)
+	}
+	if closeErr := iterator.Close(); !errors.Is(closeErr, cleanupFailure) {
+		t.Fatalf("Close after terminal failure=%v, want cleanup cause", closeErr)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after repeated Close=%d, want 1", upstream.closeCalls)
+	}
+}
