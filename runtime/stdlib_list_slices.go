@@ -95,15 +95,16 @@ func listSliceFunctions() []*NativeFunction {
 			return listSliceView(a[0], length-count, count), nil
 		}),
 		stdlibFunctionWithOptional("List.RemoveFirstN", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.RemoveFirstN expects a list", ErrTypeMismatch) }
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: %s expects a list", ErrTypeMismatch, functionName) }
 			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipWhileCondition(a[0], a[1], ctx) }
 			count := int64(1)
 			var err error
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.RemoveFirstN count"); if err != nil { return Value{}, err } }
-			return listSkipCountView(a[0], count, ctx)
+			return listSkipCountView(a[0], count, ctx, "List.RemoveFirstN")
 		}),
-		stdlibFunctionWithOptional("List.RemoveLastN", []string{"list", "count"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		stdlibFunctionWithOptional("List.RemoveLastN", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.RemoveLastN expects a list", ErrTypeMismatch) }
+			if len(a) > 1 && a[1].Kind() == KindFunction { return listRemoveLastNCondition(a[0], a[1], ctx) }
 			count := int64(1)
 			var err error
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.RemoveLastN count"); if err != nil { return Value{}, err } }
@@ -113,34 +114,13 @@ func listSliceFunctions() []*NativeFunction {
 			if count > length { count = length }
 			return listSliceView(a[0], 0, length-count), nil
 		}),
-		stdlibFunction("List.SkipWhile", []string{"list", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.SkipWhile expects a list", ErrTypeMismatch) }
-			return listSkipWhileCondition(a[0], a[1], ctx)
-		}),
-		stdlibFunction("List.Skip", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		stdlibFunctionWithOptional("List.Skip", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
-			count, err := listSliceCount(a[1], "List.Skip count")
-			if err != nil { return Value{}, err }
-			if count == 0 { return a[0], nil }
-			if a[0].listGenerator != nil {
-				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
-				generator := &listGeneratorData{}
-				var skipped int64
-				generator.next = func(callCtx *EvaluationContext, _ int64) (Value, bool, error) {
-					for skipped < count {
-						_, ok, nextErr := iterator.NextWithContext(callCtx)
-						if nextErr != nil { return Value{}, false, nextErr }
-						if !ok { skipped = count; return Value{}, false, nil }
-						skipped++
-					}
-					return iterator.NextWithContext(callCtx)
-				}
-				return Value{kind:KindList, listGenerator:generator}, nil
-			}
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
-			if count > length { count = length }
-			return listSliceView(a[0], count, length-count), nil
+			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipWhileCondition(a[0], a[1], ctx) }
+			count := int64(1)
+			var err error
+			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.Skip count"); if err != nil { return Value{}, err } }
+			return listSkipCountView(a[0], count, ctx, "List.Skip")
 		}),
 		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
@@ -232,7 +212,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 }
 
 // listSkipCountView returns a lazy suffix after removing a fixed prefix.
-func listSkipCountView(source Value, count int64, context *EvaluationContext) (Value, error) {
+func listSkipCountView(source Value, count int64, context *EvaluationContext, functionName string) (Value, error) {
 	if count == 0 { return source, nil }
 	if source.listGenerator == nil {
 		length, known := source.ListLength()
@@ -241,26 +221,26 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext) (V
 		return listSliceView(source, count, length-count), nil
 	}
 	iterator, err := NewListIterator(source, context)
-	if err != nil { return Value{}, fmt.Errorf("List.RemoveFirstN: %w", err) }
+	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
 	var skipped int64
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for skipped < count {
 			_, ok, nextErr := iterator.NextWithContext(callContext)
 			if nextErr != nil {
-				wrapped := fmt.Errorf("List.RemoveFirstN skip item %d: %w", skipped, nextErr)
+				wrapped := fmt.Errorf("%s skip item %d: %w", functionName, skipped, nextErr)
 				if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.RemoveFirstN")
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
 			}
 			if !ok {
-				if closeErr := finishListStreamIterator(&iterator, nil, "List.RemoveFirstN"); closeErr != nil { return Value{}, false, closeErr }
+				if closeErr := finishListStreamIterator(&iterator, nil, functionName); closeErr != nil { return Value{}, false, closeErr }
 				return Value{}, false, nil
 			}
 			skipped++
 		}
 		value, ok, nextErr := iterator.NextWithContext(callContext)
 		if nextErr != nil {
-			wrapped := fmt.Errorf("List.RemoveFirstN item %d: %w", skipped, nextErr)
+			wrapped := fmt.Errorf("%s item %d: %w", functionName, skipped, nextErr)
 			if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
 			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.RemoveFirstN")
 		}
@@ -334,4 +314,27 @@ func listSkipWhileCondition(source, predicate Value, context *EvaluationContext)
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+
+// listRemoveLastNCondition removes the trailing run accepted by a predicate.
+// Dynamic sources must be completed to locate the end; the returned prefix is
+// still a lazy view and does not force its retained elements.
+func listRemoveLastNCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
+	if predicate.Kind() != KindFunction { return Value{}, fmt.Errorf("List.RemoveLastN condition: %w", ErrTypeMismatch) }
+	if context == nil { context = NewEvaluationContext() }
+	length, err := source.ListLengthWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("List.RemoveLastN length: %w", err) }
+	prefixLength := length
+	for index := length - 1; index >= 0; index-- {
+		item, itemErr := source.ListItem(context, index)
+		if itemErr != nil { return Value{}, fmt.Errorf("List.RemoveLastN item %d: %w", index, itemErr) }
+		result, callErr := invokeHostFunction(predicate, []Value{item}, context)
+		if callErr != nil { return Value{}, fmt.Errorf("List.RemoveLastN condition item %d: %w", index, callErr) }
+		keep, valid := result.Logical()
+		if !valid { return Value{}, fmt.Errorf("%w: List.RemoveLastN condition must return logical", ErrTypeMismatch) }
+		if !keep { break }
+		prefixLength = index
+	}
+	return listSliceView(source, 0, prefixLength), nil
 }
