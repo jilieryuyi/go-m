@@ -100,6 +100,15 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) recoverBytes(
 			if existing.EffectID != target.EffectID || !bytes.Equal(existing.Payload, frame.Payload) {
 				return report, fmt.Errorf("WAL sequence %d conflicts with committed effect %q", frame.Sequence, existing.EffectID)
 			}
+			// The effect record is the durable authority for the ownership epoch
+			// that originally committed this frame. A resolver must not silently
+			// rebind an old frame to the current owner after a rebalance.
+			if existing.ConsumerID != target.Token.ConsumerID ||
+				existing.AssignmentEpoch != target.Token.AssignmentEpoch ||
+				existing.MemberGeneration != target.Token.MemberGeneration ||
+				existing.LeaseGeneration != target.Token.LeaseGeneration {
+				return report, fmt.Errorf("WAL sequence %d resolves to ownership different from its committed owner", frame.Sequence)
+			}
 			report.AlreadyCommitted++
 		} else {
 			if err := r.Committer.ReplayFrame(ctx, target.Token, frame, target.EffectID); err != nil {
