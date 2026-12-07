@@ -35,6 +35,7 @@ func listScanMatchingPositions(list Value, mode int64, operation string, context
 	}()
 
 	var last int64 = -1
+	foundAny := false
 	var positions []Value
 	for index := int64(0); ; index++ {
 		item, ok, nextErr := iterator.NextWithContext(context)
@@ -42,7 +43,7 @@ func listScanMatchingPositions(list Value, mode int64, operation string, context
 			return Value{}, fmt.Errorf("%s item %d: %w", operation, index, nextErr)
 		}
 		if !ok {
-			if last < 0 {
+			if !foundAny {
 				return NumberFromInt64(-1), nil
 			}
 			if mode == 2 {
@@ -57,6 +58,7 @@ func listScanMatchingPositions(list Value, mode int64, operation string, context
 		if !matched {
 			continue
 		}
+		foundAny = true
 		switch mode {
 		case 0:
 			return NumberFromInt64(index), nil
