@@ -141,10 +141,22 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	}
 	switch journal.Phase {
 	case "prepared":
-	case "quarantined", "original-removed", "complete":
-		if journal.QuarantineName == "" { return journal, false, fmt.Errorf("WAL recovery journal quarantine name is required") }
+		if !journal.QuarantinedAt.IsZero() || !journal.OriginalRemovedAt.IsZero() || !journal.CompletedAt.IsZero() { return journal, false, fmt.Errorf("prepared WAL recovery journal contains later phase timestamps") }
+	case "quarantined":
+		if journal.QuarantineName == "" || journal.QuarantinedAt.IsZero() || !journal.OriginalRemovedAt.IsZero() || !journal.CompletedAt.IsZero() { return journal, false, fmt.Errorf("quarantined WAL recovery journal timestamps are inconsistent") }
+	case "original-removed":
+		if journal.QuarantineName == "" || journal.QuarantinedAt.IsZero() || journal.OriginalRemovedAt.IsZero() || !journal.CompletedAt.IsZero() { return journal, false, fmt.Errorf("original-removed WAL recovery journal timestamps are inconsistent") }
+	case "complete":
+		if journal.QuarantineName == "" || journal.QuarantinedAt.IsZero() || journal.OriginalRemovedAt.IsZero() || journal.CompletedAt.IsZero() { return journal, false, fmt.Errorf("completed WAL recovery journal timestamps are incomplete") }
 	default:
 		return journal, false, fmt.Errorf("WAL recovery journal phase %q is invalid", journal.Phase)
+	}
+	if journal.PreparedAt.Before(journal.CreatedAt) || journal.UpdatedAt.Before(journal.PreparedAt) ||
+		(!journal.QuarantinedAt.IsZero() && journal.QuarantinedAt.Before(journal.PreparedAt)) ||
+		(!journal.OriginalRemovedAt.IsZero() && journal.OriginalRemovedAt.Before(journal.QuarantinedAt)) ||
+		(!journal.CompletedAt.IsZero() && journal.CompletedAt.Before(journal.OriginalRemovedAt)) ||
+		journal.UpdatedAt.Before(journal.CompletedAt) {
+		return journal, false, fmt.Errorf("WAL recovery journal phase timestamps are out of order")
 	}
 	return journal, true, nil
 }
