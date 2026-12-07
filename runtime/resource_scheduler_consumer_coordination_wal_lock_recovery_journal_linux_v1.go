@@ -15,7 +15,8 @@ import (
 	"time"
 )
 
-const resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 = 1
+const resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 = 2
+const resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 = 1
 
 type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
 	OperationID string `json:"operation_id"`
@@ -25,6 +26,7 @@ type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
 	QuarantinedAt time.Time `json:"quarantined_at,omitempty"`
 	OriginalRemovedAt time.Time `json:"original_removed_at,omitempty"`
 	CompletedAt time.Time `json:"completed_at,omitempty"`
+	TimestampsEstimated bool `json:"timestamps_estimated,omitempty"`
 	Version int `json:"version"`
 	MetadataSHA256 string `json:"metadata_sha256"`
 	PID int `json:"pid"`
@@ -150,7 +152,24 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	if err := decoder.Decode(&journal); err != nil { return journal, false, fmt.Errorf("decode WAL recovery journal: %w", err) }
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF { return journal, false, fmt.Errorf("WAL recovery journal contains trailing JSON") }
-	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+	if !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
+	}
+	if journal.Version == resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 {
+		if journal.OperationID != "" || !journal.CreatedAt.IsZero() || !journal.UpdatedAt.IsZero() || !journal.PreparedAt.IsZero() ||
+			!journal.QuarantinedAt.IsZero() || !journal.OriginalRemovedAt.IsZero() || !journal.CompletedAt.IsZero() || journal.TimestampsEstimated {
+			return journal, false, fmt.Errorf("legacy WAL recovery journal contains partial version 2 fields")
+		}
+		switch journal.Phase {
+		case "prepared":
+		case "quarantined", "original-removed", "complete":
+			if journal.QuarantineName == "" || filepath.Base(journal.QuarantineName) != journal.QuarantineName { return journal, false, fmt.Errorf("legacy WAL recovery journal quarantine name is invalid") }
+		default:
+			return journal, false, fmt.Errorf("legacy WAL recovery journal phase %q is invalid", journal.Phase)
+		}
+		return journal, true, nil
+	}
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) {
 		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
 	}
 	if journal.QuarantineName != "" && filepath.Base(journal.QuarantineName) != journal.QuarantineName {
@@ -195,6 +214,7 @@ type ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1 struct {
 	QuarantinedAt time.Time
 	OriginalRemovedAt time.Time
 	CompletedAt time.Time
+	TimestampsEstimated bool
 }
 
 // InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1 reads the
@@ -223,6 +243,7 @@ func InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(lockPath, m
 		QuarantinedAt: journal.QuarantinedAt,
 		OriginalRemovedAt: journal.OriginalRemovedAt,
 		CompletedAt: journal.CompletedAt,
+		TimestampsEstimated: journal.TimestampsEstimated,
 	}
 	return report, true, nil
 }
