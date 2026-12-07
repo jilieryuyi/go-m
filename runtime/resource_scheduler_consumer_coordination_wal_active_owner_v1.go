@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -57,4 +58,38 @@ func verifyWALActiveCreationOwnerV1(directory, activeFileName, token string) err
 	if closeErr != nil { return fmt.Errorf("close WAL active ownership sidecar: %w", closeErr) }
 	if string(data) != token+"\n" { return fmt.Errorf("WAL active ownership token does not match rotation intent") }
 	return nil
+}
+
+
+// removeVerifiedWALActiveCreationOwnerV1 removes only the regular-file inode
+// whose contents match the durable creation token. The caller must hold the
+// WAL lifecycle locks so cooperating processes cannot replace the sidecar
+// between verification and unlink.
+func removeVerifiedWALActiveCreationOwnerV1(directory, activeFileName, token string) (bool, error) {
+	if len(token) != 64 { return false, fmt.Errorf("rotation cleanup has no usable active creation token") }
+	path, err := walActiveCreationOwnerPathV1(directory, activeFileName)
+	if err != nil { return false, err }
+	file, openedInfo, err := openVerifiedRegularWALFileV1(path, "WAL active ownership sidecar")
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) { return false, nil }
+		return false, err
+	}
+	data, readErr := io.ReadAll(io.LimitReader(file, 66))
+	closeErr := file.Close()
+	if readErr != nil { return false, fmt.Errorf("read WAL active ownership sidecar before unlink: %w", readErr) }
+	if closeErr != nil { return false, fmt.Errorf("close WAL active ownership sidecar before unlink: %w", closeErr) }
+	if string(data) != token+"\\n" { return false, fmt.Errorf("WAL active ownership token does not match cleanup tombstone") }
+	currentInfo, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) { return false, nil }
+		return false, fmt.Errorf("re-stat WAL active ownership sidecar before unlink: %w", err)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+		return false, fmt.Errorf("WAL active ownership sidecar identity changed before unlink")
+	}
+	if err := os.Remove(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) { return false, nil }
+		return false, fmt.Errorf("unlink verified WAL active ownership sidecar: %w", err)
+	}
+	return true, nil
 }
