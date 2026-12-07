@@ -248,3 +248,20 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 		t.Fatalf("mismatched intent should remain available for reconciliation: %v", err)
 	}
 }
+
+func TestWALRotationIntentNextUpdatedAtSurvivesClockRollback(t *testing.T) {
+	previous := time.Date(2026, 12, 7, 12, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	rolledBack := previous.Add(-5 * time.Minute)
+	got := nextWALRotationIntentUpdatedAtV1(previous, rolledBack)
+	if !got.Equal(previous) {
+		t.Fatalf("clock rollback moved durable timestamp backwards: got %s, want %s", got, previous)
+	}
+	if got.Location() != time.UTC {
+		t.Fatalf("clamped timestamp is not normalized to UTC: %s", got.Location())
+	}
+	advanced := previous.Add(time.Second)
+	got = nextWALRotationIntentUpdatedAtV1(previous, advanced)
+	if !got.Equal(advanced) {
+		t.Fatalf("forward clock update was not preserved: got %s, want %s", got, advanced)
+	}
+}
