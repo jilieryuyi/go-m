@@ -119,12 +119,36 @@ func reserveMatchingRowStorage(context *EvaluationContext, count int64, elementS
 }
 
 func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
+	return prepareMatchingRowRulesFromList(columns, Value{kind: KindList, list: entries}, criteria, replace, context)
+}
+
+func appendMatchingRowRule(context *EvaluationContext, rules []matchingRowRule, rule matchingRowRule) ([]matchingRowRule, error) {
+	if len(rules) == cap(rules) {
+		newCapacity := 4
+		if cap(rules) > 0 {
+			if cap(rules) > int(^uint(0)>>1)/2 { return nil, fmt.Errorf("Table matching rows rule capacity overflow") }
+			newCapacity = cap(rules) * 2
+		}
+		if newCapacity < len(rules)+1 { newCapacity = len(rules)+1 }
+		if err := reserveMatchingRowStorage(context, int64(newCapacity), unsafe.Sizeof(matchingRowRule{}), "Table matching rows rule storage"); err != nil { return nil, err }
+		next := make([]matchingRowRule, len(rules), newCapacity)
+		copy(next, rules)
+		rules = next
+	}
+	return append(rules, rule), nil
+}
+
+func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
+	if context == nil { context = NewEvaluationContext() }
+	iterator, iteratorErr := NewListIterator(entries, context)
+	if iteratorErr != nil { return nil, iteratorErr }
+	defer iterator.Close()
+	knownCount := iterator.Remaining()
 	isComparer := criteria.Kind() == KindFunction
 	var explicitColumns []string
 	if !isComparer && criteria.Kind() != KindNull && criteria.IsValid() {
 		var columnCount int64
-		if _, isText := criteria.Text(); isText {
-			columnCount = 1
+		if _, isText := criteria.Text(); isText { columnCount = 1
 		} else if criteria.Kind() == KindList {
 			var lengthErr error
 			columnCount, lengthErr = criteria.ListLengthWithContext(context)
@@ -138,21 +162,19 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 		explicitColumns, criteriaErr = matchingCriteria(criteria, nil, context, "Table matching rows")
 		if criteriaErr != nil { return nil, criteriaErr }
 	}
-	if len(entries) > 0 {
-		const maxInt64 = int64(^uint64(0) >> 1)
-		slotSize := int64(unsafe.Sizeof(matchingRowRule{}))
-		if int64(len(entries)) > maxInt64/slotSize {
-			return nil, fmt.Errorf("Table matching rows rule storage size overflow")
-		}
-		if err := context.consumeBytes(int64(len(entries)) * slotSize); err != nil {
-			return nil, fmt.Errorf("Table matching rows rule storage: %w", err)
-		}
+	rules := make([]matchingRowRule, 0)
+	if knownCount >= 0 {
+		if err := reserveMatchingRowStorage(context, knownCount, unsafe.Sizeof(matchingRowRule{}), "Table matching rows rule storage"); err != nil { return nil, err }
+		if knownCount > int64(int(^uint(0)>>1)) { return nil, fmt.Errorf("Table matching rows rule count exceeds platform limit") }
+		rules = make([]matchingRowRule, 0, int(knownCount))
 	}
-	rules := make([]matchingRowRule, 0, len(entries))
 	if isComparer {
 		if _, err := matchingFunctionArity(criteria); err != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err) }
 	}
-	for index, entry := range entries {
+	for index := 0; ; index++ {
+		entry, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil { return nil, fmt.Errorf("Table matching rows entry %d: %w", index, nextErr) }
+		if !ok { break }
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		old := entry
 		var replacement Value
@@ -193,7 +215,10 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 			replacement = normalized.rows[0]
 		}
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		rules = append(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
+		var appendErr error
+		rules, appendErr = appendMatchingRowRule(context, rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
+		if appendErr != nil { return nil, appendErr }
+	}
 	}
 	return rules, nil
 }
