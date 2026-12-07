@@ -1,3 +1,13 @@
+## P10-558 — Scalar index for List.PositionOfAny
+
+Added a budget-aware scalar-key index for `List.PositionOfAny`. When target
+keys are scalar and no custom comparer is supplied, the function builds the
+existing `listValueSet` once and uses indexed membership during the source
+scan. Composite keys and custom comparers retain the prior comparison path.
+The index charges byte budget before insertion. Added direct tests for scalar
+equality, budget exhaustion, no-match, and All occurrence behavior. Exact-HEAD
+Go tests, race, vet, and CI remain unverified.
+
 ## P10-557 — Position API occurrence acceptance
 
 Added M-source regression coverage for `List.PositionOf` and `List.PositionOfAny` across First, Last, and All, including overlapping targets, empty targets, no-match behavior, and record-key selection through equation criteria. This is acceptance coverage for the shared scanner introduced in P10-556; it does not establish new runtime semantics or justify increasing the whole-project estimate. Keep the conservative baseline at approximately 38% (33–43%, low confidence) until broader conformance evidence and exact-HEAD validation are available. The new tests have not been executed in this editing session.
