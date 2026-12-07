@@ -1359,3 +1359,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-390 — Immutable WAL file-instance binding](docs/P10-390.md)
 
 - [P10-391 — Checkpoint and retention-anchor file identity closure](docs/P10-391.md)
+
+- [P10-392 — Exact Manifest binding for WAL rotation intents](docs/P10-392.md)
