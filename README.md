@@ -1,5 +1,7 @@
 # go-m
 
+- [P10-664 — Preserve lazy fields for explicit matching criteria](docs/P10-664.md)
+
 A pure-Go implementation of the Power Query M language.
 
 **Project goal:** build an independent M language frontend and runtime in Go, using only the Go standard library. The project does not embed Node.js, Python, ANTLR, a third-party parser, or Microsoft's execution engine.
