@@ -4169,3 +4169,9 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 
 
 - A subsequent workflow run on the latest P10-540 test commit, `47815846562`, also failed in all five jobs (Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, Lexer/parser fuzz campaigns). The job API again returned no actionable step output. This reinforces that CI is currently non-diagnostic; it does not establish whether source tests pass or fail.
+
+
+### P10-540 validation-boundary refinement
+
+- Added typed-result mismatch regressions to ensure scoped cancellation deferral does not mask Native or Closure return-type violations.
+- Compatibility estimate unchanged; Go tests and race/vet remain unverified.
