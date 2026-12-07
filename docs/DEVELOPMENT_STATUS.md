@@ -29544,3 +29544,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Generator cache growth now uses the shared budgeted Value-slice growth policy under the generator publication mutex. The pending value is cleared only after successful cache admission and publication.
 - Added regression coverage for Table.SelectRows callback admission/retry, lazy List.FirstN predicate admission/retry, and lazy generator cache growth failure/retry without duplicate production.
 - Validation has not been run locally in this session (gofmt, focused/full tests, race, vet). Latest hosted Actions run [47854937467](https://github.com/jilieryuyi/go-m/actions/runs/47854937467) failed all five jobs with zero steps; this is non-diagnostic and does not establish a source-code test failure.
+
+
+## P10-664 — Preserve lazy fields for explicit matching criteria
+
+- Fixed `prepareMatchingRowRules` so it enumerates lookup-record fields only when the caller omits `equationCriteria` (or supplies null/invalid criteria) and default comparison columns must be inferred.
+- Explicit text/list criteria now validate and evaluate only the named fields. Unrelated lazy lookup fields remain untouched for both `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`.
+- Added a shared regression covering both operations with a selected lazy field and an unrelated field that fails if forced.
+- Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD CI must be inspected separately; no passing result is claimed.
