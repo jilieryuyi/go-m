@@ -33,17 +33,21 @@ func prepareInterruptedWALRotationV1(t *testing.T, phase ResourceRecoveryTaskCon
 		ID: "active-21", FileName: "active-21.wal", FirstSequence: 21, LastSequence: 22,
 		FrameCount: 2, ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: time.Now().UTC(),
 	}
+	token, err := newWALActiveCreationTokenV1()
+	if err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
 	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
 		RotationID: "rotation-recovery-21", Phase: phase,
 		SourceGeneration: manifest.Generation, TargetGeneration: manifest.Generation+1,
 		Sealed: sealed, NextActiveSegmentID: "active-23", NextActiveFileName: "active-23.wal",
+		ActiveCreationToken: token,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
 	if createReplacement {
 		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
+		if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
 	}
 	return ctx, dir, store, intent
 }
