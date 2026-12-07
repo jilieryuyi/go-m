@@ -173,7 +173,15 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		if next.UpdatedAt.Before(current.UpdatedAt) {
 			return fmt.Errorf("WAL rotation intent update timestamp cannot move backwards")
 		}
-	} else if !os.IsNotExist(err) {
+	} else if os.IsNotExist(err) {
+		// A newly published intent is the durable start of the protocol.
+		// Later phases are only valid after their preceding stage has been
+		// recorded; otherwise recovery could mistake an unproven replacement
+		// active file or target manifest for a completed transition.
+		if next.Phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+			return fmt.Errorf("initial WAL rotation intent phase must be Prepared, got %q", next.Phase)
+		}
+	} else {
 		return err
 	}
 	if err := ctx.Err(); err != nil { return err }
