@@ -13,7 +13,8 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.SelectColumns: %w", ErrTypeMismatch)
 	}
 	table, _ := args[0].Table()
-	requested, err := textListOrSingle(args[1], ctx)
+	if ctx == nil { ctx = NewEvaluationContext() }
+	requested, err := tableColumnNamesArgument(args[1], ctx, "Table.SelectColumns")
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.SelectColumns columns: %w", err)
 	}
@@ -25,6 +26,9 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
+	if err := ctx.consumeBytes(int64(len(table.columns))*64 + int64(len(requested))*64); err != nil {
+		return Value{}, fmt.Errorf("Table.SelectColumns workspace: %w", err)
+	}
 	sourceColumns := make(map[string]TableColumn, len(table.columns))
 	for _, column := range table.columns {
 		sourceColumns[column.Name] = column
