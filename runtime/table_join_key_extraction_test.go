@@ -42,3 +42,17 @@ func TestTableRowKeyReportsMissingColumn(t *testing.T) {
 		t.Fatalf("tableRowKey missing column = (ok=%t, err=%v), want error", ok, err)
 	}
 }
+
+
+func TestTableRowKeyValuesSnapshotCompositeFallback(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "region", Value: ListValue(TextValue("apac"), NumberFromInt64(3))},
+	)
+	if err != nil { t.Fatal(err) }
+	values, err := tableRowKeyValues(row, []string{"id", "region"}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if len(values) != 2 { t.Fatalf("key values length=%d, want 2", len(values)) }
+	if got, _ := values[0].Number(); got.RatString() != "7" { t.Fatalf("first key=%s, want 7", got.RatString()) }
+	if got, ok := values[1].ListLength(); !ok || got != 2 { t.Fatalf("composite key list length=(%d, %t), want (2, true)", got, ok) }
+}
