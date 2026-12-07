@@ -1,3 +1,12 @@
+## P10-682 — Record field inspection conformance
+
+- Added end-to-end coverage for Record.HasFields with scalar names, name lists, missing fields, empty requests, and empty records.
+- Added Record.FieldNames declaration-order and empty-record coverage.
+- Added direct laziness regressions proving Record.HasFields and Record.FieldNames inspect record shape without forcing field values.
+- Added invalid field-name type coverage.
+- No production code or public intrinsic inventory changed; StandardLibraryVersion remains 92.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and GitHub Actions remain unverified; no workflow run or status check was returned for the current HEAD.
+
 ## P10-681 — Record.FieldOrDefault
 
 - Added and registered `Record.FieldOrDefault(record, field, optional defaultValue)`.
