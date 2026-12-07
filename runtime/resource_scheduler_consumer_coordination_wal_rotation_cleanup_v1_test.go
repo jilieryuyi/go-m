@@ -379,3 +379,60 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		}
 	})
 }
+
+
+func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.release()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Release()
+	if count, err := gate.ReaderCount(); err != nil || count != 0 {
+		t.Fatalf("reader count=%d err=%v", count, err)
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("first retirement failed: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstone remains after first retirement: %v", err)
+	}
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("replay after durable retirement must be idempotent: %v", err)
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDigest, err := WALManifestDigestV1(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterDigest != beforeDigest {
+		t.Fatalf("idempotent retirement changed authoritative Manifest: before=%x after=%x", beforeDigest, afterDigest)
+	}
+}
