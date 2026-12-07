@@ -15,7 +15,7 @@ type matchingRowRule struct {
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
 	if value.Kind() == KindFunction { return nil, nil }
-	if value.Kind() == KindNull || !value.IsValid() { return append([]string(nil), fallback...), nil }
+	if value.Kind() == KindNull || !value.IsValid() { return fallback, nil }
 	if name, ok := value.Text(); ok {
 		if name == "" { return nil, fmt.Errorf("%s equationCriteria must not be empty", operation) }
 		return []string{name}, nil
@@ -23,11 +23,11 @@ func matchingCriteria(value Value, fallback []string, context *EvaluationContext
 	names, err := textList(value, context)
 	if err != nil { return nil, fmt.Errorf("%s equationCriteria: expected text or list of column names", operation) }
 	if len(names) == 0 { return nil, fmt.Errorf("%s equationCriteria must contain at least one column", operation) }
-	seen := make(map[string]struct{}, len(names))
-	for _, name := range names {
+	for i, name := range names {
 		if name == "" { return nil, fmt.Errorf("%s equationCriteria contains an empty column name", operation) }
-		if _, exists := seen[name]; exists { return nil, fmt.Errorf("%s equationCriteria repeats column %q", operation, name) }
-		seen[name] = struct{}{}
+		for _, previous := range names[:i] {
+			if previous == name { return nil, fmt.Errorf("%s equationCriteria repeats column %q", operation, name) }
+		}
 	}
 	return names, nil
 }
@@ -74,7 +74,35 @@ func validateMatchingRow(row Value, columns []string, context *EvaluationContext
 	return nil
 }
 
+func reserveMatchingRowStorage(context *EvaluationContext, count int64, elementSize uintptr, operation string) error {
+	if count <= 0 { return nil }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if elementSize == 0 || uint64(count) > uint64(maxInt64)/uint64(elementSize) {
+		return fmt.Errorf("%s size overflow", operation)
+	}
+	if err := context.consumeBytes(count * int64(elementSize)); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
 func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
+	isComparer := criteria.Kind() == KindFunction
+	var explicitColumns []string
+	if !isComparer && criteria.Kind() != KindNull && criteria.IsValid() {
+		var columnCount int64
+		if _, isText := criteria.Text(); isText {
+			columnCount = 1
+		} else if criteria.Kind() == KindList {
+			var lengthErr error
+			columnCount, lengthErr = criteria.ListLengthWithContext(context)
+			if lengthErr != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", lengthErr) }
+		}
+		if err := reserveMatchingRowStorage(context, columnCount, unsafe.Sizeof(""), "Table matching rows comparison columns"); err != nil { return nil, err }
+		var criteriaErr error
+		explicitColumns, criteriaErr = matchingCriteria(criteria, nil, context, "Table matching rows")
+		if criteriaErr != nil { return nil, criteriaErr }
+	}
 	if len(entries) > 0 {
 		const maxInt64 = int64(^uint64(0) >> 1)
 		slotSize := int64(unsafe.Sizeof(matchingRowRule{}))
@@ -86,7 +114,6 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 		}
 	}
 	rules := make([]matchingRowRule, 0, len(entries))
-	isComparer := criteria.Kind() == KindFunction
 	if isComparer {
 		if _, err := matchingFunctionArity(criteria); err != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err) }
 	}
@@ -107,13 +134,17 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 		// columns; explicit text/list criteria must touch only selected fields.
 		needsFallback := criteria.Kind() == KindNull || !criteria.IsValid()
 		if !isComparer && needsFallback {
+			fieldCount, known := old.RecordFieldCount()
+			if !known { return nil, fmt.Errorf("matching row %d: unable to determine comparison field count", index) }
+			if err := reserveMatchingRowStorage(context, fieldCount, unsafe.Sizeof(RecordField{}), "Table matching rows fallback field snapshot"); err != nil { return nil, err }
+			if err := reserveMatchingRowStorage(context, fieldCount, unsafe.Sizeof(""), "Table matching rows fallback column names"); err != nil { return nil, err }
 			fields, fieldErr := old.FieldsWithContext(context)
 			if fieldErr != nil { return nil, fmt.Errorf("matching row %d: %w", index, fieldErr) }
 			fallback = make([]string, len(fields))
 			for i, field := range fields { fallback[i] = field.Name }
 		}
-		selected, criteriaErr := matchingCriteria(criteria, fallback, context, "Table matching rows")
-		if criteriaErr != nil { return nil, criteriaErr }
+		selected := explicitColumns
+		if needsFallback { selected = fallback }
 		if !isComparer && len(selected) == 0 { return nil, fmt.Errorf("matching row %d has no comparison fields", index) }
 		if !isComparer {
 			for _, name := range selected {
