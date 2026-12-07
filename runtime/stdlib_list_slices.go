@@ -263,16 +263,20 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 	var hasPending bool
 	var predicateCompleted bool
 	var predicateKeep bool
+	var terminalErr error
 	skipping := true
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if terminalErr != nil { return Value{}, false, terminalErr }
 		for {
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
 					wrapped := fmt.Errorf("%s item %d: %w", functionName, sourceIndex, nextErr)
 					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
+					terminalErr = finishListStreamIterator(&iterator, wrapped, functionName)
+					if terminalErr == nil { terminalErr = wrapped }
+					return Value{}, false, terminalErr
 				}
 				if !ok {
 					if closeErr := finishListStreamIterator(&iterator, nil, functionName); closeErr != nil { return Value{}, false, closeErr }
@@ -285,7 +289,9 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				if callErr != nil {
 					wrapped := fmt.Errorf("%s condition item %d: %w", functionName, sourceIndex, callErr)
 					if isTransientEvaluationError(callErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
+					terminalErr = finishListStreamIterator(&iterator, wrapped, functionName)
+					if terminalErr == nil { terminalErr = wrapped }
+					return Value{}, false, terminalErr
 				}
 				keep, valid := result.Logical()
 				if !valid {
@@ -333,9 +339,11 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 	var hasPending bool
 	var predicateCompleted bool
 	var predicateKeep bool
+	var terminalErr error
 	scanComplete := false
 
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if terminalErr != nil { return Value{}, false, terminalErr }
 		if callContext == nil { callContext = context }
 		if callContext == nil { callContext = NewEvaluationContext() }
 		if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -358,10 +366,11 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 				if err != nil {
 					wrapped := fmt.Errorf("List.RemoveLastN condition item %d: %w", scanIndex, err)
 					if isTransientEvaluationError(err) { return Value{}, false, wrapped }
-					return Value{}, false, wrapped
+					terminalErr = wrapped
+					return Value{}, false, terminalErr
 				}
 				keep, ok := result.Logical()
-				if !ok { return Value{}, false, fmt.Errorf("%w: List.RemoveLastN condition must return logical", ErrTypeMismatch) }
+				if !ok { terminalErr = fmt.Errorf("%w: List.RemoveLastN condition must return logical", ErrTypeMismatch); return Value{}, false, terminalErr }
 				predicateKeep, predicateCompleted = keep, true
 			}
 			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
