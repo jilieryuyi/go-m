@@ -28690,3 +28690,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Interrupted-rotation tests now use creation tokens and matching sidecars. New negative cases reject missing and mismatched ownership proofs without changing Manifest or deleting Intent.
 - Ambiguous Prepared artifacts remain preserved; no pre-commit automatic deletion is enabled. Sidecar retirement is deferred to a separately journaled cleanup protocol.
 - GitHub source files were updated and will be re-fetched; CI and exact-HEAD compilation/tests remain unverified until workflow results are available.
+
+
+## P10-459 — Verify ownership proof before target-manifest finalization
+
+- Added an end-to-end recovery regression for the already-published target-Manifest branch: a missing token-bound ownership sidecar must prevent intent finalization.
+- The test asserts the target Manifest is unchanged, the intent remains ActiveCreated, and the replacement active file is preserved.
+- No production API or dependency changes.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
