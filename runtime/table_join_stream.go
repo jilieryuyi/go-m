@@ -14,8 +14,10 @@ import (
 func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
 	if t == nil || right == nil { return nil, fmt.Errorf("Table.JoinLazy requires two tables") }
 	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) { return nil, fmt.Errorf("Table.JoinLazy requires equally sized, non-empty key lists") }
-	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
-	for _, col := range t.columns { if tableColumnIndex(right.columns, col.Name) >= 0 { return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name) } }
+	if kind < JoinKindInner || kind > JoinKindRightSemi { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	if kind != JoinKindLeftAnti && kind != JoinKindRightAnti && kind != JoinKindLeftSemi && kind != JoinKindRightSemi {
+		for _, col := range t.columns { if tableColumnIndex(right.columns, col.Name) >= 0 { return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name) } }
+	}
 	for i := range leftKeys {
 		if tableColumnIndex(t.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(right.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
@@ -35,9 +37,9 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	}
 	var columns []TableColumn
 	switch kind {
-	case JoinKindLeftAnti:
+	case JoinKindLeftAnti, JoinKindLeftSemi:
 		columns = leftColumns
-	case JoinKindRightAnti:
+	case JoinKindRightAnti, JoinKindRightSemi:
 		columns = rightColumns
 	default:
 		columns = append(leftColumns, rightColumns...)
@@ -65,9 +67,13 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 		for _, column := range columns {
 			appendLineage(column.Name, column.Name, leftOperation, 0)
 		}
-	case JoinKindRightAnti:
+	case JoinKindRightAnti, JoinKindRightSemi:
 		for _, column := range columns {
 			appendLineage(column.Name, column.Name, rightOperation, 1)
+		}
+	case JoinKindLeftSemi:
+		for _, column := range columns {
+			appendLineage(column.Name, column.Name, leftOperation, 0)
 		}
 	default:
 		for _, column := range leftColumns {
@@ -94,6 +100,10 @@ func joinKindName(kind JoinKind) string {
 		return "left-anti"
 	case JoinKindRightAnti:
 		return "right-anti"
+	case JoinKindLeftSemi:
+		return "left-semi"
+	case JoinKindRightSemi:
+		return "right-semi"
 	default:
 		return fmt.Sprintf("unknown(%d)", kind)
 	}
@@ -168,7 +178,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		it.materializedRight = right
 	}
 
-	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
+	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti || it.kind == JoinKindRightSemi
 	var rightMatched []bool
 	var buckets map[string][]int
 	var fallbackRows []int
@@ -389,7 +399,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// Construct the output before committing the candidate cursor.
 				// Lazy record fields can fail transiently while being forced; on
 				// retry the same candidate must still be available for emission.
-				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
+				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti&&it.kind!=JoinKindLeftSemi&&it.kind!=JoinKindRightSemi {
 					if rowErr := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
 					if !it.hasPendingOutput {
 						row, rowErr := joinRecord(it.currentLeft,right,ctx)
@@ -420,6 +430,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				}
 			}
 			left,matched:=it.currentLeft,it.matched
+			if matched && it.kind == JoinKindLeftSemi {
+				it.haveLeft = false
+				return left, true, nil
+			}
 			if !matched && it.kind == JoinKindLeftAnti {
 				it.haveLeft=false
 				it.commitOutputReservation()
@@ -462,6 +476,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		for it.rightTailIndex<len(it.rightRows.rows) {
 			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 			i:=it.rightTailIndex
+			if it.kind == JoinKindRightSemi {
+				it.rightTailIndex++
+				if !it.rightMatched[i] { continue }
+				return it.rightRows.rows[i], true, nil
+			}
 			if it.rightMatched[i] { it.rightTailIndex++; continue }
 			if it.kind == JoinKindRightAnti {
 				it.rightTailIndex++
