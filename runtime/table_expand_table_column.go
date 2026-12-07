@@ -31,7 +31,9 @@ type expandTableColumnIterator struct {
 }
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 	for {
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
@@ -107,6 +109,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			}
 			row, rowErr := RecordValue(out...)
 			if rowErr != nil { return Value{}, false, it.finish(rowErr) }
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 			it.pendingNestedRow = Value{}
 			it.hasPendingNestedRow = false
 			return row, true, nil
