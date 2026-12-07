@@ -662,9 +662,17 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				continue
 			case KindTable:
 				leftTable, rightTable := pair.left.table, pair.right.table
-				if leftTable == nil || rightTable == nil { state.finish(false); return false, nil }
+				if leftTable == nil || rightTable == nil {
+					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
+					return false, nil
+				}
 				leftColumns, rightColumns := leftTable.columns, rightTable.columns
-				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
+				if len(leftColumns) != len(rightColumns) {
+					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
+					return false, nil
+				}
 				if !pair.tableSchemaChecked {
 					equalSchema, err := tableSchemasEqualWithContext(leftColumns, rightColumns, context)
 					if err != nil {
@@ -680,7 +688,10 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				leftIterator, err := leftTable.Iterate()
 				if err != nil { return false, err }
 				rightIterator, err := rightTable.Iterate()
-				if err != nil { _ = invokeTableIteratorClose(leftIterator); return false, err }
+				if err != nil {
+					closeErr := invokeTableIteratorClose(leftIterator)
+					return false, errors.Join(err, closeErr)
+				}
 				pair.leftTableIterator, pair.rightTableIterator = leftIterator, rightIterator
 				pair.initialized = true
 				continue
