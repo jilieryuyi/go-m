@@ -642,9 +642,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	// Comparers cannot share the scalar-key hash index. In that case build
 	// one budget-accounted candidate ordinal slice and reuse it for each probe.
-	buckets := make(map[string][]int)
-	compositeRows := make([]int, 0)
-	allRightRows := make([]int, 0)
+	var buckets map[string][]int
+	var compositeRows []int
+	var allRightRows []int
 	if len(comparers) > 0 {
 		if err := indexWorkingSet.ReserveItems(len(rightMaterialized.rows), tableHashIndexRowSlotBytes); err != nil { return nil, err }
 		allRightRows = make([]int, len(rightMaterialized.rows))
@@ -656,6 +656,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		// Account for fixed hash-map and fallback-slice metadata before
 		// allocating either structure or forcing any right-side key values.
 		if err := reserveIndexBytes(64); err != nil { return nil, err }
+		buckets = make(map[string][]int)
 		for ri, row := range rightMaterialized.rows {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			key, ok, keyErr := tableRowKey(row, rightKeys, context)
