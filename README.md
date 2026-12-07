@@ -1343,3 +1343,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-382 — Replay durable WAL frames after a coordination restart](docs/P10-382.md)
 
 - [P10-383 — Stable WAL replay identity across restart](docs/P10-383.md)
+
+- [P10-384 — WAL replay ownership epoch fencing across handoff](docs/P10-384.md)
