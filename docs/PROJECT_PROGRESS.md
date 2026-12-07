@@ -4127,3 +4127,8 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added condition/selector cancellation regressions and strengthened initial cancellation coverage to require one invocation after successful completion.
 - This is focused runtime reliability work, not a broad compatibility milestone. Keep the conservative whole-project estimate at approximately 38% (33–43%, low confidence); do not increase it based on this batch.
 - Source and tests are committed but exact-HEAD formatting, focused/full tests, race, vet, and CI have not been verified.
+
+
+### P10-538 CI observation
+
+- Exact-HEAD push workflow `47812907026` completed with all five jobs marked failed. GitHub's job-log downloads returned `BlobNotFound` for all five jobs, so no actionable step-level diagnosis is available. The root cause is unknown; do not attribute the failures to the P10-538 source changes without evidence. No test pass is claimed.
