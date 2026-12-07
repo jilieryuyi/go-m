@@ -643,18 +643,18 @@ func TestListBufferAndNonNullCountRespectCancellation(t *testing.T) {
 }
 
 
-// TestListPositionOfEquationCriteria verifies that PositionOf shares the
-// membership functions' selector/comparer semantics without losing its index.
+// TestListPositionOfEquationCriteria verifies occurrence and equality semantics.
 func TestListPositionOfEquationCriteria(t *testing.T) {
-	tests := []struct {
-		source, want string
-	}{
-		{ `List.PositionOf({"A", "b", "C"}, "B", Comparer.OrdinalIgnoreCase)`, "1" },
-		{ `List.PositionOf({"A", "b", "C"}, "c", (x) => Text.Lower(x))`, "2" },
-		{ `List.PositionOf({"A", "b", "C"}, "c", {(x) => Text.Lower(x), Comparer.Ordinal})`, "2" },
-		{ `List.PositionOf({"A", "b", "C"}, "B", (x, y) => if Text.Lower(x) < Text.Lower(y) then -1 else if Text.Lower(x) > Text.Lower(y) then 1 else 0)`, "1" },
-		{ `List.PositionOf({"A", "b", "C"}, "missing", Comparer.OrdinalIgnoreCase)`, "-1" },
-		{ `List.PositionOf({1, 2, 3}, 2)`, "1" },
+	tests := []struct { source, want string }{
+		{`List.PositionOf({"A", "b", "C"}, "B", Occurrence.First, Comparer.OrdinalIgnoreCase)`, "1"},
+		{`List.PositionOf({"A", "b", "C"}, "c", Occurrence.First, (x) => Text.Lower(x))`, "2"},
+		{`List.PositionOf({"A", "b", "C"}, "c", Occurrence.First, {(x) => Text.Lower(x), Comparer.Ordinal})`, "2"},
+		{`List.PositionOf({"A", "b", "C"}, "B", Occurrence.First, (x, y) => if Text.Lower(x) < Text.Lower(y) then -1 else if Text.Lower(x) > Text.Lower(y) then 1 else 0)`, "1"},
+		{`List.PositionOf({"A", "b", "A"}, "A", Occurrence.Last)`, "2"},
+		{`List.PositionOf({"A", "b", "A"}, "A", Occurrence.All)`, "{0, 2}"},
+		{`List.PositionOf({"A", "b", "C"}, "missing", Occurrence.All, Comparer.OrdinalIgnoreCase)`, "-1"},
+		{`List.PositionOf({1, 2, 3}, 2)`, "1"},
+		{`List.PositionOf({"a", "A"}, "A", null, Comparer.OrdinalIgnoreCase)`, "0"},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
@@ -663,19 +663,21 @@ func TestListPositionOfEquationCriteria(t *testing.T) {
 	}
 }
 
-func TestListPositionOfRejectsInvalidEquationCriteria(t *testing.T) {
+func TestListPositionOfRejectsInvalidOccurrenceAndEquationCriteria(t *testing.T) {
 	for _, source := range []string{
 		`List.PositionOf({1}, 1, 42)`,
-		`List.PositionOf({1}, 1, (a, b, c) => true)`,
-		`List.PositionOf({1}, 1, (a, b) => true)`,
-		`List.PositionOf({1}, 1, {(x) => x})`,
+		`List.PositionOf({1}, 1, -1)`,
+		`List.PositionOf({1}, 1, Occurrence.First, 42)`,
+		`List.PositionOf({1}, 1, Occurrence.First, (a, b, c) => true)`,
+		`List.PositionOf({1}, 1, Occurrence.First, (a, b) => true)`,
+		`List.PositionOf({1}, 1, Occurrence.First, {(x) => x})`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 		env := NewEnvironment(nil)
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
-			t.Errorf("%s: expected equation criteria error", source)
+			t.Errorf("%s: expected occurrence/equation criteria error", source)
 		}
 	}
 }
