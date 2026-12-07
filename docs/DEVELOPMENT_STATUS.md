@@ -1,3 +1,11 @@
+## P10-715 — Partial composite probe-key cache retry
+
+- Added a regression where the first composite probe-key field succeeds and is cached, while a later lazy field fails transiently.
+- The completed prefix must remain cached across retry; the interrupted field must be retried without advancing the candidate.
+- The retained byte reservation must remain charged during retry and be fully refunded when the probe cache is cleared.
+- No production behavior, public API, dependency, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-714 — Composite probe-cache reservation retry
 
 - Added a regression proving that a composite probe-cache reservation failure under a one-byte-short evaluation budget is retryable.
