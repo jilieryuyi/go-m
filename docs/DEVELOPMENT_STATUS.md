@@ -29193,3 +29193,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Workflow run `47813685437` for the preceding P10-539 test/documentation commit failed in all five jobs. A rerun of failed jobs (attempt 2) also failed in all five jobs.
 - Both attempts returned empty job-step lists; job-log downloads returned `BlobNotFound`, and the run exposed no artifacts. This indicates the jobs did not provide actionable execution diagnostics; the exact infrastructure or workflow failure cause remains unknown.
 - Do not interpret this as a source-test failure or as a passing validation. Exact-HEAD formatting, unit tests, race, vet, and fuzz campaigns remain unverified.
+
+
+## P10-540 — Scoped callback cancellation lifecycle
+
+- Added `runtime/evaluation_context_callback_deferral_test.go` covering ordinary Native/Closure cancellation, scoped successful callback publication, typed Native and typed Closure results, deferral restoration after success/error/panic, and idempotent restore.
+- The tests explicitly assert that cancellation is visible again immediately after the callback scope exits, preventing a leaked deferral from masking cancellation in later operations.
+- The existing P10-539 M-source nested pipeline test continues to cover an interpreted `each` closure around a `List.Generate` selector callback.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
