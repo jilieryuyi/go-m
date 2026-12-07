@@ -562,3 +562,66 @@ func TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer(t *testi
 		t.Fatalf("generator terminal/cache state: err=%v items=%v; want retryable success [42]", generator.err, generator.items)
 	}
 }
+
+
+// TestListTransformPipelineRetriesOnlyTheFailingDeepStage verifies that
+// successful earlier stages in a multi-stage fused chain are not replayed
+// when a later stage returns a transient evaluation error.
+func TestListTransformPipelineRetriesOnlyTheFailingDeepStage(t *testing.T) {
+	var sourceCalls atomic.Int32
+	var firstCalls atomic.Int32
+	var secondCalls atomic.Int32
+	var thirdCalls atomic.Int32
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls.Add(1)
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(3), true, nil
+	}
+	first := FunctionValue(&NativeFunction{
+		Name: "PipelineDeepRetryFirst",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			firstCalls.Add(1)
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 4), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "PipelineDeepRetrySecond",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			secondCalls.Add(1)
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 2), nil
+		},
+	})
+	third := FunctionValue(&NativeFunction{
+		Name: "PipelineDeepRetryThird",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			if thirdCalls.Add(1) == 1 {
+				return Value{}, ErrEvaluationRowLimit
+			}
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) - 1), nil
+		},
+	})
+	list := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{first, second, third})
+
+	if _, err := list.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first attempt error = %v, want row budget error", err)
+	}
+	if sourceCalls.Load() != 1 || firstCalls.Load() != 1 || secondCalls.Load() != 1 || thirdCalls.Load() != 1 {
+		t.Fatalf("first attempt calls source/first/second/third = %d/%d/%d/%d, want 1/1/1/1",
+			sourceCalls.Load(), firstCalls.Load(), secondCalls.Load(), thirdCalls.Load())
+	}
+
+	item, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "13" {
+		t.Fatalf("retry result = %v, %v; want 13", item, err)
+	}
+	if sourceCalls.Load() != 1 || firstCalls.Load() != 1 || secondCalls.Load() != 1 || thirdCalls.Load() != 2 {
+		t.Fatalf("retry calls source/first/second/third = %d/%d/%d/%d, want 1/1/1/2",
+			sourceCalls.Load(), firstCalls.Load(), secondCalls.Load(), thirdCalls.Load())
+	}
+}
