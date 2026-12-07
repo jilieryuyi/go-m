@@ -1,3 +1,11 @@
+## P10-705 — Keep Join diagnostics consistent with immutable key plan
+
+Fixed a deferred-plan metadata inconsistency in `Table.JoinLazy`. The operator already copied caller-owned key slices for execution, but its diagnostic `planDetails` string was built from the original slices. Mutating those slices after plan construction could therefore leave execution using the original keys while the explain/diagnostic metadata reported different keys. Build `planDetails` from the same owned snapshots used by the iterator. Extended `TestStreamJoinPlanOwnsKeyColumnSlices` to assert both execution and plan details remain stable after caller mutation.
+
+Compatibility: no public API, evaluation semantics, persistence format, or dependency changes.
+
+Validation: committed source and regression only; Go formatting and test execution remain unverified in this session. CI history still shows runner startup failures with zero job steps, so do not treat those failures as test results.
+
 ## P10-704 — Observe NestedJoin comparer cancellation at callback boundary
 
 Hardened `tableRowsMatchWithComparers` to check the host context immediately after each user-supplied key comparer returns. A comparer may cancel the host context while returning a valid equality result; without the callback-boundary check, a single-candidate NestedJoin could accept and publish that match before another loop checkpoint observes cancellation. Added a regression with exactly one candidate, asserting `context.Canceled`, one comparer invocation, and complete release of invocation-owned byte reservations. This also prevents later key comparers from running after an earlier comparer cancels.
