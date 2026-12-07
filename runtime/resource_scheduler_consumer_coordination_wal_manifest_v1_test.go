@@ -586,3 +586,49 @@ func TestWALManifestV1RejectsFrameCountRangeMismatch(t *testing.T) {
 		t.Fatalf("manifest rejected the largest representable inclusive sequence range: %v", err)
 	}
 }
+
+func TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := initial
+	next.Generation++
+	syncErr := errors.New("injected post-rename directory sync failure")
+	calls := 0
+	store.syncDirectory = func(string) error {
+		calls++
+		if calls == 1 {
+			return syncErr
+		}
+		return nil
+	}
+
+	firstErr := store.CompareAndSwap(ctx, initial.Generation, next)
+	if !errors.Is(firstErr, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) {
+		t.Fatalf("first CAS error=%v, want uncertain durability", firstErr)
+	}
+	if !errors.Is(firstErr, syncErr) {
+		t.Fatalf("first CAS lost directory sync cause: %v", firstErr)
+	}
+
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); err != nil {
+		t.Fatalf("retry of already-installed CAS did not complete durability barrier: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("directory sync called %d times, want 2", calls)
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != next.Generation {
+		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, next.Generation)
+	}
+}
