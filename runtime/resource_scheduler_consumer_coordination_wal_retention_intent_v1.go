@@ -41,6 +41,9 @@ type ResourceRecoveryTaskConsumerWALRetentionIntentV1 struct {
 	CheckpointRevision uint64 `json:"checkpoint_revision"`
 	SnapshotRevision uint64 `json:"snapshot_revision"`
 	ProofHash [32]byte `json:"proof_hash"`
+	// Anchor is the exact trust-boundary record to publish before unlinking.
+	// It is embedded in the immutable intent so recovery can recreate it.
+	Anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1 `json:"anchor,omitempty"`
 	Segments []ResourceRecoveryTaskConsumerWALSegmentV1 `json:"segments"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -53,6 +56,14 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 	if intent.SourceManifestGeneration == ^uint64(0) || intent.TargetManifestGeneration != intent.SourceManifestGeneration+1 { return fmt.Errorf("WAL retention manifest generations must be consecutive") }
 	if intent.CheckpointThroughSequence == 0 || intent.CheckpointRevision == 0 || intent.SnapshotRevision < intent.CheckpointRevision { return fmt.Errorf("invalid WAL retention checkpoint evidence") }
 	if intent.ProofHash == ([32]byte{}) { return fmt.Errorf("empty WAL retention proof hash") }
+	if intent.Anchor.Version != 0 {
+		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(intent.Anchor); err != nil { return fmt.Errorf("invalid WAL retention intent anchor: %w", err) }
+		if intent.Anchor.StreamID != intent.StreamID || intent.Anchor.ThroughSequence != intent.CheckpointThroughSequence ||
+			intent.Anchor.CheckpointRevision != intent.CheckpointRevision || intent.Anchor.SnapshotRevision != intent.SnapshotRevision ||
+			intent.Anchor.ManifestGeneration != intent.TargetManifestGeneration {
+			return fmt.Errorf("WAL retention intent anchor does not match checkpoint and target Manifest identity")
+		}
+	}
 	if (intent.SourceManifestHash == ([32]byte{})) != (intent.TargetManifestHash == ([32]byte{})) { return fmt.Errorf("WAL retention source and target manifest hashes must be supplied together") }
 	if len(intent.Segments) == 0 { return fmt.Errorf("WAL retention intent must select at least one prefix segment") }
 	manifest := ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:intent.Segments}
