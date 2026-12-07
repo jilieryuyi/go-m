@@ -4207,3 +4207,11 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - P10-546 CI observation: exact-HEAD run `47819895695` completed in about four seconds with all five jobs failed, including the runner-only smoke test. Job logs are not available, so this remains an unexplained Actions/runner failure rather than an attributable source test result. No local Go test, race, or vet run is claimed.
 
 - Latest exact-HEAD CI run `47820326378` (HEAD `fb5549f6e9d5d7a882b94309bb85fa5f3179650b`) completed in about four seconds with all five jobs failed, including runner smoke. No job logs are available. CI remains an infrastructure-level unexplained failure; local tests/race/vet have not been executed.
+
+
+## 2026-12-07 P10-551 — List membership equation criteria
+
+- Added optional equation criteria to `List.Contains`, `List.ContainsAll`, and `List.ContainsAny`, covering structural equality, key selectors, custom three-way comparers, and selector/comparer pairs.
+- Added M-source coverage for matching, short-circuiting, callback failures, invalid criteria, invalid comparer results, and optional-argument metadata. Standard-library version advanced from 86 to 88.
+- This is a bounded standard-library compatibility increment. Keep the conservative whole-project estimate at approximately 38% (33–43%, low confidence); API additions do not justify a broad completion increase.
+- Exact-HEAD formatting, compilation, focused/full tests, race, vet, and CI remain unverified. No passing result is claimed.
