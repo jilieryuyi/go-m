@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // fillUpTableIterator buffers a repeatable source once per traversal because
 // FillUp needs future values. It charges both row and estimated retained-byte
@@ -20,6 +23,9 @@ type fillUpTableIterator struct {
 	initialized bool
 	output []Value
 	outputIndex int
+	closed bool
+	closeErr error
+	terminalErr error
 }
 
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
@@ -94,14 +100,35 @@ func (it *fillUpTableIterator) fillReverse(ctx *EvaluationContext) error {
 
 func (it *fillUpTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if err := it.initialize(ctx); err != nil { return Value{}, false, err }
-	if it.outputIndex >= len(it.output) { return Value{}, false, nil }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := it.initialize(ctx); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	if it.outputIndex >= len(it.output) {
+		if err := it.Close(); err != nil {
+			it.terminalErr = err
+			return Value{}, false, err
+		}
+		return Value{}, false, nil
+	}
 	row := it.output[it.outputIndex]
 	it.outputIndex++
 	return row, true, nil
 }
 
+func (it *fillUpTableIterator) finish(err error) error {
+	if closeErr := it.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("Table.FillUp iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
+}
+
 func (it *fillUpTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
 	it.rows = nil
 	it.output = nil
 	it.previous = nil
@@ -110,9 +137,11 @@ func (it *fillUpTableIterator) Close() error {
 	if it.sourceIterator != nil {
 		err := it.sourceIterator.Close()
 		it.sourceIterator = nil
-		return err
+		it.closeErr = err
 	}
-	return nil
+	it.source = nil
+	it.selected = nil
+	return it.closeErr
 }
 
 func tableFillUp(args []Value, ctx *EvaluationContext) (Value, error) {
