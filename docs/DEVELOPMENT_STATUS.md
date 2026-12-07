@@ -29590,3 +29590,10 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Existing Go slice-based Table methods remain available and route through the same preparation implementation.
 - Added generated-list tests for successful incremental preparation and early stop at the row budget.
 - Validation: local gofmt, focused/full tests, race, and vet were not run; no passing result is claimed.
+
+
+## P10-669 — Replacement normalization input budgeting
+
+- The single-element `[]Value` passed to `newTableWithContext` for each replacement row is now budgeted before constructing the temporary slice.
+- Added an exact boundary test proving a byte-budget rejection occurs before the normalization call and that prior criteria/rule reservations remain the only consumed bytes.
+- Validation remains pending: local gofmt, focused/full tests, race, and vet were not run; no passing result is claimed.
