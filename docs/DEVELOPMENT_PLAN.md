@@ -7120,3 +7120,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 2. Check cancellation before reserving or allocating the next capacity.
 3. Add initial-capacity and growth-boundary tests asserting generator demand stops before the rejected item.
 4. Continue the repeated replacement-schema normalization audit after this ordering fix.
+
+
+## P10-671 — Budget List.Buffer backing-array growth
+
+1. Charge the full replacement backing array before every append that grows the List.Buffer output slice.
+2. Preserve the existing per-item logical allocation charge; backing capacity and logical output accounting are separate costs.
+3. Keep old backing allocations charged while they coexist during slice copying.
+4. Add exact-budget tests for the first allocation, logical-slot rejection, and geometric capacity replacement.
+5. Next audit other eager List materializers for the same distinction between logical slots and backing-array capacity, including iterator cleanup and retry behavior.

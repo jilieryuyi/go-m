@@ -4691,3 +4691,8 @@ Added a pre-allocation reservation for the one-element `[]Value` passed into rep
 ## P10-670 — Reserve dynamic rule capacity before list demand
 
 Dynamic MatchingRows rule storage is now reserved before requesting the next list entry. This ensures a byte-budget failure does not first invoke a lazy list generator or consume its row budget. An explicit cancellation check also prevents allocating the next capacity for an already-cancelled operation. Regression tests cover both initial reservation and geometric-growth boundaries. Local validation remains pending.
+
+
+## P10-671 — Budget List.Buffer backing-array growth
+
+List.Buffer now reserves each replacement backing array before growing its output slice, in addition to its existing per-item byte charge. Growth follows the runtime's shared budgeted-slice policy: the full new backing array is charged while the previous array remains live during copying. Regression tests cover exact one-item admission, rejection when the logical item charge does not fit after the backing allocation, and the 1-to-2 capacity replacement boundary. Overall capability estimate remains approximately 38% (33–43%, low confidence); this is a memory-accounting correction, not a broad compatibility milestone. Local validation remains pending.
