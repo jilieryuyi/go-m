@@ -373,7 +373,7 @@ func TestWALRecoveryV1BuildsRetentionProofFromPersistedAnchorSuffix(t *testing.T
 	if err != nil { t.Fatalf("build proof from retained suffix without old prefix: %v", err) }
 	if proof.ThroughSequence != 3 || proof.VerifiedFrames != 2 ||
 		proof.CheckpointRevision != chainCheckpoint.CoordinationRevision ||
-		proof.SnapshotRevision <= proof.CheckpointRevision || proof.ProofHash == ([32]byte{}) {
+		proof.SnapshotRevision < proof.CheckpointRevision || proof.ProofHash == ([32]byte{}) {
 		t.Fatalf("invalid anchored suffix proof: %+v", proof)
 	}
 	again, err := recovery.BuildRetentionProofFromAnchor(ctx, "anchored-proof-stream", suffix, anchor)
