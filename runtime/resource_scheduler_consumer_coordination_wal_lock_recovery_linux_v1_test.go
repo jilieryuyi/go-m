@@ -451,3 +451,98 @@ func TestMigrateWALRecoveryJournalV1RejectsUnknownPhase(t *testing.T) {
 		t.Fatal("unknown legacy phase was migrated")
 	}
 }
+
+
+type failingWALRecoveryJournalFileV1 struct {
+	resourceRecoveryTaskConsumerWALJournalFileV1
+	failAt string
+}
+
+func (f failingWALRecoveryJournalFileV1) Chmod(mode os.FileMode) error {
+	if f.failAt == "chmod" { return errors.New("injected chmod failure") }
+	return f.resourceRecoveryTaskConsumerWALJournalFileV1.Chmod(mode)
+}
+func (f failingWALRecoveryJournalFileV1) Write(data []byte) (int, error) {
+	if f.failAt == "write" { return 0, errors.New("injected write failure") }
+	if f.failAt == "short-write" { return len(data)-1, nil }
+	return f.resourceRecoveryTaskConsumerWALJournalFileV1.Write(data)
+}
+func (f failingWALRecoveryJournalFileV1) Sync() error {
+	if f.failAt == "file-sync" { return errors.New("injected file sync failure") }
+	return f.resourceRecoveryTaskConsumerWALJournalFileV1.Sync()
+}
+func (f failingWALRecoveryJournalFileV1) Close() error {
+	if f.failAt == "close" {
+		_ = f.resourceRecoveryTaskConsumerWALJournalFileV1.Close()
+		return errors.New("injected close failure")
+	}
+	return f.resourceRecoveryTaskConsumerWALJournalFileV1.Close()
+}
+
+func validPreparedWALRecoveryJournalFixtureV1() resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 {
+	now := time.Now().UTC()
+	return resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: "0123456789abcdef0123456789abcdef",
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+}
+
+func TestWALRecoveryJournalAtomicWriteFailuresPreserveOldRecordV1(t *testing.T) {
+	for _, failAt := range []string{"create", "chmod", "write", "short-write", "file-sync", "close", "rename"} {
+		t.Run(failAt, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "journal.json")
+			old := []byte("previous durable journal")
+			if err := os.WriteFile(path, old, 0600); err != nil { t.Fatal(err) }
+			ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+			ops.CreateTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALJournalFileV1, error) {
+				if failAt == "create" { return nil, errors.New("injected create failure") }
+				f, err := os.CreateTemp(dir, pattern)
+				if err != nil { return nil, err }
+				return failingWALRecoveryJournalFileV1{resourceRecoveryTaskConsumerWALJournalFileV1:f, failAt:failAt}, nil
+			}
+			if failAt == "rename" { ops.Rename = func(string,string) error { return errors.New("injected rename failure") } }
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, validPreparedWALRecoveryJournalFixtureV1(), ops); err == nil {
+				t.Fatal("injected failure was not returned")
+			}
+			got, err := os.ReadFile(path)
+			if err != nil { t.Fatal(err) }
+			if string(got) != string(old) { t.Fatalf("old journal changed before rename: %q", got) }
+			entries, err := os.ReadDir(dir)
+			if err != nil { t.Fatal(err) }
+			if len(entries) != 1 || entries[0].Name() != "journal.json" {
+				t.Fatalf("temporary journal was not cleaned up: %+v", entries)
+			}
+		})
+	}
+}
+
+func TestWALRecoveryJournalDirectorySyncFailureLeavesNewRecordVisibleV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "journal.json")
+	old := []byte("previous durable journal")
+	if err := os.WriteFile(path, old, 0600); err != nil { t.Fatal(err) }
+	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+	syncErr := errors.New("injected directory sync failure")
+	ops.SyncDirectory = func(string) error { return syncErr }
+	err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, validPreparedWALRecoveryJournalFixtureV1(), ops)
+	if !errors.Is(err, syncErr) { t.Fatalf("directory sync error=%v", err) }
+	got, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if string(got) == string(old) { t.Fatal("renamed journal was not visible after directory sync failure") }
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err != nil { t.Fatal(err) }
+	if !found || journal.Phase != "prepared" || journal.OperationID != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("visible replacement is not a valid new journal: %+v found=%v", journal, found)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	if len(entries) != 1 || entries[0].Name() != "journal.json" {
+		t.Fatalf("post-rename failure left temporary artifacts: %+v", entries)
+	}
+}
