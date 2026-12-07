@@ -56,3 +56,16 @@ func TestTableRowKeyValuesSnapshotCompositeFallback(t *testing.T) {
 	if got, _ := values[0].Number(); got.RatString() != "7" { t.Fatalf("first key=%s, want 7", got.RatString()) }
 	if got, ok := values[1].ListLength(); !ok || got != 2 { t.Fatalf("composite key list length=(%d, %t), want (2, true)", got, ok) }
 }
+
+
+func TestStreamJoinFallbackProbeKeySnapshotReleasesReservation(t *testing.T) {
+	iterator := &streamJoinIterator{}
+	reservation := newRetainedByteReservation(NewEvaluationContext())
+	if err := reservation.Reserve(48); err != nil { t.Fatal(err) }
+	iterator.fallbackLeftKeyValues = []Value{NumberFromInt64(1), ListValue(NumberFromInt64(2))}
+	iterator.fallbackLeftKeyValuesReservation = reservation
+	iterator.clearFallbackLeftKeyValues()
+	if iterator.fallbackLeftKeyValues != nil { t.Fatal("fallback probe key values were retained after clear") }
+	if iterator.fallbackLeftKeyValuesReservation != nil { t.Fatal("fallback key reservation token was retained after clear") }
+	if got := reservation.Bytes(); got != 0 { t.Fatalf("reservation bytes=%d, want 0", got) }
+}
