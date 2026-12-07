@@ -279,6 +279,42 @@ func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.
 	}
 }
 
+
+func TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure(t *testing.T) {
+	terminal := errors.New("membership source failed after a prefix")
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(17), true, nil
+		}
+		return Value{}, false, terminal
+	}
+	builder, err := newListSetMembershipBuilder(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); done || !errors.Is(advanceErr, terminal) {
+		t.Fatalf("advance = done:%t err:%v; want permanent source failure", done, advanceErr)
+	}
+	if !builder.closed || builder.iterator != nil || builder.hasPending || builder.pending.Kind() != KindInvalid {
+		t.Fatalf("failed builder retained live state: closed:%t iterator:%v pending:%#v hasPending:%t",
+			builder.closed, builder.iterator, builder.pending, builder.hasPending)
+	}
+	if len(builder.set.scalars) != 0 || len(builder.set.composites) != 0 || len(builder.set.lazyComposites) != 0 || len(builder.set.fingerprinted) != 0 {
+		t.Fatalf("failed builder retained partial membership index: %#v", builder.set)
+	}
+	if _, secondErr := builder.advance(NewEvaluationContext(), "intersect", 2); secondErr == nil || secondErr.Error() != advanceErrorMessage(builder.terminalErr) {
+		t.Fatalf("subsequent advance error = %v; want retained terminal error %v", secondErr, builder.terminalErr)
+	}
+}
+
+func advanceErrorMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
 func TestListSetMembershipBuilderRetainsPermanentReadFailure(t *testing.T) {
 	terminal := errors.New("permanent membership source failure")
 	generator := &listGeneratorData{}
