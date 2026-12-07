@@ -17,6 +17,7 @@ type listSetMembershipBuilder struct {
 	itemIndex  int64
 	duplicateCursor int
 	done       bool
+	terminalErr error
 }
 
 func newListSetMembershipBuilder(list Value, context *EvaluationContext) (listSetMembershipBuilder, error) {
@@ -30,6 +31,9 @@ func newListSetMembershipBuilder(list Value, context *EvaluationContext) (listSe
 // advance prepares the complete membership index. On error, all successfully
 // indexed items and the pending item/cursor remain available for a retry.
 func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, operation string, inputIndex int) (bool, error) {
+	if builder.terminalErr != nil {
+		return false, builder.terminalErr
+	}
 	if builder.done {
 		return true, nil
 	}
@@ -39,17 +43,19 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 			if err != nil {
 				wrapped := fmt.Errorf("List.%s input %d item %d: %w", operation, inputIndex, builder.itemIndex, err)
 				if isTransientEvaluationError(err) { return false, wrapped }
-				return false, errors.Join(wrapped, builder.close(operation, inputIndex))
+				builder.terminalErr = errors.Join(wrapped, builder.close(operation, inputIndex))
+				return false, builder.terminalErr
 			}
 			if !ok {
-				builder.done = true
 				if builder.iterator != nil {
 					closeErr := builder.iterator.Close()
 					builder.iterator = nil
 					if closeErr != nil {
-						return false, fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
+						builder.terminalErr = fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
+						return false, builder.terminalErr
 					}
 				}
+				builder.done = true
 				return true, nil
 			}
 			builder.pending = item
@@ -58,7 +64,8 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 		if err := builder.set.addWithContextCursor(builder.pending, context,
 			fmt.Sprintf("List.%s input %d item %d", operation, inputIndex, builder.itemIndex), &builder.duplicateCursor); err != nil {
 			if isTransientEvaluationError(err) { return false, err }
-			return false, errors.Join(err, builder.close(operation, inputIndex))
+			builder.terminalErr = errors.Join(err, builder.close(operation, inputIndex))
+			return false, builder.terminalErr
 		}
 		builder.pending = Value{}
 		builder.hasPending = false
