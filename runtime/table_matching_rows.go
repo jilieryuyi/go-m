@@ -110,6 +110,8 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 
 type matchingRowsIterator struct {
 	inner TableRowIterator
+	closed bool
+	closeErr error
 	rules []matchingRowRule
 	replace bool
 	rowIndex int
@@ -189,6 +191,8 @@ func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, 
 
 func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, tableIteratorClosedError(nil, it.closeErr) }
 	for {
 		if !it.hasPending {
 			row, ok, err := it.inner.Next(context)
@@ -263,8 +267,11 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 func (it *matchingRowsIterator) Close() error {
 	it.pending, it.hasPending = Value{}, false
 	it.pendingMatched = false
+	it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
+	it.hasPendingLeftKey, it.hasPendingRightKey = false, false
 	it.clearPendingRuleState()
-	return it.inner.Close()
+	it.rules = nil
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 func (t *Table) RemoveMatchingRows(context *EvaluationContext, rows []Value, criteria Value) (*Table, error) {
