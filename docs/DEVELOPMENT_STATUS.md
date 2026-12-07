@@ -28776,3 +28776,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - Workflow run `47774350951` (run 14311), associated with the pending-cleanup rotation guard, completed with all five jobs marked `failure` (unit tests, lexer/parser fuzz, Unicode validation, static/race, runner/artifact smoke).
 - All five job-step endpoints returned empty step lists. The cause is unavailable and cannot be attributed to the source changes. No passing result is claimed; exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified.
+
+
+- Follow-up workflow run `47774640995` (run 14316), associated with the cleanup tombstone retirement regression, also completed with all five jobs marked `failure` (unit tests, fuzz, runner/artifact smoke, Unicode validation, static/race). Step details are unavailable from the job listing; failure cause remains unknown. This is not evidence that these changes caused the failures.
