@@ -30129,3 +30129,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The callback returns a deliberately reduced table only when the complete argument contract matches; otherwise it raises an M error.
 - Regression-only change; no runtime behavior, public API, dependency, or StandardLibraryVersion change.
 - Formatting, focused/full tests, race, vet, fuzz, and exact-HEAD CI were not executed. No passing validation is claimed.
+
+
+## P10-775 — Structural equality fallback audit
+
+- Audited the resumable `valueEqualityState` path used by ordinary structural equality and comparer-free fallback, including dynamic List cursors, unordered Record field lookup, Table iterator ownership, structured Error reasons, cancellation checkpoints, and retained-byte reservations.
+- Reviewed existing coverage in `runtime/evaluator_equality_resume_test.go`, `runtime/evaluator_table_equality_test.go`, `runtime/evaluator_value_equality_test.go`, and nested Group/Join equality retry tests.
+- No production defect was established by source inspection. The next targeted regression is comparer-free Distinct when a row contains a nested lazy Table and structural equality is interrupted; then cover Project+Distinct partial projection and nested Close under cancellation and byte-budget transfer failure.
+- Documentation: `docs/P10-775.md`; commit `5dec41baea6263bbee227c3190f7f4b97202566f`.
+- Validation remains unverified locally. Exact-HEAD Actions run `47948158256` targeted `cc2207da5b7933b387e14ba5e8fce0521ad2a52d`; all five jobs failed within four seconds with `steps: null`, so no source-level test diagnosis is available.
