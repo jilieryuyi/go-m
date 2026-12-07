@@ -35,6 +35,8 @@ type ResourceRecoveryTaskConsumerWALRetentionIntentV1 struct {
 	StreamID string `json:"stream_id"`
 	SourceManifestGeneration uint64 `json:"source_manifest_generation"`
 	TargetManifestGeneration uint64 `json:"target_manifest_generation"`
+	SourceManifestHash [32]byte `json:"source_manifest_hash,omitempty"`
+	TargetManifestHash [32]byte `json:"target_manifest_hash,omitempty"`
 	CheckpointThroughSequence uint64 `json:"checkpoint_through_sequence"`
 	CheckpointRevision uint64 `json:"checkpoint_revision"`
 	SnapshotRevision uint64 `json:"snapshot_revision"`
@@ -51,6 +53,7 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 	if intent.SourceManifestGeneration == ^uint64(0) || intent.TargetManifestGeneration != intent.SourceManifestGeneration+1 { return fmt.Errorf("WAL retention manifest generations must be consecutive") }
 	if intent.CheckpointThroughSequence == 0 || intent.CheckpointRevision == 0 || intent.SnapshotRevision < intent.CheckpointRevision { return fmt.Errorf("invalid WAL retention checkpoint evidence") }
 	if intent.ProofHash == ([32]byte{}) { return fmt.Errorf("empty WAL retention proof hash") }
+	if (intent.SourceManifestHash == ([32]byte{})) != (intent.TargetManifestHash == ([32]byte{})) { return fmt.Errorf("WAL retention source and target manifest hashes must be supplied together") }
 	if len(intent.Segments) == 0 { return fmt.Errorf("WAL retention intent must select at least one prefix segment") }
 	manifest := ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:intent.Segments}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return fmt.Errorf("invalid WAL retention segment prefix: %w", err) }
@@ -79,6 +82,7 @@ func walRetentionPhaseRankV1(phase ResourceRecoveryTaskConsumerWALRetentionPhase
 func equalWALRetentionIntentIdentityV1(a, b ResourceRecoveryTaskConsumerWALRetentionIntentV1) bool {
 	if a.RetentionID != b.RetentionID || a.StreamID != b.StreamID ||
 		a.SourceManifestGeneration != b.SourceManifestGeneration || a.TargetManifestGeneration != b.TargetManifestGeneration ||
+		a.SourceManifestHash != b.SourceManifestHash || a.TargetManifestHash != b.TargetManifestHash ||
 		a.CheckpointThroughSequence != b.CheckpointThroughSequence || a.CheckpointRevision != b.CheckpointRevision ||
 		a.SnapshotRevision != b.SnapshotRevision || a.ProofHash != b.ProofHash ||
 		!a.CreatedAt.Equal(b.CreatedAt) || len(a.Segments) != len(b.Segments) { return false }
