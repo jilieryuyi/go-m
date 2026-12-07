@@ -51,7 +51,7 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	})
 	if err != nil { return nil, err }
 	joined.planOperation = "Join"
-	joined.planDetails = fmt.Sprintf("kind=%s, leftKeys=[%s], rightKeys=[%s]", joinKindName(kind), strings.Join(leftKeys, ","), strings.Join(rightKeys, ","))
+	joined.planDetails = fmt.Sprintf("kind=%s, leftKeys=[%s], rightKeys=[%s]", joinKindName(kind), strings.Join(leftKeyPlan, ","), strings.Join(rightKeyPlan, ","))
 	joined.planSources = []*Table{t, right}
 	leftOperation := t.planNode().Operation
 	rightOperation := right.planNode().Operation
