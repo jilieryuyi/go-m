@@ -22,6 +22,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	}
 
 	var outerCollected bool
+	var buildersInitialized bool
 	var first Value
 	var remaining []Value
 	var pendingOuter Value
@@ -94,10 +95,14 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				outerIndex++
 			}
 			outerCollected = true
+		}
+
+		if !buildersInitialized {
 			// The parallel builder and membership slices are persistent state
 			// for this lazy operation. Reserve their backing storage before
 			// allocating either slice so large argument lists cannot bypass the
-			// evaluation byte budget.
+			// evaluation byte budget. Keep this phase retryable: outer input
+			// collection may already be complete when the reservation fails.
 			builderSize := int64(unsafe.Sizeof(listSetMembershipBuilder{}))
 			membershipSize := int64(unsafe.Sizeof(listValueSet{}))
 			maxInt64 := int64(^uint64(0) >> 1)
@@ -128,6 +133,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			// Builders now own the per-input iterators; drop the temporary
 			// outer-input slice so its backing array can be reclaimed.
 			remaining = nil
+			buildersInitialized = true
 		}
 
 		for membershipIndex < len(builders) {
