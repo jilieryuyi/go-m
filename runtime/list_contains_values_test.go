@@ -18,10 +18,12 @@ func TestListContainsAllAnyMSource(t *testing.T) {
 		{"generated source", `List.ContainsAll(List.Generate(() => 1, each _ <= 4, each _ + 1), {1, 4})`, "true"},
 		{"lazy values short circuit", `List.ContainsAny({1}, {1, error "must not run"})`, "true"},
 		{"unary key selector", `List.ContainsAll({"A", "b"}, {"a", "B"}, (x) => Text.Lower(x))`, "true"},
-		{"binary equality predicate", `List.ContainsAny({"A", "b"}, {"B"}, (x, y) => Text.Lower(x) = Text.Lower(y))`, "true"},
-		{"binary equality predicate miss", `List.ContainsAny({"A", "b"}, {"C"}, (x, y) => Text.Lower(x) = Text.Lower(y))`, "false"},
-		{"comparer short circuit", `List.ContainsAny({"a"}, {"A", error "must not run"}, (x, y) => Text.Lower(x) = Text.Lower(y))`, "true"},
-		{"all short circuit", `List.ContainsAll({"a"}, {"missing", error "must not run"}, (x, y) => x = y)`, "false"},
+		{"built-in comparer", `List.ContainsAny({"A", "b"}, {"B"}, Comparer.OrdinalIgnoreCase)`, "true"},
+		{"built-in comparer all", `List.ContainsAll({"A", "b"}, {"a", "B"}, Comparer.OrdinalIgnoreCase)`, "true"},
+		{"selector and comparer pair", `List.ContainsAll({"A", "b"}, {"a", "B"}, {(x) => Text.Lower(x), Comparer.Ordinal})`, "true"},
+		{"custom binary comparer", `List.ContainsAny({"A", "b"}, {"B"}, (x, y) => if Text.Lower(x) < Text.Lower(y) then -1 else if Text.Lower(x) > Text.Lower(y) then 1 else 0)`, "true"},
+		{"comparer short circuit", `List.ContainsAny({"a"}, {"A", error "must not run"}, Comparer.OrdinalIgnoreCase)`, "true"},
+		{"all short circuit", `List.ContainsAll({"a"}, {"missing", error "must not run"}, Comparer.OrdinalIgnoreCase)`, "false"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -50,7 +52,9 @@ func TestListContainsAllAnyRejectInvalidEquationCriteria(t *testing.T) {
 	for _, source := range []string{
 		`List.ContainsAny({1}, {1}, 42)`,
 		`List.ContainsAll({1}, {1}, (x, y, z) => true)`,
-		`List.ContainsAny({1}, {1}, (x, y) => 1)`,
+		`List.ContainsAny({1}, {1}, (x, y) => true)`,
+		`List.ContainsAny({1}, {1}, (x, y) => 7)`,
+		`List.ContainsAll({1}, {1}, {(x) => x})`,
 		`List.ContainsAll({1}, {1}, (x) => error "selector failed")`,
 	} {
 		program, diagnostics := parser.Parse(source)
