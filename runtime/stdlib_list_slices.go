@@ -112,10 +112,7 @@ func listSliceFunctions() []*NativeFunction {
 			count, err := listSliceCount(a[1], "List.LastN count")
 			if err != nil { return Value{}, err }
 			if count == 0 { return ListValue(), nil }
-			length, err := a[0].ListLengthWithContext(ctx)
-			if err != nil { return Value{}, fmt.Errorf("List.LastN length: %w", err) }
-			if count > length { count = length }
-			return listSliceView(a[0], length-count, count), nil
+			return listLastNCountView(a[0], count, ctx), nil
 		}),
 		stdlibFunctionWithOptional("List.RemoveFirstN", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.RemoveFirstN expects a list", ErrTypeMismatch) }
@@ -398,6 +395,80 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 		return item, true, nil
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+
+// listLastNCountView returns the final count items without eagerly completing
+// a dynamic source. Length discovery and output reads are memoized by the
+// returned generator, while transient failures leave the operation retryable.
+func listLastNCountView(source Value, count int64, context *EvaluationContext) Value {
+	if count == 0 {
+		return ListValue()
+	}
+	if length, known := source.ListLength(); known {
+		if count > length {
+			count = length
+		}
+		return listSliceView(source, length-count, count)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	generator := &listGeneratorData{}
+	var length int64
+	var outputStart int64
+	var outputCount int64
+	var outputIndex int64
+	var lengthKnown bool
+	var terminalErr error
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
+		if callContext == nil {
+			callContext = context
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+		if !lengthKnown {
+			discoveredLength, err := source.ListLengthWithContext(callContext)
+			if err != nil {
+				wrapped := fmt.Errorf("List.LastN length: %w", err)
+				if isTransientEvaluationError(err) {
+					return Value{}, false, wrapped
+				}
+				terminalErr = wrapped
+				return Value{}, false, terminalErr
+			}
+			length = discoveredLength
+			outputCount = count
+			if outputCount > length {
+				outputCount = length
+			}
+			outputStart = length - outputCount
+			lengthKnown = true
+		}
+		if outputIndex >= outputCount {
+			return Value{}, false, nil
+		}
+		itemIndex := outputStart + outputIndex
+		item, err := source.ListItem(callContext, itemIndex)
+		if err != nil {
+			wrapped := fmt.Errorf("List.LastN item %d: %w", itemIndex, err)
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
+			terminalErr = wrapped
+			return Value{}, false, terminalErr
+		}
+		outputIndex++
+		return item, true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}
 }
 
 // listSkipCountView returns a lazy suffix after removing a fixed prefix.
