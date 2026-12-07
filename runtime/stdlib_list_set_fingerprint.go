@@ -41,7 +41,7 @@ func rationalFingerprintStringUpperBound(value *big.Rat) (int64, bool) {
 		numeratorDigits++
 	}
 	denominator := value.Denom()
-	if denominator.Cmp(big.NewInt(1)) == 0 {
+	if value.IsInt() {
 		return numeratorDigits, true
 	}
 	denominatorDigits, ok := digits(denominator.BitLen())
