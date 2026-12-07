@@ -1371,3 +1371,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-396 — Preserve monotonic intent timestamps through recovery](docs/P10-396.md)
 - [P10-397 — Centralized WAL file-descriptor identity verification](docs/P10-397.md)
 - [P10-398 — Safe classification of orphan and temporary WAL artifacts](docs/P10-398.md)
+- [P10-399 — Unified WAL lifecycle fencing for intent retirement](docs/P10-399.md)
