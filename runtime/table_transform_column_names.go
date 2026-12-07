@@ -44,7 +44,7 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	for i := range columns {
 		oldName := columns[i].Name
 		sourceNames[i] = oldName
-		generated, err := invokeHostFunctionWithBudgetedArg(args[1], TextValue(oldName), context, "Table.TransformColumnNames nameGenerator")
+		generated, err := invokeMFunctionWithBudgetedArg(args[1], TextValue(oldName), context, "Table.TransformColumnNames nameGenerator")
 		if err != nil { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: %w", oldName, err) }
 		newName, ok := generated.Text()
 		if !ok { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: %w: name generator must return text", oldName, ErrTypeMismatch) }
@@ -90,7 +90,7 @@ func truncateMText(value string, maxLength int) string {
 
 func tableColumnNamesEqual(comparer Value, left, right string, context *EvaluationContext) (bool, error) {
 	if comparer.Kind() == KindNull { return left == right, nil }
-	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, TextValue(left), TextValue(right), context, "Table.TransformColumnNames comparer")
+	result, err := invokeMFunctionWithBudgetedArgs2(comparer, TextValue(left), TextValue(right), context, "Table.TransformColumnNames comparer")
 	if err != nil { return false, err }
 	number, ok := result.Number()
 	if !ok { return false, fmt.Errorf("comparer must return a number") }
