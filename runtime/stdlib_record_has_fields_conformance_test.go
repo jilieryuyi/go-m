@@ -80,3 +80,28 @@ func recordValueMustForP10682(fields ...RecordField) Value {
 	}
 	return value
 }
+
+
+func TestP10682RecordFieldNamesDoesNotForceFieldValues(t *testing.T) {
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	names, err := recordFieldNames([]Value{record}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 2 || names[0].String() != "`first`" || names[1].String() != "`second`" {
+		t.Fatalf("field names = %v, want [first second]", names)
+	}
+	if calls != 0 {
+		t.Fatalf("FieldNames forced %d field values, want 0", calls)
+	}
+}
