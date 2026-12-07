@@ -44,17 +44,19 @@ func TestListPositionOfAnyScalarIndexHonorsByteBudget(t *testing.T) {
 
 func TestListPositionOfAnyScalarIndexKeepsNoMatchAndAllResults(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		mode Value
-		want string
+		name   string
+		source Value
+		target Value
+		mode   Value
+		want   string
 	}{
-		{name: "no match", mode: NullValue(), want: "-1"},
-		{name: "all", mode: NumberFromInt64(2), want: "{0, 2}"},
+		{name: "no match", source: ListValue(NumberFromInt64(3), NumberFromInt64(1)), target: ListValue(NumberFromInt64(9)), mode: NullValue(), want: "-1"},
+		{name: "all", source: ListValue(NumberFromInt64(3), NumberFromInt64(1), NumberFromInt64(3)), target: ListValue(NumberFromInt64(3)), mode: NumberFromInt64(2), want: "{0, 2}"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := listPositionOfAnyValue(
-				ListValue(NumberFromInt64(3), NumberFromInt64(1), NumberFromInt64(3)),
-				ListValue(NumberFromInt64(3)),
+				test.source,
+				test.target,
 				test.mode,
 				NullValue(),
 				NewEvaluationContext(),
