@@ -29142,3 +29142,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
 
 - CI observation for P10-535 HEAD: all five push jobs reported failure, but step summaries were empty and job logs returned `BlobNotFound`; this provides no actionable source-level diagnosis. Local Go validation remains unverified.
+
+
+## P10-536 — Centralize List Generator production transitions
+
+- Added mutex-required `beginProductionLocked` and `publishProductionLocked` helpers as the single begin/publication transition path.
+- Producer callbacks still execute outside the mutex; owner cancellation is checked before publication.
+- Added transition-sequence regression coverage for success, transient retry, EOF, and permanent failure, including producer-reference release.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
