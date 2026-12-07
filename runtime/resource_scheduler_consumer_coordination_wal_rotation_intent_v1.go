@@ -196,6 +196,13 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 		!equalResourceRecoveryTaskConsumerWALSegmentV1(manifest.Segments[len(manifest.Segments)-1], intent.Sealed) {
 		return fmt.Errorf("authoritative WAL manifest does not prove the recorded rotation committed")
 	}
+	if intent.TargetManifestHash != ([32]byte{}) {
+		digest, err := WALManifestDigestV1(manifest)
+		if err != nil { return fmt.Errorf("digest authoritative WAL manifest before intent cleanup: %w", err) }
+		if digest != intent.TargetManifestHash {
+			return fmt.Errorf("authoritative WAL manifest digest differs from committed rotation intent; refusing intent cleanup")
+		}
+	}
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
 	dir, err := os.Open(directory)
