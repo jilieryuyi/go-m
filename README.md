@@ -1,5 +1,6 @@
 # go-m
 
+- [P10-670 — Reserve dynamic rule capacity before list demand](docs/P10-670.md)
 - [P10-669 — Replacement normalization input budgeting](docs/P10-669.md)
 - [P10-668 — Incremental MatchingRows rule preparation](docs/P10-668.md)
 - [P10-667 — Bounded replacement-pair inspection](docs/P10-667.md)
