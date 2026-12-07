@@ -13,11 +13,17 @@ import (
 type tableViewHandlers struct {
 	onAccess Value
 	getRows  Value
+	onTake   Value
+	onSkip   Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
 // errors or the caller's evaluation context.
-func invokeTableViewFunction(handler Value, context *EvaluationContext) (value Value, err error) {
+func invokeTableViewFunction(handler Value, context *EvaluationContext) (Value, error) {
+	return invokeTableViewFunctionWithArgs(handler, nil, context)
+}
+
+func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *EvaluationContext) (value Value, err error) {
 	// Table.View handlers are user-provided callbacks. Contain host panics at
 	// this boundary so they become ordinary permanent evaluation failures and
 	// the iterator lifecycle can close and publish a terminal result.
@@ -31,12 +37,12 @@ func invokeTableViewFunction(handler Value, context *EvaluationContext) (value V
 		return Value{}, fmt.Errorf("Table.View handler must be a function")
 	}
 	if native, ok := handler.function.(*NativeFunction); ok {
-		return native.invokeForCompletionBoundary(nil, context)
+		return native.invokeForCompletionBoundary(args, context)
 	}
 	if closure, ok := handler.function.(*Closure); ok {
-		return closure.invokeWithContextForCompletionBoundary(nil, context)
+		return closure.invokeWithContextForCompletionBoundary(args, context)
 	}
-	value := handler.function.Call(nil)
+	value := handler.function.Call(args)
 	if err, ok := value.Error(); ok {
 		return Value{}, fmt.Errorf("Table.View handler: %s", err.Message)
 	}
@@ -61,7 +67,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -81,6 +87,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
+	result.viewHandlers = &handlers
 	result.planOperation = "View"
 	result.planDetails = "handler-backed table view"
 	result.planSources = []*Table{source}
@@ -200,4 +207,37 @@ func (it *tableViewIterator) Close() error {
 	it.rows = nil
 	it.handlers = tableViewHandlers{}
 	return it.closeErr
+}
+
+// tableViewApplyOperation gives a view handler the opportunity to replace a
+// supported table operation. Per the M Table.View contract, a handler failure
+// falls back to the ordinary local operation. A successful handler must return
+// a table with the view's declared schema.
+func tableViewApplyOperation(source *Table, handler Value, argument Value, context *EvaluationContext, fallback func() (*Table, error)) (*Table, error) {
+	if source == nil || source.viewHandlers == nil || handler.Kind() != KindFunction {
+		return fallback()
+	}
+	value, err := invokeTableViewFunctionWithArgs(handler, []Value{argument}, context)
+	if err != nil {
+		return fallback()
+	}
+	result, ok := value.Table()
+	if !ok || result == nil || !sameTableSchema(source.columns, result.columns) {
+		return fallback()
+	}
+	return result, nil
+}
+
+func tableViewHandlerValue(table *Table, name string) Value {
+	if table == nil || table.viewHandlers == nil {
+		return Value{}
+	}
+	switch name {
+	case "OnTake":
+		return table.viewHandlers.onTake
+	case "OnSkip":
+		return table.viewHandlers.onSkip
+	default:
+		return Value{}
+	}
 }
