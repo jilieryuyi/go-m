@@ -1341,3 +1341,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-380 — WAL retention Anchor atomic-publication failures and Prepared recovery](docs/P10-380.md)
 - [P10-381 — File WAL writer sequence continuity across rotations](docs/P10-381.md)
 - [P10-382 — Replay durable WAL frames after a coordination restart](docs/P10-382.md)
+
+- [P10-383 — Stable WAL replay identity across restart](docs/P10-383.md)
