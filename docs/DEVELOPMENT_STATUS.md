@@ -1,3 +1,10 @@
+## P10-466 — Fresh-process replay of Prepared WAL cleanup
+
+- Added a subprocess regression for the crash window after ownership-sidecar unlink and before the Prepared tombstone advances to SidecarRemoved.
+- The parent creates the committed rotation and Prepared tombstone, removes the sidecar to model the crash boundary, then starts a fresh Go test process behind a readiness/release barrier.
+- The child reopens the Manifest store and invokes the public cleanup executor; the test asserts successful child exit, absent sidecar, SidecarRemoved phase, and successful parent replay.
+- This is a committed test, not an executed test. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
 ## P10-465 — Idempotent completed WAL cleanup retirement replay
 
 - The retirement helper now treats an absent cleanup tombstone as an already-completed terminal state, making repeated retirement calls safe after durable removal.
