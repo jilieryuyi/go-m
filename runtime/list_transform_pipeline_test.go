@@ -358,3 +358,31 @@ func TestListTransformPipelineRetriesCanceledStageWithoutRepeatingEarlierStages(
 		t.Fatalf("calls after retry: source=%d first=%d second=%d; want 1/1/2", sourceCalls, firstCalls, secondCalls)
 	}
 }
+
+
+func TestListTransformPipelineRetainsSuccessfulOutputWhenCallbackCancels(t *testing.T) {
+    host, cancel := context.WithCancel(context.Background())
+    calls := 0
+    transform := FunctionValue(&NativeFunction{
+        Name: "PipelineCancelAfterSuccess",
+        Parameters: []NativeParameter{{Name: "value"}},
+        Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+            calls++
+            cancel()
+            return NumberFromInt64(pipelineTestInt64(t, args[0]) + 10), nil
+        },
+    })
+    result := listTransformPipelineValue(ListValue(NumberFromInt64(5)), []Value{transform})
+    cancelled := NewEvaluationContextWithContext(host)
+    if _, err := result.ListItem(cancelled, 0); !errors.Is(err, context.Canceled) {
+        t.Fatalf("cancelled first attempt error = %v, want context.Canceled", err)
+    }
+    retry := NewEvaluationContext()
+    item, err := result.ListItem(retry, 0)
+    if err != nil || item.String() != "15" {
+        t.Fatalf("retried item = %v, %v; want 15", item, err)
+    }
+    if calls != 1 {
+        t.Fatalf("transform calls = %d, want 1 (completed output must be memoized across cancellation)", calls)
+    }
+}
