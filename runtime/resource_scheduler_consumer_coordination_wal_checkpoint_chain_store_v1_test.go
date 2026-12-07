@@ -152,3 +152,32 @@ func TestCoordinationSnapshotRejectsCheckpointFileIdentityMismatch(t *testing.T)
 		t.Fatal("snapshot accepted checkpoint bound to a different WAL path")
 	}
 }
+
+func TestCoordinationSnapshotAcceptsCheckpointWithMatchingWALFileIdentity(t *testing.T) {
+	now := time.Now().UTC()
+	path := "/var/lib/go-m/orders.wal"
+	instanceID := strings.Repeat("d", 64)
+	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
+		"orders", 11, 10, [32]byte{1}, [32]byte{2}, 5, now,
+	)
+	if err != nil { t.Fatal(err) }
+	checkpoint.WALInstanceID = instanceID
+	checkpoint.WALPath = path
+	stream := ResourceRecoveryTaskConsumerWALStreamV1{
+		StreamID: "orders", State: ResourceRecoveryTaskConsumerWALStreamStateActiveV1,
+		Generation: 1, WALInstanceID: instanceID, WALPath: path,
+		CreatedAt: now.Add(-time.Minute), UpdatedAt: now.Add(-time.Minute),
+	}
+	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 5,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+		WALStreams: map[string]ResourceRecoveryTaskConsumerWALStreamV1{"orders": stream},
+		WALCheckpointChains: map[string]ResourceRecoveryTaskConsumerWALCheckpointChainV1{"orders": checkpoint},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		t.Fatalf("snapshot rejected matching WAL file identity: %v", err)
+	}
+}
