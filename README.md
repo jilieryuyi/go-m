@@ -1339,3 +1339,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-378 — Two file-backed WAL retention rounds across restarts](docs/P10-378.md)
 - [P10-379 — Deterministic WAL unlink and directory-sync failure recovery](docs/P10-379.md)
 - [P10-380 — WAL retention Anchor atomic-publication failures and Prepared recovery](docs/P10-380.md)
+- [P10-381 — File WAL writer sequence continuity across rotations](docs/P10-381.md)
