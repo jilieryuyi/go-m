@@ -323,3 +323,37 @@ func TestRecoverWALReaderGateV1CrossProcessRecoveryGuardContention(t *testing.T)
  if err!=nil { t.Fatalf("recover after guard release: %v",err) }
  if !recovered { t.Fatal("stale gate not recovered after guard release") }
 }
+
+
+func TestRecoverWALReaderGateV1RetriesDirectorySyncAfterUnlink(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ if identity.StartTicks==^uint64(0) { t.Skip("cannot construct a distinct process start tick") }
+ gatePath:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1)
+ metadata:="pid="+strconv.Itoa(identity.PID)+"\\nprocess_start_ticks="+strconv.FormatUint(identity.StartTicks+1,10)+"\\nprocess_boot_id="+identity.BootID+"\\n"
+ if err:=os.WriteFile(gatePath,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
+
+ syncFailure:=errors.New("injected WAL gate directory sync failure")
+ syncCalls:=0
+ recovered,firstErr:=recoverFileResourceRecoveryTaskConsumerWALReaderGateWithSyncV1(dir,func(string)error {
+  syncCalls++
+  return syncFailure
+ })
+ if !recovered || !errors.Is(firstErr,syncFailure) {
+  t.Fatalf("first recovery=(%v,%v), want removed gate plus sync failure",recovered,firstErr)
+ }
+ if _,err:=os.Lstat(gatePath);!errors.Is(err,os.ErrNotExist) {
+  t.Fatalf("stale gate remains after unlink: %v",err)
+ }
+
+ recovered,secondErr:=recoverFileResourceRecoveryTaskConsumerWALReaderGateWithSyncV1(dir,func(string)error {
+  syncCalls++
+  return nil
+ })
+ if recovered || secondErr!=nil {
+  t.Fatalf("sync retry=(%v,%v), want absent gate and successful sync",recovered,secondErr)
+ }
+ if syncCalls!=2 { t.Fatalf("directory sync calls=%d, want 2",syncCalls) }
+}
