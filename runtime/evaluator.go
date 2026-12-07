@@ -445,6 +445,7 @@ type valueEqualityPair struct {
 	// structures from being materialized into a second full slice.
 	initialized bool
 	rowCharged  bool
+	childFrameReserved bool
 	index       int64
 	length      int64
 	dynamic     bool
@@ -754,8 +755,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		// Reserve one child frame before advancing the parent cursor. If the
 		// reservation fails, the current child and any one-sided dynamic read
 		// remain buffered in the parent frame for retry.
-		if err := state.reservePendingFrame(context); err != nil {
-			return false, err
+		if !pair.childFrameReserved {
+			if err := state.reservePendingFrame(context); err != nil {
+				return false, err
+			}
+			pair.childFrameReserved = true
 		}
 		var childLeft, childRight Value
 		if pair.left.Kind() == KindList {
@@ -789,6 +793,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			childLeft, childRight = leftField.Value, rightValue
 		}
 		pair.index++
+		pair.childFrameReserved = false
 		state.pending = append(state.pending, valueEqualityPair{
 			left: childLeft, right: childRight, depth: pair.depth + 1,
 		})
