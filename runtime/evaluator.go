@@ -489,10 +489,17 @@ func (state *valueEqualityState) popPending() {
 }
 
 func (state *valueEqualityState) finish(equal bool) {
+	var closeErr error
 	for i := range state.pending {
 		pair := &state.pending[i]
-		if pair.leftTableIterator != nil { _ = invokeTableIteratorClose(pair.leftTableIterator); pair.leftTableIterator = nil }
-		if pair.rightTableIterator != nil { _ = invokeTableIteratorClose(pair.rightTableIterator); pair.rightTableIterator = nil }
+		if pair.leftTableIterator != nil {
+			closeErr = errors.Join(closeErr, invokeTableIteratorClose(pair.leftTableIterator))
+			pair.leftTableIterator = nil
+		}
+		if pair.rightTableIterator != nil {
+			closeErr = errors.Join(closeErr, invokeTableIteratorClose(pair.rightTableIterator))
+			pair.rightTableIterator = nil
+		}
 	}
 	clear(state.pending)
 	state.pending = nil
@@ -500,8 +507,10 @@ func (state *valueEqualityState) finish(equal bool) {
 		state.pendingReservation.Release()
 		state.pendingReservation = nil
 	}
+	state.terminalErr = errors.Join(state.terminalErr, closeErr)
 	state.done = true
-	state.equal = equal
+	state.equal = equal && state.terminalErr == nil
+	return
 }
 
 type valueEqualityState struct {
@@ -556,6 +565,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.left.Kind() != pair.right.Kind() && !(pair.left.IsRecordLike() && pair.right.IsRecordLike()) {
 				state.finish(false)
+				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
 			}
 			switch pair.left.Kind() {
@@ -568,6 +578,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.popPending()
 				if left != right {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				continue
@@ -577,6 +588,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.popPending()
 				if left.Cmp(right) != 0 {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				continue
@@ -586,6 +598,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.popPending()
 				if left != right {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				continue
@@ -595,6 +608,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.popPending()
 				if !leftOK || !rightOK || !semantic.EqualTypes(left, right) {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				continue
@@ -605,6 +619,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.popPending()
 				if !equal {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				continue
@@ -613,6 +628,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, rightOK := pair.right.Error()
 				if !leftOK || !rightOK || left.Message != right.Message {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				if err := state.reservePendingFrame(context); err != nil {
@@ -629,6 +645,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightLength, rightOK := pair.right.ListLength()
 				if leftOK && rightOK && leftLength != rightLength {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				pair.dynamic = !leftOK || !rightOK
@@ -655,6 +672,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					}
 					if !equalSchema {
 						state.finish(false)
+						if state.terminalErr != nil { return false, state.terminalErr }
 						return false, nil
 					}
 					pair.tableSchemaChecked = true
@@ -671,6 +689,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightLength, rightOK := pair.right.RecordFieldCount()
 				if !leftOK || !rightOK || leftLength != rightLength {
 					state.finish(false)
+					if state.terminalErr != nil { return false, state.terminalErr }
 					return false, nil
 				}
 				pair.length = leftLength
@@ -679,6 +698,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			default:
 				state.popPending()
 				state.finish(false)
+				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
 			}
 		}
@@ -716,6 +736,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					continue
 				}
 				state.finish(false)
+				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
 			}
 		}
@@ -749,6 +770,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					continue
 				}
 				state.finish(false)
+				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
 			}
 		}
@@ -788,6 +810,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if !found {
 				state.finish(false)
+				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
 			}
 			childLeft, childRight = leftField.Value, rightValue
@@ -799,6 +822,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		})
 	}
 	state.finish(true)
+	if state.terminalErr != nil { return false, state.terminalErr }
 	return true, nil
 }
 
@@ -810,6 +834,7 @@ func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool
 		// caller. Once it returns an error, no later call can resume these
 		// iterators, so close them and release every retained frame reservation.
 		state.finish(false)
+		err = errors.Join(err, state.terminalErr)
 	}
 	return equal, err
 }
