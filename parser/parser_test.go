@@ -1244,3 +1244,39 @@ func TestFunctionSignatureParsesExplicitGenericTypeVariables(t *testing.T) {
 		t.Fatalf("return type = %#v, want typevar T", function.ReturnType)
 	}
 }
+
+
+func TestGeneralizedIdentifierPreservesExactSpellingAndSourceSpan(t *testing.T) {
+	source := "[1998 Sales Q1 = 1, A.B C = 2, let = 3]"
+	expression := parseOK(t, source)
+	record, ok := expression.(*ast.RecordExpr)
+	if !ok || len(record.Fields) != 3 {
+		t.Fatalf("expression = %#v, want record with three generalized fields", expression)
+	}
+	for _, test := range []struct {
+		index int
+		name  string
+	}{
+		{0, "1998 Sales Q1"},
+		{1, "A.B C"},
+		{2, "let"},
+	} {
+		field := record.Fields[test.index].Name
+		if field.Name != test.name || !field.Generalized {
+			t.Errorf("field %d = %#v, want generalized name %q", test.index, field, test.name)
+			continue
+		}
+		start := strings.Index(source, test.name)
+		if start < 0 {
+			t.Fatalf("fixture does not contain %q", test.name)
+		}
+		span := field.GetSpan()
+		if span.Start.Offset != start || span.End.Offset != start+len(test.name) {
+			t.Errorf("field %q span = [%d,%d), want [%d,%d)", test.name,
+				span.Start.Offset, span.End.Offset, start, start+len(test.name))
+		}
+		if got := source[span.Start.Offset:span.End.Offset]; got != test.name {
+			t.Errorf("source slice for %q = %q", test.name, got)
+		}
+	}
+}
