@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimWALStrea
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return err }
 	if len(walInstanceID) != 64 { return fmt.Errorf("WAL instance ID must be a 256-bit hexadecimal identity") }
 	if _, err := hex.DecodeString(walInstanceID); err != nil { return fmt.Errorf("invalid WAL instance ID: %w", err) }
+	if walInstanceID != strings.ToLower(walInstanceID) { return fmt.Errorf("WAL instance ID must use lowercase hexadecimal") }
 	if !filepath.IsAbs(walPath) || filepath.Clean(walPath) != walPath { return fmt.Errorf("WAL path must be canonical and absolute") }
 	return s.update(ctx, func(snapshot *ResourceRecoveryTaskConsumerCoordinationSnapshotV2) (bool, error) {
 		if err := validateResourceRecoveryTaskConsumerOwnerAgainstSnapshotV2(*snapshot, token, time.Now()); err != nil { return false, err }
