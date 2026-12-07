@@ -1,3 +1,12 @@
+## P10-722 — Table.View callback cancellation commit boundaries
+
+- Successful `OnAccess` completion is committed before observing consumer cancellation, preventing a fresh-context retry from replaying a completed callback.
+- A validated `GetRows` result is retained before observing cancellation, so retry does not invoke the completed callback again.
+- Cancellation is checked between callbacks and before opening the row-source iterator.
+- Callback errors remain retryable; only successful callback results are committed.
+- No public API, dependency, standard-library inventory, or `StandardLibraryVersion` change.
+- Source change committed as `0429ce2`. Explicit callback-cancellation regression tests and exact-HEAD validation remain outstanding; no passing result is claimed.
+
 # P10-720 — Table.View callback cancellation commit boundaries
 
 ## Scope
