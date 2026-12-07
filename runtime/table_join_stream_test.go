@@ -539,8 +539,9 @@ func TestStreamJoinProbeRowReplacementReleasesPreviousCompositeCache(t *testing.
 		iterator.fallbackLeftKeyValuesReservation != nil {
 		t.Fatal("probe-row replacement retained previous composite cache")
 	}
-	if iterator.currentLeft != nextRow {
-		t.Fatal("probe row was not replaced with the fetched row")
+	gotID, found := iterator.currentLeft.Field("id")
+	if !found || gotID.String() != "9" {
+		t.Fatalf("current probe id = %v, found=%v; want 9", gotID, found)
 	}
 	if source.nextCalls != 1 {
 		t.Fatalf("probe source pulls = %d, want 1", source.nextCalls)
