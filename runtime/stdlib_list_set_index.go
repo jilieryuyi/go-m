@@ -166,7 +166,7 @@ func (set *listValueSet) addWithContext(value Value, context *EvaluationContext,
 // needed for one append. The caller reserves the returned amount before
 // allocating, then grows the slice explicitly so append cannot allocate again.
 func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
-	if length < 0 || capacity < length || length > capacity {
+	if length < 0 || capacity < length {
 		return 0, 0, ErrEvaluationByteLimit
 	}
 	if length < capacity {
