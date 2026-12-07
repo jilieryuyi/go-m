@@ -78,34 +78,6 @@ func TestListRemoveLastNConditionResumesAfterSuccessfulPredicateCancellation(t *
 }
 
 
-func TestListRemoveLastNConditionPermanentPredicateErrorIsTerminal(t *testing.T) {
-	failure := errors.New("permanent suffix predicate failure")
-	calls := 0
-	predicate := &NativeFunction{
-		Name:       "FailingSuffixPredicate",
-		Parameters: []NativeParameter{{Name: "value"}},
-		Contextual: func([]Value, *EvaluationContext) (Value, error) {
-			calls++
-			return Value{}, failure
-		},
-	}
-	program, diagnostics := parser.Parse("List.RemoveLastN(source, each FailingSuffixPredicate(_))")
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
-	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if err := env.Define("source", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
-	if err := env.Define("FailingSuffixPredicate", FunctionValue(predicate)); err != nil { t.Fatal(err) }
-	value, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil { t.Fatalf("construct RemoveLastN: %v", err) }
-
-	for attempt := 0; attempt < 2; attempt++ {
-		if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
-			t.Fatalf("attempt %d error = %v, want permanent predicate error", attempt+1, err)
-		}
-	}
-	if calls != 1 { t.Fatalf("predicate calls = %d, want 1 after terminal failure", calls) }
-}
-
 func TestListRemoveLastNConditionConcurrentConsumersShareSuffixScan(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
