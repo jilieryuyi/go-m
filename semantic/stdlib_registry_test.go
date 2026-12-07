@@ -9,7 +9,7 @@ import (
 func TestStandardLibraryRegistryProvidesGenericListSignatures(t *testing.T) {
 	registry, err := StandardLibraryRegistry()
 	if err != nil { t.Fatal(err) }
-	if registry.Version() != "go-m-standard-library-generic-v15" {
+	if registry.Version() != "go-m-standard-library-generic-v16" {
 		t.Fatalf("registry version = %q", registry.Version())
 	}
 
@@ -39,7 +39,7 @@ func TestStandardLibraryRegistryProvidesGenericListSignatures(t *testing.T) {
 func TestStandardLibraryRegistryPublishesRowPreservingTableSignatures(t *testing.T) {
 	registry, err := StandardLibraryRegistry()
 	if err != nil { t.Fatal(err) }
-	for _, name := range []string{"Table.SelectRows", "Table.StopFolding", "Table.TransformRows", "Table.ToRecords", "Table.FromRecords"} {
+	for _, name := range []string{"Table.SelectRows", "Table.StopFolding", "Table.View", "Table.TransformRows", "Table.ToRecords", "Table.FromRecords"} {
 		descriptor, ok := registry.Lookup(name)
 		if !ok || descriptor.Signature == nil {
 			t.Fatalf("missing typed builtin %s", name)
@@ -75,7 +75,7 @@ func TestStandardLibraryRegistryLookupReturnsDetachedSignatures(t *testing.T) {
 func TestStandardLibraryRegistryIncludesExpandedTableBuiltins(t *testing.T) {
 	registry, err := StandardLibraryRegistry()
 	if err != nil { t.Fatal(err) }
-	for _, name := range []string{"Table.StopFolding", "Table.TransformColumns", "Table.TransformColumnTypes", "Table.ReorderColumns", "Table.AddIndexColumn", "Table.ExpandRecordColumn", "Table.ExpandListColumn", "Table.NestedJoin", "Table.Join", "Table.Combine", "Table.Group"} {
+	for _, name := range []string{"Table.StopFolding", "Table.View", "Table.TransformColumns", "Table.TransformColumnTypes", "Table.ReorderColumns", "Table.AddIndexColumn", "Table.ExpandRecordColumn", "Table.ExpandListColumn", "Table.NestedJoin", "Table.Join", "Table.Combine", "Table.Group"} {
 		descriptor, ok := registry.Lookup(name)
 		if !ok { t.Errorf("missing builtin %s", name); continue }
 		if descriptor.Signature == nil || descriptor.Signature.Kind != TypeFunction {
