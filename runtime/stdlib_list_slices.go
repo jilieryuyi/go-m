@@ -289,7 +289,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				if callErr != nil {
 					wrapped := fmt.Errorf("%s condition item %d: %w", functionName, sourceIndex, callErr)
 					if isTransientEvaluationError(callErr) { return Value{}, false, wrapped }
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.SkipWhile")
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
 				}
 				keep, valid := result.Logical()
 				if !valid {
