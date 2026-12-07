@@ -1,3 +1,7 @@
+## P10-690 — Per-cell cancellation and culture parser regression coverage
+
+Added a cancellation check between each field conversion in the lazy Table.TransformColumnTypes row callback, so wide records yield promptly after host cancellation. Added parser tests for invariant, German, and French numeric formatting, malformed grouping, NBSP normalization, unknown culture rejection, and culture-name normalization. No public intrinsic or compatibility version changed. Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified; earlier CI jobs failed before recording executed steps.
+
 ## P10-689 — Early cancellation for Table transform argument parsing
 
 Added preflight cancellation checks to Table.TransformColumns and Table.TransformColumnTypes before operation-list inspection, plus a second check after workspace reservation and before snapshot materialization. Added direct regressions for pre-cancelled contexts and zero budget consumption. This closes a gap where a cancelled evaluation could still inspect and materialize a large argument list. No public intrinsic or compatibility version changed. The exact-HEAD Actions run created five jobs, all of which failed before exposing any executed steps (steps=null); no source-level diagnostic was produced. Local execution was unavailable because the environment could not resolve github.com. gofmt, focused/full tests, race, vet, and fuzz remain unverified.
