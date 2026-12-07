@@ -123,6 +123,28 @@ func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
 }
 
 
+func TestValueMatchesTableRowCountsTowardTypeCheckDepth(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRow := semantic.Type{
+		Kind: semantic.TypeRecord,
+		Fields: []semantic.TypeField{{
+			Name: "id",
+			Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+		}},
+	}
+	_, err = valueMatchesTableTypeAtDepth(TableValue(table), expectedRow, NewEvaluationContext(), maxValueTypeCheckDepth)
+	if !errors.Is(err, ErrValueTypeCheckDepthLimit) {
+		t.Fatalf("table row depth error = %v, want ErrValueTypeCheckDepthLimit", err)
+	}
+}
+
 func TestTypeReflectionStandardLibrary(t *testing.T) {
 	if got, ok := evalTypeLibrary(t, `Type.IsNullable(type nullable number)`).Logical(); !ok || !got {
 		t.Fatal("Type.IsNullable did not recognize nullable number")
