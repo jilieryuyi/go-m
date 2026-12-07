@@ -1,0 +1,104 @@
+package runtime
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestListGenerateStateMachineAndSelector(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: `List.Generate(()=>1, each _ <= 5, each _ + 1)`, want: `{1, 2, 3, 4, 5}`},
+		{source: `List.Generate(()=>1, each _ <= 5, each _ + 1, each _ * 10)`, want: `{10, 20, 30, 40, 50}`},
+		{source: `List.Generate(()=>1, each false, each _ + 1)`, want: `{}`},
+		{source: `List.Generate(()=>1, each _ <= 3, each _ + 1, null)`, want: `{1, 2, 3}`},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestListGenerateDoesNotEvaluateNextUntilAnotherItemIsDemanded(t *testing.T) {
+	nextCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(7), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		nextCalls++
+		return NumberFromInt64(8), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "7" {
+		t.Fatalf("first item = %s, err=%v; want 7", first.String(), err)
+	}
+	if nextCalls != 0 {
+		t.Fatalf("next callback calls after first item = %d, want 0", nextCalls)
+	}
+	second, err := generated.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "8" {
+		t.Fatalf("second item = %s, err=%v; want 8", second.String(), err)
+	}
+	if nextCalls != 1 {
+		t.Fatalf("next callback calls after second item = %d, want 1", nextCalls)
+	}
+}
+
+func TestListGenerateRejectsInvalidCallbacksAndConditionResults(t *testing.T) {
+	for _, source := range []string{
+		`List.Generate(1, each true, each _ + 1)`,
+		`List.Generate(()=>1, each 1, each _ + 1)`,
+		`List.Generate(()=>1, each true, each _ + 1, 9)`,
+		`List.Generate(()=>1, each true)`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			environment := NewEnvironment(nil)
+			if err := InstallStandardLibrary(environment); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewEvaluator().Evaluate(program.Expression, environment)
+			if err == nil {
+				t.Fatalf("expected evaluation error for %s", source)
+			}
+		})
+	}
+}
+
+func TestListGeneratePreservesCallbackErrors(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.First(List.Generate(()=>1, each true, each error "next failed"))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil || value.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; next callback must remain deferred", value.String(), err)
+	}
+
+	_, err = NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil && !strings.Contains(err.Error(), "next failed") {
+		t.Fatalf("unexpected callback error: %v", err)
+	}
+}
