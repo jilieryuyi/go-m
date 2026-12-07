@@ -207,7 +207,7 @@ func resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(
 			continue
 		}
 		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || stat.Uid != uint32(os.Geteuid()) || stat.Nlink < 1 || info.Mode().Perm() != 0600 {
+		if !ok || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 || info.Mode().Perm() != 0600 {
 			_ = file.Close()
 			continue
 		}
@@ -216,6 +216,8 @@ func resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(
 		if readErr != nil || closeErr != nil || len(raw) > 4096 || resourceRecoveryTaskConsumerWALLockMetadataDigestV1(raw) != expected.MetadataSHA256 { continue }
 		report, inspectErr := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(candidate, readIdentity)
 		if inspectErr != nil || !sameResourceRecoveryTaskConsumerWALLockOwnerReportV1(report, expected) { continue }
+		current, statErr := os.Lstat(candidate)
+		if statErr != nil || !os.SameFile(info, current) { continue }
 		switch report.State {
 		case ResourceRecoveryTaskConsumerWALLockOwnerExitedV1, ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1, ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1:
 		default:
