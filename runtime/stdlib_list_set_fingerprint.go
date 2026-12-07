@@ -13,6 +13,12 @@ import (
 // M equality, and never forces lazy members. Unsupported values use structural equality.
 const distinctFingerprintRecordFieldScratchBytes int64 = int64(unsafe.Sizeof(RecordField{}))
 
+type recordFingerprintFields []RecordField
+
+func (fields recordFingerprintFields) Len() int           { return len(fields) }
+func (fields recordFingerprintFields) Less(i, j int) bool { return fields[i].Name < fields[j].Name }
+func (fields recordFingerprintFields) Swap(i, j int)      { fields[i], fields[j] = fields[j], fields[i] }
+
 
 // rationalFingerprintStringUpperBound estimates the decimal bytes needed by
 // RatString without materializing that string. 30103/100000 is a strict
@@ -233,9 +239,7 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 				}
 			}
 			fields := append([]RecordField(nil), current.record...)
-			sort.Slice(fields, func(i, j int) bool {
-				return fields[i].Name < fields[j].Name
-			})
+			sort.Sort(recordFingerprintFields(fields))
 			if !appendLength(len(fields)) {
 				return false
 			}
