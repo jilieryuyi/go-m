@@ -265,3 +265,15 @@ func TestWALRecoveryJournalRejectsMalformedDigest(t *testing.T) {
 	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("malformed digest was accepted")}
 	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("journal created for invalid digest: %v",err)}
 }
+
+func TestWALRecoveryRejectsMultipleQuarantineAliases(t *testing.T) {
+	dir:=t.TempDir()
+	path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	first:=path+".quarantine.first"
+	second:=path+".quarantine.second"
+	if err:=os.Link(path,first);err!=nil{t.Fatal(err)}
+	if err:=os.Link(path,second);err!=nil{t.Fatal(err)}
+	info,err:=os.Stat(path);if err!=nil{t.Fatal(err)}
+	if _,err:=findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path,info,3);err==nil{t.Fatal("multiple quarantine aliases were accepted")}
+}
