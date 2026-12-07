@@ -1,3 +1,7 @@
+## P10-734 — Typed callback results at Table.View cancellation boundaries
+
+Fixed the typed-return validation gap in the Table.View callback completion boundary. Native and Closure callback results now use a dedicated structural type-check path that ignores host cancellation only during successful result validation, while retaining the original EvaluationContext and all resource accounting. Added a typed Closure OnAccess regression. Commits: 87d2fa4, eed87d1, 1229737, 876a983, 713bc1d; test: b94b7ca. CI is still failing immediately without usable diagnostics; local Go tests/gofmt were not run.
+
 ## P10-733 — Table.View closure-handler cancellation regression coverage
 
 Added closure-backed OnAccess and GetRows cancellation/retry regressions to complement the native-handler tests. They exercise the dedicated Closure invocation path and assert exactly-once callback behavior with successful retry. Commit: 15cb7cc. Local Go tests were not run; exact-HEAD CI validation remains outstanding.
