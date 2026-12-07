@@ -395,3 +395,27 @@ func TestMSourceTableViewOnDistinctFailureFallsBack(t *testing.T) {
 		t.Fatalf("OnDistinct fallback result=%v, want 2", value)
 	}
 }
+
+func TestMSourceTableViewOnGroupInterceptsGrouping(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) => Table.FromRecords({[id = 99]})])
+	in
+		Table.FirstValue(Table.Group(view, {"id"}, {})[id])`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "99" {
+		t.Fatalf("OnGroup result=%v, want 99", value)
+	}
+}
+
+func TestMSourceTableViewOnGroupFailureFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.Group(view, {"id"}, {}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnGroup fallback result=%v, want 2", value)
+	}
+}
