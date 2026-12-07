@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"strings"
+	"time"
 )
 
 func TestWALCommitterV1AppendAndCommit(t *testing.T) {
@@ -239,5 +241,81 @@ func TestWALCommitterForStreamPersistsStreamID(t *testing.T) {
 	if err != nil || !found { t.Fatalf("stream commit lookup: found=%v err=%v", found, err) }
 	if effect.WALStreamID != "orders-v1" || effect.EffectID != "order-1" {
 		t.Fatalf("stream identity was not persisted: %+v", effect)
+	}
+}
+
+
+func TestWALStreamLifecycleV1ClaimCloseAndPermanentTombstone(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+
+	const streamID = "orders/primary"
+	if err := coordination.CommitWALFencedStream(ctx, token, streamID, 1, "first", []byte("one")); err != nil {
+		t.Fatalf("first commit should claim stream: %v", err)
+	}
+	stream, ok, err := coordination.GetWALStream(ctx, streamID)
+	if err != nil || !ok { t.Fatalf("claimed stream missing: ok=%v err=%v", ok, err) }
+	if stream.State != ResourceRecoveryTaskConsumerWALStreamStateActiveV1 || stream.Generation != 1 {
+		t.Fatalf("unexpected claimed stream metadata: %+v", stream)
+	}
+
+	closedAt := stream.UpdatedAt.Add(time.Second)
+	if err := coordination.CloseWALStream(ctx, streamID, closedAt); err != nil { t.Fatalf("close stream: %v", err) }
+	closed, ok, err := coordination.GetWALStream(ctx, streamID)
+	if err != nil || !ok || closed.State != ResourceRecoveryTaskConsumerWALStreamStateClosedV1 {
+		t.Fatalf("stream did not close: %+v ok=%v err=%v", closed, ok, err)
+	}
+	if !closed.ClosedAt.Equal(closedAt) { t.Fatalf("closed at %s, want %s", closed.ClosedAt, closedAt) }
+
+	// Exact replay is safe after closure because it creates no new WAL effect.
+	if err := coordination.CommitWALFencedStream(ctx, token, streamID, 1, "first", []byte("one")); err != nil {
+		t.Fatalf("idempotent replay after close: %v", err)
+	}
+	if err := coordination.CommitWALFencedStream(ctx, token, streamID, 2, "second", []byte("two")); err == nil {
+		t.Fatal("closed stream accepted a new WAL effect")
+	}
+	if err := coordination.CloseWALStream(ctx, streamID, closedAt.Add(time.Second)); err == nil {
+		t.Fatal("closed stream accepted a second, different close transition")
+	}
+
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if len(snapshot.Effects) != 1 { t.Fatalf("effects=%d, want 1", len(snapshot.Effects)) }
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		t.Fatalf("closed stream snapshot invalid: %v", err)
+	}
+}
+
+func TestWALStreamLifecycleV1ConcurrentCloseAndCommitAreSerialized(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordinationA, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	coordinationB, _ := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err := coordinationA.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if err := coordinationA.CommitWALFencedStream(ctx, token, "race-stream", 1, "one", []byte("one")); err != nil { t.Fatal(err) }
+	stream, _, err := coordinationA.GetWALStream(ctx, "race-stream")
+	if err != nil { t.Fatal(err) }
+
+	start := make(chan struct{})
+	closeErr := make(chan error, 1)
+	commitErr := make(chan error, 1)
+	go func() { <-start; closeErr <- coordinationA.CloseWALStream(ctx, "race-stream", stream.UpdatedAt.Add(time.Second)) }()
+	go func() { <-start; commitErr <- coordinationB.CommitWALFencedStream(ctx, token, "race-stream", 2, "two", []byte("two")) }()
+	close(start)
+	if err := <-closeErr; err != nil { t.Fatalf("concurrent close: %v", err) }
+	commitResult := <-commitErr
+	if commitResult != nil && !strings.Contains(commitResult.Error(), "closed") {
+		t.Fatalf("concurrent commit failed for an unexpected reason: %v", commitResult)
+	}
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if len(snapshot.Effects) != 1 && len(snapshot.Effects) != 2 {
+		t.Fatalf("serialized race left %d effects, want 1 or 2", len(snapshot.Effects))
+	}
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		t.Fatalf("race snapshot invalid: %v", err)
 	}
 }
