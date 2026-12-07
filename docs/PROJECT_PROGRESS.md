@@ -2,10 +2,6 @@
 
 Table.View now commits successful OnAccess completion and a validated GetRows result before observing cancellation, with cancellation checkpoints between callbacks and before opening the source iterator. This prevents replay of callbacks that completed their side effects while canceling the consumer. Callback-returned errors remain retryable. No public API or StandardLibraryVersion change. Explicit callback-cancellation regression tests and exact-HEAD validation remain outstanding; no pass is claimed.
 
-## P10-720 — Table.View callback cancellation commit boundaries
-
-Table.View now commits successful OnAccess completion and a validated GetRows result before observing cancellation. Cancellation is checked between callbacks and before opening the row-source iterator, so a callback that completed its side effect while canceling its consumer is not replayed on a fresh-context retry. A callback that returns an error remains retryable. No public API or StandardLibraryVersion change. Explicit cancellation-from-callback regression tests and exact-HEAD validation remain follow-up work; no test pass is claimed.
-
 ## P10-719 — RightOuter unmatched-tail cancellation
 
 Added RightOuter-specific coverage for cancellation while constructing an unmatched right-side tail row. It checks cursor stability, pending-output retention, cross-context reservation transfer, null synthesis, continuation after a previously emitted tail row, exactly-once emission, cross-context reservation transfer, and escaped-output accounting after Close. No runtime code changed; tests have not been executed in this session.
