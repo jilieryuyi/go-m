@@ -386,3 +386,82 @@ func TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts(t *
 		t.Fatalf("reopened checkpoint=%+v proof=%+v", finalCheckpoint, finalProof)
 	}
 }
+
+
+func TestWALRetentionExecutorV1RecoversPreparedIntentAfterManifestPublicationAndRestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+
+	intent := validWALRetentionIntentForTestV1()
+	intent.RetentionID = "prepared-published-restart"
+	intent.SourceManifestHash = [32]byte{0x91}
+	for i := range intent.Segments {
+		frames := make([]ResourceRecoveryTaskConsumerWALFrameV1, 0, 2)
+		for sequence := intent.Segments[i].FirstSequence; sequence <= intent.Segments[i].LastSequence; sequence++ {
+			frames = append(frames, ResourceRecoveryTaskConsumerWALFrameV1{
+				Sequence: sequence, Payload: []byte("prepared-recovery"),
+			})
+		}
+		data := encodeWALRecoveryFramesForTest(t, frames...)
+		if err := os.WriteFile(filepath.Join(dir, intent.Segments[i].FileName), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		intent.Segments[i].FrameCount = uint64(len(frames))
+		intent.Segments[i].ByteSize = uint64(len(data))
+		intent.Segments[i].SHA256 = sha256.Sum256(data)
+	}
+
+	now := intent.CreatedAt
+	remainingData := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 7, Payload: []byte("remaining-a")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 8, Payload: []byte("remaining-b")},
+	)
+	remaining := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "prepared-remaining", FileName: "prepared-remaining.wal",
+		FirstSequence: 7, LastSequence: 8, FrameCount: 2,
+		ByteSize: uint64(len(remainingData)), SHA256: sha256.Sum256(remainingData), SealedAt: now,
+	}
+	target := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: intent.TargetManifestGeneration,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{remaining},
+		ActiveSegmentID: "prepared-active", ActiveFileName: "prepared-active.wal",
+		ActiveFirstSequence: 9,
+	}
+	if err := store.persist(target); err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash = targetHash
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen the Manifest store to model a process restart after the Manifest
+	// CAS succeeded but before the Prepared intent advanced to ManifestPublished.
+	store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRetentionV1(
+		ctx, dir, intent.StreamID, store, &ResourceRecoveryTaskConsumerWALRecoveryV1{},
+	); err != nil {
+		t.Fatalf("executor failed to reconcile published Manifest after restart: %v", err)
+	}
+
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("recovered intent phase=%q, want committed", got.Phase)
+	}
+	for _, segment := range intent.Segments {
+		if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("published prefix segment %q was not finalized: %v", segment.ID, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, remaining.FileName)); !errors.Is(err, os.ErrNotExist) {
+		// The remaining segment is intentionally not materialized in this
+		// fixture; its absence is unrelated to retention finalization.
+		if !errors.Is(err, os.ErrNotExist) { t.Fatalf("unexpected remaining-segment stat error: %v", err) }
+	}
+}
