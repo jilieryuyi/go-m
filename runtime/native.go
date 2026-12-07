@@ -176,7 +176,10 @@ func (f *NativeFunction) invokeWithPresenceAndCompletionCheck(arguments []Value,
 			return Value{}, err
 		}
 	}
-	return validateNativeResult(f.Name, value, f.ReturnType, context)
+	if checkCompletion {
+		return validateNativeResult(f.Name, value, f.ReturnType, context)
+	}
+	return validateNativeResultForCompletionBoundary(f.Name, value, f.ReturnType, context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into
@@ -223,6 +226,21 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 
 // validateNativeResult is shared by eager and lazy native invocation so that
 // invalid values, M error values, and declared return types have one contract.
+func validateNativeResultForCompletionBoundary(name string, value Value, returnType *semantic.Type, context *EvaluationContext) (Value, error) {
+	if value.Kind() == KindInvalid {
+		return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, name)
+	}
+	if value.Kind() == KindError {
+		return Value{}, mErrorFromValue(value)
+	}
+	if returnType != nil {
+		matches, err := valueMatchesTypeForCompletionBoundary(value, *returnType, context)
+		if err != nil { return Value{}, err }
+		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, name, returnType.String(), value.Kind()) }
+	}
+	return value, nil
+}
+
 func validateNativeResult(name string, value Value, returnType *semantic.Type, context *EvaluationContext) (Value, error) {
 	if value.Kind() == KindInvalid {
 		return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, name)
