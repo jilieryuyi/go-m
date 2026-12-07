@@ -78,3 +78,39 @@ func TestListFirstDoesNotForceGeneratedTail(t *testing.T) {
 		t.Fatalf("generator calls = %d, want 1", calls)
 	}
 }
+
+
+func TestStandardLibraryListSingle(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.Single({42})`, "42"},
+		{`List.Single({null})`, "null"},
+		{`List.Single({}, 99)`, "99"},
+		{`List.Single(List.Generate(() => 7, each _ < 8, each _ + 1))`, "7"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestStandardLibraryListSingleRejectsNonSingletonWithoutDefault(t *testing.T) {
+	for _, source := range []string{
+		`List.Single({})`,
+		`List.Single({1, 2})`,
+		`List.Single(List.Generate(() => 1, each _ < 3, each _ + 1))`,
+		`List.Single("text")`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatalf("%s: expected error", source)
+			}
+		})
+	}
+}
