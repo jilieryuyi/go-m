@@ -49,14 +49,23 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 		return Value{}, err
 	}
 	if native, ok := handler.function.(*NativeFunction); ok {
-		return native.invokeForCompletionBoundary(args, context)
+		value, err = native.invokeForCompletionBoundary(args, context)
+	} else if closure, ok := handler.function.(*Closure); ok {
+		value, err = closure.invokeWithContextForCompletionBoundary(args, context)
+	} else {
+		value = handler.function.Call(args)
 	}
-	if closure, ok := handler.function.(*Closure); ok {
-		return closure.invokeWithContextForCompletionBoundary(args, context)
+	// Cancellation wins over a simultaneous permanent callback failure. This
+	// keeps the operation retryable with a fresh consumer context and prevents
+	// fallback logic from masking a canceled request.
+	if contextErr := context.HostContext().Err(); contextErr != nil {
+		return Value{}, contextErr
 	}
-	value := handler.function.Call(args)
-	if err, ok := value.Error(); ok {
-		return Value{}, fmt.Errorf("Table.View handler: %s", err.Message)
+	if err != nil {
+		return Value{}, err
+	}
+	if mErr, ok := value.Error(); ok {
+		return Value{}, fmt.Errorf("Table.View handler: %s", mErr.Message)
 	}
 	return value, nil
 }
