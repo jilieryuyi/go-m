@@ -199,6 +199,12 @@ func tableTransformColumnTypes(args []Value, ctx *EvaluationContext) (Value, err
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
+	// Cancellation must be observed before inspecting or snapshotting the
+	// caller-owned operation list. Otherwise a cancelled evaluation can still
+	// force a large lazy argument graph and consume its byte budget.
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	operationCount, err := args[1].ListLengthWithContext(ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.TransformColumnTypes operations: %w", err)
@@ -207,6 +213,9 @@ func tableTransformColumnTypes(args []Value, ctx *EvaluationContext) (Value, err
 		return Value{}, ErrListTooLarge
 	}
 	if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operations", operationCount, 64, int64(len(table.columns)), 96); err != nil {
+		return Value{}, err
+	}
+	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
 	items, err := args[1].ListWithContext(ctx)
