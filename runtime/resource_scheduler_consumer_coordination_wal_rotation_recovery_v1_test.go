@@ -805,3 +805,50 @@ func TestRecoverFileWALRotationV1PreservesFutureIntentTimestamp(t *testing.T) {
 		t.Fatalf("recovery moved durable intent timestamp backwards: got %s, want >= %s", committed.UpdatedAt, future)
 	}
 }
+
+
+func TestRecoverFileWALRotationV1VerifiesReconstructedTargetDigestBeforeCAS(t *testing.T) {
+	for _, corruptTargetDigest := range []bool{false, true} {
+		name := "matching target digest"
+		if corruptTargetDigest { name = "mismatching target digest" }
+		t.Run(name, func(t *testing.T) {
+			ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+			source, err := store.Load(ctx)
+			if err != nil { t.Fatal(err) }
+			target := source
+			target.Generation = intent.TargetGeneration
+			target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+			target.ActiveSegmentID = intent.NextActiveSegmentID
+			target.ActiveFileName = intent.NextActiveFileName
+			target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+			intent.SourceManifestHash, err = WALManifestDigestV1(source)
+			if err != nil { t.Fatal(err) }
+			intent.TargetManifestHash, err = WALManifestDigestV1(target)
+			if err != nil { t.Fatal(err) }
+			if corruptTargetDigest { intent.TargetManifestHash[0] ^= 0xff }
+			intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+			if err := os.Remove(intentPath); err != nil { t.Fatal(err) }
+			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+			got, recoverErr := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
+			if corruptTargetDigest {
+				if recoverErr == nil { t.Fatal("recovery published a target Manifest whose digest differs from the durable intent") }
+				persisted, loadErr := store.Load(ctx)
+				if loadErr != nil { t.Fatal(loadErr) }
+				if !EqualWALManifestBytes(persisted, source) {
+					t.Fatalf("target digest mismatch changed source Manifest: got=%+v want=%+v", persisted, source)
+				}
+				stillPresent, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+				if loadErr != nil { t.Fatalf("mismatched intent was not preserved: %v", loadErr) }
+				if stillPresent.Phase != ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+					t.Fatalf("recovery changed intent phase after target digest rejection: %s", stillPresent.Phase)
+				}
+				return
+			}
+			if recoverErr != nil { t.Fatalf("valid digest-bound recovery failed: %v", recoverErr) }
+			if !EqualWALManifestBytes(got, target) {
+				t.Fatalf("recovered target differs from digest-bound target: got=%+v want=%+v", got, target)
+			}
+		})
+	}
+}
