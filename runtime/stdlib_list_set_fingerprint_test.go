@@ -281,26 +281,32 @@ func TestEagerCompositeFingerprintDoesNotReorderRecordStorage(t *testing.T) {
 
 func BenchmarkEagerRecordFingerprintFieldCounts(b *testing.B) {
 	for _, count := range []int{4, 32, 256} {
-		b.Run(fmt.Sprintf("fields-%d", count), func(b *testing.B) {
-			fields := make([]RecordField, count)
-			for index := range fields {
-				fields[index] = RecordField{
-					Name: fmt.Sprintf("field-%04d", count-index),
-					Value: ListValue(NumberFromInt64(int64(index)), TextValue("payload")),
+		for _, order := range []string{"canonical", "reverse"} {
+			b.Run(fmt.Sprintf("fields-%d/%s", count, order), func(b *testing.B) {
+				fields := make([]RecordField, count)
+				for index := range fields {
+					nameIndex := index
+					if order == "reverse" {
+						nameIndex = count - index
+					}
+					fields[index] = RecordField{
+						Name: fmt.Sprintf("field-%04d", nameIndex),
+						Value: ListValue(NumberFromInt64(int64(index)), TextValue("payload")),
+					}
 				}
-			}
-			value, err := RecordValue(fields...)
-			if err != nil {
-				b.Fatal(err)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for index := 0; index < b.N; index++ {
-				if _, ok := eagerCompositeFingerprint(value); !ok {
-					b.Fatal("eager Record fingerprint unexpectedly rejected")
+				value, err := RecordValue(fields...)
+				if err != nil {
+					b.Fatal(err)
 				}
-			}
-		})
+				b.ReportAllocs()
+				b.ResetTimer()
+				for index := 0; index < b.N; index++ {
+					if _, ok := eagerCompositeFingerprint(value); !ok {
+						b.Fatal("eager Record fingerprint unexpectedly rejected")
+					}
+				}
+			})
+		}
 	}
 }
 
