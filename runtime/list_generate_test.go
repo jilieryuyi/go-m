@@ -577,3 +577,104 @@ func TestListGenerateCanceledProducerHandsOffToIndependentWaiter(t *testing.T) {
 	}
 }
 
+func TestListGenerateMultipleCanceledWaitersLeaveLiveWaiterUnaffected(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		close(started)
+		<-release
+		return NumberFromInt64(91), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(92), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	producerResult := make(chan error, 1)
+	go func() {
+		value, itemErr := generated.ListItem(NewEvaluationContext(), 0)
+		if itemErr == nil && value.String() != "91" {
+			itemErr = errors.New("producer returned an unexpected item")
+		}
+		producerResult <- itemErr
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("producer did not start")
+	}
+
+	const waiterCount = 3
+	cancels := make([]context.CancelFunc, waiterCount)
+	results := make([]chan error, waiterCount)
+	for i := 0; i < waiterCount; i++ {
+		host, cancel := context.WithCancel(context.Background())
+		cancels[i] = cancel
+		results[i] = make(chan error, 1)
+		go func(result chan error, ctx context.Context) {
+			_, itemErr := generated.ListItem(NewEvaluationContextWithContext(ctx), 0)
+			result <- itemErr
+		}(results[i], host)
+	}
+	defer func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}()
+
+	generator := generated.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters == waiterCount {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatalf("registered waiters = %d, want %d", waiters, waiterCount)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancels[0]()
+	cancels[1]()
+	for i := 0; i < 2; i++ {
+		select {
+		case waiterErr := <-results[i]:
+			if !errors.Is(waiterErr, context.Canceled) {
+				close(release)
+				t.Fatalf("canceled waiter %d error = %v, want context.Canceled", i, waiterErr)
+			}
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatalf("canceled waiter %d did not wake", i)
+		}
+	}
+
+	close(release)
+	select {
+	case producerErr := <-producerResult:
+		if producerErr != nil {
+			t.Fatalf("producer failed after waiter cancellations: %v", producerErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("producer did not finish")
+	}
+	select {
+	case liveErr := <-results[2]:
+		if liveErr != nil {
+			t.Fatalf("live waiter was affected by other cancellations: %v", liveErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("live waiter did not receive the published item")
+	}
+}
+
