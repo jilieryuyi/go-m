@@ -1,3 +1,7 @@
+## P10-760 — Table.View OnJoin incompatible-schema fallback
+
+Added an M-source regression proving that a successful OnJoin callback returning a table with an incompatible schema is rejected and the ordinary local LeftOuter Join is used. This covers invalid handler output separately from callback-error fallback. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Formatting, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no pass is claimed.
+
 ## P10-759 — Table.View right-side OnJoin key and join-kind contract
 
 Added an M-source integration regression for right-side join folding. The callback must receive side `1`, both original input tables, the right view's own key list, and `JoinKind.LeftOuter = 1`; it returns a deliberately reduced result only when the full payload matches. This complements P10-758's left-side / inner-join contract. Regression-only change; no runtime/API/dependency/StandardLibraryVersion change. gofmt, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no passing result is claimed.
