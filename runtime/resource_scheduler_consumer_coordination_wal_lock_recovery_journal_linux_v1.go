@@ -40,7 +40,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, jour
 	if journal.Phase != "prepared" && journal.QuarantineName == "" {
 		return fmt.Errorf("WAL recovery journal phase %q requires a quarantine name", journal.Phase)
 	}
-	if filepath.Base(journal.QuarantineName) != journal.QuarantineName {
+	if journal.QuarantineName != "" && filepath.Base(journal.QuarantineName) != journal.QuarantineName {
 		return fmt.Errorf("WAL recovery journal quarantine name must be a basename")
 	}
 	data, err := json.Marshal(journal)
@@ -89,7 +89,8 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&journal); err != nil { return journal, false, fmt.Errorf("decode WAL recovery journal: %w", err) }
-	if decoder.More() { return journal, false, fmt.Errorf("WAL recovery journal contains trailing JSON") }
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF { return journal, false, fmt.Errorf("WAL recovery journal contains trailing JSON") }
 	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || journal.MetadataSHA256 == "" || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
 	}
