@@ -1,0 +1,76 @@
+//go:build linux
+
+package runtime
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// resourceRecoveryTaskConsumerWALDirectoryHandleV1 pins a directory inode.
+// Operations performed with Openat remain anchored to this directory even if
+// its pathname is renamed or replaced after the handle is opened.
+type resourceRecoveryTaskConsumerWALDirectoryHandleV1 struct {
+	file *os.File
+	info os.FileInfo
+}
+
+func openResourceRecoveryTaskConsumerWALDirectoryHandleV1(path string) (*resourceRecoveryTaskConsumerWALDirectoryHandleV1, error) {
+	if path == "" {
+		return nil, fmt.Errorf("WAL directory path must not be empty")
+	}
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open WAL directory without following symlinks: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), path)
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("stat pinned WAL directory: %w", err)
+	}
+	if !info.IsDir() {
+		_ = file.Close()
+		return nil, fmt.Errorf("WAL directory handle does not reference a directory")
+	}
+	return &resourceRecoveryTaskConsumerWALDirectoryHandleV1{file: file, info: info}, nil
+}
+
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) close() error {
+	if h == nil || h.file == nil {
+		return nil
+	}
+	return h.file.Close()
+}
+
+// openRegularFile opens one basename relative to the pinned directory. It
+// rejects traversal, symlinks, non-regular files, and unexpected inode changes.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) openRegularFile(name string, expected os.FileInfo) (*os.File, error) {
+	if h == nil || h.file == nil {
+		return nil, fmt.Errorf("WAL directory handle is not open")
+	}
+	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+		return nil, fmt.Errorf("WAL directory entry must be a single basename")
+	}
+	fd, err := syscall.Openat(int(h.file.Fd()), name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open WAL entry relative to pinned directory: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), name)
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("stat WAL entry opened relative to pinned directory: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, fmt.Errorf("WAL directory entry is not a regular file")
+	}
+	if expected != nil && !os.SameFile(expected, info) {
+		_ = file.Close()
+		return nil, fmt.Errorf("WAL directory entry inode changed")
+	}
+	return file, nil
+}
