@@ -2,6 +2,8 @@ package runtime
 
 import (
 	stdcontext "context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -796,4 +798,77 @@ func TestTableViewTypedClosureGetRowsPreservesNestedOptionalRecordField(t *testi
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF ok=%v err=%v", ok, err)
 	}
+}
+
+
+type tableViewPermanentErrorIterator struct {
+	err error
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewPermanentErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.err
+}
+
+func (it *tableViewPermanentErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableViewPermanentIteratorErrorClosesAndReplaysTerminalResult(t *testing.T) {
+	source := tableViewTestSource(t)
+	permanentErr := fmt.Errorf("source corruption")
+	closeErr := fmt.Errorf("source cleanup failed")
+	inner := &tableViewPermanentErrorIterator{err: permanentErr, closeErr: closeErr}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) { return inner, nil })
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.permanentGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(rows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, permanentErr) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first Next ok=%v err=%v, want permanent and close errors", ok, firstErr)
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 1 {
+		t.Fatalf("after permanent error Next=%d Close=%d, want 1/1", inner.nextCalls, inner.closeCalls)
+	}
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(retryErr, permanentErr) || !errors.Is(retryErr, closeErr) {
+		t.Fatalf("retry Next ok=%v err=%v, want same terminal causes", ok, retryErr)
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 1 {
+		t.Fatalf("terminal replay repeated source work: Next=%d Close=%d", inner.nextCalls, inner.closeCalls)
+	}
+}
+
+func TestTableViewPermanentGetRowsErrorIsNotReplayed(t *testing.T) {
+	source := tableViewTestSource(t)
+	permanentErr := fmt.Errorf("GetRows configuration is invalid")
+	calls := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.permanentGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		return Value{}, permanentErr
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, permanentErr) { t.Fatalf("first Next ok=%v err=%v", ok, firstErr) }
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(retryErr, permanentErr) { t.Fatalf("retry Next ok=%v err=%v", ok, retryErr) }
+	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1; permanent error was replayed", calls) }
 }
