@@ -1,3 +1,7 @@
+## P10-765 — Table.View exact callback-budget boundary and context normalization
+
+Normalized nil EvaluationContext at callback invocation and operation dispatch so contextual handlers always receive a usable context and cancellation checks remain effective. Added an exact-budget OnJoin regression for one key-list slot plus five callback tuple slots; the callback must receive five arguments and a non-nil context, and its result is accepted at the exact limit. Together with P10-764 this covers zero-budget rejection and exact-boundary success. No API/dependency/StandardLibraryVersion change. Actions retry still fails all jobs immediately with no logs/steps; local Go validation remains unexecuted.
+
 ## P10-764 — Table.View callback argument budget admission
 
 Table.View handler argument tuples now use the shared callback-budget reservation before callback execution. OnJoin key-list Value slots are reserved before allocating the list, separately from the five callback arguments. Added a zero-budget regression proving rejection occurs before callback invocation and without partial reservation leakage. No public API/dependency/StandardLibraryVersion change. Prior Actions runs failed before step records/logs; failed jobs were re-run to diagnose runner instability. Local Go validation remains unexecuted.
