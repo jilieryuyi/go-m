@@ -1,3 +1,7 @@
+## P10-585 — Partial membership-builder initialization rollback
+
+Extracted later-input builder creation into `newListSetMembershipBuilders`. If initialization fails at input N, the helper closes every earlier builder before returning the input-indexed error; no partially initialized builder slice escapes. The lazy Intersect/Difference path now uses this single rollback boundary and then releases the rest of its operation state. Added a regression with a valid generated first input and malformed second list to exercise the partial-initialization failure path. Exact-HEAD Go validation and CI remain unverified.
+
 ## P10-584 — Reject advancing a closed membership builder
 
 Added an explicit closed lifecycle state to membership builders. Previously, closing an incomplete builder cleared its iterator; a later `advance` could then call the nil-safe iterator method, observe a false EOF, and incorrectly mark the empty/partial builder as successfully completed. `advance` now returns a stable wrapped closed-builder error before checking completion, and repeated close remains idempotent. Added regression coverage proving a closed builder cannot be advanced or mistaken for a completed index. Exact-HEAD Go tests and CI remain unverified.
