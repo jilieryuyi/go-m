@@ -29416,9 +29416,9 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 
 ## P10-604 — List callback argument tuple budgeting
 
-- Added budget-aware one- and two-argument callback invocation helpers. They reserve the temporary Value argument tuple before constructing it or entering user callback code.
-- Applied the helpers to List.Transform fused pipelines, transformed list views, List.TransformMany collection/result callbacks, List.Generate callbacks, List.Select, List.MatchesAll/Any, and List.Accumulate.
+- Added budget-aware one- and two-argument callback invocation helpers. They reserve `unsafe.Sizeof(Value{})` per slot before constructing the temporary argument tuple or entering user callback code.
+- Applied the helpers to List.Transform fused pipelines, transformed list views, List.TransformMany collection/result callbacks, List.Generate callbacks, List.Select, List.MatchesAll/Any, List.Accumulate, and List equation-criteria key selectors/comparers.
 - Preserved lazy evaluation and retry state: rejected reservations do not invoke callbacks; TransformMany can retry its pending result callback without repeating the successful collection callback.
-- Added regression tests for one- and two-argument callback admission, TransformMany retry behavior, and predicate/accumulator budget rejection in `runtime/list_callback_budget_test.go`.
+- Added regression tests for one- and two-argument callback admission, TransformMany retry behavior, predicate/accumulator rejection, and equation-criteria selector/comparer rejection in `runtime/list_callback_budget_test.go`.
 - Updated List.Select output-budget expectations to include the temporary predicate argument tuple.
 - Exact-HEAD gofmt, focused/full Go tests, race, and vet have not been run in this session. Hosted Actions continue to fail all jobs before reporting any steps; no passing validation is claimed.
