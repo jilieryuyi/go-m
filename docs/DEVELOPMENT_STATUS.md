@@ -29238,3 +29238,7 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - Workflow run `47816132834` for the latest typed-validation regression commit also failed in all five jobs (unit tests, pinned Unicode validation, static analysis/race, runner/artifact smoke, lexer/parser fuzz). Job records contain no actionable step output; the cause remains undetermined. Local Go validation has not been performed, so source correctness is not yet established.
+
+## P10-546 exact-HEAD CI result
+
+- Latest exact-HEAD run `47820326378` for `fb5549f6e9d5d7a882b94309bb85fa5f3179650b` completed in about four seconds; all five jobs failed, including the runner-only smoke job. This is consistent with the preceding runs and still provides no source-level diagnostic. The GitHub job-log endpoint has not yielded logs. Do not interpret this as evidence that `List.Accumulate` tests failed specifically; local Go validation remains outstanding.
