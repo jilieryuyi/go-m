@@ -33,6 +33,8 @@ type ResourceRecoveryTaskConsumerWALRotationIntentV1 struct {
 	SourceGeneration uint64 `json:"source_generation"`
 	TargetGeneration uint64 `json:"target_generation"`
 	Sealed ResourceRecoveryTaskConsumerWALSegmentV1 `json:"sealed_segment"`
+	SourceManifestHash [32]byte `json:"source_manifest_hash,omitempty"`
+	TargetManifestHash [32]byte `json:"target_manifest_hash,omitempty"`
 	NextActiveSegmentID string `json:"next_active_segment_id"`
 	NextActiveFileName string `json:"next_active_file_name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -48,6 +50,9 @@ func ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent ResourceReco
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{intent.Sealed}}); err != nil { return fmt.Errorf("invalid sealed WAL intent metadata: %w", err) }
 	if intent.Sealed.ID == intent.NextActiveSegmentID || intent.Sealed.FileName == intent.NextActiveFileName { return fmt.Errorf("sealed and replacement active WAL identities must differ") }
 	if intent.Sealed.LastSequence == ^uint64(0) { return fmt.Errorf("sealed WAL sequence is exhausted") }
+	if (intent.SourceManifestHash == ([32]byte{})) != (intent.TargetManifestHash == ([32]byte{})) {
+		return fmt.Errorf("WAL rotation intent has incomplete manifest digest binding")
+	}
 	if intent.CreatedAt.IsZero() || intent.UpdatedAt.IsZero() || intent.UpdatedAt.Before(intent.CreatedAt) { return fmt.Errorf("invalid WAL rotation intent timestamps") }
 	switch intent.Phase {
 	case ResourceRecoveryTaskConsumerWALRotationPreparedV1, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, ResourceRecoveryTaskConsumerWALRotationCommittedV1:
@@ -131,7 +136,9 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
 	if err == nil {
 		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
-			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) || current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
+			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) ||
+			current.SourceManifestHash != next.SourceManifestHash || current.TargetManifestHash != next.TargetManifestHash ||
+			current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
 			return fmt.Errorf("WAL rotation intent identity is immutable")
 		}
 		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
