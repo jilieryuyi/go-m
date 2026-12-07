@@ -306,3 +306,29 @@ func TestExpandRecordColumnReservesCompleteOutputFieldVector(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
 
+
+
+func TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure(t *testing.T) {
+	nested := mustRecord(t, RecordField{Name:"name", Value:TextValue("Ada")})
+	row := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"info", Value:nested},
+	)
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"info"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("info"), ListValue(TextValue("name")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
+	if _, ok, err := iterator.Next(ctx); err == nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want reservation failure", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after partial reservation failure = %d, want 0", got)
+	}
+}
