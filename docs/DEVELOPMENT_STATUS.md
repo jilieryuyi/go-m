@@ -29109,3 +29109,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Both consumers must receive ErrListIndexOutOfRange while the source EOF probe executes once; the transform callback remains exactly-once.
 - The test asserts pipeline metadata is released at exhaustion and repeated post-EOF reads do not re-enter the source.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-532 — Close list cursors on materialization exits
+
+- `ListWithContext` and dynamic `ListLengthWithContext` now defer Close for the iterator they own, covering success and every error/early-return path.
+- Added a regression verifying Close clears list/context references, is idempotent, and makes subsequent Next return clean exhaustion.
+- No public API or dependency changes. Exact-HEAD formatting, focused/full tests, race detector, and vet remain unverified.
