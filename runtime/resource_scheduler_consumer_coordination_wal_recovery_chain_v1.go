@@ -30,6 +30,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 		return report, fmt.Errorf("validate retained WAL Anchor: %w", err)
 	}
 	if anchor.StreamID != streamID { return report, fmt.Errorf("retained WAL Anchor stream ID mismatch") }
+	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return report, fmt.Errorf("WAL committer stream ID %q does not match Anchor stream %q", r.Committer.StreamID, streamID) }
 
 	// Replay and checkpoint publication must share one concrete coordination
 	// store instance. Merely matching revisions in two independent stores is
