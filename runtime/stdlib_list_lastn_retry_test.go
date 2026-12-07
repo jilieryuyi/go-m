@@ -361,3 +361,65 @@ func TestListSkipConditionAcceptsNilGeneratorContext(t *testing.T) {
 		t.Fatalf("next(nil) = %s, %v, %v; want 2, true, nil", item.String(), ok, err)
 	}
 }
+
+
+func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
+	tests := []struct {
+		name string
+		args func(Value) []Value
+		want string
+	}{
+		{name: "FirstN", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "RangeOffset", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
+	}
+	functions := listSliceFunctions()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var implementation NativeImplementation
+			for _, function := range functions {
+				if function.Name == "List."+test.name {
+					implementation = function.Implementation
+					break
+				}
+			}
+			if implementation == nil {
+				t.Fatalf("List.%s implementation not found", test.name)
+			}
+
+			host, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			sourceCalls := 0
+			cancelOnce := true
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				sourceCalls++
+				if cancelOnce {
+					cancelOnce = false
+					cancel()
+				}
+				if index >= 4 {
+					return Value{}, false, nil
+				}
+				return NumberFromInt64(index + 1), true, nil
+			}
+			result, err := implementation(test.args(Value{kind: KindList, listGenerator: source}), NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("construct: %v", err)
+			}
+			if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled read = %v, want context.Canceled", err)
+			}
+			if sourceCalls != 1 {
+				t.Fatalf("source calls after cancellation = %d, want 1", sourceCalls)
+			}
+			item, err := result.ListItem(NewEvaluationContext(), 0)
+			if err != nil || item.String() != test.want {
+				t.Fatalf("first item after retry = %s, err=%v; want %s", item.String(), err, test.want)
+			}
+			if sourceCalls < 2 {
+				t.Fatalf("source calls after retry = %d, want at least 2", sourceCalls)
+			}
+		})
+	}
+}
