@@ -2,7 +2,7 @@
 
 - Added a RightOuter-specific cancellation/retry regression for a lazy unmatched build-row payload.
 - The canceled turn retains the pending output and does not advance the right-tail cursor; retry transfers the provisional output reservation to the new EvaluationContext and emits the row exactly once.
-- The test verifies null synthesis for the absent left side and that the escaped output charge survives iterator Close.
+- The tests verify null synthesis, cursor continuation after an earlier emitted row, cross-context reservation transfer, exactly-once emission, and escaped-output charges surviving iterator Close.
 - Regression-only change; no production code or public API changed. Go validation remains unexecuted.
 
 ## P10-718 — Join build-key cancellation rollback
