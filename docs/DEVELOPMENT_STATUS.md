@@ -29571,3 +29571,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Null/default criteria reuse the fallback names slice rather than cloning it.
 - Added exact-budget tests for shared explicit text criteria, list criteria materialization, and rejection before forcing fallback lazy fields.
 - Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Hosted CI results must be checked against the final HEAD; no passing result is claimed.
+
+
+## P10-667 — Bounded replacement-pair inspection
+
+- Replaced full `ListWithContext` materialization for each `Table.ReplaceMatchingRows` pair with indexed reads of items 0 and 1 plus a single index-2 existence check.
+- Valid pairs no longer allocate an intermediate `[]Value`; dynamic replacement lists are not consumed beyond the first extra item needed to reject an overlong pair.
+- Cancellation and producer errors are propagated at each read boundary; wrapped `ErrListIndexOutOfRange` remains the exact-two-items terminator.
+- Added dynamic `List.Generate` regressions proving a valid pair evaluates only two selected items (plus the EOF check), while an overlong pair evaluates only the third item and does not materialize the remainder.
+- Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD CI is not yet available; no passing result is claimed.
