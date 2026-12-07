@@ -741,3 +741,43 @@ func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *tes
 		t.Fatalf("tombstone disappeared despite pre-sync failure: %v", err)
 	}
 }
+
+// Cancellation after the pre-retirement directory barrier must leave the
+// tombstone in place. The cancellation check is deliberately between the
+// barrier and unlink so a caller can stop before the irreversible operation.
+func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := false
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(path string) error {
+		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(path); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	}
+	ops.remove = func(path string) error {
+		removed = true
+		return os.Remove(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation before tombstone unlink, got %v", err)
+	}
+	if removed {
+		t.Fatal("retirement unlinked tombstone after context cancellation")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(context.Background(), dir); err != nil {
+		t.Fatalf("tombstone must remain available for a later retry: %v", err)
+	}
+}
