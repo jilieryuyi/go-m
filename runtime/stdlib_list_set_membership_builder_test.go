@@ -301,3 +301,44 @@ func TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem(t *testing.T) {
 		t.Fatalf("pending outer input was reread %d times after retry, want once", reads[1])
 	}
 }
+
+
+func TestListSetFilterListsStopsAfterCompletion(t *testing.T) {
+	reads := make(map[int64]int)
+	outer := &listGeneratorData{}
+	outer.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		reads[index]++
+		switch index {
+		case 0:
+			return ListValue(NumberFromInt64(1), NumberFromInt64(2)), true, nil
+		case 1:
+			return ListValue(NumberFromInt64(2), NumberFromInt64(3)), true, nil
+		default:
+			return Value{}, false, nil
+		}
+	}
+	result, err := listSetFilterListsValue(Value{kind: KindList, listGenerator: outer}, NewEvaluationContext(), "intersect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, ok, err := iterator.Next()
+	if err != nil || !ok || value.String() != "2" {
+		t.Fatalf("first result = %v, ok:%t err:%v; want 2", value, ok, err)
+	}
+	if _, ok, err = iterator.Next(); err != nil || ok {
+		t.Fatalf("completion = ok:%t err:%v; want EOF", ok, err)
+	}
+	readsAtEOF := reads[0] + reads[1] + reads[2]
+	for attempt := 0; attempt < 3; attempt++ {
+		if _, ok, err = iterator.Next(); err != nil || ok {
+			t.Fatalf("post-completion read %d = ok:%t err:%v; want stable EOF", attempt, ok, err)
+		}
+	}
+	if got := reads[0] + reads[1] + reads[2]; got != readsAtEOF {
+		t.Fatalf("outer generator reads after completion = %d, want unchanged %d", got, readsAtEOF)
+	}
+}
