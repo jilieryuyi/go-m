@@ -28959,3 +28959,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - The regression verifies lazy construction, cancellation propagation, callback non-repetition on retry, suffix values, and EOF.
 - Together with P10-502, prefix and suffix predicate-removal operations have direct cancellation-resume coverage.
 - Local gofmt, focused/full tests, race, and vet remain unverified; no passing result is claimed.
+
+
+## P10-504 — Terminal predicate failure semantics
+
+- Predicate-based `List.Skip`, `List.RemoveFirstN`, and `List.RemoveLastN` now retain permanent failures as terminal generator state.
+- Cancellation and evaluation-budget failures remain retryable.
+- Added repeated-read regression coverage asserting a permanent predicate failure does not invoke the callback again.
+- Local gofmt, focused/full tests, race, and vet remain unverified.
