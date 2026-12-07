@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -95,5 +96,36 @@ func TestListFirstNConditionClosesSourceAfterPredicateStops(t *testing.T) {
 	}
 	if sourceCalls != 1 || predicateCalls != 1 {
 		t.Fatalf("source calls=%d predicate calls=%d, want 1 and 1", sourceCalls, predicateCalls)
+	}
+}
+
+
+func TestListFirstNConditionDoesNotRepeatPredicateAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(17), true, nil
+	}
+	predicateCalls := 0
+	predicate := stdlibFunction("test.cancelAfterFirstN", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+		predicateCalls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	result, err := listFirstNCondition(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled read = %v, want context.Canceled", err)
+	}
+	item, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "17" {
+		t.Fatalf("retry = %s, err=%v; want 17", item.String(), err)
+	}
+	if predicateCalls != 1 || sourceCalls != 1 {
+		t.Fatalf("predicate calls=%d source calls=%d, want 1 and 1", predicateCalls, sourceCalls)
 	}
 }
