@@ -294,7 +294,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				keep, valid := result.Logical()
 				if !valid {
 					wrapped := fmt.Errorf("%w: %s condition must return logical", ErrTypeMismatch, functionName)
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.SkipWhile")
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
 				}
 				predicateKeep, predicateCompleted = keep, true
 			}
