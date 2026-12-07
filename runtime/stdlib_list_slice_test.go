@@ -692,3 +692,39 @@ func TestDynamicListRemoveFirstNAndSkipRetryAfterBudgetFailure(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDynamicListRemoveLastNConditionRetriesAfterSuffixDiscoveryBudgetFailure(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 4 { return Value{}, false, nil }
+		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("dynamic", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`List.RemoveLastN(dynamic, each _ > 2)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("construct lazy result: %v", err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 64)
+	if _, err := result.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited first read error = %v, want byte limit", err)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 1024)
+	first, err := result.ListItem(retry, 0)
+	if err != nil { t.Fatalf("retry first item: %v", err) }
+	second, err := result.ListItem(retry, 1)
+	if err != nil { t.Fatalf("retry second item: %v", err) }
+	if first.String() != "1" || second.String() != "2" {
+		t.Fatalf("retained prefix = {%s, %s}, want {1, 2}", first.String(), second.String())
+	}
+	if _, err := result.ListItem(retry, 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("third item error = %v, want end of list", err)
+	}
+}
