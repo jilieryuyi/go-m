@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -657,4 +658,23 @@ func TestWALManifestV1RejectsDuplicateJSONKeysBeforeCanonicalDecode(t *testing.T
 func TestRejectDuplicateWALManifestJSONKeysV1AcceptsUniqueNestedManifest(t *testing.T) {
 	data := []byte(`{"version":1,"generation":0,"segments":[],"active_segment_id":"active-a","active_file_name":"active.wal","active_first_sequence":1}`)
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil { t.Fatalf("unique manifest JSON rejected: %v", err) }
+}
+
+func TestWALManifestV1RejectsUnknownFieldsBeforeDigestUse(t *testing.T) {
+	ctx := context.Background()
+	fixtures := []string{
+		`{"version":1,"generation":0,"segments":[],"unrecognized_generation":9}`,
+		`{"version":1,"generation":0,"segments":[{"id":"s","file_name":"s.wal","first_sequence":1,"last_sequence":1,"frame_count":1,"byte_size":8,"sha256":[1],"sealed_at":"2026-12-07T00:00:00Z","unrecognized_identity":"other"}]}`,
+	}
+	for i, data := range fixtures {
+		t.Run(fmt.Sprintf("fixture-%d", i), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			if err := os.WriteFile(path, []byte(data), 0600); err != nil { t.Fatal(err) }
+			if _, err := store.Load(ctx); err == nil || !strings.Contains(err.Error(), "unknown field") {
+				t.Fatalf("Load() error = %v, want unknown field rejection", err)
+			}
+		})
+	}
 }
