@@ -83,7 +83,7 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 	report.RecordedStartTicks, report.RecordedBootID = start, bootID
 	observed, err := readIdentity(pid)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) { report.State = ResourceRecoveryTaskConsumerWALLockOwnerExitedV1; report.Detail = "recorded process no longer exists"; return report, nil }
+		if errors.Is(err, errResourceRecoveryTaskConsumerWALProcessNotFoundV1) { report.State = ResourceRecoveryTaskConsumerWALLockOwnerExitedV1; report.Detail = "recorded process no longer exists"; return report, nil }
 		report.Detail = fmt.Sprintf("process identity could not be verified: %v", err)
 		return report, nil
 	}
