@@ -29201,3 +29201,15 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - The tests explicitly assert that cancellation is visible again immediately after the callback scope exits, preventing a leaked deferral from masking cancellation in later operations.
 - The existing P10-539 M-source nested pipeline test continues to cover an interpreted `each` closure around a `List.Generate` selector callback.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+### P10-540 follow-up
+
+- Added a pre-invocation cancellation regression: enabling scoped post-cancellation deferral must not allow a callback to start when the host context was already canceled.
+- Combined coverage now checks both sides of the boundary: cancellation before callback entry is still rejected; cancellation during a successful callback is deferred only until its result can be published; cancellation is visible again after scope restoration.
+
+
+### P10-540 CI status
+
+- Push workflow run `47815691238` failed in all five jobs: Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, and Lexer/parser fuzz campaigns.
+- The workflow API returned empty step lists for all five jobs, so there is no step-level diagnostic to identify whether this is runner/bootstrap infrastructure or a source failure. No test pass is claimed; local gofmt, focused/full tests, race, and vet have not been run in this turn.
