@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -55,7 +56,7 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 	opened, statErr := file.Stat()
 	if statErr != nil { _ = file.Close(); return report, fmt.Errorf("stat opened WAL lock metadata: %w", statErr) }
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) { _ = file.Close(); return report, fmt.Errorf("WAL lock metadata changed while opening") }
-	data, readErr := os.ReadFile(path)
+	data, readErr := io.ReadAll(file)
 	closeErr := file.Close()
 	if readErr != nil { return report, fmt.Errorf("read WAL lock metadata: %w", readErr) }
 	if closeErr != nil { return report, fmt.Errorf("close WAL lock metadata: %w", closeErr) }
