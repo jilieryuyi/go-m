@@ -7129,3 +7129,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Keep old backing allocations charged while they coexist during slice copying.
 4. Add exact-budget tests for the first allocation, logical-slot rejection, and geometric capacity replacement.
 5. Next audit other eager List materializers for the same distinction between logical slots and backing-array capacity, including iterator cleanup and retry behavior.
+
+
+## P10-672 — List range argument validation and lazy demand
+
+1. Parse and validate index/count scalar arguments before materializing source lists in InsertRange, RemoveRange, and ReplaceRange.
+2. Preserve existing output construction, budget reservation, and range-boundary checks.
+3. Add generated-list regressions proving malformed scalar arguments do not invoke source producers.
+4. Continue the materializer audit with List.Split and other nested/eager outputs; check allocation order, output-slot reservations, and error precedence.
+5. Run gofmt, focused tests, full tests, race, and vet on the exact resulting HEAD; distinguish setup-level CI failures from code failures.

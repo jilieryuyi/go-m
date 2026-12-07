@@ -4699,3 +4699,8 @@ List.Buffer now reserves each replacement backing array before growing its outpu
 
 
 P10-671 validation note: the push-triggered Actions run for implementation commit 95ad83e7df0dc8b877a311b890b13ce130f89f7f failed in all five jobs with empty step lists. This is a runner/setup-level, non-diagnostic failure; no test pass or runtime failure is inferred. Local Go validation remains pending.
+
+
+## P10-672 — Validate List range arguments before forcing elements
+
+List.InsertRange, List.RemoveRange, and List.ReplaceRange now validate their scalar index/count arguments before materializing the source list. Invalid scalar arguments therefore fail without forcing a lazy/generated source or consuming its producer state. Added a regression matrix using generated lists and verifies zero source callbacks for malformed index/count values. This is an evaluation-order and lazy-demand correctness improvement, not a broad M compatibility milestone. Keep the overall estimate at approximately 38% (33–43%, low confidence); exact-HEAD validation pending.

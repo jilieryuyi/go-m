@@ -29620,3 +29620,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 
 - GitHub Actions run [47896991155](https://github.com/jilieryuyi/go-m/actions/runs/47896991155) corresponds to implementation commit 95ad83e7df0dc8b877a311b890b13ce130f89f7f. All five jobs failed with empty step lists; no job reached a reported step. Treat this as non-diagnostic runner/setup failure, not as evidence that the Go code failed or passed.
 - Local gofmt, focused/full tests, race, and vet remain unrun. No passing result is claimed.
+
+
+## P10-672 — Validate List range arguments before forcing elements
+
+- Reordered List.InsertRange, List.RemoveRange, and List.ReplaceRange so integer index/count validation precedes ListWithContext materialization of the source.
+- Type checks for list and replacement/value arguments remain first; range bounds still use the materialized source length, and output byte reservations still occur before output allocation.
+- Added runtime/stdlib_list_range_validation_test.go. The tests use generated source lists and assert that malformed scalar arguments are returned without invoking the source generator.
+- Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions will be inspected after commit.
