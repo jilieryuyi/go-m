@@ -1,6 +1,29 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"unsafe"
+)
+
+// reserveCallbackArgumentBytes charges the actual Go Value slot size so
+// callback tuples follow the same accounting basis as Value slice growth.
+func reserveCallbackArgumentBytes(context *EvaluationContext, count int64, operation string) error {
+	if count <= 0 {
+		return nil
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	if valueSize <= 0 || count > maxInt64/valueSize {
+		return fmt.Errorf("%s argument size overflow", operation)
+	}
+	if err := context.consumeBytes(count * valueSize); err != nil {
+		return fmt.Errorf("%s arguments: %w", operation, err)
+	}
+	return nil
+}
 
 // invokeHostFunctionWithBudgetedArg reserves the temporary argument tuple
 // before constructing it. The tuple is scoped to one callback invocation.
@@ -8,8 +31,8 @@ func invokeHostFunctionWithBudgetedArg(function, argument Value, context *Evalua
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if err := reserveListOutputBytes(context, 1, operation); err != nil {
-		return Value{}, fmt.Errorf("%s arguments: %w", operation, err)
+	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+		return Value{}, err
 	}
 	arguments := [1]Value{argument}
 	return invokeHostFunction(function, arguments[:], context)
@@ -22,8 +45,8 @@ func invokeHostFunctionWithBudgetedArgs2(function, first, second Value, context 
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if err := reserveListOutputBytes(context, 2, operation); err != nil {
-		return Value{}, fmt.Errorf("%s arguments: %w", operation, err)
+	if err := reserveCallbackArgumentBytes(context, 2, operation); err != nil {
+		return Value{}, err
 	}
 	arguments := [2]Value{first, second}
 	return invokeHostFunction(function, arguments[:], context)
