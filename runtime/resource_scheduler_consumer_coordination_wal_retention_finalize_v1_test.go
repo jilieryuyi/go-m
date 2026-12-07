@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,5 +80,35 @@ func TestWALRetentionFinalizeV1RefusesReferencedOrCorruptFiles(t *testing.T) {
 			if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx,dir,store); err == nil { t.Fatal("unsafe finalization succeeded") }
 			if _, err := os.Stat(filepath.Join(dir,segment.FileName)); err != nil { t.Fatalf("unsafe finalization removed or lost source file: %v",err) }
 		})
+	}
+}
+
+func TestWALRetentionFinalizeV1ReleasesLocksOnceWhenReaderIsActive(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
+		t.Fatalf("finalizer with active reader returned %v", err)
+	}
+	if strings.Contains(err.Error(), "release WAL") {
+		t.Fatalf("finalizer attempted duplicate lock release: %v", err)
+	}
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatalf("reader gate remained held after refusal: %v", err)
+	}
+	if err := gate.Release(); err != nil {
+		t.Fatalf("release reacquired reader gate: %v", err)
 	}
 }
