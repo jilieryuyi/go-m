@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"errors"
+	"crypto/rand"
+	"encoding/hex"
+	"strings"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +25,7 @@ var (
 type FileResourceRecoveryTaskConsumerWALV1 struct {
 	mu sync.Mutex
 	path string
+	instanceID string
 	file *os.File
 	lockFile *os.File
 	lockPath string
@@ -62,6 +66,10 @@ func OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
 		syncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	}
 	if err := w.acquireWriterLock(); err != nil { return nil, err }
+	if err := w.loadOrCreateIdentityLocked(); err != nil {
+		_ = w.releaseWriterLock()
+		return nil, err
+	}
 	if err := w.openAndRecoverLocked(); err != nil {
 		_ = w.releaseWriterLock()
 		return nil, err
@@ -225,6 +233,64 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 	w.file = file
 	w.lastSequence = last
 	return nil
+}
+
+
+// loadOrCreateIdentityLocked persists a random file-instance identity beside
+// the WAL. The WAL writer lock is already held, so competing openers cannot
+// race identity creation.
+func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() error {
+	identityPath := w.path + ".identity"
+	data, err := os.ReadFile(identityPath)
+	if err == nil {
+		info, statErr := os.Lstat(identityPath)
+		if statErr != nil { return fmt.Errorf("stat WAL identity sidecar: %w", statErr) }
+		if !info.Mode().IsRegular() { return fmt.Errorf("WAL identity sidecar is not a regular file") }
+		value := strings.TrimSpace(string(data))
+		decoded, decodeErr := hex.DecodeString(value)
+		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
+			return fmt.Errorf("WAL identity sidecar is malformed")
+		}
+		w.instanceID = value
+		return nil
+	}
+	if !errors.Is(err, os.ErrNotExist) { return fmt.Errorf("read WAL identity sidecar: %w", err) }
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil { return fmt.Errorf("generate WAL instance identity: %w", err) }
+	value := hex.EncodeToString(raw[:])
+	file, err := os.OpenFile(identityPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil { return fmt.Errorf("create WAL identity sidecar: %w", err) }
+	if _, err := file.Write([]byte(value+"\n")); err != nil {
+		_ = file.Close()
+		_ = os.Remove(identityPath)
+		return fmt.Errorf("write WAL identity sidecar: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		_ = os.Remove(identityPath)
+		return fmt.Errorf("sync WAL identity sidecar: %w", err)
+	}
+	if err := file.Close(); err != nil { return fmt.Errorf("close WAL identity sidecar: %w", err) }
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(identityPath)); err != nil {
+		return fmt.Errorf("sync WAL identity directory: %w", err)
+	}
+	w.instanceID = value
+	return nil
+}
+
+// WALIdentity returns the durable random identity stored in the sidecar.
+func (w *FileResourceRecoveryTaskConsumerWALV1) WALIdentity() (string, error) {
+	if w == nil { return "", ErrResourceRecoveryTaskConsumerWALClosed }
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.instanceID == "" { return "", fmt.Errorf("WAL instance identity is unavailable") }
+	return w.instanceID, nil
+}
+
+// WALLocation returns the canonical absolute path claimed by this WAL handle.
+func (w *FileResourceRecoveryTaskConsumerWALV1) WALLocation() string {
+	if w == nil { return "" }
+	return w.path
 }
 
 // Append writes one frame and syncs it before publishing the sequence in memory.
