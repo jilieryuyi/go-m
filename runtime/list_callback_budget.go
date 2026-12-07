@@ -90,3 +90,17 @@ func invokeHostFunctionWithBudgetedArgs3(function, first, second, third Value, c
 	arguments := [3]Value{first, second, third}
 	return invokeHostFunction(function, arguments[:], context)
 }
+
+// invokeMFunctionWithBudgetedArgs3 is the interpreted-function counterpart
+// for callbacks that receive three values. Keep tuple admission ahead of
+// invocation, just as the host-function helper does for Table.ReplaceValue.
+func invokeMFunctionWithBudgetedArgs3(function, first, second, third Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := reserveCallbackArgumentBytes(context, 3, operation); err != nil {
+		return Value{}, err
+	}
+	arguments := [3]Value{first, second, third}
+	return invokeMFunction(function, arguments[:], context)
+}
