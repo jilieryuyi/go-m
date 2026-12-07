@@ -21,10 +21,10 @@ func invokeTableViewFunction(handler Value, context *EvaluationContext) (Value, 
 		return Value{}, fmt.Errorf("Table.View handler must be a function")
 	}
 	if native, ok := handler.function.(*NativeFunction); ok {
-		return native.Invoke(nil, context)
+		return native.invokeForCompletionBoundary(nil, context)
 	}
 	if closure, ok := handler.function.(*Closure); ok {
-		return closure.InvokeWithContext(nil, context)
+		return closure.invokeWithContextForCompletionBoundary(nil, context)
 	}
 	value := handler.function.Call(nil)
 	if err, ok := value.Error(); ok {
