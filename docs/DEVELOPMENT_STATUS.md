@@ -28714,3 +28714,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added tests for round-trip, phase advancement, immutable identity, phase regression, path traversal, missing digest, and duplicate JSON keys.
 - This is a persistence foundation only. It is not yet wired to unlink sidecars; no cleanup or deletion is enabled. The executor/recovery integration remains the next milestone.
 - Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed. See docs/P10-460.md.
+
+
+## P10-460 CI observation
+
+- Push workflow run `47772492770` (run 14283), associated with the cleanup tombstone regression commit, completed with all five jobs marked `failure` (static/race, unit tests, fuzz, Unicode validation, runner/artifact smoke).
+- The GitHub job-step endpoint returned empty step lists. The failure cause is unavailable; it cannot be attributed to the new cleanup-record code from this evidence.
+- A separate earlier P10-460 source run `47772359772` also reported failure. Exact-HEAD validation remains unresolved; no passing result is claimed.
