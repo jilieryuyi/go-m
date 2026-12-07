@@ -200,3 +200,103 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 	}
 	return nil
 }
+
+
+// RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1 executes the
+// ownership-sidecar unlink represented by the durable cleanup tombstone.
+// It uses the same lifecycle lock order as rotation/recovery/retirement:
+// retention fence -> reader gate -> rotation lock.
+func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) (retErr error) {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup executor context") }
+	if err := ctx.Err(); err != nil { return err }
+	if directory == "" || store == nil { return fmt.Errorf("WAL rotation cleanup directory and Manifest store are required") }
+	absolute, err := filepath.Abs(directory)
+	if err != nil { return fmt.Errorf("resolve WAL rotation cleanup directory: %w", err) }
+	if filepath.Clean(filepath.Dir(store.path)) != filepath.Clean(absolute) {
+		return fmt.Errorf("WAL rotation cleanup directory must match Manifest directory")
+	}
+
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
+	if err != nil { return fmt.Errorf("acquire WAL retention fence for rotation cleanup: %w", err) }
+	fenceHeld := true
+	releaseFence := func() error { if !fenceHeld { return nil }; fenceHeld=false; return fence.release() }
+	defer func(){ if e:=releaseFence(); e!=nil { retErr=errors.Join(retErr,fmt.Errorf("release WAL retention fence after rotation cleanup: %w",e)) } }()
+
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	if err != nil { return fmt.Errorf("acquire WAL reader gate for rotation cleanup: %w", err) }
+	readerGateHeld := true
+	releaseReaderGate := func() error { if !readerGateHeld { return nil }; readerGateHeld=false; return readerGate.Release() }
+	defer func(){ if e:=releaseReaderGate(); e!=nil { retErr=errors.Join(retErr,fmt.Errorf("release WAL reader gate after rotation cleanup: %w",e)) } }()
+	readers, err := readerGate.ReaderCount()
+	if err != nil { return fmt.Errorf("count WAL readers before rotation cleanup: %w", err) }
+	if readers != 0 { return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readers) }
+
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(absolute, ".wal-rotation.lock"))
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL rotation is active; ownership cleanup refused: %w", err) }
+		return fmt.Errorf("acquire WAL rotation lock for ownership cleanup: %w", err)
+	}
+	lockHeld := true
+	releaseLock := func() error { if !lockHeld { return nil }; lockHeld=false; return lock.release() }
+	defer func(){ if e:=releaseLock(); e!=nil { retErr=errors.Join(retErr,fmt.Errorf("release WAL rotation lock after cleanup: %w",e)) } }()
+
+	if err := ctx.Err(); err != nil { return err }
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, absolute)
+	if err != nil { return fmt.Errorf("load durable WAL rotation cleanup tombstone: %w", err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { return fmt.Errorf("load authoritative Manifest for WAL rotation cleanup: %w", err) }
+	if manifest.Generation != record.TargetGeneration || manifest.ActiveFileName != record.ActiveFileName {
+		return fmt.Errorf("authoritative Manifest identity differs from cleanup tombstone; refusing sidecar unlink")
+	}
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil { return fmt.Errorf("digest authoritative Manifest for WAL rotation cleanup: %w", err) }
+	if digest != record.TargetManifestHash {
+		return fmt.Errorf("authoritative Manifest digest differs from cleanup tombstone; refusing sidecar unlink")
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(absolute, record.ActiveFileName)
+	if err != nil { return fmt.Errorf("resolve WAL ownership sidecar path: %w", err) }
+
+	switch record.Phase {
+	case ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1:
+		if err := ctx.Err(); err != nil { return err }
+		ownerErr := verifyWALActiveCreationOwnerV1(absolute, record.ActiveFileName, record.ActiveCreationToken)
+		if ownerErr == nil {
+			// The sidecar has been opened as a verified regular file and its
+			// exact token checked. Lifecycle locks prevent a cooperating WAL
+			// process from replacing it between verification and unlink.
+			if err := os.Remove(ownerPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("unlink verified WAL active ownership sidecar: %w", err)
+			}
+		} else if !errors.Is(ownerErr, os.ErrNotExist) {
+			return fmt.Errorf("verify WAL ownership sidecar before unlink: %w", ownerErr)
+		}
+		// If the sidecar is already absent, this is the crash-replay window
+		// after unlink and before phase advancement. The tombstone is the
+		// durable authority for completing the directory barrier.
+		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+			return fmt.Errorf("%w: sync WAL directory after ownership sidecar unlink: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupDurabilityUncertainV1, err)
+		}
+		record.Phase = ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, absolute, record); err != nil {
+			return fmt.Errorf("ownership sidecar is absent but cleanup phase update failed; retry executor: %w", err)
+		}
+		return nil
+
+	case ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1:
+		// A sidecar reappearing after the durable removal phase is an
+		// unexpected ownership artifact. Never delete it on a replay.
+		if _, err := os.Lstat(ownerPath); err == nil {
+			return fmt.Errorf("ownership sidecar reappeared after SidecarRemoved; refusing to delete an unproven file")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect ownership sidecar after SidecarRemoved: %w", err)
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute)
+
+	default:
+		return fmt.Errorf("unsupported WAL rotation cleanup phase %q", record.Phase)
+	}
+}
