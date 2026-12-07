@@ -1205,3 +1205,44 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 		})
 	}
 }
+
+func TestTableViewOnJoinChecksCancellationBeforeAndAfterFallbackPreparation(t *testing.T) {
+	for _, testCase := range []struct {
+		name string
+		cancelInFallback bool
+	}{
+		{name: "already canceled"},
+		{name: "fallback cancels consumer", cancelInFallback: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			viewSource := tableViewTestSource(t)
+			right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+			if err != nil { t.Fatal(err) }
+			expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
+			if err != nil { t.Fatal(err) }
+			host, cancel := stdcontext.WithCancel(stdcontext.Background())
+			defer cancel()
+			fallbackCalls, handlerCalls := 0, 0
+			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinCancellationGuard", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				handlerCalls++
+				return TableValue(expected), nil
+			}})
+			handlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: onJoin})
+			viewValue, err := tableView([]Value{TableValue(viewSource), handlers}, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			view, _ := viewValue.Table()
+			if testCase.cancelInFallback { /* cancellation is triggered by fallback below */ } else { cancel() }
+			fallback := func() (*Table, error) {
+				fallbackCalls++
+				if testCase.cancelInFallback { cancel() }
+				return expected, nil
+			}
+			_, err = tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
+			if err != stdcontext.Canceled { t.Fatalf("join error=%v, want context.Canceled", err) }
+			wantFallbackCalls := 0
+			if testCase.cancelInFallback { wantFallbackCalls = 1 }
+			if fallbackCalls != wantFallbackCalls { t.Fatalf("fallback calls=%d, want %d", fallbackCalls, wantFallbackCalls) }
+			if handlerCalls != 0 { t.Fatalf("OnJoin calls=%d, want 0", handlerCalls) }
+		})
+	}
+}
