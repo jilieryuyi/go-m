@@ -1,3 +1,12 @@
+## P10-772 — fused filter cancellation and retry invariants
+
+- Added fused SelectRows tests for source-side cancellation after row acquisition: the pending row is retained, predicates are not called under canceled context, and retry does not advance the source.
+- Added transient predicate cancellation coverage: the same pending row/stage is retried and successfully emitted without a second upstream Next.
+- Assertions cover predicate/source call counts and explicit cleanup.
+- Regression-only; no production/API/dependency/StandardLibraryVersion change.
+- Test commit: `860bd27`; task record: `docs/P10-772.md`.
+- Local gofmt, focused/full tests, race, vet, fuzz, and benchmarks remain unverified.
+
 ## P10-771 — validating iterator retry and terminal error invariants
 
 - Added a regression proving an acquired row survives cancellation between source advancement and row publication; a fresh-context retry returns the same row without advancing upstream again.
