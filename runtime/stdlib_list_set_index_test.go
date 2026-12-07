@@ -430,3 +430,18 @@ func TestListValueSetCompositeSliceGrowthUsesCapacityDoubling(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want at least %d including slice growth", got, minimum)
 	}
 }
+
+
+func TestListValueSetSliceGrowthChargesFullReplacementArray(t *testing.T) {
+	gotBytes, gotCapacity, err := listValueSetSliceGrowthBytes(1, 1)
+	if err != nil {
+		t.Fatalf("slice growth: %v", err)
+	}
+	wantBytes := int64(2) * int64(unsafe.Sizeof(Value{}))
+	if gotBytes != wantBytes {
+		t.Fatalf("growth bytes = %d, want full replacement array size %d", gotBytes, wantBytes)
+	}
+	if gotCapacity != 2 {
+		t.Fatalf("next capacity = %d, want 2", gotCapacity)
+	}
+}
