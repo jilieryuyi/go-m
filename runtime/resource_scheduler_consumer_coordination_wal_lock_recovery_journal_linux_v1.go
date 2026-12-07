@@ -88,7 +88,47 @@ func migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journal resourc
 	return journal, nil
 }
 
+type resourceRecoveryTaskConsumerWALJournalFileV1 interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
+type resourceRecoveryTaskConsumerWALJournalWriteOpsV1 struct {
+	CreateTemp func(string, string) (resourceRecoveryTaskConsumerWALJournalFileV1, error)
+	Rename func(string, string) error
+	Remove func(string) error
+	SyncDirectory func(string) error
+}
+
+func defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1() resourceRecoveryTaskConsumerWALJournalWriteOpsV1 {
+	return resourceRecoveryTaskConsumerWALJournalWriteOpsV1{
+		CreateTemp: func(dir, pattern string) (resourceRecoveryTaskConsumerWALJournalFileV1, error) {
+			return os.CreateTemp(dir, pattern)
+		},
+		Rename: os.Rename,
+		Remove: os.Remove,
+		SyncDirectory: syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	}
+}
+
 func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) error {
+	return writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, journal, defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1())
+}
+
+// writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1 isolates
+// the atomic publication boundary so crash and I/O failures can be tested
+// without changing the production filesystem implementation.
+func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
+	path string,
+	journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1,
+	ops resourceRecoveryTaskConsumerWALJournalWriteOpsV1,
+) error {
+	if ops.CreateTemp == nil || ops.Rename == nil || ops.Remove == nil || ops.SyncDirectory == nil {
+		return fmt.Errorf("WAL recovery journal write operations are incomplete")
+	}
 	now := time.Now().UTC()
 	if journal.OperationID == "" {
 		id, err := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
@@ -135,20 +175,25 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, jour
 	data, err := json.Marshal(journal)
 	if err != nil { return fmt.Errorf("encode WAL recovery journal: %w", err) }
 	dir := filepath.Dir(path)
-	temp, err := os.CreateTemp(dir, ".wal-recovery-journal-*.tmp")
+	temp, err := ops.CreateTemp(dir, ".wal-recovery-journal-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL recovery journal temp file: %w", err) }
 	tempPath := temp.Name()
 	installed := false
-	defer func() { if !installed { _ = os.Remove(tempPath) } }()
-	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL recovery journal: %w", err) }
+	closed := false
+	defer func() {
+		if !closed { _ = temp.Close() }
+		if !installed { _ = ops.Remove(tempPath) }
+	}()
+	if err := temp.Chmod(0600); err != nil { return fmt.Errorf("secure WAL recovery journal: %w", err) }
 	n, err := temp.Write(data)
-	if err != nil { _ = temp.Close(); return fmt.Errorf("write WAL recovery journal: %w", err) }
-	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL recovery journal: %w", io.ErrShortWrite) }
-	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL recovery journal: %w", err) }
-	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL recovery journal: %w", err) }
-	if err := os.Rename(tempPath, path); err != nil { return fmt.Errorf("install WAL recovery journal: %w", err) }
+	if err != nil { return fmt.Errorf("write WAL recovery journal: %w", err) }
+	if n != len(data) { return fmt.Errorf("write WAL recovery journal: %w", io.ErrShortWrite) }
+	if err := temp.Sync(); err != nil { return fmt.Errorf("sync WAL recovery journal: %w", err) }
+	if err := temp.Close(); err != nil { closed = true; return fmt.Errorf("close WAL recovery journal: %w", err) }
+	closed = true
+	if err := ops.Rename(tempPath, path); err != nil { return fmt.Errorf("install WAL recovery journal: %w", err) }
 	installed = true
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(dir); err != nil {
+	if err := ops.SyncDirectory(dir); err != nil {
 		return fmt.Errorf("WAL recovery journal installed but directory durability is uncertain: %w", err)
 	}
 	return nil
