@@ -58,14 +58,23 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// ephemeral: Materialize separately accounts the retained output row.
 			// Reserve before asking lazy records to allocate their field slices.
 			workingSet := newTableWorkingSet(ctx)
-			if err := workingSet.Reserve(int64(48) + int64(it.outerColumnCount+len(it.fields))*24); err != nil {
+			if err := workingSet.Reserve(48); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn working set: %w", err))
+			}
+			// FieldsWithContext allocates the detached outer field vector.
+			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
+			}
+			// The expansion keeps both the selected nested fields and the
+			// replacement output field vector alive until RecordValue returns.
+			if err := workingSet.ReserveItems(len(it.fields), 48); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn expanded/output fields working set: %w", err))
 			}
 			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, it.fail(err) }
 			if len(outerFields) > it.outerColumnCount {
-				if err := workingSet.Reserve(int64(len(outerFields)-it.outerColumnCount)*24); err != nil {
+				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
 					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
 				}
 			}
