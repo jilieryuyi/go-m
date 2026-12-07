@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // ResourceRecoveryTaskConsumerWALRotationReconciliationV1 is a read-only
@@ -44,6 +45,12 @@ func ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(
 	if err := ctx.Err(); err != nil { return result, err }
 	if store == nil { return result, fmt.Errorf("nil WAL manifest store") }
 	if directory == "" { return result, fmt.Errorf("empty WAL rotation reconciliation directory") }
+	absoluteDirectory, err := filepath.Abs(directory)
+	if err != nil { return result, fmt.Errorf("resolve WAL rotation reconciliation directory: %w", err) }
+	if filepath.Clean(absoluteDirectory) != filepath.Clean(filepath.Dir(store.path)) {
+		return result, fmt.Errorf("WAL rotation reconciliation directory must match Manifest directory")
+	}
+	directory = absoluteDirectory
 
 	intent, intentErr := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
 	if os.IsNotExist(intentErr) {
