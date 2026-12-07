@@ -1415,3 +1415,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-525 — Prevent late publication by canceled List producers](docs/P10-525.md)
 
 - [P10-526 — Concurrent fused List.Transform consumers](docs/P10-526.md)
+
+- [P10-527 — Evaluation budget isolation across fused transform consumers](docs/P10-527.md)
