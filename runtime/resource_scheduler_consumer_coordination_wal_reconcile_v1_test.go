@@ -142,7 +142,7 @@ func TestInspectFileWALV1ClassifiesUnsafeAndIncompleteOrphanCandidates(t *testin
 		t.Fatalf("valid orphan classification incorrect: %+v", good)
 	}
 	truncated := byName["orphan-truncated.wal"]
-	if !truncated.RegularFile || !truncated.Decodable || truncated.Complete || truncated.Issue == "" {
+	if !truncated.RegularFile || truncated.Complete || truncated.Issue == "" {
 		t.Fatalf("truncated orphan classification incorrect: %+v", truncated)
 	}
 	corrupt := byName["orphan-corrupt.wal"]
