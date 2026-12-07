@@ -44,7 +44,7 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	if err := reserveRecordOperationStorage(context, "Record.RemoveFields",
 		int64(len(names)), 32,
-		int64(len(fields)), 32); err != nil {
+		int64(len(fields)), 64); err != nil {
 		return Value{}, err
 	}
 	present := make(map[string]struct{}, len(fields))
@@ -161,7 +161,7 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		return Value{}, fmt.Errorf("Record.RenameFields record: %w", err)
 	}
 	if err := reserveRecordOperationStorage(context, "Record.RenameFields",
-		int64(len(fields)), 48,
+		int64(len(fields)), 80,
 		int64(len(pairs)), 64); err != nil {
 		return Value{}, err
 	}
@@ -171,6 +171,13 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	renamed := make(map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
+		pairLength, pairErr := pair.ListLengthWithContext(context)
+		if pairErr != nil || pairLength != 2 {
+			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
+		}
+		if reserveErr := reserveRecordOperationStorage(context, "Record.RenameFields pair values", pairLength, 16); reserveErr != nil {
+			return Value{}, reserveErr
+		}
 		values, pairErr := pair.ListWithContext(context)
 		if pairErr != nil || len(values) != 2 {
 			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
