@@ -7040,3 +7040,8 @@ gate includes concurrent Transfer/Release and Reserve/Transfer interleavings,
 exact context-balance assertions, and exact-HEAD formatting, unit, race, vet,
 and CI checks. This work improves runtime resource-accounting reliability; it
 does not count as additional M grammar or standard-library compatibility.
+
+
+## P10-636 — Reservation concurrency matrix
+
+Extend retained-byte reservation verification beyond two-operation races. Acceptance requires multi-destination transfer convergence, partial-refund/transfer ordering, exact per-context balance assertions, and successful exact-HEAD formatting, unit, race, vet, and CI validation. Do not count this reliability work as new M-language feature coverage.
