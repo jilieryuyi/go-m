@@ -119,17 +119,12 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			if err := callContext.consumeBytes(builderBytes + membershipBytes); err != nil {
 				return Value{}, false, err
 			}
-			builders = make([]listSetMembershipBuilder, len(remaining))
-			membership = make([]listValueSet, len(remaining))
-			for index, list := range remaining {
-				builder, builderErr := newListSetMembershipBuilder(list, callContext)
-				if builderErr != nil {
-					wrapped := fmt.Errorf("List.%s input %d: %w", operation, index+1, builderErr)
-					terminalErr = errors.Join(wrapped, releaseState())
-					return Value{}, false, terminalErr
-				}
-				builders[index] = builder
+			builders, err = newListSetMembershipBuilders(remaining, callContext, operation)
+			if err != nil {
+				terminalErr = errors.Join(err, releaseState())
+				return Value{}, false, terminalErr
 			}
+			membership = make([]listValueSet, len(remaining))
 			// Builders now own the per-input iterators; drop the temporary
 			// outer-input slice so its backing array can be reclaimed.
 			remaining = nil
@@ -188,6 +183,21 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 
 func closeListSetBuildersWithError(builders []listSetMembershipBuilder, operation string, terminalErr error) error {
 	return errors.Join(terminalErr, closeListSetBuilders(builders, operation))
+}
+
+
+
+func newListSetMembershipBuilders(lists []Value, context *EvaluationContext, operation string) ([]listSetMembershipBuilder, error) {
+	builders := make([]listSetMembershipBuilder, len(lists))
+	for index, list := range lists {
+		builder, err := newListSetMembershipBuilder(list, context)
+		if err != nil {
+			wrapped := fmt.Errorf("List.%s input %d: %w", operation, index+1, err)
+			return nil, errors.Join(wrapped, closeListSetBuilders(builders[:index], operation))
+		}
+		builders[index] = builder
+	}
+	return builders, nil
 }
 
 
