@@ -128,8 +128,10 @@ func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 		buckets: map[string][]int{},
 	}
 	if err := iterator.prepareLeftKey(ctx); err != nil { t.Fatal(err) }
-	if got := ctx.BytesConsumed(); got != 64 {
-		t.Fatalf("cache reservation = %d bytes, want 64", got)
+	wantCacheBytes, err := tableJoinProbeKeyCacheBytes(2)
+	if err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != wantCacheBytes {
+		t.Fatalf("cache reservation = %d bytes, want %d", got, wantCacheBytes)
 	}
 
 	equal, err := iterator.compareFallbackCandidate(candidateOne, ctx)
