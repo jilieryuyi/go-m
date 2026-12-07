@@ -52,6 +52,30 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 	if priorSnapshot.Revision < anchor.SnapshotRevision {
 		return report, fmt.Errorf("retained WAL Anchor snapshot revision %d is ahead of current revision %d", anchor.SnapshotRevision, priorSnapshot.Revision)
 	}
+	through, verifiedFrames, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
+		anchor.ThroughSequence, anchor.AnchorHash, data,
+	)
+	if err != nil { return report, fmt.Errorf("verify retained WAL suffix: %w", err) }
+
+	// If the checkpoint CAS committed but its acknowledgement was lost, the
+	// current snapshot already contains the exact proof derived from this Anchor.
+	// Verify the retained suffix and return success without replaying or
+	// attempting to advance the checkpoint a second time.
+	if published, ok := priorSnapshot.WALCheckpointChains[streamID]; ok &&
+		published.DigestAlgorithm == resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 &&
+		published.BaseSequence == anchor.ThroughSequence &&
+		published.BaseAnchorHash == anchor.AnchorHash &&
+		published.ThroughSequence == through && published.ChainDigest == digest {
+		if _, err := VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(published, anchor, data); err != nil {
+			return report, fmt.Errorf("verify already-published WAL checkpoint: %w", err)
+		}
+		report.Frames = int(verifiedFrames)
+		report.AlreadyCommitted = int(verifiedFrames)
+		report.LastSequence = through
+		report.CheckpointChain = &published
+		return report, nil
+	}
+
 	var priorThrough uint64
 	var priorDigest [32]byte
 	var priorRevision uint64
@@ -66,11 +90,6 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 		priorRevision != anchor.CheckpointRevision {
 		return report, fmt.Errorf("retained WAL Anchor does not match authoritative prior checkpoint")
 	}
-
-	through, verifiedFrames, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
-		anchor.ThroughSequence, anchor.AnchorHash, data,
-	)
-	if err != nil { return report, fmt.Errorf("verify retained WAL suffix: %w", err) }
 
 	// The suffix proof is complete before replay begins. Replay is idempotent
 	// against exact effect identity and payload; a failed replay leaves the
