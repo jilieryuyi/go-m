@@ -15,6 +15,7 @@ type tableViewHandlers struct {
 	getRows  Value
 	onTake   Value
 	onSkip   Value
+	onSelectRows Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
@@ -67,7 +68,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -237,6 +238,8 @@ func tableViewHandlerValue(table *Table, name string) Value {
 		return table.viewHandlers.onTake
 	case "OnSkip":
 		return table.viewHandlers.onSkip
+	case "OnSelectRows":
+		return table.viewHandlers.onSelectRows
 	default:
 		return Value{}
 	}
