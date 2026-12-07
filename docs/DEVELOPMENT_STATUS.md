@@ -1,3 +1,11 @@
+## P10-439 — Abrupt writer termination and orphan-temp recovery
+
+- Added a subprocess fixture that creates, chmods, writes, syncs, and closes a journal temp, then remains alive without publishing it. The parent kills the process after the temp path is observable, exercising abrupt termination rather than a returned-error/deferred-cleanup path.
+- Added a recovery test that ages the orphan beyond the 24-hour safety threshold, acquires the persistent lifecycle gate, invokes the production stale-temp cleanup path, and verifies exactly that orphan is removed.
+- The age is advanced explicitly in the test to keep the safety-window test deterministic; the production cleanup threshold is unchanged.
+- Commits: `5e49af7c03150f6f048a20a541cb27e049f84bee`, `f2c598d5b7d4c84a5dda2741adc4b52c2500c455`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, and vet are not verified. No passing result is claimed.
+
 ## P10-438 — Exercise WAL journal atomic-publication failure boundaries
 
 - Added an injected directory-sync failure test for the post-rename boundary. It asserts the writer reports uncertain directory durability while leaving the already-published journal intact and readable; it must not attempt to remove the installed journal as if it were an uninstalled temp.
