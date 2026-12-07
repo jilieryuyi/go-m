@@ -29055,3 +29055,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added regressions for nil generator contexts and count-based Skip cancellation after source item production.
 - Confirmed `ListIterator.NextWithContext` checks cancellation after item production and before cursor advancement; adapter retry can reuse the memoized source item.
 - Formatting, focused/full tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## P10-515 — Streaming slice adapter cancellation regression coverage
+
+- Added table-driven cancellation/retry regressions for dynamic `List.FirstN`, `List.Take`, and offset-based `List.Range`.
+- Tests cancel during source production, expect `context.Canceled`, then retry and verify the correct first visible element.
+- Reviewed cursor boundaries: FirstN/Take rely on ListIterator's post-read cancellation check; Range increments `skipped` only after successful iterator advancement.
+- Production implementation unchanged; regression tests committed. Formatting, focused/full tests, race, vet, and exact-HEAD CI remain unverified.
