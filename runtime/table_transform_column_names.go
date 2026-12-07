@@ -37,11 +37,17 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		}
 	}
 
+	// Reserve the column snapshot, rename map, source-name snapshot, and
+	// output-name workspace before invoking user-provided name generators.
+	if err := reserveTableColumnWorkspace(context, "Table.TransformColumnNames", int64(len(table.columns)), 160); err != nil {
+		return Value{}, err
+	}
 	columns := table.Columns()
 	renames := make(map[string]string, len(columns))
 	outputNames := make([]string, 0, len(columns))
 	sourceNames := make([]string, len(columns))
 	for i := range columns {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		oldName := columns[i].Name
 		sourceNames[i] = oldName
 		generated, err := invokeMFunctionWithBudgetedArg(args[1], TextValue(oldName), context, "Table.TransformColumnNames nameGenerator")
@@ -51,6 +57,7 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		if maxLength > 0 { newName = truncateMText(newName, maxLength) }
 		if newName == "" { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: generated name must not be empty", oldName) }
 		for j, previous := range outputNames {
+			if err := context.HostContext().Err(); err != nil { return Value{}, err }
 			equal, compareErr := tableColumnNamesEqual(comparer, newName, previous, context)
 			if compareErr != nil { return Value{}, fmt.Errorf("Table.TransformColumnNames compare %q and %q: %w", newName, previous, compareErr) }
 			if equal { return Value{}, fmt.Errorf("Table.TransformColumnNames: columns %q and %q both generate equivalent name %q", columns[j].Name, oldName, newName) }
@@ -74,6 +81,9 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	result.planOperation = "TransformColumnNames"
 	result.planDetails = fmt.Sprintf("renames=%v maxLength=%d comparer=%t", renames, maxLength, comparer.Kind() == KindFunction)
 	result.planSources = []*Table{table}
+	if err := reserveTableColumnWorkspace(context, "Table.TransformColumnNames lineage", int64(len(columns)), 96); err != nil {
+		return Value{}, err
+	}
 	lineageOverrides := make(map[string]string, len(columns))
 	for i, column := range columns {
 		lineageOverrides[column.Name] = sourceNames[i]
