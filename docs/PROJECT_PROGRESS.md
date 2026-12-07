@@ -1,3 +1,7 @@
+## P10-584 — Reject advancing a closed membership builder
+
+Added an explicit closed lifecycle state to membership builders. Previously, closing an incomplete builder cleared its iterator; a later `advance` could then call the nil-safe iterator method, observe a false EOF, and incorrectly mark the empty/partial builder as successfully completed. `advance` now returns a stable wrapped closed-builder error before checking completion, and repeated close remains idempotent. Added regression coverage proving a closed builder cannot be advanced or mistaken for a completed index. Exact-HEAD Go tests and CI remain unverified.
+
 ## P10-583 — Closing a membership builder releases partial state
 
 Changed the membership builder's explicit close path to release its iterator, pending item, and every membership-index container it still owns. A completed index must be transferred with `takeListSetMembershipIndex` before the builder is closed; after transfer, close remains harmless because the builder no longer owns that map. Added a budget-boundary regression that first indexes one scalar, retains the next item as pending after a byte-limit error, closes the builder, and verifies that both the partial index and pending value are cleared. Exact-HEAD test and race-test results remain unverified.
