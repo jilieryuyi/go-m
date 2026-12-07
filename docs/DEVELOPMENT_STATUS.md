@@ -1,6 +1,13 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-382 — Replay durable WAL frames after a coordination restart
+
+- Expanded the durable-append/coordination-failure test to use file-backed WAL and coordination stores and reopen both after the failure.
+- Recovery now exercises the production `ResourceRecoveryTaskConsumerWALRecoveryV1` path, resolving the original EffectID/token, replaying the durable frame, and proving a second pass is idempotent.
+- Verifies final effect payload, sequence, and authoritative last committed sequence. No local Go test or exact-HEAD CI success is claimed.
+- See [P10-382](P10-382.md).
+
 ## P10-381 — File WAL writer sequence continuity across rotations
 
 - Added `OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1` so a newly rotated active file continues from the previous sealed segment's last sequence; the existing constructor remains compatible.
