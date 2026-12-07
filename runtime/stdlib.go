@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 79
+const StandardLibraryVersion = 80
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -373,6 +373,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 					return ListValue(items...), true, nil
 				}
 				return Value{kind:KindList, listGenerator:generator}, nil
+			}),
+			stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return listGenerateValue(a, ctx)
 			}),
 			typedNativeNames(stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
