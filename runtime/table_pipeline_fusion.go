@@ -54,6 +54,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.addElapsed("Distinct", elapsed)
 		}
 	}()
+	// A retry may arrive with a different EvaluationContext while Distinct
+	// still owns retained index bytes. Rebind that balance even when accept
+	// only commits an already-computed decision and performs no new reserve.
+	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	if err := it.distinct.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -181,6 +188,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			it.addElapsed("Distinct", elapsed)
 		}
 	}()
+	// A retry may arrive with a different EvaluationContext while Distinct
+	// still owns retained index bytes. Rebind that balance even when accept
+	// only commits an already-computed decision and performs no new reserve.
+	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	if err := it.distinct.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
