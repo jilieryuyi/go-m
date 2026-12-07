@@ -6887,3 +6887,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Add adapter-level budget retry coverage for List.FirstN, List.Take, and List.Range, including offset traversal.
 3. Review stream-adapter close paths and ensure terminal errors/EOF/count completion release iterator references without closing shared generators.
 4. Obtain actionable CI diagnostics; workflow inspection confirms independent jobs but does not establish the failure cause.
+
+
+## P10-537 — List.Generate callback commit boundaries
+
+1. Commit a successful `next` callback state before reporting cancellation observed immediately after the callback; retries must not repeat a completed transition.
+2. Audit `initial`, `condition`, and `selector` for the same success-before-cancellation boundary, while preserving established lazy demand and callback ordering.
+3. Add M-source nested consumer tests for cancellation/budget interruption between List.Generate stages and verify exact callback counts and output order.
+4. Run gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; inspect exact-HEAD CI before claiming validation.
