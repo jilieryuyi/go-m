@@ -66,12 +66,13 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 func valueTypeRecordScratchBytes(actualFields, expectedFields int, closed bool) (int64, error) {
 	// 24 bytes per map/slice slot is the runtime's conservative accounting unit.
 	actual, expected := int64(actualFields), int64(expectedFields)
-	if actual < 0 || expected < 0 || actual > (1<<63-1)/48 || expected > (1<<63-1)/48 {
+	perSlot := int64(24)
+	if closed { perSlot = 48 } // maps plus names slice/allow-list
+	maximum := int64(1<<63 - 1)
+	if actual < 0 || expected < 0 || actual > maximum/perSlot || expected > (maximum-actual*perSlot)/perSlot {
 		return 0, fmt.Errorf("record type-check scratch size overflow")
 	}
-	bytes := actual*24 + expected*24 // actualNames + seenFields
-	if closed { bytes += actual*24 + expected*24 } // names slice + allowed map
-	return bytes, nil
+	return (actual + expected) * perSlot, nil
 }
 
 func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int) (bool, error) {

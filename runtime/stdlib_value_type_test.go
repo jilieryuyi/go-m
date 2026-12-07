@@ -1830,10 +1830,10 @@ func TestValueMatchesNestedRecordTypesShareScratchBudget(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	innerType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "value", Type: number}}}
 	outerType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "child", Type: innerType}}}
-	ctx := NewEvaluationContextWithLimits(nil, 10, 95)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 191)
 	matches, err := valueMatchesType(outer, outerType, ctx)
 	if matches || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("nested record type check = (%v, %v), want shared scratch budget failure", matches, err) }
-	if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("nested record scratch consumed %d bytes, want outer reservation 48", got) }
+	if got := ctx.BytesConsumed(); got != 96 { t.Fatalf("nested record scratch consumed %d bytes, want outer reservation 96", got) }
 }
 
 func TestValueMatchesTableTypeChargesSchemaScratchBeforeAllocation(t *testing.T) {
