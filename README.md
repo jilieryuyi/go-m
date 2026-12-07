@@ -1331,3 +1331,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-310 — Fenced WAL rotation intent retirement](docs/P10-310.md)
 - [P10-311 — WAL rotation crash-recovery matrix](docs/P10-311.md)
 - [P10-312 — WAL recovery restart and concurrency verification](docs/P10-312.md)
+- [P10-373 — Linear-time WAL retention effect verification](docs/P10-373.md)
