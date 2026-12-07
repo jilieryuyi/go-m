@@ -1,3 +1,13 @@
+## P10-706 — Short-circuit Left Semi Join after first match
+
+Optimized the streaming Join probe loop for `JoinKindLeftSemi`. This join kind is an existence test: once a left row has one matching build row, additional candidates in the same hash bucket cannot change the emitted result. The iterator now advances its candidate cursor to the end of that bucket after the first match. `RightSemi` deliberately continues scanning because it must mark every matching right/build row for the right-side output pass.
+
+Added `TestStreamLeftSemiJoinStopsAtFirstMatchingCandidate` with one probe row and three duplicate build keys. It asserts one output row and exactly one candidate comparison/match. This locks in the intended short-circuit behavior and protects duplicate-heavy workloads from unnecessary comparisons.
+
+Compatibility: output rows, ordering, multiplicity, and Right Semi semantics are unchanged. No public API, persistence format, or dependency changes.
+
+Validation: source and regression test committed; formatting and Go test execution are not available in this editing session. CI startup status must be checked separately and is not treated as code validation.
+
 ## P10-705 — Keep Join diagnostics consistent with immutable key plan
 
 Fixed a deferred-plan metadata inconsistency in `Table.JoinLazy`. The operator already copied caller-owned key slices for execution, but its diagnostic `planDetails` string was built from the original slices. Mutating those slices after plan construction could therefore leave execution using the original keys while the explain/diagnostic metadata reported different keys. Build `planDetails` from the same owned snapshots used by the iterator. Extended `TestStreamJoinPlanOwnsKeyColumnSlices` to assert both execution and plan details remain stable after caller mutation.
