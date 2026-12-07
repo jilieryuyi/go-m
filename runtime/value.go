@@ -361,7 +361,16 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 	if v.listGenerator != nil { return v.listGenerator.item(context, index) }
 	if v.listZip != nil {
 		if index >= v.listZip.length { return Value{}, ErrListIndexOutOfRange }
-		items := make([]Value, len(v.listZip.sources))
+		// Reserve the complete tuple before evaluating any source. This keeps
+		// a rejected allocation from consuming source work or partially
+		// publishing a zipped row.
+		items := make([]Value, 0)
+		for range v.listZip.sources {
+			var err error
+			items, err = growBudgetedValueSlice(items, context, "List.Zip item")
+			if err != nil { return Value{}, err }
+			items = append(items, Value{})
+		}
 		for i, source := range v.listZip.sources {
 			item, err := source.ListItem(context, index)
 			if err != nil { return Value{}, err }
