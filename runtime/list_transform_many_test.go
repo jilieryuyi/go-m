@@ -698,3 +698,69 @@ func TestListTransformManyRetriesCanceledResultSelectorWithoutAdvancingInner(t *
 		t.Fatalf("calls after second output: source=%d collection=%d selector=%d; want 1/1/3", sourceCalls, collectionCalls, selectorCalls)
 	}
 }
+
+
+func TestListTransformManyRetainsCompletedResultWhenSelectorCancels(t *testing.T) {
+    host, cancel := context.WithCancel(context.Background())
+    selectorCalls := 0
+    collection := FunctionValue(&NativeFunction{
+        Name: "TransformManyCancelResultCollection",
+        Parameters: []NativeParameter{{Name: "value"}},
+        Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+            return ListValue(args[0]), nil
+        },
+    })
+    selector := FunctionValue(&NativeFunction{
+        Name: "TransformManyCancelResultSelector",
+        Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+        Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+            selectorCalls++
+            cancel()
+            return NumberFromInt64(pipelineTestInt64(t, args[0]) + pipelineTestInt64(t, args[1])), nil
+        },
+    })
+    result := listTransformManyValue(ListValue(NumberFromInt64(7)), collection, selector, nil)
+    if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+        t.Fatalf("cancelled first attempt error = %v, want context.Canceled", err)
+    }
+    item, err := result.ListItem(NewEvaluationContext(), 0)
+    if err != nil || item.String() != "14" {
+        t.Fatalf("retried item = %v, %v; want 14", item, err)
+    }
+    if selectorCalls != 1 {
+        t.Fatalf("selector calls = %d, want 1 (completed result must be retained)", selectorCalls)
+    }
+}
+
+func TestListTransformManyRetainsCollectionWhenCallbackCancels(t *testing.T) {
+    host, cancel := context.WithCancel(context.Background())
+    collectionCalls, selectorCalls := 0, 0
+    collection := FunctionValue(&NativeFunction{
+        Name: "TransformManyCancelCollection",
+        Parameters: []NativeParameter{{Name: "value"}},
+        Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+            collectionCalls++
+            cancel()
+            return ListValue(args[0]), nil
+        },
+    })
+    selector := FunctionValue(&NativeFunction{
+        Name: "TransformManyCancelCollectionSelector",
+        Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+        Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+            selectorCalls++
+            return NumberFromInt64(pipelineTestInt64(t, args[0]) * 10), nil
+        },
+    })
+    result := listTransformManyValue(ListValue(NumberFromInt64(9)), collection, selector, nil)
+    if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+        t.Fatalf("cancelled first attempt error = %v, want context.Canceled", err)
+    }
+    item, err := result.ListItem(NewEvaluationContext(), 0)
+    if err != nil || item.String() != "90" {
+        t.Fatalf("retried item = %v, %v; want 90", item, err)
+    }
+    if collectionCalls != 1 || selectorCalls != 1 {
+        t.Fatalf("callback counts = collection:%d selector:%d, want 1/1", collectionCalls, selectorCalls)
+    }
+}
