@@ -66,3 +66,64 @@ func TestStreamJoinRetryAcrossContextsPreservesReservationOwners(t *testing.T) {
 		t.Fatalf("retry context bytes after Close = %d; want 0", consumed)
 	}
 }
+
+
+// A build-key thunk may cancel the consumer and still return a value. The
+// post-evaluation cancellation check must roll back the unpublished index,
+// while preserving the completed build snapshot for a fresh-context retry.
+func TestStreamJoinCancellationAfterBuildKeyEvaluationRollsBackIndex(t *testing.T) {
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	keyCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			if keyCalls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(1), nil
+		})},
+	})
+	right, err := TableFromRecords([]Value{rightRow})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	first := NewEvaluationContextWithLimits(cancelContext, 4096, 4096)
+	if _, ok, got := iterator.Next(first); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want context cancellation", ok, got)
+	}
+	if got := first.BytesConsumed(); got != 88 {
+		t.Fatalf("first context retained bytes = %d, want only 88-byte build snapshot", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	if _, ok, got := iterator.Next(retry); got != nil || ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want clean exhaustion", ok, got)
+	}
+	if keyCalls != 1 {
+		t.Fatalf("lazy build-key evaluations = %d, want one memoized evaluation", keyCalls)
+	}
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("successful retry did not retain the published index reservation")
+	}
+	if got := first.BytesConsumed(); got != 88 {
+		t.Fatalf("first context bytes after retry = %d, want retained snapshot owner charge 88", got)
+	}
+
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context bytes after Close = %d, want 0", got)
+	}
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context bytes after Close = %d, want 0", got)
+	}
+}
