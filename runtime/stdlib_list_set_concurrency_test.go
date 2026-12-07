@@ -244,3 +244,65 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 		})
 	}
 }
+
+func TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor(t *testing.T) {
+	sentinel := errors.New("membership source failed")
+	first := &listGeneratorData{}
+	first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		switch index {
+		case 0:
+			return NumberFromInt64(1), true, nil
+		case 1:
+			return NumberFromInt64(2), true, nil
+		default:
+			return Value{}, false, sentinel
+		}
+	}
+
+	result, err := listSetFilterListsValue(
+		ListValue(
+			Value{kind: KindList, listGenerator: first},
+			ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		),
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	failedCursor, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	independentCursor, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{"1", "2"} {
+		item, ok, nextErr := failedCursor.NextWithContext(NewEvaluationContext())
+		if nextErr != nil || !ok || item.String() != want {
+			t.Fatalf("failed cursor item = %v, ok:%t err:%v; want %s", item, ok, nextErr, want)
+		}
+	}
+	if _, ok, nextErr := failedCursor.NextWithContext(NewEvaluationContext()); !errors.Is(nextErr, sentinel) || ok {
+		t.Fatalf("failed cursor terminal read = ok:%t err:%v; want source failure", ok, nextErr)
+	}
+	if err := failedCursor.Close(); err != nil {
+		t.Fatalf("close failed cursor: %v", err)
+	}
+
+	for _, want := range []string{"1", "2"} {
+		item, ok, nextErr := independentCursor.NextWithContext(NewEvaluationContext())
+		if nextErr != nil || !ok || item.String() != want {
+			t.Fatalf("independent cursor item = %v, ok:%t err:%v; want %s", item, ok, nextErr, want)
+		}
+	}
+	if _, ok, nextErr := independentCursor.NextWithContext(NewEvaluationContext()); !errors.Is(nextErr, sentinel) || ok {
+		t.Fatalf("independent cursor terminal read = ok:%t err:%v; want same source failure", ok, nextErr)
+	}
+	if err := independentCursor.Close(); err != nil {
+		t.Fatalf("close independent cursor: %v", err)
+	}
+}
