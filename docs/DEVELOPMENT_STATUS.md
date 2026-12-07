@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-07
 
+## P10-371 — Bind anchored replay and checkpoint to one authority
+
+- `RecoverAndCheckpointFromAnchor` now requires the replay committer and checkpoint-chain store to be the same concrete pointer-backed coordination store instance. This prevents a split-authority configuration in which WAL effects are replayed into one store while the resulting checkpoint is published into another store with a coincidentally matching revision.
+- Added a positive-path fixture using one shared test store and a regression test proving that two independent stores are rejected before WAL resolution or replay.
+- The Anchor mismatch regression fixture also uses the same store for replay and checkpoint operations, so it reaches the intended Anchor validation path.
+- Full multi-round file-backed Retention/restart integration remains the next milestone; this change closes a prerequisite correctness hole rather than claiming that end-to-end lifecycle is complete.
+- CI status must be read from the latest run; local Go tests were not executed in this environment.
+
+
+Last updated: 2026-12-07
+
 ## P10-370 — Recovery preflight regression fixture correction
 
 - Corrected the substituted-Anchor regression fixture to create its revision-2 checkpoint snapshot through two valid CAS transitions (revision 0 → 1 → 2). The previous fixture attempted to install revision 2 directly from revision 0, which violates the coordination store's strict `next.Revision == expectedRevision + 1` contract and would fail before reaching the behavior under test.
