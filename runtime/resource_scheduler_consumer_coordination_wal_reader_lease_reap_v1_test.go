@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64)
+
 package runtime
 
 import (
@@ -16,10 +18,11 @@ func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
  if dir=="" || ready=="" { os.Exit(81) }
  if _,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir);err!=nil { os.Exit(82) }
  if err:=os.WriteFile(ready,[]byte("ready"),0600);err!=nil { os.Exit(83) }
- select {}
+ for { time.Sleep(time.Hour) }
 }
 
 func TestReapExitedWALReaderLeaseV1(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
  dir:=t.TempDir()
  ready:=filepath.Join(dir,"reader.ready")
  command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
@@ -49,6 +52,7 @@ func TestReapExitedWALReaderLeaseV1(t *testing.T) {
 }
 
 func TestReapWALReaderLeasesV1KeepsLiveAndLegacyEntries(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
  dir:=t.TempDir()
  live,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
  if err!=nil { t.Fatal(err) }
@@ -81,4 +85,12 @@ func TestReapWALReaderLeasesV1LeavesSymlinkAndMalformedEntries(t *testing.T) {
  if report.Removed!=0 || report.Skipped!=2 { t.Fatalf("unexpected reap report: %+v",report) }
  if _,err:=os.Lstat(link);err!=nil { t.Fatalf("symlink was removed: %v",err) }
  if _,err:=os.Stat(malformed);err!=nil { t.Fatalf("malformed lease was removed: %v",err) }
+}
+
+func requireWALPIDFDSupportV1(t *testing.T) {
+ t.Helper()
+ fd,err:=openResourceRecoveryTaskConsumerWALPIDFDV1(os.Getpid())
+ if errors.Is(err,errResourceRecoveryTaskConsumerWALPIDFDUnsupportedV1) { t.Skipf("pidfd unavailable: %v",err) }
+ if err!=nil { t.Fatal(err) }
+ if err:=closeResourceRecoveryTaskConsumerWALPIDFDV1(fd);err!=nil { t.Fatal(err) }
 }
