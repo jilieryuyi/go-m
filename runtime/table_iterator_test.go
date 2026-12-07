@@ -3647,3 +3647,68 @@ func TestTransformIteratorRetainsSourceRowAcrossCancellation(t *testing.T) {
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestDistinctComparerDecisionSurvivesPostCallbackCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(51)})
+	previous := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(51)})
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{Name: "CancelAfterCompare", Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}}, Implementation: func([]Value) (Value, error) {
+		calls++
+		cancel()
+		return LogicalValue(true), nil
+	}})
+	it := &distinctTableIterator{
+		comparer: comparer,
+		fallback: []Value{previous},
+		pendingCompositeKey: row,
+		hasPendingCompositeKey: true,
+		pendingKey: "",
+		hasPendingKey: true,
+	}
+	if _, err := it.accept(row, NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first accept error=%v, want cancellation after comparer", err)
+	}
+	if calls != 1 || !it.hasPendingDecision || !it.pendingDuplicate || it.fallbackCursor != 1 {
+		t.Fatalf("after cancellation calls=%d pending=%t duplicate=%t cursor=%d", calls, it.hasPendingDecision, it.pendingDuplicate, it.fallbackCursor)
+	}
+	keep, err := it.accept(row, NewEvaluationContext())
+	if err != nil || keep {
+		t.Fatalf("retry accept keep=%t err=%v, want duplicate rejection", keep, err)
+	}
+	if calls != 1 || it.index != 1 || it.hasPendingDecision {
+		t.Fatalf("after retry calls=%d index=%d pending=%t, want 1/1/false", calls, it.index, it.hasPendingDecision)
+	}
+}
+
+func TestDistinctComparerRetriesTransientFailureAtSameFallbackEntry(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(61)})
+	previous := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(62)})
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{Name: "RetryComparer", Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}}, Implementation: func([]Value) (Value, error) {
+		calls++
+		if calls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(false), nil
+	}})
+	it := &distinctTableIterator{
+		comparer: comparer,
+		fallback: []Value{previous},
+		pendingCompositeKey: row,
+		hasPendingCompositeKey: true,
+		hasPendingKey: true,
+	}
+	if _, err := it.accept(row, NewEvaluationContext()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first accept error=%v, want transient cancellation", err)
+	}
+	if calls != 1 || it.fallbackCursor != 0 || it.hasPendingDecision {
+		t.Fatalf("after failure calls=%d cursor=%d pending=%t", calls, it.fallbackCursor, it.hasPendingDecision)
+	}
+	keep, err := it.accept(row, NewEvaluationContext())
+	if err != nil || !keep {
+		t.Fatalf("retry accept keep=%t err=%v, want new distinct row", keep, err)
+	}
+	if calls != 2 || it.fallbackCursor != 0 || it.index != 1 {
+		t.Fatalf("after retry calls=%d cursor=%d index=%d, want 2/0/1", calls, it.fallbackCursor, it.index)
+	}
+}
