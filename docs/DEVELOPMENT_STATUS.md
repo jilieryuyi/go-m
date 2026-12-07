@@ -1,3 +1,10 @@
+## P10-595 — Unified List-set insertion budget arithmetic
+
+- Routed scalar-entry, fingerprint-entry, and composite-slice allocation budget sums through the checked addition helper.
+- Preserved operation context while wrapping `ErrEvaluationByteLimit`; all arithmetic remains before reservation and mutation.
+- Added `docs/P10-595.md`; existing tests cover helper overflow/negative cases and exact insertion budgets.
+- Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-551 — List membership equation criteria
 
 - Added optional `equationCriteria` to `List.Contains`, `List.ContainsAll`, and `List.ContainsAny`.
