@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"strconv"
@@ -43,18 +44,23 @@ func TestWALRecoveryAcrossIndependentProcessesConvergesOnOneQuarantineV1(t *test
 
 	const workers = 6
 	commands := make([]*exec.Cmd, 0, workers)
+	outputs := make([]*bytes.Buffer, 0, workers)
 	for i := 0; i < workers; i++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryProcessHelperV1$")
 		cmd.Env = append(os.Environ(),
 			walRecoveryProcessRoleEnvV1+"=recover",
 			walRecoveryProcessPathEnvV1+"="+path,
 		)
+		output := &bytes.Buffer{}
+		cmd.Stdout = output
+		cmd.Stderr = output
 		if err := cmd.Start(); err != nil { t.Fatalf("start recovery process %d: %v", i, err) }
 		commands = append(commands, cmd)
+		outputs = append(outputs, output)
 	}
 	for i, cmd := range commands {
-		output, err := cmd.CombinedOutput()
-		if err != nil { t.Errorf("recovery process %d failed: %v: %s", i, err, output) }
+		err := cmd.Wait()
+		if err != nil { t.Errorf("recovery process %d failed: %v: %s", i, err, outputs[i].String()) }
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
