@@ -594,7 +594,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		return nil, fmt.Errorf("Table.NestedJoin requires equally sized, non-empty key lists")
 	}
 	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
-	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported nested join kind %d", kind) }
+	// NestedJoin keeps the left row and stores its matching right rows in the
+	// nested column. LeftSemi therefore has a well-defined representation;
+	// RightSemi does not, because it would require changing the outer row side.
+	if kind < JoinKindInner || kind > JoinKindLeftSemi { return nil, fmt.Errorf("unsupported nested join kind %d", kind) }
 	if len(keyComparers) > 1 {
 		return nil, fmt.Errorf("Table.NestedJoin accepts at most one keyEqualityComparers list")
 	}
@@ -721,6 +724,8 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			include = len(matches) > 0 || kind != JoinKindInner
 		case JoinKindLeftAnti:
 			include = len(matches) == 0
+		case JoinKindLeftSemi:
+			include = len(matches) > 0
 		case JoinKindRightOuter:
 			include = len(matches) > 0
 		case JoinKindRightAnti:
