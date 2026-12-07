@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -544,5 +545,54 @@ func TestWALRecoveryJournalDirectorySyncFailureLeavesNewRecordVisibleV1(t *testi
 	if err != nil { t.Fatal(err) }
 	if len(entries) != 1 || entries[0].Name() != "journal.json" {
 		t.Fatalf("post-rename failure left temporary artifacts: %+v", entries)
+	}
+}
+
+
+func TestRecoverWALLockV1ResumesVisibleV2AfterMigrationDirectorySyncUncertainty(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256: owner.MetadataSHA256,
+		PID: owner.PID,
+		RecordedStartTicks: owner.RecordedStartTicks,
+		RecordedBootID: owner.RecordedBootID,
+		Phase: "prepared",
+	}
+	legacyBytes, err := json.Marshal(legacy)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(journalPath, legacyBytes, 0600); err != nil { t.Fatal(err) }
+	migrated, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(legacy)
+	if err != nil { t.Fatal(err) }
+	syncErr := errors.New("migration directory sync uncertain")
+	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+	ops.SyncDirectory = func(string) error { return syncErr }
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(journalPath, migrated, ops); !errors.Is(err, syncErr) {
+		t.Fatalf("migration write error=%v", err)
+	}
+	visible, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || visible.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || visible.Phase != "prepared" {
+		t.Fatalf("expected visible V2 prepared journal after uncertain sync: %+v found=%v", visible, found)
+	}
+	operationID := visible.OperationID
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err != nil {
+		t.Fatalf("restart did not resume visible V2 journal: %v", err)
+	}
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || after.Phase != "complete" || after.OperationID != operationID {
+		t.Fatalf("restart lost operation identity or failed to complete: before=%+v after=%+v found=%v", visible, after, found)
+	}
+	if !after.TimestampsEstimated {
+		t.Fatalf("restart lost the migration timestamp provenance: %+v", after)
 	}
 }
