@@ -670,3 +670,86 @@ func TestListTransformPipelinePermanentDeepStageFailureIsMemoized(t *testing.T) 
 		t.Fatal("permanently failed generator retained transform pipeline metadata")
 	}
 }
+
+
+// TestConcurrentReadersObserveSamePermanentTransformFailure verifies that a
+// terminal error from a fused transform is published once and observed by
+// every consumer waiting on the same output index.
+func TestConcurrentReadersObserveSamePermanentTransformFailure(t *testing.T) {
+	var sourceCalls atomic.Int32
+	var transformCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	failure := errors.New("shared permanent transform failure")
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls.Add(1)
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(11), true, nil
+	}
+	transform := FunctionValue(&NativeFunction{
+		Name: "ConcurrentPermanentPipelineFailure",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			if transformCalls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			return Value{}, failure
+		},
+	})
+	list := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{transform})
+
+	type result struct {
+		err error
+	}
+	results := []chan result{make(chan result, 1), make(chan result, 1)}
+	for i := range results {
+		go func(ch chan result) {
+			_, err := list.ListItem(NewEvaluationContext(), 0)
+			ch <- result{err: err}
+		}(results[i])
+	}
+	<-started
+
+	generator := list.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("second consumer did not join the in-flight failing transform")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+
+	for i, ch := range results {
+		got := <-ch
+		if !errors.Is(got.err, failure) {
+			t.Fatalf("consumer %d error = %v, want shared permanent failure", i, got.err)
+		}
+	}
+	if sourceCalls.Load() != 1 || transformCalls.Load() != 1 {
+		t.Fatalf("source/transform calls = %d/%d, want 1/1", sourceCalls.Load(), transformCalls.Load())
+	}
+	if list.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("terminal concurrent failure retained transform-pipeline metadata")
+	}
+
+	// A later reader must observe the same terminal failure without starting
+	// the source or callback again.
+	if _, err := list.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+		t.Fatalf("post-terminal read error = %v, want shared permanent failure", err)
+	}
+	if sourceCalls.Load() != 1 || transformCalls.Load() != 1 {
+		t.Fatalf("post-terminal source/transform calls = %d/%d, want 1/1", sourceCalls.Load(), transformCalls.Load())
+	}
+}
