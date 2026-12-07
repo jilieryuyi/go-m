@@ -38,6 +38,26 @@ func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *tes
 	}
 }
 
+
+func TestListSetMembershipBuilderCannotAdvanceAfterClose(t *testing.T) {
+	builder, err := newListSetMembershipBuilder(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := builder.close("intersect", 2); err != nil {
+		t.Fatalf("close builder: %v", err)
+	}
+	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(advanceErr, errListSetMembershipBuilderClosed) || done {
+		t.Fatalf("advance after close = done:%t err:%v; want closed-builder error", done, advanceErr)
+	}
+	if builder.done {
+		t.Fatal("advancing a closed builder incorrectly marked it complete")
+	}
+}
+
 func TestListSetMembershipBuilderResumesAfterByteBudgetFailure(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(
 		ListValue(NumberFromInt64(10), NumberFromInt64(20)),
