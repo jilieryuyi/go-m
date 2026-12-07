@@ -95,7 +95,7 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			// Sorting needs a shallow field slice. Reserve its backing storage before
 			// copying so large Records cannot bypass the evaluation byte limit.
 			if context != nil && len(current.record) > 0 {
-				const recordFieldScratchBytes int64 = 32
+				const recordFieldScratchBytes int64 = 128
 				count := int64(len(current.record))
 				if count > int64(^uint64(0)>>1)/recordFieldScratchBytes {
 					fingerprintErr = ErrEvaluationByteLimit
