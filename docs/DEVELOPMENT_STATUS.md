@@ -1,3 +1,10 @@
+## P10-760 — Table.View OnJoin incompatible-schema fallback
+
+- Added an M-source regression for a successful OnJoin callback that returns an incompatible table schema.
+- Confirms schema validation rejects the callback result and local LeftOuter Join fallback preserves the expected row count.
+- Regression-only; no production behavior, public API, dependency, or StandardLibraryVersion changed.
+- gofmt, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI remain unverified; no passing result is claimed.
+
 ## P10-759 — Table.View right-side OnJoin key and join-kind contract
 
 - Added a right-side M-source OnJoin contract regression.
