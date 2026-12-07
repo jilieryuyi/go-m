@@ -266,6 +266,9 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	data, err := io.ReadAll(io.LimitReader(file, 16*1024+1))
 	if err != nil { return journal, false, fmt.Errorf("read WAL recovery journal: %w", err) }
 	if len(data) > 16*1024 { return journal, false, fmt.Errorf("WAL recovery journal exceeds 16 KiB") }
+	if err := rejectDuplicateWALRecoveryJournalJSONKeysV1(data); err != nil {
+		return journal, false, fmt.Errorf("validate WAL recovery journal JSON keys: %w", err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&journal); err != nil { return journal, false, fmt.Errorf("decode WAL recovery journal: %w", err) }
