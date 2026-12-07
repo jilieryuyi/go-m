@@ -84,13 +84,22 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 		// demand for the item currently being returned. Keep it pending if
 		// cancellation or a resource limit interrupts the callback.
 		if advancePending {
-			nextState, err := invoke(args[2], []Value{state}, "next")
+			// A successful next callback is a state transition, even when its
+			// consumer is canceled immediately after the callback returns. Commit
+			// the new state before observing cancellation so a fresh consumer
+			// resumes at condition/selector instead of invoking next twice.
+			nextState, err := invokeHostFunction(args[2], []Value{state}, callContext)
 			if err != nil {
+				err = fmt.Errorf("List.Generate next: %w", err)
 				_, _, failure := fail(err)
 				return Value{}, false, failure
 			}
 			state = nextState
 			advancePending = false
+			if err := callContext.HostContext().Err(); err != nil {
+				_, _, failure := fail(err)
+				return Value{}, false, failure
+			}
 		}
 
 		if !conditionAccepted {
