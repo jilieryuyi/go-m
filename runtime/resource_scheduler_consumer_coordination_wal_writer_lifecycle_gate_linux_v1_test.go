@@ -3,7 +3,8 @@
 package runtime
 
 import (
-	"os"\n\t"os/exec"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
