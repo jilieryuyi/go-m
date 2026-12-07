@@ -126,6 +126,7 @@ func (it *fillUpTableIterator) fillReverseRow(ctx *EvaluationContext) error {
 	row := it.rows[it.nextReverse]
 	fields, err := row.FieldsWithContext(ctx)
 	if err != nil { return err }
+	if err := ctx.HostContext().Err(); err != nil { return err }
 	for i := range fields {
 		if _, fill := it.selected[fields[i].Name]; !fill { continue }
 		if fields[i].Value.Kind() == KindNull {
@@ -134,6 +135,7 @@ func (it *fillUpTableIterator) fillReverseRow(ctx *EvaluationContext) error {
 	}
 	normalized, err := RecordValue(fields...)
 	if err != nil { return err }
+	if err := ctx.HostContext().Err(); err != nil { return err }
 	// Commit the row before updating carry state; no temporary updates map.
 	it.rows[it.nextReverse] = normalized
 	for i := range fields {
