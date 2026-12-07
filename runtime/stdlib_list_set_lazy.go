@@ -24,6 +24,8 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	var outerCollected bool
 	var first Value
 	var remaining []Value
+	var pendingOuter Value
+	var hasPendingOuter bool
 	var outerIndex int64
 	var builders []listSetMembershipBuilder
 	var membership []listValueSet
@@ -38,27 +40,33 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		if callContext == nil { callContext = NewEvaluationContext() }
 		if !outerCollected {
 			for {
-				candidate, ok, nextErr := outer.NextWithContext(callContext)
-				if nextErr != nil {
-					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
-					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-					terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
-					return Value{}, false, terminalErr
+				if !hasPendingOuter {
+					candidate, ok, nextErr := outer.NextWithContext(callContext)
+					if nextErr != nil {
+						wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
+						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
+						return Value{}, false, terminalErr
+					}
+					if !ok {
+						if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+						break
+					}
+					pendingOuter = candidate
+					hasPendingOuter = true
 				}
-				if !ok {
-					if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
-					break
-				}
-				if candidate.Kind() != KindList {
+				if pendingOuter.Kind() != KindList {
 					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, ErrTypeMismatch)
 					terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
 					return Value{}, false, terminalErr
 				}
 				if outerIndex == 0 {
-					first = candidate
-				} else {
-					remaining = append(remaining, candidate)
+					first = pendingOuter
+				} else if err := appendListSetOuterInput(&remaining, pendingOuter, callContext); err != nil {
+					return Value{}, false, err
 				}
+				pendingOuter = Value{}
+				hasPendingOuter = false
 				outerIndex++
 			}
 			outerCollected = true
@@ -143,4 +151,36 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 
 func closeListSetBuildersWithError(builders []listSetMembershipBuilder, operation string, terminalErr error) error {
 	return errors.Join(terminalErr, closeListSetBuilders(builders, operation))
+}
+
+
+// appendListSetOuterInput grows the retained outer-input slice explicitly so
+// its exact backing-array growth can be reserved before allocation. The caller
+// keeps the item pending when this function returns a transient budget error.
+func appendListSetOuterInput(values *[]Value, value Value, context *EvaluationContext) error {
+	if values == nil {
+		return ErrEvaluationByteLimit
+	}
+	current := *values
+	if len(current) == cap(current) {
+		maxInt := int(^uint(0) >> 1)
+		newCapacity := cap(current) * 2
+		if newCapacity < 1 {
+			newCapacity = 1
+		}
+		if newCapacity < cap(current) || newCapacity > maxInt/int(unsafe.Sizeof(Value{})) {
+			return ErrEvaluationByteLimit
+		}
+		delta := newCapacity - cap(current)
+		bytes := int64(delta) * int64(unsafe.Sizeof(Value{}))
+		if err := context.consumeBytes(bytes); err != nil {
+			return err
+		}
+		grown := make([]Value, len(current), newCapacity)
+		copy(grown, current)
+		current = grown
+		*values = current
+	}
+	*values = append(current, value)
+	return nil
 }
