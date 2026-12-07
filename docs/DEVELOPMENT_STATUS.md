@@ -1,6 +1,6 @@
 ## P10-546 — List.Accumulate standard-library implementation
 
-- Added the `List.Accumulate(list, seed, accumulator)` intrinsic to the List module and advanced `StandardLibraryVersion` from 83 to 84.
+- Added the `List.Accumulate(list, seed, accumulator)` intrinsic to the List module, declared its `list / any / function -> any` native type signature, and advanced `StandardLibraryVersion` from 83 to 84.
 - Implemented ordered accumulation through `ListIterator.NextWithContext`, supporting eager, lazy, and generated lists while honoring the active evaluation context and row budget.
 - Added M-source coverage for numeric and text folds, empty input, list-valued state, generated input, argument validation, callback errors, and row-budget exhaustion.
 - The P10-545 cancellation-waiter test remains as an additional mixed live/canceled waiter scenario; it complements the existing 32-waiter all-canceled regression.
