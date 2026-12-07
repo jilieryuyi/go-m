@@ -4681,3 +4681,8 @@ The matching-row preparation path now shares normalized explicit comparison colu
 ## P10-668 — Incremental MatchingRows rule preparation
 
 The standard-library matching-row functions now feed their input list directly into an iterator-backed preparation path. This avoids building a second complete `[]Value` snapshot before constructing the retained rule vector. Known-length lists reserve exact rule capacity; dynamic lists grow with pre-reserved backing storage. Added tests cover generated input and early termination at the shared row budget. This is an incremental improvement: rule objects are still retained because the matching operation needs them while scanning source rows. Validation remains pending; no test pass is claimed.
+
+
+## P10-669 — Replacement normalization input budgeting
+
+Added a pre-allocation reservation for the one-element `[]Value` passed into replacement-row normalization. A boundary test verifies that an insufficient byte budget rejects the operation before the normalization constructor is invoked. This closes one explicit temporary-slice gap; it does not imply all allocations inside table normalization are newly covered. Validation remains pending.
