@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"unsafe"
 )
@@ -55,6 +56,34 @@ func TestListSetMembershipBuilderCannotAdvanceAfterClose(t *testing.T) {
 	}
 	if builder.done {
 		t.Fatal("advancing a closed builder incorrectly marked it complete")
+	}
+}
+
+
+func TestListSetMembershipBuildersCloseEarlierInputsWhenInitializationFails(t *testing.T) {
+	first := &listGeneratorData{}
+	first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(1), true, nil
+		}
+		return Value{}, false, nil
+	}
+	builders, err := newListSetMembershipBuilders(
+		[]Value{
+			{kind: KindList, listGenerator: first},
+			{kind: KindList}, // Invalid list representation fails after input 1 is initialized.
+		},
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err == nil || !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("initialize builders error = %v; want input-2 type mismatch", err)
+	}
+	if !strings.Contains(err.Error(), "List.intersect input 2") {
+		t.Fatalf("initialization error lacks failing input index: %v", err)
+	}
+	if builders != nil {
+		t.Fatalf("partially initialized builders escaped on failure: %#v", builders)
 	}
 }
 
