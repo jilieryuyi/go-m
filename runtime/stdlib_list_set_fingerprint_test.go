@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -359,5 +360,19 @@ func TestEagerCompositeFingerprintReservesRationalTemporaryBeforeFormatting(t *t
 	}
 	if got := ctx.BytesConsumed(); got != 128 {
 		t.Fatalf("bytes consumed = %d, want only the initial encoder reservation", got)
+	}
+}
+
+
+// P10-567: encoder growth must be charged before strings.Builder allocates.
+func TestEagerCompositeFingerprintReservesEncoderGrowthBeforeWrite(t *testing.T) {
+	value := ListValue(TextValue(strings.Repeat("x", 1024)))
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+
+	if _, ok, err := eagerCompositeFingerprintWithContext(value, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes consumed = %d, want only the initial 128-byte encoder reservation", got)
 	}
 }
