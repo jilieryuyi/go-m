@@ -1,3 +1,11 @@
+## P10-629 — FillUp row-buffer capacity accounting
+
+- Replaced implicit append growth with explicit, budgeted capacity expansion; old and replacement buffers remain charged during copying.
+- Added overflow guards for capacity doubling and backing-array byte calculations.
+- Retain the yielded pending row's reservation across capacity failures and context retries, avoiding duplicate charges or skipped source rows.
+- Added a regression for first-allocation budget failure followed by successful retry without a second source read.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-628 — FillUp reverse-stage memory accounting
 
 - Accounted the carry-forward map and per-row reverse working set against the active byte budget.
