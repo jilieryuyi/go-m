@@ -16,8 +16,10 @@ func TestBoundedDynamicListViewsReleaseSourceAtEnd(t *testing.T) {
 		{name: "Range", expression: "List.Range(source, 1, 2)", want: []string{"2", "3"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			sourceCalls := 0
 			source := &listGeneratorData{}
 			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				sourceCalls++
 				if index >= 5 { return Value{}, false, nil }
 				return NumberFromInt64(index + 1), true, nil
 			}
@@ -31,8 +33,10 @@ func TestBoundedDynamicListViewsReleaseSourceAtEnd(t *testing.T) {
 			if _, err := result.ListItem(NewEvaluationContext(), int64(len(test.want))); !errors.Is(err, ErrListIndexOutOfRange) {
 				t.Fatalf("terminal read = %v, want EOF", err)
 			}
-			if source.next != nil {
-				t.Fatal("bounded view retained source producer after reaching its boundary")
+			wantCalls := int64(len(test.want))
+			if test.name == "Range" { wantCalls++ } // one skipped source item
+			if int64(sourceCalls) != wantCalls {
+				t.Fatalf("source producer calls = %d, want %d; bounded view must stop at its boundary", sourceCalls, wantCalls)
 			}
 		})
 	}
