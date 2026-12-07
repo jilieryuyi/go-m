@@ -131,7 +131,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
 ) error {
 	return saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
-		ctx, directory, next, os.CreateTemp, os.Rename, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+		ctx, directory, next, func(dir, pattern string) (walRetentionAnchorTempFileV1, error) { return os.CreateTemp(dir, pattern) }, os.Rename, syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	)
 }
 
