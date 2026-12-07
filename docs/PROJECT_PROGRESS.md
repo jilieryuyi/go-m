@@ -1,3 +1,12 @@
+## P10-565 — Fingerprint scratch allocation budgeting
+
+The eager composite fingerprint encoder now reserves its initial scratch
+buffer before allocation and reserves a conservative per-field allowance
+before copying/sorting eager Record fields. Persistent index-key storage
+continues to be charged separately. Exact-budget tests were updated and a
+Record scratch-preflight regression was added. Runtime validation remains
+outstanding because CI runners are not being allocated.
+
 ## P10-564 — Cleanup of permanently aborted snapshots
 
 Added explicit recursive cleanup for `distinctSnapshotState`. Permanent
