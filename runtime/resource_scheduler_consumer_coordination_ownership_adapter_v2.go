@@ -360,7 +360,8 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommit(
 	snapshot, err := s.store.Load(ctx)
 	if err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
 	for _, effect := range snapshot.Effects {
-		if effect.GroupID == groupID && effect.TaskID == taskID && effect.WALSequence == sequence {
+		if effect.GroupID == groupID && effect.TaskID == taskID &&
+			effect.WALStreamID == "" && effect.WALSequence == sequence {
 			return cloneResourceRecoveryTaskConsumerFencedEffect(effect), true, nil
 		}
 	}
@@ -406,7 +407,29 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) LastCommitted
 	if err != nil { return 0, err }
 	var last uint64
 	for _, effect := range snapshot.Effects {
-		if effect.GroupID == groupID && effect.TaskID == taskID && effect.WALSequence > last {
+		if effect.GroupID == groupID && effect.TaskID == taskID &&
+			effect.WALStreamID == "" && effect.WALSequence > last {
+			last = effect.WALSequence
+		}
+	}
+	return last, nil
+}
+
+// LastCommittedWALSequenceForStream returns the highest committed sequence
+// in one explicit stream namespace for a task.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) LastCommittedWALSequenceForStream(
+	ctx context.Context, groupID, taskID, streamID string,
+) (uint64, error) {
+	if s == nil || s.store == nil { return 0, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return 0, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return 0, err }
+	if groupID == "" || taskID == "" || streamID == "" { return 0, fmt.Errorf("WAL stream watermark identity must not be empty") }
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return 0, err }
+	var last uint64
+	for _, effect := range snapshot.Effects {
+		if effect.GroupID == groupID && effect.TaskID == taskID &&
+			effect.WALStreamID == streamID && effect.WALSequence > last {
 			last = effect.WALSequence
 		}
 	}
