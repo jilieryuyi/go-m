@@ -400,3 +400,31 @@ func TestEagerCompositeFingerprintPreflightsRationalEncoderBeforeFormatting(t *t
 		t.Fatalf("bytes consumed = %d, want only initial encoder reservation before formatting", got)
 	}
 }
+
+
+// Nested Record copies are separate scratch allocations and must each be
+// reserved before their corresponding shallow copy is made.
+func TestEagerCompositeFingerprintReservesNestedRecordSortScratch(t *testing.T) {
+	inner, err := RecordValue(
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := RecordValue(RecordField{Name: "nested", Value: inner})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oneRecordScratch := distinctFingerprintRecordFieldScratchBytes
+	limit := int64(128) + oneRecordScratch*3 - 1
+	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
+	if _, ok, err := eagerCompositeFingerprintWithContext(outer, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fingerprint = (ok=%t, err=%v), want nested Record scratch byte-limit error", ok, err)
+	}
+	wantConsumed := int64(128) + oneRecordScratch
+	if got := ctx.BytesConsumed(); got != wantConsumed {
+		t.Fatalf("bytes consumed = %d, want %d after reserving only outer Record scratch", got, wantConsumed)
+	}
+}
