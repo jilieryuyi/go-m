@@ -142,39 +142,11 @@ func listContainsValueWithCriteria(list, wanted, keySelector, comparer Value, co
 			return false, nil
 		}
 
-		left, right := candidate, wanted
-		if keySelector.Kind() == KindFunction {
-			left, err = invokeHostFunction(keySelector, []Value{candidate}, context)
-			if err == nil {
-				if cancelErr := context.HostContext().Err(); cancelErr != nil {
-					err = cancelErr
-				} else {
-					right, err = invokeHostFunction(keySelector, []Value{wanted}, context)
-				}
-			}
-			if err != nil {
-				return false, fmt.Errorf("source item %d key selection: %w", index, err)
-			}
+		equal, compareErr := listValuesEqualWithCriteria(candidate, wanted, keySelector, comparer, context, operation, false)
+		if compareErr != nil {
+			return false, fmt.Errorf("source item %d comparison: %w", index, compareErr)
 		}
 
-		equal := false
-		if comparer.Kind() == KindFunction {
-			var comparison Value
-			comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
-			if err == nil {
-				var sign int
-				sign, err = comparisonResultSign(comparison, operation)
-				equal = sign == 0
-			}
-		} else {
-			equal, err = valuesEqualWithContext(left, right, context)
-		}
-		if err != nil {
-			return false, fmt.Errorf("source item %d comparison: %w", index, err)
-		}
-		if err := context.HostContext().Err(); err != nil {
-			return false, err
-		}
 		if equal {
 			return true, nil
 		}

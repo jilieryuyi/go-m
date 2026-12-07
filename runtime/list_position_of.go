@@ -61,43 +61,11 @@ func listPositionOfValue(list, value, occurrence, equationCriteria Value, contex
 			}
 		}
 
-		left, right := candidate, value
-		if keySelector.Kind() == KindFunction {
-			left, err = invokeHostFunction(keySelector, []Value{candidate}, context)
-			if err == nil {
-				if cancelErr := context.HostContext().Err(); cancelErr != nil {
-					err = cancelErr
-				} else {
-					right, err = invokeHostFunction(keySelector, []Value{value}, context)
-				}
-			}
-			if err != nil {
-				return Value{}, fmt.Errorf("%s item %d key selection: %w", operation, index, err)
-			}
+		equal, compareErr := listValuesEqualWithCriteria(candidate, value, keySelector, comparer, context, operation, true)
+		if compareErr != nil {
+			return Value{}, fmt.Errorf("%s item %d comparison: %w", operation, index, compareErr)
 		}
 
-		equal := false
-		if comparer.Kind() == KindFunction {
-			var comparison Value
-			comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
-			if err == nil {
-				if logical, ok := comparison.Logical(); ok {
-					equal = logical
-				} else {
-					var sign int
-					sign, err = comparisonResultSign(comparison, operation)
-					equal = sign == 0
-				}
-			}
-		} else {
-			equal, err = valuesEqualWithContext(left, right, context)
-		}
-		if err != nil {
-			return Value{}, fmt.Errorf("%s item %d comparison: %w", operation, index, err)
-		}
-		if err := context.HostContext().Err(); err != nil {
-			return Value{}, err
-		}
 		if equal {
 			switch mode {
 			case 0:
