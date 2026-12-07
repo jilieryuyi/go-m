@@ -29063,3 +29063,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Tests cancel during source production, expect `context.Canceled`, then retry and verify the correct first visible element.
 - Reviewed cursor boundaries: FirstN/Take rely on ListIterator's post-read cancellation check; Range increments `skipped` only after successful iterator advancement.
 - Production implementation unchanged; regression tests committed. Formatting, focused/full tests, race, vet, and exact-HEAD CI remain unverified.
+
+
+## P10-516 — List slice differential and iterator lifecycle tests
+
+- Added finite-vs-dynamic differential tests for FirstN, Take, Skip, RemoveFirstN, and Range.
+- Added iterator tests for idempotent Close, cursor isolation over a shared generator, and dynamic Remaining/EOF behavior.
+- Production code unchanged; this batch strengthens the executable contract around streaming List adapters. Validation commands and exact-HEAD CI remain unverified.
