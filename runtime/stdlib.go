@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 95
+const StandardLibraryVersion = 96
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -520,6 +520,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return NumberFromInt64(count), nil
 			}),
 			stdlibFunctionWithOptional("Table.Buffer", []string{"table", "options"}, []int{1}, tableBuffer),
+			stdlibFunction("Table.StopFolding", []string{"table"}, tableUnary, tableStopFolding),
 			stdlibFunction("Table.Column", []string{"table", "column"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
