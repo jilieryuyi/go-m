@@ -27,8 +27,7 @@ type fillUpTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
-	retainedContext *EvaluationContext
-	retainedBytes int64
+	reservation evaluationByteReservation
 	rowsCapacityBytes int64
 	pendingRowReserved bool
 	previousStateReserved bool
@@ -100,7 +99,7 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 	it.rows = rows
 	if it.rowsCapacityBytes > 0 {
 		it.retainedContext.releaseBytes(it.rowsCapacityBytes)
-		it.retainedBytes -= it.rowsCapacityBytes
+		it.reservation.bytes -= it.rowsCapacityBytes
 	}
 	it.rowsCapacityBytes = newCapacityBytes
 	return nil
@@ -110,25 +109,7 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 // the outstanding reservation rather than silently treating previously
 // buffered rows as free memory.
 func (it *fillUpTableIterator) reserveRetainedBytes(ctx *EvaluationContext, additional int64) error {
-	if ctx == nil { return ErrEvaluationByteLimit }
-	if additional < 0 || it.retainedBytes > int64(^uint64(0)>>1)-additional {
-		return fmt.Errorf("Table.FillUp retained buffer size overflow")
-	}
-	if it.retainedContext != ctx {
-		if it.retainedContext != nil && it.retainedBytes > 0 {
-			it.retainedContext.releaseBytes(it.retainedBytes)
-		}
-		it.retainedContext = nil
-		if it.retainedBytes > 0 {
-			if err := ctx.consumeBytes(it.retainedBytes); err != nil { return err }
-		}
-		it.retainedContext = ctx
-	}
-	if additional > 0 {
-		if err := ctx.consumeBytes(additional); err != nil { return err }
-		it.retainedBytes += additional
-	}
-	return nil
+	return it.reservation.Reserve(ctx, additional)
 }
 
 func (it *fillUpTableIterator) fillReverse(ctx *EvaluationContext) error {
@@ -212,11 +193,7 @@ func (it *fillUpTableIterator) Close() error {
 	it.closed = true
 	it.rows = nil
 	it.output = nil
-	if it.retainedContext != nil && it.retainedBytes > 0 {
-		it.retainedContext.releaseBytes(it.retainedBytes)
-	}
-	it.retainedContext = nil
-	it.retainedBytes = 0
+	it.reservation.Release()
 	it.rowsCapacityBytes = 0
 	it.previousStateReserved = false
 	it.previous = nil
