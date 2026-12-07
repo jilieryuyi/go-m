@@ -135,8 +135,8 @@ func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 	equal, err := iterator.compareFallbackCandidate(candidateOne, ctx)
 	if err != nil { t.Fatal(err) }
 	if equal { t.Fatal("candidate with mismatching second key unexpectedly matched") }
-	if !iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
-		t.Fatal("expected only the first key to be cached after second-key mismatch")
+	if !iterator.fallbackLeftKeyValueReady[0] || !iterator.fallbackLeftKeyValueReady[1] {
+		t.Fatal("expected both reached key values to be cached after second-key mismatch")
 	}
 
 	iterator.candidateIndex = 1
