@@ -7077,3 +7077,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Add exact budget-boundary coverage proving rejection occurs before allocation.
 4. Continue auditing per-rule column snapshots and temporary criterion materialization; do not assume this reservation covers all preparation allocations.
 5. Run gofmt, focused matching-row budget tests, full tests, race, vet, and exact-HEAD CI when a functioning runner is available.
+
+
+## P10-666 — Matching-row criteria and fallback snapshot accounting
+
+1. Normalize explicit text/list criteria once per operation and share the immutable column-name slice across rules.
+2. Reserve the comparison-name slice and list-to-Value staging vector before materialization.
+3. Reserve default-criteria RecordField snapshots and derived column-name slices before forcing lookup fields.
+4. Remove avoidable per-rule copies and duplicate-detection map allocation.
+5. Verify exact-budget admission and fail-before-force behavior; continue with cancellation, malformed criteria, and high-cardinality stress coverage.
