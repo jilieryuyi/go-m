@@ -10,12 +10,10 @@ import (
 	"strings"
 )
 
-const resourceRecoveryTaskConsumerWALReaderGateRecoveryLockV1 = ".wal-retention.readers.gate.recovery.lock"
-
 // RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1 removes a gate only
 // when its recorded process instance is proven stale. Legacy PID-only and
 // unverifiable lock records are deliberately retained.
-func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (bool, error) {
+func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (recovered bool, retErr error) {
 	if directory == "" {
 		return false, fmt.Errorf("empty WAL reader gate recovery directory")
 	}
@@ -27,14 +25,13 @@ func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (b
 		return false, fmt.Errorf("create WAL reader gate recovery directory: %w", err)
 	}
 
-	// Serialize recovery attempts independently from the gate being recovered.
-	recoveryLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(
-		filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderGateRecoveryLockV1),
-	)
+	// Use a kernel-managed advisory lock: unlike O_EXCL, flock ownership is
+	// released automatically if the recovering process crashes.
+	releaseGuard, err := acquireResourceRecoveryTaskConsumerWALGateRecoveryGuardV1(absolute)
 	if err != nil {
-		return false, fmt.Errorf("acquire WAL reader gate recovery lock: %w", err)
+		return false, fmt.Errorf("acquire WAL reader gate recovery guard: %w", err)
 	}
-	defer func() { _ = recoveryLock.release() }()
+	defer func() { retErr = errors.Join(retErr, releaseGuard()) }()
 
 	gatePath := filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderGateV1)
 	info, err := os.Lstat(gatePath)
