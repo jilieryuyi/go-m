@@ -1,3 +1,10 @@
+## P10-547 — List.MatchesAll and List.MatchesAny
+
+- Added both predicate-quantifier intrinsics to the List module with native signatures `list / function -> logical`; advanced `StandardLibraryVersion` from 84 to 85.
+- Implemented source-order streaming evaluation through `ListIterator.NextWithContext`, with short-circuit behavior and indexed source/predicate diagnostics.
+- Added M-source tests for universal/existential semantics, empty inputs, generated lists, short-circuiting before a later error, invalid arguments/results, and predicate error propagation.
+- Added `docs/P10-547.md`. Formatting, focused/full Go tests, race, vet, and exact-HEAD CI remain unverified in this editing workflow; no pass is claimed.
+
 ## P10-546 — List.Accumulate standard-library implementation
 
 - Added the `List.Accumulate(list, seed, accumulator)` intrinsic to the List module, declared its `list / any / function -> any` native type signature, and advanced `StandardLibraryVersion` from 83 to 84.
