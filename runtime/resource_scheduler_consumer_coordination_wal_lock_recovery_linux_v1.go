@@ -31,11 +31,26 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(
 	return recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, expected, readIdentity, syncResourceRecoveryTaskConsumerWALDirectoryV1)
 }
 
+type resourceRecoveryTaskConsumerWALRecoveryHooksV1 struct {
+	AfterQuarantineLink func(string) error
+	AfterOriginalUnlink func(string) error
+}
+
 func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	path string,
 	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
 	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
 	syncDirectory func(string) error,
+) (string, error) {
+	return recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, expected, readIdentity, syncDirectory, resourceRecoveryTaskConsumerWALRecoveryHooksV1{})
+}
+
+func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
+	path string,
+	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
+	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
+	syncDirectory func(string) error,
+	hooks resourceRecoveryTaskConsumerWALRecoveryHooksV1,
 ) (quarantinePath string, retErr error) {
 	if path == "" { return "", fmt.Errorf("WAL lock path must not be empty") }
 	if readIdentity == nil { return "", fmt.Errorf("WAL process identity reader must not be nil") }
@@ -168,6 +183,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 		}
 		quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
 		if err != nil { return quarantinePath, err }
+		if hooks.AfterQuarantineLink != nil {
+			if err := hooks.AfterQuarantineLink(quarantinePath); err != nil { return quarantinePath, fmt.Errorf("after quarantine link hook: %w", err) }
+		}
 	}
 	journal.Phase = "quarantined"
 	journal.QuarantineName = filepath.Base(quarantinePath)
@@ -184,6 +202,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	}
 	if err := os.Remove(absolute); err != nil {
 		return quarantinePath, fmt.Errorf("remove original WAL lock after quarantine: %w", err)
+	}
+	if hooks.AfterOriginalUnlink != nil {
+		if err := hooks.AfterOriginalUnlink(quarantinePath); err != nil { return quarantinePath, fmt.Errorf("after original WAL lock unlink hook: %w", err) }
 	}
 	journal.Phase = "original-removed"
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
