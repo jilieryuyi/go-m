@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-379 — Deterministic unlink and directory-sync failure recovery
+
+- Refactored the public finalizer through a private operation-injected implementation; production defaults remain `os.Remove` and the existing directory fsync helper.
+- Added injected second-unlink failure coverage: first file removed, second retained, intent remains ManifestPublished, restart retry completes idempotently.
+- Added injected post-unlink directory-sync failure coverage: files are absent while intent remains ManifestPublished; restart retry re-syncs and commits.
+- No successful exact-HEAD CI or local Go test execution is available. GitHub Actions continues to terminate before exposing step records/logs.
+- See [P10-379](P10-379.md).
+
 ## P10-378 — Two file-backed WAL retention rounds across restarts
 
 - Added an executor-level integration test using file-backed Manifest and coordination stores.
