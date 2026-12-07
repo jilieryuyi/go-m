@@ -1,3 +1,12 @@
+## P10-409 — Legacy WAL recovery journal phase migration matrix
+
+- Added table-driven coverage for all four supported version 1 recovery phases: prepared, quarantined, original-removed, and complete.
+- Verifies estimated timestamps are populated only for phases already reached, the operation ID is valid, and the legacy lock identity and recovery state remain unchanged.
+- Every migrated phase is passed through the strict version 2 journal writer; unknown legacy phases are rejected.
+- Commit: 6782dcbc4f4cd44702d7366f254a1db74ff3b624 (test), with this record committed at 76723018fa8d5bcb18a5e900ef712fad7b5208dd.
+- Exact-HEAD CI and local Go tests remain unverified; no passing result is claimed.
+- See [P10-409](P10-409.md).
+
 ## P2-04 — Generalized identifier source fidelity
 
 - Added regression fixtures for digit-prefixed, dotted, and reserved-keyword generalized field names in both record expressions and record type declarations.
