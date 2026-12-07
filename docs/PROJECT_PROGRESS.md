@@ -4096,3 +4096,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added iterator close idempotence, independent cursor isolation, and dynamic Remaining/EOF tests.
 - This remains reliability/test infrastructure work; overall project estimate stays approximately 38% (33–43%, low confidence).
 - No production behavior changed. Formatting, tests, race, vet, and exact-HEAD CI remain unverified.
+
+
+## 2026-12-07 P10-517 — Dynamic Range boundary coverage
+
+- Added boundary tests for zero count, exact EOF offsets, omitted count, explicit count, and out-of-range dynamic offsets.
+- Captured the intended eager-versus-lazy validation difference between finite and dynamic sources.
+- No production behavior changed; overall project estimate remains approximately 38% (33–43%, low confidence).
+- Test execution, formatting, race, vet, and exact-HEAD CI remain unverified.
