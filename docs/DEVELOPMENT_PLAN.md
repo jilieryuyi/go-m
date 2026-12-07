@@ -1,3 +1,7 @@
+## P10-771 — validating iterator retry and terminal error invariants
+
+Added shared validating-wrapper coverage for retained-row retry after cancellation, exactly-once cleanup, and joined/cached terminal errors. Next audit fused filter/project/transform/distinct wrappers for the same lifecycle invariants and add targeted regressions where behavior differs.
+
 ## P10-770 — Table.View evaluation and cleanup error composition
 
 Completed regression coverage for joined evaluation/cleanup errors, cached terminal causes, exactly-once upstream cleanup, and cleanup panics. Next audit validating and other iterator wrappers for the same invariants, especially transient cancellation retryability and permanent-failure cleanup.
