@@ -1,3 +1,13 @@
+## P10-708 — Reduce build-index map lookups and verify capacity accounting
+
+The streaming Join build loop now retrieves a hash bucket and its existence flag with one map lookup instead of two. This removes one redundant directory lookup per hashable build row for both unique-key and duplicate-key distributions, without changing bucket allocation, insertion order, reservations, or fallback semantics.
+
+Added a capacity-boundary parity matrix for hashable and composite-fallback indexes at 1, 2, 3, 4, 8, 9, 16, 17, 32, 33, 64, 65, and 129 build rows. Each case compares the runtime's retained byte charge with EstimateJoinBuildMemory and verifies Close returns the charge to zero. Expanded streaming Join benchmarks with all-duplicate and two-key scalar distributions to complement the existing unique and moderate-duplicate cases.
+
+Compatibility: no public API, output semantics, reservation ownership, or dependency changes.
+
+Validation: implementation, boundary tests, benchmark scenarios, and progress entry committed. Go formatting and test execution remain unverified in this session; the previously observed Actions runner startup failures are not treated as code test results.
+
 ## P10-707 — Skip redundant Right Semi hash-bucket probes
 
 Added a Right Semi Join fast path for repeated hashable probe keys. Once every build-row index in a hash bucket is already marked as matched, later probes with that same bucket cannot add any row to the Right Semi output. The uninstrumented iterator now skips those redundant candidate comparisons. The stats-enabled path deliberately retains full comparisons so CandidatePairs continues to represent actual candidate work.
