@@ -151,6 +151,7 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				if snapshotErr != nil {
 					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
 					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					snapshotState.abort()
 					terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
 						return Value{}, false, terminalErr
 				}
