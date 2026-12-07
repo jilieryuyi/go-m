@@ -851,9 +851,22 @@ func NewStandardLibrary() (map[string]Value, error) {
 						if err != nil { return Value{}, fmt.Errorf("Table.Distinct equationCriteria: %w", err) }
 						if len(keys) == 0 { return Value{}, fmt.Errorf("Table.Distinct equationCriteria must not be empty") }
 					}
-					result, err = table.DistinctLazy(keys...)
+					if err == nil {
+						columns := keys
+						if len(columns) == 0 {
+							columns = make([]string, len(table.columns))
+							for i, column := range table.columns { columns[i] = column.Name }
+						}
+						values := make([]Value, len(columns))
+						for i, name := range columns { values[i] = TextValue(name) }
+						argument := ListValue(values...)
+						result, err = tableViewApplyOperation(table, tableViewHandlerValue(table, "OnDistinct"), argument, ctx, func() (*Table, error) {
+							return table.DistinctLazy(keys...)
+						})
+					}
 				}
 				if err != nil { return Value{}, err }
+				if result == nil { return Value{}, fmt.Errorf("Table.Distinct produced no table") }
 				return TableValue(result), nil
 			}),
 		},
