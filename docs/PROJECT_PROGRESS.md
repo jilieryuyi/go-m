@@ -4622,3 +4622,14 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added a regression for a two-argument equationCriteria comparer that returns true while canceling the caller; retry publishes the replacement and the comparer invocation count remains one.
 - This change covers the comparer callback's completed-result boundary. Stateful progress inside a multi-stage unary key-selector comparison and detailed lazy-field substeps remain separate audit targets.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-566 — Unary matching key-selector staged resume
+
+- Extended matching-row iterator state to retain the source-row key and lookup-row key independently for one-argument `equationCriteria` selectors.
+- A successful source-key selector that cancels the caller is now committed before returning cancellation. A fresh-context retry proceeds to the lookup-key selector instead of invoking the source selector again.
+- The lookup-key selector has the same independent commit boundary. Once both keys exist, equality is evaluated and the rule decision is committed by the existing match-result checkpoint.
+- Added a regression test that cancels from the first selector call and verifies the resumed operation invokes exactly one selector for each row and produces the replacement.
+- The iterator Close path clears both staged keys and their presence flags.
+- Multi-field non-function equality still needs finer-grained checkpoints around lazy field materialization and value comparison; this increment does not claim that entire path is cancellation-resumable.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
