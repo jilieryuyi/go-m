@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"strings"
 	"time"
 )
 
@@ -623,5 +624,135 @@ func TestCanceledWaitingIteratorDoesNotCancelSharedProducer(t *testing.T) {
 	}
 	if got := producerCalls.Load(); got != 1 {
 		t.Fatalf("producer calls after cache read = %d, want one", got)
+	}
+}
+
+
+// TestListGeneratorTransientBudgetFailureCanBeRetried verifies that a
+// context-scoped resource failure is not memoized as a permanent generator
+// error and a later consumer can retry the same index.
+func TestListGeneratorTransientBudgetFailureCanBeRetried(t *testing.T) {
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls.Add(1)
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		if calls.Load() == 1 {
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		return NumberFromInt64(781), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	first, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := first.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("first attempt = (ok=%t, err=%v), want row limit", ok, err)
+	}
+	if generator.err != nil || generator.next == nil {
+		t.Fatalf("transient failure poisoned generator: err=%v next-nil=%t", generator.err, generator.next == nil)
+	}
+
+	retry, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, ok, err := retry.Next()
+	if err != nil || !ok || item.String() != "781" {
+		t.Fatalf("retry = (%v, %t, %v), want (781, true, nil)", item, ok, err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("producer calls = %d, want two attempts", got)
+	}
+}
+
+// TestListGeneratorPermanentFailureIsMemoized verifies that a source failure
+// is published once and releases the producer closure after becoming terminal.
+func TestListGeneratorPermanentFailureIsMemoized(t *testing.T) {
+	permanentErr := errors.New("source is permanently unavailable")
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls.Add(1)
+		return Value{}, false, permanentErr
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		iterator, err := NewListIterator(list, NewEvaluationContext())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok, gotErr := iterator.Next()
+		if !errors.Is(gotErr, permanentErr) || ok {
+			t.Fatalf("attempt %d = (ok=%t, err=%v), want memoized source error", attempt, ok, gotErr)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one memoized failure", got)
+	}
+	if generator.err == nil || generator.next != nil || generator.pipeline != nil {
+		t.Fatalf("terminal failure did not release producer state: err=%v next=%t pipeline=%t", generator.err, generator.next != nil, generator.pipeline != nil)
+	}
+}
+
+// TestListGeneratorPanicBecomesMemoizedTerminalFailure verifies that a panic
+// cannot strand the generator in its generating state or trigger repeated work.
+func TestListGeneratorPanicBecomesMemoizedTerminalFailure(t *testing.T) {
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls.Add(1)
+		panic("broken extension")
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		iterator, err := NewListIterator(list, NewEvaluationContext())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok, gotErr := iterator.Next()
+		if gotErr == nil || !strings.Contains(gotErr.Error(), "list generator panic: broken extension") || ok {
+			t.Fatalf("attempt %d = (ok=%t, err=%v), want recovered panic", attempt, ok, gotErr)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one recovered and memoized panic", got)
+	}
+	if generator.generating || generator.err == nil || generator.next != nil {
+		t.Fatalf("panic left invalid terminal state: generating=%t err=%v next=%t", generator.generating, generator.err, generator.next != nil)
+	}
+}
+
+// TestListGeneratorEOFIsMemoizedAndReleasesProducer verifies that exhaustion
+// is a shared terminal state and does not retain the generator callback.
+func TestListGeneratorEOFIsMemoizedAndReleasesProducer(t *testing.T) {
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls.Add(1)
+		return Value{}, false, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		iterator, err := NewListIterator(list, NewEvaluationContext())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, gotErr := iterator.Next(); gotErr != nil || ok {
+			t.Fatalf("attempt %d = (ok=%t, err=%v), want EOF", attempt, ok, gotErr)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one memoized EOF", got)
+	}
+	if !generator.done || generator.next != nil || generator.pipeline != nil {
+		t.Fatalf("EOF did not release producer state: done=%t next=%t pipeline=%t", generator.done, generator.next != nil, generator.pipeline != nil)
 	}
 }
