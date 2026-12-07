@@ -1,3 +1,7 @@
+## P10-581 — Transferred membership index survives builder teardown
+
+Extended the ownership-transfer regression to close the completed builder after the index has been transferred, then execute Intersect with the transferred index and verify the expected ordered values. This checks that builder teardown does not invalidate the new owner. The regression is committed; exact-HEAD Go formatting, unit, race, and vet runs remain unverified.
+
 ## P10-580 — Explicit lazy membership-index ownership transfer
 
 Extracted the completed-index handoff into `takeListSetMembershipIndex` and added a regression that drives a membership builder through EOF, verifies its map field is cleared, and proves the transferred index still produces the expected Intersect output. This makes the memory-lifetime optimization directly testable. Exact-HEAD gofmt, unit, race, and vet validation remain unconfirmed.
