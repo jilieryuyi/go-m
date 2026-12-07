@@ -133,3 +133,67 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 	}
 	return nil
 }
+
+func sameWALRotationCleanupIdentityV1(a, b ResourceRecoveryTaskConsumerWALRotationCleanupV1) bool {
+	return a.RotationID == b.RotationID &&
+		a.TargetGeneration == b.TargetGeneration &&
+		a.ActiveFileName == b.ActiveFileName &&
+		a.ActiveCreationToken == b.ActiveCreationToken &&
+		a.TargetManifestHash == b.TargetManifestHash
+}
+
+// prepareWALRotationCleanupForCommittedIntentV1 durably transfers the
+// committed rotation's ownership proof into an independent cleanup tombstone.
+// The tombstone is installed before the rotation intent can be unlinked.
+func prepareWALRotationCleanupForCommittedIntentV1(
+	ctx context.Context,
+	directory string,
+	intent ResourceRecoveryTaskConsumerWALRotationIntentV1,
+	manifest ResourceRecoveryTaskConsumerWALManifestV1,
+) error {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup preparation context") }
+	if err := ctx.Err(); err != nil { return err }
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
+		return fmt.Errorf("cannot prepare ownership cleanup for an uncommitted rotation")
+	}
+	if intent.ActiveCreationToken == "" {
+		// Legacy rotations did not carry an ownership token and therefore
+		// cannot safely authorize deletion of a sidecar.
+		return nil
+	}
+	if intent.TargetManifestHash == ([32]byte{}) {
+		return fmt.Errorf("token-bound rotation has no target Manifest digest; refusing cleanup preparation")
+	}
+	if !walManifestMatchesRotationIntentTargetV1(manifest, intent) {
+		return fmt.Errorf("authoritative Manifest does not match committed rotation cleanup identity")
+	}
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil { return fmt.Errorf("digest authoritative Manifest for cleanup tombstone: %w", err) }
+	if digest != intent.TargetManifestHash {
+		return fmt.Errorf("authoritative Manifest digest differs from committed rotation; refusing cleanup preparation")
+	}
+	if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
+		return fmt.Errorf("verify ownership proof before cleanup tombstone: %w", err)
+	}
+	next := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
+	}
+	current, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
+	if loadErr == nil {
+		if !sameWALRotationCleanupIdentityV1(current, next) {
+			return fmt.Errorf("another WAL rotation cleanup tombstone is still pending")
+		}
+		return nil
+	}
+	if !os.IsNotExist(loadErr) { return fmt.Errorf("load existing WAL rotation cleanup tombstone: %w", loadErr) }
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory, next); err != nil {
+		return fmt.Errorf("persist ownership cleanup tombstone before intent retirement: %w", err)
+	}
+	return nil
+}
