@@ -172,3 +172,42 @@ func TestNestedJoinReleasesInputSnapshotsWhenRightMaterializationFails(t *testin
 		t.Fatalf("bytes after right snapshot admission failure = %d; want 0", got)
 	}
 }
+
+
+func TestNestedJoinCancellationReleasesSnapshotsAndIndexBeforeRetry(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	)
+	rightKeyCalls := 0
+	right := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		rows: []Value{lazyRecordValue([]LazyRecordField{
+			{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				rightKeyCalls++
+				return NumberFromInt64(7), nil
+			})},
+		})},
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, err := left.NestedJoin(cancelled, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled NestedJoin error = %v; want context.Canceled", err)
+	}
+	if got := cancelled.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cancelled NestedJoin = %d; want 0", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 100, 4096)
+	result, err := left.NestedJoin(retry, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil {
+		t.Fatalf("fresh-context retry after cancellation: %v", err)
+	}
+	if result.RowCount() != 1 {
+		t.Fatalf("retry result rows = %d; want 1", result.RowCount())
+	}
+	if rightKeyCalls != 1 {
+		t.Fatalf("right key evaluations = %d; want cached single successful evaluation", rightKeyCalls)
+	}
+}
