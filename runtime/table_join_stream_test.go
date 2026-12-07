@@ -458,7 +458,7 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 
 
 func TestStreamJoinCloseReleasesCompositeProbeCacheReservationExactlyOnce(t *testing.T) {
-	source := &countingJoinIterator{}
+	source := &closeTrackingJoinIterator{}
 	owner := NewEvaluationContext()
 	cacheBytes, err := tableJoinProbeKeyCacheBytes(3)
 	if err != nil { t.Fatal(err) }
