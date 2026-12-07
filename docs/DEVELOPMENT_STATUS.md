@@ -28731,3 +28731,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Legacy tokenless intents preserve compatibility but do not authorize sidecar cleanup. No sidecar deletion is enabled in this milestone.
 - Added tests for identity binding, idempotence, wrong Manifest, mismatched owner token, and tombstone-before-intent-unlink ordering.
 - Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed. See docs/P10-461.md.
+
+
+- Follow-up hardening: cleanup preparation now recognizes an existing matching tombstone before requiring the sidecar to exist. This preserves replay when a crash occurs after sidecar unlink but before the `SidecarRemoved` phase is durably advanced. Added a regression for that exact window.
