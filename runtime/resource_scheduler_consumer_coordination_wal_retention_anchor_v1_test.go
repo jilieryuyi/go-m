@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"path/filepath"
 	"testing"
 	"time"
@@ -293,5 +294,96 @@ func TestWALRetentionAnchorV1SaveRejectsRehashedCreatedAtRegression(t *testing.T
 	}
 	if loaded != first {
 		t.Fatalf("rejected save changed persisted anchor: got %+v, want %+v", loaded, first)
+	}
+}
+
+
+type injectedWALRetentionAnchorTempFileV1 struct {
+	*os.File
+	failPoint string
+}
+
+func (f *injectedWALRetentionAnchorTempFileV1) Chmod(mode os.FileMode) error {
+	if f.failPoint == "chmod" { return errors.New("injected anchor chmod failure") }
+	return f.File.Chmod(mode)
+}
+func (f *injectedWALRetentionAnchorTempFileV1) Write(data []byte) (int, error) {
+	if f.failPoint == "write" { return 0, errors.New("injected anchor write failure") }
+	return f.File.Write(data)
+}
+func (f *injectedWALRetentionAnchorTempFileV1) Sync() error {
+	if f.failPoint == "file sync" { return errors.New("injected anchor file sync failure") }
+	return f.File.Sync()
+}
+func (f *injectedWALRetentionAnchorTempFileV1) Close() error {
+	err := f.File.Close()
+	if f.failPoint == "close" { return errors.Join(err, errors.New("injected anchor close failure")) }
+	return err
+}
+
+func TestWALRetentionAnchorV1RecoversAtomicPublicationFailures(t *testing.T) {
+	failurePoints := []string{"create temp", "chmod", "write", "file sync", "close", "rename", "directory sync"}
+	for _, failurePoint := range failurePoints {
+		t.Run(failurePoint, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			now := time.Now().UTC()
+			proof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+				StreamID: "anchor-failure-stream", ThroughSequence: 8,
+				WALPrefixHash: [32]byte{0x81}, CheckpointRevision: 5,
+				SnapshotRevision: 6, ProofHash: [32]byte{0x82},
+			}
+			anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 3, nil, now)
+			if err != nil { t.Fatal(err) }
+
+			createTemp := func(directory, pattern string) (walRetentionAnchorTempFileV1, error) {
+				if failurePoint == "create temp" { return nil, errors.New("injected anchor temp creation failure") }
+				file, err := os.CreateTemp(directory, pattern)
+				if err != nil { return nil, err }
+				return &injectedWALRetentionAnchorTempFileV1{File: file, failPoint: failurePoint}, nil
+			}
+			renameFile := func(oldPath, newPath string) error {
+				if failurePoint == "rename" { return errors.New("injected anchor rename failure") }
+				return os.Rename(oldPath, newPath)
+			}
+			syncDirectory := func(directory string) error {
+				if failurePoint == "directory sync" { return errors.New("injected anchor directory sync failure") }
+				return syncResourceRecoveryTaskConsumerWALDirectoryV1(directory)
+			}
+
+			err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
+				ctx, dir, anchor, createTemp, renameFile, syncDirectory,
+			)
+			if err == nil { t.Fatal("injected anchor persistence failure was ignored") }
+
+			anchorPath := filepath.Join(dir, ".wal-retention.anchor.json")
+			persisted, loadErr := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+			if failurePoint == "directory sync" {
+				if loadErr != nil { t.Fatalf("renamed Anchor must be readable despite uncertain directory durability: %v", loadErr) }
+				if persisted != anchor { t.Fatalf("published Anchor differs: got %+v want %+v", persisted, anchor) }
+			} else if !errors.Is(loadErr, os.ErrNotExist) {
+				t.Fatalf("Anchor appeared before successful atomic rename: anchor=%+v err=%v", persisted, loadErr)
+			}
+			if failurePoint != "directory sync" {
+				entries, readErr := os.ReadDir(dir)
+				if readErr != nil { t.Fatal(readErr) }
+				for _, entry := range entries {
+					if strings.HasPrefix(entry.Name(), ".wal-retention.anchor-") {
+						t.Fatalf("temporary Anchor file leaked after failure: %q", entry.Name())
+					}
+				}
+			}
+
+			// A restart/retry with normal filesystem operations must either
+			// publish the absent Anchor or durably confirm the already-renamed
+			// identical Anchor. It must never replace a different chain head.
+			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor); err != nil {
+				t.Fatalf("normal retry after %q failure failed: %v", failurePoint, err)
+			}
+			retried, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+			if err != nil { t.Fatal(err) }
+			if retried != anchor { t.Fatalf("retry changed Anchor: got %+v want %+v", retried, anchor) }
+			if _, err := os.Stat(anchorPath); err != nil { t.Fatalf("durable Anchor missing after retry: %v", err) }
+		})
 	}
 }
