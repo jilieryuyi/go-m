@@ -108,6 +108,25 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 	return lock, nil
 }
 
+// verify confirms that the lock path still names the inode pinned by the
+// acquired descriptor. It never repairs or removes a path it no longer owns.
+func (l *fileResourceRecoveryTaskConsumerWALLockV1) verify() error {
+	if l == nil || l.file == nil || l.info == nil {
+		return ErrResourceRecoveryTaskConsumerWALLockLost
+	}
+	current, err := l.ops.lstat(l.path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ErrResourceRecoveryTaskConsumerWALLockLost
+		}
+		return fmt.Errorf("stat WAL coordination lock: %w", err)
+	}
+	if !os.SameFile(l.info, current) {
+		return ErrResourceRecoveryTaskConsumerWALLockLost
+	}
+	return nil
+}
+
 func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
 	if l == nil || l.file == nil {
 		return nil
