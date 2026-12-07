@@ -277,3 +277,29 @@ func TestWALRecoveryRejectsMultipleQuarantineAliases(t *testing.T) {
 	info,err:=os.Stat(path);if err!=nil{t.Fatal(err)}
 	if _,err:=findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path,info,3);err==nil{t.Fatal("multiple quarantine aliases were accepted")}
 }
+
+func TestRecoverWALLockV1RebuildsMissingQuarantineAfterUncertainJournalSync(t *testing.T) {
+	dir:=t.TempDir()
+	path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
+	if err!=nil{t.Fatal(err)}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
+	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:report.MetadataSHA256,
+		PID:report.PID,
+		RecordedStartTicks:report.RecordedStartTicks,
+		RecordedBootID:report.RecordedBootID,
+		Phase:"quarantined",
+		QuarantineName:filepath.Base(path)+".quarantine.lost",
+	}
+	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath,journal);err!=nil{t.Fatal(err)}
+	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
+	if err!=nil{t.Fatal(err)}
+	if filepath.Base(quarantine)==journal.QuarantineName{t.Fatal("recovery reused missing quarantine name")}
+	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err!=nil{t.Fatal(err)}
+	if !found || got.Phase!="complete" || got.QuarantineName!=filepath.Base(quarantine){t.Fatalf("journal not reconciled: %+v found=%v",got,found)}
+}
