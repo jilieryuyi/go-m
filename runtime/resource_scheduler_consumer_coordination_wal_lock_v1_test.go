@@ -316,3 +316,33 @@ func TestWALCoordinationLockV1VerifyPreservesFilesystemErrors(t *testing.T) {
 		t.Fatalf("release did not preserve filesystem error: %v", err)
 	}
 }
+
+func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected lifecycle gate failure")
+	lock.ops.acquireGate = func(string) (func() error, error) { return nil, wantErr }
+	if err := lock.release(); !errors.Is(err, wantErr) {
+		t.Fatalf("release did not preserve gate failure: %v", err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("lock path was removed without holding lifecycle gate: %v", err)
+	}
+	if err := os.Remove(path); err != nil { t.Fatal(err) }
+}
+
+func TestWALCoordinationLockV1UsesLifecycleGateForCreateAndRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal.lock")
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	calls := 0
+	ops.acquireGate = func(directory string) (func() error, error) {
+		calls++
+		return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if err != nil { t.Fatal(err) }
+	if calls != 1 { t.Fatalf("gate acquisitions after create=%d want=1", calls) }
+	if err := lock.release(); err != nil { t.Fatal(err) }
+	if calls != 2 { t.Fatalf("gate acquisitions after release=%d want=2", calls) }
+}
