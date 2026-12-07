@@ -206,3 +206,27 @@ func TestWALCommitterV1PersistsIndependentStreamSequences(t *testing.T) {
 		t.Fatalf("snapshot with independent WAL stream sequences is invalid: %v", err)
 	}
 }
+
+
+func TestWALCommitterForStreamPersistsStreamID(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(t.TempDir(), "stream.wal"))
+	if err != nil { t.Fatal(err) }
+	defer wal.Close()
+
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(wal, coordination, "orders-v1")
+	if err != nil { t.Fatal(err) }
+	sequence, err := committer.AppendAndCommit(ctx, token, "order-1", []byte("order-payload"))
+	if err != nil { t.Fatal(err) }
+	if sequence != 1 { t.Fatalf("sequence=%d want 1", sequence) }
+
+	effect, found, err := coordination.GetWALCommitStream(ctx, token.GroupID, token.TaskID, "orders-v1", sequence)
+	if err != nil || !found { t.Fatalf("stream commit lookup: found=%v err=%v", found, err) }
+	if effect.WALStreamID != "orders-v1" || effect.EffectID != "order-1" {
+		t.Fatalf("stream identity was not persisted: %+v", effect)
+	}
+}
