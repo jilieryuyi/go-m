@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"math/big"
 	"math/rand"
 	"testing"
 )
@@ -319,5 +320,44 @@ func TestEagerCompositeFingerprintReservesRecordSortScratchBeforeCopy(t *testing
 	}
 	if got := ctx.BytesConsumed(); got != 128 {
 		t.Fatalf("bytes consumed = %d, want only the initial 128-byte encoder reservation", got)
+	}
+}
+
+func TestRationalFingerprintStringUpperBound(t *testing.T) {
+	values := []*big.Rat{
+		new(big.Rat).SetInt64(0),
+		new(big.Rat).SetInt64(1),
+		new(big.Rat).SetInt64(-123456789),
+		new(big.Rat).SetFrac(big.NewInt(1), big.NewInt(3)),
+		new(big.Rat).SetFrac(new(big.Int).Lsh(big.NewInt(1), 4096), new(big.Int).Lsh(big.NewInt(1), 2048)),
+		new(big.Rat).SetFrac(new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 8192)), new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 4096), big.NewInt(1))),
+	}
+	for index, value := range values {
+		got, ok := rationalFingerprintStringUpperBound(value)
+		if !ok {
+			t.Fatalf("value %d unexpectedly overflowed size estimate", index)
+		}
+		if got < int64(len(value.RatString())) {
+			t.Fatalf("value %d estimate %d is smaller than RatString length %d", index, got, len(value.RatString()))
+		}
+	}
+}
+
+func TestEagerCompositeFingerprintReservesRationalTemporaryBeforeFormatting(t *testing.T) {
+	rational := new(big.Rat).SetFrac(
+		new(big.Int).Lsh(big.NewInt(1), 4096),
+		new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 2048), big.NewInt(1)),
+	)
+	value := ListValue(NumberValue(rational))
+	estimate, ok := rationalFingerprintStringUpperBound(rational)
+	if !ok {
+		t.Fatal("rational size estimate overflowed")
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128+estimate-1)
+	if _, fingerprintOK, err := eagerCompositeFingerprintWithContext(value, ctx); fingerprintOK || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", fingerprintOK, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes consumed = %d, want only the initial encoder reservation", got)
 	}
 }
