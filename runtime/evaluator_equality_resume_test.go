@@ -268,6 +268,33 @@ func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.
 	}
 }
 
+func TestValueEqualityReusesReservedChildFrameAfterRowBudgetRetry(t *testing.T) {
+	left := equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(7)})
+	right := equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(7)})
+	state := newValueEqualityState(left, right)
+
+	first := NewEvaluationContextWithLimits(context.Background(), 1, valueEqualityPairRetainedBytes)
+	if equal, err := state.Next(first); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("first Next = (%t, %v), want row budget error", equal, err)
+	}
+	if !state.pending[0].childFrameReserved {
+		t.Fatal("child frame reservation checkpoint was not retained")
+	}
+	if got := state.pendingReservation.Bytes(); got != valueEqualityPairRetainedBytes {
+		t.Fatalf("retained frame reservation = %d, want %d", got, valueEqualityPairRetainedBytes)
+	}
+
+	// Exactly one frame's capacity is available. A duplicate reservation on
+	// retry would fail before the field comparison can complete.
+	retry := NewEvaluationContextWithLimits(context.Background(), 100, valueEqualityPairRetainedBytes)
+	if equal, err := state.Next(retry); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("bytes after retry: first=%d retry=%d, want both zero", first.BytesConsumed(), retry.BytesConsumed())
+	}
+}
+
 func TestValueEqualityStateDoesNotCommitContainerBeforeStackReservation(t *testing.T) {
 	left := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
 	right := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
