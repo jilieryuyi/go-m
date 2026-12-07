@@ -148,7 +148,7 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		}
 		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
-			intent.UpdatedAt = time.Now().UTC()
+			intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 			if err := ops.saveIntent(ctx, directory, intent); err != nil {
 				return zero, fmt.Errorf("manifest is committed but intent recovery finalization failed: %w", err)
 			}
