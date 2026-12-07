@@ -246,6 +246,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		info, statErr := os.Lstat(identityPath)
 		if statErr != nil { return fmt.Errorf("stat WAL identity sidecar: %w", statErr) }
 		if !info.Mode().IsRegular() { return fmt.Errorf("WAL identity sidecar is not a regular file") }
+		if err := os.Chmod(identityPath, 0600); err != nil { return fmt.Errorf("secure WAL identity sidecar: %w", err) }
 		value := strings.TrimSpace(string(data))
 		decoded, decodeErr := hex.DecodeString(value)
 		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
