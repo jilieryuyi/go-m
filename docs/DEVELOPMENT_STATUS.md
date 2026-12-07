@@ -29041,3 +29041,9 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added regressions for cancellation immediately after a successful predicate and for preserving the first predicate-false item.
 - Source scan confirms no remaining `callCtx.HostContext()` in `runtime/stdlib_list_slices.go`.
 - Formatting, focused/full tests, race, vet, and exact-HEAD CI remain unverified.
+
+
+### P10-513 CI observation
+
+- Workflow run `47802682914` for HEAD `1f225531bbbeca43c66ff79be097b78e3a022a61` completed with all five jobs marked failed (Unicode validation, static analysis/race, runner/artifact smoke, unit tests, lexer/parser fuzz).
+- Job-step summaries were empty and log retrieval returned BlobNotFound; root cause is unknown. CI is therefore failed/unexplained, not validated.
