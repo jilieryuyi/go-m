@@ -29,7 +29,7 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) Load(
 	if s == nil || s.Store == nil { return zero, false, fmt.Errorf("incomplete WAL checkpoint chain store") }
 	if ctx == nil { return zero, false, fmt.Errorf("nil WAL checkpoint chain context") }
 	if err := ctx.Err(); err != nil { return zero, false, err }
-	if streamID == "" { return zero, false, fmt.Errorf("empty WAL checkpoint stream ID") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return zero, false, err }
 	snapshot, err := s.Store.Load(ctx)
 	if err != nil { return zero, false, err }
 	if checkpoint, ok := snapshot.WALCheckpointChains[streamID]; ok {
