@@ -1,3 +1,7 @@
+## P10-620 — Table.FillUp retry and budget checkpoint coverage
+
+Extended FillUp lifecycle validation to cover the resumable paths that must remain distinct from permanent termination. A transient source cancellation now has a regression proving that the iterator can resume without skipping its row. A retained-byte budget rejection has a regression proving that the already-acquired source row remains pending and is not fetched twice when retried with a larger budget. These tests complement P10-619's terminal cleanup coverage and verify the operator's forward-buffering checkpoint. Exact-HEAD unit/race/vet/CI validation remains pending.
+
 ## P10-619 — Table.FillUp iterator terminal lifecycle
 
 Hardened the lazy FillUp iterator's ownership and terminal behavior. Explicit Close before demand now prevents opening the source; Next after Close returns a stable closed-iterator error; permanent source failures are cached and replayed; source cleanup is invoked exactly once, including when Close itself fails at EOF. Transient evaluation failures still preserve resumable buffering/reverse-fill checkpoints. Added regressions for early close, permanent source failure, and EOF cleanup failure. Exact-HEAD unit/race/vet/CI validation remains pending.
