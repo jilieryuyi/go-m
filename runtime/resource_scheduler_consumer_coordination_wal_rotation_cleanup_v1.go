@@ -351,6 +351,11 @@ func retireCompletedWALRotationCleanupUnderLifecycleLocksV1(
 	if ctx == nil { return fmt.Errorf("nil WAL cleanup retirement context") }
 	if err := ctx.Err(); err != nil { return err }
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
+	if errors.Is(err, os.ErrNotExist) {
+		// A previous cooperating recovery pass may already have durably
+		// retired this tombstone. Absence is the terminal state.
+		return nil
+	}
 	if err != nil { return fmt.Errorf("load WAL cleanup tombstone for retirement: %w", err) }
 	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
 		return fmt.Errorf("cannot retire WAL cleanup tombstone before SidecarRemoved")
