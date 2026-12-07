@@ -239,7 +239,7 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 			pending, hasPending = item, true
 		}
 		if !predicateCompleted {
-			result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
+			result, callErr := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, "List.FirstN predicate")
 			if callErr != nil {
 				wrapped := fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr)
 				if isTransientEvaluationError(callErr) {
@@ -356,7 +356,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 			}
 
 			if !predicateCompleted {
-				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
+				result, err := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, "List.LastN predicate")
 				if err != nil {
 					wrapped := fmt.Errorf("List.LastN predicate item %d: %w", scanIndex, err)
 					if isTransientEvaluationError(err) {
@@ -579,7 +579,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				pending, hasPending = item, true
 			}
 			if skipping && !predicateCompleted {
-				result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
+				result, callErr := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, functionName+" predicate")
 				if callErr != nil {
 					wrapped := fmt.Errorf("%s condition item %d: %w", functionName, sourceIndex, callErr)
 					if isTransientEvaluationError(callErr) { return Value{}, false, wrapped }
@@ -676,7 +676,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 			}
 
 			if !predicateCompleted {
-				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
+				result, err := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, "List.RemoveLastN predicate")
 				if err != nil {
 					wrapped := fmt.Errorf("List.RemoveLastN condition item %d: %w", scanIndex, err)
 					if isTransientEvaluationError(err) { return Value{}, false, wrapped }
