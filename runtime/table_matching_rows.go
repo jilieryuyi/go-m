@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 type matchingRowRule struct {
 	old Value
@@ -112,6 +115,7 @@ type matchingRowsIterator struct {
 	inner TableRowIterator
 	closed bool
 	closeErr error
+	terminalErr error
 	rules []matchingRowRule
 	replace bool
 	rowIndex int
@@ -192,11 +196,21 @@ func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, 
 func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, tableIteratorClosedError(nil, it.closeErr) }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	for {
 		if !it.hasPending {
-			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, err }
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(fmt.Errorf("source row %d: %w", it.rowIndex, err))
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, it.terminalErr
+				}
+				return Value{}, false, nil
+			}
 			it.pending, it.hasPending, it.ruleIndex = row, true, 0
 			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		}
@@ -262,6 +276,13 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 		if matched { continue }
 		return row, true, nil
 	}
+}
+
+func (it *matchingRowsIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 
 func (it *matchingRowsIterator) Close() error {
