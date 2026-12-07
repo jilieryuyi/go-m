@@ -47,3 +47,17 @@ func TestWALWriterLifecycleGateV1SerializesCooperatingActors(t *testing.T) {
 		t.Fatalf("persistent gate inode was unexpectedly removed: %v", err)
 	}
 }
+
+func TestWALWriterLifecycleGateV1RejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("not a gate"), 0600); err != nil { t.Fatal(err) }
+	gate := filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
+	if err := os.Symlink(target, gate); err != nil { t.Fatal(err) }
+	if _, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir); err == nil {
+		t.Fatal("symlink lifecycle gate was accepted")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil { t.Fatal(err) }
+	if string(data) != "not a gate" { t.Fatalf("symlink target was modified: %q", data) }
+}
