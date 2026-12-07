@@ -29006,3 +29006,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Preserves pending items and completed predicate results across cancellation/budget retries; memoizes permanent failures.
 - Added laziness, cancellation recovery, suffix ordering, EOF, and permanent predicate-error regression tests.
 - Local gofmt, Go tests, race, and vet remain unverified.
+
+
+## P10-510 — Retryable dynamic LastN count view
+
+- Count-based List.LastN now defers dynamic source length discovery until first demand.
+- Transient cancellation/budget failures preserve retryability; permanent failures are memoized.
+- Added regression coverage for laziness, canceled length discovery, suffix order, EOF, and permanent source failure.
+- Local gofmt, Go tests, race, and vet remain unverified.
