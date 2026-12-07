@@ -232,16 +232,16 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 		seenFields[field.Name] = struct{}{}
 	}
-	seenColumns := make(map[string]struct{}, len(columns))
-	for _, column := range columns {
+	columnIndexes := make(map[string]int, len(columns))
+	for index, column := range columns {
 		if err := context.HostContext().Err(); err != nil { return false, err }
-		if _, duplicate := seenColumns[column.Name]; duplicate { return false, nil }
-		seenColumns[column.Name] = struct{}{}
+		if _, duplicate := columnIndexes[column.Name]; duplicate { return false, nil }
+		columnIndexes[column.Name] = index
 	}
 	for _, field := range expectedRow.Fields {
 		if err := context.HostContext().Err(); err != nil { return false, err }
-		index := tableColumnIndex(columns, field.Name)
-		if index < 0 {
+		index, found := columnIndexes[field.Name]
+		if !found {
 			if !field.Optional { return false, nil }
 			continue
 		}
@@ -249,11 +249,11 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		if columns[index].Type != nil { columnType = *columns[index].Type }
 		if !semantic.IsAssignable(columnType, field.Type) { return false, nil }
 	}
-	for _, column := range columns {
-		if err := context.HostContext().Err(); err != nil { return false, err }
-		known := false
-		for _, field := range expectedRow.Fields { if field.Name == column.Name { known = true; break } }
-		if !known && !expectedRow.Open { return false, nil }
+	if !expectedRow.Open {
+		for _, column := range columns {
+			if err := context.HostContext().Err(); err != nil { return false, err }
+			if _, known := seenFields[column.Name]; !known { return false, nil }
+		}
 	}
 	iterator, err := table.Iterate()
 	if err != nil { return false, err }
