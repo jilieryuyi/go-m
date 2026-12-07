@@ -75,6 +75,14 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 
 	current, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest before rotation: %w", err) }
+	// A prior rotation's ownership tombstone must be replayed before another
+	// generation can publish. Otherwise its Manifest digest would become
+	// stale and the old sidecar could no longer be safely retired.
+	if _, cleanupErr := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory); cleanupErr == nil {
+		return zero, fmt.Errorf("pending WAL rotation ownership cleanup must be replayed before starting another rotation")
+	} else if !errors.Is(cleanupErr, os.ErrNotExist) {
+		return zero, fmt.Errorf("inspect pending WAL rotation ownership cleanup before rotation: %w", cleanupErr)
+	}
 	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
 		return zero, fmt.Errorf("retire previous committed WAL rotation intent: %w", err)
 	}
