@@ -114,10 +114,6 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 
 		// Unlink relative to the pinned directory, never by re-resolving the
 		// caller-controlled directory pathname.
-		namePtr, err := syscall.BytePtrFromString(name)
-		if err != nil {
-			return removed, fmt.Errorf("encode WAL journal temp name %q: %w", name, err)
-		}
 		if err := syscall.Unlinkat(fd, name); err != nil {
 			if err == syscall.ENOENT {
 				continue
