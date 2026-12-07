@@ -142,3 +142,30 @@ func TestReapWALReaderLeaseV1RetriesDirectorySyncAfterUnlink(t *testing.T) {
  if second.Removed!=0 || !second.DirectorySynced { t.Fatalf("unexpected retry report: %+v",second) }
  if syncCalls!=2 { t.Fatalf("directory sync calls=%d, want 2",syncCalls) }
 }
+
+func TestReapWALReaderLeaseV1ConcurrentReleaseIsIdempotent(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700);err!=nil { t.Fatal(err) }
+ path:=filepath.Join(readerDir,"reader-release-race.lease")
+ metadata:="pid=2147483647\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\nprocess_start_ticks=1\nprocess_boot_id="+identity.BootID+"\n"
+ if err:=os.WriteFile(path,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
+ report,err:=reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithOpsV1(dir,syncResourceRecoveryTaskConsumerWALDirectoryV1,func(name string)error {
+  // Model Release winning after the reaper's inode revalidation.
+  if err:=os.Remove(name);err!=nil { return err }
+  return os.ErrNotExist
+ })
+ if err!=nil { t.Fatalf("concurrent Release was reported as reap failure: %v",err) }
+ if report.Removed!=0 || report.Skipped!=1 || !report.DirectorySynced {
+  t.Fatalf("unexpected idempotent race report: %+v",report)
+ }
+ if report.Entries[0].RemovalIssue!="lease was already removed before unlink" {
+  t.Fatalf("missing concurrent removal diagnostic: %+v",report.Entries[0])
+ }
+ if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist) {
+  t.Fatalf("lease remains after simulated concurrent Release: %v",err)
+ }
+}
