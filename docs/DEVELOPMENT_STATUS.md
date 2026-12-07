@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-376 — Linear-time anchored retention proof lookup
+
+- Replaced the anchored suffix proof's per-frame full effect scan with the shared snapshot-local `(GroupID, TaskID, WALSequence)` index.
+- Preserved duplicate detection and exact ownership/effect/payload validation.
+- Expected lookup complexity reduced from O(frames × effects) to O(effects + frames).
+- Exact-HEAD gofmt, tests, race detector, vet, and CI remain unverified.
+- See [P10-376](P10-376.md).
+
 ## P10-375 — Restart after partial WAL segment unlink
 
 - Added a two-segment file-backed finalizer regression: the first verified segment is unlinked, the second is rejected on digest mismatch, and the intent remains ManifestPublished.
