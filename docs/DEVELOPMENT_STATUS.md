@@ -28967,3 +28967,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Cancellation and evaluation-budget failures remain retryable.
 - Added repeated-read regression coverage asserting a permanent predicate failure does not invoke the callback again.
 - Local gofmt, focused/full tests, race, and vet remain unverified.
+
+
+## P10-505 — Dynamic List source terminal-state coverage
+
+- Added repeated-read tests for permanent dynamic-source failures in `List.Skip`, predicate `List.RemoveFirstN`, and predicate `List.RemoveLastN`.
+- Added repeated-read tests for non-logical predicate results across the same operations.
+- Existing concurrent-consumer and source-cancellation retry coverage for `List.RemoveLastN` was reviewed and incorporated into the milestone scope.
+- Local tests, gofmt, race, and vet remain unverified.
