@@ -124,6 +124,10 @@ type streamJoinIterator struct {
 	materializedRightReservation *retainedByteReservation
 	buckets map[string][]int
 	hashable bool
+	// candidatesHashable is true when the current candidate slice came from
+	// an exact scalar-key bucket. Its rows are guaranteed to match the probe
+	// key, so the semantic field-by-field comparison is redundant.
+	candidatesHashable bool
 	fallbackRows []int
 	rightMatched []bool
 	trackRight bool
@@ -308,6 +312,7 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		return err
 	}
 	if canHash {
+		it.candidatesHashable = true
 		it.candidates = it.buckets[key]
 		// Right Semi Join only emits build rows that matched at least one
 		// probe row. When every row in this hash bucket is already marked,
@@ -319,6 +324,7 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
+		it.candidatesHashable = false
 		// A composite probe key can only match build rows with the same
 		// composite key shape, which are retained in this fallback index.
 		it.candidates = it.fallbackRows
@@ -412,8 +418,18 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 				ri:=it.candidates[it.candidateIndex]
 				right:=it.rightRows.rows[ri]
-				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
-				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				// Exact scalar-key buckets are collision-free: the type-tagged
+				// encoded probe key is byte-for-byte equal to every build key in
+				// this bucket. Re-reading lazy fields and invoking semantic
+				// equality here would repeat work already completed during index
+				// construction and probe-key extraction. Composite keys remain
+				// on the semantic fallback path.
+				 equal := it.candidatesHashable
+				 if !it.candidatesHashable {
+					var matchErr error
+					equal, matchErr = tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
+					if matchErr != nil { return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,matchErr) }
+				}
 				// Key comparison can force lazy fields. Do not advance the candidate
 				// cursor or publish match state if that work canceled this consumer.
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
