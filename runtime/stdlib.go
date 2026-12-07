@@ -582,10 +582,19 @@ func NewStandardLibrary() (map[string]Value, error) {
 					culture, ok = a[2].Text()
 					if !ok { return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text or null") }
 				}
+				if ctx == nil { ctx = NewEvaluationContext() }
+				operationCount, err := a[1].ListLengthWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("Table.TransformColumnTypes operations: %w", err) }
+				if operationCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+				if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operations", operationCount, 64, int64(len(table.columns)), 96); err != nil { return Value{}, err }
 				items, err := a[1].ListWithContext(ctx)
 				if err != nil { return Value{}, err }
 				operations := make([]TableColumnTypeTransform, len(items))
 				for i, item := range items {
+					if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+					pairLength, pairErr := item.ListLengthWithContext(ctx)
+					if pairErr != nil || pairLength != 2 { return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i) }
+					if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operation pair", 1, 48); err != nil { return Value{}, err }
 					pair, pairErr := item.ListWithContext(ctx)
 					if pairErr != nil || len(pair) != 2 { return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i) }
 					name, nameOK := pair[0].Text()
