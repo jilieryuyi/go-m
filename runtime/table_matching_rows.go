@@ -117,7 +117,6 @@ type matchingRowsIterator struct {
 	hasPending bool
 	ruleIndex int
 	pendingMatched bool
-	hasMatchResult bool
 }
 
 func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -134,21 +133,20 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 			equal, err := matchingRowEqualWithComparer(it.pending, rule.old, rule.columns, rule.comparer, context)
 			if err != nil { return Value{}, false, fmt.Errorf("source row %d rule %d: %w", it.rowIndex, it.ruleIndex, err) }
 			it.ruleIndex++
-			it.hasMatchResult = true
 			it.pendingMatched = equal
 			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		}
 		if it.pendingMatched && it.replace {
 			row := it.rules[it.ruleIndex-1].new
 			it.pending, it.hasPending = Value{}, false
-			it.pendingMatched, it.hasMatchResult = false, false
+			it.pendingMatched = false
 			it.rowIndex++
 			return row, true, nil
 		}
 		row := it.pending
 		matched := it.pendingMatched
 		it.pending, it.hasPending = Value{}, false
-		it.pendingMatched, it.hasMatchResult = false, false
+		it.pendingMatched = false
 		it.rowIndex++
 		if matched { continue }
 		return row, true, nil
