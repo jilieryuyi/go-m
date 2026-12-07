@@ -211,6 +211,12 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 	var stopped bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if callContext == nil {
+			callContext = context
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
 		if stopped {
 			return Value{}, false, nil
 		}
@@ -549,6 +555,12 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 	skipping := true
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if callContext == nil {
+			callContext = context
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
 		if terminalErr != nil { return Value{}, false, terminalErr }
 		for {
 			if !hasPending {
