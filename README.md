@@ -82,6 +82,7 @@ See:
 - [P10-508 — Bounded List view iterator cleanup](docs/P10-508.md)
 - [P10-509 — Lazy LastN predicate view](docs/P10-509.md)
 - [P10-510 — Retryable dynamic LastN count view](docs/P10-510.md)
+- [P10-511 — Retryable dynamic RemoveLastN count view](docs/P10-511.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-466 — Fresh-process replay of Prepared WAL cleanup](docs/P10-466.md)
