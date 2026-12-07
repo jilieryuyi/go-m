@@ -1,3 +1,5 @@
+
+- Follow-up hardening: Manifest decoding now also uses `DisallowUnknownFields`. Unknown top-level and nested segment fields are rejected rather than silently omitted from the typed Manifest and its canonical digest. Added regressions for both locations (implementation `61064debf16f8d0474046607369f74fe86a8cacf`, tests `3d5a64a1a267d4150e0cda525eeb7643d8f29985`).
 ## P10-444 — Canonical WAL Manifest identity parsing
 
 - Corrected the scope distinction: the process lock-recovery Journal is not the WAL rotation Intent. Rotation Intent already stores source/target Manifest generation and digest; recovery compares the loaded Manifest digest against the intent at the matching generation.
