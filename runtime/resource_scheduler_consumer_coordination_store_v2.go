@@ -245,9 +245,10 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(checkpoint, snapshot.Revision); err != nil {
 			return fmt.Errorf("invalid v2 WAL chain checkpoint for stream %q: %w", streamID, err)
 		}
-		if checkpoint.WALInstanceID != "" {
-			stream, ok := snapshot.WALStreams[streamID]
-			if !ok || stream.WALInstanceID != checkpoint.WALInstanceID || stream.WALPath != checkpoint.WALPath {
+		stream, streamExists := snapshot.WALStreams[streamID]
+		if checkpoint.WALInstanceID != "" ||
+			(checkpoint.DigestAlgorithm == resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 && streamExists && stream.WALInstanceID != "") {
+			if !streamExists || stream.WALInstanceID != checkpoint.WALInstanceID || stream.WALPath != checkpoint.WALPath {
 				return fmt.Errorf("WAL chain checkpoint %q has no matching registered file identity", streamID)
 			}
 		}
