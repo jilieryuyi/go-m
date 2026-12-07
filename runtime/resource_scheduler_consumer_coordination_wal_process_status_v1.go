@@ -2,8 +2,11 @@ package runtime
 
 import (
  "encoding/hex"
+	"errors"
  "strings"
 )
+
+var errResourceRecoveryTaskConsumerWALProcessNotFoundV1 = errors.New("WAL lock owner process not found")
 
 const (
  resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 = "unknown"
