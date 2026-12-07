@@ -1,3 +1,12 @@
+## P10-410 — WAL recovery journal atomic publication fault matrix
+
+- Extracted the journal writer's filesystem operations behind a private injectable boundary; production defaults remain the standard library and existing directory-sync helper.
+- Added pre-rename failure coverage for temp creation, chmod, write, short write, file sync, close, and rename. Each case asserts the prior target bytes remain unchanged and temporary files are cleaned up.
+- Added post-rename directory-sync uncertainty coverage: the call reports the sync error while the new V2 journal remains visible, readable, and valid, with no temp artifact.
+- Commits: c45d501a (writer seam), e353ffd3 (fault-injection tests), f4fb9ff6 (P10-410 record).
+- Exact-HEAD CI and local Go formatting/tests/race/vet are not yet verified; no passing result is claimed.
+- See [P10-410](P10-410.md).
+
 ## P10-409 — Legacy WAL recovery journal phase migration matrix
 
 - Added table-driven coverage for all four supported version 1 recovery phases: prepared, quarantined, original-removed, and complete.
