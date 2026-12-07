@@ -1425,3 +1425,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-530 — Concurrent publication of terminal List.Transform failures](docs/P10-530.md)
 
 - [P10-531 — Concurrent EOF publication for fused List.Transform](docs/P10-531.md)
+
+- [P10-532 — Close list cursors on materialization exits](docs/P10-532.md)
