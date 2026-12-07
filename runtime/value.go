@@ -385,7 +385,7 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		item, err := v.listView.source.ListItem(context, sourceIndex)
 		if err != nil { return Value{}, err }
 		if v.listView.transform != nil {
-			item, err = invokeHostFunction(*v.listView.transform, []Value{item}, context)
+			item, err = invokeHostFunctionWithBudgetedArg(*v.listView.transform, item, context, "List.Transform view callback")
 			if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", index, err) }
 		}
 		return item, nil
