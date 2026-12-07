@@ -1,3 +1,4 @@
+- [P10-731 — Table.View callback cancellation regression coverage](docs/P10-731.md)
 - [P10-719 — RightOuter unmatched-tail cancellation and output ownership](docs/P10-719.md)
 - [P10-718 — Join build-key cancellation rollback and retry](docs/P10-718.md)
 - [P10-717 — Automatic Join probe-cache cleanup](docs/P10-717.md)
