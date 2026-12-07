@@ -7191,3 +7191,8 @@ Establish shared behavior and regression coverage for List.FirstN, List.Take, Li
 
 Correct the duplicate-field behavior of Record.Combine: process input records in order, replace earlier values with later ones, and preserve the first-seen field position. Preserve laziness, validate all input values before publication, and reserve output storage before allocation. Follow with a systematic Record/Table/Text compatibility inventory and executable conformance cases. StandardLibraryVersion remains 91 because the public intrinsic inventory did not expand.
 
+
+## P10-681 — Record.FieldOrDefault
+
+Implement the documented optional Record.FieldOrDefault intrinsic, preserving contextual lookup and lazy evaluation. Verify missing-vs-null behavior, nullable record input, invalid argument types, optional signature metadata, and ensure unrelated record fields are not forced. Continue the Record/Table conformance inventory after this API addition. StandardLibraryVersion advances to 92.
+
