@@ -4053,3 +4053,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Hardened dynamic count-based `List.RemoveLastN` with retryable transient failures, terminal permanent-error memoization, and cancellation checks around length/item publication.
 - This is a focused List runtime reliability improvement. Retain the existing whole-project estimate at approximately 38% (plausible range 33–43%, low confidence); it does not materially expand grammar coverage, standard-library breadth, or differential compatibility.
 - Implementation and regression sources are committed, but local formatting, focused/full tests, race, and vet were not executed. Do not count this milestone as validated until exact-HEAD CI and local checks are available.
+
+
+## 2026-12-07 P10-512 — List suffix cancellation boundaries
+
+- Added cancellation checks after length discovery, predicate source-item reads, and retained output reads in count/predicate `List.LastN` and `List.RemoveLastN` adapters.
+- Whole-project estimate remains approximately 38% (33–43%, low confidence); this is a runtime reliability refinement, not a broad increase in grammar or standard-library compatibility.
+- Local formatting/tests/race/vet and exact-HEAD CI were not verified.
