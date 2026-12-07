@@ -76,8 +76,8 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(
 	if err != nil { return fmt.Errorf("%w: verify replacement active segment: %w", ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1, err) }
 	if err := active.Close(); err != nil { return fmt.Errorf("close replacement active WAL segment after verification: %w", err) }
 	if intent.ActiveCreationToken != "" {
-		if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
-			return fmt.Errorf("%w: verify replacement active ownership proof: %w", ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1, err)
+		if err := verifyWALRotationIntentOwnershipOrCompletedCleanupV1(ctx, directory, intent); err != nil {
+			return fmt.Errorf("%w: verify replacement active ownership proof or completed cleanup: %w", ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1, err)
 		}
 	}
 
