@@ -4104,3 +4104,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Captured the intended eager-versus-lazy validation difference between finite and dynamic sources.
 - No production behavior changed; overall project estimate remains approximately 38% (33–43%, low confidence).
 - Test execution, formatting, race, vet, and exact-HEAD CI remain unverified.
+
+
+## 2026-12-07 P10-518 — Iterator budget isolation
+
+- Added coverage proving two independent iterators over one dynamic Generator share produced values but retain independent cursors and row budgets.
+- A budget-rejected cursor can retry the same cached item with a fresh context after another cursor consumes it.
+- No production behavior changed. Overall progress remains approximately 38% (33–43%, low confidence).
+- Test execution, formatting, race, vet, and exact-HEAD CI remain unverified.
