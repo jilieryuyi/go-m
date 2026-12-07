@@ -50,6 +50,8 @@ func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 		{"Table", "RemoveColumns", []bool{false, false, true}},
 		{"Table", "RenameColumns", []bool{false, false, true}},
 		{"Table", "Distinct", []bool{false, true}},
+		{"List", "ContainsAll", []bool{false, false, true}},
+		{"List", "ContainsAny", []bool{false, false, true}},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
