@@ -53,7 +53,14 @@ func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 || intent.TargetGeneration != got.Generation || intent.NextActiveSegmentID != got.ActiveSegmentID {
 		t.Fatalf("rotation intent does not record committed transition: %+v", intent)
-	}}
+	}
+	if intent.ActiveCreationToken == "" {
+		t.Fatal("rotation intent omitted replacement active creation token")
+	}
+	if err := verifyWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
+		t.Fatalf("replacement active ownership proof is invalid: %v", err)
+	}
+}
 
 
 func TestRotateFileWALV1RefusesLiveWriterLock(t *testing.T) {
