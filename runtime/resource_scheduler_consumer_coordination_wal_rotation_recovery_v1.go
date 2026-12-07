@@ -131,20 +131,10 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 			return zero, fmt.Errorf("manifest reached target generation but does not match WAL rotation intent")
 		}
 		activePath := filepath.Join(directory, intent.NextActiveFileName)
-		info, statErr := os.Lstat(activePath)
-		if statErr != nil { return zero, fmt.Errorf("stat committed replacement active WAL: %w", statErr) }
-		if !info.Mode().IsRegular() { return zero, fmt.Errorf("committed replacement active WAL is not a regular file") }
-		// Lstat rejects symlinks, but the path can still be replaced between
-		// that check and the caller opening the active segment. Open the exact
-		// inode we inspected and compare identities before accepting recovery.
-		activeFile, openErr := os.Open(activePath)
-		if openErr != nil { return zero, fmt.Errorf("open committed replacement active WAL: %w", openErr) }
-		openedInfo, infoErr := activeFile.Stat()
-		closeErr := activeFile.Close()
-		if infoErr != nil { return zero, fmt.Errorf("stat opened committed replacement active WAL: %w", infoErr) }
-		if closeErr != nil { return zero, fmt.Errorf("close committed replacement active WAL: %w", closeErr) }
-		if !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
-			return zero, fmt.Errorf("committed replacement active WAL identity changed during verification")
+		activeFile, _, openErr := openVerifiedRegularWALFileV1(activePath, "committed replacement active WAL")
+		if openErr != nil { return zero, openErr }
+		if closeErr := activeFile.Close(); closeErr != nil {
+			return zero, fmt.Errorf("close committed replacement active WAL: %w", closeErr)
 		}
 		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
@@ -195,8 +185,8 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	}
 
 	newActivePath := filepath.Join(directory, intent.NextActiveFileName)
-	newActiveInfo, statErr := os.Lstat(newActivePath)
 	if intent.Phase == ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+		_, statErr := os.Lstat(newActivePath)
 		if statErr == nil {
 			return zero, fmt.Errorf("replacement active file exists while intent is only Prepared; ownership is ambiguous")
 		}
@@ -210,16 +200,12 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 			return zero, fmt.Errorf("replacement active created but intent phase update failed: %w", err)
 		}
 	} else if intent.Phase == ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
-		if statErr != nil { return zero, fmt.Errorf("replacement active file recorded as created is missing: %w", statErr) }
-		if !newActiveInfo.Mode().IsRegular() { return zero, fmt.Errorf("replacement active WAL is not a regular file") }
-		file, openErr := os.Open(newActivePath)
-		if openErr != nil { return zero, fmt.Errorf("open replacement active WAL: %w", openErr) }
-		openedInfo, infoErr := file.Stat()
+		file, openedInfo, openErr := openVerifiedRegularWALFileV1(newActivePath, "replacement active WAL")
+		if openErr != nil { return zero, openErr }
 		closeErr := file.Close()
-		if infoErr != nil { return zero, fmt.Errorf("stat replacement active WAL: %w", infoErr) }
 		if closeErr != nil { return zero, fmt.Errorf("close replacement active WAL: %w", closeErr) }
-		if !os.SameFile(newActiveInfo, openedInfo) || openedInfo.Size() != 0 {
-			return zero, fmt.Errorf("replacement active WAL identity changed or contains data; refusing recovery")
+		if openedInfo.Size() != 0 {
+			return zero, fmt.Errorf("replacement active WAL contains data; refusing recovery")
 		}
 	} else {
 		return zero, fmt.Errorf("intent phase %q cannot be recovered from source manifest", intent.Phase)
