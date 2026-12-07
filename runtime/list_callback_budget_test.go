@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 	"unsafe"
 )
 
@@ -268,5 +270,41 @@ func TestThreeArgumentCallbackHelperRejectsBeforeInvocation(t *testing.T) {
 	}
 	if calls != 1 || admitted.BytesConsumed() != 3*slotBytes {
 		t.Fatalf("callback calls/bytes after admission = %d/%d, want 1/%d", calls, admitted.BytesConsumed(), 3*slotBytes)
+	}
+}
+
+func TestMFunctionThreeArgumentCallbackBudgetIsAtomic(t *testing.T) {
+	program, diagnostics := parser.Parse("(a, b, c) => a + b + c")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse callback: %v", diagnostics)
+	}
+	callback, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("evaluate callback: %v", err)
+	}
+	if callback.Kind() != KindFunction {
+		t.Fatalf("callback kind = %v, want function", callback.Kind())
+	}
+
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	first, second, third := NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)
+	limited := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes-1)
+	if _, err := invokeMFunctionWithBudgetedArgs3(callback, first, second, third, limited, "M three-argument callback"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited callback error = %v, want byte-limit error", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected tuple = %d, want 0", got)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes)
+	result, err := invokeMFunctionWithBudgetedArgs3(callback, first, second, third, admitted, "M three-argument callback")
+	if err != nil {
+		t.Fatalf("admitted callback: %v", err)
+	}
+	if got := result.String(); got != "6" {
+		t.Fatalf("callback result = %s, want 6", got)
+	}
+	if got := admitted.BytesConsumed(); got != 3*slotBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, 3*slotBytes)
 	}
 }
