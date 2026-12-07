@@ -87,3 +87,53 @@ func TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync(t *
 		t.Fatalf("directory sync called %d times, want 2", calls)
 	}
 }
+
+func TestWALRetentionPreparedPublicationEvidenceV1ChecksCheckpointBoundary(t *testing.T) {
+	intent := validWALRetentionIntentForTestV1()
+	now := time.Now().UTC()
+	remaining := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "remaining", FileName: "remaining.wal", FirstSequence: 7, LastSequence: 8,
+		FrameCount: 2, ByteSize: 64, SHA256: [32]byte{7}, SealedAt: now,
+	}
+	valid := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: intent.TargetManifestGeneration,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{remaining},
+		ActiveSegmentID: "active", ActiveFileName: "active.wal", ActiveFirstSequence: 9,
+	}
+	if err := validatePreparedWALRetentionPublicationV1(valid, intent); err != nil {
+		t.Fatalf("valid target publication rejected: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		mutate func(*ResourceRecoveryTaskConsumerWALManifestV1)
+	}{
+		{"selected segment still referenced", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
+			m.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1{intent.Segments[0]}, m.Segments...)
+		}},
+		{"checkpoint-covered segment remains", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
+			covered := remaining
+			covered.ID, covered.FileName = "covered", "covered.wal"
+			covered.FirstSequence, covered.LastSequence, covered.FrameCount = 5, 7, 3
+			m.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{covered}
+		}},
+		{"active segment overlaps checkpoint", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
+			m.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
+			m.ActiveFirstSequence = intent.CheckpointThroughSequence
+		}},
+		{"wrong generation", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
+			m.Generation++
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := valid
+			candidate.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), valid.Segments...)
+			tt.mutate(&candidate)
+			if err := validatePreparedWALRetentionPublicationV1(candidate, intent); err == nil {
+				t.Fatal("invalid publication evidence was accepted")
+			}
+		})
+	}
+}
