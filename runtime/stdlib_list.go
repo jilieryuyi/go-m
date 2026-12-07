@@ -50,11 +50,19 @@ func standardListFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			return LogicalValue(found), nil
 		}),
-		stdlibFunction("List.ContainsAll", []string{"list", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			return listContainsValuesValue(a[0], a[1], ctx, true)
+		stdlibFunctionWithOptional("List.ContainsAll", []string{"list", "values", "equationCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			return listContainsValuesValue(a[0], a[1], criteria, ctx, true)
 		}),
-		stdlibFunction("List.ContainsAny", []string{"list", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			return listContainsValuesValue(a[0], a[1], ctx, false)
+		stdlibFunctionWithOptional("List.ContainsAny", []string{"list", "values", "equationCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			return listContainsValuesValue(a[0], a[1], criteria, ctx, false)
 		}),
 		stdlibFunction("List.PositionOf", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			index, found, err := listFindFirst(a[0], a[1], ctx, "List.PositionOf")
