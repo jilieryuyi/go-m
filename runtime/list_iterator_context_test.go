@@ -3,9 +3,9 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
-	"strings"
 	"time"
 )
 
