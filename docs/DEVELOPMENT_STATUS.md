@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-377 — Retention proof from an anchored WAL suffix
+
+- Added a recovery-layer integration regression that derives an Anchor from an initial checkpoint, commits a later suffix, atomically installs an Anchor-based checkpoint chain, and builds a proof from suffix bytes alone.
+- Verifies the suffix against BaseSequence/BaseAnchorHash and authoritative committed effects; repeated proof construction must be deterministic.
+- This validates the checkpoint-chain/proof seam but is not yet the full file-backed two-round executor integration.
+- Exact-HEAD gofmt, tests, race detector, vet, and CI remain unverified.
+- See [P10-377](P10-377.md).
+
 ## P10-376 — Linear-time anchored retention proof lookup
 
 - Replaced the anchored suffix proof's per-frame full effect scan with the shared snapshot-local `(GroupID, TaskID, WALSequence)` index.
