@@ -1,3 +1,10 @@
+## P10-688 — Table.TransformColumnTypes nested argument budget regressions
+
+- Added direct runtime regressions for rejecting outer operation/schema workspace before the operation-list snapshot.
+- Added a nested-pair boundary regression proving the outer snapshot can be admitted while pair workspace admission still fails under a one-byte-short budget.
+- The tests exercise the existing extracted `tableTransformColumnTypes` parser; no duplicate operator implementation or public intrinsic was added.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-687 — Budgeted Table column transformation arguments
 
 - Extracted Table.TransformColumnTypes argument parsing into a dedicated helper for direct conformance/budget testing.
