@@ -299,3 +299,94 @@ func TestRotateFileWALV1RejectsActiveReaderLease(t *testing.T) {
  if err!=nil{t.Fatal(err)}
  if persisted.Generation!=manifest.Generation||persisted.ActiveSegmentID!="active-1"{t.Fatalf("rotation changed manifest: %+v",persisted)}
 }
+
+
+func TestWALWriterV1AppendsAcrossManifestRotationsAndRestarts(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err != nil {
+		t.Fatal(err)
+	}
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-1"
+	manifest.ActiveFileName = "active-1.wal"
+	manifest.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+
+	writer, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
+		filepath.Join(dir, manifest.ActiveFileName), manifest.ActiveFirstSequence-1,
+	)
+	if err != nil { t.Fatal(err) }
+	for i, payload := range []string{"one", "two"} {
+		sequence, appendErr := writer.Append([]byte(payload))
+		if appendErr != nil || sequence != uint64(i+1) {
+			t.Fatalf("first segment append %d: sequence=%d err=%v", i, sequence, appendErr)
+		}
+	}
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+
+	first, err := RotateFileResourceRecoveryTaskConsumerWALV1(
+		ctx, store, dir, "active-1", "active-1.wal", "active-2", "active-2.wal",
+	)
+	if err != nil { t.Fatalf("first writer rotation: %v", err) }
+	if first.ActiveFirstSequence != 3 { t.Fatalf("first rotation active sequence=%d, want 3", first.ActiveFirstSequence) }
+
+	// Simulate process restart: reopen the manifest and initialize the new
+	// writer from the manifest's sequence boundary rather than restarting at 1.
+	store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	writer, err = OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
+		filepath.Join(dir, first.ActiveFileName), first.ActiveFirstSequence-1,
+	)
+	if err != nil { t.Fatal(err) }
+	for i, payload := range []string{"three", "four"} {
+		sequence, appendErr := writer.Append([]byte(payload))
+		if appendErr != nil || sequence != uint64(i+3) {
+			t.Fatalf("second segment append %d: sequence=%d err=%v", i, sequence, appendErr)
+		}
+	}
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+
+	second, err := RotateFileResourceRecoveryTaskConsumerWALV1(
+		ctx, store, dir, "active-2", "active-2.wal", "active-3", "active-3.wal",
+	)
+	if err != nil { t.Fatalf("second writer rotation: %v", err) }
+	if second.ActiveFirstSequence != 5 || len(second.Segments) != 2 {
+		t.Fatalf("unexpected second rotation manifest: %+v", second)
+	}
+
+	writer, err = OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
+		filepath.Join(dir, second.ActiveFileName), second.ActiveFirstSequence-1,
+	)
+	if err != nil { t.Fatal(err) }
+	sequence, err := writer.Append([]byte("five"))
+	if err != nil || sequence != 5 { t.Fatalf("post-restart append sequence=%d err=%v, want 5", sequence, err) }
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(second, persisted) { t.Fatalf("manifest changed during active append: %+v", persisted) }
+	for i, want := range [][2]uint64{{1, 2}, {3, 4}} {
+		segment := persisted.Segments[i]
+		if segment.FirstSequence != want[0] || segment.LastSequence != want[1] {
+			t.Fatalf("sealed segment %d range=[%d,%d], want %v", i, segment.FirstSequence, segment.LastSequence, want)
+		}
+		if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err != nil {
+			t.Fatalf("verify segment %d: %v", i, err)
+		}
+	}
+	activeBytes, err := os.ReadFile(filepath.Join(dir, persisted.ActiveFileName))
+	if err != nil { t.Fatal(err) }
+	activeFrames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(activeBytes)
+	if err != nil || consumed != len(activeBytes) || len(activeFrames) != 1 || activeFrames[0].Sequence != 5 {
+		t.Fatalf("active WAL does not continue sequence 5: frames=%+v consumed=%d err=%v", activeFrames, consumed, err)
+	}
+}
