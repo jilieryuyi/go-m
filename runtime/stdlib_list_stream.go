@@ -125,7 +125,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 				sourceIndex++
 			}
 			if !predicateCompleted {
-				result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
+				result, callErr := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, "List.Select predicate")
 				if callErr != nil {
 					wrapped := fmt.Errorf("List.Select item %d: %w", sourceIndex-1, callErr)
 					if isTransientEvaluationError(callErr) {
