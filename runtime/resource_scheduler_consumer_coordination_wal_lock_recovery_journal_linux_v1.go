@@ -5,6 +5,7 @@ package runtime
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -24,12 +25,18 @@ type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
 	QuarantineName string `json:"quarantine_name,omitempty"`
 }
 
+func validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(digest string) bool {
+	if len(digest) != 64 { return false }
+	decoded, err := hex.DecodeString(digest)
+	return err == nil && len(decoded) == 32
+}
+
 func resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(lockPath, digest string) string {
 	return lockPath + ".recovery." + digest + ".json"
 }
 
 func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) error {
-	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || journal.MetadataSHA256 == "" || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return fmt.Errorf("invalid WAL lock recovery journal identity")
 	}
 	switch journal.Phase {
