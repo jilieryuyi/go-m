@@ -56,6 +56,7 @@ func TestTableFillUpRejectsInvalidColumns(t *testing.T) {
 
 type failingFillUpSourceIterator struct {
 	err error
+	closeErr error
 	closeCalls int
 }
 
@@ -65,7 +66,7 @@ func (it *failingFillUpSourceIterator) Next(*EvaluationContext) (Value, bool, er
 
 func (it *failingFillUpSourceIterator) Close() error {
 	it.closeCalls++
-	return nil
+	return it.closeErr
 }
 
 func TestTableFillUpCloseBeforeDemandPreventsSourceOpen(t *testing.T) {
@@ -105,5 +106,38 @@ func TestTableFillUpPermanentSourceFailureClosesOnceAndReplays(t *testing.T) {
 	if ok || !errors.Is(firstErr, sourceErr) { t.Fatalf("first Next = (ok=%v, err=%v), want source failure", ok, firstErr) }
 	_, ok, secondErr := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(secondErr, sourceErr) { t.Fatalf("second Next = (ok=%v, err=%v), want replayed terminal failure", ok, secondErr) }
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", sourceIterator.closeCalls) }
+}
+
+type exhaustedFillUpSourceIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *exhaustedFillUpSourceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *exhaustedFillUpSourceIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableFillUpSourceCloseFailureIsNotRetried(t *testing.T) {
+	closeErr := errors.New("fill-up source close failed")
+	sourceIterator := &exhaustedFillUpSourceIterator{closeErr: closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, closeErr) { t.Fatalf("first Next = (ok=%v, err=%v), want source close failure", ok, firstErr) }
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, closeErr) { t.Fatalf("second Next = (ok=%v, err=%v), want replayed close failure", ok, secondErr) }
 	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", sourceIterator.closeCalls) }
 }
