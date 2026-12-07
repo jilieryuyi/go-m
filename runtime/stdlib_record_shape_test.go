@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues(t *testing.T) {
@@ -130,7 +132,11 @@ func TestRecordShapeFunctionsHonorMissingFieldPolicies(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := evalWithStandardLibraryError(t, test.source)
+			program, diagnostics := parser.Parse(test.source)
+			if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", test.source, diagnostics) }
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			got, err := NewEvaluator().Evaluate(program.Expression, env)
 			if test.wantErr {
 				if err == nil { t.Fatalf("%s unexpectedly succeeded: %s", test.source, got) }
 				return
