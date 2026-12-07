@@ -32,7 +32,7 @@ func listMatchesValue(list, predicate Value, context *EvaluationContext, all boo
 		if !ok {
 			return LogicalValue(all), nil
 		}
-		result, callErr := invokeHostFunction(predicate, []Value{item}, context)
+		result, callErr := invokeHostFunctionWithBudgetedArg(predicate, item, context, "List.Matches predicate")
 		if callErr != nil {
 			return Value{}, fmt.Errorf("%s condition item %d: %w", name, index, callErr)
 		}
