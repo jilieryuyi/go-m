@@ -1,3 +1,11 @@
+## P10-598 — Budget requested-key storage in List.PositionOfAny
+
+- Replaced the double-materialization path with a streaming iterator that builds selected keys directly.
+- Every requested-key slice replacement is byte-budgeted before allocation; existing scalar indexing and structural/custom-comparer fallback remain intact.
+- Added zero-budget and geometric replacement-array accounting regressions.
+- Added `docs/P10-598.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-597 — List-set slice growth boundary hardening
 
 - Simplified slice shape validation and added regressions for negative length, undersized capacity, capacity-doubling overflow, and spare-capacity no-growth.
