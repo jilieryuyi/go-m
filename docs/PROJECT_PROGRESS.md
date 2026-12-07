@@ -4249,3 +4249,12 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - Added regression coverage for PositionOfAny logical predicates and selector/comparer pairs.
 - This is an internal refactor and does not change the standard-library inventory version (90).
 - Exact-HEAD gofmt, focused/full tests, race, vet, and GitHub Actions remain unverified.
+
+## P10-555 — PositionOfAny key preparation
+
+- Split equation criteria execution into key selection and prepared-key comparison primitives.
+- `List.PositionOfAny` now evaluates the unary key selector once per requested value and once per visited source value, rather than once for every source/target pair.
+- Comparer calls remain pairwise and preserve First short-circuit behavior.
+- Added a direct regression test asserting selector invocation count (two target keys plus three visited source keys).
+- No standard-library inventory change; version remains 90.
+- Exact-HEAD Go tests and CI remain unverified.

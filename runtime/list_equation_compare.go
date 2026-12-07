@@ -2,28 +2,26 @@ package runtime
 
 import "fmt"
 
-// listValuesEqualWithCriteria applies a parsed equation criteria to two values.
-// Position APIs accept logical equality predicates as well as three-way
-// comparers; membership APIs retain their stricter three-way comparer contract.
-func listValuesEqualWithCriteria(left, right, keySelector, comparer Value, context *EvaluationContext, operation string, allowLogicalComparer bool) (bool, error) {
-	if context == nil {
-		context = NewEvaluationContext()
+// listSelectEquationKey applies the unary key selector, when present.
+func listSelectEquationKey(value, keySelector Value, context *EvaluationContext, operation string) (Value, error) {
+	if keySelector.Kind() != KindFunction {
+		return value, nil
 	}
-	var err error
-	if keySelector.Kind() == KindFunction {
-		left, err = invokeHostFunction(keySelector, []Value{left}, context)
-		if err != nil {
-			return false, fmt.Errorf("%s key selection (left): %w", operation, err)
-		}
-		if err := context.HostContext().Err(); err != nil {
-			return false, err
-		}
-		right, err = invokeHostFunction(keySelector, []Value{right}, context)
-		if err != nil {
-			return false, fmt.Errorf("%s key selection (right): %w", operation, err)
-		}
+	selected, err := invokeHostFunction(keySelector, []Value{value}, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("%s key selection: %w", operation, err)
 	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	return selected, nil
+}
+
+// listCompareEquationKeys compares values after any key selection has already
+// happened. Position APIs may accept logical equality predicates.
+func listCompareEquationKeys(left, right, comparer Value, context *EvaluationContext, operation string, allowLogicalComparer bool) (bool, error) {
 	equal := false
+	var err error
 	if comparer.Kind() == KindFunction {
 		var comparison Value
 		comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
@@ -53,4 +51,20 @@ func listValuesEqualWithCriteria(left, right, keySelector, comparer Value, conte
 		return false, err
 	}
 	return equal, nil
+}
+
+// listValuesEqualWithCriteria applies key selection and comparison to a pair.
+func listValuesEqualWithCriteria(left, right, keySelector, comparer Value, context *EvaluationContext, operation string, allowLogicalComparer bool) (bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	leftKey, err := listSelectEquationKey(left, keySelector, context, operation)
+	if err != nil {
+		return false, fmt.Errorf("%s left operand: %w", operation, err)
+	}
+	rightKey, err := listSelectEquationKey(right, keySelector, context, operation)
+	if err != nil {
+		return false, fmt.Errorf("%s right operand: %w", operation, err)
+	}
+	return listCompareEquationKeys(leftKey, rightKey, comparer, context, operation, allowLogicalComparer)
 }

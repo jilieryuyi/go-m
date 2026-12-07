@@ -731,3 +731,34 @@ func TestListPositionOfAnyLogicalComparerAndSelectorComparerPair(t *testing.T) {
 		}
 	}
 }
+
+func TestListPositionOfAnyPrecomputesEquationKeys(t *testing.T) {
+	calls := 0
+	selector := FunctionValue(&NativeFunction{
+		Name: "countingSelector",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return args[0], nil
+		},
+	})
+	ctx := NewEvaluationContext()
+	got, err := listPositionOfAnyValue(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+		ListValue(NumberFromInt64(3), NumberFromInt64(4)),
+		NumberFromInt64(2), selector, ctx,
+	)
+	if err != nil { t.Fatal(err) }
+	if got.String() != "2" { t.Fatalf("result = %s, want 2", got.String()) }
+	if calls != 5 { t.Fatalf("selector calls = %d, want 5 (two targets plus three source items)", calls) }
+}
+
+func TestListPositionOfAnyPrecomputesKeysEvenWhenTargetListEmpty(t *testing.T) {
+	got, err := listPositionOfAnyValue(
+		ListValue(NumberFromInt64(1)),
+		ListValue(),
+		NullValue(), NullValue(), NewEvaluationContext(),
+	)
+	if err != nil { t.Fatal(err) }
+	if got.String() != "-1" { t.Fatalf("result = %s, want -1", got.String()) }
+}

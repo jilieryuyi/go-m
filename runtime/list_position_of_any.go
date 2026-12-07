@@ -6,8 +6,7 @@ import (
 )
 
 // listPositionOfAnyValue returns positions of source items matching any
-// requested value. The source is consumed once and the requested values are
-// materialized once so source order and occurrence semantics remain stable.
+// requested value. Requested values and their equation keys are prepared once.
 func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, context *EvaluationContext) (result Value, resultErr error) {
 	const operation = "List.PositionOfAny"
 	if list.Kind() != KindList {
@@ -38,6 +37,17 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 	if err != nil {
 		return Value{}, fmt.Errorf("%s values: %w", operation, err)
 	}
+
+	// Compute each target key exactly once. This avoids repeatedly invoking a
+	// potentially expensive or stateful selector for every source/target pair.
+	wantedKeys := make([]Value, len(wanted))
+	for i, target := range wanted {
+		wantedKeys[i], err = listSelectEquationKey(target, keySelector, context, operation)
+		if err != nil {
+			return Value{}, fmt.Errorf("%s values item %d: %w", operation, i, err)
+		}
+	}
+
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("%s: %w", operation, err)
@@ -67,9 +77,13 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 			}
 		}
 
+		candidateKey, selectErr := listSelectEquationKey(candidate, keySelector, context, operation)
+		if selectErr != nil {
+			return Value{}, fmt.Errorf("%s item %d: %w", operation, index, selectErr)
+		}
 		matched := false
-		for valueIndex, target := range wanted {
-			equal, compareErr := listValuesEqualWithCriteria(candidate, target, keySelector, comparer, context, operation, true)
+		for valueIndex, targetKey := range wantedKeys {
+			equal, compareErr := listCompareEquationKeys(candidateKey, targetKey, comparer, context, operation, true)
 			if compareErr != nil {
 				return Value{}, fmt.Errorf("%s item %d comparison with values item %d: %w", operation, index, valueIndex, compareErr)
 			}
@@ -77,9 +91,6 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 				matched = true
 				break
 			}
-		}
-		if err := context.HostContext().Err(); err != nil {
-			return Value{}, err
 		}
 		if matched {
 			switch mode {
