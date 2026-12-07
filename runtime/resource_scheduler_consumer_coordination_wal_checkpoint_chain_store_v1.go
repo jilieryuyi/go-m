@@ -72,9 +72,9 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) CommitAnchored(
 	}
 	snapshot, err := s.Store.Load(ctx)
 	if err != nil { return err }
-	if checkpoint.WALInstanceID != "" {
-		stream, ok := snapshot.WALStreams[checkpoint.StreamID]
-		if !ok || stream.WALInstanceID != checkpoint.WALInstanceID || stream.WALPath != checkpoint.WALPath {
+	stream, streamRegistered := snapshot.WALStreams[checkpoint.StreamID]
+	if checkpoint.WALInstanceID != "" || (streamRegistered && stream.WALInstanceID != "") {
+		if !streamRegistered || stream.WALInstanceID != checkpoint.WALInstanceID || stream.WALPath != checkpoint.WALPath {
 			return fmt.Errorf("anchored WAL checkpoint file identity does not match the registered stream")
 		}
 	}
