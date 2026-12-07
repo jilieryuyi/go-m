@@ -6815,3 +6815,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add a fresh-process restart regression for unlink-before-directory-sync/phase-advance using the public cleanup executor.
 - [ ] Extend subprocess coverage to the remaining cleanup durability boundaries and injected directory-sync failures.
 - [ ] Run gofmt, focused cleanup tests, full tests, race detector, vet, and exact-HEAD CI.
+
+
+### P10-467 — WAL cleanup retirement durability confirmation
+- [x] Treat absent tombstone as a state requiring a fresh WAL directory sync before replay success.
+- [x] Add injectable retirement filesystem operations for deterministic sync/unlink failure tests.
+- [x] Verify pre-unlink sync failure preserves the tombstone.
+- [x] Verify post-unlink sync failure returns durability-uncertain and retry confirms absence with another directory sync.
+- [ ] Execute focused/full Go tests, race detector, vet, and exact-HEAD CI.
