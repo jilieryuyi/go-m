@@ -21,3 +21,27 @@ func TestInspectWALRecoveryJournalRejectsDuplicateIdentityKeyV1(t *testing.T) {
 	if err == nil || found { t.Fatalf("inspection accepted duplicate identity key: found=%v err=%v", found, err) }
 	if !strings.Contains(err.Error(), "duplicate object key") { t.Fatalf("unexpected error: %v", err) }
 }
+
+func TestRejectDuplicateWALRecoveryJournalJSONKeysV1(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		wantErr bool
+	}{
+		{name: "unique nested keys", data: `{"identity":{"digest":"abc"},"items":[{"phase":"prepared"}]}`},
+		{name: "top-level duplicate", data: `{"phase":"prepared","phase":"complete"}`, wantErr: true},
+		{name: "nested duplicate", data: `{"identity":{"digest":"a","digest":"b"}}`, wantErr: true},
+		{name: "duplicate inside array object", data: `{"items":[{"phase":"prepared","phase":"complete"}]}`, wantErr: true},
+		{name: "escaped equivalent key", data: `{"a":1,"\\u0061":2}`, wantErr: true},
+		{name: "trailing JSON value", data: `{"phase":"prepared"} {"phase":"complete"}`, wantErr: true},
+		{name: "truncated object", data: `{"identity":{"digest":"abc"}`, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := rejectDuplicateWALRecoveryJournalJSONKeysV1([]byte(tt.data))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("rejectDuplicateWALRecoveryJournalJSONKeysV1() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
