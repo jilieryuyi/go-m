@@ -105,7 +105,6 @@ func TestTableViewRetriesTransientGetRowsFailure(t *testing.T) {
 	_ = iterator.Close()
 }
 
-var contextCanceledForTableViewTest = errors.New("temporary Table.View callback failure")
 
 func TestTableViewRejectsNonFunctionHandler(t *testing.T) {
 	source := tableViewTestSource(t)
