@@ -1,3 +1,11 @@
+## P10-600 — Budget List.PositionOf result backing arrays
+
+- Added explicit, pre-allocation byte-budget reservations for every replacement backing array in the shared `List.PositionOf` / `List.PositionOfAny` occurrence-all scanner.
+- Preserved per-result-slot output charging and existing result ordering/occurrence semantics.
+- Added regressions for geometric backing-array charges and rejection before an over-budget replacement allocation.
+- Added `docs/P10-600.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-599 — Avoid materializing equation-criteria tuples
 
 - Replaced `ListWithContext` with bounded iterator inspection for two-function equation-criteria lists; at most one extra item is probed to reject invalid arity.
