@@ -4153,3 +4153,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Workflow run `47813685437` for the preceding P10-539 test/documentation commit failed in all five jobs. A rerun of failed jobs (attempt 2) also failed in all five jobs.
 - Both attempts returned empty job-step lists; job-log downloads returned `BlobNotFound`, and the run exposed no artifacts. This indicates the jobs did not provide actionable execution diagnostics; the exact infrastructure or workflow failure cause remains unknown.
 - Do not interpret this as a source-test failure or as a passing validation. Exact-HEAD formatting, unit tests, race, vet, and fuzz campaigns remain unverified.
+
+
+## 2026-12-07 P10-540 — Callback cancellation lifecycle tests
+
+- Added regression coverage for ordinary versus scoped cancellation semantics across NativeFunction and interpreted Closure invocation.
+- Added typed callback result tests, deferral cleanup assertions for success/error/panic, and idempotent cleanup coverage.
+- This is correctness and regression coverage only; whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD Go validation and CI remain pending.
