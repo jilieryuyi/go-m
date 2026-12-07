@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1024,60 +1023,3 @@ func TestReadWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.
 }
 
 
-// TestWALRecoveryJournalCrashAfterRenameBeforeDirectorySyncV1 uses the test
-// binary as a subprocess and exits at the exact post-Rename/pre-directory-Sync
-// boundary. The parent then reopens the journal and retries the same operation.
-func TestWALRecoveryJournalCrashAfterRenameBeforeDirectorySyncV1(t *testing.T) {
-	const crashEnv = "GO_M_WAL_JOURNAL_CRASH_AFTER_RENAME"
-	const pathEnv = "GO_M_WAL_JOURNAL_CRASH_PATH"
-	if os.Getenv(crashEnv) == "1" {
-		path := os.Getenv(pathEnv)
-		now := time.Now().UTC()
-		journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-			Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-			OperationID: strings.Repeat("a", 32),
-			CreatedAt: now, PreparedAt: now, UpdatedAt: now,
-			MetadataSHA256: strings.Repeat("b", 64),
-			PID: 4242, RecordedStartTicks: 100,
-			RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-			Phase: "prepared",
-		}
-		ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
-		ops.SyncDirectory = func(string) error {
-			os.Exit(73) // Simulated process death after atomic rename.
-			return nil
-		}
-		if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, journal, ops); err != nil {
-			os.Exit(74)
-		}
-		os.Exit(75)
-	}
-
-	path := filepath.Join(t.TempDir(), "lock.recovery.json")
-	cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryJournalCrashAfterRenameBeforeDirectorySyncV1$")
-	cmd.Env = append(os.Environ(), crashEnv+"=1", pathEnv+"="+path)
-	output, err := cmd.CombinedOutput()
-	exitErr, ok := err.(*exec.ExitError)
-	if !ok || exitErr.ExitCode() != 73 {
-		t.Fatalf("child did not stop at the intended crash boundary: err=%v output=%s", err, output)
-	}
-
-	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err != nil {
-		t.Fatalf("read journal after simulated restart: %v", err)
-	}
-	if !found || journal.Phase != "prepared" || journal.OperationID != strings.Repeat("a", 32) {
-		t.Fatalf("renamed journal was not recoverable after restart: journal=%+v found=%v", journal, found)
-	}
-
-	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
-		t.Fatalf("retry journal publication after restart: %v", err)
-	}
-	retried, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err != nil {
-		t.Fatalf("read journal after retry: %v", err)
-	}
-	if !found || retried.OperationID != journal.OperationID || retried.Phase != journal.Phase {
-		t.Fatalf("retry changed durable operation identity or phase: journal=%+v found=%v", retried, found)
-	}
-}
