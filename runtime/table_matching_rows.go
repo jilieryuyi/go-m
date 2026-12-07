@@ -111,6 +111,7 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 			if normalizeErr != nil { return nil, fmt.Errorf("replacement %d: %w", index, normalizeErr) }
 			replacement = normalized.rows[0]
 		}
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		rules = append(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
 	}
 	return rules, nil
