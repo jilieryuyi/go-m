@@ -1,3 +1,9 @@
+## P10-704 — Observe NestedJoin comparer cancellation at callback boundary
+
+Hardened `tableRowsMatchWithComparers` to check the host context immediately after each user-supplied key comparer returns. A comparer may cancel the host context while returning a valid equality result; without the callback-boundary check, a single-candidate NestedJoin could accept and publish that match before another loop checkpoint observes cancellation. Added a regression with exactly one candidate, asserting `context.Canceled`, one comparer invocation, and complete release of invocation-owned byte reservations. This also prevents later key comparers from running after an earlier comparer cancels.
+
+Validation: source and regression were committed without local Go execution. GitHub Actions for the previous HEAD failed all five jobs within about two seconds with empty step lists, so CI remains an infrastructure/startup failure signal rather than a test result. Re-run formatting, focused tests, full tests, vet, and race on this exact commit when a runner produces actionable step output.
+
 ## P10-703 — NestedJoin comparer cancellation and retry
 
 Added `runtime/table_nested_join_comparer_cancel_retry_test.go`. The regression makes a user-supplied key comparer cancel the host context during the first candidate comparison, then verifies that NestedJoin stops before processing the next candidate, releases all invocation-owned byte reservations, and succeeds with a fresh EvaluationContext. The retry must compare both right-side candidates and produce both nested rows. This specifically covers cancellation originating inside user comparer code, complementing the pre-cancelled-context test from P10-702. Runtime implementation was not changed because the existing candidate-loop cancellation check and deferred working-set/snapshot cleanup already express the intended behavior.
