@@ -1,3 +1,11 @@
+## P10-414 — Fail-closed WAL recovery evidence consistency
+
+- Added four regression tests for a recorded quarantine name occupied by another inode, multiple hard links to the pinned inode, missing quarantine evidence after the original disappears, and an original lock pathname reappearing after a completed journal.
+- All cases assert fail-closed behavior and preservation of available filesystem/journal evidence.
+- Test commits: 940fd0598b05d36418c1ca39c30c05251cdd1348 and 59f4246963ba6322e76cb6a768bdfcbf657d8f22; design record: 108fd678a32960653ddbaff623173f249288958f.
+- Exact-HEAD CI status pending inspection; local gofmt/tests/race/vet were not run. No passing result is claimed.
+- See [P10-414](P10-414.md).
+
 ## P10-413 — Concurrent WAL recovery serialization and idempotence
 
 - Added an eight-goroutine concurrent recovery regression against one stale WAL lock.
