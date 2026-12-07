@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing.T) {
@@ -17,7 +18,8 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 	})
 	value := listTransformPipelineValue(ListValue(NumberFromInt64(3)), []Value{transform})
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 23)
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited transform error = %v, want byte-limit error", err)
 	}
@@ -28,7 +30,7 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 		t.Fatalf("bytes consumed after rejected argument tuple = %d, want 0", got)
 	}
 
-	admitted := NewEvaluationContextWithLimits(nil, 10, 24)
+	admitted := NewEvaluationContextWithLimits(nil, 10, valueBytes)
 	item, err := value.ListItem(admitted, 0)
 	if err != nil || item.String() != "3" {
 		t.Fatalf("transform result = %v, %v; want 3", item, err)
@@ -36,8 +38,8 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 	if calls != 1 {
 		t.Fatalf("callback calls after admitted tuple = %d, want 1", calls)
 	}
-	if got := admitted.BytesConsumed(); got != 24 {
-		t.Fatalf("bytes consumed = %d, want 24", got)
+	if got := admitted.BytesConsumed(); got != valueBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, valueBytes)
 	}
 }
 
@@ -63,18 +65,19 @@ func TestListTransformManyBudgetsBothCallbackArgumentTuplesAndRetries(t *testing
 
 	// The collection callback consumes 24 bytes. The result callback needs
 	// another 48, so 71 bytes admits the first callback but rejects the second.
-	limited := NewEvaluationContextWithLimits(nil, 10, 71)
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, 3*valueBytes-1)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited TransformMany error = %v, want byte-limit error", err)
 	}
 	if collectionCalls != 1 || resultCalls != 0 {
 		t.Fatalf("callback counts after rejection = %d/%d, want 1/0", collectionCalls, resultCalls)
 	}
-	if got := limited.BytesConsumed(); got != 24 {
-		t.Fatalf("bytes consumed after rejected result tuple = %d, want 24", got)
+	if got := limited.BytesConsumed(); got != valueBytes {
+		t.Fatalf("bytes consumed after rejected result tuple = %d, want %d", got, valueBytes)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 10, 72)
+	retry := NewEvaluationContextWithLimits(nil, 10, 3*valueBytes)
 	item, err := value.ListItem(retry, 0)
 	if err != nil || item.String() != "8" {
 		t.Fatalf("retried TransformMany item = %v, %v; want 8", item, err)
@@ -82,8 +85,8 @@ func TestListTransformManyBudgetsBothCallbackArgumentTuplesAndRetries(t *testing
 	if collectionCalls != 1 || resultCalls != 1 {
 		t.Fatalf("callback counts after retry = %d/%d, want 1/1", collectionCalls, resultCalls)
 	}
-	if got := retry.BytesConsumed(); got != 48 {
-		t.Fatalf("retry bytes consumed = %d, want 48", got)
+	if got := retry.BytesConsumed(); got != 2*valueBytes {
+		t.Fatalf("retry bytes consumed = %d, want %d", got, 2*valueBytes)
 	}
 }
 
@@ -126,7 +129,8 @@ func TestListPredicateAndAccumulatorCallbacksReserveArgumentsFirst(t *testing.T)
 			return LogicalValue(true), nil
 		},
 	})
-	predicateContext := NewEvaluationContextWithLimits(nil, 10, 23)
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	predicateContext := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
 	if _, err := listMatchesValue(ListValue(NumberFromInt64(1)), predicate, predicateContext, true); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Matches error = %v, want byte-limit error", err)
 	}
@@ -143,7 +147,7 @@ func TestListPredicateAndAccumulatorCallbacksReserveArgumentsFirst(t *testing.T)
 			return args[0], nil
 		},
 	})
-	accumulatorContext := NewEvaluationContextWithLimits(nil, 10, 47)
+	accumulatorContext := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes-1)
 	if _, err := listAccumulateValue(ListValue(NumberFromInt64(1)), NumberFromInt64(0), accumulator, accumulatorContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Accumulate error = %v, want byte-limit error", err)
 	}
