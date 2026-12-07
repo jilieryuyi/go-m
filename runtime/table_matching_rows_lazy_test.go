@@ -211,3 +211,27 @@ func TestMatchingRowsTransientSourceErrorCanBeRetried(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
 }
+
+func TestMatchingRowsEagerMaterializationPreservesSourceAndCloseErrors(t *testing.T) {
+	sourceFailure := errors.New("matching rows eager source failed")
+	closeFailure := errors.New("matching rows eager cleanup failed")
+	for _, operation := range []string{"remove", "replace"} {
+		t.Run(operation, func(t *testing.T) {
+			source := &matchingRowsTestIterator{nextErr: sourceFailure, closeErr: closeFailure}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return source, nil })
+			if err != nil { t.Fatal(err) }
+			var result *Table
+			if operation == "remove" {
+				result, err = table.RemoveMatchingRows(NewEvaluationContext(), nil, NullValue())
+			} else {
+				result, err = table.ReplaceMatchingRows(NewEvaluationContext(), nil, NullValue())
+			}
+			if result != nil || !errors.Is(err, sourceFailure) || !errors.Is(err, closeFailure) {
+				t.Fatalf("eager result=%v err=%v, want both source and cleanup failures", result, err)
+			}
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want 1 and 1", source.nextCalls, source.closeCalls)
+			}
+		})
+	}
+}
