@@ -180,3 +180,50 @@ func TestWALDirectoryHandleVerifiedExchangeRejectsPreexistingReplacementV1(t *te
 		t.Fatal("precondition failure modified the second entry")
 	}
 }
+
+
+func TestWALDirectoryHandlesSerializeCooperatingMutatorsV1(t *testing.T) {
+	dir := t.TempDir()
+	first, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer first.close()
+	second, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer second.close()
+
+	if err := first.tryLockExclusive(); err != nil { t.Fatalf("first handle lock: %v", err) }
+	if err := second.tryLockExclusive(); err == nil {
+		_ = second.unlockExclusive()
+		t.Fatal("second independent handle acquired an already-held directory lock")
+	}
+	if err := first.unlockExclusive(); err != nil { t.Fatal(err) }
+	if err := second.tryLockExclusive(); err != nil {
+		t.Fatalf("second handle could not acquire released directory lock: %v", err)
+	}
+	if err := second.unlockExclusive(); err != nil { t.Fatal(err) }
+}
+
+func TestWALVerifiedExchangeReleasesDirectoryLockAfterPreconditionFailureV1(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := filepath.Join(dir, "first")
+	secondPath := filepath.Join(dir, "second")
+	if err := os.WriteFile(firstPath, []byte("first"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(secondPath, []byte("second"), 0600); err != nil { t.Fatal(err) }
+	expectedFirst, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	expectedSecond, err := os.Lstat(secondPath)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(firstPath); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(firstPath, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", expectedFirst, expectedSecond); err == nil {
+		t.Fatal("expected precondition failure")
+	}
+	if err := handle.tryLockExclusive(); err != nil {
+		t.Fatalf("verified exchange leaked its directory lock: %v", err)
+	}
+	if err := handle.unlockExclusive(); err != nil { t.Fatal(err) }
+}
