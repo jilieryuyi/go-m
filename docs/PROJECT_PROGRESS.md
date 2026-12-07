@@ -1,3 +1,7 @@
+## P10-679 — List slicing conformance
+
+Expanded the List slicing regression matrix across List.FirstN, List.Take, List.LastN, List.Skip, List.RemoveFirstN, and List.RemoveLastN. Coverage includes zero/ordinary/oversized counts, omitted and null defaults, lazy construction, bounded source demand, zero-count no-demand, and invalid argument validation before source evaluation. This is conformance coverage only; StandardLibraryVersion remains 91. Project completion estimate remains approximately 38% (33–43%, low confidence); no progress percentage adjustment is justified by tests alone.
+
 ## P10-678 — List.Range lifecycle coverage
 
 Added tests for cancellation during source production, successful retry with a fresh context, bounded-range source/adapter cleanup at EOF, and permanent-error memoization/cleanup. No production code or standard-library version change was required. Overall project completion estimate remains approximately 38% (33–43%, low confidence); this test increment does not justify revising it. Exact-HEAD Go validation is still pending.
