@@ -69,7 +69,9 @@ func TestMatchingRowsResumesUnaryKeySelectorBetweenArguments(t *testing.T) {
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			selectorCalls++
 			if selectorCalls == 1 { cancel() }
-			return args[0].Field("id")
+			value, found := args[0].Field("id")
+			if !found { return Value{}, errors.New("id field missing") }
+			return value, nil
 		},
 	})
 	result, err := table.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, selector)
