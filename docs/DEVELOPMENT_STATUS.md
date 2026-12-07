@@ -1,3 +1,11 @@
+## P10-638 — NestedJoin index capacity accounting
+
+- Fixed NestedJoin to reserve hash-bucket and composite-fallback slice growth slack before allocation/appending, matching the streaming Join accounting model.
+- Replaced unchecked match-bitmap sizing with tableJoinMatchTrackingBytes and comparer ordinal sizing with ReserveItems.
+- Replaced unchecked encoded-key length arithmetic with tableHashIndexKeyEntryBytes; hash-map allocation now follows successful base reservation.
+- Added checked tableIndexAppendReservation helper and unit coverage for geometric growth, invalid inputs, and overflow saturation.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI are not yet verified. Existing Actions failures still have no usable step logs; cause unknown.
+
 ## P10-637 — Blocking table-operator composition budget regression
 
 - Added GroupIncremental → Distinct → SortBy end-to-end coverage with semantic assertions and baseline-aware byte accounting at each operator boundary.
