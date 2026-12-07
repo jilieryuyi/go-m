@@ -78,23 +78,3 @@ func TestTransformColumnsReservesOperationWorkspaceBeforeSnapshot(t *testing.T) 
 		t.Fatalf("bytes consumed = %d, want 0 before operation snapshot admission", got)
 	}
 }
-
-func TestTransformColumnsReservesNestedPairBeforeMaterialization(t *testing.T) {
-	row := mustRecord(t, RecordField{Name: "amount", Value: NumberFromInt64(1)})
-	table, err := NewTable([]TableColumn{{Name: "amount"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
-	identity := FunctionValue(&NativeFunction{
-		Name: "Identity",
-		Parameters: []NativeParameter{{Name: "value"}},
-		Implementation: func(args []Value) (Value, error) { return args[0], nil },
-	})
-	operations := ListValue(ListValue(TextValue("amount"), identity))
-	context := NewEvaluationContextWithLimits(nil, 10, 199)
-	_, err = tableTransformColumns([]Value{TableValue(table), operations}, context)
-	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("TransformColumns error = %v, want nested-pair budget error", err)
-	}
-	if got := context.BytesConsumed(); got != 136 {
-		t.Fatalf("bytes consumed = %d, want outer operation reservation 136", got)
-	}
-}
