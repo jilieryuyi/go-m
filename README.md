@@ -1,3 +1,4 @@
+- [P10-718 — Join build-key cancellation rollback and retry](docs/P10-718.md)
 - [P10-717 — Automatic Join probe-cache cleanup](docs/P10-717.md)
 - [P10-716 — Join Close releases composite probe cache](docs/P10-716.md)
 - [P10-715 — Partial composite probe-key cache retry](docs/P10-715.md)
