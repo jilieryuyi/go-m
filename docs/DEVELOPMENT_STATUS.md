@@ -29166,3 +29166,8 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Successful selector projections are retained as a pending output across cancellation, so retry does not invoke a completed selector twice. A successful false condition is terminally committed before cancellation is returned; a later retry observes EOF without re-running the condition.
 - Updated the initial-callback regression to require exactly-once invocation and added cancellation-after-success regressions for condition and selector. The P10-537 next-state regression remains in place.
 - Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
+
+### P10-538 CI observation
+
+- Exact-HEAD push workflow `47812907026` completed with all five jobs marked failed. GitHub's job-log downloads returned `BlobNotFound` for all five jobs, so no actionable step-level diagnosis is available. The root cause is unknown; do not attribute the failures to the P10-538 source changes without evidence. No test pass is claimed.
