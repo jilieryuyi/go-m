@@ -182,6 +182,9 @@ func tableIndexAppendReservation(currentLength, currentCapacity int, elementByte
 	if currentLength < currentCapacity {
 		return currentCapacity, elementBytes, nil
 	}
+	if currentLength == int(^uint(0)>>1) {
+		return currentCapacity, int64(^uint64(0) >> 1), fmt.Errorf("table index append length overflow")
+	}
 	nextCapacity, slackBytes := tableSliceGrowthSlack(currentCapacity, currentLength+1, elementBytes)
 	const maxInt64 = int64(^uint64(0) >> 1)
 	if slackBytes > maxInt64-elementBytes {
