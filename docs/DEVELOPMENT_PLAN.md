@@ -7030,3 +7030,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Charge generator cache backing-array growth before publication; retain completed-but-unpublished values across byte-budget failures so callbacks are not repeated.
 4. Test callback rejection, lazy retry, and generator cache publication under exact and insufficient budgets.
 5. Continue auditing other Table and Record callback sites and non-Value temporary containers; run gofmt, focused tests, full tests, race, and vet on exact HEAD once the CI runner starts reporting steps.
+
+
+## Current runtime-hardening workstream — P10-635
+
+The current implementation work is validating ownership transfer in the shared
+retained-byte reservation primitive used by lazy table operators. The acceptance
+gate includes concurrent Transfer/Release and Reserve/Transfer interleavings,
+exact context-balance assertions, and exact-HEAD formatting, unit, race, vet,
+and CI checks. This work improves runtime resource-accounting reliability; it
+does not count as additional M grammar or standard-library compatibility.
