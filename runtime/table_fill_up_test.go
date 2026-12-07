@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestStandardLibraryTableFillUp(t *testing.T) {
 	source := `Table.ToRows(Table.FillUp(Table.FromRows({{null, "A"}, {null, null}, {2, null}, {null, "B"}, {null, null}}, {"id", "name"}), {"id", "name"}))`
@@ -49,4 +52,58 @@ func TestTableFillUpRejectsInvalidColumns(t *testing.T) {
 			t.Errorf("columns %s: expected validation error", columns.String())
 		}
 	}
+}
+
+type failingFillUpSourceIterator struct {
+	err error
+	closeCalls int
+}
+
+func (it *failingFillUpSourceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.err
+}
+
+func (it *failingFillUpSourceIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableFillUpCloseBeforeDemandPreventsSourceOpen(t *testing.T) {
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if opens != 0 { t.Fatalf("source opens after early Close = %d, want 0", opens) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next after Close = (ok=%v, err=%v), want closed-iterator error", ok, err)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if opens != 0 { t.Fatalf("source opened after closed Next: %d", opens) }
+}
+
+func TestTableFillUpPermanentSourceFailureClosesOnceAndReplays(t *testing.T) {
+	sourceErr := errors.New("fill-up source failed")
+	sourceIterator := &failingFillUpSourceIterator{err: sourceErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, sourceErr) { t.Fatalf("first Next = (ok=%v, err=%v), want source failure", ok, firstErr) }
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, sourceErr) { t.Fatalf("second Next = (ok=%v, err=%v), want replayed terminal failure", ok, secondErr) }
+	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", sourceIterator.closeCalls) }
 }
