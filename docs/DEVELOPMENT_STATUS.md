@@ -29905,3 +29905,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The regression asserts that the completed equality checkpoint remains attached to the candidate, retry with a fresh context emits exactly one group, nested iterator factories are not reopened, and nested iterator cleanup runs exactly once.
 - This complements the existing cancellation-during-nested-read regression: it covers the distinct completion-to-publication boundary that motivated the checkpoint ordering fix.
 - Validation: GitHub Actions run [47929171175](https://github.com/jilieryuyi/go-m/actions/runs/47929171175) was created for implementation commit 4519f43d33a37d45e885b9a7ee44d811e797121e. All five jobs failed with no step summaries or accessible job logs; the result is non-diagnostic. The test has been committed but has not been executed in a local Go environment. Do not claim it passes until a runner reports actual test steps and results.
+
+
+## P10-678 — Cover Join nested-key equality completion and cancellation
+
+- Added `runtime/table_join_nested_key_equality_completion_cancel_test.go` for the distinct Join fallback path: two composite-key values contain nested lazy tables, and the host context is canceled only after structural equality reaches EOF.
+- The regression checks that the candidate-level completed equality result remains checkpointed when the outer Join iterator refuses to commit the candidate under a canceled context.
+- A retry with a fresh EvaluationContext must reuse that result, emit the joined row, avoid reopening nested iterators, and preserve exactly-once cleanup.
+- This pairs with P10-677's GroupLocalStreaming boundary regression and protects the shared structural equality machinery at both major table-operator consumers.
+- Validation: implementation/test commits `3087569` and `5bb0fd9`. GitHub Actions execution is pending/has not yet been inspected; no local Go test result is available in this environment.
