@@ -552,6 +552,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	var cleanupErr error
+	if it.candidateEquality != nil {
+		it.candidateEquality.finish(false)
+		cleanupErr = errors.Join(cleanupErr, it.candidateEquality.terminalErr)
+		it.candidateEquality = nil
+	}
 	it.candidate = Value{}
 	it.hasCandidate = false
 	it.candidateCharged = false
@@ -559,7 +565,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
-	if it.candidateEquality != nil { it.candidateEquality.finish(false); it.candidateEquality = nil }
 	it.active = false
 	it.activeKeys = nil
 	it.activeRows = nil
@@ -578,8 +583,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	if it.inner != nil {
-		it.closeErr = it.inner.Close()
+		cleanupErr = errors.Join(cleanupErr, it.inner.Close())
 		it.inner = nil
 	}
+	it.closeErr = cleanupErr
 	return it.closeErr
 }
