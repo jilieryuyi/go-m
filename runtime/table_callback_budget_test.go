@@ -46,3 +46,66 @@ func TestNestedJoinComparerReservesArgumentsBeforeCallback(t *testing.T) {
 		t.Fatalf("join comparer calls = %d, want 0", calls)
 	}
 }
+
+func budgetProbeUnaryFunction(name string, calls *int, observedBytes *int64) Value {
+	return FunctionValue(&NativeFunction{
+		Name: name,
+		Parameters: []NativeParameter{{Name: "table"}},
+		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
+			(*calls)++
+			if observedBytes != nil {
+				*observedBytes = context.BytesConsumed()
+			}
+			return NumberFromInt64(1), nil
+		},
+	})
+}
+
+func TestTableSortComparerReservesArgumentsBeforeCallback(t *testing.T) {
+	table := newSortTestTable(t)
+	var observed int64
+	calls := 0
+	comparer := budgetProbeFunction("sortComparer", &calls, &observed)
+	if _, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "key"}}, comparer); err != nil {
+		t.Fatal(err)
+	}
+	if calls == 0 || observed == 0 {
+		t.Fatal("probe sort did not invoke comparer or observe its budget")
+	}
+	calls = 0
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	_, err := table.SortBy(ctx, []SortCriterion{{Column: "key"}}, comparer)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("SortBy error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("sort comparer calls = %d, want 0", calls)
+	}
+}
+
+func TestTableGroupAggregationReservesArgumentBeforeCallback(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observed int64
+	calls := 0
+	aggregation := budgetProbeUnaryFunction("groupAggregation", &calls, &observed)
+	if _, err := source.Group(NewEvaluationContext(), []string{"key"}, []TableAggregation{{Name: "count", Function: aggregation}}, GroupKindLocal); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || observed == 0 {
+		t.Fatalf("probe aggregation calls=%d observed bytes=%d", calls, observed)
+	}
+	calls = 0
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	_, err = source.Group(ctx, []string{"key"}, []TableAggregation{{Name: "count", Function: aggregation}}, GroupKindLocal)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Group error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("group aggregation calls = %d, want 0", calls)
+	}
+}
