@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +12,44 @@ import (
 // It is exact (not a probabilistic hash), canonicalizes Records according to
 // M equality, and never forces lazy members. Unsupported values use structural equality.
 const distinctFingerprintRecordFieldScratchBytes int64 = int64(unsafe.Sizeof(RecordField{}))
+
+
+// rationalFingerprintStringUpperBound estimates the decimal bytes needed by
+// RatString without materializing that string. 30103/100000 is a strict
+// upper approximation of log10(2), so the result safely bounds each integer.
+func rationalFingerprintStringUpperBound(value *big.Rat) (int64, bool) {
+	if value == nil {
+		return 0, false
+	}
+	digits := func(bits int) (int64, bool) {
+		if bits <= 0 {
+			return 1, true
+		}
+		const scale int64 = 100000
+		const log10TwoUpper int64 = 30103
+		bitCount := int64(bits)
+		if bitCount > (int64(^uint64(0)>>1)-scale+1)/log10TwoUpper {
+			return 0, false
+		}
+		return (bitCount*log10TwoUpper + scale - 1) / scale, true
+	}
+	numeratorDigits, ok := digits(value.Num().BitLen())
+	if !ok {
+		return 0, false
+	}
+	if value.Sign() < 0 {
+		numeratorDigits++
+	}
+	denominator := value.Denom()
+	if denominator.Cmp(big.NewInt(1)) == 0 {
+		return numeratorDigits, true
+	}
+	denominatorDigits, ok := digits(denominator.BitLen())
+	if !ok || numeratorDigits > int64(^uint64(0)>>1)-1-denominatorDigits {
+		return 0, false
+	}
+	return numeratorDigits + 1 + denominatorDigits, true
+}
 
 func eagerCompositeFingerprint(value Value) (string, bool) {
 	fingerprint, ok, _ := eagerCompositeFingerprintWithContext(value, nil)
@@ -70,6 +109,19 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 		case KindNumber:
 			if current.number == nil {
 				return false
+			}
+			// RatString materializes a temporary decimal string before the
+			// builder copies it. Reserve its bounded size before formatting.
+			if context != nil {
+				size, ok := rationalFingerprintStringUpperBound(current.number)
+				if !ok {
+					fingerprintErr = ErrEvaluationByteLimit
+					return false
+				}
+				if err := context.consumeBytes(size); err != nil {
+					fingerprintErr = err
+					return false
+				}
 			}
 			appendString(current.number.RatString())
 			return true
