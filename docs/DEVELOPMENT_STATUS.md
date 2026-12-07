@@ -29213,3 +29213,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - Push workflow run `47815691238` failed in all five jobs: Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, and Lexer/parser fuzz campaigns.
 - The workflow API returned empty step lists for all five jobs, so there is no step-level diagnostic to identify whether this is runner/bootstrap infrastructure or a source failure. No test pass is claimed; local gofmt, focused/full tests, race, and vet have not been run in this turn.
+
+
+- A subsequent workflow run on the latest P10-540 test commit, `47815846562`, also failed in all five jobs (Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, Lexer/parser fuzz campaigns). The job API again returned no actionable step output. This reinforces that CI is currently non-diagnostic; it does not establish whether source tests pass or fail.
