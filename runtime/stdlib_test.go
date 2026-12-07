@@ -1564,3 +1564,52 @@ func TestMetadataScopeAcrossUnmatchedAndDuplicateJoinRows(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListRemovalAndPredicateSkipConformance(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`List.RemoveFirstN({1, 2, 3, 4, 5}, 2)`, "{3, 4, 5}"},
+		{`List.RemoveFirstN({1, 2, 3, 4, 5}, each _ < 3)`, "{3, 4, 5}"},
+		{`List.RemoveFirstN({1, 2, 3}, 0)`, "{1, 2, 3}"},
+		{`List.RemoveLastN({1, 2, 3, 4, 5}, 2)`, "{1, 2, 3}"},
+		{`List.RemoveLastN({1, 2, 3, 4, 5}, each _ > 3)`, "{1, 2, 3}"},
+		{`List.RemoveLastN({1, 2, 3}, 0)`, "{1, 2, 3}"},
+		{`List.Skip({1, 2, 3, 4, 5}, each _ < 3)`, "{3, 4, 5}"},
+		{`List.Skip({1, 2, 3}, null)`, "{2, 3}"},
+		{`List.Skip({1, 2, 3})`, "{2, 3}"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			value := evalWithStandardLibrary(t, test.source)
+			if got := materializedListString(t, value); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestListRemovalAndPredicateSkipRejectInvalidPredicateResults(t *testing.T) {
+	tests := []string{
+		`List.RemoveFirstN({1, 2, 3}, each "not logical")`,
+		`List.RemoveLastN({1, 2, 3}, each "not logical")`,
+		`List.Skip({1, 2, 3}, each "not logical")`,
+	}
+	for _, source := range tests {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatalf("%s unexpectedly succeeded", source)
+			}
+		})
+	}
+}
