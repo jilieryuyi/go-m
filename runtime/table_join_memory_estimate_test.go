@@ -262,3 +262,54 @@ func TestJoinBuildMemoryEstimateSaturatesPublicTotalsAndRejectsInvalidComponents
 	if got, err := checkedJoinEstimateAdd(maxInt64, 1); err == nil || got != 0 { t.Fatalf("checked addition=(%d,%v), want (0,error)", got, err) }
 	if got, err := checkedJoinEstimateAdd(12, 30); err != nil || got != 42 { t.Fatalf("checked addition=(%d,%v), want (42,nil)", got, err) }
 }
+
+
+func TestEstimateJoinBuildMemoryMatchesSemiJoinRuntimeReservations(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}))
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(2)}))
+
+	for _, test := range []struct {
+		name string
+		kind JoinKind
+		wantTracking int64
+	}{
+		{name: "left semi", kind: JoinKindLeftSemi, wantTracking: 0},
+		{name: "right semi", kind: JoinKindRightSemi, wantTracking: 66},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, test.kind)
+			if err != nil {
+				t.Fatalf("EstimateJoinBuildMemory: %v", err)
+			}
+			if estimate.RightMatchTracking != test.wantTracking {
+				t.Fatalf("match tracking estimate = %d, want %d: %+v",
+					estimate.RightMatchTracking, test.wantTracking, estimate)
+			}
+			joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, test.kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			iterator, err := joined.Iterate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := NewEvaluationContext()
+			if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+				t.Fatalf("Next = (ok=%v, err=%v), want one semi-join result", ok, err)
+			}
+			if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
+				t.Fatalf("runtime retained %d bytes; estimate is %d: %+v",
+					got, estimate.BudgetBytes(), estimate)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes after Close = %d, want all Join-owned reservations released", got)
+			}
+		})
+	}
+}
