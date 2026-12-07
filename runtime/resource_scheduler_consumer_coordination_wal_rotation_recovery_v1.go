@@ -136,6 +136,11 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		if closeErr := activeFile.Close(); closeErr != nil {
 			return zero, fmt.Errorf("close committed replacement active WAL: %w", closeErr)
 		}
+		if intent.ActiveCreationToken != "" {
+			if ownerErr := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); ownerErr != nil {
+				return zero, fmt.Errorf("committed replacement active ownership proof failed: %w", ownerErr)
+			}
+		}
 		if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 			intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
@@ -194,6 +199,11 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil {
 			return zero, fmt.Errorf("recreate missing replacement active WAL from Prepared intent: %w", err)
 		}
+		if intent.ActiveCreationToken != "" {
+			if err := persistWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
+				return zero, fmt.Errorf("persist recovered replacement active ownership proof: %w", err)
+			}
+		}
 		intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 		intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 		if err := ops.saveIntent(ctx, directory, intent); err != nil {
@@ -206,6 +216,11 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		if closeErr != nil { return zero, fmt.Errorf("close replacement active WAL: %w", closeErr) }
 		if openedInfo.Size() != 0 {
 			return zero, fmt.Errorf("replacement active WAL contains data; refusing recovery")
+		}
+		if intent.ActiveCreationToken != "" {
+			if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
+				return zero, fmt.Errorf("replacement active ownership proof failed: %w", err)
+			}
 		}
 	} else {
 		return zero, fmt.Errorf("intent phase %q cannot be recovered from source manifest", intent.Phase)
