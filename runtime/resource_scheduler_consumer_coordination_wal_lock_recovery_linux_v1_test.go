@@ -93,3 +93,31 @@ func TestRecoverWALLockV1RejectsChangedMetadataAndHardLinks(t *testing.T) {
 		if _,err:=os.Stat(alias);err!=nil{t.Fatalf("alias missing: %v",err)}
 	})
 }
+
+func TestRecoverWALLockV1PreservesBothNamesWhenQuarantineSyncFails(t *testing.T) {
+	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+	syncErr:=errors.New("injected directory sync failure")
+	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{return syncErr})
+	if !errors.Is(err,syncErr){t.Fatalf("recovery error=%v",err)}
+	if quarantine==""{t.Fatal("quarantine evidence path was not returned")}
+	originalInfo,err:=os.Lstat(path);if err!=nil{t.Fatalf("original lock not retained: %v",err)}
+	quarantineInfo,err:=os.Lstat(quarantine);if err!=nil{t.Fatalf("quarantine link missing: %v",err)}
+	if !os.SameFile(originalInfo,quarantineInfo){t.Fatal("original and quarantine names do not reference same inode")}
+}
+
+func TestRecoverWALLockV1ReportsFinalDirectorySyncFailure(t *testing.T) {
+	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+	syncErr:=errors.New("injected final directory sync failure")
+	calls:=0
+	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{calls++;if calls==2{return syncErr};return nil})
+	if !errors.Is(err,syncErr){t.Fatalf("recovery error=%v",err)}
+	if calls!=2{t.Fatalf("directory sync calls=%d want=2",calls)}
+	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after removal: %v",err)}
+	if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine evidence missing: %v",err)}
+}
