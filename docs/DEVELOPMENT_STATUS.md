@@ -29934,3 +29934,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added the generic semantic signature `table<T> -> table<T>` and advanced the semantic registry version from v14 to v15. Runtime standard-library version advanced from 95 to 96.
 - Added runtime tests for deferred source opening, row preservation, iterator cleanup, plan shape, type rejection, and M-source invocation. Updated semantic registry conformance tests.
 - Validation: implementation commit `b8acd14`; standard-library registration `6d017aa`; runtime tests `9563192`; semantic descriptor `d683ff3`; semantic tests `028820c`. A push workflow run was not yet visible when this status entry was written. No local Go tests have been executed in this environment.
+
+
+## P10-681 — Strengthen StopFolding type and lineage conformance
+
+- Added a semantic inference integration test that parses an M expression calling `Table.StopFolding(Table.FromRecords(...))`, resolves it against the standard-library registry, and verifies the result remains a table with a record row type.
+- Added a runtime regression test verifying that the wrapper preserves the source schema and column-lineage metadata while keeping lineage slices detached from mutable source storage.
+- This follow-up adds validation coverage only; it does not claim to add a remote folding optimizer or a Table.View connector protocol.
+- Commits: semantic inference test `7a9156d`; schema/lineage isolation test `a2b78e5`.
+- Validation: no corresponding GitHub Actions run was visible when checked; tests have not been run locally in this environment.
