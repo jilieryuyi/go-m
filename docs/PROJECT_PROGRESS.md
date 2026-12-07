@@ -4008,3 +4008,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - P10-466 validation observation: push run 14343 completed with all five jobs marked failure, but GitHub's job-log endpoint returned BlobNotFound and step summaries were unavailable. The root cause remains unknown; no Go test pass is claimed. Overall capability estimate remains approximately 38% (33–43%, low confidence).
+
+
+## 2026-12-07 P10-467 — WAL retirement durability confirmation
+
+- Corrected retry semantics after tombstone unlink / directory-sync uncertainty: an absent tombstone now triggers a fresh directory sync before success.
+- Added injectable retirement remove/sync operations and tests for pre-unlink sync failure, post-unlink sync failure, and successful retry confirmation.
+- This is WAL durability hardening and does not materially increase M language feature compatibility. Overall estimate remains approximately 38% (33–43%, low confidence). Tests are committed but unexecuted; no validation pass is claimed.
