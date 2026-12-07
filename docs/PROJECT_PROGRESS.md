@@ -3951,3 +3951,9 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - P10-442 adds recursive duplicate-key rejection to the Linux file-backed WAL recovery Journal reader. This tightens durable metadata parsing but does not materially change the whole-language completion estimate.
 - Overall estimate remains approximately 38% (plausible range 33–43%, low confidence); WAL infrastructure is a supporting runtime capability, not a proxy for M grammar, standard-library, or differential compatibility.
 - Exact-HEAD formatting, compilation, tests, race detection, vet, and CI remain unverified for this batch.
+
+
+## 2026-12-07 WAL JSON parser regression update
+
+- P10-443 expands strict Journal JSON tests to nested objects, array-contained objects, escaped-equivalent duplicate keys, trailing values, and truncated input. The whole-project estimate remains approximately 38% (33–43%, low confidence); this is focused durability hardening, not a broad compatibility milestone.
+- Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI remain unverified.
