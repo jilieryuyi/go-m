@@ -1,3 +1,7 @@
+## P10-608 — Budget Table.TransformColumnNames callbacks
+
+Applied the shared callback-argument reservation helpers to both the name-generator (one argument) and optional comparer (two arguments) paths. Reservations happen before constructing callback tuples or entering user functions. Added tests asserting that a denied name-generator/comparer call does not invoke user code. Exact-HEAD tests and CI remain pending.
+
 ## P10-607 — Budget Table.TransformColumns callback arguments
 
 The lazy Table.TransformColumns iterator now reserves one Value slot before constructing and invoking each cell callback argument tuple. If admission fails, the field cursor is unchanged and the iterator retains the pending row/field state, allowing a later context to retry without replaying already completed cells. Added a regression for rejection-before-callback and successful retry. Exact-HEAD Go tests and CI validation remain pending.
