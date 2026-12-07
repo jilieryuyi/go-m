@@ -1,3 +1,4 @@
+- [P10-716 — Join Close releases composite probe cache](docs/P10-716.md)
 - [P10-715 — Partial composite probe-key cache retry](docs/P10-715.md)
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
