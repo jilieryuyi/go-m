@@ -1,3 +1,11 @@
+## P10-561 — List.Sort comparer diagnostics
+
+Invalid results from a binary `List.Sort` comparer now report the original
+source indexes of the compared elements. This uses the indexes retained in
+`listRankedValue`, so diagnostics remain tied to input positions rather than
+the sort algorithm's transient positions. Added a focused regression test.
+Formatting, Go tests, race detection, and vet remain unverified in this session.
+
 ## P10-560 — Cancellation parity for scalar set lookups
 
 Fixed a cancellation-check gap in `listValueSet.containsWithFingerprint`.
