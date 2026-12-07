@@ -3525,3 +3525,57 @@ func TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors(t *testing.T) 
 		t.Fatalf("upstream Next/Close=%d/%d, want 1/1", upstream.nextCalls, upstream.closeCalls)
 	}
 }
+
+
+func TestFusedFilterRetainsSourceRowAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(17)})
+	host, cancel := context.WithCancel(context.Background())
+	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{Name: "Keep", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
+		predicateCalls++
+		return LogicalValue(true), nil
+	}})
+	iterator := &fusedFilterTableIterator{
+		inner: upstream,
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
+	}
+	if predicateCalls != 0 || upstream.nextCalls != 1 || upstream.closeCalls != 0 {
+		t.Fatalf("after cancellation predicate/source Next/Close=%d/%d/%d, want 0/1/0", predicateCalls, upstream.nextCalls, upstream.closeCalls)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want retained row", ok, err)
+	}
+	id, _ := got.Field("id")
+	if id.String() != "17" || predicateCalls != 1 || upstream.nextCalls != 1 {
+		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 17/1/1", id, predicateCalls, upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestFusedFilterRetriesTransientPredicateFailureWithoutAdvancingSource(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(23)})
+	upstream := &validatingRetryIterator{row: row}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{Name: "RetryOnce", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
+		predicateCalls++
+		if predicateCalls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(true), nil
+	}})
+	iterator := &fusedFilterTableIterator{inner: upstream, predicates: []Value{predicate}, indexes: []int{0}}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want transient cancellation", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want row", ok, err) }
+	id, _ := got.Field("id")
+	if id.String() != "23" || predicateCalls != 2 || upstream.nextCalls != 1 {
+		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 23/2/1", id, predicateCalls, upstream.nextCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
