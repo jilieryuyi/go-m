@@ -96,3 +96,39 @@ func TestWALManifestRetentionCASV1PropagatesCanceledContext(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
 	if _, err := os.Stat(filepath.Join(dir, ".wal-retention.lock")); err != nil { t.Fatalf("test fence disappeared: %v", err) }
 }
+
+ 
+func TestWALManifestRetentionCASV1RejectsManifestDigestMismatch(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	current, intent := retentionManifestForTransitionTestV1()
+	if err := store.persist(current); err != nil { t.Fatal(err) }
+	next := current
+	next.Generation++
+	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
+	sourceHash, err := WALManifestDigestV1(current)
+	if err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(next)
+	if err != nil { t.Fatal(err) }
+	intent.SourceManifestHash, intent.TargetManifestHash = sourceHash, targetHash
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer fence.release()
+	proof := retentionProofForTransitionTestV1(intent)
+
+	badSource := intent
+	badSource.SourceManifestHash[0] ^= 0xff
+	if err := store.CompareAndSwapRetention(ctx, current.Generation, next, badSource, proof); err == nil {
+		t.Fatal("retention CAS accepted mismatched source Manifest digest")
+	}
+	badTarget := intent
+	badTarget.TargetManifestHash[0] ^= 0xff
+	if err := store.CompareAndSwapRetention(ctx, current.Generation, next, badTarget, proof); err == nil {
+		t.Fatal("retention CAS accepted mismatched target Manifest digest")
+	}
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, current) { t.Fatal("digest mismatch rejection mutated current Manifest") }
+}
