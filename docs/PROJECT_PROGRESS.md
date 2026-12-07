@@ -1,3 +1,11 @@
+## P10-557 — Position API occurrence acceptance
+
+Added M-source regression coverage for `List.PositionOf` and `List.PositionOfAny` across First, Last, and All, including overlapping targets, empty targets, no-match behavior, and record-key selection through equation criteria. This is acceptance coverage for the shared scanner introduced in P10-556; it does not establish new runtime semantics or justify increasing the whole-project estimate. Keep the conservative baseline at approximately 38% (33–43%, low confidence) until broader conformance evidence and exact-HEAD validation are available. The new tests have not been executed in this editing session.
+
+## P10-556 — Shared List position scanner
+
+Extracted the common occurrence validation, First/Last/All position collection, iterator lifecycle, context-aware reads, and close-error propagation used by `List.PositionOf` and `List.PositionOfAny`. A follow-up correction tracks match existence independently of the Last-mode index so All mode returns its collected positions correctly. Exact-HEAD Go tests, formatting, race, vet, and CI remain unverified.
+
 ## P10-548 — List membership quantifiers
 
 Implemented the structural-equality forms of `List.ContainsAll` and `List.ContainsAny`, including lazy traversal, early termination, generated source lists, and iterator cleanup. Optional equation criteria remain future work. This bounded standard-library increment does not justify changing the conservative whole-project estimate (approximately 38%, range 33–43%, low confidence). Exact-HEAD Go validation and CI remain unverified.
