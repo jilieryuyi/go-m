@@ -187,9 +187,12 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
-					return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex, nextErr)
+					wrapped := fmt.Errorf("List.Distinct item %d: %w", sourceIndex, nextErr)
+					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 				}
 				if !ok {
+					if closeErr := finishListStreamIterator(&iterator, nil, "List.Distinct"); closeErr != nil { return Value{}, false, closeErr }
 					return Value{}, false, nil
 				}
 				pending = item
@@ -202,7 +205,9 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			}
 			duplicate, compareErr := seen.contains(pending, callContext, &compared)
 			if compareErr != nil {
-				return Value{}, false, fmt.Errorf("List.Distinct item %d comparison %d: %w", sourceIndex-1, compared, compareErr)
+				wrapped := fmt.Errorf("List.Distinct item %d comparison %d: %w", sourceIndex-1, compared, compareErr)
+				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 			}
 			if duplicate {
 				pending = Value{}
@@ -217,13 +222,16 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				}
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
-					return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
+					wrapped := fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
+					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Distinct item %d", sourceIndex-1)); err != nil {
-				return Value{}, false, err
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, finishListStreamIterator(&iterator, err, "List.Distinct")
 			}
 			result := pendingSnapshot
 			pending = Value{}
@@ -354,4 +362,16 @@ func finishListStreamIterator(iterator **ListIterator, terminalErr error, operat
 		return errors.Join(terminalErr, closeErr)
 	}
 	return closeErr
+}
+
+func finishListStreamIterators(first, second **ListIterator, terminalErr error, operation string) error {
+	result := terminalErr
+	for _, slot := range []**ListIterator{first, second} {
+		if slot == nil || *slot == nil { continue }
+		if err := (*slot).Close(); err != nil {
+			result = errors.Join(result, fmt.Errorf("%s iterator close: %w", operation, err))
+		}
+		*slot = nil
+	}
+	return result
 }
