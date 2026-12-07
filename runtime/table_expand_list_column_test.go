@@ -152,3 +152,34 @@ func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
 		t.Fatalf("ExpandListColumn dependency matrix = %#v", matrix)
 	}
 }
+
+func TestExpandListColumnReservesCompleteOutputFieldVector(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"label", Value:TextValue("kept")},
+		RecordField{Name:"items", Value:ListValue(TextValue("x"))},
+	)
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"label"}, {Name:"items"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	// 48 bytes fixed + 3 detached outer fields + 3 output fields,
+	// each field slot estimated at 24 bytes = 192 bytes. The old
+	// estimate charged only 120 bytes and admitted this 150-byte budget.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 150)
+	if _, ok, err := iterator.Next(ctx); ok {
+		t.Fatal("unexpected expanded row under an under-sized working-set budget")
+	} else if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected row = %d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
