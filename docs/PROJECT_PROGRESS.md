@@ -1,3 +1,7 @@
+## P10-618 — Unify Table transform callback error semantics
+
+Extended the M callback boundary correction to Table.TransformColumns and Table.TransformColumnNames. Per-cell transforms, default transforms, column-name generators, and optional name comparers now enter through the budgeted M-function helpers rather than the host-only invocation path. Added integration regressions proving that an M closure returning an M error value is promoted to *MError both during lazy cell transformation and eager column-name generation. Native standard-library callbacks remain supported through the shared M invocation dispatcher. Exact-HEAD Go tests, race, vet, and CI validation remain pending.
+
 ## P10-617 — Route Table.ReplaceValue through the M callback boundary
 
 Changed the lazy Table.ReplaceValue row transform to invoke its three-argument replacer through the budgeted M-function boundary, so interpreted closures and native standard-library functions share the same tuple admission and M-error promotion behavior. Added an integration regression where an interpreted closure returns an M error value; materializing the transformed row must surface *MError instead of treating the error value as ordinary cell data. Existing Replacer.ReplaceValue, Replacer.ReplaceText, and inline three-argument lambda cases remain covered by the standard Table.ReplaceValue suite. Exact-HEAD unit/race/vet and CI validation are still pending.
