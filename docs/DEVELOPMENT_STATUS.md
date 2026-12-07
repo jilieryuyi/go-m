@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-07
 
+## P10-374 — Restart after Anchor durability and before WAL unlink
+
+- Added a real file-backed finalizer regression for the failure boundary after Anchor publication but before segment unlink.
+- First attempt rejects a segment whose bytes do not match the immutable intent digest; the test asserts the exact Anchor remains durable, the segment remains present, and the intent remains ManifestPublished.
+- Reopens the Manifest store from the same directory, restores the exact authorized segment bytes, retries, and asserts the same transaction reaches Committed without changing Anchor identity.
+- This closes one restart boundary; the complete two-round executor integration in P10-372 remains pending.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI are not verified; no passing result is claimed.
+- See [P10-374](P10-374.md).
+
+Last updated: 2026-12-07
+
 ## P10-373 — Linear-time WAL retention effect verification
 
 - Replaced per-frame full scans of the coordination effect slice in both legacy and anchored retention proof builders with one snapshot-local index keyed by group ID, task ID, and WAL sequence.
