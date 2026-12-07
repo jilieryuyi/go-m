@@ -4653,3 +4653,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - A completed equality state is cleared only after it returns a result; interrupted traversal remains attached to the current column/key pair. The existing column cursor and rule-decision checkpoints then commit the completed result.
 - Added a nested-list regression with two lazy child lists. The second child cancels after yielding; retry resumes the equality traversal and does not re-force the first child.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-664 — Explicit matching criteria preserve lazy lookup fields
+
+- `prepareMatchingRowRules` now enumerates lookup fields only for default/null criteria. Explicit text/list criteria validate only their selected fields, preserving lazy demand and preventing unrelated lookup-field errors.
+- Added direct runtime regression coverage for both `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`.
+- This is a semantic/laziness correction within the existing Table compatibility surface; it does not materially change the whole-project completion estimate.
+- Local Go validation and exact-HEAD CI remain unverified; no passing result is claimed.
