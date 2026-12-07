@@ -114,3 +114,40 @@ func TestListViewTransformBudgetsCallbackArgument(t *testing.T) {
 		t.Fatalf("view callback calls = %d, want 1", calls)
 	}
 }
+
+
+func TestListPredicateAndAccumulatorCallbacksReserveArgumentsFirst(t *testing.T) {
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "BudgetedMatchesPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	predicateContext := NewEvaluationContextWithLimits(nil, 10, 23)
+	if _, err := listMatchesValue(ListValue(NumberFromInt64(1)), predicate, predicateContext, true); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Matches error = %v, want byte-limit error", err)
+	}
+	if predicateCalls != 0 || predicateContext.BytesConsumed() != 0 {
+		t.Fatalf("Matches callback/bytes = %d/%d, want 0/0", predicateCalls, predicateContext.BytesConsumed())
+	}
+
+	accumulatorCalls := 0
+	accumulator := FunctionValue(&NativeFunction{
+		Name: "BudgetedAccumulate",
+		Parameters: []NativeParameter{{Name: "state"}, {Name: "item"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			accumulatorCalls++
+			return args[0], nil
+		},
+	})
+	accumulatorContext := NewEvaluationContextWithLimits(nil, 10, 47)
+	if _, err := listAccumulateValue(ListValue(NumberFromInt64(1)), NumberFromInt64(0), accumulator, accumulatorContext); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Accumulate error = %v, want byte-limit error", err)
+	}
+	if accumulatorCalls != 0 || accumulatorContext.BytesConsumed() != 0 {
+		t.Fatalf("Accumulate callback/bytes = %d/%d, want 0/0", accumulatorCalls, accumulatorContext.BytesConsumed())
+	}
+}
