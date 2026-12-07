@@ -136,6 +136,11 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if sha256.Sum256(effect.Payload) != effect.PayloadHash {
 			return fmt.Errorf("v2 effect payload hash mismatch")
 		}
+		if effect.WALStreamID != "" {
+			if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(effect.WALStreamID, false); err != nil {
+				return fmt.Errorf("invalid v2 effect WAL stream identity: %w", err)
+			}
+		}
 		if effect.WALSequence == 0 && effect.WALStreamID != "" {
 			return fmt.Errorf("v2 effect has WAL stream identity without a WAL sequence")
 		}
