@@ -56,3 +56,102 @@ func TestRetainedByteReservationRejectsInvalidGrowth(t *testing.T) {
 		t.Fatal("invalid reservation mutated state")
 	}
 }
+
+
+func TestRetainedByteReservationTransferAndReleaseAreLinearizable(t *testing.T) {
+	const rounds = 128
+	for round := 0; round < rounds; round++ {
+		first := NewEvaluationContextWithLimits(nil, 10, 256)
+		second := NewEvaluationContextWithLimits(nil, 10, 256)
+		reservation := newRetainedByteReservation(first)
+		if err := reservation.Reserve(64); err != nil {
+			t.Fatalf("round %d initial Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var transferErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			transferErr = reservation.Transfer(second)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			reservation.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if transferErr != nil && reservation.Bytes() != 0 {
+			t.Fatalf("round %d failed Transfer left %d owned bytes", round, reservation.Bytes())
+		}
+		if got := first.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d old context retained %d bytes", round, got)
+		}
+		if got := second.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d destination context retained %d bytes", round, got)
+		}
+		if got := reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d reservation retained %d bytes after Release", round, got)
+		}
+		if reservation.Context() != nil {
+			t.Fatalf("round %d released reservation retained a context", round)
+		}
+	}
+}
+
+func TestRetainedByteReservationReserveAndTransferShareOneOwner(t *testing.T) {
+	const rounds = 128
+	for round := 0; round < rounds; round++ {
+		first := NewEvaluationContextWithLimits(nil, 10, 256)
+		second := NewEvaluationContextWithLimits(nil, 10, 256)
+		reservation := newRetainedByteReservation(first)
+		if err := reservation.Reserve(64); err != nil {
+			t.Fatalf("round %d initial Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var reserveErr, transferErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			reserveErr = reservation.Reserve(32)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			transferErr = reservation.Transfer(second)
+		}()
+		close(start)
+		wg.Wait()
+
+		if reserveErr != nil || transferErr != nil {
+			t.Fatalf("round %d concurrent operations: Reserve=%v Transfer=%v", round, reserveErr, transferErr)
+		}
+		if reservation.Context() != second {
+			t.Fatalf("round %d owner context = %p, want destination %p", round, reservation.Context(), second)
+		}
+		if got := reservation.Bytes(); got != 96 {
+			t.Fatalf("round %d owned bytes = %d, want 96", round, got)
+		}
+		if got := first.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d old context retained %d bytes", round, got)
+		}
+		if got := second.BytesConsumed(); got != 96 {
+			t.Fatalf("round %d destination context charged %d bytes, want 96", round, got)
+		}
+
+		reservation.Release()
+		if got := first.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d old context after Release = %d, want 0", round, got)
+		}
+		if got := second.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d destination context after Release = %d, want 0", round, got)
+		}
+	}
+}
