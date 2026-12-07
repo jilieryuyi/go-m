@@ -296,7 +296,9 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				keep, valid := result.Logical()
 				if !valid {
 					wrapped := fmt.Errorf("%w: %s condition must return logical", ErrTypeMismatch, functionName)
-					return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
+					terminalErr = finishListStreamIterator(&iterator, wrapped, functionName)
+					if terminalErr == nil { terminalErr = wrapped }
+					return Value{}, false, terminalErr
 				}
 				predicateKeep, predicateCompleted = keep, true
 			}
@@ -350,7 +352,12 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 
 		if !lengthKnown {
 			value, err := source.ListLengthWithContext(callContext)
-			if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN length: %w", err) }
+			if err != nil {
+				wrapped := fmt.Errorf("List.RemoveLastN length: %w", err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				terminalErr = wrapped
+				return Value{}, false, terminalErr
+			}
 			scanIndex, prefixLength = value-1, value
 			lengthKnown = true
 		}
@@ -358,7 +365,12 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 		for !scanComplete && scanIndex >= 0 {
 			if !hasPending {
 				item, err := source.ListItem(callContext, scanIndex)
-				if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN item %d: %w", scanIndex, err) }
+				if err != nil {
+					wrapped := fmt.Errorf("List.RemoveLastN item %d: %w", scanIndex, err)
+					if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+					terminalErr = wrapped
+					return Value{}, false, terminalErr
+				}
 				pending, hasPending = item, true
 			}
 			if !predicateCompleted {
@@ -389,7 +401,12 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 		if !scanComplete { return Value{}, false, nil }
 		if outputIndex >= prefixLength { return Value{}, false, nil }
 		item, err := source.ListItem(callContext, outputIndex)
-		if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err) }
+		if err != nil {
+			wrapped := fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err)
+			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			terminalErr = wrapped
+			return Value{}, false, terminalErr
+		}
 		outputIndex++
 		return item, true, nil
 	}
