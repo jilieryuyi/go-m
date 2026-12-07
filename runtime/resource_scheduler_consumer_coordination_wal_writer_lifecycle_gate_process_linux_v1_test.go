@@ -38,6 +38,7 @@ func TestWALJournalLifecycleGateSubprocessHelperV1(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "contender.acquired"), []byte("acquired"), 0600); err != nil { t.Fatal(err) }
 		if err := release(); err != nil { t.Fatal(err) }
 	case "cleanup":
+		if err := os.WriteFile(filepath.Join(dir, "cleanup.started"), []byte("started"), 0600); err != nil { t.Fatal(err) }
 		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
 		if err != nil { t.Fatal(err) }
 		_, cleanupErr := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, time.Now().UTC())
@@ -170,6 +171,7 @@ func TestWALStaleTempCleanupWaitsForActiveLifecycleGateHolderV1(t *testing.T) {
 	holder := startWALJournalHelperV1(t, "holder", dir, "")
 	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
 	cleaner := startWALJournalHelperV1(t, "cleanup", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "cleanup.started"), 5*time.Second)
 
 	time.Sleep(150 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(dir, "cleanup.completed")); err == nil {
