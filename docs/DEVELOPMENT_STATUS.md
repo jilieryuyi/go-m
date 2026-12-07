@@ -29597,3 +29597,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The single-element `[]Value` passed to `newTableWithContext` for each replacement row is now budgeted before constructing the temporary slice.
 - Added an exact boundary test proving a byte-budget rejection occurs before the normalization call and that prior criteria/rule reservations remain the only consumed bytes.
 - Validation remains pending: local gofmt, focused/full tests, race, and vet were not run; no passing result is claimed.
+
+
+## P10-670 — Reserve dynamic rule capacity before list demand
+
+- Moved dynamic `matchingRowRule` capacity reservation to the top of each preparation iteration, before `ListIterator.NextWithContext` can request or generate the next input entry.
+- Added a host-context cancellation check before the reservation so an already-cancelled operation does not allocate rule storage.
+- Added boundary tests proving an insufficient initial budget invokes no lazy list generator, and a later geometric-growth budget failure does not request the next entry.
+- This closes a demand-ordering gap left by P10-668: storage is now reserved before both element generation and row processing, not merely before field forcing.
+- Validation: local gofmt, focused/full tests, race, and vet were not run; no passing result is claimed.
