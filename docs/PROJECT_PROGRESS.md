@@ -4717,3 +4717,6 @@ P10-673 validation note: Actions run 47898235447 for HEAD f59b3745ce3d8f0c02ae99
 ## P10-674 — Verify List.Split output-buffer budget boundaries
 
 Added exact-budget regression coverage for List.Split's complete published output: three inner page slots plus two outer page-list slots. A budget one byte below that total must fail with ErrEvaluationByteLimit without charging any output slots. The test also verifies the 2+1 page partition. The implementation already reserves the combined page and outer slots before allocating buffers; this stage locks that invariant down with boundary tests. Overall compatibility estimate remains approximately 38% (33–43%, low confidence); no broad feature-coverage increase is claimed.
+
+
+P10-674 validation note: Actions run 47898963814 failed in all five jobs with no step summaries. This is non-diagnostic; local Go validation remains pending and no pass is claimed.

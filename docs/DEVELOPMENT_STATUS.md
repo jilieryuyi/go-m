@@ -29649,3 +29649,9 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - For three input values and page size two, the test checks the 2+1 page structure and accounts for three inner page slots plus two outer slots using unsafe.Sizeof(Value{}).
 - The under-budget case expects ErrEvaluationByteLimit and verifies no output bytes were retained, confirming reservation occurs before page-buffer allocation.
 - Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions status will be inspected after commit.
+
+
+### P10-674 validation follow-up
+
+- Actions run [47898963814](https://github.com/jilieryuyi/go-m/actions/runs/47898963814) for HEAD 49b7c63a3f26236eb1c2710fd0cbb94e45cd2923 failed in all five jobs with no step summaries available. Treat as non-diagnostic runner/setup failure; no code pass/fail conclusion is supported.
+- Local gofmt, focused/full Go tests, race, and vet remain unrun. No passing result is claimed.
