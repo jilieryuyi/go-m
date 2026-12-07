@@ -12,6 +12,7 @@ import (
 func recordAdvancedFunctions() []*NativeFunction {
 	functions := []*NativeFunction{
 		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
+		stdlibFunctionWithOptional("Record.FieldOrDefault", []string{"record", "field", "defaultValue"}, []int{2}, recordFieldOrDefault),
 		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.FromList", []string{"list", "fields"}, nil, recordFromList),
@@ -23,6 +24,7 @@ func recordAdvancedFunctions() []*NativeFunction {
 	for index, function := range functions {
 		switch function.Name {
 		case "Record.FieldCount": functions[index] = typedNativeNames(function, []string{"record"}, "number")
+		case "Record.FieldOrDefault": functions[index] = typedNativeNames(function, []string{"record", "text", "any"}, "any")
 		case "Record.FieldValues", "Record.ToList": functions[index] = typedNativeNames(function, []string{"record"}, "list")
 		case "Record.FromList": functions[index] = typedNativeNames(function, []string{"list", "any"}, "record")
 		case "Record.ReorderFields", "Record.TransformFields": functions[index] = typedNativeNames(function, []string{"record", "list", "any"}, "record")
@@ -420,6 +422,36 @@ func reserveRecordFieldStorage(context *EvaluationContext, name, operation strin
 		return fmt.Errorf("%s field allocation: %w", operation, err)
 	}
 	return nil
+}
+
+
+func recordFieldOrDefault(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("Record.FieldOrDefault requires record and field")
+	}
+	defaultValue := NullValue()
+	if len(args) > 2 {
+		defaultValue = args[2]
+	}
+	name, ok := args[1].Text()
+	if !ok {
+		return Value{}, fmt.Errorf("Record.FieldOrDefault field: %w", ErrTypeMismatch)
+	}
+	record := args[0]
+	if record.Kind() == KindNull {
+		return defaultValue, nil
+	}
+	if !record.IsRecordLike() {
+		return Value{}, fmt.Errorf("Record.FieldOrDefault record: %w", ErrTypeMismatch)
+	}
+	value, found, err := record.FieldWithContext(name, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("Record.FieldOrDefault field %q: %w", name, err)
+	}
+	if !found {
+		return defaultValue, nil
+	}
+	return value, nil
 }
 
 func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
