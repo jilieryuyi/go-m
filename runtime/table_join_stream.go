@@ -505,7 +505,10 @@ func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount i
 	}
 	if err := it.outputReservation.Transfer(ctx); err != nil { return err }
 	if it.outputReservation.Bytes() > 0 { return nil }
-	if err := chargeJoinOutputRecord(ctx, fieldCount); err != nil { return err }
+	if ctx == nil { return ErrEvaluationByteLimit }
+	if fieldCount < 0 || int64(fieldCount) > (int64(^uint64(0)>>1)-24)/24 {
+		return fmt.Errorf("Table.Join output row size overflow")
+	}
 	bytes := int64(24) + int64(fieldCount)*24
 	if err := it.outputReservation.Reserve(bytes); err != nil { return err }
 	return nil
