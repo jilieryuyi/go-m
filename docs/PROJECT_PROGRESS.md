@@ -1,3 +1,7 @@
+## P10-677 — List.Range conformance coverage
+
+Expanded validation and boundary tests without changing runtime semantics: invalid scalar arguments must not demand the source; positive offsets beyond the end return empty; negative offsets clamp at the beginning or select a suffix; null count is equivalent to omitted count; negative-offset output budget rejection must not publish or charge a partial result. StandardLibraryVersion remains 91. Validation commands and exact-HEAD Actions are still unverified.
+
 ## P10-676 — Demand-driven List.Range
 
 Added the List.Range intrinsic with a lazy positive-offset path, an end-relative negative-offset path, optional count handling, and retry-safe publication under byte-budget failure. Regression coverage exercises bounded demand and source cursor preservation. This is a standard-library capability increment; it does not materially change the whole-project estimate. Retain approximately 38% overall completion (33–43%, low confidence) until the capability inventory and conformance suite are refreshed. Exact-HEAD validation remains unverified.
