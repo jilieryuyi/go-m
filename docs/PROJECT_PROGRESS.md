@@ -1,3 +1,7 @@
+## P10-577 — Failed lazy set cursor isolation
+
+Added a regression for shared List.Intersect results where one independent cursor consumes a published prefix, observes a permanent source failure, and closes. A second cursor must still replay the complete prefix and observe the same terminal cause. Exact-HEAD formatting, tests, race, and vet remain unverified; recent Actions runs fail before exposing runner steps.
+
 ## P10-576 — Lazy set cursor close isolation
 
 Added lifecycle coverage for shared List.Intersect and List.Difference results. Closing an independent cursor before demand or after reading a cached item must not close the shared generator or interrupt another cursor. Repeated Close and Next-after-Close are also checked. Exact-HEAD gofmt, tests, race, and vet remain unverified because current Actions jobs fail before runner steps execute.
