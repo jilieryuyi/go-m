@@ -1,3 +1,7 @@
+## P10-619 — Table.FillUp iterator terminal lifecycle
+
+Hardened the lazy FillUp iterator's ownership and terminal behavior. Explicit Close before demand now prevents opening the source; Next after Close returns a stable closed-iterator error; permanent source failures are cached and replayed; source cleanup is invoked exactly once, including when Close itself fails at EOF. Transient evaluation failures still preserve resumable buffering/reverse-fill checkpoints. Added regressions for early close, permanent source failure, and EOF cleanup failure. Exact-HEAD unit/race/vet/CI validation remains pending.
+
 ## P10-618 — Unify Table transform callback error semantics
 
 Extended the M callback boundary correction to Table.TransformColumns and Table.TransformColumnNames. Per-cell transforms, default transforms, column-name generators, and optional name comparers now enter through the budgeted M-function helpers rather than the host-only invocation path. Added integration regressions proving that an M closure returning an M error value is promoted to *MError both during lazy cell transformation and eager column-name generation. Native standard-library callbacks remain supported through the shared M invocation dispatcher. Exact-HEAD Go tests, race, vet, and CI validation remain pending.
