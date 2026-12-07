@@ -7162,3 +7162,8 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 - Assert output content and published Value-slot accounting.
 - Assert rejected reservations leave output bytes unconsumed.
 - Next: audit stream adapter closure on EOF, permanent failure, and early termination; extend lifecycle coverage to prefix/range adapters.
+
+## Recent continuation — P10-676 List.Range
+
+Implemented and registered `List.Range(list, offset, optional count)` in the List module. Positive offsets are lazy and bounded counts do not demand the source tail; negative offsets are end-relative and require source materialization. Zero count avoids source demand. Output budget failures preserve a pending item for retry with a fresh EvaluationContext. StandardLibraryVersion is 91. Tests cover source-level invocation, demand boundaries, negative offsets, and retry behavior. Formatting, Go tests, race, vet, and exact-HEAD Actions remain unverified until executed.
+
