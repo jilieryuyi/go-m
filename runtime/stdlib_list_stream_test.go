@@ -552,3 +552,67 @@ func TestListSelectRetainsFalsePredicateWhenCallbackCancels(t *testing.T) {
 		t.Fatalf("predicate calls = %d, want 2; first completed false result must not repeat", predicateCalls)
 	}
 }
+
+
+func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		build func() (Value, *int)
+		want string
+	}{
+		{
+			name: "distinct",
+			build: func() (Value, *int) {
+				calls := 0
+				failed := false
+				g := &listGeneratorData{}
+				g.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					calls++
+					if index == 1 && !failed { failed = true; return Value{}, false, ErrEvaluationRowLimit }
+					if index == 0 { return NumberFromInt64(31), true, nil }
+					if index == 1 { return NumberFromInt64(32), true, nil }
+					return Value{}, false, nil
+				}
+				return Value{kind: KindList, listGenerator: g}, &calls
+			},
+			want: "32",
+		},
+		{
+			name: "union-inner",
+			build: func() (Value, *int) {
+				calls := 0
+				failed := false
+				inner := &listGeneratorData{}
+				inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					calls++
+					if index == 1 && !failed { failed = true; return Value{}, false, ErrEvaluationRowLimit }
+					if index == 0 { return NumberFromInt64(41), true, nil }
+					if index == 1 { return NumberFromInt64(42), true, nil }
+					return Value{}, false, nil
+				}
+				return ListValue(Value{kind: KindList, listGenerator: inner}), &calls
+			},
+			want: "42",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source, calls := test.build()
+			var result Value
+			if test.name == "distinct" {
+				result, _ = listDistinctValue(source, NewEvaluationContext())
+			} else {
+				result, _ = listUnionValue(source, NewEvaluationContext())
+			}
+			first, err := result.ListItem(NewEvaluationContext(), 0)
+			if err != nil || first.String() == "" { t.Fatalf("first item = %s, err=%v", first.String(), err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+				t.Fatalf("transient second read = %v, want row limit", err)
+			}
+			second, err := result.ListItem(NewEvaluationContext(), 1)
+			if err != nil || second.String() != test.want {
+				t.Fatalf("retried second = %s, err=%v; want %s", second.String(), err, test.want)
+			}
+			if *calls < 3 { t.Fatalf("source calls = %d, want at least 3", *calls) }
+		})
+	}
+}
