@@ -6863,3 +6863,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Cover Range offset beyond EOF, count zero, omitted count, and exact-end boundaries for dynamic sources.
 3. Verify early termination closes adapter-owned iterators exactly once and does not close independent cursors over the same source.
 4. Diagnose the previously failing CI jobs and run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
+
+
+## P10-517 — Next List reliability batch
+
+1. Add dynamic Range tests for zero count, omitted count, exact-end offset, and offset beyond EOF; align finite/dynamic error behavior where the M contract requires it.
+2. Verify FirstN/Take/Range early termination releases iterator-held references promptly, including when the consumer abandons the result before requesting EOF.
+3. Add cancellation and row-budget retry tests for independent iterators sharing a generator.
+4. Obtain a successful exact-HEAD CI run and diagnose any failing workflow jobs before claiming validation.
