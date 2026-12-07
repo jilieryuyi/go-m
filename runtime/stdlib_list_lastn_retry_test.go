@@ -79,3 +79,70 @@ func TestListLastNConditionMemoizesPermanentPredicateError(t *testing.T) {
 		t.Fatalf("predicate calls = %d, want 1 after memoized permanent failure", predicateCalls)
 	}
 }
+
+
+func TestListLastNCountDefersDynamicLengthAndRetriesCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sourceCalls := 0
+	cancelOnce := true
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if cancelOnce {
+			cancelOnce = false
+			cancel()
+		}
+		if index >= 4 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+
+	result := listLastNCountView(Value{kind: KindList, listGenerator: source}, 2, NewEvaluationContext())
+	if sourceCalls != 0 {
+		t.Fatalf("LastN materialized source eagerly: calls=%d", sourceCalls)
+	}
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first read error = %v, want context.Canceled", err)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls after cancellation = %d, want 1", sourceCalls)
+	}
+
+	retry := NewEvaluationContext()
+	first, err := result.ListItem(retry, 0)
+	if err != nil || first.String() != "3" {
+		t.Fatalf("first suffix item = %s, err=%v; want 3", first.String(), err)
+	}
+	second, err := result.ListItem(retry, 1)
+	if err != nil || second.String() != "4" {
+		t.Fatalf("second suffix item = %s, err=%v; want 4", second.String(), err)
+	}
+	if _, err := result.ListItem(retry, 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("item after suffix = %v, want EOF", err)
+	}
+	if sourceCalls != 5 {
+		t.Fatalf("source calls = %d, want 5 (canceled attempt, three items, EOF)", sourceCalls)
+	}
+}
+
+func TestListLastNCountMemoizesPermanentLengthFailure(t *testing.T) {
+	permanent := errors.New("permanent LastN source failure")
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		sourceCalls++
+		return Value{}, false, permanent
+	}
+	result := listLastNCountView(Value{kind: KindList, listGenerator: source}, 2, NewEvaluationContext())
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, permanent) {
+			t.Fatalf("attempt %d error = %v, want permanent source error", attempt, err)
+		}
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls = %d, want 1 after terminal error memoization", sourceCalls)
+	}
+}
