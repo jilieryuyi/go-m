@@ -554,3 +554,34 @@ func TestListValueSetEmptyFingerprintIsStillIndexed(t *testing.T) {
 
 	// Classification is driven by fingerprintOK, not by a sentinel string.
 }
+
+
+func TestListValueSetSliceGrowthRejectsInvalidAndOverflowingCapacities(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	for _, tc := range []struct {
+		name     string
+		length   int
+		capacity int
+	}{
+		{name: "negative length", length: -1, capacity: 0},
+		{name: "capacity below length", length: 2, capacity: 1},
+		{name: "capacity doubling overflow", length: maxInt, capacity: maxInt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if bytes, capacity, err := listValueSetSliceGrowthBytes(tc.length, tc.capacity); !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("growth(%d, %d) = (%d, %d, %v); want byte-limit error",
+					tc.length, tc.capacity, bytes, capacity, err)
+			}
+		})
+	}
+}
+
+func TestListValueSetSliceGrowthDoesNotAllocateWhenCapacityRemains(t *testing.T) {
+	bytes, capacity, err := listValueSetSliceGrowthBytes(2, 4)
+	if err != nil {
+		t.Fatalf("growth with spare capacity: %v", err)
+	}
+	if bytes != 0 || capacity != 4 {
+		t.Fatalf("growth with spare capacity = (%d, %d); want (0, 4)", bytes, capacity)
+	}
+}
