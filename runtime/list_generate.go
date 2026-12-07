@@ -1,8 +1,6 @@
 package runtime
 
-import (
-	"fmt"
-)
+import "fmt"
 
 // listGenerateValue implements M's List.Generate as a demand-driven state
 // machine. The next-state callback is deliberately deferred until the
