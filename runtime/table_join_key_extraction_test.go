@@ -168,3 +168,75 @@ func TestTableJoinProbeKeyCacheBytesRejectsInvalidLengths(t *testing.T) {
 		t.Fatal("overflowing key count unexpectedly accepted")
 	}
 }
+
+
+func TestStreamJoinCompositeKeyCacheReservationFailureCanRetry(t *testing.T) {
+	leftCalls := 0
+	left := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+	})
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"first", "second"},
+		rightKeys: []string{"key1", "key2"},
+		leftKeyPending: true,
+		fallbackRows: []int{0},
+		buckets: map[string][]int{},
+	}
+	required, err := tableJoinProbeKeyCacheBytes(len(iterator.leftKeys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if required <= 0 {
+		t.Fatalf("required cache reservation = %d, want positive", required)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 100, required-1)
+	if err := iterator.prepareLeftKey(limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("prepare with one-byte-short budget = %v, want byte-limit error", err)
+	}
+	if !iterator.leftKeyPending {
+		t.Fatal("failed preparation consumed the pending probe key")
+	}
+	if iterator.fallbackLeftKeyValues != nil || iterator.fallbackLeftKeyValueReady != nil {
+		t.Fatal("failed preparation published a partial composite-key cache")
+	}
+	if iterator.fallbackLeftKeyValuesReservation != nil {
+		t.Fatal("failed preparation retained a reservation token")
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("failed preparation retained %d bytes, want 0", got)
+	}
+	if leftCalls != 0 {
+		t.Fatalf("budget-rejected preparation evaluated %d lazy keys, want 0", leftCalls)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 100, required)
+	if err := iterator.prepareLeftKey(retry); err != nil {
+		t.Fatalf("retry with exact budget: %v", err)
+	}
+	if iterator.leftKeyPending {
+		t.Fatal("successful retry left probe key pending")
+	}
+	if len(iterator.fallbackLeftKeyValues) != len(iterator.leftKeys) ||
+		len(iterator.fallbackLeftKeyValueReady) != len(iterator.leftKeys) {
+		t.Fatal("successful retry did not publish complete cache slots")
+	}
+	if got := retry.BytesConsumed(); got != required {
+		t.Fatalf("retry reservation = %d bytes, want %d", got, required)
+	}
+	if leftCalls != 0 {
+		t.Fatalf("cache allocation forced %d lazy keys, want 0", leftCalls)
+	}
+
+	iterator.clearFallbackLeftKeyValues()
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after retry cache release = %d, want 0", got)
+	}
+}
