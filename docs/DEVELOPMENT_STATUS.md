@@ -29404,3 +29404,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Output backing-array growth is now reserved before allocation; an empty materialization performs no output allocation.
 - Added exact-budget and rejected-growth regression tests in `runtime/value_materialization_budget_test.go`.
 - Exact-HEAD gofmt, focused/full Go tests, race, vet, and CI have not been run in this session; no passing result is claimed.
+
+
+## P10-603 — List.Zip tuple materialization budget
+
+- Replaced the unbudgeted exact-size tuple allocation in `Value.ListItem` for Zip values with the shared `growBudgetedValueSlice` reservation path.
+- Reserve the complete tuple before reading any source so an allocation-limit failure performs no source work and cannot publish a partial row.
+- Added exact-budget, rejected-growth, source-not-consumed-on-rejection, and empty-tuple regressions in `runtime/list_zip_item_budget_test.go`.
+- Hosted Actions run for commit `bd1fcd49` was queued when this status was written; no test result is claimed. Local gofmt, focused/full tests, race, and vet have not been run in this session.
