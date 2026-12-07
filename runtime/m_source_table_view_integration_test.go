@@ -419,3 +419,29 @@ func TestMSourceTableViewOnGroupFailureFallsBack(t *testing.T) {
 		t.Fatalf("OnGroup fallback result=%v, want 2", value)
 	}
 }
+
+func TestMSourceTableViewOnJoinInterceptsLeftView(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
+		right = Table.FromRecords({[id = 1, rightValue = "x"], [id = 2, rightValue = "y"]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => Table.FirstN(Table.Join(base, "id", right, "id"), 1)])
+	in
+		Table.RowCount(Table.Join(view, "id", right, "id"))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnJoin result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewOnJoinFailureFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
+		right = Table.FromRecords({[id = 1, rightValue = "x"], [id = 2, rightValue = "y"]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.Join(view, "id", right, "id"))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnJoin fallback result=%v, want 2", value)
+	}
+}
