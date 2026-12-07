@@ -29925,3 +29925,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added tests for deferred source opening, one-time snapshot reuse, cancellation retry, invalid mode values, module exposure, optional argument metadata, and an M-source integration call.
 - Standard library version advanced from 94 to 95.
 - Validation: implementation and tests are committed in `0c0b77f`, `024d0e9`, `419a9aa`, `ffd2eb5`, `44f75ba`, `cae2021`, and `4a57c97`. GitHub Actions run [47930468862](https://github.com/jilieryuyi/go-m/actions/runs/47930468862) again reported all five jobs failed without step summaries or accessible logs. No local Go test execution is available here, so test pass status remains unverified.
+
+
+## P10-680 — Add the Table.StopFolding runtime boundary
+
+- Added the M standard-library function `Table.StopFolding(table)`. It preserves the source schema and row values, remains lazy, and adds an explicit `StopFolding` node to the execution plan.
+- The current runtime does not yet contain a remote connector query-folding planner. Accordingly, this implementation records the semantic boundary for plan inspection and future connector integration; it does not claim to disable a pushdown optimizer that does not exist yet.
+- Added the generic semantic signature `table<T> -> table<T>` and advanced the semantic registry version from v14 to v15. Runtime standard-library version advanced from 95 to 96.
+- Added runtime tests for deferred source opening, row preservation, iterator cleanup, plan shape, type rejection, and M-source invocation. Updated semantic registry conformance tests.
+- Validation: implementation commit `b8acd14`; standard-library registration `6d017aa`; runtime tests `9563192`; semantic descriptor `d683ff3`; semantic tests `028820c`. A push workflow run was not yet visible when this status entry was written. No local Go tests have been executed in this environment.
