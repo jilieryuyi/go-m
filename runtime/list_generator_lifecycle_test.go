@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"strings"
+	"sync"
 )
 
 func TestListGeneratorReleasesProducerAfterEOF(t *testing.T) {
@@ -163,4 +164,81 @@ func TestListGeneratorRejectsInvalidLifecycleBeforeProducing(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("producer calls = %d, want 0 for invalid state", calls)
 	}
+}
+
+
+func TestListGeneratorProductionTransitionSequence(t *testing.T) {
+	t.Run("success then transient retry then EOF", func(t *testing.T) {
+		generator := &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			return NumberFromInt64(1), true, nil
+		}}
+		generator.cond = sync.NewCond(&generator.mu)
+		generator.mu.Lock()
+		next, index, err := generator.beginProductionLocked()
+		if err != nil || next == nil || index != 0 || generator.lifecycleStateLocked() != listGeneratorRunning {
+			generator.mu.Unlock()
+			t.Fatalf("begin = (callback:%t, index:%d, err:%v), state=%s", next != nil, index, err, generator.lifecycleStateLocked())
+		}
+		generator.publishProductionLocked(NumberFromInt64(1), true, nil)
+		if state := generator.lifecycleStateLocked(); state != listGeneratorIdle {
+			generator.mu.Unlock()
+			t.Fatalf("state after successful publication = %s, want idle", state)
+		}
+		if len(generator.items) != 1 || generator.items[0].String() != "1" {
+			generator.mu.Unlock()
+			t.Fatalf("published items = %v, want [1]", generator.items)
+		}
+		_, index, err = generator.beginProductionLocked()
+		if err != nil || index != 1 {
+			generator.mu.Unlock()
+			t.Fatalf("second begin index=%d err=%v, want index 1", index, err)
+		}
+		generator.publishProductionLocked(Value{}, false, ErrEvaluationRowLimit)
+		if state := generator.lifecycleStateLocked(); state != listGeneratorIdle {
+			generator.mu.Unlock()
+			t.Fatalf("state after transient error = %s, want idle", state)
+		}
+		if generator.next == nil || generator.err != nil || generator.done {
+			generator.mu.Unlock()
+			t.Fatalf("transient error changed terminal fields: next-nil=%t err=%v done=%t", generator.next == nil, generator.err, generator.done)
+		}
+		_, index, err = generator.beginProductionLocked()
+		if err != nil || index != 1 {
+			generator.mu.Unlock()
+			t.Fatalf("retry begin index=%d err=%v, want index 1", index, err)
+		}
+		generator.publishProductionLocked(Value{}, false, nil)
+		if state := generator.lifecycleStateLocked(); state != listGeneratorExhausted {
+			generator.mu.Unlock()
+			t.Fatalf("state after EOF = %s, want exhausted", state)
+		}
+		if generator.next != nil || generator.pipeline != nil || len(generator.items) != 1 {
+			generator.mu.Unlock()
+			t.Fatalf("EOF publication retained producer state or changed prefix: next=%t pipeline=%t items=%v", generator.next != nil, generator.pipeline != nil, generator.items)
+		}
+		generator.mu.Unlock()
+	})
+
+	t.Run("permanent error", func(t *testing.T) {
+		permanentErr := errors.New("permanent transition failure")
+		generator := &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			return Value{}, false, permanentErr
+		}}
+		generator.cond = sync.NewCond(&generator.mu)
+		generator.mu.Lock()
+		if _, _, err := generator.beginProductionLocked(); err != nil {
+			generator.mu.Unlock()
+			t.Fatal(err)
+		}
+		generator.publishProductionLocked(Value{}, false, permanentErr)
+		if state := generator.lifecycleStateLocked(); state != listGeneratorFailed {
+			generator.mu.Unlock()
+			t.Fatalf("state after permanent error = %s, want failed", state)
+		}
+		if generator.err != permanentErr || generator.next != nil || generator.pipeline != nil || generator.done {
+			generator.mu.Unlock()
+			t.Fatalf("permanent transition fields: err=%v next-nil=%t pipeline-nil=%t done=%t", generator.err, generator.next == nil, generator.pipeline == nil, generator.done)
+		}
+		generator.mu.Unlock()
+	})
 }
