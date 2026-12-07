@@ -66,18 +66,6 @@
 
 # Development Status
 
-Last updated: 2026-12-07
-
-## P10-417 — Preserve orphaned WAL journal temp evidence during retry
-
-- Added a regression that leaves a partial journal temp artifact beside a valid prepared journal, then retries publication of the next phase.
-- Verifies retry updates the authoritative journal while preserving the orphan temp file's exact bytes and restrictive permissions.
-- This deliberately does not implement automatic orphan cleanup: a filename and age alone do not prove that a temp file is abandoned or safe to delete while another writer may be active.
-- Test commit: cc021d0eb2464dff7ad13df48a39eba17ea68186.
-- The preceding duplicate one-boundary subprocess test was removed; the existing P10-416 seven-boundary subprocess matrix remains the canonical crash test.
-- Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI are not yet verified. No passing result is claimed.
-- See [P10-417](P10-417.md).
-
 
 ## P10-415 — Immutable and monotonic WAL recovery journal timestamps
 
