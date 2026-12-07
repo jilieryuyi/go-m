@@ -62,3 +62,23 @@ func TestWALRetentionAnchorV1RejectsTamperAndBrokenChain(t *testing.T) {
 	second.AnchorHash = canonicalWALRetentionAnchorHashV1(second)
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx,other,second); err == nil { t.Fatal("anchor with missing predecessor accepted") }
 }
+
+func TestWALRetentionAnchorV1RejectsSnapshotRevisionRegression(t *testing.T) {
+	first, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextProof := retentionProofForAnchorTestV1()
+	nextProof.ThroughSequence = 20
+	nextProof.WALPrefixHash = [32]byte{3}
+	nextProof.CheckpointRevision = 6
+	nextProof.SnapshotRevision = 7 // Still covers the checkpoint, but regresses from 8.
+	nextProof.ProofHash = [32]byte{4}
+	if _, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		nextProof, 6, &first, time.Now().UTC().Add(time.Second),
+	); err == nil {
+		t.Fatal("anchor with regressing snapshot revision accepted")
+	}
+}
