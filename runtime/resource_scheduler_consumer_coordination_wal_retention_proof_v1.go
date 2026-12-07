@@ -26,6 +26,60 @@ type resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1 interface {
 	LoadSnapshot(context.Context) (ResourceRecoveryTaskConsumerCoordinationSnapshotV2, error)
 }
 
+// WAL retention proofs repeatedly resolve WAL frames to committed effects.
+// Index one immutable coordination snapshot once so proof verification is
+// O(effects + frames), rather than rescanning every effect for every frame.
+type resourceRecoveryTaskConsumerWALEffectKeyV1 struct {
+	groupID string
+	taskID string
+	sequence uint64
+}
+
+type resourceRecoveryTaskConsumerWALEffectIndexV1 struct {
+	byKey      map[resourceRecoveryTaskConsumerWALEffectKeyV1]*ResourceRecoveryTaskConsumerFencedEffect
+	duplicates map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}
+}
+
+func newResourceRecoveryTaskConsumerWALEffectIndexV1(
+	effects []ResourceRecoveryTaskConsumerFencedEffect,
+) resourceRecoveryTaskConsumerWALEffectIndexV1 {
+	index := resourceRecoveryTaskConsumerWALEffectIndexV1{
+		byKey: make(map[resourceRecoveryTaskConsumerWALEffectKeyV1]*ResourceRecoveryTaskConsumerFencedEffect, len(effects)),
+	}
+	for i := range effects {
+		effect := &effects[i]
+		key := resourceRecoveryTaskConsumerWALEffectKeyV1{
+			groupID: effect.GroupID,
+			taskID: effect.TaskID,
+			sequence: effect.WALSequence,
+		}
+		if _, exists := index.byKey[key]; exists {
+			if index.duplicates == nil {
+				index.duplicates = make(map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{})
+			}
+			index.duplicates[key] = struct{}{}
+			continue
+		}
+		index.byKey[key] = effect
+	}
+	return index
+}
+
+func (index resourceRecoveryTaskConsumerWALEffectIndexV1) lookup(
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	sequence uint64,
+) (*ResourceRecoveryTaskConsumerFencedEffect, bool) {
+	key := resourceRecoveryTaskConsumerWALEffectKeyV1{
+		groupID: token.GroupID,
+		taskID: token.TaskID,
+		sequence: sequence,
+	}
+	if _, duplicate := index.duplicates[key]; duplicate {
+		return nil, true
+	}
+	return index.byKey[key], false
+}
+
 // BuildRetentionProof audits the exact checkpointed prefix against one
 // consistent coordination snapshot. It is deliberately read-only: callers
 // must not infer that a successful proof makes concurrent WAL deletion safe.
@@ -44,6 +98,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
 	snapshot, err := reader.LoadSnapshot(ctx)
 	if err != nil { return proof, err }
+	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
 	checkpoint, ok := snapshot.WALCheckpoints[streamID]
 	if !ok { return proof, fmt.Errorf("WAL stream %q has no committed checkpoint", streamID) }
 	if checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision {
@@ -75,13 +130,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 		}
 		if target.EffectID == "" { return proof, fmt.Errorf("empty effect ID for WAL sequence %d", frame.Sequence) }
 
-		var committed *ResourceRecoveryTaskConsumerFencedEffect
-		for i := range snapshot.Effects {
-			effect := &snapshot.Effects[i]
-			if effect.GroupID == target.Token.GroupID && effect.TaskID == target.Token.TaskID && effect.WALSequence == frame.Sequence {
-				if committed != nil { return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID) }
-				committed = effect
-			}
+		committed, duplicate := effectIndex.lookup(target.Token, frame.Sequence)
+		if duplicate {
+			return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID)
 		}
 		if committed == nil { return proof, fmt.Errorf("WAL sequence %d has no authoritative committed effect", frame.Sequence) }
 		payloadHash := sha256.Sum256(frame.Payload)
@@ -150,6 +201,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
 		return proof, fmt.Errorf("invalid coordination snapshot for anchored retention proof: %w", err)
 	}
+	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
 	checkpoint, ok := snapshot.WALCheckpointChains[streamID]
 	if !ok { return proof, fmt.Errorf("WAL stream %q has no versioned checkpoint", streamID) }
 	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(checkpoint, snapshot.Revision); err != nil {
