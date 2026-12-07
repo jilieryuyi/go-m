@@ -7218,3 +7218,8 @@ Explicit iterator shutdown now has a regression for releasing retained composite
 ## Current continuation: P10-717 — Automatic Join probe-cache cleanup
 
 Probe-row replacement and permanent candidate errors now have byte-accounting regressions for automatic composite-key cache release. Next inspect cancellation specifically in the reservation-to-publication window, then verify build/index reservation release across retry, terminal failure, and close. Keep transient context errors retryable and do not turn cancellation into a permanent source error.
+
+
+## Current continuation: P10-718 — Join build-key cancellation rollback
+
+A lazy build-key thunk that cancels the consumer while returning a valid key must not allow the local hash index to publish. The completed build snapshot remains charged to its original owner; the unpublished index reservation rolls back; a fresh-context retry reuses the memoized key and owns the published index. Continue by validating equivalent cancellation boundaries in probe-key preparation and output construction, then audit Right/Full join tail emission and close behavior.
