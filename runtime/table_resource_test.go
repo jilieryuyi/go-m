@@ -397,3 +397,36 @@ func TestTableIndexAppendReservationRejectsInvalidAndOverflowingInputs(t *testin
 	if err != nil { t.Fatalf("saturating charge: %v", err) }
 	if charge != int64(^uint64(0)>>1) { t.Fatalf("overflowing charge=%d, want MaxInt64", charge) }
 }
+
+
+func TestTableWorkingSetReserveItemsOverflowPreservesExistingBalance(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	working := newTableWorkingSet(ctx)
+	if err := working.Reserve(32); err != nil { t.Fatal(err) }
+	maxInt := int(^uint(0) >> 1)
+	if err := working.ReserveItems(maxInt, 24); err == nil {
+		t.Fatal("overflowing item reservation unexpectedly succeeded")
+	}
+	if got := ctx.BytesConsumed(); got != 32 {
+		t.Fatalf("overflow changed existing reservation: got %d bytes, want 32", got)
+	}
+	if err := working.ReserveItems(2, 24); err != nil {
+		t.Fatalf("valid reservation after rejected overflow: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 80 {
+		t.Fatalf("bytes after valid retry = %d, want 80", got)
+	}
+	working.Release()
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after release = %d, want 0", got)
+	}
+}
+
+func TestTableSliceGrowthSlackHandlesNearMaxIntCapacity(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	current := maxInt/2 + 1
+	capacity, slack := tableSliceGrowthSlack(current, current+1, 24)
+	if capacity != current+1 || slack != 0 {
+		t.Fatalf("near-limit growth = (%d, %d), want (%d, 0)", capacity, slack, current+1)
+	}
+}
