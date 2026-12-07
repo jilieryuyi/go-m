@@ -1,3 +1,9 @@
+## P10-499 CI observation
+
+- Push workflow run 14487 (`47793395129`) for the P10-499 status HEAD failed in all five jobs: unit tests, static analysis/race, lexer/parser fuzz, pinned Unicode validation, and runner/artifact smoke.
+- Re-running the failed jobs completed with the same five failures. Job-step summaries were unavailable; the failure cause remains undiagnosed. This does not establish that the List accessor implementation caused the failures.
+- Exact-HEAD validation is unresolved. Do not claim gofmt, tests, race, or vet passed.
+
 ## P10-499 — List element accessors
 
 - Added and registered `List.First(list, optional default)`, `List.Last(list, optional default)`, and zero-based `List.Item(list, index)`.
