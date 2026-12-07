@@ -1,0 +1,44 @@
+package runtime
+
+import "testing"
+
+func TestTableRowKeyMatchesValueSliceEncoding(t *testing.T) {
+	fields := []RecordField{
+		{Name: "nil", Value: NullValue()},
+		{Name: "enabled", Value: LogicalValue(true)},
+		{Name: "count", Value: NumberFromInt64(42)},
+		{Name: "label", Value: TextValue("apac:west")},
+	}
+	row, err := RecordValue(fields...)
+	if err != nil { t.Fatal(err) }
+	values := make([]Value, len(fields))
+	keys := make([]string, len(fields))
+	for i, field := range fields {
+		values[i] = field.Value
+		keys[i] = field.Name
+	}
+	want, wantOK, err := tableValuesKey(values)
+	if err != nil || !wantOK { t.Fatalf("tableValuesKey = (%q, %t, %v)", want, wantOK, err) }
+	got, gotOK, err := tableRowKey(row, keys, NewEvaluationContext())
+	if err != nil || !gotOK { t.Fatalf("tableRowKey = (%q, %t, %v)", got, gotOK, err) }
+	if got != want { t.Fatalf("row key %q != value-slice key %q", got, want) }
+}
+
+func TestTableRowKeyCompositeValueFallsBackWithoutPartialKey(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "scalar", Value: NumberFromInt64(1)},
+		RecordField{Name: "composite", Value: ListValue(NumberFromInt64(2))},
+	)
+	if err != nil { t.Fatal(err) }
+	if key, ok, err := tableRowKey(row, []string{"scalar", "composite"}, NewEvaluationContext()); err != nil || ok || key != "" {
+		t.Fatalf("tableRowKey composite = (%q, %t, %v), want empty non-hashable result", key, ok, err)
+	}
+}
+
+func TestTableRowKeyReportsMissingColumn(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := tableRowKey(row, []string{"missing"}, NewEvaluationContext()); err == nil || ok {
+		t.Fatalf("tableRowKey missing column = (ok=%t, err=%v), want error", ok, err)
+	}
+}
