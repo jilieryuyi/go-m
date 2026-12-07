@@ -142,3 +142,47 @@ func TestMatchingRowsResumesMultiColumnComparisonAfterFieldCancellation(t *testi
 		t.Fatalf("field evaluations after retry=%v, want a=1 b=1", leftCalls)
 	}
 }
+
+func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	firstCalls, secondCalls := 0, 0
+	first := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+		firstCalls++
+		return NumberFromInt64(1), nil
+	})})
+	second := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+		secondCalls++
+		if secondCalls == 1 { cancel() }
+		return NumberFromInt64(2), nil
+	})})
+	sourceKey := ListValue(first, second)
+	lookupKey := ListValue(ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(2)))
+	sourceRow := mustRecord(t, RecordField{Name: "key", Value: sourceKey})
+	oldRow := mustRecord(t, RecordField{Name: "key", Value: lookupKey})
+	newRow := mustRecord(t, RecordField{Name: "key", Value: TextValue("replaced")})
+	source, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		return &countingTransformRowsIterator{rows: []Value{sourceRow}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, NullValue())
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want nested equality cancellation", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("nested thunk calls after cancellation: first=%d second=%d, want 1/1", firstCalls, secondCalls)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err) }
+	value, found, err := got.FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found || value.String() != "replaced" {
+		t.Fatalf("replacement key=%v found=%v err=%v", value, found, err)
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("nested thunk calls after retry: first=%d second=%d, want 1/2", firstCalls, secondCalls)
+	}
+}
