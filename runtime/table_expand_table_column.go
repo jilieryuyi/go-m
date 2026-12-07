@@ -65,10 +65,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
-			// The expansion keeps both the selected nested fields and the
-			// replacement output field vector alive until RecordValue returns.
-			if err := workingSet.ReserveItems(len(it.fields), 48); err != nil {
-				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn expanded/output fields working set: %w", err))
+			// FieldsWithContext allocates the detached outer field vector.
+			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
 			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
@@ -77,6 +76,19 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
 					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
 				}
+			}
+			// The selected nested fields and the final output field vector
+			// coexist. The output vector also contains every non-expanded
+			// outer field, not just the newly selected fields.
+			if err := workingSet.ReserveItems(len(it.fields), 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn expanded fields working set: %w", err))
+			}
+			outputFieldCount := len(outerFields) - 1 + len(it.outputNames)
+			if outputFieldCount < 0 {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn source field is missing from outer row"))
+			}
+			if err := workingSet.ReserveItems(outputFieldCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn output fields working set: %w", err))
 			}
 			expanded := make([]RecordField, len(it.fields))
 			for i, name := range it.fields {
@@ -88,7 +100,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				}
 				expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
 			}
-			out := make([]RecordField, 0, len(it.outputNames))
+			out := make([]RecordField, 0, outputFieldCount)
 			for _, field := range outerFields {
 				if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
 			}
