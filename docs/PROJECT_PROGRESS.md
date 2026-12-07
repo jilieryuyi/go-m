@@ -1,3 +1,7 @@
+## P10-568 — Rational fingerprint destination preflight
+
+Rational fingerprinting now reserves its encoded destination Builder growth, including the length prefix, before materializing RatString output. Formatter intermediate memory is charged separately after destination reservation succeeds. Added regression coverage for both preflight ordering and formatter-budget exhaustion. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail without runner steps.
+
 ## P10-567 — Fingerprint encoder growth budget
 
 The eager composite fingerprint encoder now reserves a conservative backing-buffer growth allowance before expanding its strings.Builder storage. Writes are preflighted through a shared capacity check, while the initial 128-byte reservation remains unchanged. Added a regression test proving a large Text fingerprint fails before buffer growth. Exact-HEAD formatting, tests, race detection, and vet remain unverified because GitHub Actions jobs still fail before runner allocation.
