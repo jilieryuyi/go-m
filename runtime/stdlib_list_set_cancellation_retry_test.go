@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"strings"
 )
 
 func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T) {
@@ -80,4 +81,32 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 			}
 		})
 	}
+}
+
+
+func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
+	for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
+		result, err := listSetFilterValueWithMembership(
+			ListValue(NumberFromInt64(7)),
+			nil,
+			NewEvaluationContext(),
+			"intersect",
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		iterator, err := NewListIterator(result, NewEvaluationContext())
+		if err != nil {
+			t.Fatal(err)
+		}
+		host := newCancelAfterErrContext(checkpoint)
+		_, _, nextErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
+		host.cancel()
+		_ = iterator.Close()
+		if errors.Is(nextErr, context.Canceled) &&
+			strings.Contains(nextErr.Error(), "List.intersect first input item 0 distinct index") {
+			return
+		}
+	}
+	t.Fatal("no cancellation checkpoint exercised the distinct-index error path with item context")
 }
