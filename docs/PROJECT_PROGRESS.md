@@ -1,3 +1,7 @@
+## P10-702 — NestedJoin cancellation cleanup and fresh-context retry
+
+Added a cancellation regression for the eager `NestedJoin` path. A pre-cancelled host context must abort the operation and release all invocation-owned input snapshot and index reservations; retrying with a fresh EvaluationContext must succeed and reuse the successfully evaluated lazy right key without re-running its thunk. This extends existing transient index-build rollback coverage to host cancellation and explicit fresh-context recovery. No runtime code change was needed based on the inspected cleanup structure (`defer` releases both snapshots and the invocation-local working set). Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-701 — Semi-join build-memory estimate parity
 
 Cross-checked `EstimateJoinBuildMemory` against the streaming join's actual retained reservations. This exposed two estimator defects: its supported-kind upper bound rejected both semi joins, and its match-tracking estimate omitted `RightSemi` even though the runtime allocates the right-side match bitmap for that kind. The estimator now accepts `LeftSemi` and `RightSemi`, and includes the right match-tracking charge for `RightSemi`. Added a regression that compares estimated and runtime-charged bytes for both semi kinds and verifies `Close` refunds all iterator-owned reservations. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
