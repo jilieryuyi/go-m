@@ -1,4 +1,4 @@
-## P10-722 — Table.View callback cancellation commit boundaries
+## P10-730 — Table.View callback cancellation commit boundaries
 
 Table.View now commits successful OnAccess completion and a validated GetRows result before observing cancellation, with cancellation checkpoints between callbacks and before opening the source iterator. This prevents replay of callbacks that completed their side effects while canceling the consumer. Callback-returned errors remain retryable. No public API or StandardLibraryVersion change. Explicit callback-cancellation regression tests and exact-HEAD validation remain outstanding; no pass is claimed.
 
