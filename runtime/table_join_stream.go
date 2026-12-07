@@ -733,6 +733,7 @@ func (it *streamJoinIterator) Close() error {
 	it.rightMatched = nil
 	it.candidates = nil
 	it.currentLeft = Value{}
+	it.resetPendingEquality()
 	it.pendingOutput = Value{}
 	it.hasPendingOutput = false
 	it.releaseOutputReservation()
