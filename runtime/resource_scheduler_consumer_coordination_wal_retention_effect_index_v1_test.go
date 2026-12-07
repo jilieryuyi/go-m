@@ -45,3 +45,38 @@ func TestWALRetentionEffectIndexV1PreservesDuplicateDetection(t *testing.T) {
 		t.Fatalf("unrelated key was affected by duplicate: effect=%+v duplicate=%v", got, duplicate)
 	}
 }
+
+
+func TestWALReverseEffectAuditV1RejectsOrphanedCoordinationEffect(t *testing.T) {
+	task := resourceRecoveryTaskConsumerTaskKey{groupID: "g", taskID: "task-a"}
+	observed := map[resourceRecoveryTaskConsumerTaskKey]struct{}{task: {}}
+	matched := map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}{
+		{groupID: "g", taskID: "task-a", sequence: 1}: {},
+	}
+	effects := []ResourceRecoveryTaskConsumerFencedEffect{
+		{GroupID: "g", TaskID: "task-a", EffectID: "present", WALSequence: 1},
+		{GroupID: "g", TaskID: "task-a", EffectID: "orphan", WALSequence: 2},
+	}
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, 0, 2); err == nil {
+		t.Fatal("reverse audit accepted a coordination WAL effect with no matching frame")
+	}
+}
+
+func TestWALReverseEffectAuditV1ScopesTasksAndAnchoredSequenceRange(t *testing.T) {
+	task := resourceRecoveryTaskConsumerTaskKey{groupID: "g", taskID: "task-a"}
+	observed := map[resourceRecoveryTaskConsumerTaskKey]struct{}{task: {}}
+	matched := map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}{
+		{groupID: "g", taskID: "task-a", sequence: 12}: {},
+	}
+	effects := []ResourceRecoveryTaskConsumerFencedEffect{
+		// The compacted prefix is covered by the Anchor, not by this suffix.
+		{GroupID: "g", TaskID: "task-a", EffectID: "anchored-prefix", WALSequence: 10},
+		{GroupID: "g", TaskID: "task-a", EffectID: "suffix-frame", WALSequence: 12},
+		// Other tasks and legacy non-WAL effects are outside this stream audit.
+		{GroupID: "g", TaskID: "other-task", EffectID: "other-stream", WALSequence: 11},
+		{GroupID: "g", TaskID: "task-a", EffectID: "legacy", WALSequence: 0},
+	}
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, 10, 12); err != nil {
+		t.Fatalf("reverse audit rejected valid anchored suffix scope: %v", err)
+	}
+}
