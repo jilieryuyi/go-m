@@ -286,3 +286,40 @@ func TestMSourceTableViewOnSkipFailureFallsBackToLocalOperation(t *testing.T) {
 		t.Fatalf("OnSkip fallback result=%v, want 2", value)
 	}
 }
+
+func TestMSourceTableViewOnSelectRowsInterceptsSelectRows(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSelectRows = (predicate as function) => Table.SelectRows(base, each [id] > 1)])
+	in
+		Table.RowCount(Table.SelectRows(view, each [id] = 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSelectRows result=%v, want 2 (handler result)", value)
+	}
+}
+
+func TestMSourceTableViewOnSelectRowsFailureFallsBackToLocalOperation(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSelectRows = (predicate as function) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.SelectRows(view, each [id] > 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSelectRows fallback result=%v, want 2", value)
+	}
+}
+
+func TestMSourceTableViewOnSelectRowsRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		wrong = Table.FromRecords({[other = 1]}),
+		view = Table.View(base, [OnSelectRows = (predicate as function) => wrong])
+	in
+		Table.RowCount(Table.SelectRows(view, each [id] > 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSelectRows schema fallback result=%v, want 2", value)
+	}
+}
