@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -248,5 +249,39 @@ func TestListGenerateRetriesSelectorWithoutRepeatingCondition(t *testing.T) {
 	}
 	if selectorCalls != 2 {
 		t.Fatalf("selector calls = %d, want 2", selectorCalls)
+	}
+}
+
+
+func TestListGenerateRetriesInitialCallbackCanceledAfterInvocation(t *testing.T) {
+	hostContext, cancel := context.WithCancel(context.Background())
+	initialCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		initialCalls++
+		if initialCalls == 1 {
+			cancel()
+		}
+		return NumberFromInt64(21), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(22), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled := NewEvaluationContextWithLimits(hostContext, 10, 64)
+	if _, err := generated.ListItem(canceled, 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled initial attempt error = %v, want context.Canceled", err)
+	}
+	got, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "21" {
+		t.Fatalf("retried initial item = %s, err=%v; want 21", got.String(), err)
+	}
+	if initialCalls != 2 {
+		t.Fatalf("initial calls = %d, want 2", initialCalls)
 	}
 }
