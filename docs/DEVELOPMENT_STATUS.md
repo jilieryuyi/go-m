@@ -29158,3 +29158,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - The generator now commits the successful next state and clears `advancePending` before surfacing the post-callback cancellation. Condition/selector work remains deferred to a fresh consumer.
 - Added `TestListGenerateCommitsSuccessfulNextBeforeOwnerCancellation` to assert the next callback runs once and the retry emits the committed state.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet have not been run in this environment; no passing result is claimed.
+
+
+## P10-538 — Commit all successful List.Generate callback results before cancellation
+
+- Extended the P10-537 transition commit rule to `initial`, `condition`, and `selector`. Successful initial values and condition decisions are now persisted before post-callback cancellation is surfaced.
+- Successful selector projections are retained as a pending output across cancellation, so retry does not invoke a completed selector twice. A successful false condition is terminally committed before cancellation is returned; a later retry observes EOF without re-running the condition.
+- Updated the initial-callback regression to require exactly-once invocation and added cancellation-after-success regressions for condition and selector. The P10-537 next-state regression remains in place.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
