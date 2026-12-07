@@ -258,7 +258,15 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 			resourceRecoveryTaskConsumerTaskKey{groupID: token.GroupID, taskID: token.TaskID})
 		if !exists || snapshot.Owners[index] != token { return false, fmt.Errorf("stale task ownership token") }
 		if streamID != "" {
-			if registered, registeredOK := snapshot.WALStreams[streamID]; registeredOK {
+			registered, registeredOK := snapshot.WALStreams[streamID]
+			if !registeredOK && walInstanceID != "" {
+				for _, previous := range snapshot.Effects {
+					if previous.WALStreamID == streamID && previous.WALSequence > 0 {
+						return false, fmt.Errorf("WAL stream %q has legacy effects and cannot be silently bound to a new file identity", streamID)
+					}
+				}
+			}
+			if registeredOK {
 				if registered.WALInstanceID != walInstanceID || registered.WALPath != walPath {
 					return false, fmt.Errorf("WAL stream %q is bound to a different WAL file instance", streamID)
 				}
