@@ -1,3 +1,7 @@
+## P10-764 — Table.View callback argument budget admission
+
+Table.View handler argument tuples now use the shared callback-budget reservation before callback execution. OnJoin key-list Value slots are reserved before allocating the list, separately from the five callback arguments. Added a zero-budget regression proving rejection occurs before callback invocation and without partial reservation leakage. No public API/dependency/StandardLibraryVersion change. Prior Actions runs failed before step records/logs; failed jobs were re-run to diagnose runner instability. Local Go validation remains unexecuted.
+
 ## P10-763 — Table.View OnJoin permanent and transient error classification
 
 Added runtime regression coverage distinguishing permanent OnJoin handler failures from transient resource exhaustion. Permanent failure falls back to the local Join result; `ErrEvaluationByteLimit` propagates instead of being swallowed. Both branches assert one callback and one fallback/schema preparation. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Recent Actions runs failed across all jobs within ~2 seconds and exposed no steps; local Go validation remains unexecuted.
