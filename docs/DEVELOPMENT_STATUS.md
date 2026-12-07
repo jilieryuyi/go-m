@@ -1,3 +1,11 @@
+## P10-691 — Snapshot ownership for lazy Group plans
+
+- Extracted a shared TableAggregation snapshot helper for deferred grouping plans.
+- GroupLazy and GroupLocalStreaming now both detach nested InputColumns dependency slices from caller-owned backing arrays before retaining aggregation descriptors.
+- Added regression coverage for both execution modes: mutating the caller's dependency slice after plan construction no longer changes the iterator's retained metadata.
+- This closes an ownership inconsistency between the two lazy Group execution paths; no public intrinsic or StandardLibraryVersion change.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified in this session.
+
 ## P10-690 — Per-cell cancellation and culture parser regression coverage
 
 - Table.TransformColumnTypes now checks the active evaluation context between converted cells, preventing a wide row from continuing through all conversions after cancellation.
