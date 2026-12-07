@@ -1,3 +1,11 @@
+## P10-448 — WAL rotation-intent publication uncertainty and crash residue
+
+- Added a post-rename directory-open failure test: the operation reports the durability-uncertain sentinel while preserving the underlying cause.
+- Verified that a subsequent loader sees a complete authoritative intent after uncertain publication and that retrying the exact same phase transition is idempotent.
+- Added orphaned-temp coverage: readers ignore unpublished temp files and do not delete ambiguous crash residue.
+- Regression: `60d1a757f502c1ccf4ce9975074d151b6fa976f7`; task record: `0ab9843a3c43667fcb429da6642bc6ae2ff96bde`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
+
 ## P10-447 — Verify WAL rotation-intent file identity before reading
 
 - Intent loading now uses the shared verified-regular-file opener: symlinks and non-regular entries are rejected, and the opened descriptor must match the inode observed by `Lstat`.
