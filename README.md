@@ -1,3 +1,4 @@
+- [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
 - [P10-676 — Demand-driven List.Range with retry-safe output publication](docs/P10-676.md)
