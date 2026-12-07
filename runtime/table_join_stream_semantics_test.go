@@ -87,6 +87,35 @@ func TestStreamJoinAllKindsPreserveMultiplicityAndOrder(t *testing.T) {
 	}
 }
 
+func TestStreamLeftSemiJoinStopsAtFirstMatchingCandidate(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "tag"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "tag", Value: TextValue("left")}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "tag"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}, RecordField{Name: "tag", Value: TextValue("R0")}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}, RecordField{Name: "tag", Value: TextValue("R1")}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}, RecordField{Name: "tag", Value: TextValue("R2")}),
+	)
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindLeftSemi)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := joined.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next = (ok=%v, err=%v), want one row", ok, err) }
+	value, found, err := row.FieldWithContext("tag", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("left tag: found=%v err=%v", found, err) }
+	if got, _ := value.Text(); got != "left" { t.Fatalf("left tag = %q, want left", got) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("second Next = (ok=%v, err=%v), want exhaustion", ok, err)
+	}
+	got := stats.Snapshot().Operators["Join"]
+	if got.CandidatePairs != 1 || got.Matches != 1 {
+		t.Fatalf("candidate/match counters = %d/%d, want 1/1; stats=%#v", got.CandidatePairs, got.Matches, got)
+	}
+}
+
 func TestStreamJoinComplexKeysUseSemanticFallback(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "left_tag"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name: "left_tag", Value: TextValue("match")}),
