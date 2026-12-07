@@ -55,3 +55,29 @@ func TestInspectWALLockOwnerV1MissingPathReturnsError(t *testing.T) {
 	_,err:=InspectResourceRecoveryTaskConsumerWALLockOwnerV1(path)
 	if !errors.Is(err,os.ErrNotExist){t.Fatalf("missing lock error=%v",err)}
 }
+
+func TestInspectWALLockOwnerV1RejectsUnknownKeysAndOversizedMetadata(t *testing.T) {
+	tests:=[]struct{name string; data []byte}{
+		{name:"unknown key",data:[]byte("pid=42\\nowner=operator\\n")},
+		{name:"oversized",data:append([]byte("pid=42\\n"),make([]byte,4097)...)} ,
+	}
+	for _,tt:=range tests{t.Run(tt.name,func(t *testing.T){
+		path:=filepath.Join(t.TempDir(),"events.wal.lock")
+		if err:=os.WriteFile(path,tt.data,0600);err!=nil{t.Fatal(err)}
+		report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){t.Fatal("reader called for malformed metadata");return resourceRecoveryTaskConsumerWALProcessIdentityV1{},nil})
+		if err!=nil{t.Fatal(err)}
+		if report.State!=ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1{t.Fatalf("state=%q want malformed",report.State)}
+	})}
+}
+
+func TestInspectWALLockOwnerV1RejectsInconsistentObservedIdentity(t *testing.T) {
+	const boot="01234567-89ab-cdef-0123-456789abcdef"
+	path:=filepath.Join(t.TempDir(),"events.wal.lock")
+	data:=[]byte("pid=42\\nprocess_start_ticks=100\\nprocess_boot_id="+boot+"\\n")
+	if err:=os.WriteFile(path,data,0600);err!=nil{t.Fatal(err)}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:43,StartTicks:100,BootID:boot,State:'S'},nil
+	})
+	if err!=nil{t.Fatal(err)}
+	if report.State!=ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1{t.Fatalf("state=%q want unknown",report.State)}
+}
