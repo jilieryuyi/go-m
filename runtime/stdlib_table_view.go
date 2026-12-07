@@ -42,6 +42,9 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 	if handler.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("Table.View handler must be a function")
 	}
+	if err := reserveCallbackArgumentBytes(context, int64(len(args)), "Table.View handler"); err != nil {
+		return Value{}, err
+	}
 	if native, ok := handler.function.(*NativeFunction); ok {
 		return native.invokeForCompletionBoundary(args, context)
 	}
@@ -282,6 +285,12 @@ func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind J
 	attempt := func(source *Table, side int64, keys []string, expectedSchema []TableColumn) (*Table, bool, error) {
 		if source == nil || source.viewHandlers == nil {
 			return nil, false, nil
+		}
+		// Reserve the key-list payload before allocating its Value slots.
+		// The five-element callback tuple is charged by
+		// invokeTableViewFunctionWithArgs below.
+		if err := reserveCallbackArgumentBytes(context, int64(len(keys)), "Table.View OnJoin keys"); err != nil {
+			return nil, false, err
 		}
 		keyValues := make([]Value, len(keys))
 		for i, key := range keys { keyValues[i] = TextValue(key) }
