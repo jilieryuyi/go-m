@@ -360,3 +360,42 @@ func TestTableFillUpRowCapacityBudgetFailureRetainsPendingRow(t *testing.T) {
 	if !found || id.String() != "41" { t.Fatalf("retry id = %v found=%v, want 41", id, found) }
 	if sourceIterator.index != 1 { t.Fatalf("source index after retry = %d, want no duplicate read", sourceIterator.index) }
 }
+
+func TestTableFillUpRetainedBudgetTransfersAcrossRepeatedContextRetries(t *testing.T) {
+	iterator := &fillUpTableIterator{}
+	first := NewEvaluationContextWithLimits(nil, 10, 512)
+	second := NewEvaluationContextWithLimits(nil, 10, 512)
+	tooSmall := NewEvaluationContextWithLimits(nil, 10, 32)
+	final := NewEvaluationContextWithLimits(nil, 10, 512)
+	if err := iterator.reserveRetainedBytes(first, 128); err != nil { t.Fatal(err) }
+	if err := iterator.reserveRetainedBytes(second, 0); err != nil { t.Fatal(err) }
+	if got := first.BytesConsumed(); got != 0 { t.Fatalf("first context after transfer = %d, want 0", got) }
+	if got := second.BytesConsumed(); got != 128 { t.Fatalf("second context after transfer = %d, want 128", got) }
+	if err := iterator.reserveRetainedBytes(tooSmall, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized transfer error = %v, want byte limit", err)
+	}
+	if got := second.BytesConsumed(); got != 0 { t.Fatalf("second context after failed transfer = %d, want 0", got) }
+	if err := iterator.reserveRetainedBytes(final, 0); err != nil { t.Fatalf("final retry transfer: %v", err) }
+	if got := final.BytesConsumed(); got != 128 { t.Fatalf("final context reservation = %d, want 128", got) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := final.BytesConsumed(); got != 0 { t.Fatalf("final context after Close = %d, want 0", got) }
+}
+
+func TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 512)
+	iterator := &fillUpTableIterator{
+		rows: make([]Value, 0, 4),
+		output: []Value{NullValue()},
+		pendingRow: TextValue("pending"),
+		hasPendingRow: true,
+	}
+	if err := iterator.reserveRetainedBytes(ctx, 160); err != nil { t.Fatal(err) }
+	iterator.rowsCapacityBytes = 4 * int64(unsafe.Sizeof(Value{}))
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after Close = %d, want 0", got) }
+	if iterator.rows != nil || iterator.output != nil || iterator.hasPendingRow {
+		t.Fatal("Close did not clear retained row/output state")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after repeated Close = %d, want 0", got) }
+}
