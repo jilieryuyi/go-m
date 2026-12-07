@@ -235,3 +235,29 @@ func TestMatchingRowsEagerMaterializationPreservesSourceAndCloseErrors(t *testin
 		})
 	}
 }
+
+func TestMatchingRowsComparerPreparationDoesNotForceUnusedLookupFields(t *testing.T) {
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+	if err != nil { t.Fatal(err) }
+	lookupFieldCalls := 0
+	lookupRow := lazyRecordValue([]LazyRecordField{{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		lookupFieldCalls++
+		return Value{}, errors.New("lookup field should not be forced during comparer preparation")
+	})}})
+	comparer := FunctionValue(&NativeFunction{
+		Name: "AlwaysMatchWithoutReadingRows",
+		Parameters: []NativeParameter{{Name: "source"}, {Name: "lookup"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) { return LogicalValue(true), nil },
+	})
+	result, err := table.RemoveMatchingRowsLazy(NewEvaluationContext(), []Value{lookupRow}, comparer)
+	if err != nil { t.Fatal(err) }
+	if lookupFieldCalls != 0 { t.Fatalf("lookup field forced during preparation %d times", lookupFieldCalls) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next=(ok=%v, err=%v), want EOF after comparer match", ok, err)
+	}
+	if lookupFieldCalls != 0 { t.Fatalf("lookup field forced despite comparer not reading it: %d", lookupFieldCalls) }
+}
