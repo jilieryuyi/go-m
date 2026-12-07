@@ -244,21 +244,20 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	isComposite := value.Kind() == KindList || value.Kind() == KindRecord
 	needsLazy := isComposite && !fingerprintOK
 	if key, ok := scalarListValueKey(value); ok {
-		if int64(len(key.text)) > int64(^uint64(0)>>1)-scalarEntryOverhead {
-			return fmt.Errorf("%s index entry size overflow", operation)
+		bytes, err = addListValueSetBytes(scalarEntryOverhead, int64(len(key.text)))
+		if err != nil {
+			return fmt.Errorf("%s index entry size: %w", operation, err)
 		}
-		bytes = scalarEntryOverhead + int64(len(key.text))
 	} else if value.Kind() == KindList || value.Kind() == KindRecord {
 		bytes = compositeEntryBytes
 		if fingerprintOK {
-			if fingerprintEntryOverhead > int64(^uint64(0)>>1)-bytes {
-				return fmt.Errorf("%s index entry size overflow", operation)
+			bytes, err = addListValueSetBytes(bytes, fingerprintEntryOverhead)
+			if err == nil {
+				bytes, err = addListValueSetBytes(bytes, int64(len(fingerprint)))
 			}
-			bytes += fingerprintEntryOverhead
-			if int64(len(fingerprint)) > int64(^uint64(0)>>1)-bytes {
-				return fmt.Errorf("%s index entry size overflow", operation)
+			if err != nil {
+				return fmt.Errorf("%s index entry size: %w", operation, err)
 			}
-			bytes += int64(len(fingerprint))
 		}
 	} else {
 		return nil
@@ -269,10 +268,10 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		if err != nil {
 			return fmt.Errorf("%s index slice capacity: %w", operation, err)
 		}
-		if bytes > int64(^uint64(0)>>1)-growthBytes {
-			return fmt.Errorf("%s index entry size overflow", operation)
+		bytes, err = addListValueSetBytes(bytes, growthBytes)
+		if err != nil {
+			return fmt.Errorf("%s index allocation budget: %w", operation, err)
 		}
-		bytes += growthBytes
 		compositeCapacity, lazyCapacity = nextCompositeCapacity, nextLazyCapacity
 	}
 	if err := context.consumeBytes(bytes); err != nil {
