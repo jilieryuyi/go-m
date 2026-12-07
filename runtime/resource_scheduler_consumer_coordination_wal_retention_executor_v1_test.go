@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"testing"
+	"testing"\n\t"time"
 )
 
 func TestWALRetentionExecutorV1RejectsMissingConfiguration(t *testing.T) {
