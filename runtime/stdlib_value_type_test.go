@@ -1928,3 +1928,50 @@ func TestValueMatchesRecordTypeObservesCancellationDuringFieldIndexing(t *testin
 		t.Fatalf("context checks = %d, want stop at cancellation check %d", hostContext.checks, hostContext.cancelAt)
 	}
 }
+
+
+type p10487CancelDuringTableIterator struct {
+    cancel context.CancelFunc
+    row Value
+    nextCalls int
+    closeCalls int
+}
+
+func (it *p10487CancelDuringTableIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+    it.nextCalls++
+    if it.nextCalls == 1 {
+        it.cancel()
+        return it.row, true, nil
+    }
+    return Value{}, false, nil
+}
+
+func (it *p10487CancelDuringTableIterator) Close() error {
+    it.closeCalls++
+    return nil
+}
+
+func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
+    row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+    if err != nil { t.Fatal(err) }
+    host, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    source := &p10487CancelDuringTableIterator{cancel: cancel, row: row}
+    table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+        return source, nil
+    })
+    if err != nil { t.Fatal(err) }
+    expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+        Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+    }}}
+    matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(host))
+    if matches || !errors.Is(checkErr, context.Canceled) {
+        t.Fatalf("cancelled table type check = (%v, %v), want false and context.Canceled", matches, checkErr)
+    }
+    if source.nextCalls != 1 {
+        t.Fatalf("iterator Next calls = %d, want 1 after cancellation", source.nextCalls)
+    }
+    if source.closeCalls != 1 {
+        t.Fatalf("iterator Close calls = %d, want exactly 1", source.closeCalls)
+    }
+}
