@@ -50,9 +50,8 @@ func newResourceRecoveryTaskConsumerWALEffectIndexV1(
 	}
 	for i := range effects {
 		effect := &effects[i]
-		if effect.WALStreamID != streamID { continue }
 		key := resourceRecoveryTaskConsumerWALEffectKeyV1{
-			streamID: streamID,
+			streamID: effect.WALStreamID,
 			groupID: effect.GroupID,
 			taskID: effect.TaskID,
 			sequence: effect.WALSequence,
@@ -100,7 +99,7 @@ func validateResourceRecoveryTaskConsumerWALReverseEffectsV1(
 ) error {
 	for i := range effects {
 		effect := &effects[i]
-		if effect.WALSequence == 0 || effect.WALSequence <= afterSequence ||
+		if effect.WALStreamID != streamID || effect.WALSequence == 0 || effect.WALSequence <= afterSequence ||
 			effect.WALSequence > throughSequence {
 			continue
 		}
@@ -109,7 +108,7 @@ func validateResourceRecoveryTaskConsumerWALReverseEffectsV1(
 			continue
 		}
 		key := resourceRecoveryTaskConsumerWALEffectKeyV1{
-			groupID: effect.GroupID, taskID: effect.TaskID, sequence: effect.WALSequence,
+			streamID: streamID, groupID: effect.GroupID, taskID: effect.TaskID, sequence: effect.WALSequence,
 		}
 		if _, exists := matched[key]; !exists {
 			return fmt.Errorf(
