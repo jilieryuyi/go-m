@@ -10,6 +10,7 @@ The project has progressed beyond the initial frontend stage and now contains a 
 
 See:
 - [P10-580 — Explicit lazy membership-index ownership transfer](docs/P10-580.md)
+- [P10-586 — Release partial membership state on terminal failure](docs/P10-586.md)
 - [P10-585 — Partial membership-builder initialization rollback](docs/P10-585.md)
 - [P10-584 — Reject advancing a closed membership builder](docs/P10-584.md)
 - [P10-583 — Closing a membership builder releases partial state](docs/P10-583.md)
