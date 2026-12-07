@@ -7176,3 +7176,8 @@ Implemented and registered `List.Range(list, offset, optional count)` in the Lis
 4. Keep StandardLibraryVersion unchanged because the public intrinsic surface did not change.
 5. Next: inspect list iterator ownership/close behavior for range adapters, then run formatting, focused/full tests, race, and vet on the exact resulting HEAD.
 
+
+## P10-678 — List.Range cancellation and lifecycle conformance
+
+Add regression tests that establish cancellation is transient, the source cursor can retry the same index under a fresh context, bounded ranges release their iterator at EOF, and permanent source failures are memoized while producer references are released. No public API change; StandardLibraryVersion remains 91. Next development should shift from repeated List.Range-only increments toward the broader List standard-library compatibility inventory and type-signature coverage.
+
