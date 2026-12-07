@@ -1,3 +1,10 @@
+## P10-596 — Fingerprint validity is independent of fingerprint bytes
+
+- Fixed a validity/representation mismatch: a valid empty fingerprint is indexed as eager instead of being misclassified as lazy.
+- The lazy fallback slice now receives entries only when `fingerprintOK` is false, matching the budget planner's `needsLazy` decision.
+- Added `TestListValueSetEmptyFingerprintIsStillIndexed` and `docs/P10-596.md`.
+- Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-595 — Unified List-set insertion budget arithmetic
 
 - Routed scalar-entry, fingerprint-entry, and composite-slice allocation budget sums through the checked addition helper.
