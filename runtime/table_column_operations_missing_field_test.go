@@ -108,3 +108,28 @@ func TestTableRenameColumnsReportsFirstMissingSourceInInputOrder(t *testing.T) {
 		t.Fatalf("error = %v, want first input column z_missing", err)
 	}
 }
+
+
+func TestTableColumnNamesArgumentReservesBeforeSnapshot(t *testing.T) {
+	input := ListValue(TextValue("id"), TextValue("name"))
+	context := NewEvaluationContextWithLimits(nil, 10, 95)
+	if _, err := tableColumnNamesArgument(input, context, "test"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("column-name snapshot error = %v, want byte limit", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("failed atomic name snapshot retained %d bytes, want 0", got)
+	}
+}
+
+func TestTableColumnNamesArgumentValidatesScalarAndListItems(t *testing.T) {
+	if _, err := tableColumnNamesArgument(NumberFromInt64(1), NewEvaluationContext(), "test"); err == nil {
+		t.Fatal("expected non-text/non-list argument to fail")
+	}
+	if _, err := tableColumnNamesArgument(ListValue(TextValue("id"), NumberFromInt64(2)), NewEvaluationContext(), "test"); err == nil {
+		t.Fatal("expected non-text list item to fail")
+	}
+	names, err := tableColumnNamesArgument(TextValue("id"), NewEvaluationContext(), "test")
+	if err != nil || len(names) != 1 || names[0] != "id" {
+		t.Fatalf("scalar names = %v, err = %v", names, err)
+	}
+}
