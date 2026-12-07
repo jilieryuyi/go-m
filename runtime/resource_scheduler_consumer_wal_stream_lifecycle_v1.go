@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"path/filepath"
+	"encoding/hex"
+	"path/filepath"
 	"fmt"
 	"time"
 )
@@ -73,6 +75,37 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ClaimWALStrea
 		}
 		return true, nil
 	})
+}
+
+// ValidateWALStreamIdentity checks that a caller's file identity matches
+// the durable registry. Closed streams remain readable for recovery, but an
+// unregistered stream with prior effects/checkpoints cannot be adopted silently.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) ValidateWALStreamIdentity(
+	ctx context.Context, streamID, walInstanceID, walPath string,
+) error {
+	if s == nil || s.store == nil { return fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return fmt.Errorf("nil WAL stream context") }
+	if err := ctx.Err(); err != nil { return err }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return err }
+	if len(walInstanceID) != 64 { return fmt.Errorf("WAL instance ID must be a 256-bit hexadecimal identity") }
+	if _, err := hex.DecodeString(walInstanceID); err != nil { return fmt.Errorf("invalid WAL instance ID: %w", err) }
+	if !filepath.IsAbs(walPath) || filepath.Clean(walPath) != walPath { return fmt.Errorf("WAL path must be canonical and absolute") }
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return err }
+	if stream, ok := snapshot.WALStreams[streamID]; ok {
+		if stream.WALInstanceID != walInstanceID || stream.WALPath != walPath {
+			return fmt.Errorf("WAL stream %q is bound to a different file instance", streamID)
+		}
+		return nil
+	}
+	for _, effect := range snapshot.Effects {
+		if effect.WALStreamID == streamID && effect.WALSequence > 0 {
+			return fmt.Errorf("WAL stream %q has legacy effects but no file identity binding", streamID)
+		}
+	}
+	if _, ok := snapshot.WALCheckpoints[streamID]; ok { return fmt.Errorf("WAL stream %q has checkpoint history but no file identity binding", streamID) }
+	if _, ok := snapshot.WALCheckpointChains[streamID]; ok { return fmt.Errorf("WAL stream %q has checkpoint-chain history but no file identity binding", streamID) }
+	return nil
 }
 
 // GetWALStream returns the lifecycle record for a stream, if it has been
