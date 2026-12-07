@@ -1,3 +1,10 @@
+## P10-765 — Table.View exact callback-budget boundary and context normalization
+
+- Normalized nil EvaluationContext in Table.View callback invocation and operation dispatch.
+- Added exact-budget OnJoin coverage for key-list and five-argument tuple reservations.
+- Completes zero-budget rejection plus exact-boundary success coverage.
+- Actions rerun failed all jobs immediately without step records or downloadable logs; local Go validation remains unverified.
+
 ## P10-764 — Table.View callback argument budget admission
 
 - Added callback argument memory accounting to the Table.View handler invocation boundary.
