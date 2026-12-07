@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -330,5 +331,59 @@ func TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure(t *test
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after partial reservation failure = %d, want 0", got)
+	}
+}
+
+
+func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	fieldCalls := 0
+	nested := lazyRecordValue([]LazyRecordField{
+		{Name:"name", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			cancel()
+			return TextValue("Ada"), nil
+		})},
+	})
+	outer := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(7)},
+		RecordField{Name:"data", Value:nested},
+	)
+	sourceIterator := &sliceTableIterator{rows:[]Value{outer}}
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"data"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("data"), ListValue(TextValue("name")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithLimits(host, 100, 4096)
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation before row publication", ok, err)
+	}
+	if sourceIterator.index != 1 {
+		t.Fatalf("source index after cancellation = %d, want 1 retained row", sourceIterator.index)
+	}
+	if fieldCalls != 1 {
+		t.Fatalf("nested field evaluations after cancellation = %d, want 1", fieldCalls)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err) }
+	name, found, err := got.FieldWithContext("name", NewEvaluationContext())
+	if err != nil || !found || name.String() != "\"Ada\"" {
+		t.Fatalf("expanded name = %v found=%v err=%v, want Ada", name, found, err)
+	}
+	if sourceIterator.index != 1 {
+		t.Fatalf("source advanced during retry: index=%d, want 1", sourceIterator.index)
+	}
+	if fieldCalls != 1 {
+		t.Fatalf("nested field thunk reran during retry = %d, want 1", fieldCalls)
 	}
 }
