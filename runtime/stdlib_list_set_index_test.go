@@ -130,7 +130,7 @@ func TestListValueSetAddWithContextChargesCompositeFingerprint(t *testing.T) {
 	value := ListValue(NumberFromInt64(1))
 	fingerprint, ok := eagerCompositeFingerprint(value)
 	if !ok { t.Fatal("eager list did not receive a fingerprint") }
-	wantBytes := int64(24 + 64 + len(fingerprint))
+	wantBytes := int64(128 + 24 + 64 + len(fingerprint))
 	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	if err := set.addWithContext(value, ctx, "test composite"); err != nil {
 		t.Fatalf("add composite with exact fingerprint budget failed: %v", err)
@@ -163,7 +163,7 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T)
 	first := ListValue(NumberFromInt64(1))
 	fingerprint, ok := eagerCompositeFingerprint(first)
 	if !ok { t.Fatal("eager list did not receive a fingerprint") }
-	wantBytes := int64(24 + 64 + len(fingerprint))
+	wantBytes := int64(128 + 24 + 64 + len(fingerprint))
 	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	duplicate := ListValue(NumberFromInt64(1))
 	if err := set.addWithContext(first, ctx, "test composite duplicate"); err != nil {
