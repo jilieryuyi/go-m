@@ -350,6 +350,9 @@ func InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(lockPath, m
 	if err != nil { return report, false, fmt.Errorf("resolve WAL lock path: %w", err) }
 	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(absolute, metadataSHA256))
 	if err != nil || !found { return report, found, err }
+	if journal.MetadataSHA256 != metadataSHA256 {
+		return report, false, fmt.Errorf("WAL recovery journal metadata fingerprint does not match its lookup key")
+	}
 	report = ResourceRecoveryTaskConsumerWALLockRecoveryJournalReportV1{
 		OperationID: journal.OperationID,
 		MetadataSHA256: journal.MetadataSHA256,
