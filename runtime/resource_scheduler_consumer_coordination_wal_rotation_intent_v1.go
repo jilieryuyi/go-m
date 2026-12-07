@@ -170,7 +170,7 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		}
 		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
 		currentRank := walRotationIntentPhaseRankV1(current.Phase)
-		nextRank := walRotationIntentPhaseV1(next.Phase)
+		nextRank := walRotationIntentPhaseRankV1(next.Phase)
 		if nextRank > currentRank+1 { return fmt.Errorf("WAL rotation intent phase cannot skip a durable stage") }
 		if next.UpdatedAt.Before(current.UpdatedAt) {
 			return fmt.Errorf("WAL rotation intent update timestamp cannot move backwards")
