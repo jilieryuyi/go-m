@@ -217,3 +217,81 @@ func TestWALRetentionAnchorV1InitialSaveUsesInjectedDirectorySync(t *testing.T) 
 		t.Fatalf("loaded anchor = %+v, want %+v", loaded, anchor)
 	}
 }
+
+
+func TestWALRetentionAnchorV1RejectsCreatedAtRegression(t *testing.T) {
+	now := time.Now().UTC()
+	first, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+	}{
+		{name: "equal", at: now},
+		{name: "regressing", at: now.Add(-time.Nanosecond)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proof := retentionProofForAnchorTestV1()
+			proof.ThroughSequence = 20
+			proof.WALPrefixHash = [32]byte{3}
+			proof.CheckpointRevision = 6
+			proof.SnapshotRevision = 9
+			proof.ProofHash = [32]byte{4}
+			if _, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+				proof, 6, &first, tc.at,
+			); err == nil {
+				t.Fatal("anchor with non-advancing creation time accepted")
+			}
+		})
+	}
+}
+
+func TestWALRetentionAnchorV1SaveRejectsRehashedCreatedAtRegression(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	first, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, first); err != nil {
+		t.Fatal(err)
+	}
+
+	proof := retentionProofForAnchorTestV1()
+	proof.ThroughSequence = 20
+	proof.WALPrefixHash = [32]byte{3}
+	proof.CheckpointRevision = 7
+	proof.SnapshotRevision = 9
+	proof.ProofHash = [32]byte{4}
+	next, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		proof, 6, &first, now.Add(time.Second),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a caller bypassing the constructor and recomputing a valid
+	// digest over a timestamp that does not advance the persisted predecessor.
+	next.CreatedAt = first.CreatedAt
+	next.AnchorHash = canonicalWALRetentionAnchorHashV1(next)
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(next); err != nil {
+		t.Fatalf("fixture must be individually valid: %v", err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, next); err == nil {
+		t.Fatal("save accepted rehashed anchor with non-advancing creation time")
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != first {
+		t.Fatalf("rejected save changed persisted anchor: got %+v, want %+v", loaded, first)
+	}
+}
