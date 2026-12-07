@@ -46,6 +46,11 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 		if callContext == nil {
 			callContext = NewEvaluationContext()
 		}
+		invokeCallback := func(function Value, arguments []Value) (Value, error) {
+			restore := callContext.deferPostCancellationForCallback()
+			defer restore()
+			return invokeHostFunction(function, arguments, callContext)
+		}
 		if err := callContext.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
@@ -62,7 +67,7 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 			return Value{}, false, err
 		}
 		if !initialized {
-			initial, err := invokeHostFunction(args[0], nil, callContext)
+			initial, err := invokeCallback(args[0], nil)
 			if err != nil {
 				err = fmt.Errorf("List.Generate initial: %w", err)
 				_, _, failure := fail(err)
@@ -86,7 +91,7 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 			// consumer is canceled immediately after the callback returns. Commit
 			// the new state before observing cancellation so a fresh consumer
 			// resumes at condition/selector instead of invoking next twice.
-			nextState, err := invokeHostFunction(args[2], []Value{state}, callContext)
+			nextState, err := invokeCallback(args[2], []Value{state})
 			if err != nil {
 				err = fmt.Errorf("List.Generate next: %w", err)
 				_, _, failure := fail(err)
@@ -101,7 +106,7 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 		}
 
 		if !conditionAccepted {
-			condition, err := invokeHostFunction(args[1], []Value{state}, callContext)
+			condition, err := invokeCallback(args[1], []Value{state})
 			if err != nil {
 				err = fmt.Errorf("List.Generate condition: %w", err)
 				_, _, failure := fail(err)
@@ -138,7 +143,7 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 			if selectorPending {
 				result = selectorResult
 			} else {
-				selected, err := invokeHostFunction(selector, []Value{state}, callContext)
+				selected, err := invokeCallback(selector, []Value{state})
 				if err != nil {
 					err = fmt.Errorf("List.Generate selector: %w", err)
 					_, _, failure := fail(err)
