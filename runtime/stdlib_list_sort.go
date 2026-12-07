@@ -94,10 +94,7 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 		}
 		key := item
 		if arity == 1 {
-			if err = reserveCallbackArgumentBytes(context, 1, "List.Sort key selector"); err != nil {
-				return Value{}, fmt.Errorf("List.Sort key selector item %d arguments: %w", index, err)
-			}
-			key, err = invokeMFunction(function, []Value{item}, context)
+			key, err = invokeMFunctionWithBudgetedArg(function, item, context, "List.Sort key selector")
 			if err != nil {
 				return Value{}, fmt.Errorf("List.Sort key selector item %d: %w", index, err)
 			}
@@ -125,11 +122,7 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 		}
 		comparison := 0
 		if arity == 2 {
-			if reserveErr := reserveCallbackArgumentBytes(context, 2, "List.Sort comparer"); reserveErr != nil {
-				compareErr = fmt.Errorf("List.Sort comparer items %d and %d arguments: %w", values[i].index, values[j].index, reserveErr)
-				return false
-			}
-			result, callErr := invokeMFunction(function, []Value{values[i].item, values[j].item}, context)
+			result, callErr := invokeMFunctionWithBudgetedArgs2(function, values[i].item, values[j].item, context, "List.Sort comparer")
 			if callErr != nil {
 				compareErr = fmt.Errorf("List.Sort comparer items %d and %d: %w", values[i].index, values[j].index, callErr)
 				return false
