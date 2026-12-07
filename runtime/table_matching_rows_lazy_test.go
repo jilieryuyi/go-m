@@ -329,3 +329,65 @@ func TestMatchingRowsExplicitCriteriaDoesNotForceUnusedLookupFields(t *testing.T
 		})
 	}
 }
+
+
+func matchingRowsGeneratedReplacementPair(t *testing.T, limit int64, selectorCalls, nextCalls *int) Value {
+	t.Helper()
+	initial := FunctionValue(stdlibFunction("matching.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(0), nil
+	}))
+	condition := FunctionValue(stdlibFunction("matching.condition", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		number, ok := args[0].Number()
+		if !ok { return Value{}, ErrTypeMismatch }
+		return LogicalValue(number.Num().Int64() < limit), nil
+	}))
+	next := FunctionValue(stdlibFunction("matching.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		*nextCalls++
+		return NumberFromInt64(int64(*nextCalls)), nil
+	}))
+	old := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	replacement := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	extra := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)})
+	selector := FunctionValue(stdlibFunction("matching.selector", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		*selectorCalls++
+		switch args[0].String() {
+		case "0": return old, nil
+		case "1": return replacement, nil
+		default: return extra, nil
+		}
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next, selector}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	return generated
+}
+
+func TestMatchingReplacementPairReadsOnlyTwoGeneratedItems(t *testing.T) {
+	selectorCalls, nextCalls := 0, 0
+	pair := matchingRowsGeneratedReplacementPair(t, 2, &selectorCalls, &nextCalls)
+	old, replacement, err := matchingReplacementPair(pair, NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("matching replacement pair: %v", err) }
+	if old.Kind() != KindRecord || replacement.Kind() != KindRecord {
+		t.Fatalf("pair kinds = %v/%v, want records", old.Kind(), replacement.Kind())
+	}
+	if selectorCalls != 2 {
+		t.Fatalf("selector calls = %d, want 2", selectorCalls)
+	}
+	if nextCalls != 2 {
+		t.Fatalf("next calls = %d, want 2 (the third-item EOF check)", nextCalls)
+	}
+}
+
+func TestMatchingReplacementPairStopsAfterDetectingThirdGeneratedItem(t *testing.T) {
+	selectorCalls, nextCalls := 0, 0
+	pair := matchingRowsGeneratedReplacementPair(t, 100, &selectorCalls, &nextCalls)
+	_, _, err := matchingReplacementPair(pair, NewEvaluationContext(), 0)
+	if err == nil {
+		t.Fatal("expected a generated replacement with more than two items to be rejected")
+	}
+	if selectorCalls != 3 {
+		t.Fatalf("selector calls = %d, want 3; pair validation must not materialize the remaining list", selectorCalls)
+	}
+	if nextCalls != 2 {
+		t.Fatalf("next calls = %d, want 2; only the third item should be inspected", nextCalls)
+	}
+}
