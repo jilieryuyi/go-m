@@ -1,3 +1,7 @@
+## P10-635 — Concurrent retained-reservation ownership verification
+
+Added two repeated concurrency regressions for the shared retained-byte reservation token: Transfer racing Release, and Reserve racing Transfer. The assertions cover both valid serialization orders and verify that context balances and token ownership converge correctly. This is reliability evidence for existing FillUp/Join/Distinct budget infrastructure, not additional M language compatibility. Retain the conservative whole-project estimate at approximately 38% (plausible range 33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
 ## P10-625 — FillUp → Join cancellation and close lifecycle
 
 Added cross-operator lifecycle regressions for a canceled FillUp source read followed by explicit close of the Filter → Join → FillUp chain, asserting both build/probe sources close exactly once even after repeated Close. Added a terminal-path regression proving a FillUp source Close failure survives propagation through Join and is not retried during cleanup. Existing Join lifecycle tests already cover simultaneous build-read/build-close/probe-close aggregation, so this stage adds the missing FillUp composition rather than duplicating that matrix. Exact-HEAD Go tests, race detector, and vet remain pending.
