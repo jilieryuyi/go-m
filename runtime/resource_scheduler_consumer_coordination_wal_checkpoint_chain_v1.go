@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"fmt"
+	"encoding/hex"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -17,6 +20,8 @@ const (
 type ResourceRecoveryTaskConsumerWALCheckpointChainV1 struct {
 	Version int `json:"version"`
 	StreamID string `json:"stream_id"`
+	WALInstanceID string `json:"wal_instance_id,omitempty"`
+	WALPath string `json:"wal_path,omitempty"`
 	DigestAlgorithm string `json:"digest_algorithm"`
 	ThroughSequence uint64 `json:"through_sequence"`
 	BaseSequence uint64 `json:"base_sequence"`
@@ -58,6 +63,18 @@ func NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
 func ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint ResourceRecoveryTaskConsumerWALCheckpointChainV1) error {
 	if checkpoint.Version!=resourceRecoveryTaskConsumerWALCheckpointChainVersionV1{return fmt.Errorf("unsupported WAL chain checkpoint version %d",checkpoint.Version)}
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(checkpoint.StreamID, false); err != nil { return err }
+	if (checkpoint.WALInstanceID == "") != (checkpoint.WALPath == "") {
+		return fmt.Errorf("WAL chain checkpoint has incomplete file identity binding")
+	}
+	if checkpoint.WALInstanceID != "" {
+		decoded, err := hex.DecodeString(checkpoint.WALInstanceID)
+		if err != nil || len(decoded) != 32 || checkpoint.WALInstanceID != strings.ToLower(checkpoint.WALInstanceID) {
+			return fmt.Errorf("WAL chain checkpoint has malformed file instance identity")
+		}
+		if !filepath.IsAbs(checkpoint.WALPath) || filepath.Clean(checkpoint.WALPath) != checkpoint.WALPath {
+			return fmt.Errorf("WAL chain checkpoint has non-canonical WAL path")
+		}
+	}
 	if checkpoint.ThroughSequence==0||checkpoint.ChainDigest==([32]byte{})||
 		checkpoint.CoordinationRevision==0||checkpoint.CreatedAt.IsZero(){return fmt.Errorf("incomplete WAL chain checkpoint")}
 	switch checkpoint.DigestAlgorithm {
@@ -143,7 +160,9 @@ func VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(
 	if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 {
 		return 0, fmt.Errorf("WAL checkpoint is not an anchored chain digest")
 	}
-	if checkpoint.StreamID != anchor.StreamID || checkpoint.BaseSequence != anchor.ThroughSequence ||
+	if checkpoint.StreamID != anchor.StreamID ||
+		checkpoint.WALInstanceID != anchor.WALInstanceID || checkpoint.WALPath != anchor.WALPath ||
+		checkpoint.BaseSequence != anchor.ThroughSequence ||
 		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence {
 		return 0, fmt.Errorf("WAL checkpoint base does not match retained-history Anchor")
 	}
