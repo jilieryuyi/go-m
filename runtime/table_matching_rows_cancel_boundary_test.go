@@ -91,3 +91,54 @@ func TestMatchingRowsResumesUnaryKeySelectorBetweenArguments(t *testing.T) {
 	if err != nil || !found || id.String() != "8" { t.Fatalf("replacement id=%v found=%v err=%v, want 8", id, found, err) }
 	if selectorCalls != 2 { t.Fatalf("selector calls after retry=%d, want 2 (one per key)", selectorCalls) }
 }
+
+func TestMatchingRowsResumesMultiColumnComparisonAfterFieldCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	leftCalls := map[string]int{}
+	sourceRow := lazyRecordValue([]LazyRecordField{
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftCalls["a"]++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "b", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftCalls["b"]++
+			cancel()
+			return NumberFromInt64(2), nil
+		})},
+	})
+	oldRow := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	newRow := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(10)},
+		RecordField{Name: "b", Value: NumberFromInt64(20)},
+	)
+	source, err := NewLazyTable([]TableColumn{{Name: "a"}, {Name: "b"}}, func() (TableRowIterator, error) {
+		return &countingTransformRowsIterator{rows: []Value{sourceRow}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, NullValue())
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want cancellation during second comparison field", ok, err)
+	}
+	if leftCalls["a"] != 1 || leftCalls["b"] != 1 {
+		t.Fatalf("field evaluations after cancellation=%v, want a=1 b=1", leftCalls)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err) }
+	for name, want := range map[string]string{"a": "10", "b": "20"} {
+		value, found, err := got.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found || value.String() != want {
+			t.Fatalf("replacement field %q=%v found=%v err=%v, want %s", name, value, found, err, want)
+		}
+	}
+	if leftCalls["a"] != 1 || leftCalls["b"] != 1 {
+		t.Fatalf("field evaluations after retry=%v, want a=1 b=1", leftCalls)
+	}
+}
