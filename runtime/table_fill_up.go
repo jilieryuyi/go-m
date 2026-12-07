@@ -28,6 +28,7 @@ type fillUpTableIterator struct {
 	terminalErr error
 	retainedContext *EvaluationContext
 	retainedBytes int64
+	previousStateReserved bool
 }
 
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
@@ -66,7 +67,6 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 			it.hasPendingRow = false
 		}
 		it.nextReverse = len(it.rows)-1
-		it.previous = make(map[string]Value, len(it.selected))
 		it.buffered = true
 	}
 	return it.fillReverse(ctx)
@@ -99,31 +99,48 @@ func (it *fillUpTableIterator) reserveRetainedBytes(ctx *EvaluationContext, addi
 }
 
 func (it *fillUpTableIterator) fillReverse(ctx *EvaluationContext) error {
+	// Transfer retained charges even when a retry starts after source EOF.
+	if err := it.reserveRetainedBytes(ctx, 0); err != nil { return err }
+	if !it.previousStateReserved {
+		stateBytes := int64(64) + int64(len(it.selected))*32
+		if err := it.reserveRetainedBytes(ctx, stateBytes); err != nil { return err }
+		it.previous = make(map[string]Value, len(it.selected))
+		it.previousStateReserved = true
+	}
 	for it.nextReverse >= 0 {
 		if err := ctx.HostContext().Err(); err != nil { return err }
-		row := it.rows[it.nextReverse]
-		fields, err := row.FieldsWithContext(ctx)
+		scratchBytes := int64(32) + int64(len(it.source.columns))*48
+		if err := ctx.consumeBytes(scratchBytes); err != nil { return err }
+		err := it.fillReverseRow(ctx)
+		ctx.releaseBytes(scratchBytes)
 		if err != nil { return err }
-		updates := make(map[string]Value, len(it.selected))
-		for i := range fields {
-			if _, fill := it.selected[fields[i].Name]; !fill { continue }
-			if fields[i].Value.Kind() == KindNull {
-				if value, exists := it.previous[fields[i].Name]; exists { fields[i].Value = value }
-			} else {
-				updates[fields[i].Name] = fields[i].Value
-			}
-		}
-		normalized, err := RecordValue(fields...)
-		if err != nil { return err }
-		// Commit the row and carry-forward state atomically.
-		it.rows[it.nextReverse] = normalized
-		for name, value := range updates { it.previous[name] = value }
-		it.nextReverse--
 	}
 	it.output = it.rows
 	it.rows = nil
 	it.previous = nil
 	it.initialized = true
+	return nil
+}
+
+func (it *fillUpTableIterator) fillReverseRow(ctx *EvaluationContext) error {
+	row := it.rows[it.nextReverse]
+	fields, err := row.FieldsWithContext(ctx)
+	if err != nil { return err }
+	for i := range fields {
+		if _, fill := it.selected[fields[i].Name]; !fill { continue }
+		if fields[i].Value.Kind() == KindNull {
+			if value, exists := it.previous[fields[i].Name]; exists { fields[i].Value = value }
+		}
+	}
+	normalized, err := RecordValue(fields...)
+	if err != nil { return err }
+	// Commit the row before updating carry state; no temporary updates map.
+	it.rows[it.nextReverse] = normalized
+	for i := range fields {
+		if _, fill := it.selected[fields[i].Name]; !fill { continue }
+		if fields[i].Value.Kind() != KindNull { it.previous[fields[i].Name] = fields[i].Value }
+	}
+	it.nextReverse--
 	return nil
 }
 
@@ -165,6 +182,7 @@ func (it *fillUpTableIterator) Close() error {
 	}
 	it.retainedContext = nil
 	it.retainedBytes = 0
+	it.previousStateReserved = false
 	it.previous = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
