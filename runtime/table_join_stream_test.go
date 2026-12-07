@@ -455,3 +455,48 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 	if iterator.candidateIndex != 1 { t.Fatalf("candidate cursor=%d, want 1 after successful emission", iterator.candidateIndex) }
 	_ = iterator.Close()
 }
+
+
+func TestStreamJoinCloseReleasesCompositeProbeCacheReservationExactlyOnce(t *testing.T) {
+	source := &countingJoinIterator{}
+	owner := NewEvaluationContext()
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(3)
+	if err != nil { t.Fatal(err) }
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(cacheBytes); err != nil { t.Fatal(err) }
+
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"a", "b", "c"},
+		rightKeys: []string{"x", "y", "z"},
+		currentLeft: mustRecord(t, RecordField{Name:"a", Value:NumberFromInt64(1)}),
+		fallbackLeftKeyValues: make([]Value, 3),
+		fallbackLeftKeyValueReady: make([]bool, 3),
+		fallbackLeftKeyValuesReservation: reservation,
+		haveLeft: true,
+	}
+	if got := owner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("bytes before Close = %d, want %d", got, cacheBytes)
+	}
+
+	if err := iterator.Close(); err != nil { t.Fatalf("first Close: %v", err) }
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after first Close = %d, want 0", got)
+	}
+	if iterator.fallbackLeftKeyValues != nil ||
+		iterator.fallbackLeftKeyValueReady != nil ||
+		iterator.fallbackLeftKeyValuesReservation != nil {
+		t.Fatal("Close retained composite probe-cache storage or reservation")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls = %d, want 1", source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil { t.Fatalf("second Close: %v", err) }
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls after repeated Close = %d, want 1", source.closeCalls)
+	}
+}
