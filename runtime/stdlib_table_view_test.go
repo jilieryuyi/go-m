@@ -1559,3 +1559,115 @@ func TestTableViewHandlerPanicWithoutCancellationIsPermanent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+
+type tableViewCloseTrackingIterator struct {
+	row Value
+	nextCalls int
+	closeCalls int
+	closeErr error
+}
+
+func (it *tableViewCloseTrackingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *tableViewCloseTrackingIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableViewCloseBeforeFirstNextDoesNotInitializeHandlers(t *testing.T) {
+	source := tableViewTestSource(t)
+	accessCalls, rowCalls := 0, 0
+	onAccess := FunctionValue(&NativeFunction{Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		accessCalls++
+		return NullValue(), nil
+	}})
+	getRows := FunctionValue(&NativeFunction{Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		rowCalls++
+		return TableValue(source), nil
+	}})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if accessCalls != 0 || rowCalls != 0 {
+		t.Fatalf("Close invoked lazy handlers: OnAccess=%d GetRows=%d, want 0/0", accessCalls, rowCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next after Close ok=%t err=%v, want closed error", ok, err)
+	}
+}
+
+func TestTableViewCloseIsIdempotentAndPreservesCloseError(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+	if err != nil { t.Fatal(err) }
+	closeFailure := errors.New("upstream close failed")
+	upstream := &tableViewCloseTrackingIterator{row: row, closeErr: closeFailure}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return upstream, nil
+	})
+	if err != nil { t.Fatal(err) }
+	handlers := tableViewHandlersValue(t)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next ok=%t err=%v, want row", ok, err)
+	}
+	firstCloseErr := iterator.Close()
+	if !errors.Is(firstCloseErr, closeFailure) {
+		t.Fatalf("first Close error=%v, want upstream close error", firstCloseErr)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("second Close error=%v, want same upstream close cause", err)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want exactly 1", upstream.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("Next after Close ok=%t err=%v, want preserved close error", ok, err)
+	}
+}
+
+func TestTableViewExhaustionReturnsAndCachesCloseError(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+	if err != nil { t.Fatal(err) }
+	closeFailure := errors.New("close failed at exhaustion")
+	upstream := &tableViewCloseTrackingIterator{row: row, closeErr: closeFailure}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return upstream, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("row Next ok=%t err=%v, want row", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("exhaustion Next ok=%t err=%v, want close failure", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("repeated Next ok=%t err=%v, want cached close failure", ok, err)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want exactly 1", upstream.closeCalls)
+	}
+}
