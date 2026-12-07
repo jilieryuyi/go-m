@@ -156,3 +156,68 @@ func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *tes
 		t.Fatalf("already-unlinked segment unexpectedly exists: %v", err)
 	}
 }
+
+
+func TestWALRetentionFinalizeV1RejectsTargetManifestDigestMismatch(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("must remain on digest mismatch"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "digest-guard", FileName: "digest-guard.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segment, data)
+
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 2, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active", ActiveFileName: "active.wal", ActiveFirstSequence: 2,
+	}
+	if err := store.persist(manifest); err != nil {
+		t.Fatal(err)
+	}
+	actualDigest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongDigest := actualDigest
+	wrongDigest[0] ^= 0xff
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-digest-mismatch",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		SourceManifestHash: [32]byte{1}, TargetManifestHash: wrongDigest,
+		CheckpointThroughSequence: 1, CheckpointRevision: 2, SnapshotRevision: 3,
+		ProofHash: [32]byte{4}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
+		t.Fatal("finalizer accepted same-generation Manifest with mismatched digest")
+	}
+	if _, err := os.Stat(filepath.Join(dir, segment.FileName)); err != nil {
+		t.Fatalf("finalizer removed source segment after digest mismatch: %v", err)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("intent phase changed after rejected finalization: %q", got.Phase)
+	}
+}
