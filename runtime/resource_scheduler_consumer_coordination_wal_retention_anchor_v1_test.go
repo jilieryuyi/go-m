@@ -387,3 +387,33 @@ func TestWALRetentionAnchorV1RecoversAtomicPublicationFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestWALRetentionAnchorV1BindsFileIdentityAcrossEpochs(t *testing.T) {
+	proof := retentionProofForAnchorTestV1()
+	proof.WALInstanceID = strings.Repeat("a", 64)
+	proof.WALPath = filepath.Join(t.TempDir(), "orders.wal")
+	now := time.Now().UTC()
+	first, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 4, nil, now)
+	if err != nil { t.Fatal(err) }
+	if first.WALInstanceID != proof.WALInstanceID || first.WALPath != proof.WALPath {
+		t.Fatalf("anchor did not retain WAL file identity: %+v", first)
+	}
+	other := first
+	other.WALPath = filepath.Join(filepath.Dir(proof.WALPath), "replacement.wal")
+	other.AnchorHash = canonicalWALRetentionAnchorHashV1(other)
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(other); err != nil {
+		t.Fatalf("individually valid replacement anchor fixture: %v", err)
+	}
+	if other.AnchorHash == first.AnchorHash { t.Fatal("Anchor digest did not bind WAL file identity") }
+
+	nextProof := proof
+	nextProof.ThroughSequence = 20
+	nextProof.WALPrefixHash = [32]byte{3}
+	nextProof.CheckpointRevision = 7
+	nextProof.SnapshotRevision = 9
+	nextProof.ProofHash = [32]byte{4}
+	nextProof.WALPath = other.WALPath
+	if _, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(nextProof, 6, &first, now.Add(time.Second)); err == nil {
+		t.Fatal("retention anchor chain accepted a changed WAL file identity")
+	}
+}
