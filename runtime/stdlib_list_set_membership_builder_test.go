@@ -516,3 +516,29 @@ func TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs(t *testing.T) {
 		t.Fatalf("membership source reads after completion = %d, want unchanged 3", reads)
 	}
 }
+
+
+func TestListSetMembershipBuilderAddsContextToRetryableIndexError(t *testing.T) {
+	builder, err := newListSetMembershipBuilder(
+		ListValue(NumberFromInt64(23)),
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 0)
+	done, advanceErr := builder.advance(limited, "intersect", 4)
+	if done || !errors.Is(advanceErr, ErrEvaluationByteLimit) {
+		t.Fatalf("advance = done:%t err:%v; want retryable byte-limit failure", done, advanceErr)
+	}
+	for _, fragment := range []string{"List.intersect input 4 item 0", "byte"} {
+		if !strings.Contains(strings.ToLower(advanceErr.Error()), strings.ToLower(fragment)) {
+			t.Fatalf("advance error %q does not contain %q", advanceErr, fragment)
+		}
+	}
+	if !builder.hasPending || builder.pending.String() != "23" || builder.closed {
+		t.Fatalf("retry checkpoint lost after wrapped error: pending:%v hasPending:%t closed:%t",
+			builder.pending, builder.hasPending, builder.closed)
+	}
+}
