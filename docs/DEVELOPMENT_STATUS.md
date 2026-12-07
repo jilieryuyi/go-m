@@ -29914,3 +29914,14 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - A retry with a fresh EvaluationContext must reuse that result, emit the joined row, avoid reopening nested iterators, and preserve exactly-once cleanup.
 - This pairs with P10-677's GroupLocalStreaming boundary regression and protects the shared structural equality machinery at both major table-operator consumers.
 - Validation: implementation/test commits `3087569` and `5bb0fd9`. GitHub Actions execution is pending/has not yet been inspected; no local Go test result is available in this environment.
+
+
+## P10-679 — Implement Table.Buffer BufferMode.Delayed
+
+- Extended the M standard library's `Table.Buffer` intrinsic to accept its optional options record and added the `BufferMode` enumeration with `Eager` (0) and `Delayed` (1).
+- Eager remains the default and continues to call the existing `Table.Buffer` snapshot implementation.
+- Delayed mode now returns a lazy boundary. It does not open the source during construction; the first row request materializes the source once, then all later scans reuse that snapshot.
+- A transient failure before the snapshot is published leaves the delayed boundary retryable. The snapshot is published only after successful materialization, under a mutex shared by independent iterators.
+- Added tests for deferred source opening, one-time snapshot reuse, cancellation retry, invalid mode values, module exposure, optional argument metadata, and an M-source integration call.
+- Standard library version advanced from 94 to 95.
+- Validation: implementation and tests are committed in `0c0b77f`, `024d0e9`, `419a9aa`, `ffd2eb5`, `44f75ba`, `cae2021`, and `4a57c97`. GitHub Actions run [47930468862](https://github.com/jilieryuyi/go-m/actions/runs/47930468862) again reported all five jobs failed without step summaries or accessible logs. No local Go test execution is available here, so test pass status remains unverified.
