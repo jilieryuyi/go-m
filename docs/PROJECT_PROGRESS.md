@@ -1,3 +1,7 @@
+## P10-616 — Complete three-argument callback budget symmetry
+
+Added the interpreted-M counterpart to the existing three-argument host callback helper. The new helper reserves the complete three-Value tuple before entering M code, then invokes through the established M-function boundary. Added an integration regression using a three-parameter M lambda: a one-byte-short budget rejects the call without consuming bytes, while an exact-size budget admits it and returns the expected result. This closes the helper-arity gap exposed by Table.ReplaceValue's three-argument callback path. Exact-HEAD Go tests, race, vet, and CI validation remain pending.
+
 ## P10-615 — Harden callback budget boundaries and regression fixtures
 
 Added direct regression coverage for three-argument callback admission and overflow-safe argument-size accounting. The tests assert that a rejected three-slot tuple does not invoke user code or consume partial budget, while an admitted tuple is charged exactly once. The expanded Record/Matching Rows regressions from P10-613 also exposed incorrect pointer-style increments in three local callback counters; corrected those fixtures so the new tests are compilable and actually measure callback execution. Existing one-/two-argument and List.Sort tests remain the regression baseline. Exact-HEAD test and CI results are pending.
