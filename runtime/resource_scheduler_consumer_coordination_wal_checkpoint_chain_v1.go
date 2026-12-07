@@ -57,7 +57,8 @@ func NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
 
 func ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint ResourceRecoveryTaskConsumerWALCheckpointChainV1) error {
 	if checkpoint.Version!=resourceRecoveryTaskConsumerWALCheckpointChainVersionV1{return fmt.Errorf("unsupported WAL chain checkpoint version %d",checkpoint.Version)}
-	if checkpoint.StreamID==""||checkpoint.ThroughSequence==0||checkpoint.ChainDigest==([32]byte{})||
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(checkpoint.StreamID, false); err != nil { return err }
+	if checkpoint.ThroughSequence==0||checkpoint.ChainDigest==([32]byte{})||
 		checkpoint.CoordinationRevision==0||checkpoint.CreatedAt.IsZero(){return fmt.Errorf("incomplete WAL chain checkpoint")}
 	switch checkpoint.DigestAlgorithm {
 	case resourceRecoveryTaskConsumerWALCheckpointDigestLegacyV1:
