@@ -1,3 +1,10 @@
+## P10-483 — Budget type-check scratch allocations
+
+- Added pre-allocation byte reservations for Record type-check maps and closed-record scratch.
+- Nested Record checks share one evaluation byte budget.
+- Avoided cloning the entire materialized Table and its schema during type validation; reserve schema-map scratch before allocation.
+- Added three regressions for pre-allocation rejection and nested shared accounting. Validation pending; no test pass claimed.
+
 ## P10-482 — Unified list type-check row-budget accounting
 
 - Fixed recursive `TypeList` validation to use one `ListIterator` pass with the shared evaluation context.

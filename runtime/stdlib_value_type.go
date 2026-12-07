@@ -62,6 +62,18 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	return valueMatchesTypeAtDepth(value, expected, context, 0)
 }
 
+
+func valueTypeRecordScratchBytes(actualFields, expectedFields int, closed bool) (int64, error) {
+	// 24 bytes per map/slice slot is the runtime's conservative accounting unit.
+	actual, expected := int64(actualFields), int64(expectedFields)
+	if actual < 0 || expected < 0 || actual > (1<<63-1)/48 || expected > (1<<63-1)/48 {
+		return 0, fmt.Errorf("record type-check scratch size overflow")
+	}
+	bytes := actual*24 + expected*24 // actualNames + seenFields
+	if closed { bytes += actual*24 + expected*24 } // names slice + allowed map
+	return bytes, nil
+}
+
 func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int) (bool, error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if err := context.HostContext().Err(); err != nil { return false, err }
@@ -113,7 +125,12 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeRecord:
 		recordValue, recordOK := value.recordBackingValue()
 		if !recordOK { return false, nil }
-		actualNames := make(map[string]struct{})
+		actualCount := len(recordValue.record)
+		if recordValue.lazyFields != nil { actualCount = len(recordValue.lazyFields) }
+		scratchBytes, err := valueTypeRecordScratchBytes(actualCount, len(expected.Fields), !expected.Open)
+		if err != nil { return false, err }
+		if err := context.consumeBytes(scratchBytes); err != nil { return false, fmt.Errorf("record type-check scratch: %w", err) }
+		actualNames := make(map[string]struct{}, actualCount)
 		if recordValue.lazyFields != nil {
 			for _, field := range recordValue.lazyFields {
 				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
@@ -182,15 +199,20 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return false, err }
-	table, ok := value.Table()
-	if !ok || table == nil { return false, nil }
+	// Value owns an immutable table snapshot; inspect its private backing
+	// directly instead of cloning every materialized row for a schema check.
+	table := value.table
+	if table == nil { return false, nil }
+	columns := table.columns
+	if err := context.consumeBytes(int64(len(expectedRow.Fields)+len(columns)) * 24); err != nil {
+		return false, fmt.Errorf("table type-check schema maps: %w", err)
+	}
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
 	for _, field := range expectedRow.Fields {
 		if err := context.HostContext().Err(); err != nil { return false, err }
 		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 		seenFields[field.Name] = struct{}{}
 	}
-	columns := table.Columns()
 	seenColumns := make(map[string]struct{}, len(columns))
 	for _, column := range columns {
 		if err := context.HostContext().Err(); err != nil { return false, err }

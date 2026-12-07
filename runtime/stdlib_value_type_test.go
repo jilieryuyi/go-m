@@ -1812,3 +1812,39 @@ func TestValueMatchesGeneratedListDoesNotDoubleChargeLengthPass(t *testing.T) {
 	}
 }
 
+func TestValueMatchesRecordTypeChargesScratchBeforeAllocation(t *testing.T) {
+	value := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "name", Value: TextValue("Ada")})
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}},
+		{Name: "name", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
+	}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 191)
+	matches, err := valueMatchesType(value, expected, ctx)
+	if matches || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("record type check = (%v, %v), want scratch byte-limit failure", matches, err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("rejected record scratch consumed %d bytes, want 0", got) }
+}
+
+func TestValueMatchesNestedRecordTypesShareScratchBudget(t *testing.T) {
+	inner := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
+	outer := mustRecord(t, RecordField{Name: "child", Value: inner})
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	innerType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "value", Type: number}}}
+	outerType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "child", Type: innerType}}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 95)
+	matches, err := valueMatchesType(outer, outerType, ctx)
+	if matches || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("nested record type check = (%v, %v), want shared scratch budget failure", matches, err) }
+	if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("nested record scratch consumed %d bytes, want outer reservation 48", got) }
+}
+
+func TestValueMatchesTableTypeChargesSchemaScratchBeforeAllocation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeTable, Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+	}}}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 47)
+	matches, checkErr := valueMatchesType(TableValue(table), expected, ctx)
+	if matches || !errors.Is(checkErr, ErrEvaluationByteLimit) { t.Fatalf("table type check = (%v, %v), want schema scratch byte-limit failure", matches, checkErr) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("rejected table scratch consumed %d bytes, want 0", got) }
+}
