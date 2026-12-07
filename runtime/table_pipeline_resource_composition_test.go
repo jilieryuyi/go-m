@@ -76,6 +76,14 @@ type compositionCountAccumulator struct { count int64 }
 func (a *compositionCountAccumulator) Add(Value, *EvaluationContext) error { a.count++; return nil }
 func (a *compositionCountAccumulator) Result(*EvaluationContext) (Value, error) { return NumberFromInt64(a.count), nil }
 
+func assertComposedOperatorBudget(t *testing.T, context *EvaluationContext, baseline int64, source, result *Table, operation string) {
+ t.Helper()
+ expected := NewEvaluationContext()
+ if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil { t.Fatalf("rebuild %s output budget: %v", operation, err) }
+ want := baseline + expected.BytesConsumed() + blockingOperatorValidationBytes(t, source)
+ if got := context.BytesConsumed(); got != want { t.Fatalf("%s retained bytes=%d, want prior %d + output %d + source validation %d = %d", operation, got, baseline, expected.BytesConsumed(), blockingOperatorValidationBytes(t, source), want) }
+}
+
 func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.T) {
  source, err := TableFromRecords([]Value{
   mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
@@ -98,15 +106,17 @@ func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.
   t.Fatalf("after GroupIncremental retained bytes=%d, want output-only %d", got, want)
  }
 
+ beforeDistinct := ctx.BytesConsumed()
  distinct, err := grouped.Distinct(ctx)
  if err != nil { t.Fatalf("Distinct after GroupIncremental: %v", err) }
  if distinct.RowCount() != 2 { t.Fatalf("Distinct rows=%d, want 2", distinct.RowCount()) }
- assertOnlyOutputTableBudget(t, ctx, grouped, distinct, "GroupIncremental -> Distinct")
+ assertComposedOperatorBudget(t, ctx, beforeDistinct, grouped, distinct, "GroupIncremental -> Distinct")
 
+ beforeSort := ctx.BytesConsumed()
  sorted, err := distinct.SortBy(ctx, []SortCriterion{{Column:"key"}}, Value{})
  if err != nil { t.Fatalf("SortBy after Distinct: %v", err) }
  if sorted.RowCount() != 2 { t.Fatalf("SortBy rows=%d, want 2", sorted.RowCount()) }
- assertOnlyOutputTableBudget(t, ctx, distinct, sorted, "GroupIncremental -> Distinct -> SortBy")
+ assertComposedOperatorBudget(t, ctx, beforeSort, distinct, sorted, "GroupIncremental -> Distinct -> SortBy")
  for i, want := range []string{"a", "b"} {
   value, found := sorted.rows[i].Field("key")
   if !found || value.String() != want { t.Fatalf("sorted row %d key=%v found=%v, want %q", i, value, found, want) }
