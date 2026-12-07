@@ -29140,3 +29140,5 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - The read path now handles lifecycle states centrally and rejects contradictory terminal/running combinations before invoking the producer.
 - Added state-matrix and fail-closed regression tests. Published cache-prefix reads remain ahead of terminal lifecycle handling.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+- CI observation for P10-535 HEAD: all five push jobs reported failure, but step summaries were empty and job logs returned `BlobNotFound`; this provides no actionable source-level diagnosis. Local Go validation remains unverified.
