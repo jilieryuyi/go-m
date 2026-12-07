@@ -156,3 +156,41 @@ func TestListPredicateAndAccumulatorCallbacksReserveArgumentsFirst(t *testing.T)
 		t.Fatalf("Accumulate callback/bytes = %d/%d, want 0/0", accumulatorCalls, accumulatorContext.BytesConsumed())
 	}
 }
+
+
+func TestListEquationCriteriaCallbacksReserveArgumentsFirst(t *testing.T) {
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	selectorCalls := 0
+	selector := FunctionValue(&NativeFunction{
+		Name: "BudgetedEquationSelector",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls++
+			return args[0], nil
+		},
+	})
+	selectorContext := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
+	if _, err := listSelectEquationKey(NumberFromInt64(1), selector, selectorContext, "List.PositionOf"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("key selector error = %v, want byte-limit error", err)
+	}
+	if selectorCalls != 0 || selectorContext.BytesConsumed() != 0 {
+		t.Fatalf("selector callback/bytes = %d/%d, want 0/0", selectorCalls, selectorContext.BytesConsumed())
+	}
+
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "BudgetedEquationComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			comparerCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	comparerContext := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes-1)
+	if _, err := listCompareEquationKeys(NumberFromInt64(1), NumberFromInt64(1), comparer, comparerContext, "List.PositionOf", true); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("comparer error = %v, want byte-limit error", err)
+	}
+	if comparerCalls != 0 || comparerContext.BytesConsumed() != 0 {
+		t.Fatalf("comparer callback/bytes = %d/%d, want 0/0", comparerCalls, comparerContext.BytesConsumed())
+	}
+}
