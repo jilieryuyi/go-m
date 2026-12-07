@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -91,4 +92,34 @@ func TestWALCommitterStreamBindingV1RejectsMutatedIdentity(t *testing.T) {
 		t.Fatal("mutated committer identity was accepted")
 	}
 	if got := wal.LastSequence(); got != 0 { t.Fatalf("WAL append occurred before identity validation: sequence=%d", got) }
+}
+
+func TestWALStreamIdentityV1RejectsLostSidecarRecreation(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "durable.wal")
+	first, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(first, coordination, "durable-stream")
+	if err != nil { t.Fatal(err) }
+	if _, err := committer.AppendAndCommit(ctx, token, "one", []byte("one")); err != nil { t.Fatal(err) }
+	originalID := committer.WALInstanceID
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	if err := os.Remove(path + ".identity"); err != nil { t.Fatal(err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	defer reopened.Close()
+	replacement, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(reopened, coordination, "durable-stream")
+	if err != nil { t.Fatal(err) }
+	if replacement.WALInstanceID == originalID { t.Fatal("deleted identity sidecar unexpectedly retained its identity") }
+	if _, err := replacement.AppendAndCommit(ctx, token, "two", []byte("two")); err == nil {
+		t.Fatal("WAL with regenerated identity was allowed to inherit existing stream history")
+	}
+	stream, ok, err := coordination.GetWALStream(ctx, "durable-stream")
+	if err != nil || !ok { t.Fatalf("stream lookup: ok=%v err=%v", ok, err) }
+	if stream.WALInstanceID != originalID { t.Fatal("failed replacement attempt changed persisted stream identity") }
 }
