@@ -463,6 +463,12 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE") == "replay-prepared" {
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -579,5 +585,79 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	}
 	if afterDigest != beforeDigest {
 		t.Fatalf("competing retirement changed Manifest: before=%x after=%x", beforeDigest, afterDigest)
+	}
+}
+
+
+func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model a crash after unlink but before the directory barrier and phase
+	// update. The new process must use the durable Prepared tombstone to replay.
+	if err := os.Remove(ownerPath); err != nil {
+		t.Fatal(err)
+	}
+	readyPath := filepath.Join(dir, "restart-child.ready")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
+	cmd.Env = append(os.Environ(),
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE=replay-prepared",
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	for {
+		if _, err := os.Stat(readyPath); err == nil {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-timeout.C:
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatal("restart subprocess did not reach readiness barrier")
+		}
+	}
+	if _, err := stdin.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("fresh-process cleanup replay failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+	}
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fresh-process replay changed unexpected sidecar state: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("fresh-process replay did not durably advance phase: %q", record.Phase)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("parent replay after subprocess completion failed: %v", err)
 	}
 }
