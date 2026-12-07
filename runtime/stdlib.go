@@ -77,7 +77,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNativeNames(stdlibFunction("Number.Min", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) <= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}), []string{"number", "number"}, "number"),,
+			}), []string{"number", "number"}, "number"),
 			typedNativeNames(stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
