@@ -1,3 +1,9 @@
+## P10-478 — M table type assertion regression coverage
+
+- Extended source-level `as` / `is` coverage to table values: matching numeric rows, incompatible declared column types, and empty tables.
+- The cases exercise the table branch of the recursive runtime type checker, including row traversal and empty-input behavior.
+- Test source committed. This workflow cannot execute Go commands; gofmt, focused/full tests, race, vet, and exact-HEAD CI remain unverified.
+
 ## P10-467 — Confirm durable absence after WAL cleanup retirement
 
 - Fixed a durability gap: when retirement replay observes an absent cleanup tombstone, it now synchronizes the containing WAL directory before returning success. This closes the case where a prior unlink succeeded but its directory sync failed.
