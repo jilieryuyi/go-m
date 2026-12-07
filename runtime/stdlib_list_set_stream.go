@@ -159,8 +159,9 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
-				terminalErr = finishListStreamIterator(&iterator, err, "List."+operation)
+				wrapped := fmt.Errorf("List.%s first input item %d distinct index: %w", operation, sourceIndex-1, err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
 				return Value{}, false, terminalErr
 			}
 			// The membership set is already mutated. Keep the output in a
