@@ -563,9 +563,28 @@ func TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow(t *tes
 	}
 }
 
+type expandCountingIterator struct {
+	rows []Value
+	index int
+	closeCalls int
+}
+
+func (it *expandCountingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *expandCountingIterator) Close() error {
+	it.closeCalls++
+	it.rows = nil
+	return nil
+}
+
 func TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name:"value", Value:TextValue("x")})
-	nestedIterator := &countingTableIterator{rows:[]Value{nestedRow}}
+	nestedIterator := &expandCountingIterator{rows:[]Value{nestedRow}}
 	nested, err := NewLazyTable([]TableColumn{{Name:"value"}}, func() (TableRowIterator, error) {
 		return nestedIterator, nil
 	})
@@ -574,7 +593,7 @@ func TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce(t *testing.T) {
 		RecordField{Name:"id", Value:NumberFromInt64(1)},
 		RecordField{Name:"nested", Value:TableValue(nested)},
 	)
-	outerIterator := &countingTableIterator{rows:[]Value{outerRow}}
+	outerIterator := &expandCountingIterator{rows:[]Value{outerRow}}
 	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, func() (TableRowIterator, error) {
 		return outerIterator, nil
 	})
