@@ -11,9 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
-	"sort"
 	"strings"
+	"syscall"
 )
 
 func recoverFileResourceRecoveryTaskConsumerWALLockPlatformV1(
@@ -229,7 +228,6 @@ func findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path string, pinned
 	}
 	if len(found) == 0 { return "", nil }
 	if len(found) != 1 { return "", fmt.Errorf("multiple quarantine names reference the same WAL lock inode") }
-	sort.Strings(found)
 	return found[0], nil
 }
 
