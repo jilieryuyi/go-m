@@ -28671,3 +28671,13 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added negative coverage proving a corrupt sealed segment or missing replacement active file cannot cause intent retirement.
 - Kept pre-Manifest-commit recovery conservative. The current intent does not prove exclusive ownership of a replacement active file created immediately before a crash, so automatic deletion/recreation remains unsafe.
 - Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P10-457 — WAL replacement-active ownership proof
+
+- Rotation intents now optionally carry a 256-bit random ActiveCreationToken; legacy intents without a token remain readable but cannot authorize pre-commit cleanup.
+- Rotation persists the token in Prepared before creating the replacement Active Segment, then installs an O_EXCL ownership sidecar and syncs its file and directory before advancing to ActiveCreated.
+- Committed recovery verifies the ownership sidecar when a token is present. Token identity is immutable across intent updates.
+- Tests cover token format validation, exact sidecar verification, mismatched token rejection, collision refusal, symlink rejection, and end-to-end rotation provenance.
+- Pre-commit cleanup remains disabled until a durable cleanup phase makes removal of the active file, sidecar, and intent restart-safe.
+- Exact-HEAD gofmt, compilation, tests, race detector, vet, and CI remain unverified; no passing result is claimed.
