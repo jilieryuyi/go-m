@@ -202,7 +202,7 @@ func TestWALRecoveryRejectsTamperedQuarantineEvidenceV1(t *testing.T) {
 	}{
 		{
 			name: "symlink-substitution",
-			mutate: func(t *testing.T, quarantine, _, _ string) {
+			mutate: func(t *testing.T, quarantine, _ string, _ resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
 				backup := quarantine + ".evidence"
 				if err := os.Rename(quarantine, backup); err != nil { t.Fatal(err) }
 				if err := os.Symlink(backup, quarantine); err != nil { t.Fatal(err) }
@@ -222,7 +222,7 @@ func TestWALRecoveryRejectsTamperedQuarantineEvidenceV1(t *testing.T) {
 		},
 		{
 			name: "journal-name-mismatch",
-			mutate: func(t *testing.T, _, journalPath string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
+			mutate: func(t *testing.T, _ string, journalPath string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
 				journal.QuarantineName = "events.wal.lock.quarantine.ffffffffffffffffffffffffffffffff"
 				if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { t.Fatal(err) }
 			},
