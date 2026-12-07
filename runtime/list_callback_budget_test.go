@@ -227,3 +227,46 @@ func TestListFirstNConditionBudgetsPredicateArgumentsAndRetries(t *testing.T) {
 		t.Fatalf("FirstN callback/bytes after retry = %d/%d, want 1/%d", calls, retry.BytesConsumed(), 2*valueBytes)
 	}
 }
+
+
+func TestReserveCallbackArgumentBytesRejectsOverflowAtomically(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, int64(^uint64(0)>>1))
+	if err := reserveCallbackArgumentBytes(context, int64(^uint64(0)>>1), "overflow regression"); err == nil {
+		t.Fatal("expected argument byte-size overflow")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after overflow = %d, want 0", got)
+	}
+}
+
+func TestThreeArgumentCallbackHelperRejectsBeforeInvocation(t *testing.T) {
+	calls := 0
+	callback := FunctionValue(&NativeFunction{
+		Name: "BudgetedThreeArgumentCallback",
+		Parameters: []NativeParameter{{Name: "first"}, {Name: "second"}, {Name: "third"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if len(args) != 3 {
+				t.Fatalf("callback arguments = %d, want 3", len(args))
+			}
+			return args[0], nil
+		},
+	})
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes-1)
+	if _, err := invokeHostFunctionWithBudgetedArgs3(callback, NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), limited, "three argument regression"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited callback error = %v, want byte-limit error", err)
+	}
+	if calls != 0 || limited.BytesConsumed() != 0 {
+		t.Fatalf("callback calls/bytes after rejection = %d/%d, want 0/0", calls, limited.BytesConsumed())
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes)
+	got, err := invokeHostFunctionWithBudgetedArgs3(callback, NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), admitted, "three argument regression")
+	if err != nil || got.String() != "1" {
+		t.Fatalf("admitted callback result = %v, %v; want 1", got, err)
+	}
+	if calls != 1 || admitted.BytesConsumed() != 3*slotBytes {
+		t.Fatalf("callback calls/bytes after admission = %d/%d, want 1/%d", calls, admitted.BytesConsumed(), 3*slotBytes)
+	}
+}
