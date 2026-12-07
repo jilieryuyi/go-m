@@ -628,7 +628,7 @@ func TestStandardLibraryListRemovalAndSkipRejectInvalidArguments(t *testing.T) {
 	}
 }
 
-func TestLazyListRemoveAndSkipWhileUseConsumerContext(t *testing.T) {
+func TestLazyListRemoveAndSkipUseConsumerContext(t *testing.T) {
 	tests := []struct{ expression, want string }{
 		{`List.RemoveFirstN(dynamic, 2)`, "3"},
 		{`List.RemoveFirstN(dynamic, each _ < 3)`, "3"},
