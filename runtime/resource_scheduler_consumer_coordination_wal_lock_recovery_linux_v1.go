@@ -133,12 +133,22 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 
 	quarantinePath, err = findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info, lockStat.Nlink)
 	if err != nil { return "", err }
+	if quarantinePath != "" && journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantinePath) {
+		return quarantinePath, fmt.Errorf("existing quarantine link does not match recovery journal")
+	}
 	if quarantinePath == "" {
+		if journal.QuarantineName != "" {
+			recordedPath := filepath.Join(directory, journal.QuarantineName)
+			recordedInfo, statErr := os.Lstat(recordedPath)
+			if statErr == nil && !os.SameFile(info, recordedInfo) {
+				return "", fmt.Errorf("recorded quarantine name is occupied by a different inode")
+			}
+			if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+				return "", fmt.Errorf("inspect recorded quarantine name: %w", statErr)
+			}
+		}
 		quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
 		if err != nil { return quarantinePath, err }
-	}
-	if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantinePath) {
-		return quarantinePath, fmt.Errorf("existing quarantine link does not match recovery journal")
 	}
 	journal.Phase = "quarantined"
 	journal.QuarantineName = filepath.Base(quarantinePath)
