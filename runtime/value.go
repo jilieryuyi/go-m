@@ -481,6 +481,41 @@ func (state listGeneratorState) String() string {
 // lifecycleStateLocked derives the externally meaningful lifecycle from the
 // fields protected by mu. The item cache is deliberately orthogonal: a failed
 // generator may still serve its already-published prefix.
+// beginProductionLocked claims the next unpublished index. The caller must
+// hold g.mu; the returned callback is invoked only after the mutex is released.
+func (g *listGeneratorData) beginProductionLocked() (func(*EvaluationContext, int64) (Value, bool, error), int64, error) {
+	if state := g.lifecycleStateLocked(); state != listGeneratorIdle {
+		return nil, 0, fmt.Errorf("cannot begin list generator production from state %s", state)
+	}
+	index := int64(len(g.items))
+	next := g.next
+	g.generating = true
+	return next, index, nil
+}
+
+// publishProductionLocked is the single publication transition for a claimed
+// producer callback. The caller must hold g.mu. Transient errors release the
+// in-flight claim but keep the producer retryable; permanent errors and EOF
+// release all producer-only references.
+func (g *listGeneratorData) publishProductionLocked(value Value, ok bool, produceErr error) {
+	g.generating = false
+	switch {
+	case produceErr != nil:
+		if !isTransientEvaluationError(produceErr) {
+			g.err = produceErr
+			g.next = nil
+			g.pipeline = nil
+		}
+	case !ok:
+		g.done = true
+		g.next = nil
+		g.pipeline = nil
+	default:
+		g.items = append(g.items, value)
+	}
+	g.cond.Broadcast()
+}
+
 func (g *listGeneratorData) lifecycleStateLocked() listGeneratorState {
 	if g == nil {
 		return listGeneratorInvalid
@@ -589,9 +624,11 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			continue
 		}
 
-		generatingIndex := int64(len(g.items))
-		next := g.next
-		g.generating = true
+		next, generatingIndex, beginErr := g.beginProductionLocked()
+		if beginErr != nil {
+			g.mu.Unlock()
+			return Value{}, beginErr
+		}
 		g.mu.Unlock()
 
 		value, ok, produceErr := produceListGeneratorItem(next, ctx, generatingIndex)
@@ -606,25 +643,7 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			ok = false
 			produceErr = contextErr
 		}
-		g.generating = false
-		if produceErr != nil {
-			if !isTransientEvaluationError(produceErr) {
-				g.err = produceErr
-				// Permanent failures are terminal; release captured pipeline
-				// state while retaining the memoized error.
-				g.next = nil
-				g.pipeline = nil
-			}
-		} else if !ok {
-			g.done = true
-			// Completed generators no longer need their producer closure or
-			// the transform metadata used only to fuse future wrappers.
-			g.next = nil
-			g.pipeline = nil
-		} else {
-			g.items = append(g.items, value)
-		}
-		g.cond.Broadcast()
+		g.publishProductionLocked(value, ok, produceErr)
 		if produceErr != nil {
 			g.mu.Unlock()
 			return Value{}, produceErr
