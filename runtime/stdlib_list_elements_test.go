@@ -1,0 +1,68 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestStandardLibraryListElementAccessors(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: `List.First({10, 20, 30})`, want: "10"},
+		{source: `List.First({}, 99)`, want: "99"},
+		{source: `List.First({null, 20}, 99)`, want: "null"},
+		{source: `List.Last({10, 20, 30})`, want: "30"},
+		{source: `List.Last({}, 99)`, want: "99"},
+		{source: `List.Item({10, 20, 30}, 1)`, want: "20"},
+		{source: `List.Item(List.Generate(() => 4, each _ < 8, each _ + 1), 2)`, want: "6"},
+		{source: `List.Last(List.Generate(() => 4, each _ < 8, each _ + 1))`, want: "7"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestStandardLibraryListElementAccessorsRejectInvalidInputs(t *testing.T) {
+	for _, source := range []string{
+		`List.First(1)`,
+		`List.Last("text")`,
+		`List.Item(1, 0)`,
+		`List.Item({1, 2}, -1)`,
+		`List.Item({1, 2}, 1/2)`,
+		`List.Item({1, 2}, 2)`,
+		`List.First({})`,
+		`List.Last({})`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			if _, err := evaluateStandardLibraryExpression(t, source); err == nil {
+				t.Fatalf("expected error for %s", source)
+			}
+		})
+	}
+}
+
+func TestListFirstDoesNotForceGeneratedTail(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index == 0 {
+			return NumberFromInt64(17), true, nil
+		}
+		return Value{}, false, errors.New("tail must remain unevaluated")
+	}
+	value, err := listElementFunctions()[0].Invoke([]Value{Value{kind: KindList, listGenerator: generator}}, NewEvaluationContext())
+	if err != nil || value.String() != "17" {
+		t.Fatalf("List.First = %s, err=%v; want 17", value.String(), err)
+	}
+	if calls != 1 {
+		t.Fatalf("generator calls = %d, want 1", calls)
+	}
+}
