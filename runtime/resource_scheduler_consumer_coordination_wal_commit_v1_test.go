@@ -200,6 +200,17 @@ func TestWALCommitterV1PersistsIndependentStreamSequences(t *testing.T) {
 			t.Fatalf("wrong stream commit for %s: %+v", tc.stream, got)
 		}
 	}
+	if _, found, err := coordination.GetWALCommit(ctx, token.GroupID, token.TaskID, 1); err != nil || found {
+		t.Fatalf("legacy lookup crossed into a named stream: found=%v err=%v", found, err)
+	}
+	if last, err := coordination.LastCommittedWALSequence(ctx, token.GroupID, token.TaskID); err != nil || last != 0 {
+		t.Fatalf("legacy sequence watermark included named streams: last=%d err=%v", last, err)
+	}
+	for _, stream := range []string{"stream-alpha", "stream-beta"} {
+		if last, err := coordination.LastCommittedWALSequenceForStream(ctx, token.GroupID, token.TaskID, stream); err != nil || last != 1 {
+			t.Fatalf("stream %q sequence watermark=%d err=%v", stream, last, err)
+		}
+	}
 	snapshot, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
