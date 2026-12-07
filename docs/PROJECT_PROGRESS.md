@@ -3974,3 +3974,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - P10-444 follow-up also rejects unknown top-level and nested WAL Manifest fields before canonical digest use. This preserves a single schema interpretation for the persisted manifest bytes.
+
+
+## 2026-12-07 P10-445 Rotation recovery target digest binding
+
+- Recovery now validates the reconstructed target Manifest SHA-256 against the durable Rotation Intent before the source-to-target Manifest CAS. A mismatched target digest cannot publish a Manifest that the intent cannot later prove.
+- Added positive and negative regressions: matching digest completes recovery; mismatching digest preserves the source Manifest and the unadvanced intent.
+- This closes a specific gap in the existing source/target digest binding; it does not establish broader M language compatibility.
+- Overall Go-M estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD Go validation and CI remain unverified.
