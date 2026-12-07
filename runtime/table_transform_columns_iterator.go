@@ -81,7 +81,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 			continue
 		}
 
-		value, err := invokeHostFunctionWithBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
+		value, err := invokeMFunctionWithBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
 		if err != nil {
 			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
