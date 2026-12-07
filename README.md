@@ -1,3 +1,4 @@
+- [P10-760 — Table.View OnJoin incompatible-schema fallback](docs/P10-760.md)
 - [P10-759 — Table.View right-side OnJoin key and join-kind contract](docs/P10-759.md)
 - [P10-758 — Table.View OnJoin argument contract](docs/P10-758.md)
 - [P10-757 — Table.View OnJoin dispatch](docs/P10-757.md)
