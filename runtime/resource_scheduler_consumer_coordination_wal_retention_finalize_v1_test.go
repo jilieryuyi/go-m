@@ -505,7 +505,7 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
 				StreamID: "injected-failure-stream",
 				SourceManifestGeneration: 1, TargetManifestGeneration: 2,
-				TargetManifestHash: targetHash,
+				SourceManifestHash: [32]byte{0x70}, TargetManifestHash: targetHash,
 				CheckpointThroughSequence: 2, CheckpointRevision: 4, SnapshotRevision: 5,
 				ProofHash: [32]byte{0x71}, Segments: segments,
 				CreatedAt: now, UpdatedAt: now,
