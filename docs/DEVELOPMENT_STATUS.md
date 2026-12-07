@@ -1,3 +1,10 @@
+
+
+## CI follow-up — P10-443
+
+- GitHub Actions push run `47762668949` for commit `4e7462ece5e8dacbe1bdfe6dfaffd5c8b940de84` completed with failure; all five reported jobs have conclusion `failure`.
+- The job-step endpoint returned no step details and the job-log download endpoint returned BlobNotFound, so the failing command and root cause could not be established from available run evidence.
+- Do not interpret this as a test assertion failure or a source-code diagnosis. The exact-HEAD build/test status remains unresolved until a rerun with accessible logs or a local validation is available.
 ## P10-443 — Exercise recursive JSON key canonicalization boundaries
 
 - Expanded strict recovery Journal JSON tests beyond the initial duplicated top-level fingerprint case.
