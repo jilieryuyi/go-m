@@ -28204,3 +28204,5 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - This complements P10-351 unlink-retry coverage; it does not claim crash/power-loss validation.
 - Exact-HEAD gofmt, focused tests, full tests, race detector, and vet remain unverified. No passing CI is claimed.
 - See docs/P10-352.md.
+
+- Follow-up CI run 13676 for the integrated code also failed in all five jobs; logs remain unavailable. Failed jobs from run 13672 were re-run, but no passing result is available. Local Go validation remains blocked by unavailable GitHub network access.
