@@ -10,8 +10,7 @@ The project has progressed beyond the initial frontend stage and now contains a 
 
 See:
 - [P10-580 — Explicit lazy membership-index ownership transfer](docs/P10-580.md)
-- [P10-579 — Transfer completed lazy membership index ownership](docs/P10-579.md)
-- [P10-579 — Transfer completed lazy membership index ownership](docs/P10-579.md)
+- [P10-581 — Transferred membership index survives builder teardown](docs/P10-581.md)
 - [P10-578 — Lazy set cursor isolation across both failure phases](docs/P10-578.md)
 - [P39 — Recursive type fingerprint back-reference identity](docs/P39-RECURSIVE-FINGERPRINT-BACKREFERENCES.md)
 - [P40 — Subtype-cycle propagation invariants](docs/P40-SUBTYPE-CYCLE-PROPAGATION.md)
