@@ -10,6 +10,7 @@ import (
 	"testing"
 	"strings"
 	"sync"
+	"unsafe"
 )
 
 type countingTableIterator struct {
@@ -3392,4 +3393,57 @@ func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
 	if !found || value.String() != "nine" { t.Fatalf("projected label = %v, found=%t", value, found) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if factoryCalls != 1 { t.Fatalf("source factory calls = %d, want 1", factoryCalls) }
+}
+
+
+func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "BudgetedTablePredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			calls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	limit := int64(unsafe.Sizeof(Value{})) - 1
+	ctx := NewEvaluationContextWithLimits(nil, 10, limit)
+	if _, _, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("predicate calls after rejected argument tuple = %d, want 0", calls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0", got)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, int64(unsafe.Sizeof(Value{})))
+	rowValue, ok, err := iterator.Next(admitted)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = %v, %v, %v", rowValue, ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls after retry = %d, want 1", calls)
+	}
+	if got := admitted.BytesConsumed(); got != int64(unsafe.Sizeof(Value{})) {
+		t.Fatalf("retry bytes consumed = %d, want %d", got, unsafe.Sizeof(Value{}))
+	}
 }
