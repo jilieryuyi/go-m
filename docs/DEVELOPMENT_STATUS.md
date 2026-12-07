@@ -1,3 +1,11 @@
+## P10-626 — FillUp post-yield cancellation retry
+
+- Added a regression where the source iterator returns a row and cancels the host context in the same call.
+- Verified the canceled FillUp read retains the pending row and a fresh-context retry emits it without repeating the successful source read.
+- Verified EOF cleanup closes the source exactly once.
+- Added `docs/P10-626.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-601 — Shared budgeted Value-slice growth
 
 - Added shared `growBudgetedValueSlice` for checked capacity calculation, pre-allocation byte reservation, and replacement-array copying.
