@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"encoding/hex"
+	"path/filepath"
 	"time"
 )
 
@@ -225,8 +227,28 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	effectID string,
 	payload []byte,
 ) error {
+	return s.CommitWALFencedStreamIdentity(ctx, token, streamID, "", "", walSequence, effectID, payload)
+}
+
+// CommitWALFencedStreamIdentity binds a stream to one durable WAL instance and
+// canonical path. The binding is immutable and committed atomically with the
+// first effect in the stream.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFencedStreamIdentity(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	streamID, walInstanceID, walPath string,
+	walSequence uint64,
+	effectID string,
+	payload []byte,
+) error {
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, true); err != nil { return err }
+	if (walInstanceID == "") != (walPath == "") { return fmt.Errorf("WAL instance ID and path must be supplied together") }
+	if walInstanceID != "" {
+		if len(walInstanceID) != 64 { return fmt.Errorf("WAL instance ID must be a 256-bit hexadecimal identity") }
+		if _, err := hex.DecodeString(walInstanceID); err != nil { return fmt.Errorf("invalid WAL instance ID: %w", err) }
+		if !filepath.IsAbs(walPath) || filepath.Clean(walPath) != walPath { return fmt.Errorf("WAL path must be canonical and absolute") }
+	}
 	if walSequence == 0 { return fmt.Errorf("WAL sequence must be greater than zero") }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	hash := sha256.Sum256(payload)
@@ -257,8 +279,6 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 			stream, exists := snapshot.WALStreams[streamID]
 			now := time.Now().UTC()
 			if !exists {
-				// Older snapshots predate the registry. Adopt their stream identity
-				// once, then persist the lifecycle record in this same CAS.
 				stream = ResourceRecoveryTaskConsumerWALStreamV1{
 					StreamID: streamID, State: ResourceRecoveryTaskConsumerWALStreamStateActiveV1,
 					Generation: 1, CreatedAt: now, UpdatedAt: now,
@@ -267,8 +287,15 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 				if stream.State != ResourceRecoveryTaskConsumerWALStreamStateActiveV1 {
 					return false, fmt.Errorf("WAL stream %q is closed and cannot accept new commits", streamID)
 				}
+				if stream.WALInstanceID != walInstanceID || stream.WALPath != walPath {
+					return false, fmt.Errorf("WAL stream %q is bound to a different WAL file instance", streamID)
+				}
 				if now.Before(stream.UpdatedAt) { now = stream.UpdatedAt }
 				stream.UpdatedAt = now
+			}
+			if walInstanceID != "" {
+				stream.WALInstanceID = walInstanceID
+				stream.WALPath = walPath
 			}
 			snapshot.WALStreams[streamID] = stream
 		}
