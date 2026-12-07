@@ -227,7 +227,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
 			value, forceErr := sourceThunk.Force(ctx)
 			if forceErr != nil { return Value{}, forceErr }
-			result, callErr := invokeMFunction(transformFn, []Value{value}, ctx)
+			result, callErr := invokeMFunctionWithBudgetedArg(transformFn, value, ctx, "Record.TransformFields transformation")
 			if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", fieldName, callErr) }
 			return result, nil
 		})})
@@ -238,7 +238,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 			transformFn := operation.transform
 			fieldName := operation.fieldName
 			out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
-				result, callErr := invokeMFunction(transformFn, []Value{NullValue()}, ctx)
+				result, callErr := invokeMFunctionWithBudgetedArg(transformFn, NullValue(), ctx, "Record.TransformFields transformation")
 				if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", fieldName, callErr) }
 				return result, nil
 			})})
