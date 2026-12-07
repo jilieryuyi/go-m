@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listSetMembershipBuilder incrementally prepares one later-input membership
 // index. It retains the current item until index insertion succeeds, so a
@@ -34,10 +37,16 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 		if !builder.hasPending {
 			item, ok, err := builder.iterator.NextWithContext(context)
 			if err != nil {
-				return false, fmt.Errorf("List.%s input %d item %d: %w", operation, inputIndex, builder.itemIndex, err)
+				wrapped := fmt.Errorf("List.%s input %d item %d: %w", operation, inputIndex, builder.itemIndex, err)
+				if isTransientEvaluationError(err) { return false, wrapped }
+				return false, errors.Join(wrapped, builder.close(operation, inputIndex))
 			}
 			if !ok {
 				builder.done = true
+				if builder.iterator != nil {
+					if err := builder.iterator.Close(); err != nil { return false, fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, err) }
+					builder.iterator = nil
+				}
 				return true, nil
 			}
 			builder.pending = item
@@ -45,11 +54,20 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 		}
 		if err := builder.set.addWithContextCursor(builder.pending, context,
 			fmt.Sprintf("List.%s input %d item %d", operation, inputIndex, builder.itemIndex), &builder.duplicateCursor); err != nil {
-			return false, err
+			if isTransientEvaluationError(err) { return false, err }
+			return false, errors.Join(err, builder.close(operation, inputIndex))
 		}
 		builder.pending = Value{}
 		builder.hasPending = false
 		builder.itemIndex++
 		builder.duplicateCursor = 0
 	}
+}
+
+func (builder *listSetMembershipBuilder) close(operation string, inputIndex int) error {
+	if builder == nil || builder.iterator == nil { return nil }
+	err := builder.iterator.Close()
+	builder.iterator = nil
+	if err != nil { return fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, err) }
+	return nil
 }
