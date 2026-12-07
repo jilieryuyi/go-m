@@ -43,6 +43,38 @@ func snapshotDistinctValue(value Value, context *EvaluationContext) (Value, erro
 	return newDistinctSnapshotState(value).snapshot(context)
 }
 
+// abort releases retained iterators and partially built container references
+// after the caller has decided that a snapshot cannot be resumed. It must not
+// be used for transient budget or cancellation failures.
+func (state *distinctSnapshotState) abort() {
+	if state == nil {
+		return
+	}
+	if state.listIterator != nil {
+		_ = state.listIterator.Close()
+		state.listIterator = nil
+	}
+	if state.listChild != nil {
+		state.listChild.abort()
+		state.listChild = nil
+	}
+	if state.recordChild != nil {
+		state.recordChild.abort()
+		state.recordChild = nil
+	}
+	state.value = Value{}
+	state.result = Value{}
+	state.listItems = nil
+	state.listPending = Value{}
+	state.hasListPending = false
+	state.recordFields = nil
+	state.lazyFields = nil
+	state.recordItems = nil
+	state.recordPending = RecordField{}
+	state.hasRecordPending = false
+	state.done = true
+}
+
 func (state *distinctSnapshotState) snapshot(context *EvaluationContext) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
