@@ -249,3 +249,56 @@ func TestMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T
 		t.Fatalf("comparer calls after retry=%d, want 2 (one per rule)", comparerCalls)
 	}
 }
+
+
+func TestRemoveMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T) {
+	firstOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)})
+	secondOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelAfterRemoveNonMatch",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparerCalls++
+			if comparerCalls == 1 {
+				cancel()
+				return LogicalValue(false), nil
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	result, err := table.RemoveMatchingRowsLazy(
+		NewEvaluationContext(),
+		[]Value{firstOld, secondOld},
+		comparer,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want cancellation after non-match decision", ok, err)
+	}
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls after cancellation=%d, want 1", comparerCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want EOF after matching row is removed", ok, err)
+	}
+	if comparerCalls != 2 {
+		t.Fatalf("comparer calls after retry=%d, want 2 (one per rule)", comparerCalls)
+	}
+}
