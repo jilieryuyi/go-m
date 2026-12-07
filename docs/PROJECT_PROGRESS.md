@@ -1,3 +1,7 @@
+## P10-683 — Budgeted Record shape operations
+
+Extracted Record.RemoveFields, Record.SelectFields, and Record.RenameFields into dedicated runtime helpers and routed standard-library registration through them. Added EvaluationContext-aware field/pair snapshots and workspace reservations before building maps and output slices. Record.AddField now passes its active context into thunk snapshotting. Regression coverage checks requested selection order, removal, lazy values, duplicate/collision validation, cyclic renames, and exact/one-byte-short budget admission. This is runtime correctness and maintainability work within existing APIs, not new M-language feature coverage; retain the conservative project estimate at approximately 38% (33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
 ## P10-682 — Record field inspection conformance
 
 Expanded the Record.HasFields and Record.FieldNames regression matrix: scalar/list membership, all-present and missing-name cases, empty requests/records, declaration order, invalid field-name types, and non-forcing inspection of lazy fields. No production behavior or standard-library inventory changed. Keep the conservative overall estimate at approximately 38% (33–43%, low confidence); conformance tests for two existing functions do not justify a whole-project percentage increase. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
