@@ -175,6 +175,7 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 				if err := workingSet.Reserve(24 + int64(len(values))*8); err != nil {
 					return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err)
 				}
+				if err = reserveCallbackArgumentBytes(context, 1, "Table.Pivot aggregation"); err != nil { return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q arguments: %w", groupIndex, name, err) }
 				value, err = invokeHostFunction(aggregation, []Value{ListValue(values...)}, context)
 				if err != nil { return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err) }
 			}
