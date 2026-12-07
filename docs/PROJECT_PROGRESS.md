@@ -1,3 +1,7 @@
+## P10-569 — Lazy membership state allocation budget
+
+The lazy List.Intersect / List.Difference path now computes and reserves the combined backing storage for its parallel membership-builder and membership-index slices before allocating either. Checked arithmetic prevents size overflow, and a failed reservation preserves the already-collected outer inputs so a later demand can retry with a larger context. Added a retry regression test. Exact-HEAD formatting, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
+
 ## P10-568 — Rational fingerprint destination preflight
 
 Rational fingerprinting now reserves its encoded destination Builder growth, including the length prefix, before materializing RatString output. Formatter intermediate memory is charged separately after destination reservation succeeds. Added regression coverage for both preflight ordering and formatter-budget exhaustion. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail without runner steps.
