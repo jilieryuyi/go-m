@@ -578,3 +578,107 @@ func TestDynamicListNoOpSlicesAvoidAdapterAllocationAndSourceDemand(t *testing.T
 		})
 	}
 }
+
+
+func TestStandardLibraryListRemoveAndSkipWhile(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.RemoveFirstN({1, 2, 3}, 2)`, `{3}`},
+		{`List.RemoveFirstN({1, 2, 3})`, `{2, 3}`},
+		{`List.RemoveFirstN({1, 2, 3}, each _ < 3)`, `{3}`},
+		{`List.RemoveFirstN({1, 2, 3}, 0)`, `{1, 2, 3}`},
+		{`List.RemoveLastN({1, 2, 3}, 2)`, `{1}`},
+		{`List.RemoveLastN({1, 2, 3})`, `{1, 2}`},
+		{`List.RemoveLastN({1, 2, 3}, 0)`, `{1, 2, 3}`},
+		{`List.SkipWhile({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
+		{`List.SkipWhile({1, 2}, each true)`, `{}`},
+		{`List.SkipWhile({1, 2}, each false)`, `{1, 2}`},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestStandardLibraryListRemoveAndSkipWhileRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.RemoveFirstN(1, 2)`,
+		`List.RemoveFirstN({1, 2}, -1)`,
+		`List.RemoveLastN("text", 1)`,
+		`List.RemoveLastN({1, 2}, 1/2)`,
+		`List.SkipWhile(1, each true)`,
+		`List.SkipWhile({1, 2}, each 1)`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatalf("%s: expected error", source)
+			}
+		})
+	}
+}
+
+func TestLazyListRemoveAndSkipWhileUseConsumerContext(t *testing.T) {
+	tests := []struct{ expression, want string }{
+		{`List.RemoveFirstN(dynamic, 2)`, "3"},
+		{`List.RemoveFirstN(dynamic, each _ < 3)`, "3"},
+		{`List.RemoveLastN(dynamic, 1)`, "1"},
+		{`List.SkipWhile(dynamic, each _ < 3)`, "3"},
+	}
+	for _, test := range tests {
+		t.Run(test.expression, func(t *testing.T) {
+			calls := 0
+			generator := &listGeneratorData{}
+			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index >= 4 { return Value{}, false, nil }
+				return NumberFromInt64(index + 1), true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if err := env.Define("dynamic", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContextWithLimits(nil, 10, 0))
+			if err != nil { t.Fatalf("construct lazy result: %v", err) }
+			if calls != 0 { t.Fatalf("construction forced source %d times", calls) }
+			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+			if err != nil { t.Fatalf("consume first result: %v", err) }
+			if first.String() != test.want { t.Fatalf("first result = %s, want %s", first.String(), test.want) }
+		})
+	}
+}
+
+func TestDynamicListRemoveFirstNAndSkipWhileRetryAfterBudgetFailure(t *testing.T) {
+	for _, expression := range []string{
+		`List.RemoveFirstN(dynamic, 2)`,
+		`List.SkipWhile(dynamic, each _ < 3)`,
+	} {
+		t.Run(expression, func(t *testing.T) {
+			generator := &listGeneratorData{}
+			generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+				if index >= 4 { return Value{}, false, nil }
+				if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+				return NumberFromInt64(index + 1), true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if err := env.Define("dynamic", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+			program, diagnostics := parser.Parse(expression)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+			result, err := NewEvaluator().Evaluate(program.Expression, env)
+			if err != nil { t.Fatalf("construct lazy result: %v", err) }
+			if _, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 64), 0); !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("limited first read error = %v, want byte limit", err)
+			}
+			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+			if err != nil { t.Fatalf("retry first result: %v", err) }
+			if first.String() != "3" { t.Fatalf("first result after retry = %s, want 3", first.String()) }
+		})
+	}
+}
