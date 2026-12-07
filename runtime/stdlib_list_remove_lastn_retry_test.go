@@ -159,3 +159,49 @@ func TestListRemoveLastNConditionConcurrentConsumersShareSuffixScan(t *testing.T
 	mu.Unlock()
 	if gotCalls != 3 { t.Fatalf("predicate calls after EOF = %d, want 3", gotCalls) }
 }
+
+
+func TestListRemoveLastNConditionRetriesAfterSourceMaterializationCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cancelOnce := true
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 3 { return Value{}, false, nil }
+		if cancelOnce {
+			cancelOnce = false
+			cancel()
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	predicateCalls := 0
+	predicate := &NativeFunction{
+		Name:       "SourceCancelSuffixPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
+			predicateCalls++
+			value, ok := arguments[0].Number()
+			if !ok { return Value{}, ErrTypeMismatch }
+			return LogicalValue(value.Num().Int64() > 1), nil
+		},
+	}
+	program, diagnostics := parser.Parse("List.RemoveLastN(source, each SourceCancelSuffixPredicate(_))")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", Value{kind: KindList, listGenerator: source}); err != nil { t.Fatal(err) }
+	if err := env.Define("SourceCancelSuffixPredicate", FunctionValue(predicate)); err != nil { t.Fatal(err) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("construct RemoveLastN: %v", err) }
+
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first item error = %v, want source cancellation", err)
+	}
+	if predicateCalls != 0 { t.Fatalf("predicate ran before source completed: %d calls", predicateCalls) }
+
+	first, err := result.ListItem(NewEvaluationContextWithContext(context.Background()), 0)
+	if err != nil || first.String() != "1" {
+		t.Fatalf("retried first item = %s, err=%v; want 1", first.String(), err)
+	}
+	if predicateCalls != 3 { t.Fatalf("predicate calls after retry = %d, want 3", predicateCalls) }
+}
