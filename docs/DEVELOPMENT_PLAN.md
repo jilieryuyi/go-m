@@ -6991,7 +6991,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ## P10-551 — List membership equation criteria
 
 - [x] Add optional third-argument metadata and semantic signatures for List.ContainsAll/Any.
-- [x] Support unary key selectors and binary logical equality predicates.
+- [x] Support unary key selectors, three-way binary comparers, and selector/comparer pairs.
 - [x] Preserve lazy traversal, short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
 - [x] Add M-source and signature metadata regression cases.
 - [ ] Verify gofmt, full tests, vet, race, and exact-HEAD CI when the runner executes jobs.
