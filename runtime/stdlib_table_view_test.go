@@ -1310,3 +1310,30 @@ func TestTableViewOnJoinReservesCallbackArgumentsBeforeInvocation(t *testing.T) 
 	if fallbackCalls != 1 { t.Fatalf("fallback calls=%d, want 1", fallbackCalls) }
 	if context.BytesConsumed() != 0 { t.Fatalf("bytes consumed=%d, want 0 after rejected first reservation", context.BytesConsumed()) }
 }
+
+func TestTableViewOnJoinAcceptsExactCallbackArgumentBudget(t *testing.T) {
+	viewSource := tableViewTestSource(t)
+	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinExactBudget", Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+		calls++
+		if context == nil { t.Fatal("OnJoin received nil EvaluationContext") }
+		if len(args) != 5 { t.Fatalf("OnJoin args=%d, want 5", len(args)) }
+		return TableValue(expected), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: onJoin})
+	viewValue, err := tableView([]Value{TableValue(viewSource), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := viewValue.Table()
+	const slots = int64(6) // one key-list slot plus five callback argument slots
+	context := NewEvaluationContextWithLimits(nil, 10, slots*int64(valueSlotSize()))
+	fallback := func() (*Table, error) { return expected, nil }
+	result, err := tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), context, fallback)
+	if err != nil { t.Fatalf("OnJoin at exact argument budget: %v", err) }
+	if result != expected { t.Fatal("OnJoin result was not accepted") }
+	if calls != 1 { t.Fatalf("OnJoin calls=%d, want 1", calls) }
+	if got, want := context.BytesConsumed(), slots*int64(valueSlotSize()); got != want { t.Fatalf("bytes consumed=%d, want exact reservation %d", got, want) }
+}
