@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -867,5 +868,141 @@ func TestCanceledListGeneratorProducerHandsOffToSingleWaitingConsumer(t *testing
 	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("total producer calls = %d, want one canceled attempt and one takeover", got)
+	}
+}
+
+
+// TestConcurrentGeneratorRequestsPreserveSequentialIndexPublication verifies
+// that a consumer requesting a later index cannot cause skipped or reordered
+// production, while an independent reader of an earlier index shares the
+// in-flight producer and receives the published cache entry.
+func TestConcurrentGeneratorRequestsPreserveSequentialIndexPublication(t *testing.T) {
+	var calls atomic.Int32
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	var orderMu sync.Mutex
+	var produced []int64
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		orderMu.Lock()
+		produced = append(produced, index)
+		orderMu.Unlock()
+		calls.Add(1)
+		if index == 0 {
+			close(firstStarted)
+			<-releaseFirst
+		}
+		if index >= 3 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	type result struct {
+		value Value
+		err error
+	}
+	laterResult := make(chan result, 1)
+	go func() {
+		value, err := list.ListItem(NewEvaluationContext(), 2)
+		laterResult <- result{value: value, err: err}
+	}()
+	<-firstStarted
+
+	earlierResult := make(chan result, 1)
+	go func() {
+		value, err := list.ListItem(NewEvaluationContext(), 0)
+		earlierResult <- result{value: value, err: err}
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiting := generator.waiters
+		generator.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(releaseFirst)
+			t.Fatalf("earlier-index reader did not wait for in-flight producer")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(releaseFirst)
+
+	later := <-laterResult
+	if later.err != nil || later.value.String() != "3" {
+		t.Fatalf("later index read = (%v, %v), want value 3", later.value, later.err)
+	}
+	earlier := <-earlierResult
+	if earlier.err != nil || earlier.value.String() != "1" {
+		t.Fatalf("earlier index read = (%v, %v), want value 1", earlier.value, earlier.err)
+	}
+	orderMu.Lock()
+	gotOrder := append([]int64(nil), produced...)
+	orderMu.Unlock()
+	if len(gotOrder) != 3 || gotOrder[0] != 0 || gotOrder[1] != 1 || gotOrder[2] != 2 {
+		t.Fatalf("producer index order = %v, want [0 1 2]", gotOrder)
+	}
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("producer calls = %d, want exactly three sequential items", got)
+	}
+}
+
+// TestConcurrentReadersShareMemoizedGeneratorFailure verifies that a
+// permanent producer failure is published once and observed consistently by
+// all consumers already waiting on the same in-flight request.
+func TestConcurrentReadersShareMemoizedGeneratorFailure(t *testing.T) {
+	sourceErr := errors.New("concurrent source failure")
+	var calls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls.Add(1)
+		close(started)
+		<-release
+		return Value{}, false, sourceErr
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	const readers = 6
+	results := make([]chan error, readers)
+	for i := range results {
+		results[i] = make(chan error, 1)
+		go func(ch chan error) {
+			_, err := list.ListItem(NewEvaluationContext(), 0)
+			ch <- err
+		}(results[i])
+		if i == 0 {
+			<-started
+		}
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiting := generator.waiters
+		generator.mu.Unlock()
+		if waiting == readers-1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatalf("registered waiters = %d, want %d", waiting, readers-1)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	for i, ch := range results {
+		if err := <-ch; !errors.Is(err, sourceErr) {
+			t.Fatalf("reader %d error = %v, want shared source error", i, err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one memoized failure", got)
+	}
+	if generator.err == nil || generator.next != nil || generator.generating {
+		t.Fatalf("terminal failure state: err=%v next=%t generating=%t", generator.err, generator.next != nil, generator.generating)
 	}
 }
