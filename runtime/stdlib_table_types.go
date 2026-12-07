@@ -46,6 +46,14 @@ func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnType
 			fields, err := row.FieldsWithContext(context)
 			if err != nil { return Value{}, err }
 			for i := range fields {
+				// A record can contain many converted columns. Observe cancellation
+				// between cells so one row cannot monopolize an evaluation after
+				// its host context has been cancelled.
+				if context != nil {
+					if cancelErr := context.HostContext().Err(); cancelErr != nil {
+						return Value{}, cancelErr
+					}
+				}
 				target, selected := targets[fields[i].Name]
 				if !selected { continue }
 				converted, convertErr := convertColumnValueWithCulture(fields[i].Value, target, decimalSeparator, groupingSeparator)
