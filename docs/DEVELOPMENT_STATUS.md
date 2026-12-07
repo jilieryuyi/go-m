@@ -1,3 +1,10 @@
+## P10-453 — WAL rotation intent retirement pre-unlink failure boundary
+
+- Added a regression for a filesystem unlink failure before the intent is removed.
+- The test verifies the original error remains discoverable, it is not mislabeled as post-unlink durability uncertainty, and the exact durable intent bytes remain intact.
+- Complements P10-452's post-unlink open/Sync/Close fault matrix, making the retirement boundary explicit on both sides.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI remain unverified. GitHub Actions logs for the prior runs were unavailable; no passing result is claimed.
+
 ## P10-452 — Distinguish uncertain durability after WAL rotation intent retirement
 
 - Added a dedicated sentinel for failures after the committed rotation intent has been unlinked but before directory durability is confirmed.
