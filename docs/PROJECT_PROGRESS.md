@@ -1,3 +1,7 @@
+## P10-695 — RightSemi empty-input and schema invariants
+
+Added direct runtime regression coverage for `Table.Join` with `JoinKind.RightSemi` when the left input is empty, the right input is empty, or the inputs have no matching keys. The tests assert that the output schema remains anchored to the right input (including overlapping source column names) and that unmatched right rows are not emitted. This closes an edge-case gap in the semi-join matrix without changing runtime behavior or `StandardLibraryVersion`. The new test has been committed; gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-694 — LeftSemi semantics for NestedJoin
 
 Table.NestedJoin now supports JoinKind.LeftSemi: unmatched left rows are filtered out, while each retained left row keeps all matching right rows inside the named nested table column. This matches the left-anchored shape of NestedJoin. RightSemi remains intentionally unsupported by NestedJoin because its result would require right rows to become the outer rows; use flat Table.Join for RightSemi. The M intrinsic now accepts JoinKind.LeftSemi, and StandardLibraryVersion is 94. Regression coverage exercises expansion, unmatched rows, duplicate matches, and rejection of RightSemi. Validation is pending.
