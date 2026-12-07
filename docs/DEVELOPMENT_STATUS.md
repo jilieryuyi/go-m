@@ -1,3 +1,13 @@
+## P10-436 — Pin WAL temp cleanup to the opened directory inode
+
+- Reworked stale-temp cleanup to open the target directory once with `O_DIRECTORY|O_NOFOLLOW`, validate ownership through the descriptor, and enumerate using that pinned descriptor.
+- Candidate files are opened with `openat` relative to the pinned directory using `O_NOFOLLOW|O_NONBLOCK`; deletion uses `unlinkat` relative to the same descriptor, and durability sync uses the pinned directory file descriptor.
+- Added a deterministic path-replacement regression: after directory open/validation, the test renames the original directory and replaces its former pathname with a symlink to another directory. Cleanup must affect only the original pinned directory and preserve the replacement directory's same-named file.
+- Production cleanup no longer re-resolves the caller-supplied directory pathname during enumeration, unlink, or directory sync. Cooperating processes must still use the lifecycle flock; non-cooperating same-UID mutation races are not claimed to be fully excluded.
+- Commits: b9b1e9e17f7f80cdf381514590b8000cda6f3cb3 (implementation), d4aaddecc0481567ab40c29b5a8e3d6d1c273c3d (regression), 5dcb7cc72f1d2bfa46e9c535e213ec0ea8201842 (import correction).
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI remain unverified. No passing result is claimed.
+- See [P10-436](P10-436.md).
+
 ## P10-414 — Fail-closed WAL recovery evidence consistency
 
 - Added four regression tests for a recorded quarantine name occupied by another inode, multiple hard links to the pinned inode, missing quarantine evidence after the original disappears, and an original lock pathname reappearing after a completed journal.
