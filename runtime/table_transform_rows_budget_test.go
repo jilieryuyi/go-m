@@ -7,9 +7,13 @@ import (
 )
 
 func TestTableTransformRowsBudgetsCallbackArgumentBeforeInvocation(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "ID", Value: NumberFromInt64(7)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable(
 		[]TableColumn{{Name: "ID", TypeName: "number"}},
-		[]Value{mustRecordValue(t, RecordField{Name: "ID", Value: NumberFromInt64(7)})},
+		[]Value{row},
 	)
 	if err != nil {
 		t.Fatal(err)
