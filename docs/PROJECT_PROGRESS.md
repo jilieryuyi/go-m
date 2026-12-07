@@ -1,3 +1,13 @@
+## P10-563 — Sticky terminal errors across set filters
+
+The lazy outer collector and first-input stream used by `List.Intersect` and
+`List.Difference` now retain permanent failures after closing their
+iterators. Repeated demands return the original terminal error instead of
+mistaking a closed iterator for EOF or continuing from partial state.
+Transient evaluation failures remain resumable. Added repeated-demand
+regression tests for permanent outer-input and first-input failures. Runtime
+execution validation remains outstanding because CI jobs have no runner steps.
+
 ## P10-562 — List membership builder terminal state
 
 The incremental `List.Intersect` / `List.Difference` membership builder now
