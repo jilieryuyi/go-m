@@ -139,3 +139,43 @@ func TestWALRetentionPreparedPublicationEvidenceV1ChecksCheckpointBoundary(t *te
 		})
 	}
 }
+
+ 
+func TestWALRetentionPreparedPublicationEvidenceV1RequiresExactTargetDigest(t *testing.T) {
+	intent := validWALRetentionIntentForTestV1()
+	now := time.Now().UTC()
+	remaining := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "remaining-digest", FileName: "remaining-digest.wal", FirstSequence: 7, LastSequence: 8,
+		FrameCount: 2, ByteSize: 64, SHA256: [32]byte{7}, SealedAt: now,
+	}
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: intent.TargetManifestGeneration,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{remaining},
+		ActiveSegmentID: "active-digest", ActiveFileName: "active-digest.wal", ActiveFirstSequence: 9,
+	}
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	intent.SourceManifestHash = [32]byte{1}
+	intent.TargetManifestHash = digest
+	if err := validatePreparedWALRetentionPublicationV1(manifest, intent); err != nil {
+		t.Fatalf("matching target digest rejected: %v", err)
+	}
+	intent.TargetManifestHash[0] ^= 0xff
+	if err := validatePreparedWALRetentionPublicationV1(manifest, intent); err == nil {
+		t.Fatal("recovery accepted target Manifest with mismatched digest")
+	}
+}
+
+func TestWALManifestDigestV1IsDeterministicAndContentSensitive(t *testing.T) {
+	manifest, _ := retentionManifestForTransitionTestV1()
+	first, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	second, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	if first != second { t.Fatal("identical manifests produced different digests") }
+	manifest.ActiveFirstSequence++
+	changed, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	if changed == first { t.Fatal("manifest digest ignored a content change") }
+}
