@@ -1,3 +1,11 @@
+## P10-716 — Join Close releases composite probe cache
+
+- Added a regression that attaches a retained composite probe-key cache reservation to a Join iterator and explicitly closes it before normal probe-row advancement.
+- Close must refund the full byte charge, clear both cache slices and the reservation token, and close the underlying probe iterator exactly once.
+- A repeated Close must remain idempotent and must not refund the same reservation twice.
+- No production behavior, public API, dependency, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-715 — Partial composite probe-key cache retry
 
 - Added a regression where the first composite probe-key field succeeds and is cached, while a later lazy field fails transiently.
