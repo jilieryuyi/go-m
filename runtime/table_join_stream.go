@@ -217,6 +217,14 @@ func (it *streamJoinIterator) clearFallbackLeftKeyValues() {
 }
 
 func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *EvaluationContext) (bool, error) {
+	// The probe-key cache is retained across transient failures just like the
+	// output/equality cursors. When a caller retries with another context, move
+	// its budget ownership before reusing the cached Values or ready flags.
+	if it.fallbackLeftKeyValuesReservation != nil {
+		if err := it.fallbackLeftKeyValuesReservation.Transfer(context); err != nil {
+			return false, err
+		}
+	}
 	if !it.pendingEqualityActive || it.pendingEqualityCandidate != it.candidateIndex {
 		it.resetPendingEquality()
 		it.pendingEqualityActive = true
