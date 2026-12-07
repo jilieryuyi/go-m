@@ -82,9 +82,13 @@ func listPositionOfValue(list, value, occurrence, equationCriteria Value, contex
 			var comparison Value
 			comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
 			if err == nil {
-				var sign int
-				sign, err = comparisonResultSign(comparison, operation)
-				equal = sign == 0
+				if logical, ok := comparison.Logical(); ok {
+					equal = logical
+				} else {
+					var sign int
+					sign, err = comparisonResultSign(comparison, operation)
+					equal = sign == 0
+				}
 			}
 		} else {
 			equal, err = valuesEqualWithContext(left, right, context)
