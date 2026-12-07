@@ -169,21 +169,28 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			// builder copies it. Reserve its bounded size before formatting.
 			if context != nil {
 				size, ok := rationalFingerprintStringUpperBound(current.number)
-				if !ok {
+				if !ok || size > int64(^uint(0)>>1)-21 {
 					fingerprintErr = ErrEvaluationByteLimit
+					return false
+				}
+				// Reserve encoder growth before RatString materializes its
+				// temporary output. The extra 21 bytes cover the encoded length
+				// prefix (up to 20 decimal digits plus the separator).
+				if !ensureScratch(int(size) + 21) {
 					return false
 				}
 				// RatString may hold numerator and denominator strings while
 				// constructing the combined result. Charge both components and
 				// the final string for non-integer rationals.
+				temporaryBytes := size
 				if !current.number.IsInt() {
 					if size > int64(^uint64(0)>>1)/2 {
 						fingerprintErr = ErrEvaluationByteLimit
 						return false
 					}
-					size *= 2
+					temporaryBytes *= 2
 				}
-				if err := context.consumeBytes(size); err != nil {
+				if err := context.consumeBytes(temporaryBytes); err != nil {
 					fingerprintErr = err
 					return false
 				}
