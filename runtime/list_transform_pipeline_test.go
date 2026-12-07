@@ -753,3 +753,93 @@ func TestConcurrentReadersObserveSamePermanentTransformFailure(t *testing.T) {
 		t.Fatalf("post-terminal source/transform calls = %d/%d, want 1/1", sourceCalls.Load(), transformCalls.Load())
 	}
 }
+
+
+// TestConcurrentReadersShareTransformPipelineEOF verifies that concurrent
+// requests beyond the final transformed item share one EOF transition and
+// observe the same exhaustion result.
+func TestConcurrentReadersShareTransformPipelineEOF(t *testing.T) {
+	var sourceCalls atomic.Int32
+	var transformCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls.Add(1)
+		if index == 0 {
+			return NumberFromInt64(9), true, nil
+		}
+		if index == 1 {
+			close(started)
+			<-release
+		}
+		return Value{}, false, nil
+	}
+	transform := FunctionValue(&NativeFunction{
+		Name: "ConcurrentPipelineEOFTransform",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			transformCalls.Add(1)
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 5), nil
+		},
+	})
+	list := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{transform})
+
+	item, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "14" {
+		t.Fatalf("first transformed item = %v, %v; want 14", item, err)
+	}
+
+	type result struct {
+		err error
+	}
+	results := []chan result{make(chan result, 1), make(chan result, 1)}
+	for i := range results {
+		go func(ch chan result) {
+			_, err := list.ListItem(NewEvaluationContext(), 1)
+			ch <- result{err: err}
+		}(results[i])
+	}
+	<-started
+
+	generator := list.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("second consumer did not join the in-flight EOF transition")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+
+	for i, ch := range results {
+		got := <-ch
+		if !errors.Is(got.err, ErrListIndexOutOfRange) {
+			t.Fatalf("consumer %d error = %v, want ErrListIndexOutOfRange", i, got.err)
+		}
+	}
+	if sourceCalls.Load() != 2 {
+		t.Fatalf("source calls = %d, want two (one item and one shared EOF probe)", sourceCalls.Load())
+	}
+	if transformCalls.Load() != 1 {
+		t.Fatalf("transform calls = %d, want one", transformCalls.Load())
+	}
+	if list.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("exhausted pipeline retained transform metadata")
+	}
+
+	// Repeated reads after exhaustion must not re-enter the source.
+	if _, err := list.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("post-EOF read error = %v, want ErrListIndexOutOfRange", err)
+	}
+	if sourceCalls.Load() != 2 || transformCalls.Load() != 1 {
+		t.Fatalf("post-EOF source/transform calls = %d/%d, want 2/1", sourceCalls.Load(), transformCalls.Load())
+	}
+}
