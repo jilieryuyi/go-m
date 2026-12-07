@@ -434,9 +434,13 @@ func (t *Table) ReplaceMatchingRowsLazy(context *EvaluationContext, replacements
 }
 
 func (t *Table) applyMatchingRowsLazy(context *EvaluationContext, entries []Value, criteria Value, replace bool) (*Table, error) {
+	return t.applyMatchingRowsFromList(context, Value{kind: KindList, list: entries}, criteria, replace)
+}
+
+func (t *Table) applyMatchingRowsFromList(context *EvaluationContext, entries Value, criteria Value, replace bool) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("matching-row operation requires a table") }
 	if context == nil { context = NewEvaluationContext() }
-	rules, err := prepareMatchingRowRules(t.columns, entries, criteria, replace, context)
+	rules, err := prepareMatchingRowRulesFromList(t.columns, entries, criteria, replace, context)
 	if err != nil { return nil, err }
 	operation := "RemoveMatchingRows"
 	if replace { operation = "ReplaceMatchingRows" }
@@ -453,9 +457,8 @@ func (t *Table) applyMatchingRowsLazy(context *EvaluationContext, entries []Valu
 func tableRemoveMatchingRows(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 2 || len(args) > 3 { return Value{}, fmt.Errorf("Table.RemoveMatchingRows expects 2 or 3 arguments") }
 	table, ok := args[0].Table(); if !ok || table == nil { return Value{}, ErrTypeMismatch }
-	rows, err := args[1].ListWithContext(context); if err != nil { return Value{}, err }
 	criteria := NullValue(); if len(args) == 3 { criteria = args[2] }
-	result, err := table.RemoveMatchingRowsLazy(context, rows, criteria)
+	result, err := table.applyMatchingRowsFromList(context, args[1], criteria, false)
 	if err != nil { return Value{}, err }
 	return TableValue(result), nil
 }
@@ -463,9 +466,8 @@ func tableRemoveMatchingRows(args []Value, context *EvaluationContext) (Value, e
 func tableReplaceMatchingRows(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 2 || len(args) > 3 { return Value{}, fmt.Errorf("Table.ReplaceMatchingRows expects 2 or 3 arguments") }
 	table, ok := args[0].Table(); if !ok || table == nil { return Value{}, ErrTypeMismatch }
-	replacements, err := args[1].ListWithContext(context); if err != nil { return Value{}, err }
 	criteria := NullValue(); if len(args) == 3 { criteria = args[2] }
-	result, err := table.ReplaceMatchingRowsLazy(context, replacements, criteria)
+	result, err := table.applyMatchingRowsFromList(context, args[1], criteria, true)
 	if err != nil { return Value{}, err }
 	return TableValue(result), nil
 }
