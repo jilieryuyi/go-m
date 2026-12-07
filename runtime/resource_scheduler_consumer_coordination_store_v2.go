@@ -3,6 +3,7 @@ package runtime
 import (
 	"crypto/sha256"
 	"fmt"
+	"path/filepath"
 )
 
 // ResourceRecoveryTaskConsumerCoordinationSnapshotV2 is the multi-lease
@@ -199,6 +200,12 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 	for streamID, stream := range snapshot.WALStreams {
 		if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil {
 			return fmt.Errorf("invalid v2 WAL stream key: %w", err)
+		}
+		if (stream.WALInstanceID == "") != (stream.WALPath == "") {
+			return fmt.Errorf("WAL stream %q has incomplete file identity binding", streamID)
+		}
+		if stream.WALPath != "" && (!filepath.IsAbs(stream.WALPath) || filepath.Clean(stream.WALPath) != stream.WALPath) {
+			return fmt.Errorf("WAL stream %q has non-canonical WAL path", streamID)
 		}
 		if stream.StreamID != streamID || stream.Generation != 1 || stream.CreatedAt.IsZero() ||
 			stream.UpdatedAt.IsZero() || stream.UpdatedAt.Before(stream.CreatedAt) {
