@@ -186,3 +186,66 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 		t.Fatalf("nested thunk calls after retry: first=%d second=%d, want 1/2", firstCalls, secondCalls)
 	}
 }
+
+
+func TestMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T) {
+	firstOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)})
+	firstNew := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	secondOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	secondNew := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(8)})
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelAfterNonMatch",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparerCalls++
+			if comparerCalls == 1 {
+				cancel()
+				return LogicalValue(false), nil
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	result, err := table.ReplaceMatchingRowsLazy(
+		NewEvaluationContext(),
+		[]Value{
+			ListValue(firstOld, firstNew),
+			ListValue(secondOld, secondNew),
+		},
+		comparer,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want cancellation after non-match decision", ok, err)
+	}
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls after cancellation=%d, want 1", comparerCalls)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want second replacement row", ok, err)
+	}
+	id, found, err := got.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.String() != "8" {
+		t.Fatalf("replacement id=%v found=%v err=%v, want 8", id, found, err)
+	}
+	if comparerCalls != 2 {
+		t.Fatalf("comparer calls after retry=%d, want 2 (one per rule)", comparerCalls)
+	}
+}
