@@ -1,3 +1,11 @@
+## P10-631 — Shared transferable byte reservations
+
+- Added a reusable evaluationByteReservation primitive for context-owned retained byte charges.
+- Centralized transfer, overflow checks, incremental growth, failed-transfer recovery, and idempotent release.
+- Migrated FillUp retained-buffer accounting to the shared primitive while preserving peak-capacity overlap accounting.
+- Added lifecycle tests for context transfer, insufficient budgets, recovery, negative growth, failed growth, and release idempotence.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-630 — FillUp reservation ownership and cleanup
 
 - Added repeated context-transfer coverage, including a failed transfer to an undersized context followed by successful recovery.
