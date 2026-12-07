@@ -1351,3 +1351,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-386 — Bidirectional WAL and coordination consistency audit](docs/P10-386.md)
 
 - [P10-387 — Persisted WAL stream identity](docs/P10-387.md)
+
+- [P10-388 — Canonical WAL stream identity validation](docs/P10-388.md)
