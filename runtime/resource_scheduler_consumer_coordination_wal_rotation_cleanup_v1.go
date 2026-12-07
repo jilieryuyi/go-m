@@ -343,17 +343,51 @@ var ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncerta
 // retireCompletedWALRotationCleanupUnderLifecycleLocksV1 removes a completed
 // tombstone only after the sidecar absence and exact target Manifest are
 // revalidated. The caller must hold retention, reader-gate, and rotation locks.
+type walRotationCleanupRetirementOpsV1 struct {
+	remove   func(string) error
+	syncDir  func(string) error
+}
+
+func defaultWALRotationCleanupRetirementOpsV1() walRotationCleanupRetirementOpsV1 {
+	return walRotationCleanupRetirementOpsV1{
+		remove:  os.Remove,
+		syncDir: syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	}
+}
+
+// retireCompletedWALRotationCleanupUnderLifecycleLocksV1 removes a completed
+// tombstone only after the sidecar absence and exact target Manifest are
+// revalidated. The caller must hold retention, reader-gate, and rotation locks.
 func retireCompletedWALRotationCleanupUnderLifecycleLocksV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 ) error {
+	return retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
+		ctx, directory, store, defaultWALRotationCleanupRetirementOpsV1(),
+	)
+}
+
+// retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1 keeps the
+// filesystem boundaries injectable for deterministic durability-failure tests.
+func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	ops walRotationCleanupRetirementOpsV1,
+) error {
 	if ctx == nil { return fmt.Errorf("nil WAL cleanup retirement context") }
 	if err := ctx.Err(); err != nil { return err }
+	if ops.remove == nil || ops.syncDir == nil { return fmt.Errorf("incomplete WAL cleanup retirement filesystem operations") }
+
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
 	if errors.Is(err, os.ErrNotExist) {
-		// A previous cooperating recovery pass may already have durably
-		// retired this tombstone. Absence is the terminal state.
+		// Absence is not enough after an earlier unlink whose directory sync
+		// may have failed. Re-sync on every absent replay to establish the
+		// durable terminal state before reporting success.
+		if err := ops.syncDir(directory); err != nil {
+			return fmt.Errorf("%w: confirm absent WAL cleanup tombstone is durable: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
+		}
 		return nil
 	}
 	if err != nil { return fmt.Errorf("load WAL cleanup tombstone for retirement: %w", err) }
@@ -378,14 +412,14 @@ func retireCompletedWALRotationCleanupUnderLifecycleLocksV1(
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect ownership sidecar before tombstone retirement: %w", err)
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := ops.syncDir(directory); err != nil {
 		return fmt.Errorf("%w: sync WAL directory before tombstone retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
 	}
 	if err := ctx.Err(); err != nil { return err }
-	if err := os.Remove(walRotationCleanupRecordPathV1(directory)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := ops.remove(walRotationCleanupRecordPathV1(directory)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("unlink completed WAL cleanup tombstone: %w", err)
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := ops.syncDir(directory); err != nil {
 		return fmt.Errorf("%w: sync WAL directory after tombstone retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
 	}
 	return nil
