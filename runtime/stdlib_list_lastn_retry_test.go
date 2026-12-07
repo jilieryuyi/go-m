@@ -376,10 +376,10 @@ func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
 	functions := listSliceFunctions()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			var implementation NativeImplementation
+			var implementation ContextualNativeImplementation
 			for _, function := range functions {
 				if function.Name == test.functionName {
-					implementation = function.Implementation
+					implementation = function.Contextual
 					break
 				}
 			}
