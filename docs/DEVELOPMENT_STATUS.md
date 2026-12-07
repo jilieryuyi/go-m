@@ -2,6 +2,20 @@
 
 Last updated: 2026-12-07
 
+## P10-368 — Atomic anchored checkpoint and repeated-retention proof path
+
+- Coordination Snapshot V2 now accepts anchored chain checkpoints as the sole checkpoint authority for a stream; it rejects simultaneous legacy and anchored records to prevent split-brain checkpoint identity. Legacy full-prefix checkpoint pairs remain compatible.
+- Added a checkpoint-chain store over the existing coordination CAS. It atomically replaces the prior checkpoint, verifies the durable Anchor against the exact prior sequence/digest/revision, and enforces the next snapshot revision.
+- Added `RecoverAndCheckpointFromAnchor` to validate a contiguous retained suffix, replay it idempotently, and persist the resulting anchored checkpoint in one snapshot CAS.
+- Added `BuildRetentionProofFromAnchor` to verify the suffix digest and each frame's authoritative fenced effect against one consistent snapshot.
+- Updated the file retention executor to use the legacy full-prefix proof for the first retention round and the Anchor-based proof for subsequent rounds.
+- Unified checkpoint suffix digest calculation with the existing canonical WAL chain-state algorithm (encoded frame bytes and shared domain separator), avoiding a second incompatible digest scheme.
+- Added memory/file store tests for atomic anchored checkpoint replacement and rejection of an Anchor that does not match the authoritative prior checkpoint.
+- CI run 13672 failed in all five jobs; GitHub Actions logs for all jobs returned BlobNotFound. A local clone/test run was unavailable because the environment could not resolve github.com. No passing build/test/race/vet result is claimed.
+
+
+Last updated: 2026-12-07
+
 ## P10-367 — Anchor-based WAL checkpoint suffix digest
 
 - Added a domain-separated per-frame hash-chain digest. Each frame commits the prior digest, sequence, payload length, and payload bytes; the prior Anchor hash is the base digest.
