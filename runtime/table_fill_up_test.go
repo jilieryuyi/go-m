@@ -350,7 +350,7 @@ func TestTableFillUpRowCapacityBudgetFailureRetainsPendingRow(t *testing.T) {
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 32)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 150)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want row-capacity budget failure", ok, err)
 	}
 	if sourceIterator.index != 1 { t.Fatalf("source index after capacity failure = %d, want 1", sourceIterator.index) }
