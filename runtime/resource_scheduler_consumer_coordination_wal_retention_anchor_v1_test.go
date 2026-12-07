@@ -82,3 +82,49 @@ func TestWALRetentionAnchorV1RejectsSnapshotRevisionRegression(t *testing.T) {
 		t.Fatal("anchor with regressing snapshot revision accepted")
 	}
 }
+
+func TestWALRetentionAnchorV1SaveRejectsRehashedSnapshotRegression(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	first, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, first); err != nil {
+		t.Fatal(err)
+	}
+
+	proof := retentionProofForAnchorTestV1()
+	proof.ThroughSequence = 20
+	proof.WALPrefixHash = [32]byte{3}
+	proof.CheckpointRevision = 7
+	proof.SnapshotRevision = 9
+	proof.ProofHash = [32]byte{4}
+	next, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		proof, 6, &first, now.Add(time.Second),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a caller constructing a validly hashed anchor without using
+	// the constructor. The snapshot still covers its checkpoint, but regresses
+	// relative to the persisted predecessor.
+	next.SnapshotRevision = 8
+	next.AnchorHash = canonicalWALRetentionAnchorHashV1(next)
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(next); err != nil {
+		t.Fatalf("fixture must be individually valid: %v", err)
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, next); err == nil {
+		t.Fatal("save accepted rehashed anchor with regressing snapshot revision")
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != first {
+		t.Fatalf("rejected save changed persisted anchor: got %+v, want %+v", loaded, first)
+	}
+}
