@@ -3,9 +3,6 @@ package runtime
 import (
 	"fmt"
 	"time"
-	"bytes"
-	"crypto/sha256"
-	"encoding/binary"
 )
 
 const (
@@ -109,34 +106,10 @@ func MigrateResourceRecoveryTaskConsumerWALCheckpointsV1(
 }
 
 
-var walCheckpointChainDomainV1 = []byte("go-m/wal-checkpoint-chain/v1\x00")
-
-// AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1 extends a
-// retained-history digest by exactly one decoded frame. The digest is a
-// hash-chain value, not a resumable SHA-256 internal state: each step commits
-// the previous digest, sequence, payload length, and payload bytes.
-func AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
-	previous [32]byte, frame ResourceRecoveryTaskConsumerWALFrameV1,
-) ([32]byte, error) {
-	if previous == ([32]byte{}) {
-		return [32]byte{}, fmt.Errorf("empty previous WAL checkpoint chain digest")
-	}
-	if frame.Sequence == 0 {
-		return [32]byte{}, fmt.Errorf("zero WAL frame sequence in checkpoint chain")
-	}
-	var canonical bytes.Buffer
-	canonical.Write(walCheckpointChainDomainV1)
-	canonical.Write(previous[:])
-	_ = binary.Write(&canonical, binary.BigEndian, frame.Sequence)
-	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(frame.Payload)))
-	canonical.Write(frame.Payload)
-	return sha256.Sum256(canonical.Bytes()), nil
-}
-
 // BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1 verifies a
-// contiguous suffix beginning immediately after baseSequence and extends
-// baseAnchorHash over every frame. The returned digest is suitable for an
-// anchored checkpoint whose BaseAnchorHash identifies the retained prefix.
+// contiguous suffix beginning immediately after baseSequence. It delegates
+// to the repository-wide WAL chain state algorithm so every WAL digest uses
+// the same canonical frame encoding and domain separator.
 func BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
 	baseSequence uint64, baseAnchorHash [32]byte, data []byte,
 ) (uint64, uint64, [32]byte, error) {
@@ -147,19 +120,14 @@ func BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
 	if err != nil { return 0, 0, [32]byte{}, fmt.Errorf("decode WAL checkpoint suffix: %w", err) }
 	if consumed != len(data) { return 0, 0, [32]byte{}, fmt.Errorf("WAL checkpoint suffix consumed %d of %d bytes", consumed, len(data)) }
 	if len(frames) == 0 { return 0, 0, [32]byte{}, fmt.Errorf("empty WAL checkpoint suffix") }
-	digest := baseAnchorHash
-	expected := baseSequence
-	var verified uint64
-	for _, frame := range frames {
-		if expected == ^uint64(0) || frame.Sequence != expected+1 {
-			return 0, 0, [32]byte{}, fmt.Errorf("WAL checkpoint suffix sequence gap: got %d after %d", frame.Sequence, expected)
-		}
-		digest, err = AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(digest, frame)
-		if err != nil { return 0, 0, [32]byte{}, err }
-		expected = frame.Sequence
-		verified++
+	state := ResourceRecoveryTaskConsumerWALChainStateV1{
+		StreamID: "anchored-checkpoint", ThroughSequence: baseSequence, Digest: baseAnchorHash,
 	}
-	return expected, verified, digest, nil
+	for _, frame := range frames {
+		state, err = AdvanceResourceRecoveryTaskConsumerWALChainStateV1(state, frame)
+		if err != nil { return 0, 0, [32]byte{}, err }
+	}
+	return state.ThroughSequence, uint64(len(frames)), state.Digest, nil
 }
 
 // VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1 binds a suffix to
