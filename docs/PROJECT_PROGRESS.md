@@ -1,3 +1,7 @@
+## P10-582 — Independent membership indexes survive multiple builder teardowns
+
+Added a multi-builder regression that constructs two distinct membership indexes, completes and transfers them independently, closes both original builders, and then runs the combined Intersect filter. The expected result is `[4]`, proving that each transferred index remains independent and usable after both source builders are torn down. This is committed regression coverage; exact-HEAD Go test and race-test results remain unverified.
+
 ## P10-581 — Transferred membership index survives builder teardown
 
 Extended the ownership-transfer regression to close the completed builder after the index has been transferred, then execute Intersect with the transferred index and verify the expected ordered values. This checks that builder teardown does not invalidate the new owner. The regression is committed; exact-HEAD Go formatting, unit, race, and vet runs remain unverified.
