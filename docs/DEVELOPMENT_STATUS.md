@@ -29396,3 +29396,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added cross-API First/Last/All regression coverage and an All-mode output-budget test.
 - No public API inventory change; StandardLibraryVersion remains 90.
 - Exact-HEAD Go tests and hosted CI are not verified.
+
+
+## P10-602 — List materialization backing-array budget
+
+- Updated `Value.ListWithContext` to use the shared `growBudgetedValueSlice` helper instead of preallocating its output capacity without a byte-budget reservation.
+- Output backing-array growth is now reserved before allocation; an empty materialization performs no output allocation.
+- Added exact-budget and rejected-growth regression tests in `runtime/value_materialization_budget_test.go`.
+- Exact-HEAD gofmt, focused/full Go tests, race, vet, and CI have not been run in this session; no passing result is claimed.
