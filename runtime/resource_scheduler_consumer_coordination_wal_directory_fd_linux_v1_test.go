@@ -131,3 +131,52 @@ func TestWALDirectoryHandleExchangeRejectsUnsafeNamesV1(t *testing.T) {
 		}
 	}
 }
+
+
+func TestWALDirectoryHandleVerifiedExchangeChecksBothInodesV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("one"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("two"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", firstInfo, secondInfo); err != nil { t.Fatal(err) }
+	gotFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(secondInfo, gotFirst) || !os.SameFile(firstInfo, gotSecond) {
+		t.Fatal("verified exchange postcondition did not hold")
+	}
+}
+
+func TestWALDirectoryHandleVerifiedExchangeRejectsPreexistingReplacementV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("expected"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("other"), 0600); err != nil { t.Fatal(err) }
+	expectedFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	expectedSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(first); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(first, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", expectedFirst, expectedSecond); err == nil {
+		t.Fatal("verified exchange accepted a replaced first entry")
+	}
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(expectedSecond, gotSecond) {
+		t.Fatal("precondition failure modified the second entry")
+	}
+}
