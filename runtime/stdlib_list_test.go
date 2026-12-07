@@ -779,3 +779,35 @@ func TestListPositionOfAnyEmptyTargetsDoNotForceLazySource(t *testing.T) {
 	if got.String() != "-1" { t.Fatalf("result = %s, want -1", got.String()) }
 	if calls != 0 { t.Fatalf("source generator calls = %d, want 0", calls) }
 }
+
+func TestListPositionSharedOccurrenceScanner(t *testing.T) {
+	tests := []struct {
+		source string
+		want string
+	}{
+		{source: `List.PositionOf({1, 2, 1, 3}, 1, Occurrence.First)`, want: "0"},
+		{source: `List.PositionOf({1, 2, 1, 3}, 1, Occurrence.Last)`, want: "2"},
+		{source: `List.PositionOf({1, 2, 1, 3}, 1, Occurrence.All)`, want: "{0, 2}"},
+		{source: `List.PositionOf({1, 2}, 9, Occurrence.All)`, want: "-1"},
+		{source: `List.PositionOfAny({1, 2, 1, 3}, {1, 3}, Occurrence.First)`, want: "0"},
+		{source: `List.PositionOfAny({1, 2, 1, 3}, {1, 3}, Occurrence.Last)`, want: "3"},
+		{source: `List.PositionOfAny({1, 2, 1, 3}, {1, 3}, Occurrence.All)`, want: "{0, 2, 3}"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListPositionAllHonorsOutputBudget(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 24)
+	_, err := listPositionOfValue(
+		ListValue(NumberFromInt64(1), NumberFromInt64(1)),
+		NumberFromInt64(1), NumberFromInt64(2), NullValue(), ctx,
+	)
+	if err == nil { t.Fatal("expected output budget error") }
+	if got := ctx.BytesConsumed(); got != 24 {
+		t.Fatalf("charged bytes = %d, want 24", got)
+	}
+}

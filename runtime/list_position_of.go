@@ -1,13 +1,11 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 )
 
-// listPositionOfValue returns the requested matching position(s) using the
-// same equation-criteria forms as List.Contains. Traversal remains iterator-backed.
-func listPositionOfValue(list, value, occurrence, equationCriteria Value, context *EvaluationContext) (result Value, resultErr error) {
+// listPositionOfValue returns the requested matching position(s).
+func listPositionOfValue(list, value, occurrence, equationCriteria Value, context *EvaluationContext) (Value, error) {
 	const operation = "List.PositionOf"
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("%s list: %w", operation, ErrTypeMismatch)
@@ -15,67 +13,15 @@ func listPositionOfValue(list, value, occurrence, equationCriteria Value, contex
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	mode := int64(0)
-	if occurrence.Kind() != KindNull {
-		number, ok := occurrence.Number()
-		if !ok || !number.IsInt() || !number.Num().IsInt64() {
-			return Value{}, fmt.Errorf("%s occurrence must be Occurrence.First, Occurrence.Last, or Occurrence.All", operation)
-		}
-		mode = number.Num().Int64()
-	}
-	if mode < 0 || mode > 2 {
-		return Value{}, fmt.Errorf("%s unsupported occurrence %d", operation, mode)
+	mode, err := listPositionOccurrence(occurrence, operation)
+	if err != nil {
+		return Value{}, err
 	}
 	keySelector, comparer, err := listEquationCriteriaFunctions(equationCriteria, context, operation)
 	if err != nil {
 		return Value{}, err
 	}
-	iterator, err := NewListIterator(list, context)
-	if err != nil {
-		return Value{}, fmt.Errorf("%s: %w", operation, err)
-	}
-	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("%s source iterator close: %w", operation, closeErr))
-		}
-	}()
-
-	var last int64 = -1
-	var matches []Value
-	for index := int64(0); ; index++ {
-		candidate, ok, nextErr := iterator.NextWithContext(context)
-		if nextErr != nil {
-			return Value{}, fmt.Errorf("%s item %d: %w", operation, index, nextErr)
-		}
-		if !ok {
-			switch mode {
-			case 0:
-				if last < 0 { return NumberFromInt64(-1), nil }
-				return NumberFromInt64(last), nil
-			case 1:
-				if last < 0 { return NumberFromInt64(-1), nil }
-				return NumberFromInt64(last), nil
-			default:
-				if len(matches) == 0 { return NumberFromInt64(-1), nil }
-				return Value{kind: KindList, list: matches}, nil
-			}
-		}
-
-		equal, compareErr := listValuesEqualWithCriteria(candidate, value, keySelector, comparer, context, operation, true)
-		if compareErr != nil {
-			return Value{}, fmt.Errorf("%s item %d comparison: %w", operation, index, compareErr)
-		}
-
-		if equal {
-			switch mode {
-			case 0:
-				return NumberFromInt64(index), nil
-			case 1:
-				last = index
-			case 2:
-				if err := reserveListOutputBytes(context, 1, operation); err != nil { return Value{}, err }
-				matches = append(matches, NumberFromInt64(index))
-			}
-		}
-	}
+	return listScanMatchingPositions(list, mode, operation, context, func(candidate Value) (bool, error) {
+		return listValuesEqualWithCriteria(candidate, value, keySelector, comparer, context, operation, true)
+	})
 }

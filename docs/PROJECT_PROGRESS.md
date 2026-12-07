@@ -4262,3 +4262,11 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 ## P10-555 follow-up — Empty target short-circuit
 
 An empty `values` list now returns -1 before opening or forcing the source iterator. This preserves the result while avoiding needless work and preventing irrelevant deferred source errors. A lazy-source regression test asserts zero generator calls.
+
+## P10-556 — Shared occurrence scanner
+
+- Extracted occurrence validation and source iterator scanning into shared helpers used by both Position APIs.
+- Centralized First short-circuit, Last tracking, All output collection, cancellation-aware iterator reads, output-budget charging, and iterator close-error propagation.
+- Added cross-API First/Last/All regression coverage and an All-mode output-budget test.
+- No public API inventory change; StandardLibraryVersion remains 90.
+- Exact-HEAD Go tests and hosted CI are not verified.
