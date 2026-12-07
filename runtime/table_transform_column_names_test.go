@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"errors"
 	"github.com/jilieryuyi/go-m/parser
 )
 
@@ -84,5 +85,27 @@ func TestTableTransformColumnNamesOptions(t *testing.T) {
 		env := NewEnvironment(nil)
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected duplicate-name error", source) }
+	}
+}
+
+func TestTableTransformColumnNamesClosureCallbackPromotesMError(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("CallbackResult", ErrorValue("column name generation failed", NullValue())); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each CallbackResult)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err == nil {
+		t.Fatal("expected name-generator M error")
+	}
+	var mErr *MError
+	if !errors.As(err, &mErr) {
+		t.Fatalf("error = %T %v, want *MError", err, err)
 	}
 }
