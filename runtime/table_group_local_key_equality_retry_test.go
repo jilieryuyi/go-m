@@ -12,6 +12,7 @@ type groupRetryKeyIterator struct {
 	delivered bool
 	nextCalls int
 	closeCalls int
+	closeErr error
 }
 
 func (it *groupRetryKeyIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -31,7 +32,7 @@ func (it *groupRetryKeyIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 
 func (it *groupRetryKeyIterator) Close() error {
 	it.closeCalls++
-	return nil
+	return it.closeErr
 }
 
 func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing.T) {
@@ -91,5 +92,37 @@ func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("group iterator Close: %v", err)
+	}
+}
+
+func TestGroupLocalStreamingClosePropagatesPendingKeyEqualityErrors(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCloseErr := errors.New("left nested key close failed")
+	rightCloseErr := errors.New("right nested key close failed")
+	leftIterator := &groupRetryKeyIterator{row: nestedRow, cancel: cancel, closeErr: leftCloseErr}
+	rightIterator := &groupRetryKeyIterator{row: nestedRow, closeErr: rightCloseErr}
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return leftIterator, nil })
+	if err != nil { t.Fatal(err) }
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return rightIterator, nil })
+	if err != nil { t.Fatal(err) }
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, _, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if !errors.Is(firstErr, context.Canceled) { t.Fatalf("first Next error=%v, want cancellation", firstErr) }
+
+	closeErr := iterator.Close()
+	if !errors.Is(closeErr, leftCloseErr) || !errors.Is(closeErr, rightCloseErr) {
+		t.Fatalf("Close error=%v, want both nested iterator close failures", closeErr)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested iterator Close calls left=%d right=%d, want exactly once", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
 }
