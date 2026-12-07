@@ -158,3 +158,13 @@ func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 		t.Fatalf("bytes after cache release = %d, want 0", got)
 	}
 }
+
+
+func TestTableJoinProbeKeyCacheBytesRejectsInvalidLengths(t *testing.T) {
+	if _, err := tableJoinProbeKeyCacheBytes(-1); err == nil {
+		t.Fatal("negative key count unexpectedly accepted")
+	}
+	if _, err := tableJoinProbeKeyCacheBytes(int(^uint(0) >> 1)); err == nil {
+		t.Fatal("overflowing key count unexpectedly accepted")
+	}
+}
