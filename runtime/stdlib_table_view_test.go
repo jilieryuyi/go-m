@@ -3,6 +3,8 @@ package runtime
 import (
 	stdcontext "context"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
 )
 
 func tableViewTestSource(t *testing.T) *Table {
@@ -221,4 +223,95 @@ func TestTableViewRetainsGetRowsResultBeforeCancellation(t *testing.T) {
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+
+type tableViewContextualTestEvaluator struct {
+	evaluate func(*EvaluationContext) (Value, error)
+}
+
+func (e tableViewContextualTestEvaluator) Evaluate(ast.Expr, *Environment) (Value, error) {
+	return e.evaluate(NewEvaluationContext())
+}
+
+func (e tableViewContextualTestEvaluator) EvaluateWithContext(_ ast.Expr, _ *Environment, context *EvaluationContext) (Value, error) {
+	return e.evaluate(context)
+}
+
+func tableViewTestClosure(evaluate func(*EvaluationContext) (Value, error)) Value {
+	closure, err := NewClosure(
+		&ast.FunctionExpr{Body: &ast.Identifier{Name: "body"}},
+		NewEnvironment(nil),
+		tableViewContextualTestEvaluator{evaluate: evaluate},
+	)
+	if err != nil {
+		panic(err)
+	}
+	return FunctionValue(closure)
+}
+
+func TestTableViewClosureOnAccessCommitsBeforeCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	accessCalls, rowCalls := 0, 0
+	onAccess := tableViewTestClosure(func(*EvaluationContext) (Value, error) {
+		accessCalls++
+		cancel()
+		return NullValue(), nil
+	})
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.GetRowsAfterClosureAccessCancel",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			rowCalls++
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if accessCalls != 1 || rowCalls != 0 {
+		t.Fatalf("after canceled closure OnAccess: access=%d GetRows=%d, want 1/0", accessCalls, rowCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
+	}
+	if accessCalls != 1 || rowCalls != 1 {
+		t.Fatalf("after retry: access=%d GetRows=%d, want 1/1", accessCalls, rowCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTableViewClosureGetRowsCommitsBeforeCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	rowCalls := 0
+	getRows := tableViewTestClosure(func(*EvaluationContext) (Value, error) {
+		rowCalls++
+		cancel()
+		return TableValue(source), nil
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if rowCalls != 1 { t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
+	}
+	if rowCalls != 1 { t.Fatalf("GetRows calls after retry=%d, want exactly 1", rowCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
