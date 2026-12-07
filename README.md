@@ -70,6 +70,7 @@ See:
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [P10-497 — Lazy List.Generate state machine](docs/P10-497.md)
 - [P10-498 — List.Generate callback-boundary recovery](docs/P10-498.md)
+- [P10-499 — List element accessors](docs/P10-499.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-466 — Fresh-process replay of Prepared WAL cleanup](docs/P10-466.md)
