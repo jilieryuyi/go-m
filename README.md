@@ -2,6 +2,7 @@
 
 - [P10-676 — Demand-driven List.Range with retry-safe output publication](docs/P10-676.md)
 - [P10-677 — List.Range argument and boundary conformance](docs/P10-677.md)
+- [P10-678 — List.Range cancellation and lifecycle conformance](docs/P10-678.md)
 
 - [P10-670 — Reserve dynamic rule capacity before list demand](docs/P10-670.md)
 - [P10-669 — Replacement normalization input budgeting](docs/P10-669.md)
