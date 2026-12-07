@@ -21,6 +21,9 @@ type ResourceRecoveryTaskConsumerFencedEffect struct {
 	// WALSequence links this committed effect to a durable WAL frame. Zero
 	// means the effect was committed through the legacy non-WAL API.
 	WALSequence uint64
+	// WALStreamID identifies the durable WAL namespace. Empty is retained for
+	// legacy records written before stream identity was persisted.
+	WALStreamID string
 	Payload []byte
 	PayloadHash [32]byte
 	CommittedAt time.Time
