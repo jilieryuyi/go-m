@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -109,6 +110,7 @@ type tableViewIterator struct {
 	initialized bool
 	closed bool
 	closeErr error
+	terminalErr error
 }
 
 func (it *tableViewIterator) initialize(context *EvaluationContext) error {
@@ -154,17 +156,30 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *tableViewIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, it.closeErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if err := it.initialize(context); err != nil { return Value{}, false, err }
+	if err := it.initialize(context); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	row, ok, err := invokeTableIteratorNext(it.inner, context)
-	if err != nil { return Value{}, false, err }
+	if err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	if !ok {
 		if closeErr := it.Close(); closeErr != nil { return Value{}, false, closeErr }
 		return Value{}, false, nil
 	}
 	return row, true, nil
+}
+
+func (it *tableViewIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 
 func (it *tableViewIterator) Close() error {
