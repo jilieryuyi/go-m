@@ -132,7 +132,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	}
 	if ctx == nil { return proof, fmt.Errorf("nil WAL retention proof context") }
 	if err := ctx.Err(); err != nil { return proof, err }
-	if streamID == "" { return proof, fmt.Errorf("WAL retention proof stream ID must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return proof, err }
 	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
 
 	reader, ok := r.Committer.Coordination.(resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1)
@@ -239,7 +239,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 	}
 	if ctx == nil { return proof, fmt.Errorf("nil anchored WAL retention proof context") }
 	if err := ctx.Err(); err != nil { return proof, err }
-	if streamID == "" || anchor.StreamID != streamID { return proof, fmt.Errorf("anchored WAL retention proof stream mismatch") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return proof, err }
+	if anchor.StreamID != streamID { return proof, fmt.Errorf("anchored WAL retention proof stream mismatch") }
 	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil {
 		return proof, fmt.Errorf("invalid retained-history Anchor: %w", err)
