@@ -404,6 +404,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if value { return LogicalValue(true), nil }
 				}
 			}), []string{"list"}, "logical"),
+			typedNativeNames(stdlibFunction("List.MatchesAll", []string{"list", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return listMatchesValue(a[0], a[1], ctx, true)
+			}), []string{"list", "function"}, "logical"),
+			typedNativeNames(stdlibFunction("List.MatchesAny", []string{"list", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return listMatchesValue(a[0], a[1], ctx, false)
+			}), []string{"list", "function"}, "logical"),
 			typedNativeNames(stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
