@@ -1,3 +1,7 @@
+## P10-770 — Table.View evaluation and cleanup error composition
+
+Completed regression coverage for joined evaluation/cleanup errors, cached terminal causes, exactly-once upstream cleanup, and cleanup panics. Next audit validating and other iterator wrappers for the same invariants, especially transient cancellation retryability and permanent-failure cleanup.
+
 ## P10-769 — Table.View iterator Close lifecycle and cleanup errors
 
 Cover explicit and implicit Close, lazy handler suppression, idempotency, and cleanup-error propagation. Next test simultaneous evaluation and cleanup failures, ensuring the primary error is preserved and Close is invoked once; then retry local and exact-HEAD validation.
