@@ -1,0 +1,82 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+// P10-750 verifies Table.View through the public M source path: parsing,
+// standard-library installation, lazy handler invocation, and table operators.
+func evaluateMSourceWithStandardLibrary(t *testing.T, source string) Value {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	if program.Expression == nil {
+		t.Fatal("parser returned a nil expression")
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatalf("install standard library: %v", err)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatalf("evaluate M source: %v", err)
+	}
+	return value
+}
+
+func TestMSourceTableViewGetRowsHandlerParticipatesInTablePipeline(t *testing.T) {
+	source := `let
+		source = Table.FromRecords({[id = 1]}),
+		view = Table.View(source, [
+			OnAccess = () => null,
+			GetRows = () => Table.FromRecords({[id = 9]})
+		]),
+		selected = Table.SelectRows(view, each [id] = 9)
+	in
+		Table.RowCount(selected)`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View pipeline result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewWithoutGetRowsUsesOriginalSource(t *testing.T) {
+	source := `let
+		source = Table.FromRecords({[id = 1], [id = 2]}),
+		view = Table.View(source, [])
+	in
+		Table.RowCount(Table.SelectRows(view, each [id] = 1))`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View fallback result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewGetRowsMustPreserveSourceSchema(t *testing.T) {
+	source := `let
+		source = Table.FromRecords({[id = 1]}),
+		view = Table.View(source, [
+			GetRows = () => Table.FromRecords({[other = 9]})
+		])
+	in
+		Table.RowCount(view)`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil {
+		t.Fatal("M Table.View accepted a GetRows result with a different schema")
+	}
+}
