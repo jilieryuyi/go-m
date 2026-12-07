@@ -1,0 +1,116 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing.T) {
+	calls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "BudgetedPipelineTransform",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return args[0], nil
+		},
+	})
+	value := listTransformPipelineValue(ListValue(NumberFromInt64(3)), []Value{transform})
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 23)
+	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited transform error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("callback calls after rejected argument tuple = %d, want 0", calls)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected argument tuple = %d, want 0", got)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, 24)
+	item, err := value.ListItem(admitted, 0)
+	if err != nil || item.String() != "3" {
+		t.Fatalf("transform result = %v, %v; want 3", item, err)
+	}
+	if calls != 1 {
+		t.Fatalf("callback calls after admitted tuple = %d, want 1", calls)
+	}
+	if got := admitted.BytesConsumed(); got != 24 {
+		t.Fatalf("bytes consumed = %d, want 24", got)
+	}
+}
+
+func TestListTransformManyBudgetsBothCallbackArgumentTuplesAndRetries(t *testing.T) {
+	collectionCalls, resultCalls := 0, 0
+	collection := FunctionValue(&NativeFunction{
+		Name: "BudgetedTransformManyCollection",
+		Parameters: []NativeParameter{{Name: "outer"}},
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			return ListValue(NumberFromInt64(8)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "BudgetedTransformManySelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			resultCalls++
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(1)), collection, selector, nil)
+
+	// The collection callback consumes 24 bytes. The result callback needs
+	// another 48, so 71 bytes admits the first callback but rejects the second.
+	limited := NewEvaluationContextWithLimits(nil, 10, 71)
+	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited TransformMany error = %v, want byte-limit error", err)
+	}
+	if collectionCalls != 1 || resultCalls != 0 {
+		t.Fatalf("callback counts after rejection = %d/%d, want 1/0", collectionCalls, resultCalls)
+	}
+	if got := limited.BytesConsumed(); got != 24 {
+		t.Fatalf("bytes consumed after rejected result tuple = %d, want 24", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 72)
+	item, err := value.ListItem(retry, 0)
+	if err != nil || item.String() != "8" {
+		t.Fatalf("retried TransformMany item = %v, %v; want 8", item, err)
+	}
+	if collectionCalls != 1 || resultCalls != 1 {
+		t.Fatalf("callback counts after retry = %d/%d, want 1/1", collectionCalls, resultCalls)
+	}
+	if got := retry.BytesConsumed(); got != 48 {
+		t.Fatalf("retry bytes consumed = %d, want 48", got)
+	}
+}
+
+func TestListViewTransformBudgetsCallbackArgument(t *testing.T) {
+	calls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "BudgetedViewTransform",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return args[0], nil
+		},
+	})
+	value := listViewValue(ListValue(NumberFromInt64(4)), 0, 1, 1, &transform)
+	limited := NewEvaluationContextWithLimits(nil, 10, 23)
+	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited view transform error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("view callback calls after rejection = %d, want 0", calls)
+	}
+	admitted := NewEvaluationContextWithLimits(nil, 10, 24)
+	item, err := value.ListItem(admitted, 0)
+	if err != nil || item.String() != "4" {
+		t.Fatalf("view transform result = %v, %v; want 4", item, err)
+	}
+	if calls != 1 {
+		t.Fatalf("view callback calls = %d, want 1", calls)
+	}
+}
