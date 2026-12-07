@@ -1163,10 +1163,10 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 			other, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
 			if err != nil { t.Fatal(err) }
 			left, right := viewSource, other
-			viewKey, otherKey := "id", "key"
+			leftKey, rightKey := "id", "key"
 			if side == 1 {
 				left, right = other, viewSource
-				viewKey, otherKey = "id", "key"
+				leftKey, rightKey = "key", "id"
 			}
 			expectedColumns := append(left.Columns(), right.Columns()...)
 			expected, err := NewTable(expectedColumns, nil)
@@ -1194,7 +1194,7 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 			view, _ := viewValue.Table()
 			if side == 0 { left = view } else { right = view }
 			fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
-			_, err = tableViewApplyJoin(left, right, []string{otherKey}, []string{viewKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
+			_, err = tableViewApplyJoin(left, right, []string{leftKey}, []string{rightKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
 			if err != stdcontext.Canceled { t.Fatalf("first OnJoin attempt error=%v, want context.Canceled", err) }
 			if attempts != 1 { t.Fatalf("attempts after cancellation=%d, want 1", attempts) }
 			result, err := tableViewApplyJoin(left, right, []string{otherKey}, []string{viewKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
