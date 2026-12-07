@@ -4018,3 +4018,5 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - P10-467 CI observation: push run 14352 completed with all five jobs marked failure, with no step summaries available from the job listing. Root cause is unknown; the regression remains committed but unverified. No pass is claimed; overall estimate remains approximately 38% (33–43%, low confidence).
+
+- P10-468 WAL cleanup retirement cancellation boundary: added a regression for cancellation after the pre-retirement directory fsync succeeds but before the cleanup tombstone is unlinked. The test asserts that cancellation is returned, the unlink operation is not invoked, and the tombstone remains available for a later retry. This extends the P10-467 durability-failure matrix with a cancellation boundary; it does not increase the M compatibility estimate. The test is committed but has not been executed in this environment; exact-HEAD CI remains required.
