@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/hex"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +44,9 @@ type ResourceRecoveryTaskConsumerWALRotationIntentV1 struct {
 	TargetManifestHash [32]byte `json:"target_manifest_hash,omitempty"`
 	NextActiveSegmentID string `json:"next_active_segment_id"`
 	NextActiveFileName string `json:"next_active_file_name"`
+	// ActiveCreationToken binds the replacement active file to this rotation.
+	// Empty is accepted for legacy intents and never authorizes cleanup.
+	ActiveCreationToken string `json:"active_creation_token,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -52,6 +57,12 @@ func ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent ResourceReco
 	if intent.SourceGeneration == ^uint64(0) || intent.TargetGeneration != intent.SourceGeneration+1 { return fmt.Errorf("WAL rotation intent generations must be consecutive") }
 	if intent.NextActiveSegmentID == "" || strings.ContainsAny(intent.NextActiveSegmentID, "/\\\\") || intent.NextActiveSegmentID == "." || intent.NextActiveSegmentID == ".." { return fmt.Errorf("invalid next active WAL segment ID") }
 	if intent.NextActiveFileName == "" || filepath.Base(intent.NextActiveFileName) != intent.NextActiveFileName || strings.ContainsAny(intent.NextActiveFileName, "/\\\\") || intent.NextActiveFileName == "." || intent.NextActiveFileName == ".." { return fmt.Errorf("invalid next active WAL filename") }
+	if intent.ActiveCreationToken != "" {
+		decoded, err := hex.DecodeString(intent.ActiveCreationToken)
+		if err != nil || len(decoded) != 32 || intent.ActiveCreationToken != strings.ToLower(intent.ActiveCreationToken) {
+			return fmt.Errorf("invalid replacement active creation token")
+		}
+	}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{intent.Sealed}}); err != nil { return fmt.Errorf("invalid sealed WAL intent metadata: %w", err) }
 	if intent.Sealed.ID == intent.NextActiveSegmentID || intent.Sealed.FileName == intent.NextActiveFileName { return fmt.Errorf("sealed and replacement active WAL identities must differ") }
 	if intent.Sealed.LastSequence == ^uint64(0) { return fmt.Errorf("sealed WAL sequence is exhausted") }
@@ -64,6 +75,15 @@ func ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(intent ResourceReco
 	default: return fmt.Errorf("invalid WAL rotation intent phase %q", intent.Phase)
 	}
 	return nil
+}
+
+// newWALActiveCreationTokenV1 creates an unguessable ownership token for one
+// replacement active file. The token is persisted in the Prepared intent
+// before the ownership sidecar is installed.
+func newWALActiveCreationTokenV1() (string, error) {
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil { return "", fmt.Errorf("generate WAL active creation token: %w", err) }
+	return hex.EncodeToString(raw[:]), nil
 }
 
 func equalResourceRecoveryTaskConsumerWALSegmentV1(a, b ResourceRecoveryTaskConsumerWALSegmentV1) bool {
@@ -166,7 +186,7 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
 			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) ||
 			current.SourceManifestHash != next.SourceManifestHash || current.TargetManifestHash != next.TargetManifestHash ||
-			current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || !current.CreatedAt.Equal(next.CreatedAt) {
+			current.NextActiveSegmentID != next.NextActiveSegmentID || current.NextActiveFileName != next.NextActiveFileName || current.ActiveCreationToken != next.ActiveCreationToken || !current.CreatedAt.Equal(next.CreatedAt) {
 			return fmt.Errorf("WAL rotation intent identity is immutable")
 		}
 		if walRotationIntentPhaseRankV1(next.Phase) < walRotationIntentPhaseRankV1(current.Phase) { return fmt.Errorf("WAL rotation intent phase cannot move backwards") }
