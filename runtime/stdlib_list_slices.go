@@ -330,7 +330,6 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 	// again when the consumer retries with a live context.
 	generator := &listGeneratorData{}
 	lengthKnown := false
-	var length int64
 	var scanIndex int64
 	var prefixLength int64
 	var outputIndex int64
@@ -348,7 +347,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 		if !lengthKnown {
 			value, err := source.ListLengthWithContext(callContext)
 			if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN length: %w", err) }
-			length, scanIndex, prefixLength = value, value-1, value
+			scanIndex, prefixLength = value-1, value
 			lengthKnown = true
 		}
 
