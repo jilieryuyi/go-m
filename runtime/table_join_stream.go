@@ -307,6 +307,15 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 	}
 	if canHash {
 		it.candidates = it.buckets[key]
+		// Right Semi Join only emits build rows that matched at least one
+		// probe row. When every row in this hash bucket is already marked,
+		// another probe with the same key cannot change the result. In the
+		// uninstrumented path we can skip the redundant semantic comparisons.
+		// Keep the measured path intact so CandidatePairs remains meaningful.
+		if it.kind == JoinKindRightSemi && it.stats == nil &&
+			rightSemiBucketAlreadyMatched(it.candidates, it.rightMatched) {
+			it.candidateIndex = len(it.candidates)
+		}
 	} else {
 		// A composite probe key can only match build rows with the same
 		// composite key shape, which are retained in this fallback index.
@@ -314,6 +323,21 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 	}
 	it.leftKeyPending = false
 	return nil
+}
+
+
+// rightSemiBucketAlreadyMatched reports whether a non-empty hash bucket has
+// already contributed every build row to a Right Semi Join result.
+func rightSemiBucketAlreadyMatched(candidates []int, matched []bool) bool {
+	if len(candidates) == 0 {
+		return false
+	}
+	for _, index := range candidates {
+		if index < 0 || index >= len(matched) || !matched[index] {
+			return false
+		}
+	}
+	return true
 }
 
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
