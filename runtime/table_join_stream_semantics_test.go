@@ -113,3 +113,44 @@ func TestStreamJoinComplexKeysUseSemanticFallback(t *testing.T) {
 		t.Fatalf("right_tag = %q; want same", value)
 	}
 }
+
+
+func TestStreamJoinPlanOwnsKeyColumnSlices(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "left_tag"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "left_tag", Value: TextValue("left")}))
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "right_tag"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}, RecordField{Name: "right_tag", Value: TextValue("right")}))
+
+	leftKeys := []string{"id"}
+	rightKeys := []string{"key"}
+	joined, err := left.JoinLazy(right, leftKeys, rightKeys, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// JoinLazy returns a deferred plan. Mutating caller-owned slices before
+	// iterator construction must not change the columns used by that plan.
+	leftKeys[0] = "left_tag"
+	rightKeys[0] = "right_tag"
+
+	got, err := joined.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RowCount() != 1 {
+		t.Fatalf("rows = %d; want 1", got.RowCount())
+	}
+	leftTag, found, err := got.rows[0].FieldWithContext("left_tag", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("left_tag: found=%v err=%v", found, err)
+	}
+	rightTag, found, err := got.rows[0].FieldWithContext("right_tag", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("right_tag: found=%v err=%v", found, err)
+	}
+	if value, _ := leftTag.Text(); value != "left" {
+		t.Fatalf("left_tag = %q; want left", value)
+	}
+	if value, _ := rightTag.Text(); value != "right" {
+		t.Fatalf("right_tag = %q; want right", value)
+	}
+}
