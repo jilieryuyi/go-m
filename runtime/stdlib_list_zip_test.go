@@ -1,6 +1,7 @@
 package runtime
 
 import (
+    "context"
     "errors"
     "testing"
 
@@ -122,4 +123,33 @@ func TestListZipResumesAfterOutputAllocationBudgetFailure(t *testing.T) {
     if leftCalls != 1 || rightCalls != 1 {
         t.Fatalf("retry regenerated input values: left=%d right=%d, want 1 each", leftCalls, rightCalls)
     }
+}
+
+
+func TestListZipCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.T) {
+	left := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	right := ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30))
+	zipped := evaluateZipExpression(t, left, right)
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceledIterator, err := NewListIterator(zipped, NewEvaluationContextWithContext(canceled))
+	if err != nil { t.Fatal(err) }
+	if _, _, err := canceledIterator.Next(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled consumer read = %v; want context cancellation", err)
+	}
+
+	healthy, err := NewListIterator(zipped, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	defer healthy.Close()
+	want := []string{"{1, 10}", "{2, 20}", "{3, 30}"}
+	for index, expected := range want {
+		item, ok, nextErr := healthy.Next()
+		if nextErr != nil || !ok || item.String() != expected {
+			t.Fatalf("healthy consumer item %d = %v, ok:%t err:%v; want %s", index, item, ok, nextErr, expected)
+		}
+	}
+	if _, ok, err := healthy.Next(); err != nil || ok {
+		t.Fatalf("healthy consumer EOF = ok:%t err:%v; want EOF", ok, err)
+	}
 }
