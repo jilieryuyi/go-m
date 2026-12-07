@@ -21,6 +21,15 @@ const (
 // only old, private, single-link regular files created by the journal writer.
 // Recent files are retained because their writer may still be active.
 func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(directory string, now time.Time) (int, error) {
+	return cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithSyncV1(directory, now, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+// cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithSyncV1 keeps the
+// directory durability boundary injectable for recovery fault tests.
+func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithSyncV1(directory string, now time.Time, syncDirectory func(string) error) (int, error) {
+	if syncDirectory == nil {
+		return 0, fmt.Errorf("WAL journal temp cleanup requires a directory sync function")
+	}
 	if now.IsZero() { return 0, fmt.Errorf("WAL journal temp cleanup requires a non-zero reference time") }
 	dirInfo, err := os.Lstat(directory)
 	if err != nil { return 0, fmt.Errorf("stat WAL directory for journal temp cleanup: %w", err) }
@@ -66,7 +75,7 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(directory string,
 		removed++
 	}
 	if removed > 0 {
-		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+		if err := syncDirectory(directory); err != nil {
 			return removed, fmt.Errorf("sync WAL directory after stale journal temp cleanup: %w", err)
 		}
 	}
