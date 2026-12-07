@@ -51,3 +51,29 @@ func invokeHostFunctionWithBudgetedArgs2(function, first, second Value, context 
 	arguments := [2]Value{first, second}
 	return invokeHostFunction(function, arguments[:], context)
 }
+
+// invokeMFunctionWithBudgetedArg is the M-function counterpart of the
+// host-function helper. Reserve the temporary tuple before entering M code.
+func invokeMFunctionWithBudgetedArg(function, argument Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+		return Value{}, err
+	}
+	arguments := [1]Value{argument}
+	return invokeMFunction(function, arguments[:], context)
+}
+
+// invokeMFunctionWithBudgetedArgs2 reserves a two-value tuple before invoking
+// an M callback, keeping host and interpreted callback accounting consistent.
+func invokeMFunctionWithBudgetedArgs2(function, first, second Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := reserveCallbackArgumentBytes(context, 2, operation); err != nil {
+		return Value{}, err
+	}
+	arguments := [2]Value{first, second}
+	return invokeMFunction(function, arguments[:], context)
+}
