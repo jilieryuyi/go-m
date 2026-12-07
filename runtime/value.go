@@ -281,6 +281,9 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	}
 	iterator, err := NewListIterator(v, context)
 	if err != nil { return nil, err }
+	// Materialization owns this cursor. Release its list and evaluation-context
+	// references on success, cancellation, budget failure, or producer error.
+	defer iterator.Close()
 	result := make([]Value, 0, int(length))
 	for {
 		item, ok, nextErr := iterator.Next()
@@ -311,6 +314,9 @@ func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) 
 	if v.listGenerator != nil {
 		iterator, err := NewListIterator(v, context)
 		if err != nil { return 0, err }
+		// Length discovery may stop on any producer or budget error. Always
+		// release the traversal cursor before returning to the caller.
+		defer iterator.Close()
 		var length int64
 		for {
 			_, ok, nextErr := iterator.Next()
