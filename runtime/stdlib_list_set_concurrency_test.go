@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"reflect"
 	"fmt"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
