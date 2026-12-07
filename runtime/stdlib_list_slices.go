@@ -216,7 +216,7 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 	if count == 0 { return source, nil }
 	if source.listGenerator == nil {
 		length, known := source.ListLength()
-		if !known { return Value{}, fmt.Errorf("%w: List.RemoveFirstN expects a list", ErrTypeMismatch) }
+		if !known { return Value{}, fmt.Errorf("%w: %s expects a list", ErrTypeMismatch, functionName) }
 		if count > length { count = length }
 		return listSliceView(source, count, length-count), nil
 	}
@@ -242,10 +242,10 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 		if nextErr != nil {
 			wrapped := fmt.Errorf("%s item %d: %w", functionName, skipped, nextErr)
 			if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.RemoveFirstN")
+			return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
 		}
 		if !ok {
-			if closeErr := finishListStreamIterator(&iterator, nil, "List.RemoveFirstN"); closeErr != nil { return Value{}, false, closeErr }
+			if closeErr := finishListStreamIterator(&iterator, nil, functionName); closeErr != nil { return Value{}, false, closeErr }
 			return Value{}, false, nil
 		}
 		return value, true, nil
