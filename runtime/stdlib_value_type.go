@@ -134,17 +134,20 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		actualNames := make(map[string]struct{}, actualCount)
 		if recordValue.lazyFields != nil {
 			for _, field := range recordValue.lazyFields {
+				if err := context.HostContext().Err(); err != nil { return false, err }
 				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
 				actualNames[field.Name] = struct{}{}
 			}
 		} else {
 			for _, field := range recordValue.record {
+				if err := context.HostContext().Err(); err != nil { return false, err }
 				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
 				actualNames[field.Name] = struct{}{}
 			}
 		}
 		seenFields := make(map[string]struct{}, len(expected.Fields))
 		for _, field := range expected.Fields {
+			if err := context.HostContext().Err(); err != nil { return false, err }
 			if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 			seenFields[field.Name] = struct{}{}
 		}
@@ -163,14 +166,26 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 			var names []string
 			if recordValue.lazyFields != nil {
 				names = make([]string, len(recordValue.lazyFields))
-				for i, field := range recordValue.lazyFields { names[i] = field.Name }
+				for i, field := range recordValue.lazyFields {
+					if err := context.HostContext().Err(); err != nil { return false, err }
+					names[i] = field.Name
+				}
 			} else {
 				names = make([]string, len(recordValue.record))
-				for i, field := range recordValue.record { names[i] = field.Name }
+				for i, field := range recordValue.record {
+					if err := context.HostContext().Err(); err != nil { return false, err }
+					names[i] = field.Name
+				}
 			}
 			allowed := make(map[string]struct{}, len(expected.Fields))
-			for _, field := range expected.Fields { allowed[field.Name] = struct{}{} }
-			for _, name := range names { if _, ok := allowed[name]; !ok { return false, nil } }
+			for _, field := range expected.Fields {
+				if err := context.HostContext().Err(); err != nil { return false, err }
+				allowed[field.Name] = struct{}{}
+			}
+			for _, name := range names {
+				if err := context.HostContext().Err(); err != nil { return false, err }
+				if _, ok := allowed[name]; !ok { return false, nil }
+			}
 		}
 		return true, nil
 	case semantic.TypeTable:
