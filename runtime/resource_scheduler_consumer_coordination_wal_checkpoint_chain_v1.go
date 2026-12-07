@@ -3,6 +3,9 @@ package runtime
 import (
 	"fmt"
 	"time"
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
 )
 
 const (
@@ -103,4 +106,84 @@ func MigrateResourceRecoveryTaskConsumerWALCheckpointsV1(
 		out[streamID] = converted
 	}
 	return out, nil
+}
+
+
+var walCheckpointChainDomainV1 = []byte("go-m/wal-checkpoint-chain/v1\x00")
+
+// AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1 extends a
+// retained-history digest by exactly one decoded frame. The digest is a
+// hash-chain value, not a resumable SHA-256 internal state: each step commits
+// the previous digest, sequence, payload length, and payload bytes.
+func AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
+	previous [32]byte, frame ResourceRecoveryTaskConsumerWALFrameV1,
+) ([32]byte, error) {
+	if previous == ([32]byte{}) {
+		return [32]byte{}, fmt.Errorf("empty previous WAL checkpoint chain digest")
+	}
+	if frame.Sequence == 0 {
+		return [32]byte{}, fmt.Errorf("zero WAL frame sequence in checkpoint chain")
+	}
+	var canonical bytes.Buffer
+	canonical.Write(walCheckpointChainDomainV1)
+	canonical.Write(previous[:])
+	_ = binary.Write(&canonical, binary.BigEndian, frame.Sequence)
+	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(frame.Payload)))
+	canonical.Write(frame.Payload)
+	return sha256.Sum256(canonical.Bytes()), nil
+}
+
+// BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1 verifies a
+// contiguous suffix beginning immediately after baseSequence and extends
+// baseAnchorHash over every frame. The returned digest is suitable for an
+// anchored checkpoint whose BaseAnchorHash identifies the retained prefix.
+func BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
+	baseSequence uint64, baseAnchorHash [32]byte, data []byte,
+) (uint64, uint64, [32]byte, error) {
+	if baseSequence == 0 || baseAnchorHash == ([32]byte{}) {
+		return 0, 0, [32]byte{}, fmt.Errorf("invalid WAL checkpoint chain base")
+	}
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+	if err != nil { return 0, 0, [32]byte{}, fmt.Errorf("decode WAL checkpoint suffix: %w", err) }
+	if consumed != len(data) { return 0, 0, [32]byte{}, fmt.Errorf("WAL checkpoint suffix consumed %d of %d bytes", consumed, len(data)) }
+	if len(frames) == 0 { return 0, 0, [32]byte{}, fmt.Errorf("empty WAL checkpoint suffix") }
+	digest := baseAnchorHash
+	expected := baseSequence
+	var verified uint64
+	for _, frame := range frames {
+		if expected == ^uint64(0) || frame.Sequence != expected+1 {
+			return 0, 0, [32]byte{}, fmt.Errorf("WAL checkpoint suffix sequence gap: got %d after %d", frame.Sequence, expected)
+		}
+		digest, err = AdvanceResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(digest, frame)
+		if err != nil { return 0, 0, [32]byte{}, err }
+		expected = frame.Sequence
+		verified++
+	}
+	return expected, verified, digest, nil
+}
+
+// VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1 binds a suffix to
+// the exact Anchor and checkpoint metadata before accepting its chain digest.
+func VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(
+	checkpoint ResourceRecoveryTaskConsumerWALCheckpointChainV1,
+	anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+	data []byte,
+) (uint64, error) {
+	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint); err != nil { return 0, err }
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil { return 0, fmt.Errorf("invalid WAL checkpoint base anchor: %w", err) }
+	if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 {
+		return 0, fmt.Errorf("WAL checkpoint is not an anchored chain digest")
+	}
+	if checkpoint.StreamID != anchor.StreamID || checkpoint.BaseSequence != anchor.ThroughSequence ||
+		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence {
+		return 0, fmt.Errorf("WAL checkpoint base does not match retained-history Anchor")
+	}
+	through, verified, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
+		checkpoint.BaseSequence, checkpoint.BaseAnchorHash, data,
+	)
+	if err != nil { return 0, err }
+	if through != checkpoint.ThroughSequence || digest != checkpoint.ChainDigest {
+		return 0, fmt.Errorf("WAL checkpoint suffix digest or through-sequence mismatch")
+	}
+	return verified, nil
 }
