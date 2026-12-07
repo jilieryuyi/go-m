@@ -28770,3 +28770,9 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - P10-463 tombstone lifecycle completion: added safe retirement for `SidecarRemoved` records. Under the existing retention -> reader gate -> rotation lock, retirement revalidates exact Manifest generation/name/digest and confirms the sidecar remains absent, then unlinks the tombstone with directory sync barriers. Rotation now retires a completed tombstone before publishing the next generation; Prepared/ambiguous records still block rotation. Added tests for Prepared rejection, successful retirement, and reappeared-sidecar rejection.
+
+
+## P10-463 CI observation
+
+- Workflow run `47774350951` (run 14311), associated with the pending-cleanup rotation guard, completed with all five jobs marked `failure` (unit tests, lexer/parser fuzz, Unicode validation, static/race, runner/artifact smoke).
+- All five job-step endpoints returned empty step lists. The cause is unavailable and cannot be attributed to the source changes. No passing result is claimed; exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified.
