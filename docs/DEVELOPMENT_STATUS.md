@@ -1,3 +1,11 @@
+## P10-447 — Verify WAL rotation-intent file identity before reading
+
+- Intent loading now uses the shared verified-regular-file opener: symlinks and non-regular entries are rejected, and the opened descriptor must match the inode observed by `Lstat`.
+- Intent bytes are read from that verified descriptor; read and close failures are preserved.
+- Added symlink-target immutability and non-regular-path regression tests.
+- Implementation: `82d0ae297e37ef10adab53e9c5b384ce7b144b78`; tests: `b9fdd188dda361e9a89fde4b89d6f4fa0bb308c7`; task record: `af6fb0edbe6af9a38fa2f37363724a3a3416b0d6`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
+
 ## P10-446 — Reject duplicate JSON keys in WAL rotation intents
 
 - WAL rotation-intent loading now runs the same recursive duplicate-object-key validation used for WAL Manifests before typed JSON decoding.
