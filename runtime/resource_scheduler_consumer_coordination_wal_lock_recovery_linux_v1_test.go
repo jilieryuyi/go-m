@@ -232,7 +232,7 @@ func TestWALRecoveryJournalPreparedPhaseAllowsNoQuarantine(t *testing.T) {
 	path:=filepath.Join(t.TempDir(),"journal")
 	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
 		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-		MetadataSHA256:"0123456789abcdef",
+		MetadataSHA256:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		PID:4242,
 		RecordedStartTicks:100,
 		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
@@ -242,4 +242,18 @@ func TestWALRecoveryJournalPreparedPhaseAllowsNoQuarantine(t *testing.T) {
 	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
 	if err!=nil{t.Fatal(err)}
 	if !found || got.Phase!="prepared" || got.QuarantineName!=""{t.Fatalf("unexpected prepared journal: %+v found=%v",got,found)}
+}
+
+func TestWALRecoveryJournalRejectsMalformedDigest(t *testing.T) {
+	path:=filepath.Join(t.TempDir(),"journal")
+	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:"../../outside",
+		PID:4242,
+		RecordedStartTicks:100,
+		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:"prepared",
+	}
+	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("malformed digest was accepted")}
+	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("journal created for invalid digest: %v",err)}
 }
