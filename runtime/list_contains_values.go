@@ -37,6 +37,15 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 		}
 	}()
 
+	// A plain eager scalar source can be indexed once. Delay construction
+	// until the first requested value so empty ContainsAll/ContainsAny inputs
+	// preserve their identity result without touching the source or its budget.
+	var scalarIndex *listValueSet
+	scalarIndexReady := false
+	plainEagerSource := list.list != nil || (list.lazyList == nil && list.listRange == nil &&
+		list.listView == nil && list.listConcat == nil && list.listZip == nil && list.listGenerator == nil)
+	defaultEquality := keySelector.Kind() != KindFunction && comparer.Kind() != KindFunction
+
 	for index := int64(0); ; index++ {
 		value, ok, nextErr := requested.NextWithContext(context)
 		if nextErr != nil {
@@ -45,7 +54,40 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 		if !ok {
 			return LogicalValue(all), nil
 		}
-		found, findErr := listContainsValueWithCriteria(list, value, keySelector, comparer, context, name)
+		var found bool
+		var findErr error
+		if defaultEquality && plainEagerSource {
+			if _, scalar := scalarListValueKey(value); scalar {
+				if !scalarIndexReady {
+					scalarIndexReady = true
+					candidateIndex := &listValueSet{}
+					allScalar := true
+					for sourceIndex, candidate := range list.list {
+						if _, ok := scalarListValueKey(candidate); !ok {
+							allScalar = false
+							break
+						}
+						if err := candidateIndex.addWithContext(candidate, context, fmt.Sprintf("%s source index item %d", name, sourceIndex)); err != nil {
+							findErr = err
+							break
+						}
+					}
+					if findErr == nil && allScalar {
+						scalarIndex = candidateIndex
+					}
+				}
+				if findErr == nil && scalarIndex != nil {
+					cursor := 0
+					found, findErr = scalarIndex.contains(value, context, &cursor)
+				} else if findErr == nil {
+					found, findErr = listContainsValueWithCriteria(list, value, keySelector, comparer, context, name)
+				}
+			} else {
+				found, findErr = listContainsValueWithCriteria(list, value, keySelector, comparer, context, name)
+			}
+		} else {
+			found, findErr = listContainsValueWithCriteria(list, value, keySelector, comparer, context, name)
+		}
 		if findErr != nil {
 			return Value{}, fmt.Errorf("%s values item %d: %w", name, index, findErr)
 		}
