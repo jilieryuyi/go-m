@@ -65,6 +65,10 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			terminalErr = wrapped
 			return Value{}, false, terminalErr
 		}
+		// Iterator factories may acquire resources and cancel the caller while
+		// returning a usable cursor. Keep that cursor for the next demand, but
+		// do not advance it under the canceled context.
+		if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
 
 		if pendingRow == nil {
 			row, ok, nextErr := iterator.Next(callCtx)
@@ -86,6 +90,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 			pendingRow = &row
 		}
+		// Next may successfully yield a row while canceling the consumer.
+		// Retain the row and defer charging/callback execution until retry.
+		if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
 
 		if !pendingRowCharged {
 			if err := callCtx.consumeRows(1); err != nil {
