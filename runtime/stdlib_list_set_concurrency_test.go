@@ -174,3 +174,73 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 		})
 	}
 }
+
+
+func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
+	tests := []struct {
+		name string
+		operation string
+		inputs Value
+		want []string
+	}{
+		{
+			name: "intersect",
+			operation: "intersect",
+			inputs: ListValue(
+				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+				ListValue(NumberFromInt64(2), NumberFromInt64(3)),
+			),
+			want: []string{"2", "3"},
+		},
+		{
+			name: "difference",
+			operation: "difference",
+			inputs: ListValue(
+				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+				ListValue(NumberFromInt64(2)),
+			),
+			want: []string{"1", "3"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
+			if err != nil { t.Fatal(err) }
+
+			closedBeforeDemand, err := NewListIterator(result, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			active, err := NewListIterator(result, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			if err := closedBeforeDemand.Close(); err != nil { t.Fatalf("close before demand: %v", err) }
+			if err := closedBeforeDemand.Close(); err != nil { t.Fatalf("repeated close: %v", err) }
+			if _, ok, nextErr := closedBeforeDemand.NextWithContext(NewEvaluationContext()); nextErr != nil || ok {
+				t.Fatalf("closed cursor next = ok:%t err:%v; want stable EOF", ok, nextErr)
+			}
+
+			first, ok, nextErr := active.NextWithContext(NewEvaluationContext())
+			if nextErr != nil || !ok || first.String() != test.want[0] {
+				t.Fatalf("active first item = %v, ok:%t err:%v; want %s", first, ok, nextErr, test.want[0])
+			}
+
+			closedAfterDemand, err := NewListIterator(result, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			if _, ok, nextErr := closedAfterDemand.NextWithContext(NewEvaluationContext()); nextErr != nil || !ok {
+				t.Fatalf("secondary cursor first demand = ok:%t err:%v; want item", ok, nextErr)
+			}
+			if err := closedAfterDemand.Close(); err != nil { t.Fatalf("close after demand: %v", err) }
+
+			got := []string{first.String()}
+			for {
+				item, more, err := active.NextWithContext(NewEvaluationContext())
+				if err != nil { t.Fatalf("active cursor after other close: %v", err) }
+				if !more { break }
+				got = append(got, item.String())
+			}
+			if len(got) != len(test.want) { t.Fatalf("active results=%v, want %v", got, test.want) }
+			for i := range got {
+				if got[i] != test.want[i] { t.Fatalf("active results=%v, want %v", got, test.want) }
+			}
+			if err := active.Close(); err != nil { t.Fatalf("active close: %v", err) }
+		})
+	}
+}
