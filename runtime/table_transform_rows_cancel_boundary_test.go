@@ -45,7 +45,10 @@ func TestTableTransformRowsRetainsYieldedRowWhenSourceCancelsConsumer(t *testing
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			callbackCalls++
-			return args[0].Field("id")
+			value, found, fieldErr := args[0].FieldWithContext("id", NewEvaluationContext())
+			if fieldErr != nil { return Value{}, fieldErr }
+			if !found { return Value{}, errors.New("id field missing") }
+			return value, nil
 		},
 	})
 	result, err := tableTransformRows([]Value{TableValue(table), transform}, NewEvaluationContext())
