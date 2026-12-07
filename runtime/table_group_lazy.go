@@ -258,6 +258,7 @@ type localGroupStreamingIterator struct {
 	candidateKeyIndex int
 	candidateKeysReady bool
 	candidateCompareIndex int
+	candidateEquality *valueEqualityState
 	sourceDone bool
 	groupBoundary bool
 	done bool
@@ -389,6 +390,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
+	it.candidateEquality = nil
 	return nil
 }
 
@@ -498,10 +500,18 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		matched := true
 		for it.candidateCompareIndex < len(it.activeKeys) {
 			index := it.candidateCompareIndex
-			equal, err := valuesEqualWithContext(it.activeKeys[index], it.candidateKeys[index], context)
-			if err != nil { return Value{}, false, err }
-			// Equality can force lazy values or invoke context-aware semantics.
-			// Do not advance the comparison checkpoint on a canceled turn.
+			if it.candidateEquality == nil {
+				it.candidateEquality = newValueEqualityState(it.activeKeys[index], it.candidateKeys[index])
+			}
+			equal, err := it.candidateEquality.Next(context)
+			if err != nil {
+				// Preserve the nested comparison stack, table iterators, and
+				// retained-byte reservation across transient context failures.
+				// Re-running a one-shot equality helper here could reopen lazy
+				// values and repeat side effects after the outer row checkpoint.
+				return Value{}, false, err
+			}
+			it.candidateEquality = nil
 			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 			it.candidateCompareIndex++
 			if !equal { matched = false; break }
@@ -549,6 +559,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
+	if it.candidateEquality != nil { it.candidateEquality.finish(false); it.candidateEquality = nil }
 	it.active = false
 	it.activeKeys = nil
 	it.activeRows = nil
