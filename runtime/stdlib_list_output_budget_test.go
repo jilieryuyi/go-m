@@ -222,3 +222,68 @@ func TestListSplitBudgetsAllPublishedPageAndOuterSlots(t *testing.T) {
 		}
 	})
 }
+
+func TestListRangeOperationsBudgetPublishedOutputSlots(t *testing.T) {
+	tests := []struct {
+		name string
+		function string
+		args []Value
+		want string
+		outputSlots int64
+	}{
+		{
+			name: "InsertRange", function: "List.InsertRange",
+			args: []Value{ListValue(NumberFromInt64(1), NumberFromInt64(3)), NumberFromInt64(1), ListValue(NumberFromInt64(2))},
+			want: "{1, 2, 3}", outputSlots: 3,
+		},
+		{
+			name: "RemoveRange", function: "List.RemoveRange",
+			args: []Value{ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)), NumberFromInt64(1), NumberFromInt64(1)},
+			want: "{1, 3}", outputSlots: 2,
+		},
+		{
+			name: "ReplaceRange", function: "List.ReplaceRange",
+			args: []Value{ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)), NumberFromInt64(1), NumberFromInt64(1), ListValue(NumberFromInt64(8), NumberFromInt64(9))},
+			want: "{1, 8, 9, 3}", outputSlots: 4,
+		},
+	}
+	functions := standardListFunctions()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var function *NativeFunction
+			for _, candidate := range functions {
+				if candidate.Name == test.function {
+					function = candidate
+					break
+				}
+			}
+			if function == nil {
+				t.Fatalf("standard function %q not found", test.function)
+			}
+			exactBytes := test.outputSlots * 24
+			t.Run("exact budget", func(t *testing.T) {
+				ctx := NewEvaluationContextWithLimits(nil, 100, exactBytes)
+				result, err := function.Invoke(test.args, ctx)
+				if err != nil {
+					t.Fatalf("%s: %v", test.function, err)
+				}
+				if got := result.String(); got != test.want {
+					t.Fatalf("result = %s, want %s", got, test.want)
+				}
+				if got := ctx.BytesConsumed(); got != exactBytes {
+					t.Fatalf("charged bytes = %d, want %d", got, exactBytes)
+				}
+			})
+			t.Run("one byte under budget", func(t *testing.T) {
+				ctx := NewEvaluationContextWithLimits(nil, 100, exactBytes-1)
+				_, err := function.Invoke(test.args, ctx)
+				if !errors.Is(err, ErrEvaluationByteLimit) {
+					t.Fatalf("%s error = %v, want byte-limit error", test.function, err)
+				}
+				if got := ctx.BytesConsumed(); got != 0 {
+					t.Fatalf("charged bytes after rejected output reservation = %d, want 0", got)
+				}
+			})
+		})
+	}
+}
