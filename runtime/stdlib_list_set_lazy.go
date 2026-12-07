@@ -44,12 +44,13 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 					return Value{}, false, terminalErr
 				}
 				if !ok {
-					if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { return Value{}, false, closeErr }
+					if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
 					break
 				}
 				if candidate.Kind() != KindList {
 					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, ErrTypeMismatch)
-					return Value{}, false, finishListStreamIterator(&outer, wrapped, "List."+operation)
+					terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
+					return Value{}, false, terminalErr
 				}
 				if outerIndex == 0 {
 					first = candidate
@@ -100,7 +101,8 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			delegate, err = NewListIterator(result, callContext)
 			if err != nil {
 				prepared = false
-				return Value{}, false, err
+				terminalErr = err
+				return Value{}, false, terminalErr
 			}
 		}
 		item, ok, nextErr := delegate.NextWithContext(callContext)
@@ -110,7 +112,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			return Value{}, false, terminalErr
 		}
 		if !ok {
-			if closeErr := finishListStreamIterator(&delegate, nil, "List."+operation+" delegate"); closeErr != nil { return Value{}, false, closeErr }
+			if closeErr := finishListStreamIterator(&delegate, nil, "List."+operation+" delegate"); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
 		}
 		return item, ok, nil
 	}
