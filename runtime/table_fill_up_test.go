@@ -390,7 +390,7 @@ func TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce(t *testing.T
 		hasPendingRow: true,
 	}
 	if err := iterator.reserveRetainedBytes(ctx, 160); err != nil { t.Fatal(err) }
-	iterator.rowsCapacityBytes = 4 * int64(unsafe.Sizeof(Value{}))
+	iterator.rowsCapacityBytes = 64
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after Close = %d, want 0", got) }
 	if iterator.rows != nil || iterator.output != nil || iterator.hasPendingRow {
