@@ -1892,3 +1892,39 @@ func TestValueMatchesWideTableTypeUsesCompleteSchemaIndex(t *testing.T) {
 		t.Fatalf("wide table type check = (%v, %v), want true, nil", matches, err)
 	}
 }
+
+
+type p10485CancelAfterChecksContext struct {
+	context.Context
+	cancel context.CancelFunc
+	checks int
+	cancelAt int
+}
+
+func (ctx *p10485CancelAfterChecksContext) Err() error {
+	ctx.checks++
+	if ctx.checks >= ctx.cancelAt { ctx.cancel() }
+	return ctx.Context.Err()
+}
+
+func TestValueMatchesRecordTypeObservesCancellationDuringFieldIndexing(t *testing.T) {
+	const width = 128
+	actualFields := make([]RecordField, width)
+	for i := range actualFields {
+		actualFields[i] = RecordField{Name: fmt.Sprintf("field_%03d", i), Value: NumberFromInt64(int64(i))}
+	}
+	value, err := RecordValue(actualFields...)
+	if err != nil { t.Fatal(err) }
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hostContext := &p10485CancelAfterChecksContext{Context: base, cancel: cancel, cancelAt: 8}
+	ctx := NewEvaluationContextWithContext(hostContext)
+	expected := semantic.Type{Kind: semantic.TypeRecord, Open: true}
+	_, err = valueMatchesType(value, expected, ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("record type check error = %v, want cancellation during field indexing", err)
+	}
+	if hostContext.checks != hostContext.cancelAt {
+		t.Fatalf("context checks = %d, want stop at cancellation check %d", hostContext.checks, hostContext.cancelAt)
+	}
+}
