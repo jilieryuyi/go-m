@@ -6,6 +6,41 @@ import (
 	"testing"
 )
 
+func TestNestedJoinSingleComparerCancellationDoesNotPublishMatch(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	)
+
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelAfterMatch",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparerCalls++
+			cancel()
+			return NumberFromInt64(0), nil
+		},
+	})
+
+	ctx := NewEvaluationContextWithContext(host)
+	result, err := left.NestedJoin(ctx, right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("NestedJoin with single-candidate comparer cancellation error = %v; want context.Canceled (result=%v)", err, result)
+	}
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls = %d; want 1", comparerCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after comparer cancellation = %d; want 0", got)
+	}
+}
+
 func TestNestedJoinComparerCancellationReleasesResourcesAndRetries(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name: "id"}},
 		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
