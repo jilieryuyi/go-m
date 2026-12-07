@@ -4197,3 +4197,5 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - P10-546: implemented `List.Accumulate` as a source-order fold over the context-aware list iterator. Added numeric, text, empty-list, list-state, generated-source, argument/error, and row-budget coverage. Standard library version advanced to 84; test and CI validation remain pending.
 
 - P10-546 CI observation: exact-HEAD run `47819895695` completed in about four seconds with all five jobs failed, including the runner-only smoke test. Job logs are not available, so this remains an unexplained Actions/runner failure rather than an attributable source test result. No local Go test, race, or vet run is claimed.
+
+- Latest exact-HEAD CI run `47820326378` (HEAD `fb5549f6e9d5d7a882b94309bb85fa5f3179650b`) completed in about four seconds with all five jobs failed, including runner smoke. No job logs are available. CI remains an infrastructure-level unexplained failure; local tests/race/vet have not been executed.
