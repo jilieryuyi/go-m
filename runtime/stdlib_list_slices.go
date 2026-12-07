@@ -108,11 +108,7 @@ func listSliceFunctions() []*NativeFunction {
 			count := int64(1)
 			var err error
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.RemoveLastN count"); if err != nil { return Value{}, err } }
-			if count == 0 { return a[0], nil }
-			length, err := a[0].ListLengthWithContext(ctx)
-			if err != nil { return Value{}, fmt.Errorf("List.RemoveLastN length: %w", err) }
-			if count > length { count = length }
-			return listSliceView(a[0], 0, length-count), nil
+			return listRemoveLastNCountView(a[0], count, ctx)
 		}),
 		stdlibFunctionWithOptional("List.Skip", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
@@ -383,6 +379,41 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 		if scanIndex < 0 { scanComplete = true }
 		if !scanComplete { return Value{}, false, nil }
 		if outputIndex >= prefixLength { return Value{}, false, nil }
+		item, err := source.ListItem(callContext, outputIndex)
+		if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err) }
+		outputIndex++
+		return item, true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+
+// listRemoveLastNCountView defers dynamic suffix discovery until the returned
+// list is consumed. Known-length lists can use a zero-copy lazy prefix view.
+func listRemoveLastNCountView(source Value, count int64, context *EvaluationContext) (Value, error) {
+	if count == 0 { return source, nil }
+	if length, known := source.ListLength(); known {
+		if count > length { count = length }
+		return listSliceView(source, 0, length-count), nil
+	}
+	if context == nil { context = NewEvaluationContext() }
+	generator := &listGeneratorData{}
+	lengthKnown := false
+	var outputCount int64
+	var outputIndex int64
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if callContext == nil { callContext = context }
+		if callContext == nil { callContext = NewEvaluationContext() }
+		if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+		if !lengthKnown {
+			length, err := source.ListLengthWithContext(callContext)
+			if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN length: %w", err) }
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+			if count > length { count = length }
+			outputCount = length - count
+			lengthKnown = true
+		}
+		if outputIndex >= outputCount { return Value{}, false, nil }
 		item, err := source.ListItem(callContext, outputIndex)
 		if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err) }
 		outputIndex++
