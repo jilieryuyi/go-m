@@ -127,3 +127,98 @@ func TestTableViewIsRegisteredAsBinaryFunction(t *testing.T) {
 	value, found := module.Field("View")
 	if !found || value.Kind() != KindFunction { t.Fatalf("Table.View=%v found=%t, want function", value, found) }
 }
+
+
+func TestTableViewCommitsOnAccessBeforeCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	accessCalls, rowCalls := 0, 0
+	onAccess := FunctionValue(&NativeFunction{
+		Name: "test.OnAccessCancel",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			accessCalls++
+			cancel()
+			return NullValue(), nil
+		},
+	})
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.GetRowsAfterAccessCancel",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			rowCalls++
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if accessCalls != 1 || rowCalls != 0 {
+		t.Fatalf("after canceled OnAccess: access=%d GetRows=%d, want 1/0", accessCalls, rowCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+	}
+	if accessCalls != 1 || rowCalls != 1 {
+		t.Fatalf("after retry: access=%d GetRows=%d, want 1/1", accessCalls, rowCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTableViewRetainsGetRowsResultBeforeCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	rowCalls := 0
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.GetRowsCancel",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			rowCalls++
+			cancel()
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if rowCalls != 1 {
+		t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+	}
+	if rowCalls != 1 {
+		t.Fatalf("GetRows calls after retry=%d, want exactly 1", rowCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
