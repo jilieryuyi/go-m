@@ -139,6 +139,8 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if err != nil { return zero, fmt.Errorf("digest source WAL manifest before rotation: %w", err) }
 	targetManifestHash, err := WALManifestDigestV1(next)
 	if err != nil { return zero, fmt.Errorf("digest target WAL manifest before rotation: %w", err) }
+	activeCreationToken, err := newWALActiveCreationTokenV1()
+	if err != nil { return zero, err }
 	intentNow := time.Now().UTC()
 	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
@@ -147,6 +149,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		SourceGeneration: current.Generation, TargetGeneration: current.Generation + 1,
 		Sealed: sealed, SourceManifestHash: sourceManifestHash, TargetManifestHash: targetManifestHash,
 		NextActiveSegmentID: nextActiveID, NextActiveFileName: nextActiveFileName,
+		ActiveCreationToken: activeCreationToken,
 		CreatedAt: intentNow, UpdatedAt: intentNow,
 	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
@@ -154,6 +157,9 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	}
 	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, nextActiveID, nextActiveFileName); err != nil {
 		return zero, fmt.Errorf("create replacement active WAL segment: %w", err)
+	}
+	if err := persistWALActiveCreationOwnerV1(directory, nextActiveFileName, activeCreationToken); err != nil {
+		return zero, fmt.Errorf("persist replacement active ownership proof (files and Prepared intent retained): %w", err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
