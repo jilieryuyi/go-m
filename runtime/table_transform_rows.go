@@ -25,6 +25,8 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	transform := args[1]
 	var pendingRow *Value
 	pendingRowCharged := false
+	var pendingResult Value
+	hasPendingResult := false
 
 	openIterator := func() error {
 		if iterator != nil {
@@ -105,17 +107,28 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 			pendingRowCharged = true
 		}
-		result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
-		if transformErr != nil {
-			wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
-			if isTransientEvaluationError(transformErr) {
-				return Value{}, false, wrapped
+		if !hasPendingResult {
+			result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
+			if transformErr != nil {
+				wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
+				if isTransientEvaluationError(transformErr) {
+					return Value{}, false, wrapped
+				}
+				pendingRow = nil
+				pendingRowCharged = false
+				terminalErr = errors.Join(wrapped, closeIterator())
+				return Value{}, false, terminalErr
 			}
-			pendingRow = nil
-			pendingRowCharged = false
-			terminalErr = errors.Join(wrapped, closeIterator())
-			return Value{}, false, terminalErr
+			pendingResult = result
+			hasPendingResult = true
 		}
+		// A callback may return a valid value while canceling its caller.
+		// Retain the completed result so retry publishes it without invoking
+		// user code twice.
+		if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
+		result := pendingResult
+		pendingResult = Value{}
+		hasPendingResult = false
 		pendingRow = nil
 		pendingRowCharged = false
 		return result, true, nil
