@@ -1,3 +1,7 @@
+## P10-769 — Table.View iterator Close lifecycle and cleanup errors
+
+Cover explicit and implicit Close, lazy handler suppression, idempotency, and cleanup-error propagation. Next test simultaneous evaluation and cleanup failures, ensuring the primary error is preserved and Close is invoked once; then retry local and exact-HEAD validation.
+
 ## P10-768 — Table.View cancellation precedence across callback forms
 
 Cover closure-backed panics, M Error values, and permanent panic caching when no cancellation occurs. Regression-only. Next audit iterator Close and terminal-state transitions after initialization failures, then restore local and exact-HEAD validation.
