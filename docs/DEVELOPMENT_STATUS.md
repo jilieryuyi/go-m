@@ -1,3 +1,11 @@
+## P10-443 — Exercise recursive JSON key canonicalization boundaries
+
+- Expanded strict recovery Journal JSON tests beyond the initial duplicated top-level fingerprint case.
+- Added cases for unique nested objects, duplicate top-level keys, duplicate nested keys, duplicates inside array elements, escaped-equivalent keys (for example `a` and `\u0061`), trailing JSON values, and truncated objects.
+- These cases verify the token walk rejects ambiguous keys after JSON string unescaping, not merely byte-identical key spellings.
+- Test commits: `18e4b11cfed84ec224409ab792bafd7abc3ec336`, `4bfaa65d9f4180a236d74b07850876759b9683c0`, `63848c03d01157ba4d1d6b462a4e5d7d8f2f158e`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI are not verified. No passing result is claimed.
+
 ## P10-442 — Reject duplicate keys in WAL recovery journals
 
 - Added a strict JSON token-validation pass before typed Journal decoding. Duplicate keys are rejected recursively at every object depth, preventing encoding/json's last-key-wins behavior from making durable identity fields ambiguous.
