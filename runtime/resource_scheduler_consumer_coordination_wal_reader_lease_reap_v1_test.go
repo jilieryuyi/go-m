@@ -72,8 +72,9 @@ func TestReapExitedWALReaderLeaseV1(t *testing.T) {
   if time.Now().After(deadline) { _=command.Process.Kill(); _=command.Wait(); t.Fatal("reader helper did not become ready") }
   time.Sleep(5*time.Millisecond)
  }
- if err:=os.WriteFile(release,[]byte("release"),0600);err!=nil { t.Fatal(err) }
- if err:=command.Wait();err!=nil { t.Fatalf("gate helper failed: %v",err) }
+ // Terminate the helper without releasing its lease to model a process crash.
+ if err:=command.Process.Kill();err!=nil { t.Fatalf("kill reader helper: %v",err) }
+ if err:=command.Wait();err==nil { t.Fatal("reader helper unexpectedly exited cleanly before crash simulation") }
  report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
  if err!=nil { t.Fatal(err) }
  if report.Removed!=1 || report.Skipped!=0 { t.Fatalf("unexpected reap report: %+v",report) }
