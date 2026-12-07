@@ -1,3 +1,12 @@
+## P10-564 — Cleanup of permanently aborted snapshots
+
+Added explicit recursive cleanup for `distinctSnapshotState`. Permanent
+snapshot failures in the List.Intersect / List.Difference streaming path now
+release nested iterators, pending children, source values, and partial output
+buffers. Transient cancellation and budget failures retain resumable state.
+Added nested-source cleanup regression coverage. Runtime validation remains
+outstanding pending a functioning CI runner.
+
 ## P10-563 — Sticky terminal errors across set filters
 
 The lazy outer collector and first-input stream used by `List.Intersect` and
