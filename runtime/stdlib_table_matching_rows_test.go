@@ -92,3 +92,30 @@ func TestStandardLibraryMatchingRowsWithComparer(t *testing.T) {
 		t.Fatalf("replace with comparer = %s, want %s", got, want)
 	}
 }
+
+
+func TestStandardLibraryMatchingRowsUsesNestedRecordEquality(t *testing.T) {
+	remove := `Table.ToRecords(Table.RemoveMatchingRows(
+		Table.FromRecords({
+			[key = [inner = 7], label = "remove"],
+			[key = [inner = 8], label = "keep"]
+		}),
+		{[key = [inner = 7]]},
+		{"key"}
+	))`
+	if got, want := evalWithStandardLibrary(t, remove).String(), `{[key = [inner = 8], label = "keep"]}`; got != want {
+		t.Fatalf("nested-record remove = %s, want %s", got, want)
+	}
+
+	replace := `Table.ToRecords(Table.ReplaceMatchingRows(
+		Table.FromRecords({
+			[key = [inner = 7], label = "before"],
+			[key = [inner = 8], label = "keep"]
+		}),
+		{{[key = [inner = 7]], [key = [inner = 9], label = "after"]}},
+		{"key"}
+	))`
+	if got, want := evalWithStandardLibrary(t, replace).String(), `{[key = [inner = 9], label = "after"], [key = [inner = 8], label = "keep"]}`; got != want {
+		t.Fatalf("nested-record replace = %s, want %s", got, want)
+	}
+}
