@@ -63,8 +63,8 @@ func TestListTransformManyBudgetsBothCallbackArgumentTuplesAndRetries(t *testing
 	})
 	value := listTransformManyValue(ListValue(NumberFromInt64(1)), collection, selector, nil)
 
-	// The collection callback consumes 24 bytes. The result callback needs
-	// another 48, so 71 bytes admits the first callback but rejects the second.
+	// The collection callback consumes one Value slot. The result callback
+	// needs two more slots, so a budget one byte below three slots rejects it.
 	valueBytes := int64(unsafe.Sizeof(Value{}))
 	limited := NewEvaluationContextWithLimits(nil, 10, 3*valueBytes-1)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
@@ -101,14 +101,15 @@ func TestListViewTransformBudgetsCallbackArgument(t *testing.T) {
 		},
 	})
 	value := listViewValue(ListValue(NumberFromInt64(4)), 0, 1, 1, &transform)
-	limited := NewEvaluationContextWithLimits(nil, 10, 23)
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited view transform error = %v, want byte-limit error", err)
 	}
 	if calls != 0 {
 		t.Fatalf("view callback calls after rejection = %d, want 0", calls)
 	}
-	admitted := NewEvaluationContextWithLimits(nil, 10, 24)
+	admitted := NewEvaluationContextWithLimits(nil, 10, valueBytes)
 	item, err := value.ListItem(admitted, 0)
 	if err != nil || item.String() != "4" {
 		t.Fatalf("view transform result = %v, %v; want 4", item, err)
