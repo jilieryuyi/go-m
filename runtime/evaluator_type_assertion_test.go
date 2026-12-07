@@ -30,6 +30,31 @@ func TestEvaluatorMAsAndIsTypeOperators(t *testing.T) {
 	}
 }
 
+func TestEvaluatorMAsAndIsSupportCompositeTypes(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: "{1, 2, 3} is {number}", want: "true"},
+		{source: "{1, \"x\"} is {number}", want: "false"},
+		{source: "{} is {number}", want: "true"},
+		{source: "let f = (x as number) as number => x in f as function (x as number) as number", want: "<function>"},
+		{source: "let f = (x as number) as number => x in f is function (x as number) as number", want: "true"},
+		{source: "let f = (x as number) as number => x in f is function (x as text) as number", want: "false"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got, err := evaluateSource(t, test.source)
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("evaluate %q = %s, want %s", test.source, got.String(), test.want)
+			}
+		})
+	}
+}
+
 func TestEvaluatorAsRejectsNonConformingValue(t *testing.T) {
 	_, err := evaluateSource(t, "\"not a number\" as number")
 	if !errors.Is(err, ErrTypeMismatch) {
