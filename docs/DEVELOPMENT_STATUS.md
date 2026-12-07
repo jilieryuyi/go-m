@@ -66,6 +66,18 @@
 
 # Development Status
 
+## P10-435 — Cross-process stale-temp cleanup serialization
+
+- Extended the WAL lifecycle-gate subprocess helper with a cleanup role that acquires the same persistent flock before invoking stale journal-temp cleanup.
+- Added a regression that creates an eligible stale temp file, starts a separate process holding the lifecycle gate, then starts the cleanup process.
+- The cleaner emits a start marker before attempting the gate. The parent verifies cleanup has started but has not completed and the stale file remains while the holder retains the lock.
+- After the holder releases the gate, the cleaner must complete, and the stale temp must be removed.
+- This verifies the cleanup caller's cross-process serialization contract; it does not claim protection from non-cooperating processes that bypass the gate.
+- Test commits: c620638867231b266e2ac81df1ab8230f061ea41 and 2b35064781d5b5ec529a145c6ca11becfda0700c.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI are not yet verified. No passing result is claimed.
+- See [P10-435](P10-435.md).
+
+
 ## P10-434 — Abort WAL recovery when stale-temp cleanup durability is uncertain
 
 - Added an instance-scoped directory-sync seam to stale journal-temp cleanup; production still uses the standard directory-sync implementation.
