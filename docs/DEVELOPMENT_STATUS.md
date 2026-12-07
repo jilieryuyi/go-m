@@ -3,7 +3,7 @@
 - Added a file-backed end-to-end regression: migrate a legacy V1 prepared journal, inject directory-sync failure after rename, then invoke the recovery path again.
 - Verifies the visible V2 journal resumes to complete without changing Operation ID and retains the timestamps-estimated provenance.
 - Commit: f08d8d60a4451fdd9d71ad5cf21f548cc08a4f6a (test); P10-411 record: 4a2cb7e73b548a47f31e1a3bc35fa93267aa46ef.
-- Exact-HEAD CI and local Go formatting/tests/race/vet are pending; no passing result is claimed.
+- Exact-commit GitHub Actions run #14025 for test commit f08d8d60 completed with all five jobs marked failed; no step records or logs were available, so the cause is unknown. Local Go formatting/tests/race/vet were not run; no passing result is claimed.
 - See [P10-411](P10-411.md).
 
 ## P10-410 — WAL recovery journal atomic publication fault matrix
