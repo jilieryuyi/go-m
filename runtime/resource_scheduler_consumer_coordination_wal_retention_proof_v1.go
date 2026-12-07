@@ -9,8 +9,9 @@ import (
 )
 
 // ResourceRecoveryTaskConsumerWALRetentionProofV1 is an immutable audit result.
-// It proves that every frame in one checkpointed WAL prefix has a matching
-// authoritative fenced effect in one coordination snapshot revision.
+// It proves both that every frame in the audited WAL range has a matching
+// authoritative fenced effect and that observed tasks have no orphan WAL-backed
+// effects in that range, using one coordination snapshot revision.
 // It does not itself authorize deletion or truncation.
 type ResourceRecoveryTaskConsumerWALRetentionProofV1 struct {
 	StreamID string
@@ -81,27 +82,37 @@ func (index resourceRecoveryTaskConsumerWALEffectIndexV1) lookup(
 }
 
 
- // validateResourceRecoveryTaskConsumerWALReverseEffectsV1 checks the reverse
- // direction: every checkpoint-range WAL effect for a task observed in this
- // stream must have a corresponding frame in the supplied prefix/suffix.
- // Legacy non-WAL effects (WALSequence == 0) are intentionally excluded.
+// validateResourceRecoveryTaskConsumerWALReverseEffectsV1 checks the reverse
+// direction: every checkpoint-range WAL effect for a task observed in this
+// stream must have a corresponding frame in the supplied prefix/suffix.
+// Legacy non-WAL effects (WALSequence == 0) are intentionally excluded.
 func validateResourceRecoveryTaskConsumerWALReverseEffectsV1(
- effects []ResourceRecoveryTaskConsumerFencedEffect,
- observedTasks map[resourceRecoveryTaskConsumerTaskKey]struct{},
- matched map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{},
- afterSequence, throughSequence uint64,
+	effects []ResourceRecoveryTaskConsumerFencedEffect,
+	observedTasks map[resourceRecoveryTaskConsumerTaskKey]struct{},
+	matched map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{},
+	afterSequence, throughSequence uint64,
 ) error {
- for i := range effects {
-  effect := &effects[i]
-  if effect.WALSequence == 0 || effect.WALSequence <= afterSequence || effect.WALSequence > throughSequence { continue }
-  task := resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}
-  if _, observed := observedTasks[task]; !observed { continue }
-  key := resourceRecoveryTaskConsumerWALEffectKeyV1{groupID: effect.GroupID, taskID: effect.TaskID, sequence: effect.WALSequence}
-  if _, exists := matched[key]; !exists {
-   return fmt.Errorf("coordination WAL effect %q for task %q at sequence %d has no matching frame in the supplied WAL range", effect.EffectID, effect.TaskID, effect.WALSequence)
-  }
- }
- return nil
+	for i := range effects {
+		effect := &effects[i]
+		if effect.WALSequence == 0 || effect.WALSequence <= afterSequence ||
+			effect.WALSequence > throughSequence {
+			continue
+		}
+		task := resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}
+		if _, observed := observedTasks[task]; !observed {
+			continue
+		}
+		key := resourceRecoveryTaskConsumerWALEffectKeyV1{
+			groupID: effect.GroupID, taskID: effect.TaskID, sequence: effect.WALSequence,
+		}
+		if _, exists := matched[key]; !exists {
+			return fmt.Errorf(
+				"coordination WAL effect %q for task %q at sequence %d has no matching frame in the supplied WAL range",
+				effect.EffectID, effect.TaskID, effect.WALSequence,
+			)
+		}
+	}
+	return nil
 }
 
 // BuildRetentionProof audits the exact checkpointed prefix against one
