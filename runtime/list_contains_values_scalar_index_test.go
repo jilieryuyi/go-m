@@ -72,3 +72,48 @@ func TestListContainsValuesCompositeSourceUsesStructuralFallback(t *testing.T) {
 		t.Fatalf("composite ContainsAll = %s, want true", result.String())
 	}
 }
+
+
+func TestListEquationCriteriaPairDoesNotChargeMaterializationBytes(t *testing.T) {
+	selector := FunctionValue(&NativeFunction{
+		Name: "IdentityKey",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0], nil
+		},
+	})
+	comparer := FunctionValue(&NativeFunction{
+		Name: "EqualKey",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return NumberFromInt64(0), nil
+		},
+	})
+	context := NewEvaluationContextWithLimits(nil, 100, 0)
+	key, compare, err := listEquationCriteriaFunctions(ListValue(selector, comparer), context, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key.Kind() != KindFunction || compare.Kind() != KindFunction {
+		t.Fatalf("criteria kinds = (%v, %v), want functions", key.Kind(), compare.Kind())
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("criteria parsing consumed %d bytes, want 0", got)
+	}
+}
+
+func TestListEquationCriteriaPairRejectsWrongArityWithoutMaterializing(t *testing.T) {
+	selector := FunctionValue(&NativeFunction{
+		Name: "IdentityKey",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) { return args[0], nil },
+	})
+	for _, criteria := range []Value{
+		ListValue(selector),
+		ListValue(selector, selector, selector),
+	} {
+		if _, _, err := listEquationCriteriaFunctions(criteria, NewEvaluationContext(), "test"); err == nil {
+			t.Fatalf("expected invalid criteria arity for %s", criteria.String())
+		}
+	}
+}
