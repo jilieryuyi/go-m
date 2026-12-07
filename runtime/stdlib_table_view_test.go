@@ -1012,9 +1012,11 @@ func TestTableViewGetRowsTransientErrorRetriesWithoutOpeningIterator(t *testing.
 	source := tableViewTestSource(t)
 	getRowsCalls := 0
 	factoryCalls := 0
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(23)})
+	if err != nil { t.Fatal(err) }
 	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
 		factoryCalls++
-		return &tableViewRetryIterator{}, nil
+		return &tableViewRetryIterator{row: row}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	getRows := FunctionValue(&NativeFunction{Name: "test.retryGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
