@@ -4548,3 +4548,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added cross-API First/Last/All regression coverage and an All-mode output-budget test.
 - No public API inventory change; StandardLibraryVersion remains 90.
 - Exact-HEAD Go tests and hosted CI are not verified.
+
+
+## P10-557 — Table.ExpandListColumn cancellation handoff
+
+- Added a cancellation check immediately after the upstream table iterator yields an outer row. The row is first retained in the expansion iterator, then cancellation is returned before list initialization, item reads, or output-row construction.
+- This preserves the single-consumer cursor invariant: a source read that completes concurrently with consumer cancellation is neither lost nor repeated; a fresh evaluation context can resume expansion from the retained row.
+- Added a focused regression covering cancellation during the source-row read, subsequent two-item resumption, exactly-once upstream advancement, and exactly-once close.
+- This is a narrow runtime reliability fix; it does not increase the M language compatibility estimate or standard-library inventory version (90).
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
