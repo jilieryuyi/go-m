@@ -4119,3 +4119,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Fixed the successful-`next`-callback cancellation boundary: the new state is committed before the post-callback cancellation is surfaced, so a fresh consumer resumes at condition evaluation without repeating a completed state transition.
 - This is a narrow lazy-runtime correctness improvement, not a broad language-compatibility milestone. Retain the conservative whole-project estimate at approximately 38% (plausible range 33–43%, low confidence); the capability-weighted inventory remains approximately 40.75% before the existing uncertainty discount.
 - P10-537 code and regression test are committed. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; do not count the regression as validated until those checks run.
+
+
+## 2026-12-07 P10-538 — List.Generate callback result commit matrix
+
+- Extended success-before-cancellation publication to initial, condition (including terminal false), and selector callbacks; selector output is retained across a transient cancellation and reused on retry. The next-state commit rule from P10-537 remains.
+- Added condition/selector cancellation regressions and strengthened initial cancellation coverage to require one invocation after successful completion.
+- This is focused runtime reliability work, not a broad compatibility milestone. Keep the conservative whole-project estimate at approximately 38% (33–43%, low confidence); do not increase it based on this batch.
+- Source and tests are committed but exact-HEAD formatting, focused/full tests, race, vet, and CI have not been verified.
