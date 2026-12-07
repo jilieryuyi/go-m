@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 // ResourceRecoveryTaskConsumerCoordinationSnapshotV2 is the multi-lease
@@ -203,6 +205,12 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 		if (stream.WALInstanceID == "") != (stream.WALPath == "") {
 			return fmt.Errorf("WAL stream %q has incomplete file identity binding", streamID)
+		}
+		if stream.WALInstanceID != "" {
+			decoded, err := hex.DecodeString(stream.WALInstanceID)
+			if err != nil || len(decoded) != 32 || stream.WALInstanceID != strings.ToLower(stream.WALInstanceID) {
+				return fmt.Errorf("WAL stream %q has malformed file instance identity", streamID)
+			}
 		}
 		if stream.WALPath != "" && (!filepath.IsAbs(stream.WALPath) || filepath.Clean(stream.WALPath) != stream.WALPath) {
 			return fmt.Errorf("WAL stream %q has non-canonical WAL path", streamID)
