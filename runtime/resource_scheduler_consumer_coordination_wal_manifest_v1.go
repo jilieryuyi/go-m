@@ -394,3 +394,16 @@ func EqualWALManifestBytes(a, b ResourceRecoveryTaskConsumerWALManifestV1) bool 
 func WALSegmentDigestHex(segment ResourceRecoveryTaskConsumerWALSegmentV1) string {
 	return hex.EncodeToString(segment.SHA256[:])
 }
+
+ 
+// WALManifestDigestV1 returns the SHA-256 digest of the canonical JSON
+// representation used by the durable manifest store. Struct field order and
+// encoding/json's deterministic map handling make this stable for this schema.
+func WALManifestDigestV1(manifest ResourceRecoveryTaskConsumerWALManifestV1) ([32]byte, error) {
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil {
+		return [32]byte{}, fmt.Errorf("validate WAL manifest for digest: %w", err)
+	}
+	data, err := json.Marshal(manifest)
+	if err != nil { return [32]byte{}, fmt.Errorf("encode WAL manifest for digest: %w", err) }
+	return sha256.Sum256(data), nil
+}
