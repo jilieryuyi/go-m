@@ -245,3 +245,24 @@ func TestRetainedByteReservationConcurrentLifecycleLinearization(t *testing.T) {
 		}
 	}
 }
+
+func TestRetainedByteReservationDetachPreservesChargeWithoutOwner(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(72); err != nil { t.Fatal(err) }
+	reservation.Detach()
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("context bytes after Detach = %d, want emitted-value charge 72", got)
+	}
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("detached token owns %d bytes, want 0", got)
+	}
+	reservation.Release()
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("Release after Detach refunded caller-owned bytes: got %d, want 72", got)
+	}
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("detached token unexpectedly accepted another reservation")
+	}
+}
+
