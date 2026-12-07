@@ -218,3 +218,28 @@ func TestMatchingRowsComparerReservesArgumentsBeforeCallback(t *testing.T) {
 		t.Fatalf("comparer calls = %d, want 0", calls)
 	}
 }
+
+
+func TestMatchingRowsReservesRuleStorageBeforeAllocation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	ctx := NewEvaluationContextWithLimits(nil, 10, ruleBytes-1)
+	if _, err := prepareMatchingRowRules([]TableColumn{{Name: "id"}}, []Value{row}, TextValue("id"), false, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("matching-row preparation error = %v, want byte-limit error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected rule reservation = %d, want 0", got)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, ruleBytes)
+	rules, err := prepareMatchingRowRules([]TableColumn{{Name: "id"}}, []Value{row}, TextValue("id"), false, allowed)
+	if err != nil {
+		t.Fatalf("matching-row preparation at exact rule budget: %v", err)
+	}
+	if len(rules) != 1 {
+		t.Fatalf("prepared rules = %d, want 1", len(rules))
+	}
+	if got := allowed.BytesConsumed(); got != ruleBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, ruleBytes)
+	}
+}
