@@ -302,3 +302,17 @@ func TestWALCoordinationLockV1VerifyDetectsMissingAndReplacedPath(t *testing.T) 
 		if string(data) != "replacement" { t.Fatalf("replacement path changed: %q", data) }
 	})
 }
+
+func TestWALCoordinationLockV1VerifyPreservesFilesystemErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil { t.Fatal(err) }
+	injected := errors.New("injected lstat permission failure")
+	lock.ops.lstat = func(string) (os.FileInfo, error) { return nil, injected }
+	if err := lock.verify(); !errors.Is(err, injected) {
+		t.Fatalf("verify did not preserve filesystem error: %v", err)
+	}
+	if err := lock.release(); !errors.Is(err, injected) {
+		t.Fatalf("release did not preserve filesystem error: %v", err)
+	}
+}
