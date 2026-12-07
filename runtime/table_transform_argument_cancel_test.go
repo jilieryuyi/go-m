@@ -14,7 +14,7 @@ func TestTransformColumnsObservesCancellationBeforeOperationListInspection(t *te
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
 	ctx := NewEvaluationContextWithContext(host)
-	operations := ListValue(ListValue(TextValue("amount"), NumberValueFromInt64(0)))
+	operations := ListValue(ListValue(TextValue("amount"), NumberFromInt64(0)))
 
 	_, err = tableTransformColumns([]Value{TableValue(table), operations}, ctx)
 	if !errors.Is(err, context.Canceled) {
