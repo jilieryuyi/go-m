@@ -1409,3 +1409,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-522 — List Generator terminal lifecycle and retry semantics](docs/P10-522.md)
 
 - [P10-523 — List Generator producer handoff after cancellation](docs/P10-523.md)
+
+- [P10-524 — Concurrent Generator index ordering and terminal publication](docs/P10-524.md)
