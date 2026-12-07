@@ -29280,3 +29280,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 ## P10-546 exact-HEAD CI result
 
 - Latest exact-HEAD run `47820326378` for `fb5549f6e9d5d7a882b94309bb85fa5f3179650b` completed in about four seconds; all five jobs failed, including the runner-only smoke job. This is consistent with the preceding runs and still provides no source-level diagnostic. The GitHub job-log endpoint has not yielded logs. Do not interpret this as evidence that `List.Accumulate` tests failed specifically; local Go validation remains outstanding.
+
+
+## P10-551 — List membership equation criteria
+
+- Implemented optional equation criteria for `List.Contains`, `List.ContainsAll`, and `List.ContainsAny`: default structural equality, unary key selectors, binary three-way comparers, and selector/comparer pairs.
+- Preserved iterator-backed traversal, short-circuiting, callback error propagation, cancellation checks, and iterator cleanup; added M-source regression coverage and advanced the standard-library version from 86 to 88.
+- Implementation notes: [P10-551](P10-551.md).
+- Exact-HEAD `gofmt`, compilation, focused/full tests, race, vet, and CI are not verified. The recent Actions runs have not exposed actionable job steps/logs; no passing result is claimed.
