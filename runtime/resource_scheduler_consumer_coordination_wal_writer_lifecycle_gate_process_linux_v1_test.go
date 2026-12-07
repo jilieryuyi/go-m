@@ -3,11 +3,9 @@
 package runtime
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -89,13 +87,9 @@ func TestWALWriterLifecycleGateSerializesSeparateProcessesV1(t *testing.T) {
 	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
 
 	contender := startWALJournalHelperV1(t, "contender", dir, "")
-	select {
-	case <-time.After(150 * time.Millisecond):
-		if _, err := os.Stat(filepath.Join(dir, "contender.acquired")); err == nil {
-			t.Fatal("second process acquired lifecycle gate while holder retained it")
-		}
-	case <-time.After(0):
-		t.Fatal("unreachable")
+	time.Sleep(150 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(dir, "contender.acquired")); err == nil {
+		t.Fatal("second process acquired lifecycle gate while holder retained it")
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "holder.release"), []byte("release"), 0600); err != nil { t.Fatal(err) }
@@ -126,7 +120,7 @@ func TestWALRecoveryJournalConcurrentProcessUpdatesPreserveOperationIDV1(t *test
 		commands = append(commands, startWALJournalHelperV1(t, "journal-writer", dir, id))
 	}
 	for i, cmd := range commands {
-		if err := cmd.Wait(); err != nil { t.Fatalf("writer %s exited with error: %v", strconv.Itoa(i), err) }
+		if err := cmd.Wait(); err != nil { t.Fatalf("writer %d exited with error: %v", i, err) }
 	}
 	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
 	if err != nil { t.Fatal(err) }
@@ -137,5 +131,4 @@ func TestWALRecoveryJournalConcurrentProcessUpdatesPreserveOperationIDV1(t *test
 	if got.PID != journal.PID || got.RecordedStartTicks != journal.RecordedStartTicks || got.RecordedBootID != journal.RecordedBootID {
 		t.Fatalf("journal identity mutated during concurrent writes: %+v", got)
 	}
-	_ = fmt.Sprintf("%d", writers)
 }
