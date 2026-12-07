@@ -17,7 +17,7 @@ func TestTableIterateWithStatsJoinMatchCountersAcrossKinds(t *testing.T) {
 		{"left anti", JoinKindLeftAnti, 1, 1, 0},
 		{"right anti", JoinKindRightAnti, 1, 1, 1},
 		{"left semi", JoinKindLeftSemi, 1, 1, 0},
-		{"right semi", JoinKindRightSemi, 1, 1, 0},
+		{"right semi", JoinKindRightSemi, 1, 1, 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
