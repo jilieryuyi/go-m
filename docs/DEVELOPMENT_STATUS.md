@@ -29171,3 +29171,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 ### P10-538 CI observation
 
 - Exact-HEAD push workflow `47812907026` completed with all five jobs marked failed. GitHub's job-log downloads returned `BlobNotFound` for all five jobs, so no actionable step-level diagnosis is available. The root cause is unknown; do not attribute the failures to the P10-538 source changes without evidence. No test pass is claimed.
+
+
+## P10-539 — Nested List.Generate pipeline cancellation, budgets, and same-index consumers
+
+- Added source-level M coverage for `List.FirstN(List.Transform(List.Generate(...)))` and cancellation after a successful selector. The test resumes through the nested lazy pipeline and verifies the selector is not re-executed.
+- Added nested Row Budget and Byte Budget interruption/retry coverage around the generator selector.
+- Added 24 concurrent consumers requesting the same nested output index and asserts one initial, condition, and selector invocation with identical published results.
+- These tests exercise composition through the public evaluator rather than only direct `listGenerateValue` callbacks. Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified until the workflow runs.
