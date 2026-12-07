@@ -4565,3 +4565,7 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added separate outer-source and nested-source regressions. Each cancels from inside a successful Next, verifies the corresponding pending row is retained, resumes with a fresh context, and asserts exactly-once source advancement and cleanup.
 - This aligns the table-expansion iterator with the pending-row handoff contract established for Table.ExpandListColumn in P10-557. It does not change M compatibility or standard-library inventory version (90).
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI remain unverified. No passing result is claimed.
+
+### P10-558 CI observation
+
+- Exact-HEAD workflow run 47881915741 failed in all five jobs. A failed-job rerun (attempt 2) also failed in all five jobs; every job again exposed zero execution steps. The run therefore remains non-diagnostic and does not establish whether the Go source or tests pass. No validation success is claimed.
