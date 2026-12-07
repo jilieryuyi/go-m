@@ -19,6 +19,15 @@ func (fields recordFingerprintFields) Len() int           { return len(fields) }
 func (fields recordFingerprintFields) Less(i, j int) bool { return fields[i].Name < fields[j].Name }
 func (fields recordFingerprintFields) Swap(i, j int)      { fields[i], fields[j] = fields[j], fields[i] }
 
+func recordFingerprintFieldsAreSorted(fields []RecordField) bool {
+	for index := 1; index < len(fields); index++ {
+		if fields[index].Name < fields[index-1].Name {
+			return false
+		}
+	}
+	return true
+}
+
 
 // rationalFingerprintStringUpperBound estimates the decimal bytes needed by
 // RatString without materializing that string. 30103/100000 is a strict
@@ -227,19 +236,25 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			// without mutating the immutable-by-convention Value.
 			// Sorting needs a shallow field slice. Reserve its backing storage before
 			// copying so large Records cannot bypass the evaluation byte limit.
-			if context != nil && len(current.record) > 0 {
-				count := int64(len(current.record))
-				if count > int64(^uint64(0)>>1)/distinctFingerprintRecordFieldScratchBytes {
-					fingerprintErr = ErrEvaluationByteLimit
-					return false
+			fields := current.record
+			if !recordFingerprintFieldsAreSorted(fields) {
+				// The common canonical case needs no sorting copy. For an
+				// out-of-order Record, reserve scratch before making the shallow
+				// copy so the byte limit still covers the actual allocation.
+				if context != nil && len(fields) > 0 {
+					count := int64(len(fields))
+					if count > int64(^uint64(0)>>1)/distinctFingerprintRecordFieldScratchBytes {
+						fingerprintErr = ErrEvaluationByteLimit
+						return false
+					}
+					if err := context.consumeBytes(count * distinctFingerprintRecordFieldScratchBytes); err != nil {
+						fingerprintErr = err
+						return false
+					}
 				}
-				if err := context.consumeBytes(count * distinctFingerprintRecordFieldScratchBytes); err != nil {
-					fingerprintErr = err
-					return false
-				}
+				fields = append([]RecordField(nil), fields...)
+				sort.Sort(recordFingerprintFields(fields))
 			}
-			fields := append([]RecordField(nil), current.record...)
-			sort.Sort(recordFingerprintFields(fields))
 			if !appendLength(len(fields)) {
 				return false
 			}
