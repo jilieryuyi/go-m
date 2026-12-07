@@ -123,6 +123,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				}
 				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
 				if fieldErr != nil { return Value{}, fieldErr }
+				if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 				if !found { return Value{}, fmt.Errorf("source row is missing column %q", columnName) }
 				expanded := make([]Value, len(fields))
 				expandedPresent := make([]bool, len(fields))
@@ -133,6 +134,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					for i, field := range fields {
 						value, exists, valueErr := source.FieldWithContext(field, rowContext)
 						if valueErr != nil { return Value{}, valueErr }
+						if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 						if !exists {
 							if !optionalFields[field] { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
 							continue
@@ -159,6 +161,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					}
 					value, exists, valueErr := row.FieldWithContext(sourceColumn.Name, rowContext)
 					if valueErr != nil { return Value{}, valueErr }
+					if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", sourceColumn.Name) }
 					out = append(out, RecordField{Name:sourceColumn.Name, Value:value})
 				}
