@@ -1006,3 +1006,105 @@ func TestConcurrentReadersShareMemoizedGeneratorFailure(t *testing.T) {
 		t.Fatalf("terminal failure state: err=%v next=%t generating=%t", generator.err, generator.next != nil, generator.generating)
 	}
 }
+
+
+// TestCanceledGeneratorOwnerCannotPublishLateSuccess verifies that a producer
+// callback which ignores cancellation cannot publish its late successful
+// result after its owning evaluation context has been canceled.
+func TestCanceledGeneratorOwnerCannotPublishLateSuccess(t *testing.T) {
+	ownerHost, cancelOwner := context.WithCancel(context.Background())
+	defer cancelOwner()
+	var calls atomic.Int32
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	retryStarted := make(chan struct{})
+	releaseRetry := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		switch calls.Add(1) {
+		case 1:
+			close(firstStarted)
+			<-releaseFirst // Deliberately ignore the canceled host context.
+			return NumberFromInt64(111), true, nil
+		case 2:
+			close(retryStarted)
+			<-releaseRetry
+			return NumberFromInt64(222), true, nil
+		default:
+			return Value{}, false, fmt.Errorf("unexpected producer call %d", calls.Load())
+		}
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	owner, err := NewListIterator(list, NewEvaluationContextWithContext(ownerHost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, _, nextErr := owner.Next()
+		ownerResult <- nextErr
+	}()
+	<-firstStarted
+
+	healthy, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer healthy.Close()
+	healthyResult := make(chan resultForGeneratorTest, 1)
+	go func() {
+		item, ok, nextErr := healthy.Next()
+		healthyResult <- resultForGeneratorTest{item: item, ok: ok, err: nextErr}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiting := generator.waiters
+		generator.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancelOwner()
+			close(releaseFirst)
+			t.Fatalf("healthy waiter registration timed out")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelOwner()
+	close(releaseFirst)
+	if err := <-ownerResult; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled owner error = %v, want context.Canceled", err)
+	}
+	<-retryStarted
+	generator.mu.Lock()
+	publishedBeforeRetry := len(generator.items)
+	generator.mu.Unlock()
+	if publishedBeforeRetry != 0 {
+		t.Fatalf("late canceled result published %d items before retry, want zero", publishedBeforeRetry)
+	}
+	close(releaseRetry)
+	got := <-healthyResult
+	if got.err != nil || !got.ok || got.item.String() != "222" {
+		t.Fatalf("healthy retry = (%v, %t, %v), want (222, true, nil)", got.item, got.ok, got.err)
+	}
+	generator.mu.Lock()
+	defer generator.mu.Unlock()
+	if len(generator.items) != 1 || generator.items[0].String() != "222" {
+		t.Fatalf("published generator cache = %v, want only [222]", generator.items)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("producer calls = %d, want canceled attempt plus successful retry", calls.Load())
+	}
+}
+
+type resultForGeneratorTest struct {
+	item Value
+	ok bool
+	err error
+}
