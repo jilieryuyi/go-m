@@ -4088,3 +4088,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Confirmed current adapter cursor increments are placed after successful iterator reads; this milestone protects existing behavior with tests.
 - Overall project estimate remains approximately 38% (33–43%, low confidence). No feature-completion percentage increase is warranted from this focused reliability work.
 - Formatting, focused/full tests, race, vet, and exact-HEAD CI are unverified.
+
+
+## 2026-12-07 P10-516 — List differential and lifecycle coverage
+
+- Added finite-list versus dynamic-generator comparisons for five slicing operations.
+- Added iterator close idempotence, independent cursor isolation, and dynamic Remaining/EOF tests.
+- This remains reliability/test infrastructure work; overall project estimate stays approximately 38% (33–43%, low confidence).
+- No production behavior changed. Formatting, tests, race, vet, and exact-HEAD CI remain unverified.
