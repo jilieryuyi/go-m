@@ -7012,3 +7012,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Cover exact-budget success, failed growth, empty Zip tuples, and source callback counts.
 4. Inspect other per-item composite allocations (including List.Transform argument tuples and generated list caches) for equivalent unbudgeted paths.
 5. Run gofmt, focused tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD; inspect Actions job logs before claiming validation.
+
+
+## P10-604 — List callback argument tuple budgeting
+
+1. Reserve one- and two-Value callback argument tuples before allocation and callback execution.
+2. Apply the reservation consistently to Transform pipelines/views, TransformMany, Generate, Select, Matches, and Accumulate.
+3. Preserve lazy execution, callback side-effect boundaries, cancellation handling, and retry semantics.
+4. Add exact-budget and rejected-budget tests, including a TransformMany retry that must not repeat the already-successful collection callback.
+5. Audit the remaining Runtime callback sites and non-Value temporary containers; run gofmt, focused tests, full tests, race, and vet on exact HEAD when a functioning runner is available.
