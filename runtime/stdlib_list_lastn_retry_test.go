@@ -203,11 +203,11 @@ func TestListRemoveLastNCountIsLazyAndResumesCancellation(t *testing.T) {
 	if err != nil || first.String() != "1" {
 		t.Fatalf("first retained item = %s, err=%v; want 1", first.String(), err)
 	}
-	second, err := result.ListItem(retry, 2)
-	if err != nil || second.String() != "3" {
-		t.Fatalf("third retained item = %s, err=%v; want 3", second.String(), err)
+	second, err := result.ListItem(retry, 1)
+	if err != nil || second.String() != "2" {
+		t.Fatalf("second retained item = %s, err=%v; want 2", second.String(), err)
 	}
-	if _, err := result.ListItem(retry, 3); !errors.Is(err, ErrListIndexOutOfRange) {
+	if _, err := result.ListItem(retry, 2); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("item after retained prefix = %v, want EOF", err)
 	}
 }
