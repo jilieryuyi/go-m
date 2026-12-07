@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -113,5 +114,54 @@ func TestStandardLibraryListSortRejectsMixedScalarKinds(t *testing.T) {
 	}
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 		t.Fatal("expected mixed scalar kinds to be incomparable")
+	}
+}
+
+
+func TestListSortBudgetsKeySelectorArgumentsBeforeInvocation(t *testing.T) {
+	calls := 0
+	selector := FunctionValue(&NativeFunction{
+		Name: "budgetedKeySelector",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return args[0], nil
+		},
+	})
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	_, err := listSortValue(
+		ListValue(NumberFromInt64(2), NumberFromInt64(1)),
+		selector,
+		NewEvaluationContextWithLimits(nil, 10, valueBytes-1),
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("List.Sort key selector error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("key selector calls = %d, want 0", calls)
+	}
+}
+
+func TestListSortBudgetsComparerArgumentsBeforeInvocation(t *testing.T) {
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "budgetedComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(-1), nil
+		},
+	})
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	_, err := listSortValue(
+		ListValue(NumberFromInt64(2), NumberFromInt64(1)),
+		comparer,
+		NewEvaluationContextWithLimits(nil, 10, 2*valueBytes-1),
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("List.Sort comparer error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("comparer calls = %d, want 0", calls)
 	}
 }
