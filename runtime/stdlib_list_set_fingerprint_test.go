@@ -428,3 +428,35 @@ func TestEagerCompositeFingerprintReservesNestedRecordSortScratch(t *testing.T) 
 		t.Fatalf("bytes consumed = %d, want %d after reserving only outer Record scratch", got, wantConsumed)
 	}
 }
+
+
+func TestEagerCompositeFingerprintCanonicalizesMixedRecordFieldNames(t *testing.T) {
+	left, err := RecordValue(
+		RecordField{Name: "zeta", Value: NumberFromInt64(1)},
+		RecordField{Name: "A", Value: TextValue("upper")},
+		RecordField{Name: "ä", Value: LogicalValue(true)},
+		RecordField{Name: "a", Value: TextValue("lower")},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := RecordValue(
+		RecordField{Name: "a", Value: TextValue("lower")},
+		RecordField{Name: "ä", Value: LogicalValue(true)},
+		RecordField{Name: "A", Value: TextValue("upper")},
+		RecordField{Name: "zeta", Value: NumberFromInt64(1)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftFingerprint, leftOK := eagerCompositeFingerprint(left)
+	rightFingerprint, rightOK := eagerCompositeFingerprint(right)
+	if !leftOK || !rightOK || leftFingerprint != rightFingerprint {
+		t.Fatalf("reordered mixed-name Records produced different fingerprints: (%t, %q), (%t, %q)",
+			leftOK, leftFingerprint, rightOK, rightFingerprint)
+	}
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("Record equality = (%t, %v), want true", equal, err)
+	}
+}
