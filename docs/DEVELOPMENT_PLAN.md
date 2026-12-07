@@ -7208,3 +7208,8 @@ Next: continue the Join execution audit across cancellation after reservation, p
 ## Current continuation: P10-715 — Partial composite probe-key cache retry
 
 The Join fallback path now has regression coverage for a transient failure after a prefix of the composite probe key has been evaluated. Continue the lifecycle audit from this point: cancellation after reservation, cache release on probe-row replacement, explicit iterator close, terminal errors, and repeated traversal. For each path, verify both the retained reservation owner and the exact release point; do not infer resource safety from slice clearing alone.
+
+
+## Current continuation: P10-716 — Join Close releases composite probe cache
+
+Explicit iterator shutdown now has a regression for releasing retained composite probe-cache budget exactly once. Continue with automatic cleanup on probe-row replacement, cancellation after cache reservation, terminal error cleanup, and build/index reservation release. Prefer lifecycle tests that assert exact owner byte counts and underlying iterator close counts rather than only checking nil slices.
