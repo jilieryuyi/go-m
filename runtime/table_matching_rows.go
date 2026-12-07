@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 )
 
 type matchingRowRule struct {
@@ -74,6 +75,16 @@ func validateMatchingRow(row Value, columns []string, context *EvaluationContext
 }
 
 func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
+	if len(entries) > 0 {
+		const maxInt64 = int64(^uint64(0) >> 1)
+		slotSize := int64(unsafe.Sizeof(matchingRowRule{}))
+		if int64(len(entries)) > maxInt64/slotSize {
+			return nil, fmt.Errorf("Table matching rows rule storage size overflow")
+		}
+		if err := context.consumeBytes(int64(len(entries)) * slotSize); err != nil {
+			return nil, fmt.Errorf("Table matching rows rule storage: %w", err)
+		}
+	}
 	rules := make([]matchingRowRule, 0, len(entries))
 	isComparer := criteria.Kind() == KindFunction
 	if isComparer {
