@@ -67,6 +67,16 @@ func equalResourceRecoveryTaskConsumerWALSegmentV1(a, b ResourceRecoveryTaskCons
 		a.SHA256 == b.SHA256 && a.SealedAt.Equal(b.SealedAt)
 }
 
+// nextWALRotationIntentUpdatedAtV1 prevents wall-clock rollback from making
+// a valid recovery transition violate the durable intent's monotonic timestamp.
+// Equal timestamps are permitted; phase ordering remains the primary state order.
+func nextWALRotationIntentUpdatedAtV1(previous, now time.Time) time.Time {
+	if now.Before(previous) {
+		return previous.UTC()
+	}
+	return now.UTC()
+}
+
 func walRotationIntentPhaseRankV1(phase ResourceRecoveryTaskConsumerWALRotationPhaseV1) int {
 	switch phase {
 	case ResourceRecoveryTaskConsumerWALRotationPreparedV1: return 1
