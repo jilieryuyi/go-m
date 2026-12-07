@@ -221,3 +221,57 @@ func TestWALRetentionFinalizeV1RejectsTargetManifestDigestMismatch(t *testing.T)
 		t.Fatalf("intent phase changed after rejected finalization: %q", got.Phase)
 	}
 }
+
+
+func TestWALRetentionFinalizeV1PersistsIntentAnchorBeforeUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("anchored prefix"),
+	})
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "anchored-prefix", FileName: "anchored-prefix.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segment, data)
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 2, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active", ActiveFileName: "active.wal", ActiveFirstSequence: 2,
+	}
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: "stream", ThroughSequence: 1, WALPrefixHash: [32]byte{7},
+		CheckpointRevision: 2, SnapshotRevision: 3, ManifestGeneration: 2,
+		CreatedAt: now,
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-anchor", Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		SourceManifestHash: [32]byte{1}, TargetManifestHash: targetHash,
+		CheckpointThroughSequence: 1, CheckpointRevision: 2, SnapshotRevision: 3,
+		ProofHash: [32]byte{4}, Anchor: anchor,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+		t.Fatalf("finalize anchored retention: %v", err)
+	}
+	gotAnchor, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil { t.Fatalf("load persisted anchor: %v", err) }
+	if gotAnchor != anchor { t.Fatalf("persisted anchor differs from immutable intent: got %+v want %+v", gotAnchor, anchor) }
+	if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("anchored prefix was not removed after anchor publication: %v", err)
+	}
+}
