@@ -30,6 +30,29 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 	}
 	if anchor.StreamID != streamID { return report, fmt.Errorf("retained WAL Anchor stream ID mismatch") }
 
+	// Reject a stale or substituted Anchor before replay can produce any
+	// coordination side effects. CommitAnchored repeats this check at CAS time
+	// to close the race between preflight and checkpoint publication.
+	priorSnapshot, err := checkpoints.Store.Load(ctx)
+	if err != nil { return report, fmt.Errorf("load coordination snapshot before anchored replay: %w", err) }
+	if priorSnapshot.Revision < anchor.SnapshotRevision {
+		return report, fmt.Errorf("retained WAL Anchor snapshot revision %d is ahead of current revision %d", anchor.SnapshotRevision, priorSnapshot.Revision)
+	}
+	var priorThrough uint64
+	var priorDigest [32]byte
+	var priorRevision uint64
+	if prior, ok := priorSnapshot.WALCheckpointChains[streamID]; ok {
+		priorThrough, priorDigest, priorRevision = prior.ThroughSequence, prior.ChainDigest, prior.CoordinationRevision
+	} else if prior, ok := priorSnapshot.WALCheckpoints[streamID]; ok {
+		priorThrough, priorDigest, priorRevision = prior.ThroughSequence, prior.WALPrefixHash, prior.CoordinationRevision
+	} else {
+		return report, fmt.Errorf("retained WAL Anchor has no authoritative prior checkpoint")
+	}
+	if priorThrough != anchor.ThroughSequence || priorDigest != anchor.WALPrefixHash ||
+		priorRevision != anchor.CheckpointRevision {
+		return report, fmt.Errorf("retained WAL Anchor does not match authoritative prior checkpoint")
+	}
+
 	through, verifiedFrames, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
 		anchor.ThroughSequence, anchor.AnchorHash, data,
 	)
