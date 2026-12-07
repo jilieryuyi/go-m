@@ -1,0 +1,148 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+func TestNativeInvocationKeepsOrdinaryPostCallbackCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	function := &NativeFunction{
+		Name: "CancelAndReturn",
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(7), nil
+		},
+	}
+	_, err := function.Invoke(nil, NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ordinary native invocation error = %v, want context.Canceled", err)
+	}
+}
+
+func TestNativeInvocationReturnsSuccessfulValueInsideScopedDeferral(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	function := &NativeFunction{
+		Name: "CancelAndReturn",
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(7), nil
+		},
+	}
+
+	restore := evaluation.deferPostCancellationForCallback()
+	got, err := function.Invoke(nil, evaluation)
+	restore()
+	if err != nil || got.String() != "7" {
+		t.Fatalf("deferred native invocation = %v, %v; want 7", got, err)
+	}
+	if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("completion after restoring deferral = %v, want context.Canceled", err)
+	}
+}
+
+func TestClosureInvocationPreservesScopedCancellationBoundary(t *testing.T) {
+	for _, deferred := range []bool{false, true} {
+		name := "ordinary"
+		if deferred {
+			name = "scoped"
+		}
+		t.Run(name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			closure, err := NewClosure(&ast.FunctionExpr{Body: identifier("body")}, NewEnvironment(nil),
+				ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+					cancel()
+					return NumberFromInt64(19), nil
+				}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			evaluation := NewEvaluationContextWithContext(host)
+			var restore func()
+			if deferred {
+				restore = evaluation.deferPostCancellationForCallback()
+			}
+			got, invokeErr := closure.InvokeWithContext(nil, evaluation)
+			if restore != nil {
+				restore()
+			}
+			if deferred {
+				if invokeErr != nil || got.String() != "19" {
+					t.Fatalf("scoped closure invocation = %v, %v; want 19", got, invokeErr)
+				}
+				if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+					t.Fatalf("completion after restoring deferral = %v, want context.Canceled", err)
+				}
+			} else if !errors.Is(invokeErr, context.Canceled) {
+				t.Fatalf("ordinary closure invocation error = %v, want context.Canceled", invokeErr)
+			}
+		})
+	}
+}
+
+func TestPostCancellationDeferralAlwaysRestoresAfterCallbackExit(t *testing.T) {
+	sentinel := errors.New("callback failed")
+	for _, test := range []struct {
+		name string
+		run  func() error
+		want error
+	}{
+		{name: "success", run: func() error { return nil }},
+		{name: "error", run: func() error { return sentinel }, want: sentinel},
+		{name: "panic", run: func() error { panic("callback panic") }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			evaluation := NewEvaluationContextWithContext(host)
+			var callbackErr error
+			panicked := false
+			func() {
+				restore := evaluation.deferPostCancellationForCallback()
+				defer restore()
+				defer func() {
+					if recover() != nil {
+						panicked = true
+					}
+				}()
+				callbackErr = test.run()
+			}()
+			if test.name == "panic" && !panicked {
+				t.Fatal("callback panic was not observed")
+			}
+			if test.want != nil && !errors.Is(callbackErr, test.want) {
+				t.Fatalf("callback error = %v, want %v", callbackErr, test.want)
+			}
+			evaluation.mu.Lock()
+			remaining := evaluation.postCancellationDeferrals
+			evaluation.mu.Unlock()
+			if remaining != 0 {
+				t.Fatalf("post-cancellation deferrals = %d, want 0", remaining)
+			}
+			cancel()
+			if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+				t.Fatalf("completion check after callback exit = %v, want context.Canceled", err)
+			}
+		})
+	}
+}
+
+func TestPostCancellationDeferralRestoreIsIdempotent(t *testing.T) {
+	evaluation := NewEvaluationContext()
+	restore := evaluation.deferPostCancellationForCallback()
+	restore()
+	restore()
+	evaluation.mu.Lock()
+	remaining := evaluation.postCancellationDeferrals
+	evaluation.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("post-cancellation deferrals = %d, want 0 after repeated restore", remaining)
+	}
+}
