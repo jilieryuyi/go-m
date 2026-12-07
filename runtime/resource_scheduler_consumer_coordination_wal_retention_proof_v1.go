@@ -133,6 +133,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	if ctx == nil { return proof, fmt.Errorf("nil WAL retention proof context") }
 	if err := ctx.Err(); err != nil { return proof, err }
 	if streamID == "" { return proof, fmt.Errorf("WAL retention proof stream ID must not be empty") }
+	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
 
 	reader, ok := r.Committer.Coordination.(resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1)
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
@@ -239,6 +240,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 	if ctx == nil { return proof, fmt.Errorf("nil anchored WAL retention proof context") }
 	if err := ctx.Err(); err != nil { return proof, err }
 	if streamID == "" || anchor.StreamID != streamID { return proof, fmt.Errorf("anchored WAL retention proof stream mismatch") }
+	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil {
 		return proof, fmt.Errorf("invalid retained-history Anchor: %w", err)
 	}
@@ -275,7 +277,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 		if target.EffectID == "" { return proof, fmt.Errorf("empty effect ID for WAL sequence %d", frame.Sequence) }
 		taskKey := resourceRecoveryTaskConsumerTaskKey{groupID: target.Token.GroupID, taskID: target.Token.TaskID}
 		observedTasks[taskKey] = struct{}{}
-		committed, duplicate := effectIndex.lookup(target.Token, frame.Sequence)
+		committed, duplicate := effectIndex.lookup(r.Committer.StreamID, target.Token, frame.Sequence)
 		if duplicate {
 			return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID)
 		}
@@ -289,7 +291,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 			!bytes.Equal(committed.Payload, frame.Payload) {
 			return proof, fmt.Errorf("WAL sequence %d does not match its authoritative effect", frame.Sequence)
 		}
-		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence}] = struct{}{}
+		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{streamID: r.Committer.StreamID, groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence}] = struct{}{}
 	}
 	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(snapshot.Effects, observedTasks, matchedEffects, r.Committer.StreamID, anchor.ThroughSequence, checkpoint.ThroughSequence); err != nil {
 		return proof, fmt.Errorf("reverse-audit coordination effects against retained WAL suffix: %w", err)
