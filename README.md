@@ -1,3 +1,4 @@
+- [P10-745 — Terminal validation for Table.View GetRows results](docs/P10-745.md)
 - [P10-744 — Contain panics at the Table.View callback boundary](docs/P10-744.md)
 - [P10-743 — Table.View callback transient-error retry boundaries](docs/P10-743.md)
 - [P10-742 — Table.View close and factory failure lifecycle](docs/P10-742.md)
