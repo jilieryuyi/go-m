@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-375 — Restart after partial WAL segment unlink
+
+- Added a two-segment file-backed finalizer regression: the first verified segment is unlinked, the second is rejected on digest mismatch, and the intent remains ManifestPublished.
+- Reopens the Manifest store, restores the second segment's exact authorized bytes, retries, and verifies idempotent completion to Committed.
+- Confirms Anchor durability across partial unlink and that no unverified segment is deleted.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI are not verified.
+- See [P10-375](P10-375.md).
+
 
 ## P10-374 — Restart after Anchor durability and before WAL unlink
 
