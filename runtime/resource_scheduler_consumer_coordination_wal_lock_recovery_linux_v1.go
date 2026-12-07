@@ -75,8 +75,10 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	first, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(absolute, readIdentity)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if journal.Phase == "prepared" { return "", fmt.Errorf("WAL recovery journal says prepared but original lock and quarantine evidence are inconsistent") }
 			quarantine, resumeErr := resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(absolute, expected, readIdentity, syncDirectory)
 			if resumeErr != nil { return quarantine, resumeErr }
+			if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantine) { return quarantine, fmt.Errorf("resumed quarantine path does not match recovery journal") }
 			journal.Phase = "complete"
 			journal.QuarantineName = filepath.Base(quarantine)
 			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { return quarantine, fmt.Errorf("persist completed WAL recovery journal: %w", err) }
@@ -84,6 +86,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 		}
 		return "", fmt.Errorf("reinspect WAL lock under lifecycle gate: %w", err)
 	}
+	if journal.Phase == "original-removed" || journal.Phase == "complete" { return "", fmt.Errorf("WAL recovery journal phase %q conflicts with an existing original lock", journal.Phase) }
 	if !sameResourceRecoveryTaskConsumerWALLockOwnerReportV1(first, expected) {
 		return "", fmt.Errorf("WAL lock metadata or owner state changed since inspection")
 	}
@@ -134,6 +137,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	if quarantinePath == "" {
 		quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
 		if err != nil { return quarantinePath, err }
+	}
+	if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantinePath) {
+		return quarantinePath, fmt.Errorf("existing quarantine link does not match recovery journal")
 	}
 	journal.Phase = "quarantined"
 	journal.QuarantineName = filepath.Base(quarantinePath)
