@@ -28698,3 +28698,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - The test asserts the target Manifest is unchanged, the intent remains ActiveCreated, and the replacement active file is preserved.
 - No production API or dependency changes.
 - Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P10-459 CI observation
+
+- Push workflow run `47771922963` (run 14274), associated with the P10-459 test commit, completed with all five jobs marked `failure` (unit tests, runner/artifact smoke, pinned Unicode validation, static analysis/race, lexer/parser fuzz).
+- The job-step endpoint returned no step details and every job-log download returned `BlobNotFound`; the failure cause cannot be diagnosed from the available evidence.
+- This is not evidence that the new regression itself failed. Exact-HEAD build/test status remains unresolved; no passing result is claimed.
