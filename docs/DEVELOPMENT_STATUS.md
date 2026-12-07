@@ -29179,3 +29179,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added nested Row Budget and Byte Budget interruption/retry coverage around the generator selector.
 - Added 24 concurrent consumers requesting the same nested output index and asserts one initial, condition, and selector invocation with identical published results.
 - These tests exercise composition through the public evaluator rather than only direct `listGenerateValue` callbacks. Exact-HEAD formatting, focused/full tests, race, vet, and CI remain unverified until the workflow runs.
+
+
+### P10-539 follow-up — callback completion boundary
+
+- Found an integration gap: `NativeFunction.Invoke` and interpreted closure invocation performed a post-callback cancellation check before `List.Generate` could commit a successfully returned callback result.
+- Added a scoped post-cancellation deferral to `EvaluationContext`. `List.Generate` enables it only while invoking one callback; entry cancellation checks remain active, and the generator checks cancellation immediately after committing each successful result. Ordinary function calls retain their existing post-invocation cancellation behavior.
+- The scoped behavior is exercised by the P10-538 cancellation regressions and P10-539 M-source nested pipeline test. Exact-HEAD Go validation remains pending.
