@@ -175,3 +175,37 @@ func TestWALRotationIntentV1RejectsManifestDigestMutation(t *testing.T) {
 		t.Fatal("rotation intent accepted only one side of manifest digest binding")
 	}
 }
+
+func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	target := source
+	target.Generation = 1
+	target.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{intent.Sealed}
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	sourceHash, err := WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = target.Generation
+	intent.SourceManifestHash = sourceHash
+	intent.TargetManifestHash = targetHash
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	intent.TargetManifestHash[0] ^= 0xff
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
+		t.Fatal("committed rotation intent was cleared against a different target Manifest digest")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("mismatched intent should remain available for reconciliation: %v", err)
+	}
+}
