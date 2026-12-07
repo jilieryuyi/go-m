@@ -580,7 +580,7 @@ func TestDynamicListNoOpSlicesAvoidAdapterAllocationAndSourceDemand(t *testing.T
 }
 
 
-func TestStandardLibraryListRemoveAndSkipWhile(t *testing.T) {
+func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.RemoveFirstN({1, 2, 3}, 2)`, `{3}`},
 		{`List.RemoveFirstN({1, 2, 3})`, `{2, 3}`},
@@ -589,7 +589,10 @@ func TestStandardLibraryListRemoveAndSkipWhile(t *testing.T) {
 		{`List.RemoveLastN({1, 2, 3}, 2)`, `{1}`},
 		{`List.RemoveLastN({1, 2, 3})`, `{1, 2}`},
 		{`List.RemoveLastN({1, 2, 3}, 0)`, `{1, 2, 3}`},
-		{`List.SkipWhile({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
+		{`List.RemoveLastN({5, 4, 2, 6, 4}, each _ > 3)`, `{5, 4, 2}`},
+		{`List.Skip({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
+		{`List.Skip({1, 2, 3})`, `{2, 3}`},
+		{`List.Skip({1, 2, 3}, null)`, `{2, 3}`},
 		{`List.SkipWhile({1, 2}, each true)`, `{}`},
 		{`List.SkipWhile({1, 2}, each false)`, `{1, 2}`},
 	}
@@ -608,8 +611,8 @@ func TestStandardLibraryListRemoveAndSkipWhileRejectInvalidArguments(t *testing.
 		`List.RemoveFirstN({1, 2}, -1)`,
 		`List.RemoveLastN("text", 1)`,
 		`List.RemoveLastN({1, 2}, 1/2)`,
-		`List.SkipWhile(1, each true)`,
-		`List.SkipWhile({1, 2}, each 1)`,
+		`List.Skip(1, each true)`,
+		`List.Skip({1, 2}, each 1)`,
 	} {
 		t.Run(source, func(t *testing.T) {
 			program, diagnostics := parser.Parse(source)
@@ -630,7 +633,7 @@ func TestLazyListRemoveAndSkipWhileUseConsumerContext(t *testing.T) {
 		{`List.RemoveFirstN(dynamic, 2)`, "3"},
 		{`List.RemoveFirstN(dynamic, each _ < 3)`, "3"},
 		{`List.RemoveLastN(dynamic, 0)`, "1"},
-		{`List.SkipWhile(dynamic, each _ < 3)`, "3"},
+		{`List.Skip(dynamic, each _ < 3)`, "3"},
 	}
 	for _, test := range tests {
 		t.Run(test.expression, func(t *testing.T) {
@@ -656,10 +659,10 @@ func TestLazyListRemoveAndSkipWhileUseConsumerContext(t *testing.T) {
 	}
 }
 
-func TestDynamicListRemoveFirstNAndSkipWhileRetryAfterBudgetFailure(t *testing.T) {
+func TestDynamicListRemoveFirstNAndSkipRetryAfterBudgetFailure(t *testing.T) {
 	for _, expression := range []string{
 		`List.RemoveFirstN(dynamic, 2)`,
-		`List.SkipWhile(dynamic, each _ < 3)`,
+		`List.Skip(dynamic, each _ < 3)`,
 	} {
 		t.Run(expression, func(t *testing.T) {
 			generator := &listGeneratorData{}
