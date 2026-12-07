@@ -80,3 +80,55 @@ func TestExpandListColumnRetainsSourceRowWhenReadCancelsConsumer(t *testing.T) {
 		t.Fatalf("source close count = %d, want 1", source.closed)
 	}
 }
+
+func TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(5), nil
+		})},
+		{Name: "items", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 {
+				cancel()
+			}
+			return ListValue(TextValue("resumed-item")), nil
+		})},
+	})
+	source := &p8194SingleRowIterator{row: row}
+	iterator := &expandListColumnIterator{
+		inner: source, column: "items", outerColumnCount: 2,
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	if !iterator.hasPendingRow || iterator.listInitialized {
+		t.Fatalf("pending row=%v list initialized=%v; want retained row and deferred initialization", iterator.hasPendingRow, iterator.listInitialized)
+	}
+	if fieldCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("field calls=%d source Next calls=%d; want exactly 1 each", fieldCalls, source.nextCalls)
+	}
+
+	expanded, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("resumed Next = (ok=%v, err=%v), want expanded row", ok, err)
+	}
+	item, found, err := expanded.FieldWithContext("items", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("expanded item found=%v err=%v", found, err)
+	}
+	if got, _ := item.Text(); got != "resumed-item" {
+		t.Fatalf("expanded item=%q, want resumed-item", got)
+	}
+	if fieldCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after resume field calls=%d source Next calls=%d; want exactly 1 each", fieldCalls, source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls=%d, want 1", source.closeCalls)
+	}
+}
