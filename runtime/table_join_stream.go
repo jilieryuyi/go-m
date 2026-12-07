@@ -138,6 +138,16 @@ type streamJoinIterator struct {
 	leftKeyPending bool
 	candidates []int
 	candidateIndex int
+	// Composite-key equality is resumable. Keep its structural comparison
+	// cursor across transient cancellation/resource-limit failures so retries
+	// continue at the first unfinished nested value instead of replaying the
+	// already-compared prefix.
+	pendingEquality *valueEqualityState
+	pendingEqualityCandidate int
+	pendingEqualityKeyIndex int
+	pendingEqualityActive bool
+	pendingEqualityComplete bool
+	pendingEqualityResult bool
 	matched, haveLeft bool
 	closed bool
 	closeErr error
@@ -155,6 +165,65 @@ type streamJoinIterator struct {
 	// They remain charged while this iterator retains the index and are
 	// returned exactly once when Close drops that state.
 	indexReservation *retainedByteReservation
+}
+
+
+// resetPendingEquality drops the resumable comparison state after a candidate
+// is committed or the probe row changes.
+func (it *streamJoinIterator) resetPendingEquality() {
+	it.pendingEquality = nil
+	it.pendingEqualityCandidate = 0
+	it.pendingEqualityKeyIndex = 0
+	it.pendingEqualityActive = false
+	it.pendingEqualityComplete = false
+	it.pendingEqualityResult = false
+}
+
+// compareFallbackCandidate compares one composite-key candidate while
+// retaining the structural equality cursor across transient failures.
+func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *EvaluationContext) (bool, error) {
+	if !it.pendingEqualityActive || it.pendingEqualityCandidate != it.candidateIndex {
+		it.resetPendingEquality()
+		it.pendingEqualityActive = true
+		it.pendingEqualityCandidate = it.candidateIndex
+	}
+	if it.pendingEqualityComplete {
+		return it.pendingEqualityResult, nil
+	}
+	for it.pendingEqualityKeyIndex < len(it.leftKeys) {
+		if it.pendingEquality == nil {
+			keyIndex := it.pendingEqualityKeyIndex
+			leftValue, leftFound, err := it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
+			if err != nil {
+				return false, err
+			}
+			rightValue, rightFound, err := right.FieldWithContext(it.rightKeys[keyIndex], context)
+			if err != nil {
+				return false, err
+			}
+			if !leftFound || !rightFound {
+				return false, fmt.Errorf("join key missing from row")
+			}
+			it.pendingEquality = newValueEqualityState(leftValue, rightValue)
+		}
+		equal, err := it.pendingEquality.Next(context)
+		if err != nil {
+			// The equality state owns its nested list/record cursors. Do not
+			// discard it on a transient error; Next will resume with a new
+			// EvaluationContext on the next call.
+			return false, err
+		}
+		it.pendingEquality = nil
+		if !equal {
+			it.pendingEqualityComplete = true
+			it.pendingEqualityResult = false
+			return false, nil
+		}
+		it.pendingEqualityKeyIndex++
+	}
+	it.pendingEqualityComplete = true
+	it.pendingEqualityResult = true
+	return true, nil
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -361,6 +430,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		return false, nil
 	}
 	it.currentLeft = row
+	it.resetPendingEquality()
 	it.leftIndex++
 	it.candidateIndex = 0
 	it.matched = false
@@ -427,7 +497,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				equal := it.candidatesHashable
 				if !it.candidatesHashable {
 					var matchErr error
-					equal, matchErr = tableRowsMatch(it.currentLeft, right, it.leftKeys, it.rightKeys, ctx)
+					equal, matchErr = it.compareFallbackCandidate(right, ctx)
 					if matchErr != nil {
 						return Value{}, false, fmt.Errorf("Table.Join left row %d right row %d: %w", it.leftIndex-1, ri, matchErr)
 					}
@@ -437,6 +507,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 				if !equal {
 					it.candidateIndex++
+					it.resetPendingEquality()
 					if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
 					continue
 				}
@@ -458,6 +529,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					it.pendingOutput = Value{}
 					it.hasPendingOutput = false
 					it.candidateIndex++
+					it.resetPendingEquality()
 					it.commitOutputReservation()
 					it.matched=true
 					if it.trackRight {it.rightMatched[ri]=true}
@@ -467,6 +539,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					return row, true, nil
 				}
 				it.candidateIndex++
+				it.resetPendingEquality()
 				it.matched=true
 				if it.trackRight {it.rightMatched[ri]=true}
 				if it.stats != nil {
