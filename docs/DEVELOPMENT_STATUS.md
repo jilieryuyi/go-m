@@ -4,7 +4,7 @@
 - Verifies estimated timestamps are populated only for phases already reached, the operation ID is valid, and the legacy lock identity and recovery state remain unchanged.
 - Every migrated phase is passed through the strict version 2 journal writer; unknown legacy phases are rejected.
 - Commit: 6782dcbc4f4cd44702d7366f254a1db74ff3b624 (test), with this record committed at 76723018fa8d5bcb18a5e900ef712fad7b5208dd.
-- Exact-HEAD CI and local Go tests remain unverified; no passing result is claimed.
+- Exact-commit GitHub Actions run #14014 for the test commit failed all five jobs; the jobs endpoint exposed no step records or logs, so the cause is unknown. Local Go tests were not run; no passing result is claimed.
 - See [P10-409](P10-409.md).
 
 ## P2-04 — Generalized identifier source fidelity
