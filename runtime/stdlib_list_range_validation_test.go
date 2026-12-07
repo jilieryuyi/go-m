@@ -14,21 +14,21 @@ func TestListRangeOperationsValidateScalarArgumentsBeforeForcingItems(t *testing
 		{
 			name: "insert range index",
 			fnName: "List.InsertRange",
-			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, TextValue("bad"), ListValue()},
 		},
 		{
 			name: "remove range count",
 			fnName: "List.RemoveRange",
-			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, NumberFromInt64(0), TextValue("bad")},
 		},
 		{
 			name: "replace range count",
 			fnName: "List.ReplaceRange",
-			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, NumberFromInt64(0), TextValue("bad"), ListValue()},
 		},
@@ -48,7 +48,7 @@ func TestListRangeOperationsValidateScalarArgumentsBeforeForcingItems(t *testing
 				t.Fatalf("standard function %q not found", test.fnName)
 			}
 			calls := 0
-			test.args[0] = Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
+			test.args[0] = Value{kind: KindList, listGenerator: &listGeneratorData{next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				calls++
 				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}
