@@ -1,3 +1,7 @@
+## P10-696 — RightSemi probe cancellation and retry
+
+Added a runtime regression for cancellation while a lazy left-side join key is being evaluated in `JoinKind.RightSemi`. The test verifies that the canceled turn does not publish a partial match, that a healthy retry resumes the retained probe row without re-evaluating its key thunk, and that the matching right-side row is emitted exactly once from the right-semi result path. This is test-only coverage; no runtime behavior or `StandardLibraryVersion` changed. The test has been committed, but gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-695 — RightSemi empty-input and schema invariants
 
 Added direct runtime regression coverage for `Table.Join` with `JoinKind.RightSemi` when the left input is empty, the right input is empty, or the inputs have no matching keys. The tests assert that the output schema remains anchored to the right input (including overlapping source column names) and that unmatched right rows are not emitted. This closes an edge-case gap in the semi-join matrix without changing runtime behavior or `StandardLibraryVersion`. The new test has been committed; gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
