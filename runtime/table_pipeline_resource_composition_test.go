@@ -80,8 +80,9 @@ func assertComposedOperatorBudget(t *testing.T, context *EvaluationContext, base
  t.Helper()
  expected := NewEvaluationContext()
  if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil { t.Fatalf("rebuild %s output budget: %v", operation, err) }
- want := baseline + expected.BytesConsumed() + blockingOperatorValidationBytes(t, source)
- if got := context.BytesConsumed(); got != want { t.Fatalf("%s retained bytes=%d, want prior %d + output %d + source validation %d = %d", operation, got, baseline, expected.BytesConsumed(), blockingOperatorValidationBytes(t, source), want) }
+ validationBytes := blockingOperatorValidationBytes(t, source)
+ want := baseline + expected.BytesConsumed() + validationBytes
+ if got := context.BytesConsumed(); got != want { t.Fatalf("%s retained bytes=%d, want prior %d + output %d + source validation %d = %d", operation, got, baseline, expected.BytesConsumed(), validationBytes, want) }
 }
 
 func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.T) {
