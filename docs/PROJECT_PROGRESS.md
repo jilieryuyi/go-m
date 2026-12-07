@@ -4576,3 +4576,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The test requires the first read to surface context cancellation, then resumes with a fresh EvaluationContext and verifies the selected record field is emitted without rereading the source row.
 - The test also asserts exactly-once source advancement and exactly-once iterator cleanup. ExpandRecordColumn already uses the shared transformTableIterator, whose pending-row and post-transform publication checks provide the implementation contract; this task adds coverage rather than duplicating that state machine.
 - This does not change M compatibility or the standard-library inventory version (90). Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified.
+
+
+## P10-561 — ExpandTableColumn field-evaluation and nested-open cancellation boundaries
+
+- Added a cancellation checkpoint immediately after evaluating the outer row's nested-table field. If a lazy field thunk cancels the consumer while returning a value, the iterator retains the outer row and does not discard optional/null state or open the nested iterator in that canceled turn.
+- Added a cancellation checkpoint after a nested iterator is successfully opened and its ownership is committed to the ExpandTableColumn iterator. Cancellation during the factory therefore returns without advancing the nested cursor, while explicit Close still owns and releases both iterators.
+- Added regressions for cancellation from a lazy outer-field thunk and cancellation inside the nested iterator factory. Both resume with a fresh EvaluationContext and assert no duplicate outer read/open, correct output, and exactly-once cleanup.
+- This closes two cancellation gaps beyond the earlier Next-yield boundaries; it does not change the M compatibility estimate or standard-library inventory version (90).
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
