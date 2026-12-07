@@ -1,3 +1,7 @@
+## P10-767 — Preserve cancellation across Table.View handler panics
+
+Make cancellation take precedence when a handler panics after canceling its consumer. Added GetRows retry coverage. Next cover closure-backed callback panics and M error values under canceled contexts, then restore exact-HEAD validation.
+
 ## P10-766 — Cancellation precedence over permanent Table.View callback errors
 
 Make consumer cancellation win over an ordinary callback error so cancellation is not swallowed by permanent-error fallback. Cover GetRows retry and prevent second-side OnJoin dispatch after cancellation. Next review panic/M-error paths under canceled contexts and rerun focused/full validation when Actions runners recover.
