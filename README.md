@@ -6,6 +6,8 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-720 — Table.View callback cancellation commit boundaries](docs/P10-720.md)
+
 - [P10-676 — Demand-driven List.Range with retry-safe output publication](docs/P10-676.md)
 - [P10-677 — List.Range argument and boundary conformance](docs/P10-677.md)
 - [P10-678 — List.Range cancellation and lifecycle conformance](docs/P10-678.md)
