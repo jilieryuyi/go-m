@@ -76,6 +76,7 @@ func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 		if previous.StreamID != proof.StreamID || proof.ThroughSequence <= previous.ThroughSequence ||
 			proof.CheckpointRevision < previous.CheckpointRevision ||
 			proof.SnapshotRevision < previous.SnapshotRevision ||
+			!now.UTC().After(previous.CreatedAt.UTC()) ||
 			manifestGeneration <= previous.ManifestGeneration {
 			return ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}, fmt.Errorf("new WAL retention anchor does not advance its predecessor")
 		}
