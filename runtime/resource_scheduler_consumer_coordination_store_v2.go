@@ -122,7 +122,8 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 	}
 	effects := make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect, len(snapshot.Effects))
-	walSequences := make(map[resourceRecoveryTaskConsumerTaskKey]map[uint64]struct{})
+	type walSequenceScope struct { task resourceRecoveryTaskConsumerTaskKey; streamID string }
+	walSequences := make(map[walSequenceScope]map[uint64]struct{})
 	for _, effect := range snapshot.Effects {
 		token := ResourceRecoveryTaskConsumerOwnershipToken{
 			GroupID: effect.GroupID, ConsumerID: effect.ConsumerID, TaskID: effect.TaskID,
@@ -135,15 +136,19 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if sha256.Sum256(effect.Payload) != effect.PayloadHash {
 			return fmt.Errorf("v2 effect payload hash mismatch")
 		}
+		if effect.WALSequence == 0 && effect.WALStreamID != "" {
+			return fmt.Errorf("v2 effect has WAL stream identity without a WAL sequence")
+		}
 		if effect.WALSequence > 0 {
 			taskKey := resourceRecoveryTaskConsumerTaskKey{groupID: effect.GroupID, taskID: effect.TaskID}
-			seen := walSequences[taskKey]
+			scope := walSequenceScope{task: taskKey, streamID: effect.WALStreamID}
+			seen := walSequences[scope]
 			if seen == nil {
 				seen = make(map[uint64]struct{})
-				walSequences[taskKey] = seen
+				walSequences[scope] = seen
 			}
 			if _, exists := seen[effect.WALSequence]; exists {
-				return fmt.Errorf("duplicate v2 WAL effect sequence %d for group %q task %q", effect.WALSequence, effect.GroupID, effect.TaskID)
+				return fmt.Errorf("duplicate v2 WAL effect sequence %d for stream %q group %q task %q", effect.WALSequence, effect.WALStreamID, effect.GroupID, effect.TaskID)
 			}
 			seen[effect.WALSequence] = struct{}{}
 		}
