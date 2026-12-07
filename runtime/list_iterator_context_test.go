@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 )
 
@@ -383,5 +384,61 @@ func TestIndependentListIteratorsUseIsolatedBudgetsForSharedCachedItem(t *testin
 	}
 	if producerCalls != 1 {
 		t.Fatalf("generator calls = %d, want one shared production", producerCalls)
+	}
+}
+
+
+func TestConcurrentListIteratorsShareInFlightProductionWithIsolatedBudgets(t *testing.T) {
+	var producerCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		producerCalls.Add(1)
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		close(started)
+		<-release
+		return NumberFromInt64(778), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	left, err := NewListIterator(list, NewEvaluationContextWithLimits(nil, 1, 1024))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer left.Close()
+	right, err := NewListIterator(list, NewEvaluationContextWithLimits(nil, 1, 1024))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer right.Close()
+
+	type result struct {
+		item Value
+		ok   bool
+		err  error
+	}
+	leftResult := make(chan result, 1)
+	rightResult := make(chan result, 1)
+	go func() {
+		item, ok, nextErr := left.Next()
+		leftResult <- result{item: item, ok: ok, err: nextErr}
+	}()
+	<-started
+	go func() {
+		item, ok, nextErr := right.Next()
+		rightResult <- result{item: item, ok: ok, err: nextErr}
+	}()
+	close(release)
+
+	for name, ch := range map[string]<-chan result{"left": leftResult, "right": rightResult} {
+		got := <-ch
+		if got.err != nil || !got.ok || got.item.String() != "778" {
+			t.Fatalf("%s Next = (%v, %t, %v), want (778, true, nil)", name, got.item, got.ok, got.err)
+		}
+	}
+	if producerCalls.Load() != 1 {
+		t.Fatalf("producer calls = %d, want one shared in-flight production", producerCalls.Load())
 	}
 }
