@@ -1,3 +1,10 @@
+## P10-763 — Table.View OnJoin permanent and transient error classification
+
+- Added coverage for permanent OnJoin errors falling back to local Join and transient `ErrEvaluationByteLimit` propagation.
+- Both paths verify callback and fallback invocation counts.
+- Regression-only; no API/dependency/StandardLibraryVersion change.
+- Recent Actions runs failed across all jobs within about two seconds with no step details; local Go validation remains unverified.
+
 ## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
 
 - Added pre- and post-fallback cancellation checks to Table.View OnJoin dispatch.
