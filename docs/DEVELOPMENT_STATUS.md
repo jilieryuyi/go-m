@@ -1,3 +1,10 @@
+## P10-465 — Idempotent completed WAL cleanup retirement replay
+
+- The retirement helper now treats an absent cleanup tombstone as an already-completed terminal state, making repeated retirement calls safe after durable removal.
+- Present tombstones remain fail-closed: SidecarRemoved is required, the exact authoritative Manifest generation/name/digest is revalidated, and a reappeared ownership sidecar blocks retirement.
+- Added a regression that builds a committed token-bound rotation, executes cleanup, retires the tombstone, repeats retirement, and verifies the authoritative Manifest digest is unchanged.
+- Implementation/test/docs are committed in this batch. Exact-HEAD gofmt, focused/full Go tests, race, vet, and CI have not been run here; no passing result is claimed. Cross-process contention and subprocess restart coverage remain open under P10-464.
+
 ## P10-464 — WAL cleanup concurrency and restart verification
 
 - Added `docs/P10-464.md` to define the next test milestone after P10-463 startup cleanup recovery.
