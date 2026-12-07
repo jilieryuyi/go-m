@@ -23,10 +23,15 @@ type ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1 struct {
 // lease files whose recorded process instance is proven to have exited or
 // been replaced. Unknown and legacy identities remain counted and untouched.
 func ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory string) (ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,error) {
- return reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directory,syncResourceRecoveryTaskConsumerWALDirectoryV1)
+ return reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithOpsV1(directory,syncResourceRecoveryTaskConsumerWALDirectoryV1,os.Remove)
 }
 
-func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directory string,syncDirectory func(string)error) (report ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,retErr error) {
+func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directory string,syncDirectory func(string)error) (ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,error) {
+ return reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithOpsV1(directory,syncDirectory,os.Remove)
+}
+
+func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithOpsV1(directory string,syncDirectory func(string)error,removeFile func(string)error) (report ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1,retErr error) {
+ if removeFile==nil { return report,fmt.Errorf("nil WAL reader lease remove function") }
  if syncDirectory==nil { return report,fmt.Errorf("nil WAL reader lease directory sync function") }
  if directory=="" { return report,fmt.Errorf("empty WAL reader lease reap directory") }
  absolute,err:=filepath.Abs(directory)
@@ -45,7 +50,7 @@ func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directo
  entries,err:=os.ReadDir(readerDir)
  if err!=nil { return report,fmt.Errorf("read WAL reader lease directory: %w",err) }
  for _,entry:=range entries {
-  d,removed,entryErr:=reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,entry.Name())
+  d,removed,entryErr:=reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,entry.Name(),removeFile)
   report.Inspected++
   if removed { report.Removed++
   } else if d.ProcessStatus==resourceRecoveryTaskConsumerWALProcessStatusRunningV1 { report.Retained++
@@ -63,7 +68,11 @@ func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(directo
  return report,retErr
 }
 
-func reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,name string) (d ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1,removed bool,retErr error) {
+func reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,name string) (ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1,bool,error) {
+ return reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,name,os.Remove)
+}
+
+func reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,name string,removeFile func(string)error) (d ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1,removed bool,retErr error) {
  d.Name=name
  if !strings.HasPrefix(name,"reader-") || !strings.HasSuffix(name,".lease") { d.MetadataIssue="entry name is not a reader lease"; return d,false,nil }
  path:=filepath.Join(readerDir,name)
@@ -131,7 +140,13 @@ func reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,name string) 
   d.RemovalIssue="lease inode changed before unlink"
   return d,false,nil
  }
- if err:=os.Remove(path);err!=nil {
+ if err:=removeFile(path);err!=nil {
+  if errors.Is(err,os.ErrNotExist) {
+   // A concurrent Release may have removed this exact lease after our
+   // inode revalidation. Treat that as an idempotent completion.
+   d.RemovalIssue="lease was already removed before unlink"
+   return d,false,nil
+  }
   d.RemovalIssue=fmt.Sprintf("unlink lease: %v",err)
   return d,false,fmt.Errorf("unlink stale WAL reader lease %q: %w",name,err)
  }
