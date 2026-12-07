@@ -4557,3 +4557,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added a focused regression covering cancellation during the source-row read, subsequent two-item resumption, exactly-once upstream advancement, and exactly-once close.
 - This is a narrow runtime reliability fix; it does not increase the M language compatibility estimate or standard-library inventory version (90).
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+## P10-558 — Table.ExpandTableColumn cancellation handoff
+
+- Added explicit cancellation boundaries after successful outer-row and nested-row reads in Table.ExpandTableColumn.
+- Both cursor results are committed to iterator-owned pending state before cancellation is surfaced. A fresh EvaluationContext resumes from the retained row rather than rereading or skipping the upstream item.
+- Added separate outer-source and nested-source regressions. Each cancels from inside a successful Next, verifies the corresponding pending row is retained, resumes with a fresh context, and asserts exactly-once source advancement and cleanup.
+- This aligns the table-expansion iterator with the pending-row handoff contract established for Table.ExpandListColumn in P10-557. It does not change M compatibility or standard-library inventory version (90).
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI remain unverified. No passing result is claimed.
