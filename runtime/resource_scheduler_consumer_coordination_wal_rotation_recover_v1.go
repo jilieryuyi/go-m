@@ -93,3 +93,45 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(
 	}
 	return nil
 }
+
+
+// RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1 performs
+// startup reconciliation and then replays any durable ownership cleanup.
+// Existing cleanup is processed first so a committed intent can recognize a
+// SidecarRemoved tombstone after a crash; cleanup created while retiring that
+// intent is processed again after rotation recovery returns.
+func RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	if ctx == nil { return fmt.Errorf("nil WAL rotation startup recovery context") }
+	if err := ctx.Err(); err != nil { return err }
+	if store == nil { return fmt.Errorf("nil WAL manifest store") }
+	if directory == "" { return fmt.Errorf("empty WAL rotation startup recovery directory") }
+	absolute, err := filepath.Abs(directory)
+	if err != nil { return fmt.Errorf("resolve WAL rotation startup recovery directory: %w", err) }
+	if filepath.Clean(absolute) != filepath.Clean(filepath.Dir(store.path)) {
+		return fmt.Errorf("WAL rotation startup recovery directory must match Manifest directory")
+	}
+
+	runPendingCleanup := func() error {
+		_, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, absolute)
+		if loadErr != nil {
+			if errors.Is(loadErr, os.ErrNotExist) { return nil }
+			return fmt.Errorf("inspect pending WAL rotation cleanup before startup recovery: %w", loadErr)
+		}
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, absolute, store); err != nil {
+			return fmt.Errorf("replay pending WAL rotation ownership cleanup: %w", err)
+		}
+		return nil
+	}
+
+	if err := runPendingCleanup(); err != nil { return err }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(ctx, absolute, store); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil { return err }
+	if err := runPendingCleanup(); err != nil { return err }
+	return nil
+}
