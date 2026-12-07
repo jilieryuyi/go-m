@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestStandardLibraryListElementAccessors(t *testing.T) {
@@ -41,7 +43,15 @@ func TestStandardLibraryListElementAccessorsRejectInvalidInputs(t *testing.T) {
 		`List.Last({})`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			if _, err := evaluateStandardLibraryExpression(t, source); err == nil {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse %q: %v", source, diagnostics)
+			}
+			environment := NewEnvironment(nil)
+			if err := InstallStandardLibrary(environment); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 				t.Fatalf("expected error for %s", source)
 			}
 		})
