@@ -294,3 +294,45 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 		return fmt.Errorf("unsupported WAL rotation cleanup phase %q", record.Phase)
 	}
 }
+
+
+// verifyWALRotationIntentOwnershipOrCompletedCleanupV1 accepts either the
+// original token-bound sidecar or the exact durable SidecarRemoved tombstone.
+// It never treats a missing sidecar alone as proof of successful cleanup.
+func verifyWALRotationIntentOwnershipOrCompletedCleanupV1(
+	ctx context.Context,
+	directory string,
+	intent ResourceRecoveryTaskConsumerWALRotationIntentV1,
+) error {
+	if intent.ActiveCreationToken == "" { return nil }
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
+	if err == nil {
+		expected := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+			Version: walRotationCleanupRecordVersionV1,
+			RotationID: intent.RotationID,
+			Phase: record.Phase,
+			TargetGeneration: intent.TargetGeneration,
+			ActiveFileName: intent.NextActiveFileName,
+			ActiveCreationToken: intent.ActiveCreationToken,
+			TargetManifestHash: intent.TargetManifestHash,
+		}
+		if !sameWALRotationCleanupIdentityV1(record, expected) {
+			return fmt.Errorf("cleanup tombstone does not belong to the committed rotation intent")
+		}
+		if record.Phase == ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+			ownerPath, pathErr := walActiveCreationOwnerPathV1(directory, record.ActiveFileName)
+			if pathErr != nil { return pathErr }
+			if _, statErr := os.Lstat(ownerPath); statErr == nil {
+				return fmt.Errorf("ownership sidecar reappeared after durable SidecarRemoved phase")
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("inspect ownership sidecar after durable cleanup: %w", statErr)
+			}
+			return nil
+		}
+		return verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load cleanup tombstone while verifying rotation ownership: %w", err)
+	}
+	return verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken)
+}
