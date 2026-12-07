@@ -182,11 +182,19 @@ func TestRecoverWALLockV1ResumesAfterFirstDirectorySyncFailure(t *testing.T) {
 	first,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{return syncErr})
 	if !errors.Is(err,syncErr){t.Fatalf("first recovery error=%v",err)}
 	if first==""{t.Fatal("first recovery did not return quarantine path")}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
+	before,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err!=nil{t.Fatal(err)}
+	if !found || before.Phase!="quarantined" || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(before.OperationID){t.Fatalf("invalid pre-retry journal: %+v found=%v",before,found)}
 	retried,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
 	if err!=nil{t.Fatalf("retry after quarantine creation: %v",err)}
 	if retried!=first{t.Fatalf("retry quarantine=%q first=%q",retried,first)}
 	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after retry: %v",err)}
 	if _,err:=os.Stat(retried);err!=nil{t.Fatalf("quarantine evidence missing after retry: %v",err)}
+	after,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err!=nil{t.Fatal(err)}
+	if !found || after.Phase!="complete" || after.OperationID!=before.OperationID{t.Fatalf("operation identity changed across retry: before=%+v after=%+v",before,after)}
+	if after.CreatedAt.IsZero() || after.PreparedAt.IsZero() || after.QuarantinedAt.IsZero() || after.OriginalRemovedAt.IsZero() || after.CompletedAt.IsZero() || after.UpdatedAt.Before(after.CompletedAt){t.Fatalf("incomplete phase timestamps: %+v",after)}
 }
 
 func TestRecoverWALLockV1ResumesAfterFinalDirectorySyncFailure(t *testing.T) {
@@ -306,4 +314,28 @@ func TestRecoverWALLockV1RebuildsMissingQuarantineAfterUncertainJournalSync(t *t
 	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
 	if err!=nil{t.Fatal(err)}
 	if !found || got.Phase!="complete" || got.QuarantineName!=filepath.Base(quarantine){t.Fatalf("journal not reconciled: %+v found=%v",got,found)}
+}
+
+
+func TestInspectWALRecoveryJournalV1ReturnsReadOnlyAuditReport(t *testing.T) {
+	dir:=t.TempDir()
+	path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	owner,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
+	if err!=nil{t.Fatal(err)}
+	if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,owner,reader);err!=nil{t.Fatal(err)}
+	report,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,owner.MetadataSHA256)
+	if err!=nil{t.Fatal(err)}
+	if !found{t.Fatal("journal query returned not found")}
+	if report.OperationID=="" || report.Phase!="complete" || report.QuarantineName=="" || report.PID!=owner.PID || report.MetadataSHA256!=owner.MetadataSHA256 {
+		t.Fatalf("unexpected audit report: %+v",report)
+	}
+	if report.CreatedAt.IsZero() || report.PreparedAt.IsZero() || report.QuarantinedAt.IsZero() || report.OriginalRemovedAt.IsZero() || report.CompletedAt.IsZero() {
+		t.Fatalf("audit report is missing phase timestamps: %+v",report)
+	}
+	missing,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	if err!=nil{t.Fatal(err)}
+	if found || missing.OperationID!=""{t.Fatalf("unexpected missing journal result: %+v found=%v",missing,found)}
+	if _,_,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,"../../bad");err==nil{t.Fatal("invalid fingerprint was accepted")}
 }
