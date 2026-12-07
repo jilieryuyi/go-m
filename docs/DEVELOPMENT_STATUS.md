@@ -28998,3 +28998,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Predicate-based FirstN closes its source cursor on false predicate, EOF, and permanent failures.
 - Added boundary, permanent-error memoization, and early-stop regression tests.
 - Local formatting, Go tests, race, and vet remain unverified.
+
+
+## P10-509 — Lazy LastN predicate view
+
+- Reworked predicate-based List.LastN into a lazy suffix-discovery generator.
+- Preserves pending items and completed predicate results across cancellation/budget retries; memoizes permanent failures.
+- Added laziness, cancellation recovery, suffix ordering, EOF, and permanent predicate-error regression tests.
+- Local gofmt, Go tests, race, and vet remain unverified.
