@@ -618,3 +618,43 @@ func TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce(t *testing.T) {
 		t.Fatalf("outer close calls = %d, want 1", outerIterator.closeCalls)
 	}
 }
+
+
+func TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name:"value", Value:TextValue("ok")})
+	nested, err := NewTable([]TableColumn{{Name:"value"}}, []Value{nestedRow})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(3)},
+		RecordField{Name:"nested", Value:TableValue(nested)},
+	)
+	sourceIterator := &expandCountingIterator{rows:[]Value{outerRow}}
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	hostCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithLimits(hostCtx, 100, 4096)
+	if _, ok, err := iterator.Next(canceled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Next = (ok=%v, err=%v), want context cancellation", ok, err)
+	}
+	if sourceIterator.index != 0 {
+		t.Fatalf("outer source advanced under canceled context: index=%d", sourceIterator.index)
+	}
+
+	row, ok, err := iterator.Next(nil)
+	if err != nil || !ok { t.Fatalf("nil-context retry = (ok=%v, err=%v), want row", ok, err) }
+	if got := row.String(); got != `[id = 3, value = "ok"]` {
+		t.Fatalf("nil-context row = %s", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
