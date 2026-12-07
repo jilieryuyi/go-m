@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 )
 
 // fillUpTableIterator buffers a repeatable source once per traversal because
@@ -28,6 +29,7 @@ type fillUpTableIterator struct {
 	terminalErr error
 	retainedContext *EvaluationContext
 	retainedBytes int64
+	rowsCapacityBytes int64
 	previousStateReserved bool
 }
 
@@ -61,6 +63,7 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				retainedBytes += int64(len(field.Name))
 				if value, ok := field.Value.Text(); ok { retainedBytes += int64(len(value)) }
 			}
+			if err := it.ensureRowsCapacity(ctx); err != nil { return err }
 			if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
 			it.rows = append(it.rows, it.pendingRow)
 			it.pendingRow = Value{}
@@ -72,6 +75,29 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 	return it.fillReverse(ctx)
 }
 
+
+// ensureRowsCapacity reserves the replacement backing array before allocating
+// it. The old capacity remains charged until the copy completes, so temporary
+// overlap during growth is included in the peak memory budget.
+func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error {
+	if len(it.rows) < cap(it.rows) { return nil }
+	newCapacity := 4
+	if cap(it.rows) > 0 {
+		if cap(it.rows) > int(^uint(0)>>1)/2 { return fmt.Errorf("Table.FillUp row buffer capacity overflow") }
+		newCapacity = cap(it.rows) * 2
+	}
+	newCapacityBytes := int64(newCapacity) * int64(unsafe.Sizeof(Value{}))
+	if err := it.reserveRetainedBytes(ctx, newCapacityBytes); err != nil { return err }
+	rows := make([]Value, len(it.rows), newCapacity)
+	copy(rows, it.rows)
+	it.rows = rows
+	if it.rowsCapacityBytes > 0 {
+		it.retainedContext.releaseBytes(it.rowsCapacityBytes)
+		it.retainedBytes -= it.rowsCapacityBytes
+	}
+	it.rowsCapacityBytes = newCapacityBytes
+	return nil
+}
 // reserveRetainedBytes accounts for the complete buffer in the context that is
 // currently driving the iterator. A retry with a fresh context must transfer
 // the outstanding reservation rather than silently treating previously
@@ -184,6 +210,7 @@ func (it *fillUpTableIterator) Close() error {
 	}
 	it.retainedContext = nil
 	it.retainedBytes = 0
+	it.rowsCapacityBytes = 0
 	it.previousStateReserved = false
 	it.previous = nil
 	it.pendingRow = Value{}
