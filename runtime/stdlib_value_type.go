@@ -58,8 +58,24 @@ var ErrValueTypeCheckDepthLimit = errors.New("M value type-check depth limit exc
 const maxValueTypeCheckDepth = 512
 
 func valueMatchesType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	return valueMatchesTypeWithCancellation(value, expected, context, true)
+}
+
+// valueMatchesTypeForCompletionBoundary validates a callback result while
+// allowing the lifecycle owner to observe cancellation after publishing it.
+// Evaluation budgets and resource accounting still use the original context.
+func valueMatchesTypeForCompletionBoundary(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	return valueMatchesTypeWithCancellation(value, expected, context, false)
+}
+
+func valueMatchesTypeWithCancellation(value Value, expected semantic.Type, context *EvaluationContext, checkCancellation bool) (bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	return valueMatchesTypeAtDepth(value, expected, context, 0)
+	return valueMatchesTypeAtDepth(value, expected, context, 0, checkCancellation)
+}
+
+func checkValueTypeContext(context *EvaluationContext, checkCancellation bool) error {
+	if checkCancellation && context != nil { return context.HostContext().Err() }
+	return nil
 }
 
 
@@ -75,9 +91,9 @@ func valueTypeRecordScratchBytes(actualFields, expectedFields int, closed bool) 
 	return (actual + expected) * perSlot, nil
 }
 
-func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int) (bool, error) {
+func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (bool, error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
-	if err := context.HostContext().Err(); err != nil { return false, err }
+	if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 	switch expected.Kind {
 	case semantic.TypeVariable:
 		// An unresolved generic variable has no concrete runtime contract yet.
@@ -91,7 +107,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeNullable:
 		if value.Kind() == KindNull { return true, nil }
 		if expected.Item == nil { return true, nil }
-		return valueMatchesTypeAtDepth(value, *expected.Item, context, depth+1)
+		return valueMatchesTypeAtDepth(value, *expected.Item, context, depth+1, checkCancellation)
 	case semantic.TypePrimitive:
 		switch expected.Name {
 		case "any": return value.IsValid(), nil
@@ -134,7 +150,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		actualNames := make(map[string]struct{}, actualCount)
 		if recordValue.lazyFields != nil {
 			for _, field := range recordValue.lazyFields {
-				if err := context.HostContext().Err(); err != nil { return false, err }
+				if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
 				actualNames[field.Name] = struct{}{}
 			}
@@ -159,7 +175,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 				if field.Optional { continue }
 				return false, nil
 			}
-			matches, err := valueMatchesTypeAtDepth(actual, field.Type, context, depth+1)
+			matches, err := valueMatchesTypeAtDepth(actual, field.Type, context, depth+1, checkCancellation)
 			if err != nil || !matches { return matches, err }
 		}
 		if !expected.Open {
@@ -191,7 +207,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeTable:
 		if value.Kind() != KindTable { return false, nil }
 		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
-		return valueMatchesTableTypeAtDepth(value, *expected.Row, context, depth+1)
+		return valueMatchesTableTypeAtDepth(value, *expected.Row, context, depth+1, checkCancellation)
 	case semantic.TypeFunction:
 		if value.Kind() != KindFunction { return false, nil }
 		callable, ok := value.function.(interface{ FunctionType() semantic.Type })
@@ -225,7 +241,7 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0)
 }
 
-func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int) (matches bool, resultErr error) {
+func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (matches bool, resultErr error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return false, err }
@@ -283,7 +299,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 		if !ok { return true, nil }
-		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth+1)
+		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth+1, checkCancellation)
 		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
 		if !rowMatches { return false, nil }
 		rowIndex++
