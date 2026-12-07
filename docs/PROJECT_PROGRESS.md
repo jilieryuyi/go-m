@@ -4146,3 +4146,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added scoped `EvaluationContext` post-cancellation deferral for `List.Generate` callbacks. This was necessary because native and interpreted function invocation previously converted a callback's successful return into `context.Canceled` before the generator could commit it.
 - Pre-invocation cancellation remains enforced; `List.Generate` checks the host context after committing callback results. Outside this scoped generator callback, ordinary cancellation behavior is unchanged.
 - This closes a correctness gap discovered during integration review. Compatibility estimate remains approximately 38% (33–43%, low confidence); no feature-completion credit is inferred.
+
+
+### P10-539 CI follow-up
+
+- Workflow run `47813685437` for the preceding P10-539 test/documentation commit failed in all five jobs. A rerun of failed jobs (attempt 2) also failed in all five jobs.
+- Both attempts returned empty job-step lists; job-log downloads returned `BlobNotFound`, and the run exposed no artifacts. This indicates the jobs did not provide actionable execution diagnostics; the exact infrastructure or workflow failure cause remains unknown.
+- Do not interpret this as a source-test failure or as a passing validation. Exact-HEAD formatting, unit tests, race, vet, and fuzz campaigns remain unverified.
