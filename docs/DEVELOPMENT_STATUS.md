@@ -1,3 +1,12 @@
+## P10-771 — validating iterator retry and terminal error invariants
+
+- Added a regression proving an acquired row survives cancellation between source advancement and row publication; a fresh-context retry returns the same row without advancing upstream again.
+- Verified exactly-once upstream Close after retry.
+- Added permanent Next failure plus Close failure coverage; both causes remain discoverable, and repeated Next replays the cached terminal error without repeating upstream calls.
+- Regression-only; no production/API/dependency/StandardLibraryVersion change.
+- Test commit: `4a6b472`; task record: `docs/P10-771.md`.
+- Local gofmt, focused/full tests, race, vet, fuzz, and benchmarks remain unverified.
+
 ## P10-770 — Table.View evaluation and cleanup error composition
 
 - Added tests proving an upstream Next error and Close error remain discoverable via `errors.Is`.
