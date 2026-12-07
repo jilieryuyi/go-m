@@ -241,7 +241,7 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		next = latest
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
-	intent.UpdatedAt = time.Now().UTC()
+	intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 	if err := ops.saveIntent(ctx, directory, intent); err != nil {
 		return zero, fmt.Errorf("WAL manifest committed during recovery but intent finalization failed: %w", err)
 	}
