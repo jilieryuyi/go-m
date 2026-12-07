@@ -76,3 +76,39 @@ func TestTableViewTransformRowsCompositionClosesSourceAtEOF(t *testing.T) {
 		t.Fatalf("source Next=%d Close=%d transform=%d, want 2/1/1", inner.nextCalls, inner.closeCalls, transformCalls)
 	}
 }
+
+func TestTableViewTransformRowsCompositionPreservesReadAndCloseFailures(t *testing.T) {
+	source := tableViewTestSource(t)
+	readErr := errors.New("composed source read failed")
+	closeErr := errors.New("composed source close failed")
+	inner := &tableViewPermanentErrorIterator{err: readErr, closeErr: closeErr}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := tableViewForComposition(t, source, rows)
+	transformCalls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "test.composedFailureIdentity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			transformCalls++
+			return args[0], nil
+		},
+	})
+	result, err := tableTransformRows([]Value{TableValue(view), transform}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		_, demandErr := result.ListItem(NewEvaluationContext(), 0)
+		if !errors.Is(demandErr, readErr) || !errors.Is(demandErr, closeErr) {
+			t.Fatalf("demand %d error=%v, want both read and close failures", attempt+1, demandErr)
+		}
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 1 || transformCalls != 0 {
+		t.Fatalf("source Next=%d Close=%d transform=%d, want 1/1/0", inner.nextCalls, inner.closeCalls, transformCalls)
+	}
+}
