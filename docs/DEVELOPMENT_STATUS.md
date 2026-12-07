@@ -30138,3 +30138,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - No production defect was established by source inspection. The next targeted regression is comparer-free Distinct when a row contains a nested lazy Table and structural equality is interrupted; then cover Project+Distinct partial projection and nested Close under cancellation and byte-budget transfer failure.
 - Documentation: `docs/P10-775.md`; commit `5dec41baea6263bbee227c3190f7f4b97202566f`.
 - Validation remains unverified locally. Exact-HEAD Actions run `47948158256` targeted `cc2207da5b7933b387e14ba5e8fce0521ad2a52d`; all five jobs failed within four seconds with `steps: null`, so no source-level test diagnosis is available.
+
+
+## P10-776 — Distinct nested lazy-table equality retry
+
+- Added `runtime/table_distinct_nested_table_equality_retry_test.go`: comparer-free Distinct compares composite keys containing nested lazy Tables; the left nested iterator yields then cancels, and retry with a fresh EvaluationContext must preserve the buffered row, finish structural equality, suppress the duplicate, and close the nested iterator once.
+- Test-only change; no production behavior/API/dependency/StandardLibraryVersion change.
+- Detailed scope and invariants: `docs/P10-776.md`.
+- Validation: test added but not executed locally; awaiting exact-HEAD CI. Do not report it as passing until Go tests and Actions succeed.
