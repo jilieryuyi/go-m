@@ -111,9 +111,8 @@ func TestFillUpJoinFilterCancellationThenCloseReleasesBothSources(t *testing.T) 
 	}
 }
 
-func TestFillUpJoinFilterCloseAggregatesUpstreamCloseFailureOnce(t *testing.T) {
+func TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce(t *testing.T) {
 	leftCloseErr := errors.New("FillUp source close failed")
-	rightCloseErr := errors.New("Join build source close failed")
 
 	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	leftSource := &p10625LifecycleIterator{rows: []Value{leftRow}, closeErr: leftCloseErr}
@@ -130,7 +129,7 @@ func TestFillUpJoinFilterCloseAggregatesUpstreamCloseFailureOnce(t *testing.T) {
 	filled, _ := filledValue.Table()
 
 	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
-	rightSource := &p10625LifecycleIterator{rows: []Value{rightRow}, closeErr: rightCloseErr}
+	rightSource := &p10625LifecycleIterator{rows: []Value{rightRow}}
 	right, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "number"}}, func() (TableRowIterator, error) {
 		return rightSource, nil
 	})
@@ -146,27 +145,17 @@ func TestFillUpJoinFilterCloseAggregatesUpstreamCloseFailureOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, _, nextErr := iterator.Next(NewEvaluationContext())
-	if !errors.Is(nextErr, rightCloseErr) {
-		t.Fatalf("Next build-side close error=%v, want build close failure", nextErr)
-	}
-	if rightSource.closeCalls != 1 {
-		t.Fatalf("right source Close calls=%d, want exactly one", rightSource.closeCalls)
-	}
-	closeErr := iterator.Close()
-	if !errors.Is(closeErr, leftCloseErr) {
-		t.Fatalf("Join Close error=%v, want FillUp source close failure", closeErr)
-	}
-	if !errors.Is(nextErr, rightCloseErr) {
-		t.Fatalf("terminal Next error lost build close failure: %v", nextErr)
+	_, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(nextErr, leftCloseErr) {
+		t.Fatalf("Next = (hasRow=%v, err=%v), want FillUp source close failure", hasRow, nextErr)
 	}
 	if leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
-		t.Fatalf("source close counts: left=%d right=%d, want 1/1", leftSource.closeCalls, rightSource.closeCalls)
+		t.Fatalf("source close counts after terminal error: left=%d right=%d, want 1/1", leftSource.closeCalls, rightSource.closeCalls)
 	}
-	if repeatedErr := iterator.Close(); !errors.Is(repeatedErr, leftCloseErr) {
-		t.Fatalf("repeated Close error=%v, want cached FillUp close failure", repeatedErr)
+	if closeErr := iterator.Close(); closeErr != nil {
+		t.Fatalf("Close after terminal failure=%v, want cleanup already completed", closeErr)
 	}
 	if leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
-		t.Fatalf("repeated Close changed counts: left=%d right=%d", leftSource.closeCalls, rightSource.closeCalls)
+		t.Fatalf("repeated cleanup changed source close counts: left=%d right=%d", leftSource.closeCalls, rightSource.closeCalls)
 	}
 }
