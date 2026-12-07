@@ -98,7 +98,9 @@ func TestP10682RecordFieldNamesDoesNotForceFieldValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 2 || names[0].String() != "`first`" || names[1].String() != "`second`" {
+	first, firstOK := names[0].Text()
+	second, secondOK := names[1].Text()
+	if len(names) != 2 || !firstOK || !secondOK || first != "first" || second != "second" {
 		t.Fatalf("field names = %v, want [first second]", names)
 	}
 	if calls != 0 {
