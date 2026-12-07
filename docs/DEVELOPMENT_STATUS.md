@@ -1,3 +1,10 @@
+## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
+
+- Added pre- and post-fallback cancellation checks to Table.View OnJoin dispatch.
+- Added tests proving canceled consumers skip fallback, and cancellation during fallback skips OnJoin.
+- No public API, dependency, or StandardLibraryVersion change.
+- The preceding Actions run failed across all jobs without step-level diagnostics. Local gofmt/tests/race/vet/fuzz remain unverified.
+
 ## P10-761 — Table.View OnJoin cancellation and fresh-context retry
 
 - Added left- and right-view runtime coverage for OnJoin cancellation followed by a fresh-context retry.
