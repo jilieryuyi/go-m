@@ -1,3 +1,4 @@
+- [P10-742 — Table.View close and factory failure lifecycle](docs/P10-742.md)
 - [P10-741 — Table.View transient and terminal error policy](docs/P10-741.md)
 - [P10-740 — Typed Table.View nullable and nested optional schema round-trip](docs/P10-740.md)
 - [P10-739 — Retain opened Table.View row iterators across cancellation](docs/P10-739.md)
