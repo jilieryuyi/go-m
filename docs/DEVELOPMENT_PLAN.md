@@ -6855,3 +6855,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Audit adapter EOF and close behavior, especially early termination at Take/Range count boundaries and source errors while skipping offsets.
 3. Add differential tests comparing eager finite-list results with streaming generator results for FirstN, Take, Skip, RemoveFirstN, and Range.
 4. Run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD; diagnose the previously failing CI jobs before claiming validation.
+
+
+## Next batch after P10-515
+
+1. Add differential tests comparing eager finite-list and dynamic-generator results for FirstN, Take, Skip, RemoveFirstN, and Range.
+2. Cover Range offset beyond EOF, count zero, omitted count, and exact-end boundaries for dynamic sources.
+3. Verify early termination closes adapter-owned iterators exactly once and does not close independent cursors over the same source.
+4. Diagnose the previously failing CI jobs and run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
