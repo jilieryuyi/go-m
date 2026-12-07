@@ -339,3 +339,60 @@ func TestListGenerateConcurrentConsumersPublishOrderedItemsOnce(t *testing.T) {
 		t.Fatalf("callback counts initial/condition/next = %d/%d/%d, want 1/2/1", initialCalls, conditionCalls, nextCalls)
 	}
 }
+
+
+func TestListGenerateTerminalPathsReleaseProducer(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		condition func([]Value, *EvaluationContext) (Value, error)
+		wantErr   error
+	}{
+		{
+			name: "false condition",
+			condition: func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return LogicalValue(false), nil
+			},
+			wantErr: ErrListIndexOutOfRange,
+		},
+		{
+			name: "permanent callback error",
+			condition: func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return Value{}, ErrTypeMismatch
+			},
+			wantErr: ErrTypeMismatch,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return NumberFromInt64(1), nil
+			}))
+			condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, test.condition))
+			next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return NumberFromInt64(2), nil
+			}))
+			generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = generated.ListItem(NewEvaluationContext(), 0)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("terminal item error = %v, want %v", err, test.wantErr)
+			}
+			generator := generated.listGenerator
+			generator.mu.Lock()
+			defer generator.mu.Unlock()
+			if generator.next != nil {
+				t.Fatal("terminal generator retained its producer callback")
+			}
+			if generator.pipeline != nil {
+				t.Fatal("terminal generator retained transform pipeline metadata")
+			}
+			if test.name == "false condition" && !generator.done {
+				t.Fatal("false condition did not mark generator done")
+			}
+			if test.name == "permanent callback error" && !errors.Is(generator.err, ErrTypeMismatch) {
+				t.Fatalf("terminal generator error = %v, want ErrTypeMismatch", generator.err)
+			}
+		})
+	}
+}
