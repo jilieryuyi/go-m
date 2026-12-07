@@ -1,3 +1,11 @@
+## P10-436 follow-up — Route production recovery through pinned-directory sync
+
+- Updated the production recovery entry point to pass a pinned-directory sync callback into stale-temp cleanup. The cleanup's final directory sync now calls `Sync` on the already-open directory descriptor rather than reopening the directory path.
+- Retained the path-based sync adapter only for existing fault-injection tests, preserving their ability to simulate directory-sync failures.
+- Replaced the hand-written raw `unlinkat` syscall and `unsafe` pointer conversion with Go's standard-library `syscall.Unlinkat` wrapper.
+- Commits: `ff57ad64394ae2ca252f258a48420140476c4e33`, `58b929eef99ccef3fd0ee52861e58a2fde2c3f4d`, `08161c2b26776dfe40b8c27a24fb7d03d75df400`.
+- Exact-HEAD formatting, compilation, tests, race detector, vet, and CI remain unverified.
+
 ## P10-436 — Pin WAL temp cleanup to the opened directory inode
 
 - Reworked stale-temp cleanup to open the target directory once with `O_DIRECTORY|O_NOFOLLOW`, validate ownership through the descriptor, and enumerate using that pinned descriptor.
