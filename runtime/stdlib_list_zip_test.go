@@ -184,7 +184,7 @@ func TestListZipCancellationDuringSourceProductionPreservesIndependentConsumer(t
 	if err != nil || !ok || item.String() != "{5, 8}" {
 		t.Fatalf("independent Zip consumer read = %v, ok:%t err:%v; want {5, 8}", item, ok, err)
 	}
-	if leftCalls != 1 {
-		t.Fatalf("left source calls = %d; want 1 (memoized value must be reused)", leftCalls)
+	if leftCalls != 2 {
+		t.Fatalf("left source calls = %d; want 2 (canceled production is retried by the healthy consumer)", leftCalls)
 	}
 }
