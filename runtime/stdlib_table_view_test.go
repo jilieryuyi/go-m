@@ -8,6 +8,29 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+
+type tableViewRetryIterator struct {
+	row Value
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return Value{}, false, stdcontext.Canceled
+	}
+	if it.nextCalls == 2 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *tableViewRetryIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
 func tableViewTestSource(t *testing.T) *Table {
 	t.Helper()
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
@@ -594,5 +617,69 @@ func TestTableViewCloseAfterCanceledInitializationReleasesDeferredState(t *testi
 	}
 	if accessCalls != 1 || rowCalls != 0 {
 		t.Fatalf("callbacks replayed after Close: access=%d rows=%d", accessCalls, rowCalls)
+	}
+}
+
+func TestTableViewRetainsOpenedRowIteratorAcrossCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(42)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := &tableViewRetryIterator{row: row}
+	factoryCalls := 0
+	lazyRows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		factoryCalls++
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	getRowsCalls := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.lazyGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		getRowsCalls++
+		return TableValue(lazyRows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != stdcontext.Canceled || ok {
+		t.Fatalf("first Next ok=%v err=%v, want cancellation", ok, err)
+	}
+	if factoryCalls != 1 || getRowsCalls != 1 || inner.nextCalls != 1 {
+		t.Fatalf("after cancellation factory=%d GetRows=%d inner.Next=%d, want 1/1/1", factoryCalls, getRowsCalls, inner.nextCalls)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next row=%v ok=%v err=%v", got, ok, err)
+	}
+	fields, ok := got.Fields()
+	if !ok || len(fields) != 1 || fields[0].Value.String() != "42" {
+		t.Fatalf("retry row=%v, want [id = 42]", got)
+	}
+	if factoryCalls != 1 || getRowsCalls != 1 || inner.nextCalls != 2 {
+		t.Fatalf("after retry factory=%d GetRows=%d inner.Next=%d, want 1/1/2", factoryCalls, getRowsCalls, inner.nextCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF Next ok=%v err=%v", ok, err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("inner Close calls=%d, want exactly 1", inner.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after EOF: %v", err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("inner Close calls after repeated close=%d, want 1", inner.closeCalls)
 	}
 }
