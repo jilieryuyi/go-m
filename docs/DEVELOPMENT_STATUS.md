@@ -29560,3 +29560,14 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The reservation uses the actual Go struct slot size and checks multiplication overflow before charging.
 - Added a byte-boundary regression: one byte below the rule-vector requirement is rejected before allocation; the exact rule-vector budget admits the allocation.
 - Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD hosted CI remains non-diagnostic and must be inspected; no passing result is claimed.
+
+
+## P10-666 — Matching-row criteria and fallback snapshot accounting
+
+- Explicit text/list criteria are now normalized once and shared by all prepared rules instead of allocating an equivalent comparison-column slice for every rule.
+- Comparison-column storage is reserved before normalization. List criteria also reserve the temporary Value slots used while converting the list to text column names.
+- Default criteria reserve both the RecordField snapshot and the derived column-name slice before FieldsWithContext forces lazy lookup fields.
+- Removed the temporary duplicate-detection map; duplicate validation now scans the already materialized names, avoiding an unbudgeted map allocation.
+- Null/default criteria reuse the fallback names slice rather than cloning it.
+- Added exact-budget tests for shared explicit text criteria, list criteria materialization, and rejection before forcing fallback lazy fields.
+- Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Hosted CI results must be checked against the final HEAD; no passing result is claimed.
