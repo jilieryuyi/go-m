@@ -658,3 +658,31 @@ func TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation(t *test
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestExpandTableColumnReleasesPartialWorkingSetOnReservationFailure(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name:"value", Value:TextValue("nested")})
+	nested, err := NewTable([]TableColumn{{Name:"value"}}, []Value{nestedRow})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"nested", Value:TableValue(nested)},
+	)
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, []Value{outerRow})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
+	if _, ok, err := iterator.Next(ctx); err == nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want reservation failure", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after partial reservation failure = %d, want 0", got)
+	}
+}
