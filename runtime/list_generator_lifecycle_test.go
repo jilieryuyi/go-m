@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"strings"
 )
 
 func TestListGeneratorReleasesProducerAfterEOF(t *testing.T) {
@@ -109,5 +110,57 @@ func TestListGeneratorRecoversProducerPanicAndReleasesCallback(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("producer calls = %d, want 1", calls)
+	}
+}
+
+
+func TestListGeneratorLifecycleStateMatrix(t *testing.T) {
+	producer := func(*EvaluationContext, int64) (Value, bool, error) {
+		return NumberFromInt64(1), true, nil
+	}
+	permanentErr := errors.New("terminal producer failure")
+	tests := []struct {
+		name string
+		generator *listGeneratorData
+		want listGeneratorState
+	}{
+		{name: "idle", generator: &listGeneratorData{next: producer}, want: listGeneratorIdle},
+		{name: "running", generator: &listGeneratorData{generating: true, next: producer}, want: listGeneratorRunning},
+		{name: "exhausted by EOF", generator: &listGeneratorData{done: true}, want: listGeneratorExhausted},
+		{name: "exhausted without producer", generator: &listGeneratorData{}, want: listGeneratorExhausted},
+		{name: "failed", generator: &listGeneratorData{err: permanentErr}, want: listGeneratorFailed},
+		{name: "invalid running and EOF", generator: &listGeneratorData{generating: true, done: true, next: producer}, want: listGeneratorInvalid},
+		{name: "invalid EOF and error", generator: &listGeneratorData{done: true, err: permanentErr}, want: listGeneratorInvalid},
+		{name: "invalid EOF retains producer", generator: &listGeneratorData{done: true, next: producer}, want: listGeneratorInvalid},
+		{name: "invalid failure retains producer", generator: &listGeneratorData{err: permanentErr, next: producer}, want: listGeneratorInvalid},
+		{name: "invalid terminal pipeline retention", generator: &listGeneratorData{done: true, pipeline: &listTransformPipeline{}}, want: listGeneratorInvalid},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := test.generator.lifecycleStateLocked()
+			if got != test.want {
+				t.Fatalf("lifecycle state = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestListGeneratorRejectsInvalidLifecycleBeforeProducing(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{
+		generating: true,
+		done: true,
+		next: func(*EvaluationContext, int64) (Value, bool, error) {
+			calls++
+			return NumberFromInt64(1), true, nil
+		},
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	_, err := list.ListItem(NewEvaluationContext(), 0)
+	if err == nil || !strings.Contains(err.Error(), "invalid list generator lifecycle state") {
+		t.Fatalf("error = %v, want invalid lifecycle state", err)
+	}
+	if calls != 0 {
+		t.Fatalf("producer calls = %d, want 0 for invalid state", calls)
 	}
 }
