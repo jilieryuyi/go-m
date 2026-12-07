@@ -100,7 +100,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, itemErr) }
 		var split Value
 		if splitter.Kind() == KindFunction {
-			split, itemErr = invokeHostFunction(splitter, []Value{item}, ctx)
+			split, itemErr = invokeHostFunctionWithBudgetedArg(splitter, item, ctx, "Table.SplitColumn splitter")
 			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
 		} else if text, ok := item.Text(); ok {
 			// The default CSV splitter retains a string slice and materializes
@@ -251,7 +251,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			// invocation. Transfer ownership directly instead of making the
 			// defensive second copy performed by ListValue.
 			rowValues := Value{kind: KindList, list: values}
-			value, callErr := invokeHostFunction(combiner, []Value{rowValues}, ctx)
+			value, callErr := invokeHostFunctionWithBudgetedArg(combiner, rowValues, ctx, "Table.CombineColumns combiner")
 			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
 			output = value
 		} else {
