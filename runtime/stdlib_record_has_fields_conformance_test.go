@@ -66,14 +66,14 @@ func TestP10682RecordHasFieldsRejectsInvalidFieldNameTypes(t *testing.T) {
 		NumberFromInt64(1),
 		ListValue(TextValue("valid"), NumberFromInt64(2)),
 	} {
-		_, err := recordHasFieldsValue([]Value{RecordValueMustForTest(RecordField{Name: "valid", Value: NumberFromInt64(1)}), fieldNames}, NewEvaluationContext())
+		_, err := recordHasFieldsValue([]Value{recordValueMustForP10682(RecordField{Name: "valid", Value: NumberFromInt64(1)}), fieldNames}, NewEvaluationContext())
 		if err == nil {
 			t.Fatalf("HasFields accepted invalid fieldNames %s", fieldNames)
 		}
 	}
 }
 
-func RecordValueMustForTest(fields ...RecordField) Value {
+func recordValueMustForP10682(fields ...RecordField) Value {
 	value, err := RecordValue(fields...)
 	if err != nil {
 		panic(err)
