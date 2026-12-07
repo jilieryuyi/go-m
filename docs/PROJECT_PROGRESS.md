@@ -1,3 +1,9 @@
+## P10-703 — NestedJoin comparer cancellation and retry
+
+Added `runtime/table_nested_join_comparer_cancel_retry_test.go`. The regression makes a user-supplied key comparer cancel the host context during the first candidate comparison, then verifies that NestedJoin stops before processing the next candidate, releases all invocation-owned byte reservations, and succeeds with a fresh EvaluationContext. The retry must compare both right-side candidates and produce both nested rows. This specifically covers cancellation originating inside user comparer code, complementing the pre-cancelled-context test from P10-702. Runtime implementation was not changed because the existing candidate-loop cancellation check and deferred working-set/snapshot cleanup already express the intended behavior.
+
+CI follow-up: retried failed jobs for workflow run 47913191552 (attempt 2); all five jobs again completed as failures immediately, with no step summaries. This points to a runner/workflow startup or infrastructure issue rather than providing evidence of a source-level test failure. The new P10-703 commit has not yet been tested by a successful workflow. Keep CI status unresolved.
+
 ## P10-702 CI observation
 
 The GitHub Actions run triggered by the progress-document correction (`f285c4006d80ac0505414b50bd3183845a1e9b56`, run 15729) completed with `failure`; all five jobs were marked failed within roughly two seconds and exposed no step output in the job listing. This does not establish whether the new Go test itself failed to compile or whether the runner/workflow failed before executing steps. Treat CI as failed/unresolved, not passed; inspect the run logs or rerun once actionable diagnostics are available.
