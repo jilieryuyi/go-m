@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -514,3 +516,76 @@ func TestListIteratorDynamicRemainingAndEOF(t *testing.T) {
 	if _, ok, err := iterator.Next(); err != nil || ok { t.Fatalf("EOF Next ok=%v err=%v", ok, err) }
 	if got := iterator.Remaining(); got != 0 { t.Fatalf("exhausted remaining = %d, want 0", got) }
 }
+
+
+func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
+	tests := []struct {
+		name string
+		offset int64
+		count *int64
+		want []string
+		wantOffsetError bool
+	}{
+		{name: "zeroCountAtStart", offset: 0, count: int64Pointer(0), want: []string{}},
+		{name: "zeroCountAtEnd", offset: 5, count: int64Pointer(0), want: []string{}},
+		{name: "exactEndWithoutCount", offset: 5, want: []string{}},
+		{name: "offsetBeyondEnd", offset: 6, wantOffsetError: true},
+		{name: "omittedCount", offset: 2, want: []string{"30", "40", "50"}},
+		{name: "exactEndWithCount", offset: 3, count: int64Pointer(2), want: []string{"40", "50"}},
+	}
+	var implementation ContextualNativeImplementation
+	for _, function := range listSliceFunctions() {
+		if function.Name == "List.Range" { implementation = function.Contextual; break }
+	}
+	if implementation == nil { t.Fatal("List.Range implementation not found") }
+	makeSource := func(dynamic bool) Value {
+		values := []int64{10, 20, 30, 40, 50}
+		if !dynamic {
+			return ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30), NumberFromInt64(40), NumberFromInt64(50))
+		}
+		generator := &listGeneratorData{}
+		generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index >= int64(len(values)) { return Value{}, false, nil }
+			return NumberFromInt64(values[index]), true, nil
+		}
+		return Value{kind: KindList, listGenerator: generator}
+	}
+	read := func(value Value) ([]string, error) {
+		var got []string
+		for index := int64(0); index < 10; index++ {
+			item, err := value.ListItem(NewEvaluationContext(), index)
+			if errors.Is(err, ErrListIndexOutOfRange) { return got, nil }
+			if err != nil { return got, err }
+			got = append(got, item.String())
+		}
+		return got, errors.New("range did not terminate")
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			args := func(source Value) []Value {
+				values := []Value{source, NumberFromInt64(test.offset)}
+				if test.count != nil { values = append(values, NumberFromInt64(*test.count)) }
+				return values
+			}
+			finite, err := implementation(args(makeSource(false)), NewEvaluationContext())
+			if err != nil { t.Fatalf("finite construction: %v", err) }
+			dynamic, err := implementation(args(makeSource(true)), NewEvaluationContext())
+			if err != nil { t.Fatalf("dynamic construction: %v", err) }
+			finiteItems, finiteErr := read(finite)
+			dynamicItems, dynamicErr := read(dynamic)
+			if test.wantOffsetError {
+				if finiteErr == nil || dynamicErr == nil { t.Fatalf("expected offset error: finite=%v dynamic=%v", finiteErr, dynamicErr) }
+				if !strings.Contains(finiteErr.Error(), "offset") || !strings.Contains(dynamicErr.Error(), "offset") {
+					t.Fatalf("unexpected errors: finite=%v dynamic=%v", finiteErr, dynamicErr)
+				}
+				return
+			}
+			if finiteErr != nil || dynamicErr != nil { t.Fatalf("read errors: finite=%v dynamic=%v", finiteErr, dynamicErr) }
+			if !reflect.DeepEqual(finiteItems, test.want) || !reflect.DeepEqual(dynamicItems, test.want) {
+				t.Fatalf("want %v, finite=%v dynamic=%v", test.want, finiteItems, dynamicItems)
+			}
+		})
+	}
+}
+
+func int64Pointer(value int64) *int64 { return &value }
