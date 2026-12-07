@@ -353,7 +353,7 @@ func TestEagerCompositeFingerprintReservesRationalTemporaryBeforeFormatting(t *t
 	if !ok {
 		t.Fatal("rational size estimate overflowed")
 	}
-	ctx := NewEvaluationContextWithLimits(nil, 100, 128+estimate-1)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128+2*estimate-1)
 	if _, fingerprintOK, err := eagerCompositeFingerprintWithContext(value, ctx); fingerprintOK || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", fingerprintOK, err)
 	}
