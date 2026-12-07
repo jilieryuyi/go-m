@@ -1,3 +1,11 @@
+## P10-679 — List slicing conformance matrix
+
+- Added a table-driven semantic matrix for FirstN, Take, LastN, Skip, RemoveFirstN, and RemoveLastN across zero, normal, oversized, omitted, and null counts where applicable.
+- Added dynamic-source demand checks to ensure slice construction stays lazy and each operation only requests the prefix/length needed for its first output.
+- Added zero-count no-demand and invalid-count-before-source-demand regressions.
+- No production code or public API changed; StandardLibraryVersion remains 91.
+- Tests were added but not executed in this session; formatting, focused/full tests, race, vet, and exact-HEAD Actions remain unverified.
+
 ## P10-678 — List.Range cancellation and lifecycle conformance
 
 - Added cancellation/retry coverage: a source item produced during cancellation is not published, and a fresh context retries the same source index.
