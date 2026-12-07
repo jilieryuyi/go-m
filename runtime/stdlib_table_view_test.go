@@ -1337,3 +1337,65 @@ func TestTableViewOnJoinAcceptsExactCallbackArgumentBudget(t *testing.T) {
 	if calls != 1 { t.Fatalf("OnJoin calls=%d, want 1", calls) }
 	if got, want := context.BytesConsumed(), slots*int64(valueSlotSize()); got != want { t.Fatalf("bytes consumed=%d, want exact reservation %d", got, want) }
 }
+
+func TestTableViewGetRowsCancellationOverridesPermanentErrorAndRetries(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	defer cancel()
+	attempts := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.GetRowsCancelAndFail", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		attempts++
+		if attempts == 1 {
+			cancel()
+			return Value{}, fmt.Errorf("connector failed while consumer canceled")
+		}
+		return TableValue(source), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	value, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := value.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, _, got := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(got, stdcontext.Canceled) {
+		t.Fatalf("first Next error=%v, want context cancellation to override callback error", got)
+	}
+	row, ok, got := iterator.Next(NewEvaluationContext())
+	if got != nil || !ok { t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, got) }
+	if attempts != 2 { t.Fatalf("GetRows attempts=%d, want 2", attempts) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTableViewOnJoinCancellationOverridesPermanentHandlerError(t *testing.T) {
+	leftSource := tableViewTestSource(t)
+	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	expected, err := NewTable(append(leftSource.Columns(), right.Columns()...), nil)
+	if err != nil { t.Fatal(err) }
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	defer cancel()
+	leftCalls, rightCalls, fallbackCalls := 0, 0, 0
+	leftHandler := FunctionValue(&NativeFunction{Name: "test.LeftOnJoinCancelAndFail", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		leftCalls++
+		cancel()
+		return Value{}, fmt.Errorf("left connector failed")
+	}})
+	rightHandler := FunctionValue(&NativeFunction{Name: "test.RightOnJoinMustNotRun", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		rightCalls++
+		return TableValue(expected), nil
+	}})
+	leftHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: leftHandler})
+	rightHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: rightHandler})
+	leftValue, err := tableView([]Value{TableValue(leftSource), leftHandlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	rightValue, err := tableView([]Value{TableValue(right), rightHandlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	leftView, _ := leftValue.Table()
+	rightView, _ := rightValue.Table()
+	fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
+	result, got := tableViewApplyJoin(leftView, rightView, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
+	if !errors.Is(got, stdcontext.Canceled) { t.Fatalf("join error=%v, want context cancellation", got) }
+	if result != nil { t.Fatal("canceled join unexpectedly returned a table") }
+	if leftCalls != 1 || rightCalls != 0 { t.Fatalf("left/right callback calls=%d/%d, want 1/0", leftCalls, rightCalls) }
+	if fallbackCalls != 1 { t.Fatalf("fallback calls=%d, want 1", fallbackCalls) }
+}
