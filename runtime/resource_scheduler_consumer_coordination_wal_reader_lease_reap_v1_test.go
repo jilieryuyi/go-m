@@ -199,11 +199,8 @@ func TestReapWALReaderLeasesV1ConcurrentProcessGateIsFailFast(t *testing.T) {
  if _,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir);!errors.Is(err,os.ErrExist) {
   t.Fatalf("reaper should fail fast while another process owns Reader Gate: %v",err)
  }
- if err:=command.Process.Kill();err!=nil { t.Fatal(err) }
- if err:=command.Wait();err!=nil {
-  var exitErr *exec.ExitError
-  if !errors.As(err,&exitErr) { t.Fatal(err) }
- }
+ if err:=os.WriteFile(release,[]byte("release"),0600);err!=nil { t.Fatal(err) }
+ if err:=command.Wait();err!=nil { t.Fatalf("gate helper failed: %v",err) }
  report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
  if err!=nil { t.Fatalf("reaper did not recover after gate owner exited: %v",err) }
  if !report.DirectorySynced { t.Fatalf("retry did not sync reader directory: %+v",report) }
