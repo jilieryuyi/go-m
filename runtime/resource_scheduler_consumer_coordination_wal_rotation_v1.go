@@ -166,7 +166,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		return zero, fmt.Errorf("create replacement active WAL segment: %w", err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
-	intent.UpdatedAt = time.Now().UTC()
+	intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
 		return zero, fmt.Errorf("persist active-created WAL rotation intent: %w", err)
 	}
@@ -174,7 +174,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		return zero, fmt.Errorf("publish WAL rotation manifest (intent and files retained for reconciliation): %w", err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
-	intent.UpdatedAt = time.Now().UTC()
+	intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
 		return zero, fmt.Errorf("manifest committed but WAL rotation intent finalization failed: %w", err)
 	}
