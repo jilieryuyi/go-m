@@ -33,10 +33,34 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	var prepared bool
 	var delegate *ListIterator
 	var terminalErr error
+	var completed bool
+
+	releaseState := func() error {
+		var closeErr error
+		if outer != nil {
+			closeErr = errors.Join(closeErr, finishListStreamIterator(&outer, nil, "List."+operation))
+		}
+		if delegate != nil {
+			closeErr = errors.Join(closeErr, finishListStreamIterator(&delegate, nil, "List."+operation+" delegate"))
+		}
+		for index := range builders {
+			closeErr = errors.Join(closeErr, builders[index].close(operation, index+1))
+			builders[index].pending = Value{}
+			builders[index].set = listValueSet{}
+		}
+		builders = nil
+		membership = nil
+		remaining = nil
+		first = Value{}
+		pendingOuter = Value{}
+		hasPendingOuter = false
+		return closeErr
+	}
 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		if terminalErr != nil { return Value{}, false, terminalErr }
+		if completed { return Value{}, false, nil }
 		if callContext == nil { callContext = NewEvaluationContext() }
 		if !outerCollected {
 			for {
@@ -110,7 +134,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			done, buildErr := builders[membershipIndex].advance(callContext, operation, membershipIndex+1)
 			if buildErr != nil {
 				if isTransientEvaluationError(buildErr) { return Value{}, false, buildErr }
-				terminalErr = closeListSetBuildersWithError(builders, operation, buildErr)
+				terminalErr = errors.Join(buildErr, releaseState())
 				return Value{}, false, terminalErr
 			}
 			if !done {
@@ -128,24 +152,25 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			result, resultErr := listSetFilterValueWithMembership(first, membership, callContext, operation)
 			if resultErr != nil {
 				prepared = false
-				terminalErr = errors.Join(resultErr, closeListSetBuilders(builders, operation))
+				terminalErr = errors.Join(resultErr, releaseState())
 				return Value{}, false, terminalErr
 			}
 			delegate, err = NewListIterator(result, callContext)
 			if err != nil {
 				prepared = false
-				terminalErr = err
+				terminalErr = errors.Join(err, releaseState())
 				return Value{}, false, terminalErr
 			}
 		}
 		item, ok, nextErr := delegate.NextWithContext(callContext)
 		if nextErr != nil {
 			if isTransientEvaluationError(nextErr) { return Value{}, false, nextErr }
-			terminalErr = finishListStreamIterator(&delegate, nextErr, "List."+operation+" delegate")
+			terminalErr = errors.Join(finishListStreamIterator(&delegate, nextErr, "List."+operation+" delegate"), releaseState())
 			return Value{}, false, terminalErr
 		}
 		if !ok {
-			if closeErr := finishListStreamIterator(&delegate, nil, "List."+operation+" delegate"); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+			if closeErr := releaseState(); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+			completed = true
 		}
 		return item, ok, nil
 	}
