@@ -1,3 +1,7 @@
+## P10-617 — Route Table.ReplaceValue through the M callback boundary
+
+Changed the lazy Table.ReplaceValue row transform to invoke its three-argument replacer through the budgeted M-function boundary, so interpreted closures and native standard-library functions share the same tuple admission and M-error promotion behavior. Added an integration regression where an interpreted closure returns an M error value; materializing the transformed row must surface *MError instead of treating the error value as ordinary cell data. Existing Replacer.ReplaceValue, Replacer.ReplaceText, and inline three-argument lambda cases remain covered by the standard Table.ReplaceValue suite. Exact-HEAD unit/race/vet and CI validation are still pending.
+
 ## P10-616 — Complete three-argument callback budget symmetry
 
 Added the interpreted-M counterpart to the existing three-argument host callback helper. The new helper reserves the complete three-Value tuple before entering M code, then invokes through the established M-function boundary. Added an integration regression using a three-parameter M lambda: a one-byte-short budget rejects the call without consuming bytes, while an exact-size budget admits it and returns the expected result. This closes the helper-arity gap exposed by Table.ReplaceValue's three-argument callback path. Exact-HEAD Go tests, race, vet, and CI validation remain pending.
