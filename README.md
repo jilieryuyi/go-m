@@ -1,4 +1,4 @@
-- [P10-769 — Table.View iterator Close lifecycle and cleanup errors](docs/P10-769.md)\n- [P10-768 — Table.View cancellation precedence across callback forms](docs/P10-768.md)\n- [P10-767 — Preserve cancellation across Table.View handler panics](docs/P10-767.md)\n- [P10-766 — Cancellation precedence over permanent Table.View callback errors](docs/P10-766.md)
+- [P10-770 — Table.View evaluation and cleanup error composition](docs/P10-770.md)\n- [P10-769 — Table.View iterator Close lifecycle and cleanup errors](docs/P10-769.md)\n- [P10-768 — Table.View cancellation precedence across callback forms](docs/P10-768.md)\n- [P10-767 — Preserve cancellation across Table.View handler panics](docs/P10-767.md)\n- [P10-766 — Cancellation precedence over permanent Table.View callback errors](docs/P10-766.md)
 - [P10-765 — Table.View exact callback-budget boundary and context normalization](docs/P10-765.md)
 - [P10-764 — Table.View callback argument budget admission](docs/P10-764.md)
 - [P10-763 — Table.View OnJoin permanent and transient error classification](docs/P10-763.md)
