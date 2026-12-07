@@ -1,3 +1,7 @@
+## P10-547 — List predicate quantifiers
+
+Added streaming `List.MatchesAll` and `List.MatchesAny`, including M-source coverage for short-circuiting, empty-list identities, generated input, and error boundaries. This is a bounded standard-library increment; retain the conservative whole-project estimate at approximately 38% (33–43%, low confidence). It does not justify a percentage increase before broader specification and differential-conformance audits. Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
+
 # Project Progress
 
 Last assessed: 2026-12-05  
