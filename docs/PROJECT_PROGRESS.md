@@ -1,6 +1,6 @@
 ## P10-719 — RightOuter unmatched-tail cancellation
 
-Added RightOuter-specific coverage for cancellation while constructing an unmatched right-side tail row. It checks cursor stability, pending-output retention, cross-context reservation transfer, null synthesis, exactly-once emission, and escaped-output accounting after Close. No runtime code changed; tests have not been executed in this session.
+Added RightOuter-specific coverage for cancellation while constructing an unmatched right-side tail row. It checks cursor stability, pending-output retention, cross-context reservation transfer, null synthesis, continuation after a previously emitted tail row, exactly-once emission, cross-context reservation transfer, and escaped-output accounting after Close. No runtime code changed; tests have not been executed in this session.
 
 ## P10-718 — Join build-key cancellation rollback
 
