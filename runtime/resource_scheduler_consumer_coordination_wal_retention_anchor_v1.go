@@ -174,7 +174,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL retention anchor: %w", err) }
 	if err := os.Rename(tempPath, filepath.Join(directory, ".wal-retention.anchor.json")); err != nil { return fmt.Errorf("publish WAL retention anchor: %w", err) }
 	renamed = true
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("WAL retention anchor installed but directory durability is uncertain: %w", err)
 	}
 	return nil
