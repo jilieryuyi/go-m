@@ -28990,3 +28990,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added EOF lifecycle coverage for List.RemoveNulls, List.Select, List.Distinct, and List.Union; Union verifies both outer and inner source producers are released.
 - Added permanent source-error lifecycle coverage for the same four adapters, including memoized subsequent reads.
 - Local gofmt, Go tests, race, and vet remain unverified.
+
+
+## P10-508 — Bounded List view iterator cleanup
+
+- FirstN, Take, and Range dynamic views close their owned iterators at bounded completion, EOF, and permanent errors; transient errors remain retryable.
+- Predicate-based FirstN closes its source cursor on false predicate, EOF, and permanent failures.
+- Added boundary, permanent-error memoization, and early-stop regression tests.
+- Local formatting, Go tests, race, and vet remain unverified.
