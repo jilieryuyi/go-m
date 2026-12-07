@@ -399,3 +399,34 @@ func TestLoadWALRotationIntentV1RejectsDuplicateJSONKeys(t *testing.T) {
 		})
 	}
 }
+
+
+func TestLoadWALRotationIntentV1RejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "outside.json")
+	link := filepath.Join(dir, ".wal-rotation.intent.json")
+	intent := testWALRotationIntentV1(t)
+	data, err := json.Marshal(intent)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(target, data, 0600); err != nil { t.Fatal(err) }
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks are unavailable: %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir); err == nil {
+		t.Fatal("rotation intent loader followed a symlink")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(got, data) {
+		t.Fatal("reading a symlinked intent modified its target")
+	}
+}
+
+func TestLoadWALRotationIntentV1RejectsNonRegularFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".wal-rotation.intent.json")
+	if err := os.Mkdir(path, 0700); err != nil { t.Fatal(err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir); err == nil {
+		t.Fatal("rotation intent loader accepted a directory")
+	}
+}
