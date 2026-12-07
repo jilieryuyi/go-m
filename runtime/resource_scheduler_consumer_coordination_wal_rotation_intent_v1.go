@@ -124,6 +124,7 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 }
 
 var ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1 = errors.New("WAL rotation intent installed but directory durability is uncertain")
+var ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1 = errors.New("WAL rotation intent removed but directory durability is uncertain")
 
 type walRotationIntentTempFileV1 interface {
 	Name() string
@@ -253,10 +254,21 @@ func ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx conte
 	}
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
+	// Once unlink succeeds, any later failure means the directory entry's
+	// crash durability is unknown. Report that distinct state so callers do
+	// not mistake an absent path for a durably completed retirement.
 	dir, err := os.Open(directory)
-	if err != nil { return fmt.Errorf("open WAL rotation intent directory: %w", err) }
-	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync WAL rotation intent directory after clear: %w", err) }
-	return dir.Close()
+	if err != nil {
+		return fmt.Errorf("%w: open WAL rotation intent directory after unlink: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1, err)
+	}
+	syncErr := dir.Sync()
+	closeErr := dir.Close()
+	if syncErr != nil { syncErr = fmt.Errorf("sync WAL rotation intent directory after clear: %w", syncErr) }
+	if closeErr != nil { closeErr = fmt.Errorf("close WAL rotation intent directory after clear: %w", closeErr) }
+	if err := errors.Join(syncErr, closeErr); err != nil {
+		return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1, err)
+	}
+	return nil
 }
 
 
