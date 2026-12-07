@@ -1,3 +1,4 @@
+- [P10-733 — Table.View closure-handler cancellation regression coverage](docs/P10-733.md)
 - [P10-732 — Preserve successful Table.View callbacks across invocation cancellation checks](docs/P10-732.md)
 - [P10-731 — Table.View callback cancellation regression coverage](docs/P10-731.md)
 - [P10-719 — RightOuter unmatched-tail cancellation and output ownership](docs/P10-719.md)
