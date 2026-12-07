@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 93
+const StandardLibraryVersion = 94
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -682,7 +682,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 					case "3": kind = JoinKindFullOuter
 					case "4": kind = JoinKindLeftAnti
 					case "5": kind = JoinKindRightAnti
-					default: return Value{}, fmt.Errorf("unsupported JoinKind value %s", number.RatString())
+					case "6": kind = JoinKindLeftSemi
+					default: return Value{}, fmt.Errorf("unsupported NestedJoin JoinKind value %s", number.RatString())
 					}
 				}
 				var comparers []Value
