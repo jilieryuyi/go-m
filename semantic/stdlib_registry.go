@@ -115,7 +115,14 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, s)),
 		},
 		{
-			Name: "Table.StopFolding", Category: "Table",
+			{
+			Name: "Table.View", Category: "Table",
+			Description: "Creates a table view whose row access may be supplied by handlers.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)), param("handlers", AnyType()),
+			}, table(t))),
+		},
+		Name: "Table.StopFolding", Category: "Table",
 			Description: "Marks a table boundary beyond which query folding must not be performed.",
 			Signature: typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, table(t))),
 		},
@@ -260,5 +267,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v15", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v16", descriptors)
 }
