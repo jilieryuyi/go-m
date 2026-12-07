@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestListPositionOfAnyScalarIndexPreservesMScalarEquality(t *testing.T) {
