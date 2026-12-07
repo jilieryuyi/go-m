@@ -324,6 +324,10 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 			}
 			length = discoveredLength
 			scanIndex = length - 1
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 			suffixStart = length
 			lengthKnown = true
 		}
@@ -341,6 +345,10 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 				}
 				pending, hasPending = item, true
 			}
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 			if !predicateCompleted {
 				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
 				if err != nil {
@@ -390,6 +398,9 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 			}
 			terminalErr = wrapped
 			return Value{}, false, terminalErr
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
 		}
 		outputIndex++
 		return item, true, nil
@@ -446,6 +457,10 @@ func listLastNCountView(source Value, count int64, context *EvaluationContext) V
 			}
 			length = discoveredLength
 			outputCount = count
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 			if outputCount > length {
 				outputCount = length
 			}
@@ -464,6 +479,9 @@ func listLastNCountView(source Value, count int64, context *EvaluationContext) V
 			}
 			terminalErr = wrapped
 			return Value{}, false, terminalErr
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
 		}
 		outputIndex++
 		return item, true, nil
@@ -624,6 +642,10 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 			}
 			scanIndex, prefixLength = value-1, value
 			lengthKnown = true
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 		}
 
 		for !scanComplete && scanIndex >= 0 {
@@ -637,6 +659,10 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 				}
 				pending, hasPending = item, true
 			}
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 			if !predicateCompleted {
 				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
 				if err != nil {
@@ -670,6 +696,9 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			terminalErr = wrapped
 			return Value{}, false, terminalErr
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
 		}
 		outputIndex++
 		return item, true, nil
@@ -734,6 +763,10 @@ func listRemoveLastNCountView(source Value, count int64, context *EvaluationCont
 			}
 			outputCount = length - count
 			lengthKnown = true
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+
 		}
 		if outputIndex >= outputCount {
 			return Value{}, false, nil
@@ -749,6 +782,9 @@ func listRemoveLastNCountView(source Value, count int64, context *EvaluationCont
 		}
 		// Keep the same output index if cancellation wins after a successful
 		// source read; the underlying lazy list memoizes that item.
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if err := callContext.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
