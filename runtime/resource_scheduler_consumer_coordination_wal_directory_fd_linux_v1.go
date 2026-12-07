@@ -107,6 +107,34 @@ func validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name string) bool {
 
 
 
+
+// validatePrivateDirectory checks the currently pinned directory inode rather
+// than its pathname. Group- or world-writable directories are rejected because
+// advisory flock cannot constrain writers that do not cooperate.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) validatePrivateDirectory(expectedUID uint32) error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	info, err := h.file.Stat()
+	if err != nil {
+		return fmt.Errorf("stat pinned WAL directory for ownership validation: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("pinned WAL handle no longer references a directory")
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fmt.Errorf("WAL directory ownership metadata is unavailable")
+	}
+	if stat.Uid != expectedUID {
+		return fmt.Errorf("WAL directory owner mismatch: got uid %d, want %d", stat.Uid, expectedUID)
+	}
+	if info.Mode().Perm()&0022 != 0 {
+		return fmt.Errorf("WAL directory is group- or world-writable")
+	}
+	return nil
+}
+
 // lockExclusive acquires the advisory exclusive lock associated with this
 // directory's open file description. All cooperating WAL directory mutators
 // must use the same lock protocol; this does not constrain non-cooperating
@@ -159,6 +187,9 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifi
 			resultErr = err
 		}
 	}()
+	if err := h.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
+		return fmt.Errorf("WAL directory security policy rejected exchange: %w", err)
+	}
 	firstFile, err := h.openRegularFile(first, expectedFirst)
 	if err != nil {
 		return fmt.Errorf("verify first WAL entry before exchange: %w", err)
