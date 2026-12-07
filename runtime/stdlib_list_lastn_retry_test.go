@@ -567,19 +567,20 @@ func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
 				if test.count != nil { values = append(values, NumberFromInt64(*test.count)) }
 				return values
 			}
-			finite, err := implementation(args(makeSource(false)), NewEvaluationContext())
-			if err != nil { t.Fatalf("finite construction: %v", err) }
-			dynamic, err := implementation(args(makeSource(true)), NewEvaluationContext())
-			if err != nil { t.Fatalf("dynamic construction: %v", err) }
-			finiteItems, finiteErr := read(finite)
-			dynamicItems, dynamicErr := read(dynamic)
+			finite, finiteConstructErr := implementation(args(makeSource(false)), NewEvaluationContext())
+			dynamic, dynamicConstructErr := implementation(args(makeSource(true)), NewEvaluationContext())
 			if test.wantOffsetError {
-				if finiteErr == nil || dynamicErr == nil { t.Fatalf("expected offset error: finite=%v dynamic=%v", finiteErr, dynamicErr) }
-				if !strings.Contains(finiteErr.Error(), "offset") || !strings.Contains(dynamicErr.Error(), "offset") {
-					t.Fatalf("unexpected errors: finite=%v dynamic=%v", finiteErr, dynamicErr)
+				if finiteConstructErr == nil || dynamicConstructErr != nil {
+					t.Fatalf("expected eager finite offset error and lazy dynamic construction: finite=%v dynamic=%v", finiteConstructErr, dynamicConstructErr)
 				}
+				if !strings.Contains(finiteConstructErr.Error(), "offset") { t.Fatalf("unexpected finite error: %v", finiteConstructErr) }
+				_, dynamicErr := read(dynamic)
+				if dynamicErr == nil || !strings.Contains(dynamicErr.Error(), "offset") { t.Fatalf("dynamic offset error = %v, want offset error", dynamicErr) }
 				return
 			}
+			if finiteConstructErr != nil || dynamicConstructErr != nil { t.Fatalf("construction errors: finite=%v dynamic=%v", finiteConstructErr, dynamicConstructErr) }
+			finiteItems, finiteErr := read(finite)
+			dynamicItems, dynamicErr := read(dynamic)
 			if finiteErr != nil || dynamicErr != nil { t.Fatalf("read errors: finite=%v dynamic=%v", finiteErr, dynamicErr) }
 			if !reflect.DeepEqual(finiteItems, test.want) || !reflect.DeepEqual(dynamicItems, test.want) {
 				t.Fatalf("want %v, finite=%v dynamic=%v", test.want, finiteItems, dynamicItems)
