@@ -6,23 +6,26 @@ import (
 	"time"
 )
 
-type anchoredRecoveryNoopCommitterV1 struct{ calls int }
+type anchoredRecoveryTestStoreV1 struct {
+	*MemoryResourceRecoveryTaskConsumerCoordinationStoreV2
+	commitCalls int
+}
 
-func (c *anchoredRecoveryNoopCommitterV1) CommitWALFenced(
+func (s *anchoredRecoveryTestStoreV1) CommitWALFenced(
 	context.Context,
 	ResourceRecoveryTaskConsumerOwnershipToken,
 	uint64,
 	string,
 	[]byte,
 ) error {
-	c.calls++
+	s.commitCalls++
 	return nil
 }
 
 func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
-	store := NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2()
+	store := &anchoredRecoveryTestStoreV1{MemoryResourceRecoveryTaskConsumerCoordinationStoreV2: NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2()}
 	prior := ResourceRecoveryTaskConsumerWALCheckpointV1{
 		StreamID: "orders", ThroughSequence: 10, WALPrefixHash: [32]byte{1},
 		CoordinationRevision: 2, CreatedAt: now,
@@ -53,9 +56,8 @@ func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *t
 		CreatedAt: now.Add(time.Second),
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
-	committer := &anchoredRecoveryNoopCommitterV1{}
 	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
-		Committer: &ResourceRecoveryTaskConsumerWALCommitterV1{Coordination: committer},
+		Committer: &ResourceRecoveryTaskConsumerWALCommitterV1{Coordination: store},
 		Resolver: func(ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
 			t.Fatal("resolver called before Anchor preflight")
 			return ResourceRecoveryTaskConsumerWALReplayTargetV1{}, nil
@@ -68,7 +70,7 @@ func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *t
 	if _, err := recovery.RecoverAndCheckpointFromAnchor(ctx, "orders", frame, anchor, checkpoints); err == nil {
 		t.Fatal("recovery accepted Anchor that differs from authoritative checkpoint")
 	}
-	if committer.calls != 0 { t.Fatalf("replay committed %d effects before rejecting Anchor", committer.calls) }
+	if store.commitCalls != 0 { t.Fatalf("replay committed %d effects before rejecting Anchor", store.commitCalls) }
 	got, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	if got.Revision != 2 || got.WALCheckpoints["orders"] != prior {
