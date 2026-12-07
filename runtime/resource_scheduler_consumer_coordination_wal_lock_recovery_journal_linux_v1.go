@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -35,7 +36,7 @@ type resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 struct {
 
 func newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1() (string, error) {
 	var raw [16]byte
-	if _, err := syscall.Getrandom(raw[:], 0); err != nil {
+	if _, err := rand.Read(raw[:]); err != nil {
 		return "", fmt.Errorf("generate WAL recovery operation ID: %w", err)
 	}
 	return hex.EncodeToString(raw[:]), nil
@@ -58,6 +59,18 @@ func resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(lockPath, digest s
 }
 
 func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) error {
+	now := time.Now().UTC()
+	if journal.OperationID == "" {
+		id, err := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
+		if err != nil { return err }
+		journal.OperationID = id
+	}
+	if journal.CreatedAt.IsZero() { journal.CreatedAt = now }
+	if journal.PreparedAt.IsZero() { journal.PreparedAt = journal.CreatedAt }
+	if journal.UpdatedAt.IsZero() || now.After(journal.UpdatedAt) { journal.UpdatedAt = now }
+	if journal.Phase == "quarantined" && journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = now }
+	if journal.Phase == "original-removed" && journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = now }
+	if journal.Phase == "complete" && journal.CompletedAt.IsZero() { journal.CompletedAt = now }
 	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return fmt.Errorf("invalid WAL lock recovery journal identity")
 	}
@@ -66,12 +79,6 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, jour
 	default:
 		return fmt.Errorf("invalid WAL lock recovery journal phase %q", journal.Phase)
 	}
-	now := time.Now().UTC()
-	if journal.UpdatedAt.IsZero() || now.After(journal.UpdatedAt) { journal.UpdatedAt = now }
-	if journal.Phase == "prepared" && journal.PreparedAt.IsZero() { journal.PreparedAt = now }
-	if journal.Phase == "quarantined" && journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = now }
-	if journal.Phase == "original-removed" && journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = now }
-	if journal.Phase == "complete" && journal.CompletedAt.IsZero() { journal.CompletedAt = now }
 	if journal.Phase != "prepared" && journal.QuarantineName == "" {
 		return fmt.Errorf("WAL recovery journal phase %q requires a quarantine name", journal.Phase)
 	}
