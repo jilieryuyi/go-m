@@ -116,7 +116,18 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	return f.invokeWithPresence(arguments, supplied, context)
 }
 
+func (f *NativeFunction) invokeForCompletionBoundary(arguments []Value, context *EvaluationContext) (Value, error) {
+	if f == nil { return Value{}, ErrInvalidNativeFunction }
+	supplied := make([]bool, len(f.Parameters))
+	for i := 0; i < len(arguments) && i < len(supplied); i++ { supplied[i] = true }
+	return f.invokeWithPresenceAndCompletionCheck(arguments, supplied, context, false)
+}
+
 func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, context *EvaluationContext) (Value, error) {
+	return f.invokeWithPresenceAndCompletionCheck(arguments, supplied, context, true)
+}
+
+func (f *NativeFunction) invokeWithPresenceAndCompletionCheck(arguments []Value, supplied []bool, context *EvaluationContext, checkCompletion bool) (Value, error) {
 	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.PresenceAware == nil && f.Lazy == nil) {
 		return Value{}, ErrInvalidNativeFunction
 	}
@@ -160,8 +171,10 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if err != nil {
 		return Value{}, err
 	}
-	if err := checkInvocationCompletionContext(context); err != nil {
-		return Value{}, err
+	if checkCompletion {
+		if err := checkInvocationCompletionContext(context); err != nil {
+			return Value{}, err
+		}
 	}
 	return validateNativeResult(f.Name, value, f.ReturnType, context)
 }
