@@ -1,3 +1,12 @@
+## P10-773 — projection/filter fusion and transform cancellation recovery
+
+- Added source-side cancellation/retry tests for `projectFilterTableIterator`, `filterProjectTableIterator`, and `transformTableIterator`.
+- Tests assert retained row delivery, correct projected/renamed output, callback counts, and no duplicate upstream read.
+- Source audit confirms projection cursors and predicate cursors advance only after successful work; transform retains a completed result across the post-callback cancellation check.
+- Regression-only; no production/API/dependency/StandardLibraryVersion change.
+- Test commit: `b532be0`; task record: `docs/P10-773.md`.
+- Local gofmt, focused/full tests, race, vet, fuzz, and benchmarks remain unverified.
+
 ## P10-772 — fused filter cancellation and retry invariants
 
 - Added fused SelectRows tests for source-side cancellation after row acquisition: the pending row is retained, predicates are not called under canceled context, and retry does not advance the source.
