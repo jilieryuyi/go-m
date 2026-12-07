@@ -878,7 +878,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Record.AddField", []string{"record", "field", "value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text()
 				if !ok { return Value{}, ErrTypeMismatch }
-				fields, err := recordFieldThunks(a[0])
+				fields, err := recordFieldThunks(a[0], ctx)
 				if err != nil { return Value{}, err }
 				for _, field := range fields {
 					if field.Name == name { return Value{}, fmt.Errorf("Record.AddField: field %q already exists", name) }
