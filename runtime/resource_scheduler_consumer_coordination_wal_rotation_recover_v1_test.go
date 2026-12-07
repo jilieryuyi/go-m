@@ -128,3 +128,87 @@ func TestWALRotationRecoveryV1PreservesIntentWhenReplacementActiveIsMissing(t *t
 		t.Fatalf("failed recovery removed durable intent: %v", err)
 	}
 }
+
+func TestWALRotationStartupRecoveryV1RetiresIntentThenRunsCleanup(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("startup recovery failed: %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("committed intent was not retired: %v", err)
+	}
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("startup recovery did not remove ownership sidecar: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup phase=%q", record.Phase)
+	}
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, manifest) { t.Fatal("startup recovery changed the committed Manifest") }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("second startup recovery was not idempotent: %v", err)
+	}
+}
+
+func TestWALRotationStartupRecoveryV1ReplaysExistingTombstoneBeforeIntentCheck(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("startup recovery did not replay Prepared tombstone before intent reconciliation: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup phase=%q", record.Phase)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("intent was not retired after cleanup replay: %v", err)
+	}
+}
+
+func TestWALRotationStartupRecoveryV1HandlesTombstoneWithoutIntent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+	if err := os.Remove(intentPath); err != nil { t.Fatal(err) }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("startup recovery rejected standalone cleanup tombstone: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup phase=%q", record.Phase)
+	}
+	if _, err := os.Lstat(walRotationCleanupRecordPathV1(dir)); err != nil {
+		t.Fatalf("startup recovery retired cleanup evidence prematurely: %v", err)
+	}
+}
+
+func TestWALRotationStartupRecoveryV1RejectsReappearedSidecarWithIntent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err == nil {
+		t.Fatal("startup recovery accepted a reappeared ownership sidecar")
+	}
+	if _, err := os.Stat(ownerPath); err != nil { t.Fatalf("reappeared sidecar was removed: %v", err) }
+}
