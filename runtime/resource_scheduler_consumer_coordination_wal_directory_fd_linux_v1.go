@@ -54,7 +54,7 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) openRegularFile(name 
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
 		return nil, fmt.Errorf("WAL directory entry must be a single basename")
 	}
-	fd, err := syscall.Openat(int(h.file.Fd()), name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	fd, err := syscall.Openat(int(h.file.Fd()), name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open WAL entry relative to pinned directory: %w", err)
 	}
@@ -73,4 +73,14 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) openRegularFile(name 
 		return nil, fmt.Errorf("WAL directory entry inode changed")
 	}
 	return file, nil
+}
+
+
+// sync flushes directory metadata through the pinned descriptor rather than
+// resolving the directory pathname again.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) sync() error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	return h.file.Sync()
 }
