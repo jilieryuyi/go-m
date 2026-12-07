@@ -106,11 +106,8 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 			// operator reconciliation rather than silently changing intent.
 			return fmt.Errorf("unfinished Prepared retention intent remains at source generation; explicit recovery is required")
 		case ResourceRecoveryTaskConsumerWALRetentionCommittedV1:
-			if err := os.Remove(filepath.Join(absolute, ".wal-retention.intent.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("retire committed WAL retention intent: %w", err)
-			}
-			if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
-				return fmt.Errorf("sync directory after retiring committed retention intent: %w", err)
+			if err := retireCommittedWALRetentionIntentV1(absolute, syncResourceRecoveryTaskConsumerWALDirectoryV1); err != nil {
+				return err
 			}
 		default:
 			return fmt.Errorf("unsupported WAL retention intent phase %q", intent.Phase)
@@ -216,4 +213,20 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if err := releaseActiveFence(); err != nil { return fmt.Errorf("release active writer proof fence: %w", err) }
 	if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { return fmt.Errorf("release retention transaction fence: %w", err) }
 	return FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, absolute, store)
+}
+
+ 
+// retireCommittedWALRetentionIntentV1 removes the completed transaction marker
+// and persists that namespace change. It is idempotent so a retry after a
+// successful unlink but failed directory sync completes the durability barrier.
+func retireCommittedWALRetentionIntentV1(directory string, syncDirectory func(string) error) error {
+	if directory == "" { return fmt.Errorf("empty WAL retention directory") }
+	if syncDirectory == nil { return fmt.Errorf("nil WAL retention directory sync operation") }
+	if err := os.Remove(filepath.Join(directory, ".wal-retention.intent.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("retire committed WAL retention intent: %w", err)
+	}
+	if err := syncDirectory(directory); err != nil {
+		return fmt.Errorf("sync directory after retiring committed retention intent: %w", err)
+	}
+	return nil
 }
