@@ -183,11 +183,19 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 
 	now := time.Now().UTC()
 	retentionID := fmt.Sprintf("retention-%020d-%020d", manifest.Generation, now.UnixNano())
+	next := manifest
+	next.Generation++
+	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments[len(selected):]...)
+	sourceManifestHash, err := WALManifestDigestV1(manifest)
+	if err != nil { return fmt.Errorf("digest source WAL Manifest: %w", err) }
+	targetManifestHash, err := WALManifestDigestV1(next)
+	if err != nil { return fmt.Errorf("digest target WAL Manifest: %w", err) }
 	intent = ResourceRecoveryTaskConsumerWALRetentionIntentV1{
 		Version:resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
 		RetentionID:retentionID, Phase:ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
 		StreamID:streamID, SourceManifestGeneration:manifest.Generation,
 		TargetManifestGeneration:manifest.Generation+1,
+		SourceManifestHash:sourceManifestHash, TargetManifestHash:targetManifestHash,
 		CheckpointThroughSequence:proof.ThroughSequence,
 		CheckpointRevision:proof.CheckpointRevision, SnapshotRevision:proof.SnapshotRevision,
 		ProofHash:proof.ProofHash, Segments:selected, CreatedAt:now, UpdatedAt:now,
@@ -195,9 +203,6 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
 		return fmt.Errorf("persist Prepared WAL retention intent: %w", err)
 	}
-	next := manifest
-	next.Generation++
-	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments[len(selected):]...)
 	if err := store.CompareAndSwapRetention(ctx, manifest.Generation, next, intent, proof); err != nil {
 		return fmt.Errorf("publish proof-bound WAL retention Manifest: %w", err)
 	}
