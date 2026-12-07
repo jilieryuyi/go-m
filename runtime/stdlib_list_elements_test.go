@@ -84,7 +84,9 @@ func TestStandardLibraryListSingle(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.Single({42})`, "42"},
 		{`List.Single({null})`, "null"},
-		{`List.Single({}, 99)`, "99"},
+		{`List.SingleOrDefault({})`, "null"},
+		{`List.SingleOrDefault({}, 99)`, "99"},
+		{`List.SingleOrDefault({null})`, "null"},
 		{`List.Single(List.Generate(() => 7, each _ < 8, each _ + 1))`, "7"},
 	}
 	for _, test := range tests {
@@ -99,7 +101,9 @@ func TestStandardLibraryListSingle(t *testing.T) {
 func TestStandardLibraryListSingleRejectsNonSingletonWithoutDefault(t *testing.T) {
 	for _, source := range []string{
 		`List.Single({})`,
+		`List.Single({}, 99)`,
 		`List.Single({1, 2})`,
+		`List.SingleOrDefault({1, 2})`,
 		`List.Single(List.Generate(() => 1, each _ < 3, each _ + 1))`,
 		`List.Single("text")`,
 	} {
