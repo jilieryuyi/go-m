@@ -74,3 +74,42 @@ func TestListPositionOfAnyScalarIndexKeepsNoMatchAndAllResults(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListPositionOfAnyRequestedKeyStorageHonorsByteBudget(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 100, 0)
+	_, err := listPositionOfAnyValue(
+		ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(1)),
+		NullValue(),
+		NullValue(),
+		context,
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("PositionOfAny with no key-slice budget = %v, want byte-limit error", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("failed key-slice reservation consumed %d bytes, want 0", got)
+	}
+}
+
+func TestListPositionOfAnyRequestedKeyStorageChargesReplacementArrays(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := listPositionOfAnyValue(
+		ListValue(NumberFromInt64(9), NumberFromInt64(2)),
+		ListValue(NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4)),
+		NullValue(),
+		NullValue(),
+		context,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.String(); got != "1" {
+		t.Fatalf("PositionOfAny = %s, want 1", got)
+	}
+	wantKeyStorage := int64(1+2+4) * int64(unsafe.Sizeof(Value{}))
+	if got := context.BytesConsumed(); got < wantKeyStorage {
+		t.Fatalf("consumed bytes = %d, want at least key backing arrays %d", got, wantKeyStorage)
+	}
+}
