@@ -81,17 +81,6 @@ func listContainsValueWithCriteria(list, wanted, equationCriteria Value, compare
 		}
 	}()
 
-	var wantedKey Value
-	if comparerArity == 1 {
-		wantedKey, err = invokeHostFunction(equationCriteria, []Value{wanted}, context)
-		if err != nil {
-			return false, fmt.Errorf("equationCriteria key selector (lookup value): %w", err)
-		}
-		if err := context.HostContext().Err(); err != nil {
-			return false, err
-		}
-	}
-
 	for index := int64(0); ; index++ {
 		candidate, ok, nextErr := iterator.NextWithContext(context)
 		if nextErr != nil {
@@ -106,10 +95,17 @@ func listContainsValueWithCriteria(list, wanted, equationCriteria Value, compare
 		case 0:
 			equal, err = valuesEqualWithContext(candidate, wanted, context)
 		case 1:
-			var key Value
-			key, err = invokeHostFunction(equationCriteria, []Value{candidate}, context)
+			var candidateKey, wantedKey Value
+			candidateKey, err = invokeHostFunction(equationCriteria, []Value{candidate}, context)
 			if err == nil {
-				equal, err = valuesEqualWithContext(key, wantedKey, context)
+				if cancelErr := context.HostContext().Err(); cancelErr != nil {
+					err = cancelErr
+				} else {
+					wantedKey, err = invokeHostFunction(equationCriteria, []Value{wanted}, context)
+				}
+			}
+			if err == nil {
+				equal, err = valuesEqualWithContext(candidateKey, wantedKey, context)
 			}
 		case 2:
 			var compared Value
