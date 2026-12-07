@@ -347,3 +347,51 @@ func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
 		t.Fatalf("OnSort fallback result=%v, want 1", value)
 	}
 }
+
+func TestMSourceTableViewOnSelectColumnsInterceptsProjection(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 2, name = "b"]}),
+		view = Table.View(base, [OnSelectColumns = (columns as list) => Table.SelectColumns(base, {"id"})])
+	in
+		Table.ColumnCount(Table.SelectColumns(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSelectColumns result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewOnSelectColumnsFailureFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"]}),
+		view = Table.View(base, [OnSelectColumns = (columns as list) => error "folding unavailable"])
+	in
+		Table.ColumnCount(Table.SelectColumns(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSelectColumns fallback result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewOnDistinctInterceptsDistinct(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),
+		view = Table.View(base, [OnDistinct = (columns as list) => Table.FirstN(base, 1)])
+	in
+		Table.RowCount(Table.Distinct(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnDistinct result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewOnDistinctFailureFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),
+		view = Table.View(base, [OnDistinct = (columns as list) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.Distinct(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnDistinct fallback result=%v, want 2", value)
+	}
+}
