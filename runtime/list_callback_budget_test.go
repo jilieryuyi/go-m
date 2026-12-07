@@ -194,3 +194,36 @@ func TestListEquationCriteriaCallbacksReserveArgumentsFirst(t *testing.T) {
 		t.Fatalf("comparer callback/bytes = %d/%d, want 0/0", comparerCalls, comparerContext.BytesConsumed())
 	}
 }
+
+
+func TestListFirstNConditionBudgetsPredicateArgumentsAndRetries(t *testing.T) {
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "BudgetedFirstNPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return LogicalValue(true), nil
+		},
+	})
+	value, err := listFirstNCondition(ListValue(NumberFromInt64(5)), predicate, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
+	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("FirstN item error = %v, want byte-limit error", err)
+	}
+	if calls != 0 || limited.BytesConsumed() != 0 {
+		t.Fatalf("FirstN callback/bytes after rejection = %d/%d, want 0/0", calls, limited.BytesConsumed())
+	}
+	retry := NewEvaluationContextWithLimits(nil, 10, valueBytes)
+	item, err := value.ListItem(retry, 0)
+	if err != nil || item.String() != "5" {
+		t.Fatalf("FirstN retry item = %v, %v; want 5", item, err)
+	}
+	if calls != 1 || retry.BytesConsumed() != valueBytes {
+		t.Fatalf("FirstN callback/bytes after retry = %d/%d, want 1/%d", calls, retry.BytesConsumed(), valueBytes)
+	}
+}
