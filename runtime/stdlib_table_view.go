@@ -66,26 +66,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	}
 
 	result, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
-		if handlers.onAccess.Kind() == KindFunction {
-			if _, callErr := invokeTableViewFunction(handlers.onAccess, context); callErr != nil {
-				return nil, fmt.Errorf("Table.View OnAccess: %w", callErr)
-			}
-		}
-		rows := source
-		if handlers.getRows.Kind() == KindFunction {
-			value, callErr := invokeTableViewFunction(handlers.getRows, context)
-			if callErr != nil {
-				return nil, fmt.Errorf("Table.View GetRows: %w", callErr)
-			}
-			rows, ok = value.Table()
-			if !ok || rows == nil {
-				return nil, fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch)
-			}
-			if !sameTableSchema(source.columns, rows.columns) {
-				return nil, fmt.Errorf("Table.View GetRows returned a table with a different schema")
-			}
-		}
-		return rows.Iterate()
+		return &tableViewIterator{source: source, handlers: handlers}, nil
 	})
 	if err != nil {
 		return Value{}, err
@@ -108,9 +89,71 @@ func sameTableSchema(left, right []TableColumn) bool {
 		if (left[index].Type == nil) != (right[index].Type == nil) {
 			return false
 		}
-		if left[index].Type != nil && !semantic.EqualTypes(*left[index].Type, *right[index].Type) {
+		if left[index].Type != nil && !semantic.TypesEqual(*left[index].Type, *right[index].Type) {
 			return false
 		}
 	}
 	return true
+}
+
+
+// tableViewIterator delays handler execution until the first row request, where
+// the actual consumer EvaluationContext is available. Merely constructing or
+// opening a view therefore does not force user M callbacks.
+type tableViewIterator struct {
+	source *Table
+	handlers tableViewHandlers
+	inner TableRowIterator
+	initialized bool
+	closed bool
+	closeErr error
+}
+
+func (it *tableViewIterator) initialize(context *EvaluationContext) error {
+	if it.initialized { return nil }
+	it.initialized = true
+	if it.handlers.onAccess.Kind() == KindFunction {
+		if _, err := invokeTableViewFunction(it.handlers.onAccess, context); err != nil {
+			return fmt.Errorf("Table.View OnAccess: %w", err)
+		}
+	}
+	rows := it.source
+	if it.handlers.getRows.Kind() == KindFunction {
+		value, err := invokeTableViewFunction(it.handlers.getRows, context)
+		if err != nil { return fmt.Errorf("Table.View GetRows: %w", err) }
+		var ok bool
+		rows, ok = value.Table()
+		if !ok || rows == nil { return fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch) }
+		if !sameTableSchema(it.source.columns, rows.columns) {
+			return fmt.Errorf("Table.View GetRows returned a table with a different schema")
+		}
+	}
+	inner, err := rows.Iterate()
+	if err != nil { return err }
+	it.inner = inner
+	return nil
+}
+
+func (it *tableViewIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, it.closeErr }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := it.initialize(context); err != nil { return Value{}, false, err }
+	row, ok, err := invokeTableIteratorNext(it.inner, context)
+	if err != nil { return Value{}, false, err }
+	if !ok {
+		if closeErr := it.Close(); closeErr != nil { return Value{}, false, closeErr }
+		return Value{}, false, nil
+	}
+	return row, true, nil
+}
+
+func (it *tableViewIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
+	it.inner = nil
+	it.source = nil
+	it.handlers = tableViewHandlers{}
+	return it.closeErr
 }
