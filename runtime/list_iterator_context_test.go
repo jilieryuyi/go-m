@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type iteratorContextKey struct{}
@@ -508,5 +509,119 @@ func TestListIteratorCancellationDoesNotPoisonAnotherConsumer(t *testing.T) {
 	}
 	if got := producerCalls.Load(); got != 2 {
 		t.Fatalf("producer calls = %d, want canceled attempt plus one healthy retry", got)
+	}
+}
+
+
+// TestCanceledWaitingIteratorDoesNotCancelSharedProducer verifies that
+// cancellation of a waiter only detaches that consumer; it must not cancel
+// the independent iterator currently producing the shared item.
+func TestCanceledWaitingIteratorDoesNotCancelSharedProducer(t *testing.T) {
+	var producerCalls atomic.Int32
+	producerStarted := make(chan struct{})
+	releaseProducer := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		producerCalls.Add(1)
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		close(producerStarted)
+		<-releaseProducer
+		return NumberFromInt64(780), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	producer, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer producer.Close()
+
+	producerResult := make(chan struct {
+		item Value
+		ok   bool
+		err  error
+	}, 1)
+	go func() {
+		item, ok, nextErr := producer.Next()
+		producerResult <- struct {
+			item Value
+			ok   bool
+			err  error
+		}{item: item, ok: ok, err: nextErr}
+	}()
+	<-producerStarted
+
+	waiterHost, cancelWaiter := context.WithCancel(context.Background())
+	defer cancelWaiter()
+	waiter, err := NewListIterator(list, NewEvaluationContextWithContext(waiterHost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer waiter.Close()
+	waiterResult := make(chan struct {
+		item Value
+		ok   bool
+		err  error
+	}, 1)
+	go func() {
+		item, ok, nextErr := waiter.Next()
+		waiterResult <- struct {
+			item Value
+			ok   bool
+			err  error
+		}{item: item, ok: ok, err: nextErr}
+	}()
+
+	// Wait until the second cursor is definitely parked on the generator's
+	// condition variable before canceling it; this avoids a scheduler race in
+	// which it could become the producer instead of a waiter.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiting := generator.waiters
+		generator.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(releaseProducer)
+			t.Fatal("waiter did not reach generator condition wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelWaiter()
+	waiterGot := <-waiterResult
+	if !errors.Is(waiterGot.err, context.Canceled) || waiterGot.ok {
+		t.Fatalf("canceled waiter = (%v, %t, %v), want context.Canceled", waiterGot.item, waiterGot.ok, waiterGot.err)
+	}
+
+	// The original producer remains in flight until explicitly released.
+	select {
+	case got := <-producerResult:
+		t.Fatalf("producer finished when only waiter was canceled: (%v, %t, %v)", got.item, got.ok, got.err)
+	default:
+	}
+	close(releaseProducer)
+	producerGot := <-producerResult
+	if producerGot.err != nil || !producerGot.ok || producerGot.item.String() != "780" {
+		t.Fatalf("producer = (%v, %t, %v), want (780, true, nil)", producerGot.item, producerGot.ok, producerGot.err)
+	}
+	if got := producerCalls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one; waiter cancellation must not restart production", got)
+	}
+
+	healthy, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer healthy.Close()
+	cached, ok, err := healthy.Next()
+	if err != nil || !ok || cached.String() != "780" {
+		t.Fatalf("cached item = (%v, %t, %v), want (780, true, nil)", cached, ok, err)
+	}
+	if got := producerCalls.Load(); got != 1 {
+		t.Fatalf("producer calls after cache read = %d, want one", got)
 	}
 }
