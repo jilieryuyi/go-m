@@ -109,3 +109,40 @@ func TestTableGroupAggregationReservesArgumentBeforeCallback(t *testing.T) {
 		t.Fatalf("group aggregation calls = %d, want 0", calls)
 	}
 }
+
+func TestAggregateTableColumnReservesArgumentBeforeCallback(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(7)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "nested", Value: TableValue(nested)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observed int64
+	calls := 0
+	aggregation := budgetProbeUnaryFunction("nestedAggregation", &calls, &observed)
+	aggregations := []TableAggregation{{Name: "count", Function: aggregation}}
+	if _, err := source.AggregateTableColumn(NewEvaluationContext(), "nested", aggregations); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || observed == 0 {
+		t.Fatalf("probe aggregation calls=%d observed bytes=%d", calls, observed)
+	}
+	calls = 0
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	_, err = source.AggregateTableColumn(ctx, "nested", aggregations)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("AggregateTableColumn error = %v, want byte-limit error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("nested aggregation calls = %d, want 0", calls)
+	}
+}
