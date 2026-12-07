@@ -843,3 +843,56 @@ func TestConcurrentReadersShareTransformPipelineEOF(t *testing.T) {
 		t.Fatalf("post-EOF source/transform calls = %d/%d, want 2/1", sourceCalls.Load(), transformCalls.Load())
 	}
 }
+
+
+// TestListGeneratorPermanentFailurePreservesPublishedPrefix verifies the
+// generator's publication order: values published before a later permanent
+// failure remain readable, while the failing index and every later index
+// observe the memoized terminal error.
+func TestListGeneratorPermanentFailurePreservesPublishedPrefix(t *testing.T) {
+	var sourceCalls atomic.Int32
+	failure := errors.New("failure after published prefix")
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls.Add(1)
+		if index == 0 {
+			return NumberFromInt64(27), true, nil
+		}
+		return Value{}, false, failure
+	}
+	list := Value{kind: KindList, listGenerator: source}
+
+	first, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "27" {
+		t.Fatalf("first item = %v, %v; want 27", first, err)
+	}
+	if _, err := list.ListItem(NewEvaluationContext(), 1); !errors.Is(err, failure) {
+		t.Fatalf("failing index error = %v, want permanent source failure", err)
+	}
+
+	// Terminal failure must not invalidate an already published prefix.
+	cached, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || cached.String() != "27" {
+		t.Fatalf("cached prefix item = %v, %v; want 27 after terminal failure", cached, err)
+	}
+	for _, index := range []int64{1, 2, 9} {
+		if _, gotErr := list.ListItem(NewEvaluationContext(), index); !errors.Is(gotErr, failure) {
+			t.Fatalf("index %d error = %v, want memoized permanent failure", index, gotErr)
+		}
+	}
+	if sourceCalls.Load() != 2 {
+		t.Fatalf("source calls = %d, want exactly two before terminal failure", sourceCalls.Load())
+	}
+
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	if len(source.items) != 1 || source.items[0].String() != "27" {
+		t.Fatalf("published prefix = %v, want [27]", source.items)
+	}
+	if !errors.Is(source.err, failure) {
+		t.Fatalf("memoized terminal error = %v, want original failure", source.err)
+	}
+	if source.next != nil {
+		t.Fatal("permanently failed generator retained its producer closure")
+	}
+}
