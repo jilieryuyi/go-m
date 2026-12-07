@@ -22,18 +22,42 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 		context = NewEvaluationContext()
 	}
 
-	comparerArity := 0
-	if equationCriteria.Kind() == KindFunction {
-		var err error
-		comparerArity, err = matchingFunctionArity(equationCriteria)
+	var keySelector, comparer Value
+	switch equationCriteria.Kind() {
+	case KindNull, KindInvalid:
+		// The default equation is structural M equality.
+	case KindFunction:
+		arity, err := matchingFunctionArity(equationCriteria)
 		if err != nil {
 			return Value{}, fmt.Errorf("%s equationCriteria: %w", name, err)
 		}
-		if comparerArity != 1 && comparerArity != 2 {
-			return Value{}, fmt.Errorf("%s equationCriteria must accept one or two arguments", name)
+		switch arity {
+		case 1:
+			keySelector = equationCriteria
+		case 2:
+			comparer = equationCriteria
+		default:
+			return Value{}, fmt.Errorf("%s equationCriteria function must accept one or two arguments", name)
 		}
-	} else if equationCriteria.Kind() != KindNull && equationCriteria.IsValid() {
-		return Value{}, fmt.Errorf("%s equationCriteria must be a function or null", name)
+	case KindList:
+		parts, err := equationCriteria.ListWithContext(context)
+		if err != nil {
+			return Value{}, fmt.Errorf("%s equationCriteria: %w", name, err)
+		}
+		if len(parts) != 2 || parts[0].Kind() != KindFunction || parts[1].Kind() != KindFunction {
+			return Value{}, fmt.Errorf("%s equationCriteria list must contain a key selector and comparer function", name)
+		}
+		keyArity, err := matchingFunctionArity(parts[0])
+		if err != nil || keyArity != 1 {
+			return Value{}, fmt.Errorf("%s equationCriteria key selector must accept one argument", name)
+		}
+		comparerArity, err := matchingFunctionArity(parts[1])
+		if err != nil || comparerArity != 2 {
+			return Value{}, fmt.Errorf("%s equationCriteria comparer must accept two arguments", name)
+		}
+		keySelector, comparer = parts[0], parts[1]
+	default:
+		return Value{}, fmt.Errorf("%s equationCriteria must be a function, a two-function list, or null", name)
 	}
 
 	requested, err := NewListIterator(values, context)
@@ -54,7 +78,7 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 		if !ok {
 			return LogicalValue(all), nil
 		}
-		found, findErr := listContainsValueWithCriteria(list, value, equationCriteria, comparerArity, context, name)
+		found, findErr := listContainsValueWithCriteria(list, value, keySelector, comparer, context, name)
 		if findErr != nil {
 			return Value{}, fmt.Errorf("%s values item %d: %w", name, index, findErr)
 		}
@@ -68,9 +92,9 @@ func listContainsValuesValue(list, values, equationCriteria Value, context *Eval
 }
 
 // listContainsValueWithCriteria performs one membership probe without
-// materializing the source. A unary equation criteria is treated as a key
-// selector; a binary criteria is a logical equality predicate.
-func listContainsValueWithCriteria(list, wanted, equationCriteria Value, comparerArity int, context *EvaluationContext, operation string) (found bool, resultErr error) {
+// materializing the source. A unary function selects keys; a binary comparer
+// returns the three-way ordering value -1, 0, or 1.
+func listContainsValueWithCriteria(list, wanted, keySelector, comparer Value, context *EvaluationContext, operation string) (found bool, resultErr error) {
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
 		return false, err
@@ -90,32 +114,32 @@ func listContainsValueWithCriteria(list, wanted, equationCriteria Value, compare
 			return false, nil
 		}
 
-		var equal bool
-		switch comparerArity {
-		case 0:
-			equal, err = valuesEqualWithContext(candidate, wanted, context)
-		case 1:
-			var candidateKey, wantedKey Value
-			candidateKey, err = invokeHostFunction(equationCriteria, []Value{candidate}, context)
+		left, right := candidate, wanted
+		if keySelector.Kind() == KindFunction {
+			left, err = invokeHostFunction(keySelector, []Value{candidate}, context)
 			if err == nil {
 				if cancelErr := context.HostContext().Err(); cancelErr != nil {
 					err = cancelErr
 				} else {
-					wantedKey, err = invokeHostFunction(equationCriteria, []Value{wanted}, context)
+					right, err = invokeHostFunction(keySelector, []Value{wanted}, context)
 				}
 			}
-			if err == nil {
-				equal, err = valuesEqualWithContext(candidateKey, wantedKey, context)
+			if err != nil {
+				return false, fmt.Errorf("source item %d key selection: %w", index, err)
 			}
-		case 2:
-			var compared Value
-			compared, err = invokeHostFunction(equationCriteria, []Value{candidate, wanted}, context)
+		}
+
+		equal := false
+		if comparer.Kind() == KindFunction {
+			var comparison Value
+			comparison, err = invokeHostFunction(comparer, []Value{left, right}, context)
 			if err == nil {
-				equal, _ = compared.Logical()
-				if compared.Kind() != KindLogical {
-					err = fmt.Errorf("equationCriteria comparer must return a logical value")
-				}
+				var sign int
+				sign, err = comparisonResultSign(comparison, operation)
+				equal = sign == 0
 			}
+		} else {
+			equal, err = valuesEqualWithContext(left, right, context)
 		}
 		if err != nil {
 			return false, fmt.Errorf("source item %d comparison: %w", index, err)
