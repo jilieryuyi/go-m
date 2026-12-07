@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-07
 
+## P10-373 — Linear-time WAL retention effect verification
+
+- Replaced per-frame full scans of the coordination effect slice in both legacy and anchored retention proof builders with one snapshot-local index keyed by group ID, task ID, and WAL sequence.
+- Reduced the effect-verification phase from O(F × E) to expected O(E + F), with O(E) auxiliary memory, where F is the number of verified WAL frames and E is the number of snapshot effects.
+- Preserved duplicate detection for requested identities, exact task/group scoping, missing-effect rejection, and all existing ownership/effect/payload checks.
+- Added focused regression tests for exact lookup, group/task isolation, missing effects, and duplicate-key rejection.
+- P10-372 remains active: multi-round file-backed retention/restart integration and durable-boundary fault injection are still pending.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI are not verified; no passing result is claimed.
+- See [P10-373](P10-373.md).
+
+## P10-372 — Multi-round file-backed anchored WAL retention and restart integration
+
+- Integration contract and failure matrix are recorded. Runtime integration and exact-HEAD validation remain pending.
+- Required next acceptance boundary: two real file-backed retention rounds with full close/reopen boundaries, where the second round proves and retains a suffix after the first round physically removed the original prefix.
+- See [P10-372](P10-372.md).
+
+Last updated: 2026-12-07
+
 ## P10-371 — Bind anchored replay and checkpoint to one authority
 
 - `RecoverAndCheckpointFromAnchor` now requires the replay committer and checkpoint-chain store to be the same concrete pointer-backed coordination store instance. This prevents a split-authority configuration in which WAL effects are replayed into one store while the resulting checkpoint is published into another store with a coincidentally matching revision.
