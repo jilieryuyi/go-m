@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +34,7 @@ type ResourceRecoveryTaskConsumerWALLockOwnerReportV1 struct {
 	RecordedBootID string
 	ObservedBootID string
 	Detail string
+	MetadataSHA256 string
 }
 
 type resourceRecoveryTaskConsumerWALProcessIdentityReaderV1 func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error)
@@ -61,6 +64,8 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 	if readErr != nil { return report, fmt.Errorf("read WAL lock metadata: %w", readErr) }
 	if len(data) > 4096 { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "lock metadata exceeds 4 KiB limit"; return report, nil }
 	if closeErr != nil { return report, fmt.Errorf("close WAL lock metadata: %w", closeErr) }
+	digest := sha256.Sum256(data)
+	report.MetadataSHA256 = hex.EncodeToString(digest[:])
 	fields := make(map[string]string, 3)
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		parts := strings.SplitN(line, "=", 2)
