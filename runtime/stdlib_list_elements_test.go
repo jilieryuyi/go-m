@@ -13,10 +13,12 @@ func TestStandardLibraryListElementAccessors(t *testing.T) {
 		want   string
 	}{
 		{source: `List.First({10, 20, 30})`, want: "10"},
+		{source: `List.First({})`, want: "null"},
 		{source: `List.First({}, 99)`, want: "99"},
 		{source: `List.First({}, null)`, want: "null"},
 		{source: `List.First({null, 20}, 99)`, want: "null"},
 		{source: `List.Last({10, 20, 30})`, want: "30"},
+		{source: `List.Last({})`, want: "null"},
 		{source: `List.Last({}, 99)`, want: "99"},
 		{source: `List.Last({}, null)`, want: "null"},
 		{source: `List.Item({10, 20, 30}, 1)`, want: "20"},
@@ -41,8 +43,6 @@ func TestStandardLibraryListElementAccessorsRejectInvalidInputs(t *testing.T) {
 		`List.Item({1, 2}, -1)`,
 		`List.Item({1, 2}, 1/2)`,
 		`List.Item({1, 2}, 2)`,
-		`List.First({})`,
-		`List.Last({})`,
 	} {
 		t.Run(source, func(t *testing.T) {
 			program, diagnostics := parser.Parse(source)
