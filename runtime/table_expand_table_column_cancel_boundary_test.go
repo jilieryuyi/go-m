@@ -73,8 +73,8 @@ func TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer(t *testing.T) {
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if outer.closed != 1 {
-		t.Fatalf("outer close calls=%d, want 1", outer.closed)
+	if outer.closeCalls != 1 {
+		t.Fatalf("outer close calls=%d, want 1", outer.closeCalls)
 	}
 }
 
@@ -147,7 +147,7 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels(t *tes
 			return TableValue(nestedTable), nil
 		})},
 	})
-	outer := &expandTableSingleRowIterator{row: outerRow}
+	outer := &p8194SingleRowIterator{row: outerRow}
 	iterator := &expandTableColumnIterator{
 		outer: outer, column: "nested", fields: []string{"value"},
 		outputNames: []string{"value"}, optionalFields: map[string]bool{},
@@ -181,8 +181,8 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels(t *tes
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if outer.closed != 1 {
-		t.Fatalf("outer close calls=%d, want 1", outer.closed)
+	if outer.closeCalls != 1 {
+		t.Fatalf("outer close calls=%d, want 1", outer.closeCalls)
 	}
 }
 
@@ -200,7 +200,7 @@ func TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer(t *
 		t.Fatal(err)
 	}
 	outerRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "nested", Value: TableValue(nestedTable)})
-	outer := &expandTableSingleRowIterator{row: outerRow}
+	outer := &p8194SingleRowIterator{row: outerRow}
 	iterator := &expandTableColumnIterator{
 		outer: outer, column: "nested", fields: []string{"value"},
 		outputNames: []string{"value"}, optionalFields: map[string]bool{},
@@ -234,7 +234,7 @@ func TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer(t *
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if nestedIterator.closeCalls != 1 || outer.closed != 1 {
-		t.Fatalf("close calls nested=%d outer=%d; want exactly once each", nestedIterator.closeCalls, outer.closed)
+	if nestedIterator.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("close calls nested=%d outer=%d; want exactly once each", nestedIterator.closeCalls, outer.closeCalls)
 	}
 }
