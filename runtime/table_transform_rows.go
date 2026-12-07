@@ -98,10 +98,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 			pendingRowCharged = true
 		}
-		if err := reserveCallbackArgumentBytes(callCtx, 1, "Table.TransformRows"); err != nil {
-			return Value{}, false, err
-		}
-		result, transformErr := invokeMFunction(transform, []Value{*pendingRow}, callCtx)
+		result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
 		if transformErr != nil {
 			wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
 			if isTransientEvaluationError(transformErr) {
