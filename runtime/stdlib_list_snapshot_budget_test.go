@@ -162,3 +162,26 @@ func TestDistinctSnapshotStateResumesLazyRecordAfterCancellation(t *testing.T) {
 		t.Fatalf("retry context consumed %d bytes, want 0 because field storage was already reserved", got)
 	}
 }
+
+func TestDistinctSnapshotAbortReleasesNestedIteratorAndPartialState(t *testing.T) {
+	terminal := errors.New("nested snapshot source failed permanently")
+	nested := &listGeneratorData{}
+	nested.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		return Value{}, false, terminal
+	}
+	state := newDistinctSnapshotState(ListValue(Value{kind: KindList, listGenerator: nested}))
+	if _, err := state.snapshot(NewEvaluationContext()); !errors.Is(err, terminal) {
+		t.Fatalf("snapshot error = %v, want nested source failure", err)
+	}
+	if state.listIterator == nil || state.listChild == nil || state.listChild.listIterator == nil {
+		t.Fatal("expected partially retained parent and child iterators before abort")
+	}
+
+	state.abort()
+	if state.listIterator != nil || state.listChild != nil || state.recordChild != nil {
+		t.Fatal("abort retained nested iterator state")
+	}
+	if state.value.Kind() != KindInvalid || state.listItems != nil || state.result.Kind() != KindInvalid {
+		t.Fatal("abort retained source or partial snapshot values")
+	}
+}
