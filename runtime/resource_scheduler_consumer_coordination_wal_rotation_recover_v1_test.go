@@ -212,3 +212,49 @@ func TestWALRotationStartupRecoveryV1RejectsReappearedSidecarWithIntent(t *testi
 	}
 	if _, err := os.Stat(ownerPath); err != nil { t.Fatalf("reappeared sidecar was removed: %v", err) }
 }
+
+func TestWALRotationStartupRecoveryV1FinishesIntentAfterCleanupTombstoneSidecarRemoved(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Persist the cleanup tombstone, then simulate failure to unlink the
+	// committed intent. The tombstone is now the durable ownership proof.
+	unlinkErr := errors.New("injected committed intent unlink failure")
+	ops := defaultWALRotationIntentFileOpsV1()
+	ops.remove = func(string) error { return unlinkErr }
+	if err := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, ops); !errors.Is(err, unlinkErr) {
+		t.Fatalf("expected injected intent unlink failure, got %v", err)
+	}
+
+	// Finish sidecar removal while retaining the committed intent, matching
+	// the crash/retry boundary startup recovery must be able to reconcile.
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil || record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup did not reach SidecarRemoved: record=%+v err=%v", record, err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ownership sidecar still exists after cleanup: %v", err)
+	}
+
+	if err := RecoverFileResourceRecoveryTaskConsumerWALRotationAndCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("startup recovery failed to retire surviving committed intent: %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("committed intent survived startup recovery: %v", err)
+	}
+	record, err = LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil || record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("startup recovery lost completed cleanup proof: record=%+v err=%v", record, err)
+	}
+	after, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(after, manifest) {
+		t.Fatal("startup recovery changed the authoritative Manifest")
+	}
+}
