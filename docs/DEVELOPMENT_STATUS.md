@@ -1,3 +1,11 @@
+## P10-769 — Table.View iterator Close lifecycle and cleanup errors
+
+- Added regression coverage for Close before first Next (no lazy handler execution), repeated Close (upstream Close exactly once), explicit cleanup-error preservation, and cleanup failure at natural exhaustion.
+- Tests assert stable error causes and upstream Next/Close call counts.
+- Regression-only; no production code/API/dependency/StandardLibraryVersion change.
+- Test commit: `0340598`; task record: `docs/P10-769.md`.
+- gofmt, focused/full tests, race, vet, fuzz, benchmarks, and exact-HEAD Actions remain unverified.
+
 ## P10-768 — Table.View cancellation precedence across callback forms
 
 - Added closure-backed GetRows panic/cancellation/fresh-context retry coverage.
