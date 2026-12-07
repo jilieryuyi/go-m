@@ -1,3 +1,9 @@
+## P10-500 CI observation
+
+- Push workflow run 14502 (`47795178275`) for the P10-500 implementation/test HEAD completed with all five jobs marked failure.
+- GitHub returned zero step records for every job and no workflow artifacts. The jobs therefore provide no compiler, test, race, vet, fuzz, Unicode, or runner-smoke diagnostics. The failure cause is undiagnosed and cannot be attributed to this change.
+- Exact-HEAD validation remains unresolved. Do not claim gofmt, focused/full tests, race, or vet passed.
+
 ## P10-500 — Lazy list removal and predicate skipping
 
 - Added `List.RemoveFirstN(list, optional countOrCondition)`, including the predicate overload and lazy dynamic-list suffix.
