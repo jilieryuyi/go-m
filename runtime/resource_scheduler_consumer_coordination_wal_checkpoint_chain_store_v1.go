@@ -62,7 +62,9 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) CommitAnchored(
 	}
 	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint); err != nil { return err }
 	if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestChainV1 ||
-		checkpoint.StreamID != anchor.StreamID || checkpoint.BaseSequence != anchor.ThroughSequence ||
+		checkpoint.StreamID != anchor.StreamID ||
+		checkpoint.WALInstanceID != anchor.WALInstanceID || checkpoint.WALPath != anchor.WALPath ||
+		checkpoint.BaseSequence != anchor.ThroughSequence ||
 		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence ||
 		checkpoint.CoordinationRevision <= anchor.SnapshotRevision ||
 		!checkpoint.CreatedAt.UTC().After(anchor.CreatedAt.UTC()) {
@@ -70,6 +72,12 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) CommitAnchored(
 	}
 	snapshot, err := s.Store.Load(ctx)
 	if err != nil { return err }
+	if checkpoint.WALInstanceID != "" {
+		stream, ok := snapshot.WALStreams[checkpoint.StreamID]
+		if !ok || stream.WALInstanceID != checkpoint.WALInstanceID || stream.WALPath != checkpoint.WALPath {
+			return fmt.Errorf("anchored WAL checkpoint file identity does not match the registered stream")
+		}
+	}
 
 	// A CAS may have reached durable storage even when its acknowledgement was
 	// lost. Treat an exact checkpoint already present as successful publication;
