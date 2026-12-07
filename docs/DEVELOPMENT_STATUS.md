@@ -1,3 +1,12 @@
+## P10-686 — Budgeted Table reorder and column-name transforms
+
+- Table.ReorderColumns now uses the shared budgeted scalar/list column-name parser and shared MissingField validator.
+- ReorderColumns checks output-capacity overflow, reserves map/slice workspace before allocation, reads the immutable source schema without an unbudgeted copy, and checks cancellation during schema construction.
+- Table.TransformColumnNames reserves schema snapshot and rename workspaces before invoking user name generators; cancellation is checked between generator and comparer callbacks.
+- TransformColumnNames reserves lineage mapping workspace before building the lineage map.
+- Added pre-allocation budget/callback suppression coverage and updated exact-budget regression expectations.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-685 — Budgeted Table column-shape arguments
 
 - Reused the existing Table.SelectColumns, Table.RemoveColumns, and Table.RenameColumns implementations; no duplicate operators were introduced.
