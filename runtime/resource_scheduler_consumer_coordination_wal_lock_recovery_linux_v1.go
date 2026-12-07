@@ -96,7 +96,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 	}
 
 	quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
-	if err != nil { return "", err }
+	if err != nil { return quarantinePath, err }
 	if err := syncDirectory(directory); err != nil {
 		return quarantinePath, fmt.Errorf("sync WAL quarantine link; original lock retained: %w", err)
 	}
