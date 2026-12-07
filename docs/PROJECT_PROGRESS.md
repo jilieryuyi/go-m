@@ -1,3 +1,12 @@
+## P10-560 — Cancellation parity for scalar set lookups
+
+Fixed a cancellation-check gap in `listValueSet.containsWithFingerprint`.
+Scalar map probes now observe the active EvaluationContext cancellation state
+at the same shared entry boundary as composite fingerprint probes. Added a
+focused canceled-scalar-hit regression test; the cursor remains unchanged on
+cancellation. Formatting, focused/full Go tests, race, and vet were not run in
+this editing session; CI must provide execution evidence.
+
 ## P10-559 — Scalar index for ContainsAll and ContainsAny
 
 Added a lazily initialized scalar index for `List.ContainsAll` and
