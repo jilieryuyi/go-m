@@ -77,3 +77,35 @@ func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *t
 		t.Fatal("rejected Anchor changed authoritative coordination snapshot")
 	}
 }
+
+
+func TestRecoverAndCheckpointFromAnchorRejectsSplitCoordinationStores(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	checkpointStore := &anchoredRecoveryTestStoreV1{
+		MemoryResourceRecoveryTaskConsumerCoordinationStoreV2: NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2(),
+	}
+	replayStore := &anchoredRecoveryTestStoreV1{
+		MemoryResourceRecoveryTaskConsumerCoordinationStoreV2: NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2(),
+	}
+	checkpoints, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(checkpointStore)
+	if err != nil { t.Fatal(err) }
+	proof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+		StreamID: "orders", ThroughSequence: 10, VerifiedFrames: 10,
+		WALPrefixHash: [32]byte{1}, CheckpointRevision: 1,
+		SnapshotRevision: 1, ProofHash: [32]byte{2},
+	}
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 2, nil, now)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: &ResourceRecoveryTaskConsumerWALCommitterV1{Coordination: replayStore},
+		Resolver: func(ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			t.Fatal("resolver called with split coordination stores")
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{}, nil
+		},
+	}
+	if _, err := recovery.RecoverAndCheckpointFromAnchor(ctx, "orders", nil, anchor, checkpoints); err == nil {
+		t.Fatal("recovery accepted different replay and checkpoint stores")
+	}
+	if replayStore.commitCalls != 0 { t.Fatal("split-store rejection occurred after replay") }
+}
