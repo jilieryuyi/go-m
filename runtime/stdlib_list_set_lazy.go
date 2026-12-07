@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listSetFilterListsValue delays reading the outer argument list until the
 // consumer requests its first result. Later inputs are then indexed by
@@ -33,13 +36,17 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			for {
 				candidate, ok, nextErr := outer.NextWithContext(callContext)
 				if nextErr != nil {
-					return Value{}, false, fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
+					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
+					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterator(&outer, wrapped, "List."+operation)
 				}
 				if !ok {
+					if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { return Value{}, false, closeErr }
 					break
 				}
 				if candidate.Kind() != KindList {
-					return Value{}, false, fmt.Errorf("List.%s input %d: %w", operation, outerIndex, ErrTypeMismatch)
+					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, ErrTypeMismatch)
+					return Value{}, false, finishListStreamIterator(&outer, wrapped, "List."+operation)
 				}
 				if outerIndex == 0 {
 					first = candidate
@@ -54,7 +61,8 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			for index, list := range remaining {
 				builder, builderErr := newListSetMembershipBuilder(list, callContext)
 				if builderErr != nil {
-					return Value{}, false, fmt.Errorf("List.%s input %d: %w", operation, index+1, builderErr)
+					wrapped := fmt.Errorf("List.%s input %d: %w", operation, index+1, builderErr)
+					return Value{}, false, errors.Join(finishListStreamIterator(&outer, wrapped, "List."+operation), closeListSetBuilders(builders, operation))
 				}
 				builders[index] = builder
 			}
@@ -63,7 +71,8 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		for membershipIndex < len(builders) {
 			done, buildErr := builders[membershipIndex].advance(callContext, operation, membershipIndex+1)
 			if buildErr != nil {
-				return Value{}, false, buildErr
+				if isTransientEvaluationError(buildErr) { return Value{}, false, buildErr }
+				return Value{}, false, closeListSetBuildersWithError(builders, operation, buildErr)
 			}
 			if !done {
 				return Value{}, false, nil
@@ -80,7 +89,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			result, resultErr := listSetFilterValueWithMembership(first, membership, callContext, operation)
 			if resultErr != nil {
 				prepared = false
-				return Value{}, false, resultErr
+				return Value{}, false, errors.Join(resultErr, closeListSetBuilders(builders, operation))
 			}
 			delegate, err = NewListIterator(result, callContext)
 			if err != nil {
@@ -88,7 +97,19 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				return Value{}, false, err
 			}
 		}
-		return delegate.NextWithContext(callContext)
+		item, ok, nextErr := delegate.NextWithContext(callContext)
+		if nextErr != nil {
+			if isTransientEvaluationError(nextErr) { return Value{}, false, nextErr }
+			return Value{}, false, finishListStreamIterator(&delegate, nextErr, "List."+operation+" delegate")
+		}
+		if !ok {
+			if closeErr := finishListStreamIterator(&delegate, nil, "List."+operation+" delegate"); closeErr != nil { return Value{}, false, closeErr }
+		}
+		return item, ok, nil
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+func closeListSetBuildersWithError(builders []listSetMembershipBuilder, operation string, terminalErr error) error {
+	return errors.Join(terminalErr, closeListSetBuilders(builders, operation))
 }
