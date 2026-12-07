@@ -60,9 +60,13 @@ func TestTransformColumnNamesBudgetsComparerArguments(t *testing.T) {
 			return NumberFromInt64(1), nil
 		},
 	})
+	options, err := RecordValue(RecordField{Name: "Comparer", Value: comparer})
+	if err != nil {
+		t.Fatal(err)
+	}
 	valueBytes := int64(unsafe.Sizeof(Value{}))
 	_, err = tableTransformColumnNames(
-		[]Value{TableValue(table), generator, RecordValueMust(t, RecordField{Name: "Comparer", Value: comparer})},
+		[]Value{TableValue(table), generator, options},
 		NewEvaluationContextWithLimits(nil, 10, 2*valueBytes),
 	)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
