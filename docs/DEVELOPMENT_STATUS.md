@@ -1,3 +1,11 @@
+## P10-734 — Typed callback results at Table.View cancellation boundaries
+
+- Added cancellation-insensitive completion-boundary type validation for successful NativeFunction and Closure callback results.
+- Nested list, record, and table type checks propagate the boundary mode. They retain the original EvaluationContext and therefore preserve evaluation-depth, resource, and byte/row budget accounting.
+- Added a typed Closure OnAccess cancellation/retry regression.
+- Source commits: 87d2fa4, eed87d1, 1229737, 876a983, 713bc1d; test commit: b94b7ca; task record: docs/P10-734.md.
+- CI continues to fail immediately without usable step diagnostics. Local Go tests and gofmt were not run; no passing validation is claimed.
+
 ## P10-733 — Table.View closure-handler cancellation regression coverage
 
 - Added closure-backed OnAccess and GetRows cancellation/retry tests.
