@@ -2,9 +2,9 @@ package runtime
 
 import (
 	"errors"
-	"testing"
 	"strings"
 	"sync"
+	"testing"
 )
 
 func TestListGeneratorReleasesProducerAfterEOF(t *testing.T) {
