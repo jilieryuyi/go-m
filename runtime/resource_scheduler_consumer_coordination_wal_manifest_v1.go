@@ -207,12 +207,28 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	defer lock()
 	current, err := s.loadUnlocked()
 	if err != nil { return err }
-	if current.Generation != expectedGeneration {
-		return fmt.Errorf("%w: expected %d, found %d", ErrResourceRecoveryTaskConsumerWALManifestConflict, expectedGeneration, current.Generation)
-	}
 	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
 	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
+	if current.Generation != expectedGeneration {
+		// A previous attempt may have renamed next successfully but failed the
+		// directory sync. Recognize only the exact committed value and retry
+		// the durability barrier; never treat a merely newer generation as success.
+		if current.Generation == next.Generation {
+			currentData, currentErr := json.Marshal(current)
+			nextData, nextErr := json.Marshal(next)
+			if currentErr == nil && nextErr == nil && bytes.Equal(currentData, nextData) {
+				if s.syncDirectory == nil {
+					return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
+				}
+				if syncErr := s.syncDirectory(filepath.Dir(s.path)); syncErr != nil {
+					return fmt.Errorf("%w: retry directory sync: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, syncErr)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: expected %d, found %d", ErrResourceRecoveryTaskConsumerWALManifestConflict, expectedGeneration, current.Generation)
+	}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, next); err != nil { return err }
 	if s.persist == nil {
 		return fmt.Errorf("WAL manifest persistence operation is not configured")
