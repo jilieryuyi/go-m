@@ -4,6 +4,7 @@ import "testing"
 
 func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 	cases := []struct { module, name string; optional []bool }{
+		{"Record", "FieldOrDefault", []bool{false, false, true}},
 		{"Number", "FromText", []bool{false, true}},
 		{"Number", "From", []bool{false, true}},
 		{"Number", "ToText", []bool{false, true, true}},
