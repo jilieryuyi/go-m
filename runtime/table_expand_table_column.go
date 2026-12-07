@@ -65,10 +65,6 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
-			// FieldsWithContext allocates the detached outer field vector.
-			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
-				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
-			}
 			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, it.fail(err) }
@@ -83,10 +79,15 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if err := workingSet.ReserveItems(len(it.fields), 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn expanded fields working set: %w", err))
 			}
-			outputFieldCount := len(outerFields) - 1 + len(it.outputNames)
-			if outputFieldCount < 0 {
+			if len(outerFields) == 0 {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn source field is missing from outer row"))
 			}
+			maxInt := int(^uint(0) >> 1)
+			outerOutputCount := len(outerFields) - 1
+			if len(it.outputNames) > maxInt-outerOutputCount {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn output field count overflows int"))
+			}
+			outputFieldCount := outerOutputCount + len(it.outputNames)
 			if err := workingSet.ReserveItems(outputFieldCount, 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn output fields working set: %w", err))
 			}
