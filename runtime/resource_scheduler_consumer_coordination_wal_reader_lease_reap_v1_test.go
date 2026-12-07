@@ -1,0 +1,84 @@
+package runtime
+
+import (
+ "errors"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "testing"
+ "time"
+)
+
+func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
+ if os.Getenv("GO_WAL_REAP_HELPER")!="1" { return }
+ dir:=os.Getenv("GO_WAL_REAP_DIR")
+ ready:=os.Getenv("GO_WAL_REAP_READY")
+ if dir=="" || ready=="" { os.Exit(81) }
+ if _,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir);err!=nil { os.Exit(82) }
+ if err:=os.WriteFile(ready,[]byte("ready"),0600);err!=nil { os.Exit(83) }
+ select {}
+}
+
+func TestReapExitedWALReaderLeaseV1(t *testing.T) {
+ dir:=t.TempDir()
+ ready:=filepath.Join(dir,"reader.ready")
+ command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
+ command.Env=append(os.Environ(),"GO_WAL_REAP_HELPER=1","GO_WAL_REAP_DIR="+dir,"GO_WAL_REAP_READY="+ready)
+ if err:=command.Start();err!=nil { t.Fatal(err) }
+ deadline:=time.Now().Add(5*time.Second)
+ for {
+  if _,err:=os.Stat(ready);err==nil { break } else if !errors.Is(err,os.ErrNotExist) { _=command.Process.Kill(); _=command.Wait(); t.Fatal(err) }
+  if time.Now().After(deadline) { _=command.Process.Kill(); _=command.Wait(); t.Fatal("reader helper did not become ready") }
+  time.Sleep(5*time.Millisecond)
+ }
+ if err:=command.Process.Kill();err!=nil { t.Fatal(err) }
+ if err:=command.Wait();err!=nil {
+  var exitErr *exec.ExitError
+  if !errors.As(err,&exitErr) { t.Fatal(err) }
+ }
+ report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatal(err) }
+ if report.Removed!=1 || report.Skipped!=0 { t.Fatalf("unexpected reap report: %+v",report) }
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatal(err) }
+ count,countErr:=gate.ReaderCount()
+ releaseErr:=gate.Release()
+ if countErr!=nil { t.Fatal(countErr) }
+ if releaseErr!=nil { t.Fatal(releaseErr) }
+ if count!=0 { t.Fatalf("reader count after reap=%d, want 0",count) }
+}
+
+func TestReapWALReaderLeasesV1KeepsLiveAndLegacyEntries(t *testing.T) {
+ dir:=t.TempDir()
+ live,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+ if err!=nil { t.Fatal(err) }
+ defer live.Release()
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ legacy:=filepath.Join(readerDir,"reader-legacy.lease")
+ metadata:="pid=424242\\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\\n"
+ if err:=os.WriteFile(legacy,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
+ report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatal(err) }
+ if report.Removed!=0 || report.Retained!=1 || report.Skipped!=1 {
+  t.Fatalf("unexpected conservative reap report: %+v",report)
+ }
+ if _,err:=os.Stat(legacy);err!=nil { t.Fatalf("legacy lease was removed: %v",err) }
+ if _,err:=os.Stat(live.path);err!=nil { t.Fatalf("live lease was removed: %v",err) }
+}
+
+func TestReapWALReaderLeasesV1LeavesSymlinkAndMalformedEntries(t *testing.T) {
+ dir:=t.TempDir()
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700);err!=nil { t.Fatal(err) }
+ target:=filepath.Join(dir,"target")
+ if err:=os.WriteFile(target,[]byte("pid=1\\ncreated_at=bad\\n"),0600);err!=nil { t.Fatal(err) }
+ link:=filepath.Join(readerDir,"reader-link.lease")
+ if err:=os.Symlink(target,link);err!=nil { t.Skipf("symlink unavailable: %v",err) }
+ malformed:=filepath.Join(readerDir,"reader-malformed.lease")
+ if err:=os.WriteFile(malformed,[]byte("not metadata"),0600);err!=nil { t.Fatal(err) }
+ report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatal(err) }
+ if report.Removed!=0 || report.Skipped!=2 { t.Fatalf("unexpected reap report: %+v",report) }
+ if _,err:=os.Lstat(link);err!=nil { t.Fatalf("symlink was removed: %v",err) }
+ if _,err:=os.Stat(malformed);err!=nil { t.Fatalf("malformed lease was removed: %v",err) }
+}
