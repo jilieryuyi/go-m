@@ -86,6 +86,14 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 }
 
 func (set *listValueSet) containsWithFingerprint(value Value, context *EvaluationContext, cursor *int) (bool, string, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Scalar map lookups must observe the same cancellation boundary as
+	// composite fingerprinting and structural equality.
+	if err := context.HostContext().Err(); err != nil {
+		return false, "", false, err
+	}
 	if key, ok := scalarListValueKey(value); ok {
 		set.stats.ScalarLookups++
 		_, found := set.scalars[key]
