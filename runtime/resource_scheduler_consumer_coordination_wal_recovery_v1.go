@@ -50,9 +50,6 @@ type ResourceRecoveryTaskConsumerWALRecoveryV1 struct {
 	Resolver ResourceRecoveryTaskConsumerWALReplayResolverV1
 }
 
-// RecoverBytes validates the entire WAL byte stream before applying any replay.
-// A torn tail or corrupt frame aborts the pass; callers must use the file WAL's
-// open/recovery path to repair an incomplete tail before invoking this method.
 func validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(
 	ctx context.Context, committer *ResourceRecoveryTaskConsumerWALCommitterV1,
 ) error {
@@ -66,6 +63,9 @@ func validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(
 	return validator.ValidateWALStreamIdentity(ctx, committer.StreamID, committer.WALInstanceID, committer.WALPath)
 }
 
+// RecoverBytes validates the entire WAL byte stream before applying any replay.
+// A torn tail or corrupt frame aborts the pass; callers must use the file WAL's
+// open/recovery path to repair an incomplete tail before invoking this method.
 func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 	ctx context.Context,
 	data []byte,
