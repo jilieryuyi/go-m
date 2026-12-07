@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -77,7 +78,7 @@ func (it *cancelAfterFirstFillDownRowIterator) Next(*EvaluationContext) (Value, 
 }
 func (it *cancelAfterFirstFillDownRowIterator) Close() error { return nil }
 
-func TestTableFillDownCachesCommittedRowAcrossCancellation(t *testing.T) {
+func TestTableFillDownResumesSourceRowAfterCancellation(t *testing.T) {
 	first, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(29)})
 	if err != nil { t.Fatal(err) }
 	second, err := RecordValue(RecordField{Name: "id", Value: NullValue()})
@@ -95,8 +96,8 @@ func TestTableFillDownCachesCommittedRowAcrossCancellation(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || err != context.Canceled {
-		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation after source row", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation after source acquisition", ok, err)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("retry first row = (ok=%v, err=%v), want cached row", ok, err) }
