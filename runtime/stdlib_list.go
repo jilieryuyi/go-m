@@ -92,6 +92,13 @@ func standardListFunctions() []*NativeFunction {
 		stdlibFunction("List.Average", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listNumericAggregate(a[0], ctx, "List.Average", true)
 		}),
+		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			count := NullValue()
+			if len(a) > 2 {
+				count = a[2]
+			}
+			return listRangeValue(a[0], a[1], count, len(a) > 2, ctx)
+		}),
 
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange list: %w", ErrTypeMismatch) }
