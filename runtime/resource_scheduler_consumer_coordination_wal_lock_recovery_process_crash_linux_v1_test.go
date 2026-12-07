@@ -19,6 +19,8 @@ const (
 	walRecoveryCrashQuarantinedExitV1 = 92
 	walRecoveryCrashOriginalRemovedExitV1 = 93
 	walRecoveryCrashCompleteExitV1 = 94
+	walRecoveryCrashAfterLinkExitV1 = 95
+	walRecoveryCrashAfterUnlinkExitV1 = 96
 )
 
 func TestWALRecoveryCrashBoundaryHelperV1(t *testing.T) {
@@ -59,7 +61,10 @@ func TestWALRecoveryCrashBoundaryHelperV1(t *testing.T) {
 		}
 		return nil
 	}
-	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, syncDirectory)
+	hooks := resourceRecoveryTaskConsumerWALRecoveryHooksV1{}
+	if stage == "after-link" { hooks.AfterQuarantineLink = func(string) error { os.Exit(walRecoveryCrashAfterLinkExitV1); return nil } }
+	if stage == "after-unlink" { hooks.AfterOriginalUnlink = func(string) error { os.Exit(walRecoveryCrashAfterUnlinkExitV1); return nil } }
+	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, report, reader, syncDirectory, hooks)
 	if err != nil { os.Exit(86) }
 	if stage == "complete" { os.Exit(walRecoveryCrashCompleteExitV1) }
 	os.Exit(85)
@@ -75,6 +80,8 @@ func TestWALRecoveryRestartsAfterSubprocessCrashAtDurablePhasesV1(t *testing.T) 
 		{stage:"quarantined", exitCode:walRecoveryCrashQuarantinedExitV1, phase:"quarantined"},
 		{stage:"original-removed", exitCode:walRecoveryCrashOriginalRemovedExitV1, phase:"original-removed"},
 		{stage:"complete", exitCode:walRecoveryCrashCompleteExitV1, phase:"complete"},
+		{stage:"after-link", exitCode:walRecoveryCrashAfterLinkExitV1, phase:"prepared"},
+		{stage:"after-unlink", exitCode:walRecoveryCrashAfterUnlinkExitV1, phase:"quarantined"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.stage, func(t *testing.T) {
