@@ -77,3 +77,41 @@ func TestListStreamingAdaptersReleaseSourceProducersAtEOF(t *testing.T) {
 		if inner.next != nil { t.Fatal("Union retained inner producer after EOF") }
 	})
 }
+
+
+func TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure(t *testing.T) {
+	permanent := errors.New("permanent source failure")
+	for _, name := range []string{"RemoveNulls", "Select", "Distinct", "Union"} {
+		t.Run(name, func(t *testing.T) {
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+				return Value{}, false, permanent
+			}
+			sourceValue := Value{kind: KindList, listGenerator: source}
+			var result Value
+			var err error
+			switch name {
+			case "RemoveNulls":
+				result, err = listRemoveNullsValue(sourceValue, NewEvaluationContext())
+			case "Select":
+				predicate := stdlibFunction("test.keep", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+					return LogicalValue(true), nil
+				})
+				result, err = listSelectValue(sourceValue, FunctionValue(predicate), NewEvaluationContext())
+			case "Distinct":
+				result, err = listDistinctValue(sourceValue, NewEvaluationContext())
+			case "Union":
+				result, err = listUnionValue(sourceValue, NewEvaluationContext())
+			}
+			if err != nil { t.Fatalf("construct: %v", err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, permanent) {
+				t.Fatalf("first read = %v, want permanent source failure", err)
+			}
+			if source.next != nil { t.Fatal("adapter retained failed source producer") }
+			if result.listGenerator.next != nil { t.Fatal("adapter retained producer after permanent failure") }
+			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, permanent) {
+				t.Fatalf("memoized read = %v, want permanent source failure", err)
+			}
+		})
+	}
+}
