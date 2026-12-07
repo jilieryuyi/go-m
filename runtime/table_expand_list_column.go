@@ -41,6 +41,10 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
 				if err != nil { return Value{}, false, it.fail(err) }
+				// A lazy list-column thunk may cancel the consumer while still
+				// returning its value. Keep the source row pending and defer list
+				// initialization until a fresh context is supplied.
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 				if !found { return Value{}, false, it.fail(fmt.Errorf("source row is missing column %q", it.column)) }
 				if value.Kind() == KindNull {
 					it.nullPending = true
