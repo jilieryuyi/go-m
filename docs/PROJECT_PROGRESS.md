@@ -1,3 +1,7 @@
+## P10-580 — Explicit lazy membership-index ownership transfer
+
+Extracted the completed-index handoff into `takeListSetMembershipIndex` and added a regression that drives a membership builder through EOF, verifies its map field is cleared, and proves the transferred index still produces the expected Intersect output. This makes the memory-lifetime optimization directly testable. Exact-HEAD gofmt, unit, race, and vet validation remain unconfirmed.
+
 ## P10-579 — Transfer completed lazy membership index ownership
 
 After a lazy set-membership builder reaches EOF, its map is transferred into the membership slice and the builder's set field is immediately zeroed. This avoids retaining a second map reference in the completed builder array for the lifetime of the streamed result. Public behavior is unchanged; exact-HEAD formatting, unit, race, and vet validation remain unconfirmed because the latest Actions jobs fail without retrievable logs.
