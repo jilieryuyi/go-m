@@ -14,7 +14,7 @@ var (
 	ErrResourceRecoveryTaskConsumerWALRotationRecoveryReadersActiveV1 = errors.New("WAL rotation recovery refused while readers are active")
 )
 
-// RecoverFileResourceRecoveryTaskConsumerWALRotationV1 performs only the
+// RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1 performs only the
 // unambiguous post-commit recovery action. Pre-commit states are deliberately
 // left untouched: the replacement active file may have external observers,
 // and deleting it without a stronger ownership proof would be unsafe.
@@ -22,7 +22,7 @@ var (
 // The caller must already have stopped and joined WAL writers. This function
 // additionally acquires the same retention, reader, and rotation fences used
 // by the normal lifecycle mutation path.
-func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
+func RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
