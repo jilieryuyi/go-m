@@ -43,8 +43,9 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				if err != nil { return err }
 				if !ok {
 					it.sourceDone = true
-					if closeErr := it.sourceIterator.Close(); closeErr != nil { return closeErr }
+					sourceIterator := it.sourceIterator
 					it.sourceIterator = nil
+					if closeErr := invokeTableIteratorClose(sourceIterator); closeErr != nil { return closeErr }
 					break
 				}
 				it.pendingRow = row
