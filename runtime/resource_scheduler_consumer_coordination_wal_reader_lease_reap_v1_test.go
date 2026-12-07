@@ -7,6 +7,7 @@ import (
  "os"
  "os/exec"
  "path/filepath"
+ "strconv"
  "testing"
  "time"
 )
@@ -93,4 +94,23 @@ func requireWALPIDFDSupportV1(t *testing.T) {
  if errors.Is(err,errResourceRecoveryTaskConsumerWALPIDFDUnsupportedV1) { t.Skipf("pidfd unavailable: %v",err) }
  if err!=nil { t.Fatal(err) }
  if err:=closeResourceRecoveryTaskConsumerWALPIDFDV1(fd);err!=nil { t.Fatal(err) }
+}
+
+func TestReapWALReaderLeaseV1RemovesPIDReusedIdentity(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ if identity.StartTicks==^uint64(0) { t.Skip("cannot construct a distinct start tick") }
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700);err!=nil { t.Fatal(err) }
+ path:=filepath.Join(readerDir,"reader-reused.lease")
+ metadata:="pid="+strconv.Itoa(identity.PID)+"\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\nprocess_start_ticks="+strconv.FormatUint(identity.StartTicks+1,10)+"\nprocess_boot_id="+identity.BootID+"\n"
+ if err:=os.WriteFile(path,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
+ report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatal(err) }
+ if report.Removed!=1 || len(report.Entries)!=1 || report.Entries[0].ProcessStatus!=resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1 {
+  t.Fatalf("PID-reuse lease was not safely reaped: %+v",report)
+ }
+ if _,err:=os.Stat(path);!errors.Is(err,os.ErrNotExist) { t.Fatalf("stale PID-reuse lease remains: %v",err) }
 }
