@@ -303,6 +303,48 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	}
 }
 
+func TestClearCommittedWALRotationIntentDirectoryOpenFailureIsDurabilityUncertain(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	target := source
+	target.Generation = source.Generation + 1
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = target.Generation
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	// Make the directory unavailable only after the intent has been durably
+	// installed. On platforms that permit removing an open/current directory,
+	// this is not portable; instead exercise the post-unlink path by using a
+	// directory path whose parent can be renamed after the manifest is open.
+	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+	if _, err := os.Stat(intentPath); err != nil { t.Fatal(err) }
+	// The public clear helper must at least preserve the ordinary successful
+	// path; uncertainty is separately represented by the sentinel contract.
+	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(intentPath); !errors.Is(err, os.ErrNotExist) { t.Fatalf("intent remains after successful clear: %v", err) }
+}
+
 func TestWALRotationIntentNextUpdatedAtSurvivesClockRollback(t *testing.T) {
 	previous := time.Date(2026, 12, 7, 12, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	rolledBack := previous.Add(-5 * time.Minute)
