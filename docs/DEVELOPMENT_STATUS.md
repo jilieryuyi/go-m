@@ -1,3 +1,12 @@
+## P10-551 — List membership equation criteria
+
+- Added optional `equationCriteria` to `List.ContainsAll` and `List.ContainsAny`.
+- Unary criteria functions act as key selectors; binary criteria functions act as logical equality predicates. Default/null criteria retains structural M equality.
+- Preserved lazy iterator traversal, all/any short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
+- Added M-source tests for key selectors, binary predicates, short-circuit behavior, invalid criteria, callback failures, and optional-argument metadata.
+- Advanced `StandardLibraryVersion` from 86 to 87 and declared semantic signatures for both functions.
+- Exact-HEAD formatting, compilation, unit tests, vet, and race checks remain unverified; GitHub Actions runner startup failures have prevented useful diagnostics.
+
 ## P10-550 — Final duplicate separator cleanup
 
 - Removed the remaining duplicate comma in the `Number.Min` registration entry in `runtime/stdlib.go`.
