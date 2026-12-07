@@ -77,3 +77,16 @@ func invokeMFunctionWithBudgetedArgs2(function, first, second Value, context *Ev
 	arguments := [2]Value{first, second}
 	return invokeMFunction(function, arguments[:], context)
 }
+
+// invokeHostFunctionWithBudgetedArgs3 reserves a three-value tuple before
+// invoking a host or interpreted callback.
+func invokeHostFunctionWithBudgetedArgs3(function, first, second, third Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := reserveCallbackArgumentBytes(context, 3, operation); err != nil {
+		return Value{}, err
+	}
+	arguments := [3]Value{first, second, third}
+	return invokeHostFunction(function, arguments[:], context)
+}
