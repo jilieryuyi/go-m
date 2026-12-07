@@ -4005,3 +4005,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added a subprocess restart regression for the Prepared tombstone state after sidecar unlink but before phase advancement. The child process reopens the Manifest store and uses the public cleanup executor; parent assertions verify SidecarRemoved, absent sidecar, and successful subsequent replay.
 - This improves WAL lifecycle recovery test coverage, not the M language feature surface. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Test is committed but unexecuted. CI history currently contains failures with inaccessible job logs; no pass or root cause is asserted.
+
+
+- P10-466 validation observation: push run 14343 completed with all five jobs marked failure, but GitHub's job-log endpoint returned BlobNotFound and step summaries were unavailable. The root cause remains unknown; no Go test pass is claimed. Overall capability estimate remains approximately 38% (33–43%, low confidence).
