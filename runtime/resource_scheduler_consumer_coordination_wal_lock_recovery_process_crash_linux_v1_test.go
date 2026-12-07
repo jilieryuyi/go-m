@@ -194,3 +194,93 @@ func TestWALRecoveryRejectsMultipleIndependentQuarantineEvidenceV1(t *testing.T)
 		t.Fatalf("journal changed despite ambiguous evidence: before=%+v after=%+v found=%v", journal, after, found)
 	}
 }
+
+func TestWALRecoveryRejectsTamperedQuarantineEvidenceV1(t *testing.T) {
+	cases := []struct {
+		name string
+		mutate func(*testing.T, string, string, resourceRecoveryTaskConsumerWALLockRecoveryJournalV1)
+	}{
+		{
+			name: "symlink-substitution",
+			mutate: func(t *testing.T, quarantine, _, _ string) {
+				backup := quarantine + ".evidence"
+				if err := os.Rename(quarantine, backup); err != nil { t.Fatal(err) }
+				if err := os.Symlink(backup, quarantine); err != nil { t.Fatal(err) }
+			},
+		},
+		{
+			name: "extra-hard-link",
+			mutate: func(t *testing.T, quarantine, _, _ string) {
+				if err := os.Link(quarantine, quarantine+".extra"); err != nil { t.Fatal(err) }
+			},
+		},
+		{
+			name: "unsafe-mode",
+			mutate: func(t *testing.T, quarantine, _, _ string) {
+				if err := os.Chmod(quarantine, 0644); err != nil { t.Fatal(err) }
+			},
+		},
+		{
+			name: "journal-name-mismatch",
+			mutate: func(t *testing.T, _, journalPath string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
+				journal.QuarantineName = "events.wal.lock.quarantine.ffffffffffffffffffffffffffffffff"
+				if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { t.Fatal(err) }
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+			reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+				return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+			}
+			report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+			if err != nil { t.Fatal(err) }
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryCrashBoundaryHelperV1$")
+			cmd.Env = append(os.Environ(),
+				walRecoveryCrashStageEnvV1+"=after-unlink",
+				walRecoveryCrashPathEnvV1+"="+path,
+			)
+			output, runErr := cmd.CombinedOutput()
+			exitErr, ok := runErr.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != walRecoveryCrashAfterUnlinkExitV1 {
+				t.Fatalf("crash helper error=%v output=%s", runErr, output)
+			}
+
+			journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+			journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+			if err != nil || !found { t.Fatalf("read crash journal: found=%v err=%v", found, err) }
+			quarantine := filepath.Join(dir, journal.QuarantineName)
+			tc.mutate(t, quarantine, journalPath, journal)
+
+			if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader); err == nil {
+				t.Fatal("recovery accepted tampered quarantine evidence")
+			}
+			after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+			if err != nil || !found { t.Fatalf("read journal after rejected recovery: found=%v err=%v", found, err) }
+			if after.OperationID != journal.OperationID || after.Phase != "quarantined" {
+				t.Fatalf("journal changed after rejected recovery: before=%+v after=%+v", journal, after)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("original lock unexpectedly reappeared: %v", err)
+			}
+			switch tc.name {
+			case "symlink-substitution":
+				info, err := os.Lstat(quarantine)
+				if err != nil || info.Mode()&os.ModeSymlink == 0 { t.Fatalf("symlink evidence was not preserved: info=%v err=%v", info, err) }
+				if _, err := os.Lstat(quarantine+".evidence"); err != nil { t.Fatalf("original evidence target was removed: %v", err) }
+			case "extra-hard-link":
+				if _, err := os.Lstat(quarantine); err != nil { t.Fatalf("primary evidence removed: %v", err) }
+				if _, err := os.Lstat(quarantine+".extra"); err != nil { t.Fatalf("extra link removed: %v", err) }
+			case "unsafe-mode":
+				info, err := os.Lstat(quarantine)
+				if err != nil || info.Mode().Perm() != 0644 { t.Fatalf("unsafe evidence was modified: info=%v err=%v", info, err) }
+			case "journal-name-mismatch":
+				if _, err := os.Lstat(quarantine); err != nil { t.Fatalf("quarantine evidence removed: %v", err) }
+			}
+		})
+	}
+}
