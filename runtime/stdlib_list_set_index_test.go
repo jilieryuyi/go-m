@@ -511,3 +511,27 @@ func TestListValueSetLazyCompositeGrowthBudgetsBothSlicesAtomically(t *testing.T
 		t.Fatalf("charged bytes = %d, want %d", got, entryBytes+growthBytes)
 	}
 }
+
+
+func TestAddListValueSetBytesChecksOverflowAndNegativeComponents(t *testing.T) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	for _, test := range []struct {
+		name string
+		left int64
+		right int64
+	}{
+		{name: "positive overflow", left: maxInt64, right: 1},
+		{name: "negative left", left: -1, right: 0},
+		{name: "negative right", left: 0, right: -1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got, err := addListValueSetBytes(test.left, test.right); !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("addListValueSetBytes(%d, %d) = %d, %v; want byte-limit error",
+					test.left, test.right, got, err)
+			}
+		})
+	}
+	if got, err := addListValueSetBytes(17, 25); err != nil || got != 42 {
+		t.Fatalf("valid sum = %d, %v; want 42, nil", got, err)
+	}
+}
