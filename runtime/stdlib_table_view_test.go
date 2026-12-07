@@ -352,3 +352,46 @@ func TestTableViewTypedClosureOnAccessCommitsBeforeCancellation(t *testing.T) {
 	if accessCalls != 1 { t.Fatalf("OnAccess calls after retry=%d, want exactly 1", accessCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+func TestTableViewTypedClosureGetRowsCommitsBeforeCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	rowCalls := 0
+	returnType := &ast.TableType{Row: &ast.RecordType{Fields: []*ast.RecordTypeField{{
+		Name: &ast.Identifier{Name: "id"},
+		Type: &ast.PrimitiveType{Name: "number"},
+	}}}}
+	getRows := tableViewTestTypedClosure(returnType, func(*EvaluationContext) (Value, error) {
+		rowCalls++
+		cancel()
+		return TableValue(source), nil
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("first Next error=%v, want context.Canceled", err)
+	}
+	if rowCalls != 1 {
+		t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+	}
+	if rowCalls != 1 {
+		t.Fatalf("GetRows calls after retry=%d, want exactly 1", rowCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
