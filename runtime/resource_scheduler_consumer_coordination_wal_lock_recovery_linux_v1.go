@@ -25,9 +25,19 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(
 	path string,
 	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
 	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
+) (string, error) {
+	return recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, expected, readIdentity, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
+	path string,
+	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
+	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
+	syncDirectory func(string) error,
 ) (quarantinePath string, retErr error) {
 	if path == "" { return "", fmt.Errorf("WAL lock path must not be empty") }
 	if readIdentity == nil { return "", fmt.Errorf("WAL process identity reader must not be nil") }
+	if syncDirectory == nil { return "", fmt.Errorf("WAL recovery directory sync function must not be nil") }
 	if expected.PID <= 0 || expected.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(expected.RecordedBootID) || expected.MetadataSHA256 == "" {
 		return "", fmt.Errorf("expected WAL lock report is incomplete; obtain it from InspectResourceRecoveryTaskConsumerWALLockOwnerV1")
 	}
@@ -87,7 +97,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(
 
 	quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
 	if err != nil { return "", err }
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := syncDirectory(directory); err != nil {
 		return quarantinePath, fmt.Errorf("sync WAL quarantine link; original lock retained: %w", err)
 	}
 	current, err = os.Lstat(absolute)
