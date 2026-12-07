@@ -29943,3 +29943,17 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - This follow-up adds validation coverage only; it does not claim to add a remote folding optimizer or a Table.View connector protocol.
 - Commits: semantic inference test `7a9156d`; schema/lineage isolation test `a2b78e5`.
 - Validation: no corresponding GitHub Actions run was visible when checked; tests have not been run locally in this environment.
+
+
+## P10-682 — Introduce the first handler-backed Table.View runtime
+
+- Added the M standard-library entry point `Table.View(table, handlers)` and runtime standard-library version 97.
+- Implemented the initial handler subset:
+  - `OnAccess`: invoked once per iterator, immediately before that iterator first requests a row.
+  - `GetRows`: invoked lazily to obtain the backing table; when absent, the original table is used.
+- Handler invocation preserves the consumer's `EvaluationContext` for native functions and interpreted M closures. Callback cancellation/transient failures leave the iterator retryable; successful `OnAccess` is not repeated when a later `GetRows` attempt fails.
+- The returned view validates the `GetRows` table schema against the declared source schema, preserves source column lineage, remains lazy, and exposes a `View` node in `Table.Plan()`.
+- Added runtime coverage for lazy callback timing, source fallback, schema mismatch, transient callback retry, invalid handlers, and M standard-library registration. Added semantic registry signature `table<T> × any -> table<T>`, registry version v16, and a row-type inference integration test.
+- Scope limitation: this is an initial subset, not full Power Query `Table.View` compatibility. Handlers such as `GetType`, `GetRowCount`, `OnTake`, `OnSkip`, projection/filter/sort/join handlers and connector query folding are not implemented. No remote query-folding optimizer is implied.
+- Commits: runtime `af5e0ff`, iterator-context fix `4a6afae`, retry-safety fix `1956839`, standard-library registration `a49d134`, semantic registry `fd2792d`, runtime tests `e23ee86`, retry test correction `7a70242`, semantic tests `f9018f6` and `212a683`, final runtime tests `f59faaa`.
+- Validation: no local Go test execution was available during this batch. GitHub Actions run status must be checked separately; a pushed commit alone is not evidence that tests pass.
