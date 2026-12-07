@@ -692,6 +692,7 @@ func TestListPositionOfAnyOccurrenceAndEquationCriteria(t *testing.T) {
 		{`List.PositionOfAny({"a", "B", "c"}, {"b"}, Occurrence.First, Comparer.OrdinalIgnoreCase)`, "1"},
 		{`List.PositionOfAny({"ALPHA", "beta"}, {"Beta"}, Occurrence.First, (x) => Text.Lower(x))`, "1"},
 		{`List.PositionOfAny({10, 20, 30}, {18, 28}, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "1"},
+		{`List.PositionOfAny({10, 20, 30}, {18, 28}, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "1"},
 		{`List.PositionOfAny({1, 2, 3}, {})`, "-1"},
 		{`List.PositionOfAny({1, 2, 3}, {9}, Occurrence.All)`, "-1"},
 	}
@@ -715,6 +716,18 @@ func TestListPositionOfAnyRejectsInvalidArguments(t *testing.T) {
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected argument error", source)
+		}
+	}
+}
+
+func TestListPositionOfAnyLogicalComparerAndSelectorComparerPair(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.PositionOfAny({10, 15, 20, 25, 30}, {28}, Occurrence.First, (x, y) => Number.Abs(x - y) <= 2)`, "4"},
+		{`List.PositionOfAny({"ALPHA", "beta"}, {"Beta"}, Occurrence.First, {(x) => Text.Lower(x), Comparer.Ordinal})`, "1"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
 }

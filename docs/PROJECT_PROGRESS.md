@@ -4240,3 +4240,12 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - Supports logical custom equality predicates and numeric three-way comparers, checks cancellation, reserves output budget for All results, and closes the source iterator on every exit path.
 - Added M-source regression tests for default/empty inputs, all occurrence modes, case-insensitive comparer, key selector, custom comparer, and invalid arguments. `StandardLibraryVersion` advanced from 89 to 90.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and GitHub Actions remain unverified; no passing result is claimed.
+
+## P10-554 — Shared equation-criteria comparison executor
+
+- Extracted the repeated key-selector, comparer invocation, structural equality, and cancellation checks into `listValuesEqualWithCriteria`.
+- `List.PositionOf` and `List.PositionOfAny` now share the same comparison path, including logical equality predicates and numeric three-way comparers.
+- `List.Contains`, `List.ContainsAll`, and `List.ContainsAny` also use the shared helper but explicitly retain their existing three-way comparer contract; this refactor does not broaden their accepted comparer result types.
+- Added regression coverage for PositionOfAny logical predicates and selector/comparer pairs.
+- This is an internal refactor and does not change the standard-library inventory version (90).
+- Exact-HEAD gofmt, focused/full tests, race, vet, and GitHub Actions remain unverified.
