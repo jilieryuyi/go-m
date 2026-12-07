@@ -1,3 +1,10 @@
+## P10-767 — Preserve cancellation across Table.View handler panics
+
+- Recovered handler panics now yield the consumer context error when cancellation is already active, keeping the iterator retryable; otherwise the panic remains a permanent handler failure.
+- Added an end-to-end GetRows cancellation/panic/fresh-context retry regression.
+- Source: `b2dc2a4`; test: `71735b9`; task record: `docs/P10-767.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and Actions remain unverified.
+
 ## P10-766 — Cancellation precedence over permanent Table.View callback errors
 
 - Callback invocation now checks the consumer context after all callback forms, before classifying callback errors.
