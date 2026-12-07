@@ -502,3 +502,16 @@ func TestWALRotationIntentV1IgnoresOrphanedTempFiles(t *testing.T) {
 		t.Fatalf("loader unexpectedly removed orphaned temp file: %v", err)
 	}
 }
+
+
+func TestLoadWALRotationIntentV1RejectsOversizedFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".wal-rotation.intent.json")
+	data := bytes.Repeat([]byte(" "), maxWALRotationIntentBytesV1+1)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir); err == nil {
+		t.Fatal("loader accepted an intent larger than the configured read limit")
+	}
+}
