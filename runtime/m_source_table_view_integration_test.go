@@ -181,3 +181,60 @@ func TestMSourceTableViewIgnoresOnAccessReturnValue(t *testing.T) {
 	}
 }
 
+
+func TestMSourceTableViewIgnoresUnknownHandlerWithoutEvaluatingIt(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[
+				FutureHandler = error "unknown handler must stay unevaluated",
+				GetRows = () => Table.FromRecords({[id = 2]})
+			]
+		)
+	in
+		Table.RowCount(view)`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View unknown-handler result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewAcceptsNullImplementedHandlers(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[OnAccess = null, GetRows = null]
+		)
+	in
+		Table.RowCount(view)`
+
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("M Table.View null-handler result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewGetRowsMustBeInvokedWithoutArguments(t *testing.T) {
+	source := `let
+		view = Table.View(
+			Table.FromRecords({[id = 1]}),
+			[GetRows = (required as number) => Table.FromRecords({[id = required]})]
+		)
+	in
+		Table.RowCount(view)`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil {
+		t.Fatal("GetRows handler with a required positional parameter unexpectedly succeeded")
+	}
+}
+
