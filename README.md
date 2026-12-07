@@ -1,3 +1,4 @@
+- [P10-758 — Table.View OnJoin argument contract](docs/P10-758.md)
 - [P10-757 — Table.View OnJoin dispatch](docs/P10-757.md)
 - [P10-756 — Table.View OnGroup dispatch](docs/P10-756.md)
 - [P10-755 — Table.View column projection and distinct dispatch](docs/P10-755.md)
