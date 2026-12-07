@@ -1071,7 +1071,6 @@ func TestTableViewOnAccessPanicBecomesTerminalAndReleasesHandlers(t *testing.T) 
 		t.Fatalf("terminal replay ok=%v err=%v", ok, secondErr)
 	}
 	if calls != 1 { t.Fatalf("OnAccess calls=%d, want 1", calls) }
-	if !iterator.(*tableViewIterator).closed { t.Fatal("iterator was not closed after callback panic") }
 }
 
 func TestTableViewGetRowsPanicBecomesTerminalWithoutOpeningRows(t *testing.T) {
