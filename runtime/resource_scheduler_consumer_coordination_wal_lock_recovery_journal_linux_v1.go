@@ -60,6 +60,34 @@ func resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(lockPath, digest s
 	return lockPath + ".recovery." + digest + ".json"
 }
 
+func migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) (resourceRecoveryTaskConsumerWALLockRecoveryJournalV1, error) {
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 { return journal, nil }
+	id, err := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
+	if err != nil { return journal, err }
+	now := time.Now().UTC()
+	journal.Version = resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1
+	journal.OperationID = id
+	journal.CreatedAt = now
+	journal.PreparedAt = now
+	journal.UpdatedAt = now
+	journal.TimestampsEstimated = true
+	switch journal.Phase {
+	case "prepared":
+	case "quarantined":
+		journal.QuarantinedAt = now
+	case "original-removed":
+		journal.QuarantinedAt = now
+		journal.OriginalRemovedAt = now
+	case "complete":
+		journal.QuarantinedAt = now
+		journal.OriginalRemovedAt = now
+		journal.CompletedAt = now
+	default:
+		return journal, fmt.Errorf("cannot migrate unknown legacy WAL recovery phase %q", journal.Phase)
+	}
+	return journal, nil
+}
+
 func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string, journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) error {
 	now := time.Now().UTC()
 	if journal.OperationID == "" {
