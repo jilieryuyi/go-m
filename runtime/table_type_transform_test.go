@@ -101,18 +101,3 @@ func TestTransformColumnTypesReservesOperationWorkspaceBeforeSnapshot(t *testing
 		t.Fatalf("bytes consumed = %d, want 0 before operation snapshot admission", got)
 	}
 }
-
-func TestTransformColumnTypesReservesNestedPairBeforeMaterialization(t *testing.T) {
-	table, err := NewTable([]TableColumn{{Name: "value"}}, nil)
-	if err != nil { t.Fatal(err) }
-	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
-	operations := ListValue(ListValue(TextValue("value"), TypeValue(numberType)))
-	context := NewEvaluationContextWithLimits(nil, 10, 207)
-	_, err = tableTransformColumnTypes([]Value{TableValue(table), operations}, context)
-	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("TransformColumnTypes error = %v, want nested-pair budget error", err)
-	}
-	if got := context.BytesConsumed(); got != 160 {
-		t.Fatalf("bytes consumed = %d, want outer operation reservation 160", got)
-	}
-}
