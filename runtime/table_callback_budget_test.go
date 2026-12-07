@@ -328,3 +328,33 @@ func TestMatchingRowsBudgetsExplicitListCriteriaMaterialization(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want %d", got, wantBytes)
 	}
 }
+
+
+func TestMatchingRowsDynamicRuleCapacityReservedBeforeForcingFields(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return NumberFromInt64(1), nil
+		}),
+	}})
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		return row, true, nil
+	}
+	entries := Value{kind: KindList, listGenerator: generator}
+	columnBytes := int64(unsafe.Sizeof(""))
+	ctx := NewEvaluationContextWithLimits(nil, 2, columnBytes)
+	_, err := prepareMatchingRowRulesFromList([]TableColumn{{Name: "id"}}, entries, TextValue("id"), false, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("dynamic rule preparation error = %v, want byte-limit error", err)
+	}
+	if fieldCalls != 0 {
+		t.Fatalf("lazy field evaluations = %d, want 0 before rule-vector reservation", fieldCalls)
+	}
+	if got := ctx.BytesConsumed(); got != columnBytes {
+		t.Fatalf("bytes consumed = %d, want criteria column reservation %d", got, columnBytes)
+	}
+}
