@@ -380,3 +380,74 @@ func TestRecoverWALLockV1MigratesLegacyJournalWithoutLosingRecoveryState(t *test
 		t.Fatalf("legacy identity changed during migration: %+v",after)
 	}
 }
+
+
+// TestMigrateWALRecoveryJournalV1PreservesEveryLegacyPhase verifies that
+// migration assigns estimates only to phases already reached. Version 1 did
+// not persist timestamps, so all estimates share one migration instant.
+func TestMigrateWALRecoveryJournalV1PreservesEveryLegacyPhase(t *testing.T) {
+	for _, tc := range []struct {
+		phase string
+		wantQuarantined bool
+		wantRemoved bool
+		wantCompleted bool
+	}{
+		{phase: "prepared"},
+		{phase: "quarantined", wantQuarantined: true},
+		{phase: "original-removed", wantQuarantined: true, wantRemoved: true},
+		{phase: "complete", wantQuarantined: true, wantRemoved: true, wantCompleted: true},
+	} {
+		t.Run(tc.phase, func(t *testing.T) {
+			legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+				Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+				MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				PID: 4242,
+				RecordedStartTicks: 100,
+				RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+				Phase: tc.phase,
+			}
+			if tc.phase != "prepared" {
+				legacy.QuarantineName = "events.wal.lock.quarantine.legacy"
+			}
+			got, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(legacy)
+			if err != nil { t.Fatal(err) }
+			if got.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 ||
+				!validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(got.OperationID) ||
+				!got.TimestampsEstimated {
+				t.Fatalf("migration metadata is incomplete: %+v", got)
+			}
+			if got.CreatedAt.IsZero() || got.PreparedAt.IsZero() || got.UpdatedAt.IsZero() ||
+				got.CreatedAt != got.PreparedAt || got.PreparedAt != got.UpdatedAt {
+				t.Fatalf("migration instant is not consistently recorded: %+v", got)
+			}
+			if got.QuarantinedAt.IsZero() != !tc.wantQuarantined ||
+				got.OriginalRemovedAt.IsZero() != !tc.wantRemoved ||
+				got.CompletedAt.IsZero() != !tc.wantCompleted {
+				t.Fatalf("estimated timestamps do not match legacy phase %q: %+v", tc.phase, got)
+			}
+			if got.MetadataSHA256 != legacy.MetadataSHA256 || got.PID != legacy.PID ||
+				got.RecordedStartTicks != legacy.RecordedStartTicks ||
+				got.RecordedBootID != legacy.RecordedBootID ||
+				got.Phase != legacy.Phase || got.QuarantineName != legacy.QuarantineName {
+				t.Fatalf("migration changed legacy recovery identity/state: before=%+v after=%+v", legacy, got)
+			}
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(filepath.Join(t.TempDir(), "journal.json"), got); err != nil {
+				t.Fatalf("migrated phase is not persistable: %v", err)
+			}
+		})
+	}
+}
+
+func TestMigrateWALRecoveryJournalV1RejectsUnknownPhase(t *testing.T) {
+	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID: 4242,
+		RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "unknown",
+	}
+	if _, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(legacy); err == nil {
+		t.Fatal("unknown legacy phase was migrated")
+	}
+}
