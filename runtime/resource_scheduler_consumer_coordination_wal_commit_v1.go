@@ -23,6 +23,8 @@ type ResourceRecoveryTaskConsumerWALFencedCommitterV1 interface {
 type ResourceRecoveryTaskConsumerWALCommitterV1 struct {
 	WAL ResourceRecoveryTaskConsumerWALAppenderV1
 	Coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1
+	// StreamID is persisted on each WAL-backed coordination effect when supported.
+	StreamID string
 }
 
 func NewResourceRecoveryTaskConsumerWALCommitterV1(
@@ -32,6 +34,23 @@ func NewResourceRecoveryTaskConsumerWALCommitterV1(
 	if wal == nil { return nil, fmt.Errorf("nil WAL appender") }
 	if coordination == nil { return nil, fmt.Errorf("nil WAL coordination committer") }
 	return &ResourceRecoveryTaskConsumerWALCommitterV1{WAL: wal, Coordination: coordination}, nil
+}
+
+// NewResourceRecoveryTaskConsumerWALCommitterForStreamV1 creates a committer
+// whose coordination effects carry an explicit, stable stream identity.
+func NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(
+	wal ResourceRecoveryTaskConsumerWALAppenderV1,
+	coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1,
+	streamID string,
+) (*ResourceRecoveryTaskConsumerWALCommitterV1, error) {
+	if streamID == "" { return nil, fmt.Errorf("WAL stream ID must not be empty") }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
+	if err != nil { return nil, err }
+	if _, ok := coordination.(interface {
+		CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error
+	}); !ok { return nil, fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
+	committer.StreamID = streamID
+	return committer, nil
 }
 
 // AppendAndCommit syncs a WAL frame first, then commits its sequence and
@@ -53,8 +72,16 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return 0, err }
 	sequence, err := c.WAL.Append(payload)
 	if err != nil { return 0, err }
-	if err := c.Coordination.CommitWALFenced(ctx, token, sequence, effectID, payload); err != nil {
-		return sequence, fmt.Errorf("WAL frame %d is durable but coordination commit failed: %w", sequence, err)
+	var commitErr error
+	if c.StreamID != "" {
+		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error })
+		if !ok { return sequence, fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
+		commitErr = streamCommitter.CommitWALFencedStream(ctx, token, c.StreamID, sequence, effectID, payload)
+	} else {
+		commitErr = c.Coordination.CommitWALFenced(ctx, token, sequence, effectID, payload)
+	}
+	if commitErr != nil {
+		return sequence, fmt.Errorf("WAL frame %d is durable but coordination commit failed: %w", sequence, commitErr)
 	}
 	return sequence, nil
 }
@@ -74,5 +101,10 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) ReplayFrame(
 	if frame.Sequence == 0 { return ErrResourceRecoveryTaskConsumerWALInvalidSequence }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
+	if c.StreamID != "" {
+		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error })
+		if !ok { return fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
+		return streamCommitter.CommitWALFencedStream(ctx, token, c.StreamID, frame.Sequence, effectID, frame.Payload)
+	}
 	return c.Coordination.CommitWALFenced(ctx, token, frame.Sequence, effectID, frame.Payload)
 }
