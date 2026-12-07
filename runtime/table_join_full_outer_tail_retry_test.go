@@ -246,3 +246,71 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		t.Fatal("Close refunded the second row after it escaped to the caller")
 	}
 }
+
+// FullOuter must preserve the unmatched-right cursor when output admission
+// fails after already-matched build rows have been skipped.
+func TestStreamFullOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
+	matched := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(1)},
+		RecordField{Name: "payload", Value: TextValue("matched")},
+	)
+	unmatched := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(2)},
+		RecordField{Name: "payload", Value: TextValue("unmatched")},
+	)
+	iterator := &streamJoinIterator{
+		left: &countingJoinIterator{},
+		kind: JoinKindFullOuter,
+		leftColumns: []TableColumn{{Name: "id"}},
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows: []Value{matched, unmatched},
+		},
+		trackRight: true,
+		rightMatched: []bool{true, false},
+		leftDone: true,
+	}
+
+	rejected := NewEvaluationContextWithLimits(nil, 1, 1)
+	if _, ok, err := iterator.Next(rejected); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("budget-limited Next = (ok=%t, err=%v), want byte-limit rejection", ok, err)
+	}
+	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("after budget rejection: tailIndex=%d pending=%t, want 1/false",
+			iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	if got := rejected.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected context retained %d bytes, want 0", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	row, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched full-outer tail row", ok, err)
+	}
+	id, found, err := row.FieldWithContext("id", retry)
+	if err != nil || !found || !id.IsNull() {
+		t.Fatalf("left id = (%v, found=%t, err=%v), want null", id, found, err)
+	}
+	payload, found, err := row.FieldWithContext("payload", retry)
+	if err != nil || !found || payload.String() != "unmatched" {
+		t.Fatalf("payload = (%v, found=%t, err=%v), want unmatched", payload, found, err)
+	}
+	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput {
+		t.Fatalf("after retry: tailIndex=%d pending=%t, want 2/false",
+			iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("retry context did not retain the emitted row charge")
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("Close refunded the output row after it escaped to the caller")
+	}
+}
