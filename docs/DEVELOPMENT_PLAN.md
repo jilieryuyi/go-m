@@ -1,3 +1,7 @@
+## P10-768 — Table.View cancellation precedence across callback forms
+
+Cover closure-backed panics, M Error values, and permanent panic caching when no cancellation occurs. Regression-only. Next audit iterator Close and terminal-state transitions after initialization failures, then restore local and exact-HEAD validation.
+
 ## P10-767 — Preserve cancellation across Table.View handler panics
 
 Make cancellation take precedence when a handler panics after canceling its consumer. Added GetRows retry coverage. Next cover closure-backed callback panics and M error values under canceled contexts, then restore exact-HEAD validation.
