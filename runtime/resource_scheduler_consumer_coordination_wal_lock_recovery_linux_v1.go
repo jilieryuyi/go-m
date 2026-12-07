@@ -64,7 +64,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
 	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(directory, time.Now().UTC()); err != nil {
+	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithSyncV1(directory, time.Now().UTC(), syncDirectory); err != nil {
 		return "", fmt.Errorf("clean stale WAL recovery journal temp files: %w", err)
 	}
 
