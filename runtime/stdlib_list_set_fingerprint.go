@@ -118,6 +118,16 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 					fingerprintErr = ErrEvaluationByteLimit
 					return false
 				}
+				// RatString may hold numerator and denominator strings while
+				// constructing the combined result. Charge both components and
+				// the final string for non-integer rationals.
+				if !current.number.IsInt() {
+					if size > int64(^uint64(0)>>1)/2 {
+						fingerprintErr = ErrEvaluationByteLimit
+						return false
+					}
+					size *= 2
+				}
 				if err := context.consumeBytes(size); err != nil {
 					fingerprintErr = err
 					return false
