@@ -1,3 +1,10 @@
+## P10-759 — Table.View right-side OnJoin key and join-kind contract
+
+- Added a right-side M-source OnJoin contract regression.
+- Verifies side indicator `1`, left/right input tables, the receiving view's right-side key list, and `JoinKind.LeftOuter = 1` in one callback.
+- Handler output is deliberately reduced only on a full argument match; an incorrect payload raises an M error rather than silently falling back.
+- Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Go formatting and test execution remain unverified; no passing result is claimed.
+
 ## P10-734 — Typed callback results at Table.View cancellation boundaries
 
 - Added cancellation-insensitive completion-boundary type validation for successful NativeFunction and Closure callback results.
