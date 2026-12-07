@@ -51,7 +51,12 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		return fence.release()
 	}
 	defer func() {
-		if err := releaseReaderGate(); err != nil { return fmt.Errorf("release WAL reader gate: %w",err) }; if err := releaseFence(); err != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention transaction fence: %w", err)) }
+		if err := releaseReaderGate(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL reader gate: %w", err))
+		}
+		if err := releaseFence(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL retention transaction fence: %w", err))
+		}
 	}()
 
 	// Recover an interrupted transaction before planning another one. A
