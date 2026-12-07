@@ -1,3 +1,7 @@
+## P10-570 — Retained outer-input memory budget
+
+The lazy List.Intersect / List.Difference collector now grows its retained outer-input slice explicitly, reserving the exact additional Value backing-array capacity before allocation. A consumed input is held in a pending checkpoint when reservation fails, so a later demand can retry without rereading it. Added a generator-backed regression test for this checkpoint. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
+
 ## P10-569 — Lazy membership state allocation budget
 
 The lazy List.Intersect / List.Difference path now computes and reserves the combined backing storage for its parallel membership-builder and membership-index slices before allocating either. Checked arithmetic prevents size overflow, and a failed reservation preserves the already-collected outer inputs so a later demand can retry with a larger context. Added a retry regression test. Exact-HEAD formatting, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
