@@ -151,6 +151,7 @@ type streamJoinIterator struct {
 	// The probe-side composite key values are reused across every fallback
 	// candidate for this row, avoiding repeated lazy-record field lookups.
 	fallbackLeftKeyValues []Value
+	fallbackLeftKeyValuesReservation *retainedByteReservation
 	matched, haveLeft bool
 	closed bool
 	closeErr error
@@ -184,6 +185,17 @@ func (it *streamJoinIterator) resetPendingEquality() {
 
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
+
+// clearFallbackLeftKeyValues drops the per-probe composite-key snapshot and
+// refunds the exact retained slice charge.
+func (it *streamJoinIterator) clearFallbackLeftKeyValues() {
+	it.fallbackLeftKeyValues = nil
+	if it.fallbackLeftKeyValuesReservation != nil {
+		it.fallbackLeftKeyValuesReservation.Release()
+		it.fallbackLeftKeyValuesReservation = nil
+	}
+}
+
 func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *EvaluationContext) (bool, error) {
 	if !it.pendingEqualityActive || it.pendingEqualityCandidate != it.candidateIndex {
 		it.resetPendingEquality()
@@ -406,14 +418,25 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
+		const valueHeaderBytes int64 = 24
+		if int64(len(it.leftKeys)) > int64(^uint64(0)>>1)/valueHeaderBytes {
+			return fmt.Errorf("Table.Join left row %d composite key snapshot size overflow", it.leftIndex-1)
+		}
+		reservation := newRetainedByteReservation(ctx)
+		if reserveErr := reservation.Reserve(int64(len(it.leftKeys)) * valueHeaderBytes); reserveErr != nil {
+			return fmt.Errorf("Table.Join left row %d composite key snapshot: %w", it.leftIndex-1, reserveErr)
+		}
 		values, valueErr := tableRowKeyValues(it.currentLeft, it.leftKeys, ctx)
 		if valueErr != nil {
+			reservation.Release()
 			return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, valueErr)
 		}
 		if err := ctx.HostContext().Err(); err != nil {
+			reservation.Release()
 			return err
 		}
 		it.fallbackLeftKeyValues = values
+		it.fallbackLeftKeyValuesReservation = reservation
 		it.candidatesHashable = false
 		// A composite probe key can only match build rows with the same
 		// composite key shape, which are retained in this fallback index.
@@ -452,7 +475,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	}
 	it.currentLeft = row
 	it.resetPendingEquality()
-	it.fallbackLeftKeyValues = nil
+	it.clearFallbackLeftKeyValues()
 	it.leftIndex++
 	it.candidateIndex = 0
 	it.matched = false
@@ -756,7 +779,7 @@ func (it *streamJoinIterator) Close() error {
 	it.candidates = nil
 	it.currentLeft = Value{}
 	it.resetPendingEquality()
-	it.fallbackLeftKeyValues = nil
+	it.clearFallbackLeftKeyValues()
 	it.pendingOutput = Value{}
 	it.hasPendingOutput = false
 	it.releaseOutputReservation()
