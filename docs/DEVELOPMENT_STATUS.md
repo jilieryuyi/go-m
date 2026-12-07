@@ -1,6 +1,14 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-381 — File WAL writer sequence continuity across rotations
+
+- Added `OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1` so a newly rotated active file continues from the previous sealed segment's last sequence; the existing constructor remains compatible.
+- Recovery checks every existing active-file frame against the supplied sequence base.
+- Added a real writer + manifest + production rotation + restart integration test spanning sequences 1–5 and two rotations; verifies sealed digests and active sequence continuity.
+- Local Go tests and exact-HEAD CI remain unverified; do not treat this milestone as test-passing.
+- See [P10-381](P10-381.md).
+
 ## P10-380 — Anchor atomic-publication failures and Prepared recovery
 
 - Added injectable Anchor persistence operations for temp creation, chmod, write, file Sync, Close, Rename, and directory Sync; production defaults remain standard filesystem calls.
