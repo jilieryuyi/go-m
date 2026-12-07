@@ -451,6 +451,7 @@ type listGeneratorData struct {
 	mu         sync.Mutex
 	cond       *sync.Cond
 	generating bool
+	waiters    int
 	items      []Value
 	done       bool
 	err        error
@@ -506,7 +507,9 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 				g.cond.Broadcast()
 				g.mu.Unlock()
 			})
+			g.waiters++
 			g.cond.Wait()
+			g.waiters--
 			stopCancellationWake()
 			if err := hostContext.Err(); err != nil {
 				g.mu.Unlock()
