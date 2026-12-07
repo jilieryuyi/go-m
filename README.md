@@ -5,6 +5,7 @@
 - [P10-678 — List.Range cancellation and lifecycle conformance](docs/P10-678.md)
 - [P10-679 — List slicing conformance matrix](docs/P10-679.md)
 - [P10-680 — Record.Combine overwrite and laziness semantics](docs/P10-680.md)
+- [P10-681 — Record.FieldOrDefault and Record conformance](docs/P10-681.md)
 
 - [P10-670 — Reserve dynamic rule capacity before list demand](docs/P10-670.md)
 - [P10-669 — Replacement normalization input budgeting](docs/P10-669.md)
