@@ -470,16 +470,6 @@ type valueEqualityPair struct {
 // cursor/buffer metadata, and pending-stack overhead per equality frame.
 const valueEqualityPairRetainedBytes int64 = 768
 
-func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
-	if count <= 0 {
-		return nil
-	}
-	if int64(count) > int64(^uint64(0)>>1)/valueEqualityPairRetainedBytes {
-		return ErrEvaluationByteLimit
-	}
-	return context.consumeBytes(int64(count) * valueEqualityPairRetainedBytes)
-}
-
 func (state *valueEqualityState) reservePendingFrame(context *EvaluationContext) error {
 	if state.pendingReservation == nil {
 		state.pendingReservation = newRetainedByteReservation(context)
