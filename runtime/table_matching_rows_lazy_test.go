@@ -342,14 +342,14 @@ func matchingRowsGeneratedReplacementPair(t *testing.T, limit int64, selectorCal
 		return LogicalValue(number.Num().Int64() < limit), nil
 	}))
 	next := FunctionValue(stdlibFunction("matching.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
-		*nextCalls++
+		(*nextCalls)++
 		return NumberFromInt64(int64(*nextCalls)), nil
 	}))
 	old := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	replacement := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
 	extra := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)})
 	selector := FunctionValue(stdlibFunction("matching.selector", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
-		*selectorCalls++
+		(*selectorCalls)++
 		switch args[0].String() {
 		case "0": return old, nil
 		case "1": return replacement, nil
