@@ -6945,3 +6945,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - Verify a successful callback with a type-valid result can be committed before cancellation.
 - Verify a callback whose returned value violates its declared type still returns the type-contract error while scoped cancellation deferral is active.
 - Verify callback-returned errors retain their established transient/permanent classification and that the Generator's terminal state is not advanced on transient failures.
+
+
+## P10-546 — List.Accumulate
+
+- [x] Register `List.Accumulate(list, seed, accumulator)` in the standard List module.
+- [x] Implement left-to-right accumulation through the context-aware iterator, including generated and lazy sources.
+- [x] Preserve accumulator callback errors with item-index context and enforce list/function argument kinds.
+- [x] Add M-source tests for numeric, text, empty, list-valued, and generated-source folds.
+- [x] Cover callback failure and row-budget exhaustion.
+- [ ] Run gofmt, focused List.Accumulate tests, full tests, race detector, and vet on exact HEAD; diagnose the Actions runner failure before claiming CI validation.
