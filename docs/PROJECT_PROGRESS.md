@@ -1,3 +1,7 @@
+## P10-615 — Harden callback budget boundaries and regression fixtures
+
+Added direct regression coverage for three-argument callback admission and overflow-safe argument-size accounting. The tests assert that a rejected three-slot tuple does not invoke user code or consume partial budget, while an admitted tuple is charged exactly once. The expanded Record/Matching Rows regressions from P10-613 also exposed incorrect pointer-style increments in three local callback counters; corrected those fixtures so the new tests are compilable and actually measure callback execution. Existing one-/two-argument and List.Sort tests remain the regression baseline. Exact-HEAD test and CI results are pending.
+
 ## P10-614 — Unify List.Sort callback admission
 
 Completed another pass over the remaining List/Table/Record callback call sites. List.Sort's interpreted unary key selector and binary comparer were still manually reserving callback tuple bytes before invoking M functions; replaced both paths with the shared budgeted M invocation helpers, preserving the existing error context and cancellation checks. This removes another pair of hand-maintained reserve/invoke sequences and keeps argument admission behavior consistent across List.Sort, List.Generate, Table and Record callbacks. Existing List.Sort budget-boundary regressions cover both callback arities. Exact-HEAD tests and CI diagnostics remain pending.
