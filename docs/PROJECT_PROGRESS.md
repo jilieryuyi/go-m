@@ -1,3 +1,7 @@
+## P10-636 — Multi-destination reservation transfer interleavings
+
+Added 128-round regressions for concurrent transfers to three destination contexts and for partial refund racing a context transfer. Assertions validate final token ownership and every involved context's byte balance, including exact refund on Release. This is resource-accounting reliability work, not additional M grammar or standard-library compatibility. Retain the conservative overall estimate at approximately 38% (33–43%, low confidence). Exact-HEAD validation remains pending; recent Actions failures have no retrievable step summaries or logs, so their cause is unknown.
+
 ## P10-635 — Concurrent retained-reservation ownership verification
 
 Added two repeated concurrency regressions for the shared retained-byte reservation token: Transfer racing Release, and Reserve racing Transfer. The assertions cover both valid serialization orders and verify that context balances and token ownership converge correctly. This is reliability evidence for existing FillUp/Join/Distinct budget infrastructure, not additional M language compatibility. Retain the conservative whole-project estimate at approximately 38% (plausible range 33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
