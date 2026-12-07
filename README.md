@@ -1333,3 +1333,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-312 — WAL recovery restart and concurrency verification](docs/P10-312.md)
 - [P10-373 — Linear-time WAL retention effect verification](docs/P10-373.md)
 - [P10-374 — Restart after Anchor durability and before WAL unlink](docs/P10-374.md)
+- [P10-375 — Restart after partial WAL segment unlink](docs/P10-375.md)
