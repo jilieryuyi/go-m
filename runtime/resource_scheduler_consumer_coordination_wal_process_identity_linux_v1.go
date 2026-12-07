@@ -4,6 +4,7 @@ package runtime
 
 import (
  "fmt"
+ "errors"
  "os"
  "strconv"
  "strings"
@@ -19,7 +20,7 @@ type resourceRecoveryTaskConsumerWALProcessIdentityV1 struct {
 func readResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int) (resourceRecoveryTaskConsumerWALProcessIdentityV1,error) {
  if pid<=0 { return resourceRecoveryTaskConsumerWALProcessIdentityV1{},fmt.Errorf("invalid process id %d",pid) }
  data,err:=os.ReadFile(fmt.Sprintf("/proc/%d/stat",pid))
- if err!=nil { return resourceRecoveryTaskConsumerWALProcessIdentityV1{},fmt.Errorf("read process stat for pid %d: %w",pid,err) }
+ if err!=nil { if errors.Is(err,os.ErrNotExist) { return resourceRecoveryTaskConsumerWALProcessIdentityV1{},fmt.Errorf("%w: pid %d: %v",errResourceRecoveryTaskConsumerWALProcessNotFoundV1,pid,err) }; return resourceRecoveryTaskConsumerWALProcessIdentityV1{},fmt.Errorf("read process stat for pid %d: %w",pid,err) }
  identity,err:=parseResourceRecoveryTaskConsumerWALProcessStatV1(pid,string(data))
  if err!=nil { return resourceRecoveryTaskConsumerWALProcessIdentityV1{},err }
  boot,err:=os.ReadFile("/proc/sys/kernel/random/boot_id")
