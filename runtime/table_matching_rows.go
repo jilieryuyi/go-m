@@ -122,20 +122,22 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 	return prepareMatchingRowRulesFromList(columns, Value{kind: KindList, list: entries}, criteria, replace, context)
 }
 
-func appendMatchingRowRule(context *EvaluationContext, rules []matchingRowRule, rule matchingRowRule) ([]matchingRowRule, error) {
-	if len(rules) == cap(rules) {
-		newCapacity := 4
-		if cap(rules) > 0 {
-			if cap(rules) > int(^uint(0)>>1)/2 { return nil, fmt.Errorf("Table matching rows rule capacity overflow") }
-			newCapacity = cap(rules) * 2
-		}
-		if newCapacity < len(rules)+1 { newCapacity = len(rules)+1 }
-		if err := reserveMatchingRowStorage(context, int64(newCapacity), unsafe.Sizeof(matchingRowRule{}), "Table matching rows rule storage"); err != nil { return nil, err }
-		next := make([]matchingRowRule, len(rules), newCapacity)
-		copy(next, rules)
-		rules = next
+func ensureMatchingRowRuleCapacity(context *EvaluationContext, rules []matchingRowRule) ([]matchingRowRule, error) {
+	if len(rules) < cap(rules) { return rules, nil }
+	newCapacity := 1
+	if cap(rules) > 0 {
+		if cap(rules) > int(^uint(0)>>1)/2 { return nil, fmt.Errorf("Table matching rows rule capacity overflow") }
+		newCapacity = cap(rules) * 2
 	}
-	return append(rules, rule), nil
+	if newCapacity < len(rules)+1 { newCapacity = len(rules)+1 }
+	if err := reserveMatchingRowStorage(context, int64(newCapacity), unsafe.Sizeof(matchingRowRule{}), "Table matching rows rule storage"); err != nil { return nil, err }
+	next := make([]matchingRowRule, len(rules), newCapacity)
+	copy(next, rules)
+	return next, nil
+}
+
+func appendMatchingRowRule(rules []matchingRowRule, rule matchingRowRule) []matchingRowRule {
+	return append(rules, rule)
 }
 
 func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
@@ -175,6 +177,11 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		entry, ok, nextErr := iterator.NextWithContext(context)
 		if nextErr != nil { return nil, fmt.Errorf("Table matching rows entry %d: %w", index, nextErr) }
 		if !ok { break }
+		if knownCount < 0 {
+			var capacityErr error
+			rules, capacityErr = ensureMatchingRowRuleCapacity(context, rules)
+			if capacityErr != nil { return nil, capacityErr }
+		}
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		old := entry
 		var replacement Value
@@ -215,9 +222,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 			replacement = normalized.rows[0]
 		}
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		var appendErr error
-		rules, appendErr = appendMatchingRowRule(context, rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
-		if appendErr != nil { return nil, appendErr }
+		rules = appendMatchingRowRule(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
 	}
 	}
 	return rules, nil
