@@ -216,3 +216,63 @@ func TestExpandListColumnReservesCompleteOutputFieldVector(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
 
+
+func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
+	payload := mustRecord(t, RecordField{Name:"items", Value:ListValue(TextValue("a"), TextValue("b"))})
+	row := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"left", Value:TextValue("l")},
+		RecordField{Name:"middle", Value:TextValue("m")},
+		RecordField{Name:"right", Value:TextValue("r")},
+		RecordField{Name:"payload", Value:payload},
+	)
+	source, err := NewTable([]TableColumn{
+		{Name:"id"}, {Name:"left"}, {Name:"middle"}, {Name:"right"}, {Name:"payload"},
+	}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	recordExpandedValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	recordExpanded, ok := recordExpandedValue.Table()
+	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
+	listExpandedValue, err := tableExpandListColumn([]Value{
+		TableValue(recordExpanded), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	listExpanded, ok := listExpandedValue.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	iterator, err := listExpanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	// The inner ExpandRecordColumn needs 312 bytes for its simultaneous
+	// temporary vectors. A smaller first context must fail transiently and
+	// release every reservation before the same composed iterator is retried.
+	small := NewEvaluationContextWithLimits(nil, 10, 250)
+	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("small-budget Next = (ok=%v, err=%v), want transient byte-limit error", ok, err)
+	}
+	if got := small.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed composed expansion = %d, want 0", got)
+	}
+
+	large := NewEvaluationContextWithLimits(nil, 10, 4096)
+	first, ok, err := iterator.Next(large)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first row", ok, err) }
+	if got := first.String(); got != `[id = 1, left = "l", middle = "m", right = "r", items = "a"]` {
+		t.Fatalf("first composed row = %s", got)
+	}
+	if got := large.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after emitted composed row = %d, want 0 temporary bytes", got)
+	}
+	second, ok, err := iterator.Next(large)
+	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second row", ok, err) }
+	if value, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || value.String() != `"b"` {
+		t.Fatalf("second item = %v found=%v err=%v, want b", value, found, fieldErr)
+	}
+	if got := large.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after second composed row = %d, want 0 temporary bytes", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
