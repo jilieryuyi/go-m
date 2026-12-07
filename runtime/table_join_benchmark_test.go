@@ -112,3 +112,32 @@ func BenchmarkTableRowKeyExtraction(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkStreamingJoinCompositeFallbackRepeatedProbeKeys(b *testing.B) {
+	const rows = 64
+	makeKey := func() Value {
+		items := make([]Value, 32)
+		for i := range items {
+			items[i] = NumberFromInt64(int64(i))
+		}
+		return ListValue(ListValue(items...), TextValue("apac"))
+	}
+	leftRows := make([]Value, rows)
+	rightRows := make([]Value, rows)
+	for i := 0; i < rows; i++ {
+		leftRows[i], _ = RecordValue(RecordField{Name: "id", Value: makeKey()})
+		rightRows[i], _ = RecordValue(RecordField{Name: "key", Value: makeKey()})
+	}
+	left, err := NewTable([]TableColumn{{Name: "id"}}, leftRows)
+	if err != nil { b.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "key"}}, rightRows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+		if err != nil { b.Fatal(err) }
+		if _, err := joined.Materialize(NewEvaluationContext(), 0); err != nil { b.Fatal(err) }
+	}
+}
