@@ -67,12 +67,10 @@ func OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(
 	}
 	if err := w.acquireWriterLock(); err != nil { return nil, err }
 	if err := w.loadOrCreateIdentityLocked(); err != nil {
-		_ = w.releaseWriterLock()
-		return nil, err
+		return nil, errors.Join(err, w.releaseWriterLock())
 	}
 	if err := w.openAndRecoverLocked(); err != nil {
-		_ = w.releaseWriterLock()
-		return nil, err
+		return nil, errors.Join(err, w.releaseWriterLock())
 	}
 	return w, nil
 }
@@ -102,7 +100,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) verifyWriterLock() error {
 	}
 	if err := w.writerLock.verify(); err != nil {
 		w.lockLost = true
-		return fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALLockLost, err)
+		return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALLockLost, err)
 	}
 	return nil
 }
