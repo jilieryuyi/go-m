@@ -377,9 +377,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listGenerateValue(a, ctx)
 			}),
-			stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listAccumulateValue(a[0], a[1], a[2], ctx)
-			}),
+			}), []string{"list", "any", "function"}, "any"),
 			typedNativeNames(stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
