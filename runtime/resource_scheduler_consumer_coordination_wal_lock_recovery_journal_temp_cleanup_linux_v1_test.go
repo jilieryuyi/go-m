@@ -63,3 +63,41 @@ func TestCleanupStaleWALJournalTempsV1RequiresReferenceTime(t *testing.T) {
 		t.Fatal("zero reference time was accepted")
 	}
 }
+
+
+func TestCleanupStaleWALJournalTempsV1RemainsAnchoredAfterDirectoryPathReplacement(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	moved := filepath.Join(root, "wal-original")
+	outside := filepath.Join(root, "replacement")
+	for _, path := range []string{dir, outside} {
+		if err := os.Mkdir(path, 0700); err != nil { t.Fatal(err) }
+	}
+	now := time.Now().UTC()
+	name := resourceRecoveryTaskConsumerWALJournalTempPrefixV1 + "pinned" + resourceRecoveryTaskConsumerWALJournalTempSuffixV1
+	stale := filepath.Join(dir, name)
+	if err := os.WriteFile(stale, []byte("original stale temp"), 0600); err != nil { t.Fatal(err) }
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	if err := os.Chtimes(stale, old, old); err != nil { t.Fatal(err) }
+	replacement := filepath.Join(outside, name)
+	if err := os.WriteFile(replacement, []byte("replacement must survive"), 0600); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(replacement, old, old); err != nil { t.Fatal(err) }
+
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
+		dir, now, func(pinned *os.File) error { return pinned.Sync() },
+		func() error {
+			if err := os.Rename(dir, moved); err != nil { return err }
+			return os.Symlink(outside, dir)
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
+	if _, err := os.Lstat(filepath.Join(moved, name)); !os.IsNotExist(err) {
+		t.Fatalf("original pinned directory temp was not removed: %v", err)
+	}
+	got, err := os.ReadFile(replacement)
+	if err != nil { t.Fatalf("replacement directory entry was affected: %v", err) }
+	if string(got) != "replacement must survive" {
+		t.Fatalf("replacement file changed: %q", got)
+	}
+}
