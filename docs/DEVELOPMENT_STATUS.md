@@ -28802,3 +28802,9 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - P10-465 follow-up: added a two-process regression for concurrent completed-tombstone retirement. Both subprocesses synchronize at a parent-controlled barrier, then acquire retention fence -> reader gate -> rotation lock and retire the same durable state. The test asserts both processes succeed, the tombstone remains absent, and the authoritative Manifest digest is unchanged. This test is committed but not yet executed; exact-HEAD formatting/tests/race/vet/CI remain unresolved.
+
+
+## P10-465 cross-process test CI observation
+
+- Push workflow run 14333 (`47776054141`), associated with the subprocess retirement regression commit, completed with all five jobs marked failure (runner/artifact smoke, pinned Unicode validation, unit tests, lexer/parser fuzz, static/race).
+- The job listing exposed no step summaries and the unit-test log download returned BlobNotFound. The root cause is therefore unknown; this is not sufficient evidence to attribute the failures to the new test or implementation. Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified. No pass is claimed.
