@@ -28637,3 +28637,29 @@ Covers source/target boundary classification, the CAS-before-Committed crash win
 ## Validation
 
 Formatting, compilation, focused/full tests, race detector, vet, and GitHub Actions have not been run in this environment. No passing result is claimed.
+
+# P10-455 — WAL rotation recovery execution boundary
+
+Date: 2026-12-07
+
+## Scope
+
+Add a conservative recovery executor on top of the P10-454 read-only reconciliation classifier.
+
+## Behavior
+
+- Acquires the WAL retention fence, lifecycle reader gate, and rotation lock in the same order as rotation.
+- Returns success for a missing intent, making startup recovery idempotent.
+- Preserves all evidence and returns an operator-required sentinel for a pre-Manifest-commit rotation. It does not delete an uncommitted replacement active file or roll back the Manifest.
+- For an authoritative target Manifest, verifies the sealed segment and replacement active file before finalizing an ActiveCreated intent as Committed and retiring the intent through the existing durable clear protocol.
+- Never mutates the Manifest or sealed segment.
+
+The caller must stop and join all WAL writers before invoking this lifecycle recovery operation.
+
+## Tests
+
+Covers no-intent idempotence, pre-commit refusal without modifying the intent or Manifest, and canceled context propagation.
+
+## Validation
+
+Formatting, compilation, focused/full tests, race detector, vet, and GitHub Actions have not been run in this environment. No passing result is claimed.
