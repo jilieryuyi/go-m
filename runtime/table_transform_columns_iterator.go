@@ -81,6 +81,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 			continue
 		}
 
+		if err := reserveCallbackArgumentBytes(context, 1, "Table.TransformColumns"); err != nil {
+			return Value{}, false, fmt.Errorf("Table.TransformColumns row %d column %q arguments: %w", it.index, field.Name, err)
+		}
 		value, err := invokeHostFunction(transform, []Value{field.Value}, context)
 		if err != nil {
 			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
