@@ -28236,3 +28236,13 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - See docs/P10-352.md.
 
 - Follow-up CI run 13676 for the integrated code also failed in all five jobs; logs remain unavailable. Failed jobs from run 13672 were re-run, but no passing result is available. Local Go validation remains blocked by unavailable GitHub network access.
+
+
+## P10-372 — Multi-round file-backed anchored WAL retention and restart integration
+
+- Opened the next end-to-end milestone after P10-371's single-authority replay/checkpoint guard.
+- Defined a two-round file-backed retention lifecycle with full close/reopen boundaries: first-round legacy-prefix proof, second-round Anchor-based suffix proof after the original prefix has been physically removed, followed by anchored recovery and checkpoint publication.
+- Recorded the required invariants for intent/Manifest/Anchor ordering, digest and revision identity, single-store replay/CAS, stale Anchor rejection, idempotent retry, and legacy compatibility.
+- Added a deterministic failure-injection matrix covering intent persistence, Manifest publication, Anchor rename/directory sync, partial and complete segment deletion, restart reconciliation, replay/checkpoint boundaries, and intent retirement.
+- This commit records the acceptance contract only. Runtime integration, executable fault-injection tests, and exact-HEAD gofmt/build/test/race/vet remain pending; no validation pass is claimed.
+- See [P10-372](P10-372.md).
