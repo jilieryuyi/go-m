@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -276,3 +277,41 @@ func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
 
+
+
+func TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(9)},
+		RecordField{Name:"items", Value:ListValue(TextValue("first"), TextValue("second"))},
+	)
+	sourceIterator := &expandCountingIterator{rows:[]Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"items"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	hostCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithLimits(hostCtx, 100, 4096)
+	if _, ok, err := iterator.Next(canceled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Next = (ok=%v, err=%v), want context cancellation", ok, err)
+	}
+	if sourceIterator.index != 0 {
+		t.Fatalf("outer source advanced under canceled context: index=%d", sourceIterator.index)
+	}
+
+	for i, want := range []string{"first", "second"} {
+		got, ok, err := iterator.Next(nil)
+		if err != nil || !ok { t.Fatalf("nil-context retry %d = (ok=%v, err=%v), want row", i, ok, err) }
+		value, found, fieldErr := got.Field("items")
+		if fieldErr != nil || !found || value.String() != want {
+			t.Fatalf("expanded item %d = %v found=%v err=%v, want %q", i, value, found, fieldErr, want)
+		}
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
