@@ -1,3 +1,7 @@
+## P10-607 — Budget Table.TransformColumns callback arguments
+
+The lazy Table.TransformColumns iterator now reserves one Value slot before constructing and invoking each cell callback argument tuple. If admission fails, the field cursor is unchanged and the iterator retains the pending row/field state, allowing a later context to retry without replaying already completed cells. Added a regression for rejection-before-callback and successful retry. Exact-HEAD Go tests and CI validation remain pending.
+
 ## P10-606 — Budget Table.TransformRows callback arguments
 
 Reserved the temporary one-Value callback argument tuple before invoking the user transformation in the lazy `Table.TransformRows` generator. A byte-budget rejection now occurs before user code runs and remains retryable with the same pending source row; successful attempts charge the callback tuple independently from the generator's retained output cache. Added a regression covering rejection-before-callback and retry with a fresh evaluation context. Exact-HEAD Go tests and CI validation remain pending.
