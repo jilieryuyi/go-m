@@ -348,3 +348,52 @@ func TestTableWorkingSetRejectsNegativeItemEstimatesWithoutCharging(t *testing.T
 	}
 	working.Release()
 }
+
+
+func TestTableIndexAppendReservationIncludesGeometricCapacitySlack(t *testing.T) {
+	tests := []struct {
+		name string
+		length, capacity int
+		elementBytes int64
+		wantCapacity int
+		wantCharge int64
+	}{
+		{"first entry", 0, 0, 8, 1, 8},
+		{"second entry", 1, 1, 8, 2, 8},
+		{"third entry grows to four", 2, 2, 8, 4, 16},
+		{"append within capacity", 2, 4, 8, 4, 8},
+		{"fifth entry grows to eight", 4, 4, 8, 8, 32},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			capacity, charge, err := tableIndexAppendReservation(test.length, test.capacity, test.elementBytes)
+			if err != nil { t.Fatal(err) }
+			if capacity != test.wantCapacity || charge != test.wantCharge {
+				t.Fatalf("reservation=(capacity %d, charge %d), want (%d, %d)", capacity, charge, test.wantCapacity, test.wantCharge)
+			}
+		})
+	}
+}
+
+func TestTableIndexAppendReservationRejectsInvalidAndOverflowingInputs(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		length, capacity int
+		elementBytes int64
+	}{
+		{"negative length", -1, 0, 8},
+		{"negative capacity", 0, -1, 8},
+		{"length exceeds capacity", 2, 1, 8},
+		{"negative element size", 0, 0, -1},
+		{"length increment overflow", int(^uint(0)>>1), int(^uint(0)>>1), 8},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, _, err := tableIndexAppendReservation(test.length, test.capacity, test.elementBytes); err == nil {
+				t.Fatal("invalid append estimate unexpectedly succeeded")
+			}
+		})
+	}
+	_, charge, err := tableIndexAppendReservation(0, 0, int64(^uint64(0)>>1))
+	if err != nil { t.Fatalf("saturating charge: %v", err) }
+	if charge != int64(^uint64(0)>>1) { t.Fatalf("overflowing charge=%d, want MaxInt64", charge) }
+}
