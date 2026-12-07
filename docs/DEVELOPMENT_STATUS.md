@@ -66,6 +66,17 @@
 
 # Development Status
 
+## P10-419 — Abort WAL recovery when stale-temp cleanup durability is uncertain
+
+- Added an instance-scoped directory-sync seam to stale journal-temp cleanup; production still uses the standard directory-sync implementation.
+- Recovery now passes its directory-sync operation into cleanup, so a cleanup sync failure is returned before the recovery journal is read, created, migrated, or advanced.
+- Added a regression with an eligible stale temp file and an injected directory-sync error. It verifies the error remains discoverable and the original lock bytes and recovery-journal absence are preserved.
+- The temp unlink may already be visible when directory Sync fails; the result is explicitly treated as uncertain cleanup durability. Recovery stops rather than proceeding to mutate the lock or journal.
+- Commits: 7e093a876cabc739318a6e36a8ee51ce227c29a8 (sync seam), 9a840bc651f5ca25019e562c6fa337ad17a9ea1b (recovery wiring), e1dfb462985d71ead8a16d87270be24f4aee891e (regression).
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI are not verified; no passing result is claimed.
+- See [P10-419](P10-419.md).
+
+
 
 ## P10-415 — Immutable and monotonic WAL recovery journal timestamps
 
