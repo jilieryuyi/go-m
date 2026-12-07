@@ -29124,3 +29124,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Explicit Close remains the early-exit cleanup path; exhausting a cursor does not close the shared generator.
 - Added static and dynamic EOF regressions, including exactly-once producer EOF probing on repeated Next calls.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-534 — Preserve published list prefix after terminal failure
+
+- Clarified the generator's cache-before-error publication contract: already published items remain readable after a later permanent failure; the memoized error applies at and beyond the first unpublished index.
+- Added a regression for successful prefix publication followed by a permanent source failure. It checks cached-prefix reads, stable errors for later indices, exactly-once source execution, and producer-closure release.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
