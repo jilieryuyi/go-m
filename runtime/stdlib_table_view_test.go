@@ -500,3 +500,99 @@ func TestTableConstructorNormalizesNullableColumnTypeName(t *testing.T) {
 		t.Fatalf("TypeName=%q, want %q", columns[0].TypeName, nullableNumber.String())
 	}
 }
+
+func TestTableViewCloseBeforeFirstReadReleasesDeferredState(t *testing.T) {
+	source := tableViewTestSource(t)
+	handlerCalls := 0
+	handler := FunctionValue(&NativeFunction{Name: "test.unused", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		handlerCalls++
+		return NullValue(), nil
+	}})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: handler},
+		RecordField{Name: "GetRows", Value: handler},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, ok := iterator.(*tableViewIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *tableViewIterator", iterator)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if state.source != nil || state.rows != nil || state.inner != nil || state.handlers.onAccess.IsValid() || state.handlers.getRows.IsValid() {
+		t.Fatal("Close retained source, rows, inner iterator, or callback references")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close ok=%v err=%v, want closed EOF", ok, err)
+	}
+	if handlerCalls != 0 {
+		t.Fatalf("handler calls=%d, want 0 before first read", handlerCalls)
+	}
+}
+
+func TestTableViewCloseAfterCanceledInitializationReleasesDeferredState(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	accessCalls, rowCalls := 0, 0
+	onAccess := FunctionValue(&NativeFunction{Name: "test.cancelOnAccess", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		accessCalls++
+		cancel()
+		return NullValue(), nil
+	}})
+	getRows := FunctionValue(&NativeFunction{Name: "test.mustNotRunAfterCanceledAccess", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		rowCalls++
+		return TableValue(source), nil
+	}})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, ok := iterator.(*tableViewIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *tableViewIterator", iterator)
+	}
+
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+		t.Fatalf("Next error=%v, want context.Canceled", err)
+	}
+	if accessCalls != 1 || rowCalls != 0 {
+		t.Fatalf("callback calls after cancellation access=%d rows=%d, want 1/0", accessCalls, rowCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if state.source != nil || state.rows != nil || state.inner != nil || state.handlers.onAccess.IsValid() || state.handlers.getRows.IsValid() {
+		t.Fatal("Close retained source, rows, inner iterator, or callback references")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close ok=%v err=%v, want closed EOF", ok, err)
+	}
+	if accessCalls != 1 || rowCalls != 0 {
+		t.Fatalf("callbacks replayed after Close: access=%d rows=%d", accessCalls, rowCalls)
+	}
+}
