@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -311,5 +312,45 @@ func TestEstimateJoinBuildMemoryMatchesSemiJoinRuntimeReservations(t *testing.T)
 				t.Fatalf("bytes after Close = %d, want all Join-owned reservations released", got)
 			}
 		})
+	}
+}
+
+
+func TestJoinBuildMemoryEstimateMatchesRuntimeAcrossSliceGrowthBoundaries(t *testing.T) {
+	for _, rows := range []int{1, 2, 3, 4, 8, 9, 16, 17, 32, 33, 64, 65, 129} {
+		for _, composite := range []bool{false, true} {
+			name := "hash"
+			if composite { name = "composite-fallback" }
+			t.Run(fmt.Sprintf("%s/rows-%d", name, rows), func(t *testing.T) {
+				leftValue := NumberFromInt64(7)
+				if composite { leftValue = ListValue(NumberFromInt64(7)) }
+				left := joinTestTable(t, []TableColumn{{Name: "id"}},
+					joinTestNumberRow(t, RecordField{Name: "id", Value: leftValue}))
+				rightRows := make([]Value, rows)
+				for i := range rightRows {
+					key := NumberFromInt64(7)
+					if composite { key = ListValue(NumberFromInt64(7)) }
+					rightRows[i] = joinTestNumberRow(t, RecordField{Name: "key", Value: key})
+				}
+				right := joinTestTable(t, []TableColumn{{Name: "key"}}, rightRows...)
+				estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindInner)
+				if err != nil { t.Fatal(err) }
+				joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+				if err != nil { t.Fatal(err) }
+				iterator, err := joined.Iterate()
+				if err != nil { t.Fatal(err) }
+				ctx := NewEvaluationContext()
+				if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+					t.Fatalf("Next = (ok=%v, err=%v), want a matching row", ok, err)
+				}
+				if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
+					t.Fatalf("runtime charge=%d, estimate=%d, rows=%d composite=%t estimate details=%+v", got, estimate.BudgetBytes(), rows, composite, estimate)
+				}
+				if err := iterator.Close(); err != nil { t.Fatal(err) }
+				if got := ctx.BytesConsumed(); got != 0 {
+					t.Fatalf("bytes after Close=%d, want 0", got)
+				}
+			})
+		}
 	}
 }
