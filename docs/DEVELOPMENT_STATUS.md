@@ -1,3 +1,12 @@
+## P10-718 — Join build-key cancellation rollback
+
+- Added a regression where a lazy right/build key thunk cancels the active host context while returning a valid key.
+- The canceled turn must roll back its unpublished index reservation while retaining the completed build snapshot under its original owner.
+- A fresh-context retry must reuse the memoized key, publish the index under the retry owner, and finish successfully.
+- Close must refund both snapshot and successful index owners exactly to zero.
+- No production behavior, public API, dependency, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-717 — Automatic Join probe-cache cleanup
 
 - Added a probe-row replacement regression proving `loadLeft` releases the previous composite probe-key cache reservation before retaining the next row.
