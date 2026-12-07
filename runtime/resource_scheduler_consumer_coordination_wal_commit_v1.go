@@ -25,6 +25,8 @@ type ResourceRecoveryTaskConsumerWALCommitterV1 struct {
 	Coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1
 	// StreamID is persisted on each WAL-backed coordination effect when supported.
 	StreamID string
+	WALInstanceID string
+	WALPath string
 }
 
 func NewResourceRecoveryTaskConsumerWALCommitterV1(
@@ -47,9 +49,21 @@ func NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(
 	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
 	if err != nil { return nil, err }
 	if _, ok := coordination.(interface {
-		CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error
-	}); !ok { return nil, fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
+		CommitWALFencedStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string, uint64, string, []byte) error
+	}); !ok { return nil, fmt.Errorf("coordination committer does not support WAL file identity binding") }
+	identityProvider, ok := wal.(interface {
+		WALIdentity() (string, error)
+		WALLocation() string
+	})
+	if !ok { return nil, fmt.Errorf("WAL appender does not expose a durable file identity") }
+	identity, err := identityProvider.WALIdentity()
+	if err != nil { return nil, fmt.Errorf("read WAL file identity: %w", err) }
+	if identity == "" || identityProvider.WALLocation() == "" {
+		return nil, fmt.Errorf("WAL appender returned an empty file identity or location")
+	}
 	committer.StreamID = streamID
+	committer.WALInstanceID = identity
+	committer.WALPath = identityProvider.WALLocation()
 	return committer, nil
 }
 
@@ -75,9 +89,9 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
 	if err != nil { return 0, err }
 	var commitErr error
 	if c.StreamID != "" {
-		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error })
-		if !ok { return sequence, fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
-		commitErr = streamCommitter.CommitWALFencedStream(ctx, token, c.StreamID, sequence, effectID, payload)
+		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string, uint64, string, []byte) error })
+		if !ok { return sequence, fmt.Errorf("coordination committer does not support WAL file identity binding") }
+		commitErr = streamCommitter.CommitWALFencedStreamIdentity(ctx, token, c.StreamID, c.WALInstanceID, c.WALPath, sequence, effectID, payload)
 	} else {
 		commitErr = c.Coordination.CommitWALFenced(ctx, token, sequence, effectID, payload)
 	}
@@ -104,9 +118,9 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) ReplayFrame(
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if c.StreamID != "" {
-		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStream(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, uint64, string, []byte) error })
-		if !ok { return fmt.Errorf("coordination committer does not support stream-aware WAL commits") }
-		return streamCommitter.CommitWALFencedStream(ctx, token, c.StreamID, frame.Sequence, effectID, frame.Payload)
+		streamCommitter, ok := c.Coordination.(interface { CommitWALFencedStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string, uint64, string, []byte) error })
+		if !ok { return fmt.Errorf("coordination committer does not support WAL file identity binding") }
+		return streamCommitter.CommitWALFencedStreamIdentity(ctx, token, c.StreamID, c.WALInstanceID, c.WALPath, frame.Sequence, effectID, frame.Payload)
 	}
 	return c.Coordination.CommitWALFenced(ctx, token, frame.Sequence, effectID, frame.Payload)
 }
