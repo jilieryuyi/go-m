@@ -485,3 +485,95 @@ func TestListGenerateCanceledWaiterDoesNotAbortSharedProducer(t *testing.T) {
 	}
 }
 
+func TestListGenerateCanceledProducerHandsOffToIndependentWaiter(t *testing.T) {
+	started := make(chan struct{})
+	allowCancel := make(chan struct{})
+	producerHost, cancelProducer := context.WithCancel(context.Background())
+	initialCalls := 0
+	conditionCalls := 0
+
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		initialCalls++
+		if initialCalls == 1 {
+			close(started)
+			<-allowCancel
+			cancelProducer()
+		}
+		return NumberFromInt64(73), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		conditionCalls++
+		return LogicalValue(true), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []Value{}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(74), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	producerResult := make(chan error, 1)
+	go func() {
+		_, itemErr := generated.ListItem(NewEvaluationContextWithContext(producerHost), 0)
+		producerResult <- itemErr
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("producer callback did not start")
+	}
+
+	waiterHost, cancelWaiter := context.WithCancel(context.Background())
+	defer cancelWaiter()
+	waiterResult := make(chan error, 1)
+	go func() {
+		value, itemErr := generated.ListItem(NewEvaluationContextWithContext(waiterHost), 0)
+		if itemErr == nil && value.String() != "73" {
+			itemErr = errors.New("waiter received an unexpected generated value")
+		}
+		waiterResult <- itemErr
+	}()
+
+	generator := generated.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(allowCancel)
+			t.Fatal("independent consumer did not enter the producer wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	close(allowCancel)
+	select {
+	case producerErr := <-producerResult:
+		if !errors.Is(producerErr, context.Canceled) {
+			t.Fatalf("producer error = %v, want context.Canceled", producerErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("canceled producer did not return")
+	}
+	select {
+	case waiterErr := <-waiterResult:
+		if waiterErr != nil {
+			t.Fatalf("independent waiter failed to take over production: %v", waiterErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("independent waiter did not resume production")
+	}
+
+	if initialCalls != 1 {
+		t.Fatalf("initial callback calls = %d, want 1; committed initial state must not repeat", initialCalls)
+	}
+	if conditionCalls != 1 {
+		t.Fatalf("condition callback calls = %d, want 1", conditionCalls)
+	}
+}
+
