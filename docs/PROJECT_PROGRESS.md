@@ -1,3 +1,9 @@
+## P10-716 — Join Close releases composite probe cache
+
+Added a resource-lifecycle regression for explicit early Close while a Join iterator owns a reserved composite probe-key cache. The test checks exact byte-budget refund, clearing of both cache slices and the reservation token, one underlying source Close, and idempotency across repeated Close calls. This extends P10-715's partial-evaluation retry coverage into the explicit iterator shutdown path.
+
+No production code changed. gofmt, focused/full tests, race, vet, fuzz, and benchmarks were not executed in this session.
+
 ## P10-715 — Partial composite probe-key cache retry
 
 Added a focused regression for a transient failure after part of the composite probe key has already been evaluated. The successful prefix remains cached and charged across the failed call; a fresh-context retry resumes at the interrupted field, reuses the prefix without forcing it again, completes the candidate comparison, and releases the retained cache budget on cleanup. This strengthens the Join fallback retry contract without changing runtime behavior.
