@@ -505,19 +505,20 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		cmd   *exec.Cmd
 		stdin interface{ Write([]byte) (int, error); Close() error }
 		ready string
-		output *bytes.Buffer
+		stdout *bytes.Buffer
+		stderr *bytes.Buffer
 	}
 	children := make([]child, 2)
 	for i := range children {
 		readyPath := filepath.Join(dir, fmt.Sprintf("retire-child-%d.ready", i))
-		var output bytes.Buffer
+		var stdout, stderr bytes.Buffer
 		cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
 		cmd.Env = append(os.Environ(),
 			"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
 			"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
 		)
-		cmd.Stdout = &output
-		cmd.Stderr = &output
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -525,7 +526,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		children[i] = child{cmd: cmd, stdin: stdin, ready: readyPath, output: &output}
+		children[i] = child{cmd: cmd, stdin: stdin, ready: readyPath, stdout: &stdout, stderr: &stderr}
 	}
 
 	// Release both independent processes only after both have reached the
@@ -562,7 +563,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	}
 	for i, child := range children {
 		if err := child.cmd.Wait(); err != nil {
-			t.Fatalf("retirement subprocess %d failed: %v; output: %s", i, err, child.output.String())
+			t.Fatalf("retirement subprocess %d failed: %v; output: %s", i, err, child.stdout.String()+child.stderr.String())
 		}
 	}
 	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
