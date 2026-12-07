@@ -10,6 +10,8 @@ import (
 // transient resource-budget or structural-comparison failure can be retried
 // with a new EvaluationContext without consuming the source item twice.
 // Permanent failures are retained and returned by every subsequent advance.
+var errListSetMembershipBuilderClosed = errors.New("list set membership builder is closed")
+
 type listSetMembershipBuilder struct {
 	iterator        *ListIterator
 	set             listValueSet
@@ -18,6 +20,7 @@ type listSetMembershipBuilder struct {
 	itemIndex       int64
 	duplicateCursor int
 	done            bool
+	closed          bool
 	terminalErr     error
 }
 
@@ -35,6 +38,9 @@ func newListSetMembershipBuilder(list Value, context *EvaluationContext) (listSe
 func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, operation string, inputIndex int) (bool, error) {
 	if builder.terminalErr != nil {
 		return false, builder.terminalErr
+	}
+	if builder.closed {
+		return false, fmt.Errorf("List.%s input %d: %w", operation, inputIndex, errListSetMembershipBuilderClosed)
 	}
 	if builder.done {
 		return true, nil
@@ -80,6 +86,10 @@ func (builder *listSetMembershipBuilder) close(operation string, inputIndex int)
 	if builder == nil {
 		return nil
 	}
+	if builder.closed {
+		return nil
+	}
+	builder.closed = true
 	var closeErr error
 	if builder.iterator != nil {
 		closeErr = builder.iterator.Close()
@@ -91,6 +101,7 @@ func (builder *listSetMembershipBuilder) close(operation string, inputIndex int)
 	// value alive after cancellation or a permanent failure.
 	builder.pending = Value{}
 	builder.hasPending = false
+	builder.duplicateCursor = 0
 	builder.set = listValueSet{}
 	if closeErr != nil {
 		return fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
