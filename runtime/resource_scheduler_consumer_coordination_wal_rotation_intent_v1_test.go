@@ -154,3 +154,24 @@ func TestWALRotationIntentV1CleanupFailureJoinsPrimaryError(t *testing.T) {
 	if !errors.Is(got,primaryErr)||!errors.Is(got,cleanupErr) { t.Fatalf("primary and cleanup causes must both survive: %v",got) }
 	after,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; if !bytes.Equal(before,after) { t.Fatal("cleanup failure changed committed intent") }
 }
+
+func TestWALRotationIntentV1RejectsManifestDigestMutation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := testWALRotationIntentV1(t)
+	intent.SourceManifestHash = [32]byte{1}
+	intent.TargetManifestHash = [32]byte{2}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	mutated := intent
+	mutated.TargetManifestHash[0] ^= 0xff
+	mutated.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	mutated.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil {
+		t.Fatal("rotation intent accepted a changed target manifest digest")
+	}
+	incomplete := testWALRotationIntentV1(t)
+	incomplete.SourceManifestHash = [32]byte{1}
+	if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(incomplete); err == nil {
+		t.Fatal("rotation intent accepted only one side of manifest digest binding")
+	}
+}
