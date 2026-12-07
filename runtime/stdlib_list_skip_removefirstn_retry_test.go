@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"sync"
+	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
