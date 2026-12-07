@@ -30146,3 +30146,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Test-only change; no production behavior/API/dependency/StandardLibraryVersion change.
 - Detailed scope and invariants: `docs/P10-776.md`.
 - Validation: test added but not executed locally; awaiting exact-HEAD CI. Do not report it as passing until Go tests and Actions succeed.
+
+
+## P10-777 — Project → Distinct projection-boundary retry
+
+- Added `runtime/table_project_distinct_projection_boundary_retry_test.go` to exercise the fused Project → Distinct iterator without Filter. A projected lazy field completes while cancelling the host context; retry must preserve the projected record, avoid re-evaluating completed fields, avoid consuming the source twice, and leave unselected fields unevaluated.
+- Test-only change; no production behavior/API/dependency/StandardLibraryVersion change.
+- Details: `docs/P10-777.md`.
+- Validation: not executed locally; awaiting exact-HEAD CI. Do not report as passing before CI completes.
