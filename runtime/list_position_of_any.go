@@ -37,6 +37,11 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 	if err != nil {
 		return Value{}, fmt.Errorf("%s values: %w", operation, err)
 	}
+	if len(wanted) == 0 {
+		// No source element can match an empty target set. Do not force a
+		// potentially expensive or failing lazy source merely to rediscover it.
+		return NumberFromInt64(-1), nil
+	}
 
 	// Compute each target key exactly once. This avoids repeatedly invoking a
 	// potentially expensive or stateful selector for every source/target pair.

@@ -29331,3 +29331,7 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added a direct regression test asserting selector invocation count (two target keys plus three visited source keys).
 - No standard-library inventory change; version remains 90.
 - Exact-HEAD Go tests and CI remain unverified.
+
+## P10-555 follow-up — Empty target short-circuit
+
+An empty `values` list now returns -1 before opening or forcing the source iterator. This preserves the result while avoiding needless work and preventing irrelevant deferred source errors. A lazy-source regression test asserts zero generator calls.

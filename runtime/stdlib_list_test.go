@@ -762,3 +762,20 @@ func TestListPositionOfAnyPrecomputesKeysEvenWhenTargetListEmpty(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if got.String() != "-1" { t.Fatalf("result = %s, want -1", got.String()) }
 }
+
+func TestListPositionOfAnyEmptyTargetsDoNotForceLazySource(t *testing.T) {
+	calls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls++
+		return Value{}, false, ErrEvaluationRowLimit
+	}
+	got, err := listPositionOfAnyValue(
+		Value{kind: KindList, listGenerator: source},
+		ListValue(),
+		NullValue(), NullValue(), NewEvaluationContext(),
+	)
+	if err != nil { t.Fatal(err) }
+	if got.String() != "-1" { t.Fatalf("result = %s, want -1", got.String()) }
+	if calls != 0 { t.Fatalf("source generator calls = %d, want 0", calls) }
+}
