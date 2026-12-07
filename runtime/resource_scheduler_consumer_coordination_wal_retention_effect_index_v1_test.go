@@ -11,7 +11,7 @@ func TestWALRetentionEffectIndexV1FindsExactEffect(t *testing.T) {
 	}
 	index := newResourceRecoveryTaskConsumerWALEffectIndexV1(effects)
 
-	got, duplicate := index.lookup(ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-a", TaskID: "task-a"}, 8)
+	got, duplicate := index.lookup("", ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "group-a", TaskID: "task-a"}, 8)
 	if duplicate || got == nil || got.EffectID != "effect-8" {
 		t.Fatalf("lookup returned effect=%+v duplicate=%v", got, duplicate)
 	}
@@ -51,13 +51,13 @@ func TestWALReverseEffectAuditV1RejectsOrphanedCoordinationEffect(t *testing.T) 
 	task := resourceRecoveryTaskConsumerTaskKey{groupID: "g", taskID: "task-a"}
 	observed := map[resourceRecoveryTaskConsumerTaskKey]struct{}{task: {}}
 	matched := map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}{
-		{groupID: "g", taskID: "task-a", sequence: 1}: {},
+		{streamID: "", groupID: "g", taskID: "task-a", sequence: 1}: {},
 	}
 	effects := []ResourceRecoveryTaskConsumerFencedEffect{
 		{GroupID: "g", TaskID: "task-a", EffectID: "present", WALSequence: 1},
 		{GroupID: "g", TaskID: "task-a", EffectID: "orphan", WALSequence: 2},
 	}
-	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, 0, 2); err == nil {
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, "", 0, 2); err == nil {
 		t.Fatal("reverse audit accepted a coordination WAL effect with no matching frame")
 	}
 }
@@ -66,7 +66,7 @@ func TestWALReverseEffectAuditV1ScopesTasksAndAnchoredSequenceRange(t *testing.T
 	task := resourceRecoveryTaskConsumerTaskKey{groupID: "g", taskID: "task-a"}
 	observed := map[resourceRecoveryTaskConsumerTaskKey]struct{}{task: {}}
 	matched := map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}{
-		{groupID: "g", taskID: "task-a", sequence: 12}: {},
+		{streamID: "", groupID: "g", taskID: "task-a", sequence: 12}: {},
 	}
 	effects := []ResourceRecoveryTaskConsumerFencedEffect{
 		// The compacted prefix is covered by the Anchor, not by this suffix.
@@ -76,7 +76,7 @@ func TestWALReverseEffectAuditV1ScopesTasksAndAnchoredSequenceRange(t *testing.T
 		{GroupID: "g", TaskID: "other-task", EffectID: "other-stream", WALSequence: 11},
 		{GroupID: "g", TaskID: "task-a", EffectID: "legacy", WALSequence: 0},
 	}
-	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, 10, 12); err != nil {
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, "", 10, 12); err != nil {
 		t.Fatalf("reverse audit rejected valid anchored suffix scope: %v", err)
 	}
 }
