@@ -5,15 +5,16 @@
 - Re-running all five failed jobs for run 14503 produced the same result: every job failed again with zero step records. This reinforces that the workflow is failing before useful job diagnostics are exposed, but does not identify a root cause.
 - Exact-HEAD validation remains unresolved. Do not claim gofmt, focused/full tests, race, or vet passed.
 
-## P10-500 — Lazy list removal and predicate skipping
+## P10-500 — M List removal and cardinality conformance
 
-- Added `List.RemoveFirstN(list, optional countOrCondition)`, including the predicate overload and lazy dynamic-list suffix.
-- Added `List.RemoveLastN(list, optional count)`; zero count returns the original list without forcing a dynamic source, while nonzero count scans length and returns a lazy prefix view.
-- Added `List.SkipWhile(list, condition)` as a lazy streaming adapter. Successful predicate outcomes are retained across cancellation boundaries; transient source/predicate failures retain retry state.
-- Added regressions for finite and generated lists, defaults, zero counts, predicate behavior, invalid inputs, consumer budgets, and retry after transient byte-budget failures.
-- Confirmed `List.Single` already existed in the lazy List module and added direct source-level cardinality regressions rather than duplicating its implementation.
-- Advanced `StandardLibraryVersion` from 81 to 82.
-- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
+- Added `List.RemoveFirstN(list, optional countOrCondition)` and `List.RemoveLastN(list, optional countOrCondition)`, including numeric and predicate overloads. Dynamic prefix removal remains lazy; suffix removal scans to determine the end and returns a lazy prefix view.
+- Corrected `List.Skip` to accept an optional count-or-condition argument; omitted/null count removes one item, and predicates skip the leading matching run.
+- Corrected `List.Single` to its specified one-argument signature: empty and multi-item lists error. Added lazy `List.SingleOrDefault(list, optional default)`, which returns null when the list is empty and no default is supplied.
+- Added regressions for default/null counts, numeric and predicate overloads, dynamic-list access, lazy construction, budget retry, singleton/null values, and cardinality errors.
+- Advanced `StandardLibraryVersion` from 81 through 82 to 83.
+- Microsoft Learn signature references: `List.RemoveFirstN`, `List.RemoveLastN`, `List.Single`, and `List.SingleOrDefault`.
+- Exact-HEAD gofmt, focused/full tests, race, and vet remain unverified. The GitHub Actions runs are failing before exposing any step records; no passing test claim is made.
+
 
 ## P10-499 CI observation
 
