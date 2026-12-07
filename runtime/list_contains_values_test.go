@@ -18,6 +18,9 @@ func TestListContainsAllAnyMSource(t *testing.T) {
 		{"generated source", `List.ContainsAll(List.Generate(() => 1, each _ <= 4, each _ + 1), {1, 4})`, "true"},
 		{"lazy values short circuit", `List.ContainsAny({1}, {1, error "must not run"})`, "true"},
 		{"unary key selector", `List.ContainsAll({"A", "b"}, {"a", "B"}, (x) => Text.Lower(x))`, "true"},
+		{"List.Contains built-in comparer", `List.Contains({"Pears", "Bananas", "Rhubarb", "Peaches"}, "rhubarb", Comparer.OrdinalIgnoreCase)`, "true"},
+		{"List.Contains key selector", `List.Contains({"A", "b"}, "a", (x) => Text.Lower(x))`, "true"},
+		{"List.Contains selector comparer pair", `List.Contains({"A", "b"}, "a", {(x) => Text.Lower(x), Comparer.Ordinal})`, "true"},
 		{"built-in comparer", `List.ContainsAny({"A", "b"}, {"B"}, Comparer.OrdinalIgnoreCase)`, "true"},
 		{"built-in comparer all", `List.ContainsAll({"A", "b"}, {"a", "B"}, Comparer.OrdinalIgnoreCase)`, "true"},
 		{"selector and comparer pair", `List.ContainsAll({"A", "b"}, {"a", "B"}, {(x) => Text.Lower(x), Comparer.Ordinal})`, "true"},
@@ -51,6 +54,7 @@ func TestListContainsAllAnyRejectInvalidLists(t *testing.T) {
 func TestListContainsAllAnyRejectInvalidEquationCriteria(t *testing.T) {
 	for _, source := range []string{
 		`List.ContainsAny({1}, {1}, 42)`,
+		`List.Contains({1}, 1, (x, y) => true)`,
 		`List.ContainsAll({1}, {1}, (x, y, z) => true)`,
 		`List.ContainsAny({1}, {1}, (x, y) => true)`,
 		`List.ContainsAny({1}, {1}, (x, y) => 7)`,
