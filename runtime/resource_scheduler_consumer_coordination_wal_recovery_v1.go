@@ -94,7 +94,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) recoverBytes(
 		}
 		if target.EffectID == "" { return report, fmt.Errorf("resolve WAL sequence %d: empty effect ID", frame.Sequence) }
 
-		existing, found, err := coordinationWALCommitLookup(ctx, r.Committer.Coordination, target.Token.GroupID, target.Token.TaskID, frame.Sequence)
+		existing, found, err := coordinationWALCommitLookup(ctx, r.Committer.Coordination, r.Committer.StreamID, target.Token.GroupID, target.Token.TaskID, frame.Sequence)
 		if err != nil { return report, fmt.Errorf("lookup WAL sequence %d: %w", frame.Sequence, err) }
 		if found {
 			if existing.EffectID != target.EffectID || !bytes.Equal(existing.Payload, frame.Payload) {
@@ -189,9 +189,16 @@ type resourceRecoveryTaskConsumerWALCommitLookupV1 interface {
 func coordinationWALCommitLookup(
 	ctx context.Context,
 	committer ResourceRecoveryTaskConsumerWALFencedCommitterV1,
-	groupID, taskID string,
+	streamID, groupID, taskID string,
 	sequence uint64,
 ) (ResourceRecoveryTaskConsumerFencedEffect, bool, error) {
+	if streamID != "" {
+		lookup, ok := committer.(interface {
+			GetWALCommitStream(context.Context, string, string, string, uint64) (ResourceRecoveryTaskConsumerFencedEffect, bool, error)
+		})
+		if !ok { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("coordination committer does not support stream-aware WAL commit lookup") }
+		return lookup.GetWALCommitStream(ctx, groupID, taskID, streamID, sequence)
+	}
 	lookup, ok := committer.(resourceRecoveryTaskConsumerWALCommitLookupV1)
 	if !ok { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("coordination committer does not support WAL commit lookup") }
 	return lookup.GetWALCommit(ctx, groupID, taskID, sequence)
