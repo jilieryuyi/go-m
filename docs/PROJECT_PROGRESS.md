@@ -1,3 +1,11 @@
+## P10-713 — Verify composite-key cache reuse and budget lifecycle
+
+Extended the composite fallback cache coverage from short-circuit behavior to reuse across multiple build-side candidates. The regression test uses a lazy first key and two candidates: the first mismatches on the second key, while the second matches. It verifies that the first key is evaluated and cached once, the second key remains unevaluated after the first mismatch, and the second candidate reuses the first key value.
+
+The test also asserts the two-key cache reservation (64 bytes under the current per-entry accounting) and verifies that clearing the per-probe cache refunds the full reservation. This provides direct coverage of cache reuse, lazy evaluation order, and memory-budget cleanup together.
+
+No Go formatting, unit tests, race tests, or benchmarks have been executed in this session.
+
 ## P10-712 — Reuse probe-side composite key fields across fallback candidates
 
 Composite fallback previously re-read every left-side join field for every candidate row. Lazy thunks memoize successful values, so this did not necessarily rerun the underlying expression, but it still repeated field lookup and key dispatch for high-candidate fallback buckets.
