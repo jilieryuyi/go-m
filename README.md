@@ -1429,3 +1429,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-532 — Close list cursors on materialization exits](docs/P10-532.md)
 
 - [P10-533 — Release ListIterator references at EOF](docs/P10-533.md)
+
+- [P10-534 — Preserve published list prefix after terminal failure](docs/P10-534.md)
