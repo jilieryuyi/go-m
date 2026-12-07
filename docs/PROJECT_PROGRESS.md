@@ -1,5 +1,9 @@
 ## P10-685 — Budgeted Table column-shape arguments
 
+Hardened the existing Table.SelectColumns, Table.RemoveColumns, and Table.RenameColumns implementations without duplicating their behavior. Added a shared scalar/list column-name parser that resolves list length and reserves snapshot memory before materialization. RenameColumns now bounds and reserves outer/nested pair storage and parses each pair once while preserving deterministic diagnostics. Combined workspace reservations use checked multiplication and accumulation so integer overflow cannot bypass byte-budget admission. Added budget, argument-validation, and exact/overflow-boundary regression tests. This is runtime safety and correctness work, not a broad language-coverage milestone; keep the conservative overall estimate at approximately 38% (33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and CI remain unverified.
+
+## P10-685 — Budgeted Table column-shape arguments
+
 Hardened the existing Table.SelectColumns, Table.RemoveColumns, and Table.RenameColumns implementations without duplicating their behavior. Added a shared scalar/list column-name parser that resolves list length and reserves snapshot memory before materialization. RenameColumns now bounds and reserves outer/nested pair storage and parses each pair once while preserving deterministic diagnostics. Added budget and argument-validation regression tests. This is a runtime safety and correctness improvement, not a broad language-coverage milestone; keep the conservative overall estimate at approximately 38% (33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and CI remain unverified.
 
 ## P10-684 — MissingField compatibility for Record shape APIs
