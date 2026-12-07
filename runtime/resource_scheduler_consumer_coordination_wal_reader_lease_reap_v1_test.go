@@ -16,11 +16,17 @@ func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
  if os.Getenv("GO_WAL_GATE_HELPER")=="1" {
   dir:=os.Getenv("GO_WAL_GATE_DIR")
   ready:=os.Getenv("GO_WAL_GATE_READY")
-  if dir=="" || ready=="" { os.Exit(84) }
+  release:=os.Getenv("GO_WAL_GATE_RELEASE")
+  if dir=="" || ready=="" || release=="" { os.Exit(84) }
   gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
   if err!=nil { os.Exit(85) }
   if err:=os.WriteFile(ready,[]byte("ready"),0600);err!=nil { _=gate.Release(); os.Exit(86) }
-  for { time.Sleep(time.Hour) }
+  for {
+   if _,err:=os.Stat(release);err==nil { break } else if !errors.Is(err,os.ErrNotExist) { _=gate.Release(); os.Exit(87) }
+   time.Sleep(5*time.Millisecond)
+  }
+  if err:=gate.Release();err!=nil { os.Exit(88) }
+  return
  }
  if os.Getenv("GO_WAL_REAP_HELPER")!="1" { return }
  dir:=os.Getenv("GO_WAL_REAP_DIR")
@@ -44,11 +50,8 @@ func TestReapExitedWALReaderLeaseV1(t *testing.T) {
   if time.Now().After(deadline) { _=command.Process.Kill(); _=command.Wait(); t.Fatal("reader helper did not become ready") }
   time.Sleep(5*time.Millisecond)
  }
- if err:=command.Process.Kill();err!=nil { t.Fatal(err) }
- if err:=command.Wait();err!=nil {
-  var exitErr *exec.ExitError
-  if !errors.As(err,&exitErr) { t.Fatal(err) }
- }
+ if err:=os.WriteFile(release,[]byte("release"),0600);err!=nil { t.Fatal(err) }
+ if err:=command.Wait();err!=nil { t.Fatalf("gate helper failed: %v",err) }
  report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
  if err!=nil { t.Fatal(err) }
  if report.Removed!=1 || report.Skipped!=0 { t.Fatalf("unexpected reap report: %+v",report) }
@@ -182,8 +185,9 @@ func TestReapWALReaderLeaseV1ConcurrentReleaseIsIdempotent(t *testing.T) {
 func TestReapWALReaderLeasesV1ConcurrentProcessGateIsFailFast(t *testing.T) {
  dir:=t.TempDir()
  ready:=filepath.Join(dir,"gate.ready")
+ release:=filepath.Join(dir,"gate.release")
  command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
- command.Env=append(os.Environ(),"GO_WAL_GATE_HELPER=1","GO_WAL_GATE_DIR="+dir,"GO_WAL_GATE_READY="+ready)
+ command.Env=append(os.Environ(),"GO_WAL_GATE_HELPER=1","GO_WAL_GATE_DIR="+dir,"GO_WAL_GATE_READY="+ready,"GO_WAL_GATE_RELEASE="+release)
  if err:=command.Start();err!=nil { t.Fatal(err) }
  defer func(){ _=command.Process.Kill(); _=command.Wait() }()
  deadline:=time.Now().Add(5*time.Second)
