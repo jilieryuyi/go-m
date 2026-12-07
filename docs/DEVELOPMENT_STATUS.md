@@ -29070,3 +29070,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added finite-vs-dynamic differential tests for FirstN, Take, Skip, RemoveFirstN, and Range.
 - Added iterator tests for idempotent Close, cursor isolation over a shared generator, and dynamic Remaining/EOF behavior.
 - Production code unchanged; this batch strengthens the executable contract around streaming List adapters. Validation commands and exact-HEAD CI remain unverified.
+
+
+## P10-517 — Dynamic List.Range boundary semantics
+
+- Added finite/dynamic Range boundary tests for zero count, exact-end offset, omitted count, explicit count reaching EOF, and offset beyond EOF.
+- Tests explicitly distinguish eager finite validation from lazy dynamic validation: an out-of-range dynamic offset errors on consumption, not construction.
+- Production code unchanged. Formatting and test execution remain unverified.
