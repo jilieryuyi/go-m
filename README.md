@@ -1405,3 +1405,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-520 — Cancellation isolation for shared List production](docs/P10-520.md)
 
 - [P10-521 — Cancellation isolation for waiting List consumers](docs/P10-521.md)
+
+- [P10-522 — List Generator terminal lifecycle and retry semantics](docs/P10-522.md)
