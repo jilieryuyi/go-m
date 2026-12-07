@@ -243,3 +243,60 @@ func TestMatchingRowsReservesRuleStorageBeforeAllocation(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want %d", got, ruleBytes)
 	}
 }
+
+
+func TestMatchingRowsBudgetsFallbackFieldSnapshotsBeforeForcing(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return NumberFromInt64(1), nil
+		}),
+	}})
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	fieldBytes := int64(unsafe.Sizeof(RecordField{}))
+	nameBytes := int64(unsafe.Sizeof(""))
+	ctx := NewEvaluationContextWithLimits(nil, 10, ruleBytes+fieldBytes+nameBytes-1)
+	_, err := prepareMatchingRowRules([]TableColumn{{Name: "id"}}, []Value{row}, NullValue(), false, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fallback criteria preparation error = %v, want byte-limit error", err)
+	}
+	if fieldCalls != 0 {
+		t.Fatalf("fallback field evaluations = %d, want 0 before snapshot admission", fieldCalls)
+	}
+	if got, want := ctx.BytesConsumed(), ruleBytes+fieldBytes; got != want {
+		t.Fatalf("bytes consumed = %d, want %d", got, want)
+	}
+}
+
+func TestMatchingRowsBudgetsExplicitCriteriaColumnsOnce(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	second := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	columnBytes := int64(unsafe.Sizeof(""))
+	wantBytes := 2*ruleBytes + columnBytes
+	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
+	rules, err := prepareMatchingRowRules(
+		[]TableColumn{{Name: "id"}},
+		[]Value{first, second},
+		TextValue("id"),
+		false,
+		ctx,
+	)
+	if err != nil {
+		t.Fatalf("matching-row preparation at exact combined budget: %v", err)
+	}
+	if len(rules) != 2 {
+		t.Fatalf("prepared rules = %d, want 2", len(rules))
+	}
+	if got := ctx.BytesConsumed(); got != wantBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, wantBytes)
+	}
+	if len(rules[0].columns) != 1 || len(rules[1].columns) != 1 {
+		t.Fatalf("explicit columns were not retained for both rules: %#v", rules)
+	}
+	if &rules[0].columns[0] != &rules[1].columns[0] {
+		t.Fatal("explicit comparison columns were duplicated per rule")
+	}
+}
