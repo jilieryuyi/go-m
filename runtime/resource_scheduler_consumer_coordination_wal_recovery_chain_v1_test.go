@@ -35,7 +35,15 @@ func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *t
 		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
 		WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{"orders": prior},
 	}
-	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+	seed := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+		Revision: 1,
+		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+		Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+	}
+	if err := store.CompareAndSwap(ctx, 0, seed); err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, 1, initial); err != nil { t.Fatal(err) }
 	checkpoints, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(store)
 	if err != nil { t.Fatal(err) }
 	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
