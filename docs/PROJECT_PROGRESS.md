@@ -4612,3 +4612,13 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added a regression asserting the lazy field thunk runs once, no transform callback runs in the canceled turn, and retry transforms/publishes the row exactly once.
 - Existing per-cell progress and pending-result handling remain unchanged.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-565 — MatchingRows comparer-result cancellation handoff
+
+- The matching-row iterator now checks host cancellation immediately after acquiring and retaining a source row, before starting comparison work.
+- After a rule comparison returns successfully, it commits the rule cursor and match decision before checking cancellation. A successful comparer that cancels its caller therefore does not run again when the iterator resumes with a fresh evaluation context.
+- A committed match is retained across the cancellation boundary. ReplaceMatchingRows can publish the corresponding replacement on retry; RemoveMatchingRows can discard the matched source row without replaying the comparer.
+- Added a regression for a two-argument equationCriteria comparer that returns true while canceling the caller; retry publishes the replacement and the comparer invocation count remains one.
+- This change covers the comparer callback's completed-result boundary. Stateful progress inside a multi-stage unary key-selector comparison and detailed lazy-field substeps remain separate audit targets.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
