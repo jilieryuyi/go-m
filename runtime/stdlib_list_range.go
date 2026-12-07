@@ -23,6 +23,10 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 		}
 	}
 
+	if count == 0 {
+		return ListValue(), nil
+	}
+
 	if offset < 0 {
 		items, materializeErr := list.ListWithContext(context)
 		if materializeErr != nil {
@@ -53,6 +57,8 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 	}
 	skip := offset
 	var emitted int64
+	var pending Value
+	hasPending := false
 	finished := false
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -64,6 +70,10 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 		}
 		if err := callContext.HostContext().Err(); err != nil {
 			return Value{}, false, err
+		}
+		if count >= 0 && emitted >= count {
+			finished = true
+			return Value{}, false, finishListStreamIterator(&iterator, nil, "List.Range")
 		}
 		for skip > 0 {
 			_, ok, nextErr := iterator.NextWithContext(callContext)
@@ -80,25 +90,28 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 			}
 			skip--
 		}
-		if count >= 0 && emitted >= count {
-			finished = true
-			return Value{}, false, finishListStreamIterator(&iterator, nil, "List.Range")
-		}
-		item, ok, nextErr := iterator.NextWithContext(callContext)
-		if nextErr != nil {
-			if isTransientEvaluationError(nextErr) {
-				return Value{}, false, nextErr
+		if !hasPending {
+			item, ok, nextErr := iterator.NextWithContext(callContext)
+			if nextErr != nil {
+				if isTransientEvaluationError(nextErr) {
+					return Value{}, false, nextErr
+				}
+				finished = true
+				return Value{}, false, finishListStreamIterator(&iterator, nextErr, "List.Range")
 			}
-			finished = true
-			return Value{}, false, finishListStreamIterator(&iterator, nextErr, "List.Range")
-		}
-		if !ok {
-			finished = true
-			return Value{}, false, finishListStreamIterator(&iterator, nil, "List.Range")
+			if !ok {
+				finished = true
+				return Value{}, false, finishListStreamIterator(&iterator, nil, "List.Range")
+			}
+			pending = item
+			hasPending = true
 		}
 		if err := reserveListOutputBytes(callContext, 1, "List.Range"); err != nil {
 			return Value{}, false, err
 		}
+		item := pending
+		pending = Value{}
+		hasPending = false
 		emitted++
 		return item, true, nil
 	}
