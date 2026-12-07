@@ -4569,3 +4569,10 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 ### P10-558 CI observation
 
 - Exact-HEAD workflow run 47881915741 failed in all five jobs. A failed-job rerun (attempt 2) also failed in all five jobs; every job again exposed zero execution steps. The run therefore remains non-diagnostic and does not establish whether the Go source or tests pass. No validation success is claimed.
+
+## P10-560 — Table.ExpandRecordColumn cancellation handoff regression
+
+- Added an end-to-end regression through the real ExpandRecordColumn lazy-table pipeline. The upstream source iterator successfully yields its outer row while canceling the consumer context.
+- The test requires the first read to surface context cancellation, then resumes with a fresh EvaluationContext and verifies the selected record field is emitted without rereading the source row.
+- The test also asserts exactly-once source advancement and exactly-once iterator cleanup. ExpandRecordColumn already uses the shared transformTableIterator, whose pending-row and post-transform publication checks provide the implementation contract; this task adds coverage rather than duplicating that state machine.
+- This does not change M compatibility or the standard-library inventory version (90). Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified.
