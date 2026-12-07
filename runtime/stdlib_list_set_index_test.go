@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestListValueSetScalarKeysPreserveMEquality(t *testing.T) {
@@ -130,7 +131,7 @@ func TestListValueSetAddWithContextChargesCompositeFingerprint(t *testing.T) {
 	value := ListValue(NumberFromInt64(1))
 	fingerprint, ok := eagerCompositeFingerprint(value)
 	if !ok { t.Fatal("eager list did not receive a fingerprint") }
-	wantBytes := int64(128 + 24 + 64 + len(fingerprint))
+	wantBytes := int64(128 + 24 + 64 + len(fingerprint) + int(unsafe.Sizeof(Value{})))
 	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	if err := set.addWithContext(value, ctx, "test composite"); err != nil {
 		t.Fatalf("add composite with exact fingerprint budget failed: %v", err)
@@ -163,7 +164,7 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T)
 	first := ListValue(NumberFromInt64(1))
 	fingerprint, ok := eagerCompositeFingerprint(first)
 	if !ok { t.Fatal("eager list did not receive a fingerprint") }
-	wantBytes := int64(2*128 + 24 + 64 + len(fingerprint))
+	wantBytes := int64(2*128 + 24 + 64 + len(fingerprint) + int(unsafe.Sizeof(Value{})))
 	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	duplicate := ListValue(NumberFromInt64(1))
 	if err := set.addWithContext(first, ctx, "test composite duplicate"); err != nil {
@@ -383,5 +384,49 @@ func TestListValueSetMatchesRecordsRegardlessOfFieldOrder(t *testing.T) {
 	}
 	if cursor != 0 {
 		t.Fatalf("fingerprint lookup cursor = %d, want 0", cursor)
+	}
+}
+
+
+func TestListValueSetCompositeSliceGrowthIsBudgetedBeforeAllocation(t *testing.T) {
+	value := ListValue(NumberFromInt64(1))
+	fingerprint, ok := eagerCompositeFingerprint(value)
+	if !ok {
+		t.Fatal("eager List did not receive a fingerprint")
+	}
+	growthBytes := int64(unsafe.Sizeof(Value{}))
+	entryBytes := int64(24 + 64 + len(fingerprint))
+	ctx := NewEvaluationContextWithLimits(nil, 10, 128+entryBytes+growthBytes-1)
+	set := &listValueSet{}
+	if err := set.addWithContext(value, ctx, "budgeted composite"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("add with one byte below full allocation budget = %v, want byte-limit error", err)
+	}
+	if len(set.composites) != 0 || cap(set.composites) != 0 || len(set.lazyComposites) != 0 {
+		t.Fatalf("failed insertion allocated or mutated composite slices: len=%d cap=%d lazy=%d",
+			len(set.composites), cap(set.composites), len(set.lazyComposites))
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("failed insertion consumed %d bytes, want only the fingerprint encoder's 128-byte scratch reservation", got)
+	}
+}
+
+func TestListValueSetCompositeSliceGrowthUsesCapacityDoubling(t *testing.T) {
+	set := &listValueSet{}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	for index := int64(0); index < 5; index++ {
+		value := ListValue(NumberFromInt64(index))
+		if err := set.addWithContext(value, ctx, "capacity growth"); err != nil {
+			t.Fatalf("insert %d: %v", index, err)
+		}
+	}
+	if len(set.composites) != 5 || cap(set.composites) != 8 {
+		t.Fatalf("composite slice len/cap = %d/%d, want 5/8", len(set.composites), cap(set.composites))
+	}
+	wantGrowth := int64(1+2+4) * int64(unsafe.Sizeof(Value{}))
+	// Every fingerprint encoder also reserves 128 bytes; entry costs are
+	// charged separately, while backing-array growth is charged by capacity.
+	minimum := int64(5*128) + wantGrowth
+	if got := ctx.BytesConsumed(); got < minimum {
+		t.Fatalf("bytes consumed = %d, want at least %d including slice growth", got, minimum)
 	}
 }
