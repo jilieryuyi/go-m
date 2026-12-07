@@ -4,6 +4,7 @@
 - GitHub returned zero step records for every job and no workflow artifacts. The jobs therefore provide no compiler, test, race, vet, fuzz, Unicode, or runner-smoke diagnostics. The failure cause is undiagnosed and cannot be attributed to this change.
 - Re-running all five failed jobs for run 14503 produced the same result: every job failed again with zero step records. This reinforces that the workflow is failing before useful job diagnostics are exposed, but does not identify a root cause.
 - The later P10-500 head workflow run 14516 (`47796525211`) also failed all five jobs; re-running those jobs again produced five failures with zero step records. Even the runner-smoke job never exposed a step, so the evidence points to a workflow/runner startup problem rather than a diagnosed source failure; root cause remains unconfirmed.
+- The subsequent run 14531 (`47797628587`) for the corrected M-signature tests again failed all five jobs; job-step logs/records remain unavailable. This is still not evidence of a source-level test failure because no job step began in the returned diagnostics.
 - Exact-HEAD validation remains unresolved. Do not claim gofmt, focused/full tests, race, or vet passed.
 
 ## P10-500 — M List removal and cardinality conformance
