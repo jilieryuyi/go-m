@@ -6938,3 +6938,10 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Verify type validation errors are not accidentally masked by a canceled host context during the scoped publication window.
 4. Review panic recovery boundaries and Generator terminal-state transitions after callback failures.
 5. Obtain actionable CI diagnostics and run exact-HEAD Go validation before marking P10-540 complete.
+
+
+### P10-541 refinement — typed validation precedence
+
+- Verify a successful callback with a type-valid result can be committed before cancellation.
+- Verify a callback whose returned value violates its declared type still returns the type-contract error while scoped cancellation deferral is active.
+- Verify callback-returned errors retain their established transient/permanent classification and that the Generator's terminal state is not advanced on transient failures.
