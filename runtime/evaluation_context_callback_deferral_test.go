@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -320,6 +321,43 @@ func TestScopedDeferralPreservesCallbackErrorAfterCancellation(t *testing.T) {
 	}
 	if got := checkInvocationCompletionContext(evaluation); !errors.Is(got, context.Canceled) {
 		t.Fatalf("completion after callback error = %v, want context.Canceled", got)
+	}
+}
+
+func TestConcurrentPostCancellationDeferralRestoreIsSafe(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+
+	const scopes = 32
+	const restorersPerScope = 8
+	restores := make([]func(), scopes)
+	for i := range restores {
+		restores[i] = evaluation.deferPostCancellationForCallback()
+	}
+	cancel()
+
+	var workers sync.WaitGroup
+	for _, restore := range restores {
+		restore := restore
+		for n := 0; n < restorersPerScope; n++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				restore()
+			}()
+		}
+	}
+	workers.Wait()
+
+	evaluation.mu.Lock()
+	remaining := evaluation.postCancellationDeferrals
+	evaluation.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("post-cancellation deferrals = %d, want 0 after concurrent restores", remaining)
+	}
+	if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("completion after concurrent restores = %v, want context.Canceled", err)
 	}
 }
 
