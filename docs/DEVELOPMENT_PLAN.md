@@ -6912,3 +6912,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Verify transient Row Budget and Byte Budget failures preserve the pending item and can be retried with a fresh evaluation context.
 4. Verify same-index concurrent consumers share one published result and do not duplicate state-machine callbacks.
 5. Run exact-HEAD gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...`; diagnose any CI failures from job logs before changing implementation.
+
+
+### P10-540 — State-machine callback completion boundary
+
+1. Verify scoped post-cancellation deferral applies only while a `List.Generate` callback is running and is always restored on success, error, and panic.
+2. Preserve pre-invocation cancellation checks and ordinary non-generator native/closure cancellation semantics.
+3. Cover typed native callbacks and typed M closures where result validation interacts with cancellation.
+4. Validate P10-539 nested M-source cancellation, row/byte budget retry, and same-index concurrency with exact-HEAD tests, race detector, and CI.
