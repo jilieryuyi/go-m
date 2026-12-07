@@ -113,8 +113,15 @@ func listGenerateValue(args []Value, context *EvaluationContext) (Value, error) 
 				return Value{}, false, failure
 			}
 			if !keepGoing {
+				// A successful false decision is terminal. Publish that decision
+				// before surfacing cancellation so a retry observes EOF without
+				// re-running the condition callback.
 				finished = true
 				state = Value{}
+				if err := callContext.HostContext().Err(); err != nil {
+					_, _, failure := fail(err)
+					return Value{}, false, failure
+				}
 				return Value{}, false, nil
 			}
 			// Commit the decision before checking cancellation. A successful
