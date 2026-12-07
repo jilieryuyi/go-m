@@ -268,3 +268,42 @@ func TestTableFillUpCancellationAfterYieldRetainsPendingRowForRetry(t *testing.T
 		t.Fatalf("source after retry: Next=%d Close=%d, want 2/1", sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 }
+
+
+func TestTableFillUpTransfersRetainedBufferBudgetToRetryContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(31)})
+	if err != nil { t.Fatal(err) }
+	sourceIterator := &cancelAfterYieldFillUpIterator{row: row, cancel: cancel}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation after retaining row", ok, err)
+	}
+	if sourceIterator.nextCalls != 1 { t.Fatalf("source reads after cancellation = %d, want 1", sourceIterator.nextCalls) }
+
+	small := NewEvaluationContextWithLimits(nil, 10, 1)
+	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("small-context retry = (ok=%v, err=%v), want retained-buffer budget failure", ok, err)
+	}
+	if sourceIterator.nextCalls != 1 { t.Fatalf("source reads after rejected reservation = %d, want 1", sourceIterator.nextCalls) }
+
+	large := NewEvaluationContextWithLimits(nil, 10, 1024)
+	got, ok, err := iterator.Next(large)
+	if err != nil || !ok { t.Fatalf("large-context retry = (ok=%v, err=%v), want retained row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.String() != "31" { t.Fatalf("retried row id = %v found=%v, want 31", id, found) }
+	if sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source lifecycle after retry: Next=%d Close=%d, want 2/1", sourceIterator.nextCalls, sourceIterator.closeCalls)
+	}
+}
