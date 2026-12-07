@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"syscall"
 )
 
 func TestWALDirectoryHandleOpensEntryRelativeToPinnedDirectoryV1(t *testing.T) {
