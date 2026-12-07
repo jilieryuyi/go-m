@@ -98,7 +98,7 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	if err := decoder.Decode(&journal); err != nil { return journal, false, fmt.Errorf("decode WAL recovery journal: %w", err) }
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF { return journal, false, fmt.Errorf("WAL recovery journal contains trailing JSON") }
-	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || journal.MetadataSHA256 == "" || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
+	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
 	}
 	switch journal.Phase {
