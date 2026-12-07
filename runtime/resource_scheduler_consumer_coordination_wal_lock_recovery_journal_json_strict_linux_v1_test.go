@@ -3,11 +3,11 @@
 package runtime
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"fmt"
 )
 
 func TestInspectWALRecoveryJournalRejectsDuplicateIdentityKeyV1(t *testing.T) {
