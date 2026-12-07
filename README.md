@@ -1,3 +1,4 @@
+- [P10-764 — Table.View callback argument budget admission](docs/P10-764.md)
 - [P10-763 — Table.View OnJoin permanent and transient error classification](docs/P10-763.md)
 - [P10-762 — Table.View OnJoin cancellation guards around fallback preparation](docs/P10-762.md)
 - [P10-761 — Table.View OnJoin cancellation and fresh-context retry](docs/P10-761.md)
