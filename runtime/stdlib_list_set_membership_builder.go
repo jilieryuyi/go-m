@@ -77,9 +77,23 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 }
 
 func (builder *listSetMembershipBuilder) close(operation string, inputIndex int) error {
-	if builder == nil || builder.iterator == nil { return nil }
-	err := builder.iterator.Close()
-	builder.iterator = nil
-	if err != nil { return fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, err) }
+	if builder == nil {
+		return nil
+	}
+	var closeErr error
+	if builder.iterator != nil {
+		closeErr = builder.iterator.Close()
+		builder.iterator = nil
+	}
+	// Closing a builder ends its ownership of all in-progress state. A
+	// completed index must be transferred with takeListSetMembershipIndex
+	// before close; close must never silently keep a partial map or pending
+	// value alive after cancellation or a permanent failure.
+	builder.pending = Value{}
+	builder.hasPending = false
+	builder.set = listValueSet{}
+	if closeErr != nil {
+		return fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
+	}
 	return nil
 }
