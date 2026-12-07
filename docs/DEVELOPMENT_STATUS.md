@@ -1,3 +1,13 @@
+## P10-633 — Join output reservation ownership
+
+- Added retainedByteReservation.Detach for charges transferred to caller-owned emitted values.
+- Migrated Join provisional output-row charges from manual context/byte fields to a retained reservation token.
+- Output retry context transfer now charges the destination before releasing the previous owner; failed transfer preserves the previous charge.
+- Close refunds unpublished output reservations, while successful emission detaches the charge and preserves caller accounting.
+- Added Detach lifecycle and Join failed-transfer/recovery regression coverage.
+- Distinct and Group remain on their own working-set lifecycles; no blanket conversion claimed.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-632 — Unify retained reservation ownership
 
 - Extended the synchronized retainedByteReservation with destination-first context transfer.
