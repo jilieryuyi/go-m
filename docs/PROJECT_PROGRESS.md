@@ -1,3 +1,7 @@
+## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
+
+Added cancellation guards before local Join fallback/schema preparation and immediately after it returns. An already-canceled consumer no longer starts fallback work; cancellation triggered during fallback prevents OnJoin dispatch and result publication. Added invocation-count regressions for both boundaries. Runtime behavior change is limited to cancellation responsiveness; no API/dependency/StandardLibraryVersion change. Previous Actions run failed across all jobs without step details; local Go validation remains unexecuted.
+
 ## P10-761 — Table.View OnJoin cancellation and fresh-context retry
 
 Added a runtime lifecycle regression for cancellation during OnJoin, then retry with a fresh EvaluationContext. The matrix covers both left- and right-side views and verifies the callback side indicator and five-argument payload. A callback that returns a valid table while canceling the first consumer must not publish that result; a fresh-context retry can complete. The test explicitly records that local fallback/schema preparation currently runs per attempt. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Formatting, tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no pass is claimed.
