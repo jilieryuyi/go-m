@@ -34,6 +34,10 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	if err != nil {
 		return Value{}, err
 	}
+	policy, err := recordMissingFieldArgument(args, 2)
+	if err != nil {
+		return Value{}, err
+	}
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RemoveFields record: %w", err)
@@ -43,8 +47,15 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 		int64(len(fields)), 32); err != nil {
 		return Value{}, err
 	}
+	present := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		present[field.Name] = struct{}{}
+	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
+		if _, found := present[name]; !found && policy == "Error" {
+			return Value{}, fmt.Errorf("Record.RemoveFields: field %q not found", name)
+		}
 		remove[name] = struct{}{}
 	}
 	out := make([]LazyRecordField, 0, len(fields))
@@ -66,6 +77,10 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	if err != nil {
 		return Value{}, err
 	}
+	policy, err := recordMissingFieldArgument(args, 2)
+	if err != nil {
+		return Value{}, err
+	}
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.SelectFields record: %w", err)
@@ -79,18 +94,31 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	for _, field := range fields {
 		byName[field.Name] = field
 	}
-	out := make([]LazyRecordField, 0, len(names))
-	seen := make(map[string]struct{}, len(names))
+	requested := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		if _, duplicate := seen[name]; duplicate {
+		if _, duplicate := requested[name]; duplicate {
 			return Value{}, fmt.Errorf("Record.SelectFields: duplicate field %q", name)
 		}
-		seen[name] = struct{}{}
-		field, found := byName[name]
-		if !found {
+		requested[name] = struct{}{}
+		if _, found := byName[name]; !found && policy == "Error" {
 			return Value{}, fmt.Errorf("Record.SelectFields: field %q not found", name)
 		}
-		out = append(out, field)
+	}
+	// Power Query M preserves the input record's field order, not the order
+	// of the requested names.
+	out := make([]LazyRecordField, 0, len(names))
+	for _, field := range fields {
+		if _, selected := requested[field.Name]; selected {
+			out = append(out, field)
+			delete(requested, field.Name)
+		}
+	}
+	if policy == "UseNull" {
+		for _, name := range names {
+			if _, missing := requested[name]; missing {
+				out = append(out, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+			}
+		}
 	}
 	return lazyRecordValue(out), nil
 }
@@ -101,6 +129,10 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 func recordRenameFields(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[1].Kind() != KindList {
 		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", ErrTypeMismatch)
+	}
+	policy, err := recordMissingFieldArgument(args, 2)
+	if err != nil {
+		return Value{}, err
 	}
 	if context == nil {
 		context = NewEvaluationContext()
@@ -142,7 +174,15 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		}
 		fieldIndex, found := index[oldName]
 		if !found {
-			return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName)
+			switch policy {
+			case "Ignore":
+				continue
+			case "UseNull":
+				fields = append(fields, LazyRecordField{Name:newName, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+				continue
+			default:
+				return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName)
+			}
 		}
 		if _, duplicate := renamed[oldName]; duplicate {
 			return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName)
@@ -158,4 +198,11 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		outputNames[field.Name] = struct{}{}
 	}
 	return lazyRecordValue(fields), nil
+}
+
+func recordMissingFieldArgument(args []Value, index int) (string, error) {
+	if len(args) <= index || args[index].Kind() == KindNull {
+		return "Error", nil
+	}
+	return missingFieldPolicy(args[index])
 }
