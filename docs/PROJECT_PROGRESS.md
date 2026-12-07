@@ -1,3 +1,7 @@
+## P10-621 — Table.FillDown cancellation and resume coverage
+
+Added a cancellation regression for the lazy FillDown pipeline. The source iterator cancels the active host context while yielding its first row; the first consumer call must report cancellation, and a fresh context must resume with that row intact. The following null row must still inherit the prior value, and the source cursor must have advanced exactly twice for the two requested rows. This complements P10-620's FillUp retry coverage and checks state continuity across the shared transform/validation wrappers. Exact-HEAD Go test, race, and vet execution remains pending.
+
 ## P10-620 — Table.FillUp retry and budget checkpoint coverage
 
 Extended FillUp lifecycle validation to cover the resumable paths that must remain distinct from permanent termination. A transient source cancellation now has a regression proving that the iterator can resume without skipping its row. A retained-byte budget rejection has a regression proving that the already-acquired source row remains pending and is not fetched twice when retried with a larger budget. These tests complement P10-619's terminal cleanup coverage and verify the operator's forward-buffering checkpoint. Exact-HEAD unit/race/vet/CI validation remains pending.
