@@ -4,7 +4,7 @@
 - Verified that a subsequent loader sees a complete authoritative intent after uncertain publication and that retrying the exact same phase transition is idempotent.
 - Added orphaned-temp coverage: readers ignore unpublished temp files and do not delete ambiguous crash residue.
 - Regression: `60d1a757f502c1ccf4ce9975074d151b6fa976f7`; task record: `0ab9843a3c43667fcb429da6642bc6ae2ff96bde`.
-- Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
+- Exact-HEAD GitHub Actions run `47765375851` completed with failure in all five jobs (lexer/parser fuzz, pinned Unicode validation, static analysis/race, unit tests, runner/artifact smoke). The job-log download endpoint returned BlobNotFound, so the failure causes could not be diagnosed. Local gofmt, compilation, focused/full tests, race, and vet have not been run here; no passing result is claimed.
 
 ## P10-447 — Verify WAL rotation-intent file identity before reading
 
