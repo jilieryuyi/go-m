@@ -29150,3 +29150,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Producer callbacks still execute outside the mutex; owner cancellation is checked before publication.
 - Added transition-sequence regression coverage for success, transient retry, EOF, and permanent failure, including producer-reference release.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-537 — Commit successful List.Generate next transitions before cancellation
+
+- Fixed a retry boundary where the `next` callback could return a successful next state and cancel its owner before the state was recorded. The next consumer previously re-invoked the callback, duplicating successful transition work.
+- The generator now commits the successful next state and clears `advancePending` before surfacing the post-callback cancellation. Condition/selector work remains deferred to a fresh consumer.
+- Added `TestListGenerateCommitsSuccessfulNextBeforeOwnerCancellation` to assert the next callback runs once and the retry emits the committed state.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet have not been run in this environment; no passing result is claimed.
