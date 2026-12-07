@@ -62,7 +62,11 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.closed || it.exhausted || (!it.dynamic && it.index >= it.length) {
+	if it.closed || it.exhausted {
+		return Value{}, false, nil
+	}
+	if !it.dynamic && it.index >= it.length {
+		it.finishExhausted()
 		return Value{}, false, nil
 	}
 	value, err := it.list.ListItem(context, it.index)
@@ -76,7 +80,7 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	// adding source/index context. Treat wrapped and unwrapped sentinels alike:
 	// exhaustion is not a permanent evaluation failure.
 	if errors.Is(err, ErrListIndexOutOfRange) && it.dynamic {
-		it.exhausted = true
+		it.finishExhausted()
 		return Value{}, false, nil
 	}
 	if err != nil {
@@ -89,6 +93,17 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	}
 	it.index++
 	return value, true, nil
+}
+
+// finishExhausted releases retained references once the cursor reaches EOF.
+// The length/index fields remain available for Remaining and diagnostics.
+func (it *ListIterator) finishExhausted() {
+	if it == nil || it.exhausted {
+		return
+	}
+	it.exhausted = true
+	it.list = Value{}
+	it.context = nil
 }
 
 // Close releases the iterator's references to its list and construction
