@@ -6903,3 +6903,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Verify callback errors remain retryable only when classified transient; permanent failures must remain terminal and must not publish partial callback results.
 3. Add source-level nested-consumer coverage for cancellation and row/byte budget interruption, including callback invocation counts, output order, EOF, and concurrent consumers.
 4. Run gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; inspect exact-HEAD CI before claiming validation.
+
+
+## P10-539 — Nested lazy pipeline verification
+
+1. Exercise `List.Generate` through nested `List.Transform` and `List.FirstN` using M source text, not only direct runtime constructors.
+2. Verify cancellation after successful selector completion resumes the same logical item without duplicate callback execution.
+3. Verify transient Row Budget and Byte Budget failures preserve the pending item and can be retried with a fresh evaluation context.
+4. Verify same-index concurrent consumers share one published result and do not duplicate state-machine callbacks.
+5. Run exact-HEAD gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...`; diagnose any CI failures from job logs before changing implementation.
