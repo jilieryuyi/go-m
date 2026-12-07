@@ -269,6 +269,7 @@ func (t *Table) Explain() string {
 // rows or a repeatable iterator factory; transformations return new snapshots.
 type Table struct {
 	columns []TableColumn
+	viewHandlers *tableViewHandlers
 	rows    []Value
 	iteratorFactory TableIteratorFactory
 	distinctSource *Table
