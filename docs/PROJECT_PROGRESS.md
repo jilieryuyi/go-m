@@ -1,3 +1,7 @@
+## P10-699 — Hash and semantic-fallback join equivalence
+
+Added a cross-strategy regression matrix for all eight join kinds: inner, left/right/full outer, left/right anti, and left/right semi. The same duplicate/missing-key input shape is executed twice, once with scalar keys that use the hash index and once with single-element list keys that require semantic fallback. The test compares normalized output rows in order, including side selection, multiplicity, and null-extended fields. This is test-only coverage; runtime implementation and `StandardLibraryVersion` are unchanged. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-698 — RightSemi semantic-fallback order and deduplication
 
 Added a runtime regression using non-hashable list-valued join keys on both sides. Multiple probe rows match the same build rows, including duplicate build keys; the test verifies `JoinKind.RightSemi` emits each matched build row exactly once, omits an unmatched build row, and preserves original build-side order rather than probe encounter order. This is test-only coverage; runtime implementation and `StandardLibraryVersion` are unchanged. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
