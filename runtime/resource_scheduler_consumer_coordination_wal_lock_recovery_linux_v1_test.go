@@ -1023,3 +1023,46 @@ func TestReadWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.
 }
 
 
+
+
+func TestRecoverWALLockV1AbortsBeforeJournalMutationWhenTempCleanupSyncFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	raw := writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tempPath := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"stale"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(tempPath, []byte("stale partial journal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().UTC().Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	if err := os.Chtimes(tempPath, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	syncFailure := errors.New("injected cleanup directory sync failure")
+	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
+		path,
+		owner,
+		reader,
+		func(string) error { return syncFailure },
+	)
+	if !errors.Is(err, syncFailure) {
+		t.Fatalf("recovery error=%v; want injected cleanup sync failure", err)
+	}
+
+	got, readErr := os.ReadFile(path)
+	if readErr != nil || string(got) != string(raw) {
+		t.Fatalf("original lock changed before cleanup durability was established: readErr=%v", readErr)
+	}
+	if _, statErr := os.Lstat(journalPath); !os.IsNotExist(statErr) {
+		t.Fatalf("recovery journal was published despite cleanup sync failure: %v", statErr)
+	}
+}
