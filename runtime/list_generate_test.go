@@ -84,7 +84,7 @@ func TestListGenerateRejectsInvalidCallbacksAndConditionResults(t *testing.T) {
 }
 
 func TestListGeneratePreservesCallbackErrors(t *testing.T) {
-	program, diagnostics := parser.Parse(`List.First(List.Generate(()=>1, each true, each error "next failed"))`)
+	program, diagnostics := parser.Parse(`List.Generate(()=>1, each true, each error "next failed")`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse: %v", diagnostics)
 	}
@@ -93,12 +93,15 @@ func TestListGeneratePreservesCallbackErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	value, err := NewEvaluator().Evaluate(program.Expression, environment)
-	if err != nil || value.String() != "1" {
-		t.Fatalf("first item = %s, err=%v; next callback must remain deferred", value.String(), err)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	_, err = NewEvaluator().Evaluate(program.Expression, environment)
-	if err != nil && !strings.Contains(err.Error(), "next failed") {
-		t.Fatalf("unexpected callback error: %v", err)
+	first, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; next callback must remain deferred", first.String(), err)
+	}
+	_, err = value.ListItem(NewEvaluationContext(), 1)
+	if err == nil || !strings.Contains(err.Error(), "next failed") {
+		t.Fatalf("second item error = %v, want the next callback error", err)
 	}
 }
