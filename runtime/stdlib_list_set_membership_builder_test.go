@@ -255,3 +255,47 @@ func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testi
 		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
 	}
 }
+
+
+func TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem(t *testing.T) {
+	reads := make(map[int64]int)
+	outer := &listGeneratorData{}
+	outer.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		reads[index]++
+		switch index {
+		case 0:
+			return ListValue(NumberFromInt64(1), NumberFromInt64(2)), true, nil
+		case 1:
+			return ListValue(NumberFromInt64(2), NumberFromInt64(3)), true, nil
+		case 2:
+			return ListValue(NumberFromInt64(2), NumberFromInt64(4)), true, nil
+		default:
+			return Value{}, false, nil
+		}
+	}
+	result, err := listSetFilterListsValue(Value{kind: KindList, listGenerator: outer}, NewEvaluationContext(), "intersect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 20, 0)
+	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("limited first result = ok:%t err:%v; want outer-input growth budget error", ok, nextErr)
+	}
+	if reads[1] != 1 {
+		t.Fatalf("second outer input was read %d times before retry, want once", reads[1])
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 20, 4096)
+	value, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || value.String() != "2" {
+		t.Fatalf("retried first result = %v, ok:%t err:%v; want 2", value, ok, err)
+	}
+	if reads[1] != 1 {
+		t.Fatalf("pending outer input was reread %d times after retry, want once", reads[1])
+	}
+}
