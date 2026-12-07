@@ -1,3 +1,10 @@
+## P10-764 — Table.View callback argument budget admission
+
+- Added callback argument memory accounting to the Table.View handler invocation boundary.
+- OnJoin key-list slots are charged before allocation; the five callback tuple slots are charged separately.
+- Added a zero-budget test ensuring the callback is not invoked and no rejected reservation remains.
+- Actions runner re-run is pending; local Go validation is unverified.
+
 ## P10-763 — Table.View OnJoin permanent and transient error classification
 
 - Added coverage for permanent OnJoin errors falling back to local Join and transient `ErrEvaluationByteLimit` propagation.
