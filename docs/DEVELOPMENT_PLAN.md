@@ -1,3 +1,7 @@
+## P10-760 — Table.View OnJoin incompatible-schema fallback
+
+Verify that a successful callback returning a table with the wrong output schema is rejected and the local join is executed. Follow with cancellation/retry coverage for the callback boundary on both left and right views.
+
 ## P10-759 — Table.View right-side OnJoin key and join-kind contract
 
 Cover the right-side callback payload independently from the left-side test: side indicator, original input tables, receiving-view key list, and a non-inner join kind. Next add incompatible handler-result schema fallback and cancellation/retry coverage. Keep the local join as fallback and avoid claiming NestedJoin interception.
