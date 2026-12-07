@@ -1337,3 +1337,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-376 — Linear-time anchored retention proof lookup](docs/P10-376.md)
 - [P10-377 — Retention proof from an anchored WAL suffix](docs/P10-377.md)
 - [P10-378 — Two file-backed WAL retention rounds across restarts](docs/P10-378.md)
+- [P10-379 — Deterministic WAL unlink and directory-sync failure recovery](docs/P10-379.md)
