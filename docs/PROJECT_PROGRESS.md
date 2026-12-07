@@ -4161,3 +4161,8 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added typed callback result tests, deferral cleanup assertions for success/error/panic, and idempotent cleanup coverage.
 - This is correctness and regression coverage only; whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD Go validation and CI remain pending.
+
+
+### P10-540 CI note
+
+Workflow `47815691238` failed in all five jobs; the API exposed no job steps or logs. The failure cause remains unknown. This is not evidence that the new tests failed, nor evidence that they passed. Exact-HEAD local Go validation remains outstanding.
