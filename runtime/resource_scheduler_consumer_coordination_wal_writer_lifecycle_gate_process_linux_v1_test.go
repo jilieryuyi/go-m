@@ -37,6 +37,14 @@ func TestWALJournalLifecycleGateSubprocessHelperV1(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		if err := os.WriteFile(filepath.Join(dir, "contender.acquired"), []byte("acquired"), 0600); err != nil { t.Fatal(err) }
 		if err := release(); err != nil { t.Fatal(err) }
+	case "cleanup":
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		if err != nil { t.Fatal(err) }
+		_, cleanupErr := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, time.Now().UTC())
+		releaseErr := release()
+		if cleanupErr != nil { t.Fatal(cleanupErr) }
+		if releaseErr != nil { t.Fatal(releaseErr) }
+		if err := os.WriteFile(filepath.Join(dir, "cleanup.completed"), []byte("completed"), 0600); err != nil { t.Fatal(err) }
 	case "journal-writer":
 		id := os.Getenv(walJournalProcessIDEnvV1)
 		path := filepath.Join(dir, "shared.journal")
@@ -149,4 +157,36 @@ func TestWALWriterLifecycleGateReleasesAfterHolderProcessDeathV1(t *testing.T) {
 	if err := holder.Wait(); err == nil { t.Fatal("killed holder unexpectedly exited successfully") }
 	waitForWALJournalPathV1(t, filepath.Join(dir, "contender.acquired"), 5*time.Second)
 	if err := contender.Wait(); err != nil { t.Fatalf("contender after holder death: %v", err) }
+}
+
+
+func TestWALStaleTempCleanupWaitsForActiveLifecycleGateHolderV1(t *testing.T) {
+	dir := t.TempDir()
+	stale := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"blocked-cleanup"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(stale, []byte("partial writer artifact"), 0600); err != nil { t.Fatal(err) }
+	old := time.Now().UTC().Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	if err := os.Chtimes(stale, old, old); err != nil { t.Fatal(err) }
+
+	holder := startWALJournalHelperV1(t, "holder", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
+	cleaner := startWALJournalHelperV1(t, "cleanup", dir, "")
+
+	time.Sleep(150 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(dir, "cleanup.completed")); err == nil {
+		_ = holder.Process.Kill()
+		_ = holder.Wait()
+		_ = cleaner.Wait()
+		t.Fatal("cleanup completed while another process held the lifecycle gate")
+	}
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("stale temp changed before lifecycle gate release: %v", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "holder.release"), []byte("release"), 0600); err != nil { t.Fatal(err) }
+	if err := holder.Wait(); err != nil { t.Fatalf("holder process: %v", err) }
+	waitForWALJournalPathV1(t, filepath.Join(dir, "cleanup.completed"), 5*time.Second)
+	if err := cleaner.Wait(); err != nil { t.Fatalf("cleanup process: %v", err) }
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Fatalf("cleanup did not remove eligible stale temp after gate release: %v", err)
+	}
 }
