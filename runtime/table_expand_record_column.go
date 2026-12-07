@@ -111,6 +111,13 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				if reserveErr := workingSet.ReserveItems(len(fields), 24); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn expanded fields: %w", reserveErr)
 				}
+				// The final RecordValue field slice coexists with both the
+				// detached outer fields and the selected expanded values.
+				// Optional expanded fields may be omitted, so reserving the
+				// planned output width is a safe upper bound.
+				if reserveErr := workingSet.ReserveItems(len(outputNames), 24); reserveErr != nil {
+					return Value{}, fmt.Errorf("Table.ExpandRecordColumn output fields: %w", reserveErr)
+				}
 				defer workingSet.Release()
 				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
 				if fieldErr != nil { return Value{}, fieldErr }
