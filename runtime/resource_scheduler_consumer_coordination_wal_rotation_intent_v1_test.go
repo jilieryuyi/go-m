@@ -238,8 +238,16 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	intent.TargetGeneration = target.Generation
 	intent.SourceManifestHash = sourceHash
 	intent.TargetManifestHash = targetHash
-	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	// Build the durable intent through every protocol phase. A first write
+	// directly at Committed is invalid even when the Manifest already moved.
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
 	intent.TargetManifestHash[0] ^= 0xff
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
 	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
@@ -513,5 +521,26 @@ func TestLoadWALRotationIntentV1RejectsOversizedFile(t *testing.T) {
 	}
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(context.Background(), dir); err == nil {
 		t.Fatal("loader accepted an intent larger than the configured read limit")
+	}
+}
+
+
+func TestSaveWALRotationIntentRequiresPreparedInitialPhase(t *testing.T) {
+	ctx := context.Background()
+	for _, phase := range []ResourceRecoveryTaskConsumerWALRotationPhaseV1{
+		ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1,
+		ResourceRecoveryTaskConsumerWALRotationCommittedV1,
+	} {
+		t.Run(string(phase), func(t *testing.T) {
+			dir := t.TempDir()
+			intent := testWALRotationIntentV1(t)
+			intent.Phase = phase
+			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err == nil {
+				t.Fatalf("accepted %q as the first durable rotation phase", phase)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, ".wal-rotation.intent.json")); !os.IsNotExist(err) {
+				t.Fatalf("invalid initial phase published an intent; lstat error = %v", err)
+			}
+		})
 	}
 }
