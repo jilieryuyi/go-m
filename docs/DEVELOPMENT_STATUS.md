@@ -7,28 +7,6 @@
 - No public API, dependency, standard-library inventory, or `StandardLibraryVersion` change.
 - Source change committed as `0429ce2`. Explicit callback-cancellation regression tests and exact-HEAD validation remain outstanding; no passing result is claimed.
 
-# P10-720 — Table.View callback cancellation commit boundaries
-
-## Scope
-
-Make the initial handler-backed Table.View iterator preserve completed callback results when a callback cancels its consumer but returns successfully.
-
-## Behavior
-
-- After OnAccess returns successfully, its completion flag is committed before checking the consumer host context. A canceled call therefore returns cancellation without replaying a completed OnAccess side effect on retry.
-- After GetRows returns a valid, schema-compatible table, the resolved row source is retained before checking cancellation. A retry reuses that source rather than invoking GetRows again.
-- Cancellation is checked between the callbacks and before opening the resolved source iterator. This prevents later callback/iterator work from starting after cancellation has already been observed.
-- A callback that itself returns an error remains retryable; only a successful callback result is committed.
-
-## Compatibility
-
-No public API, standard-library inventory, dependency, or StandardLibraryVersion change. The change is limited to Table.View iterator lifecycle and callback ordering.
-
-## Validation
-
-The source change is committed. This session did not execute gofmt, focused tests, `go test ./...`, race tests, vet, fuzzing, benchmarks, or exact-HEAD GitHub Actions. No passing result is claimed. Follow-up should add explicit cancellation-from-callback tests for both OnAccess and GetRows, including fresh-context retry and exactly-once callback assertions.
-
-
 ## P10-719 — RightOuter unmatched-tail cancellation
 
 - Added a RightOuter-specific cancellation/retry regression for a lazy unmatched build-row payload.
