@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -83,5 +84,35 @@ func TestTableTransformColumnTypesEnforcesNullabilityLazily(t *testing.T) {
 	value, found, err := rows[0].FieldWithContext("value", NewEvaluationContext())
 	if err != nil || !found || value.Kind() != KindNull {
 		t.Fatalf("nullable transformed value = %v, found=%v, err=%v; want null", value, found, err)
+	}
+}
+
+func TestTransformColumnTypesReservesOperationWorkspaceBeforeSnapshot(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	operations := ListValue(ListValue(TextValue("value"), TypeValue(numberType)))
+	context := NewEvaluationContextWithLimits(nil, 10, 159)
+	_, err = tableTransformColumnTypes([]Value{TableValue(table), operations}, context)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("TransformColumnTypes error = %v, want operation-workspace budget error", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 before operation snapshot admission", got)
+	}
+}
+
+func TestTransformColumnTypesReservesNestedPairBeforeMaterialization(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	operations := ListValue(ListValue(TextValue("value"), TypeValue(numberType)))
+	context := NewEvaluationContextWithLimits(nil, 10, 207)
+	_, err = tableTransformColumnTypes([]Value{TableValue(table), operations}, context)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("TransformColumnTypes error = %v, want nested-pair budget error", err)
+	}
+	if got := context.BytesConsumed(); got != 160 {
+		t.Fatalf("bytes consumed = %d, want outer operation reservation 160", got)
 	}
 }
