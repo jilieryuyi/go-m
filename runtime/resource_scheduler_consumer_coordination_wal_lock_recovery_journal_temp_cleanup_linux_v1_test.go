@@ -1,0 +1,65 @@
+//go:build linux
+
+package runtime
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestCleanupStaleWALJournalTempsV1RemovesOnlyOldPrivateSingleLinkFiles(t *testing.T) {
+	dir := t.TempDir()
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := release(); err != nil { t.Error(err) } }()
+
+	now := time.Now().UTC()
+	stale := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"stale"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(stale, []byte("partial"), 0600); err != nil { t.Fatal(err) }
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	if err := os.Chtimes(stale, old, old); err != nil { t.Fatal(err) }
+
+	fresh := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"fresh"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(fresh, []byte("active"), 0600); err != nil { t.Fatal(err) }
+
+	hardlinked := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"linked"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(hardlinked, []byte("preserve"), 0600); err != nil { t.Fatal(err) }
+	alias := filepath.Join(dir, "temp-alias")
+	if err := os.Link(hardlinked, alias); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(hardlinked, old, old); err != nil { t.Fatal(err) }
+
+	symlink := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"symlink"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.Symlink(stale, symlink); err != nil { t.Fatal(err) }
+
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
+	if err != nil { t.Fatal(err) }
+	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) { t.Fatalf("stale temp remains: %v", err) }
+	for _, path := range []string{fresh, hardlinked, symlink, alias} {
+		if _, err := os.Lstat(path); err != nil { t.Errorf("protected path %q was removed: %v", path, err) }
+	}
+}
+
+func TestCleanupStaleWALJournalTempsV1DoesNotRemoveUnrelatedFiles(t *testing.T) {
+	dir := t.TempDir()
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := release(); err != nil { t.Error(err) } }()
+	now := time.Now().UTC()
+	unrelated := filepath.Join(dir, "application.tmp")
+	if err := os.WriteFile(unrelated, []byte("keep"), 0600); err != nil { t.Fatal(err) }
+	old := now.Add(-48 * time.Hour)
+	if err := os.Chtimes(unrelated, old, old); err != nil { t.Fatal(err) }
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
+	if err != nil { t.Fatal(err) }
+	if removed != 0 { t.Fatalf("removed=%d want=0", removed) }
+	if _, err := os.Stat(unrelated); err != nil { t.Fatalf("unrelated file removed: %v", err) }
+}
+
+func TestCleanupStaleWALJournalTempsV1RequiresReferenceTime(t *testing.T) {
+	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(t.TempDir(), time.Time{}); err == nil {
+		t.Fatal("zero reference time was accepted")
+	}
+}
