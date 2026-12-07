@@ -460,3 +460,33 @@ func TestEagerSelectAndRenamePreserveNestedLineage(t *testing.T) {
 	if err != nil { t.Fatalf("trace eager lineage: %v", err) }
 	if err := graph.Validate(); err != nil { t.Fatalf("validate eager lineage: %v", err) }
 }
+
+
+func TestExpandTableColumnReservesBothExpandedAndOutputFieldVectors(t *testing.T) {
+	pendingOuter := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "nested", Value: NullValue()},
+	)
+	pendingNested := mustRecord(t, RecordField{Name: "value", Value: TextValue("x")})
+	iterator := &expandTableColumnIterator{
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		optionalFields: map[string]bool{},
+		outerColumnCount: 2,
+		pendingOuter: pendingOuter,
+		pendingNestedRow: pendingNested,
+		hasPendingNestedRow: true,
+	}
+	// The previous estimate charged 48 + (2 outer + 1 expanded) * 24
+	// = 120 bytes. The implementation now accounts for both the expanded
+	// field vector and the replacement output vector: 48 + 2*24 + 1*48
+	// = 144 bytes, so this budget must be rejected before allocation.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 120)
+	_, ok, err := iterator.Next(ctx)
+	if ok {
+		t.Fatal("unexpected expanded row under an under-sized working-set budget")
+	}
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
+	}
+}
