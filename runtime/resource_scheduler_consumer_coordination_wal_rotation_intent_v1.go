@@ -94,8 +94,12 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	if err := ctx.Err(); err != nil { return zero, err }
 	if directory == "" { return zero, fmt.Errorf("empty WAL rotation intent directory") }
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
-	data, err := os.ReadFile(path)
+	file, _, err := openVerifiedRegularWALFileV1(path, "WAL rotation intent")
 	if err != nil { return zero, err }
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil { return zero, fmt.Errorf("read WAL rotation intent: %w", readErr) }
+	if closeErr != nil { return zero, fmt.Errorf("close WAL rotation intent: %w", closeErr) }
 	// Durable identity fields must have one unambiguous JSON representation.
 	// encoding/json otherwise accepts duplicate keys with last-value-wins semantics.
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
