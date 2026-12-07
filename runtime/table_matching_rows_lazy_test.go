@@ -391,3 +391,39 @@ func TestMatchingReplacementPairStopsAfterDetectingThirdGeneratedItem(t *testing
 		t.Fatalf("next calls = %d, want 2; only the third item should be inspected", nextCalls)
 	}
 }
+
+
+func TestMatchingRowsPreparesGeneratedOuterRulesIncrementally(t *testing.T) {
+	generatedCalls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatedCalls++
+		if index >= 2 { return Value{}, false, nil }
+		row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(index + 1)})
+		return row, true, nil
+	}
+	entries := Value{kind: KindList, listGenerator: generator}
+	ctx := NewEvaluationContextWithLimits(nil, 2, 4096)
+	rules, err := prepareMatchingRowRulesFromList([]TableColumn{{Name: "id"}}, entries, TextValue("id"), false, ctx)
+	if err != nil { t.Fatalf("prepare generated rules: %v", err) }
+	if len(rules) != 2 { t.Fatalf("prepared rules = %d, want 2", len(rules)) }
+	if generatedCalls != 3 { t.Fatalf("generator calls = %d, want 3 including EOF probe", generatedCalls) }
+	if got := ctx.RowsConsumed(); got != 2 { t.Fatalf("rows consumed = %d, want 2", got) }
+}
+
+func TestMatchingRowsGeneratedOuterRulesStopAtRowBudget(t *testing.T) {
+	generatedCalls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatedCalls++
+		return mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(index + 1)}), true, nil
+	}
+	entries := Value{kind: KindList, listGenerator: generator}
+	ctx := NewEvaluationContextWithLimits(nil, 2, 4096)
+	_, err := prepareMatchingRowRulesFromList([]TableColumn{{Name: "id"}}, entries, TextValue("id"), false, ctx)
+	if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("prepare error = %v, want row limit", err) }
+	if generatedCalls != 3 {
+		t.Fatalf("generator calls = %d, want 3 (the rejected third item may be memoized, but later entries must remain untouched)", generatedCalls)
+	}
+	if got := ctx.RowsConsumed(); got != 2 { t.Fatalf("rows consumed = %d, want 2", got) }
+}
