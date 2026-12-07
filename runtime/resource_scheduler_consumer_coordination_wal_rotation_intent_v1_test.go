@@ -68,6 +68,51 @@ func TestWALRotationIntentV1RejectsRegressionAndIdentityMutation(t *testing.T) {
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil { t.Fatal("intent identity mutation was accepted") }
 }
 
+func TestWALRotationIntentV1SamePhaseRetryRequiresStableTimestamp(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := testWALRotationIntentV1(t)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".wal-rotation.intent.json")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// An exact retry is accepted so the writer can repeat the atomic
+	// publication and directory Sync after an uncertain prior result.
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatalf("exact same-phase retry failed: %v", err)
+	}
+	afterRetry, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, afterRetry) {
+		t.Fatal("exact same-phase retry changed the durable intent bytes")
+	}
+
+	mutated := intent
+	mutated.UpdatedAt = intent.UpdatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil {
+		t.Fatal("same-phase timestamp-only rewrite was accepted")
+	}
+	afterRejected, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, afterRejected) {
+		t.Fatal("rejected same-phase rewrite changed the durable intent")
+	}
+}
+
 func TestWALRotationIntentV1RejectsTimestampRegression(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
