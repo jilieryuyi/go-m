@@ -4,7 +4,7 @@
 - Verifies all calls converge on the same quarantine path, one quarantine link, one completed journal, and no original lock.
 - Exercises the persistent lifecycle flock gate; no in-memory-only lock or new dependency was introduced.
 - Test commit: c9e75e7e7b9c9feab0ae319d34fe98f0a7cfa6db; import fix: ac841a17c4b271e1e4f6c2d8668cb76af97d1bad; design record: db8a566c782dce6f2e39c8f4f0d0d01e62a0afe3.
-- Exact-HEAD CI status pending inspection; local gofmt/tests/race/vet were not run. No passing result is claimed.
+- Exact-commit GitHub Actions run #14036 for test commit ac841a17 completed with all five jobs marked failed; step records and logs were unavailable, so the cause is unknown. Local gofmt/tests/race/vet were not run; no passing result is claimed.
 - See [P10-413](P10-413.md).
 
 ## P10-412 — Retry legacy WAL journal migration after pre-publication failure
