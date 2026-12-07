@@ -94,3 +94,65 @@ func TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation(t *testing.T
 	}
 	iterator.clearFallbackLeftKeyValues()
 }
+
+
+func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
+	leftFirstCalls := 0
+	left := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftFirstCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(10), nil
+		})},
+	})
+	candidateOne, err := RecordValue(
+		RecordField{Name: "key1", Value: ListValue(NumberFromInt64(1))},
+		RecordField{Name: "key2", Value: NumberFromInt64(11)},
+	)
+	if err != nil { t.Fatal(err) }
+	candidateTwo, err := RecordValue(
+		RecordField{Name: "key1", Value: ListValue(NumberFromInt64(1))},
+		RecordField{Name: "key2", Value: NumberFromInt64(10)},
+	)
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"first", "second"},
+		rightKeys: []string{"key1", "key2"},
+		leftKeyPending: true,
+		fallbackRows: []int{0, 1},
+		buckets: map[string][]int{},
+	}
+	if err := iterator.prepareLeftKey(ctx); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 64 {
+		t.Fatalf("cache reservation = %d bytes, want 64", got)
+	}
+
+	equal, err := iterator.compareFallbackCandidate(candidateOne, ctx)
+	if err != nil { t.Fatal(err) }
+	if equal { t.Fatal("candidate with mismatching second key unexpectedly matched") }
+	if !iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
+		t.Fatal("expected only the first key to be cached after second-key mismatch")
+	}
+
+	iterator.candidateIndex = 1
+	iterator.resetPendingEquality()
+	equal, err = iterator.compareFallbackCandidate(candidateTwo, ctx)
+	if err != nil { t.Fatal(err) }
+	if !equal { t.Fatal("second candidate should match") }
+	if leftFirstCalls != 1 {
+		t.Fatalf("left first key evaluated %d times across candidates, want once", leftFirstCalls)
+	}
+	if !iterator.fallbackLeftKeyValueReady[0] || !iterator.fallbackLeftKeyValueReady[1] {
+		t.Fatal("expected both key values to be cached after matching candidate")
+	}
+
+	iterator.clearFallbackLeftKeyValues()
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cache release = %d, want 0", got)
+	}
+}
