@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"unsafe"
+)
 
 type listValueKey struct {
 	kind Kind
@@ -149,6 +152,61 @@ func (set *listValueSet) addWithContext(value Value, context *EvaluationContext,
 	return set.addWithContextCursor(value, context, operation, &cursor)
 }
 
+// listValueSetSliceGrowthBytes reports the additional backing-array storage
+// needed for one append. The caller reserves the returned amount before
+// allocating, then grows the slice explicitly so append cannot allocate again.
+func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
+	if length < 0 || capacity < length || length > capacity {
+		return 0, 0, ErrEvaluationByteLimit
+	}
+	if length < capacity {
+		return 0, capacity, nil
+	}
+	maxInt := int(^uint(0) >> 1)
+	newCapacity := capacity * 2
+	if newCapacity < 1 {
+		newCapacity = 1
+	}
+	if newCapacity < capacity || newCapacity > maxInt/int(unsafe.Sizeof(Value{})) {
+		return 0, 0, ErrEvaluationByteLimit
+	}
+	delta := newCapacity - capacity
+	return int64(delta) * int64(unsafe.Sizeof(Value{})), newCapacity, nil
+}
+
+func (set *listValueSet) reserveCompositeSliceGrowth(context *EvaluationContext, needsLazy bool) (int64, error) {
+	compositeBytes, compositeCapacity, err := listValueSetSliceGrowthBytes(len(set.composites), cap(set.composites))
+	if err != nil {
+		return 0, err
+	}
+	var lazyBytes int64
+	var lazyCapacity int
+	if needsLazy {
+		lazyBytes, lazyCapacity, err = listValueSetSliceGrowthBytes(len(set.lazyComposites), cap(set.lazyComposites))
+		if err != nil {
+			return 0, err
+		}
+	}
+	if compositeBytes > int64(^uint64(0)>>1)-lazyBytes {
+		return 0, ErrEvaluationByteLimit
+	}
+	total := compositeBytes + lazyBytes
+	if err := context.consumeBytes(total); err != nil {
+		return 0, err
+	}
+	if compositeCapacity != cap(set.composites) {
+		grown := make([]Value, len(set.composites), compositeCapacity)
+		copy(grown, set.composites)
+		set.composites = grown
+	}
+	if needsLazy && lazyCapacity != cap(set.lazyComposites) {
+		grown := make([]Value, len(set.lazyComposites), lazyCapacity)
+		copy(grown, set.lazyComposites)
+		set.lazyComposites = grown
+	}
+	return total, nil
+}
+
 func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationContext, operation string, cursor *int) error {
 	if context == nil {
 		context = NewEvaluationContext()
@@ -171,6 +229,8 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		fingerprintEntryOverhead int64 = 64
 	)
 	var bytes int64
+	isComposite := value.Kind() == KindList || value.Kind() == KindRecord
+	needsLazy := isComposite && !fingerprintOK
 	if key, ok := scalarListValueKey(value); ok {
 		if int64(len(key.text)) > int64(^uint64(0)>>1)-scalarEntryOverhead {
 			return fmt.Errorf("%s index entry size overflow", operation)
@@ -190,6 +250,16 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 		}
 	} else {
 		return nil
+	}
+	if isComposite {
+		growthBytes, err := set.reserveCompositeSliceGrowth(context, needsLazy)
+		if err != nil {
+			return fmt.Errorf("%s index slice capacity: %w", operation, err)
+		}
+		if bytes > int64(^uint64(0)>>1)-growthBytes {
+			return fmt.Errorf("%s index entry size overflow", operation)
+		}
+		bytes += growthBytes
 	}
 	if err := context.consumeBytes(bytes); err != nil {
 		return fmt.Errorf("%s index: %w", operation, err)
