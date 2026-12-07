@@ -3992,3 +3992,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added idempotent handling for an already-absent completed cleanup tombstone and a regression that repeats retirement while verifying the authoritative Manifest digest remains unchanged.
 - This is a narrow WAL lifecycle reliability improvement; it does not materially change whole-language capability coverage. Retain the prior estimate at approximately 38% (plausible range 33–43%, low confidence).
 - Cross-process cleanup contention, subprocess crash/restart tests, and exact-HEAD validation remain outstanding. No Go test or CI pass is claimed.
+
+
+- P10-465 follow-up adds a synchronized two-process retirement race test. It validates cooperating-process convergence and Manifest immutability, but remains unexecuted pending a functioning Go validation runner. The whole-project estimate remains approximately 38% (33–43%, low confidence); this reliability work does not materially expand language compatibility.
