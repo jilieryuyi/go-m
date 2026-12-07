@@ -96,6 +96,11 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
 	data, err := os.ReadFile(path)
 	if err != nil { return zero, err }
+	// Durable identity fields must have one unambiguous JSON representation.
+	// encoding/json otherwise accepts duplicate keys with last-value-wins semantics.
+	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
+		return zero, fmt.Errorf("validate WAL rotation intent JSON keys: %w", err)
+	}
 	var intent ResourceRecoveryTaskConsumerWALRotationIntentV1
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
