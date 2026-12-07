@@ -1,3 +1,7 @@
+## P10-571 follow-up — Cleanup on outer-input failures
+
+Extended the same terminal cleanup path to permanent outer-iterator errors, invalid outer elements, and outer cursor-close failures. This prevents retained first/remaining inputs and pending values from surviving those terminal paths.
+
 ## P10-571 — Lazy set-filter lifecycle cleanup
 
 The lazy List.Intersect / List.Difference pipeline now releases outer/delegate iterators, builder cursors, pending values, membership indexes, and retained source references on successful EOF and permanent failure. Successful completion is sticky EOF. Transient failures during final filter preparation preserve state for retry. Added regression coverage for stable EOF and no post-completion source reads. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
