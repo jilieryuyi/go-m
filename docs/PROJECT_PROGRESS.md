@@ -1,3 +1,7 @@
+## P10-612 — Close Table and M callback budget gaps
+
+Added reusable one- and two-argument budgeted invocation helpers for interpreted M functions, matching the existing host-function helpers. Routed List.Generate condition, next-state, and selector callbacks through the M helper; its zero-argument initial callback remains uncharged. Closed previously unbudgeted Table callback paths: Group comparer and aggregation, Sort comparer, NestedJoin key comparers, and AggregateTableColumn aggregation. Added regressions for Group and NestedJoin comparer admission, Sort comparer admission, and Group aggregation admission. Budget rejection is checked before user callback execution. Exact-HEAD tests and CI validation remain pending.
+
 ## P10-611 — Verify List.Generate callback budget boundaries
 
 Audited the list callback paths touched by the current budget pass: List.Accumulate, List.Transform/Select pipeline stages, List.TransformMany, List.Matches predicates, equation key selectors/comparers, and List.Generate already route argument-bearing calls through the budgeted invocation helpers. List.Generate's zero-argument initial callback correctly has no argument tuple to reserve. Added focused regressions proving that its condition, next-state, and selector callbacks are denied before user code runs when their one-slot reservations cannot be admitted; the selector case also verifies that a preceding successful condition remains committed. Exact-HEAD tests and CI validation remain pending.
