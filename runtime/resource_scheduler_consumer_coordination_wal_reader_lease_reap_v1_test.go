@@ -59,7 +59,7 @@ func TestReapWALReaderLeasesV1KeepsLiveAndLegacyEntries(t *testing.T) {
  defer live.Release()
  readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
  legacy:=filepath.Join(readerDir,"reader-legacy.lease")
- metadata:="pid=424242\\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\\n"
+ metadata:="pid=424242\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\n"
  if err:=os.WriteFile(legacy,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
  report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
  if err!=nil { t.Fatal(err) }
@@ -75,7 +75,7 @@ func TestReapWALReaderLeasesV1LeavesSymlinkAndMalformedEntries(t *testing.T) {
  readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
  if err:=os.MkdirAll(readerDir,0700);err!=nil { t.Fatal(err) }
  target:=filepath.Join(dir,"target")
- if err:=os.WriteFile(target,[]byte("pid=1\\ncreated_at=bad\\n"),0600);err!=nil { t.Fatal(err) }
+ if err:=os.WriteFile(target,[]byte("pid=1\ncreated_at=bad\n"),0600);err!=nil { t.Fatal(err) }
  link:=filepath.Join(readerDir,"reader-link.lease")
  if err:=os.Symlink(target,link);err!=nil { t.Skipf("symlink unavailable: %v",err) }
  malformed:=filepath.Join(readerDir,"reader-malformed.lease")
