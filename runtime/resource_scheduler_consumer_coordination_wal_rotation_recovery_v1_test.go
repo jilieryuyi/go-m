@@ -741,3 +741,43 @@ func TestWALRotationV1RecoveryRejectsSameGenerationManifestRewrite(t *testing.T)
 		t.Fatal("rotation recovery accepted a same-generation but different target Manifest")
 	}
 }
+
+func TestRecoverFileWALRotationV1RejectsSameGenerationSourceManifestRewrite(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	target := source
+	target.Generation = intent.TargetGeneration
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+	if err := os.Remove(intentPath); err != nil { t.Fatal(err) }
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	// Preserve the source generation while changing a valid manifest field.
+	// Generation-only recovery would accept this state and could publish over it.
+	source.ActiveFileName = "rewritten-active.wal"
+	encoded, err := json.Marshal(source)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(store.path, encoded, 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted a same-generation source Manifest rewrite")
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != intent.SourceGeneration || persisted.ActiveFileName != "rewritten-active.wal" {
+		t.Fatalf("digest rejection changed rewritten authoritative Manifest: %+v", persisted)
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+		t.Fatalf("digest rejection changed durable intent phase: %s", loaded.Phase)
+	}
+}
