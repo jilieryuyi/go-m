@@ -856,3 +856,38 @@ func TestRecoverFileWALRotationV1VerifiesReconstructedTargetDigestBeforeCAS(t *t
 		})
 	}
 }
+
+func TestRecoverFileWALRotationV1RefusesActiveCreatedWithoutOwnershipProof(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted an ActiveCreated file without its token-bound ownership proof")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.SourceGeneration {
+		t.Fatalf("failed ownership validation changed manifest generation: %d", manifest.Generation)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("failed ownership validation removed intent: %v", err)
+	}
+}
+
+func TestRecoverFileWALRotationV1RejectsMismatchedOwnershipProof(t *testing.T) {
+	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, true)
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("recovery accepted a mismatched ownership token")
+	}
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if manifest.Generation != intent.SourceGeneration {
+		t.Fatalf("mismatched ownership proof changed manifest generation: %d", manifest.Generation)
+	}
+}
