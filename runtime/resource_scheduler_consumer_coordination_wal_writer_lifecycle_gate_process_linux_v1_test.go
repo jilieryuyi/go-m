@@ -37,6 +37,17 @@ func TestWALJournalLifecycleGateSubprocessHelperV1(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		if err := os.WriteFile(filepath.Join(dir, "contender.acquired"), []byte("acquired"), 0600); err != nil { t.Fatal(err) }
 		if err := release(); err != nil { t.Fatal(err) }
+	case "crash-temp-writer":
+		file, err := os.CreateTemp(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"*.tmp")
+		if err != nil { t.Fatal(err) }
+		if err := file.Chmod(0600); err != nil { t.Fatal(err) }
+		if _, err := file.Write([]byte("simulated partially published journal")); err != nil { t.Fatal(err) }
+		if err := file.Sync(); err != nil { t.Fatal(err) }
+		if err := file.Close(); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(filepath.Join(dir, "crash-temp.ready"), []byte(filepath.Base(file.Name())), 0600); err != nil { t.Fatal(err) }
+		// The parent kills this process after observing the marker. No rename
+		// or deferred cleanup runs, matching abrupt process termination.
+		select {}
 	case "cleanup":
 		if err := os.WriteFile(filepath.Join(dir, "cleanup.started"), []byte("started"), 0600); err != nil { t.Fatal(err) }
 		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
