@@ -1,3 +1,11 @@
+## P10-599 — Avoid materializing equation-criteria tuples
+
+- Replaced `ListWithContext` with bounded iterator inspection for two-function equation-criteria lists; at most one extra item is probed to reject invalid arity.
+- Preserved evaluation-context propagation and iterator-close error handling.
+- Added zero-byte-budget and invalid-arity regression tests.
+- Added `docs/P10-599.md`.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+
 ## P10-598 — Budget requested-key storage in List.PositionOfAny
 
 - Replaced the double-materialization path with a streaming iterator that builds selected keys directly.
