@@ -72,15 +72,70 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 	var appendValue func(Value, int) bool
 	var fingerprintErr error
 	var visitedRows int64
+	reservedCapacity := int64(128)
 
-	appendLength := func(n int) {
-		var digits [20]byte
-		encoded.Write(strconv.AppendInt(digits[:0], int64(n), 10))
-		encoded.WriteByte(':')
+	// strings.Builder grows its backing array when the next write exceeds
+	// capacity. Reserve a conservative growth allowance before asking it to
+	// allocate so large eager values cannot bypass the evaluation byte limit.
+	ensureScratch := func(additional int) bool {
+		if additional < 0 || additional > int(^uint(0)>>1)-encoded.Len() {
+			fingerprintErr = ErrEvaluationByteLimit
+			return false
+		}
+		if context == nil {
+			return true
+		}
+		required := int64(encoded.Len()) + int64(additional)
+		if required <= reservedCapacity {
+			return true
+		}
+		maxInt64 := int64(^uint64(0) >> 1)
+		if reservedCapacity > (maxInt64-int64(additional))/2 {
+			fingerprintErr = ErrEvaluationByteLimit
+			return false
+		}
+		nextCapacity := reservedCapacity*2 + int64(additional)
+		if nextCapacity > int64(^uint(0)>>1) {
+			fingerprintErr = ErrEvaluationByteLimit
+			return false
+		}
+		if err := context.consumeBytes(nextCapacity - reservedCapacity); err != nil {
+			fingerprintErr = err
+			return false
+		}
+		encoded.Grow(additional)
+		reservedCapacity = nextCapacity
+		return true
 	}
-	appendString := func(value string) {
-		appendLength(len(value))
+	writeByte := func(value byte) bool {
+		if !ensureScratch(1) {
+			return false
+		}
+		encoded.WriteByte(value)
+		return true
+	}
+	writeString := func(value string) bool {
+		if !ensureScratch(len(value)) {
+			return false
+		}
 		encoded.WriteString(value)
+		return true
+	}
+	appendLength := func(n int) bool {
+		var digits [20]byte
+		encodedLength := strconv.AppendInt(digits[:0], int64(n), 10)
+		if !ensureScratch(len(encodedLength) + 1) {
+			return false
+		}
+		encoded.Write(encodedLength)
+		encoded.WriteByte(':')
+		return true
+	}
+	appendString := func(value string) bool {
+		if !appendLength(len(value)) {
+			return false
+		}
+		return writeString(value)
 	}
 
 	appendValue = func(current Value, depth int) bool {
@@ -95,17 +150,17 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			}
 		}
 
-		encoded.WriteByte(byte(current.Kind()))
+		if !writeByte(byte(current.Kind())) {
+			return false
+		}
 		switch current.Kind() {
 		case KindInvalid, KindNull:
 			return true
 		case KindLogical:
 			if current.logical {
-				encoded.WriteByte('1')
-			} else {
-				encoded.WriteByte('0')
+				return writeByte('1')
 			}
-			return true
+			return writeByte('0')
 		case KindNumber:
 			if current.number == nil {
 				return false
@@ -133,17 +188,17 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 					return false
 				}
 			}
-			appendString(current.number.RatString())
-			return true
+			return appendString(current.number.RatString())
 		case KindText:
-			appendString(current.text)
-			return true
+			return appendString(current.text)
 		case KindList:
 			if current.lazyList != nil || current.listRange != nil || current.listView != nil ||
 				current.listConcat != nil || current.listZip != nil || current.listGenerator != nil {
 				return false
 			}
-			appendLength(len(current.list))
+			if !appendLength(len(current.list)) {
+				return false
+			}
 			for _, item := range current.list {
 				if !appendValue(item, depth+1) {
 					return false
@@ -174,10 +229,11 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			sort.Slice(fields, func(i, j int) bool {
 				return fields[i].Name < fields[j].Name
 			})
-			appendLength(len(fields))
+			if !appendLength(len(fields)) {
+				return false
+			}
 			for _, field := range fields {
-				appendString(field.Name)
-				if !appendValue(field.Value, depth+1) {
+				if !appendString(field.Name) || !appendValue(field.Value, depth+1) {
 					return false
 				}
 			}
