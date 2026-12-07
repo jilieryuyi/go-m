@@ -15,7 +15,7 @@ func budgetProbeFunction(name string, calls *int, observedBytes *int64) Value {
 		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
 			(*calls)++
 			if observedBytes != nil {
-				*observedBytes = context.BytesConsumed()
+				*observedBytes = context.BytesConsumed() - 2*int64(valueSlotSize())
 			}
 			return NumberFromInt64(0), nil
 		},
@@ -57,7 +57,7 @@ func budgetProbeUnaryFunction(name string, calls *int, observedBytes *int64) Val
 		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
 			(*calls)++
 			if observedBytes != nil {
-				*observedBytes = context.BytesConsumed()
+				*observedBytes = context.BytesConsumed() - int64(valueSlotSize())
 			}
 			return NumberFromInt64(1), nil
 		},
@@ -76,7 +76,7 @@ func TestTableSortComparerReservesArgumentsBeforeCallback(t *testing.T) {
 		t.Fatal("probe sort did not invoke comparer or observe its budget")
 	}
 	calls = 0
-	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed+2*int64(valueSlotSize())-1)
 	_, err := table.SortBy(ctx, []SortCriterion{{Column: "key"}}, comparer)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("SortBy error = %v, want byte-limit error", err)
@@ -103,7 +103,7 @@ func TestTableGroupAggregationReservesArgumentBeforeCallback(t *testing.T) {
 		t.Fatalf("probe aggregation calls=%d observed bytes=%d", calls, observed)
 	}
 	calls = 0
-	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed+int64(valueSlotSize())-1)
 	_, err = source.Group(ctx, []string{"key"}, []TableAggregation{{Name: "count", Function: aggregation}}, GroupKindLocal)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Group error = %v, want byte-limit error", err)
@@ -140,7 +140,7 @@ func TestAggregateTableColumnReservesArgumentBeforeCallback(t *testing.T) {
 		t.Fatalf("probe aggregation calls=%d observed bytes=%d", calls, observed)
 	}
 	calls = 0
-	ctx := NewEvaluationContextWithLimits(nil, 100, observed-1)
+	ctx := NewEvaluationContextWithLimits(nil, 100, observed+int64(valueSlotSize())-1)
 	_, err = source.AggregateTableColumn(ctx, "nested", aggregations)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("AggregateTableColumn error = %v, want byte-limit error", err)
