@@ -76,6 +76,10 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	case *ast.TypeValueExpr:
 		if node.Type == nil { return Value{}, fmt.Errorf("invalid type value expression") }
 		return TypeValue(semantic.TypeFromAST(node.Type)), nil
+	case *ast.AsExpr:
+		return e.evaluateTypeAssertion(node.Expression, node.Type, environment, context, true)
+	case *ast.IsExpr:
+		return e.evaluateTypeAssertion(node.Expression, node.Type, environment, context, false)
 	case *ast.Identifier:
 		return environment.GetWithContext(node.Name, context)
 	case *ast.ParenthesizedExpr:
@@ -149,6 +153,40 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	if err != nil { return Value{}, err }
 	return value.WithMetadata(metadata)
  }
+
+
+// evaluateTypeAssertion implements M's postfix `as` and `is` operators.
+// Both operators evaluate the value exactly once and use the same structural
+// runtime conformance rules as Value.As and Value.Is. The `is` operator
+// returns false for a non-conforming value; `as` preserves the original
+// value (including metadata and declared type) or reports a type mismatch.
+func (e *Evaluator) evaluateTypeAssertion(
+	expression ast.Expr,
+	typeExpression ast.TypeExpr,
+	environment *Environment,
+	context *EvaluationContext,
+	assert bool,
+) (Value, error) {
+	if expression == nil || typeExpression == nil {
+		return Value{}, fmt.Errorf("invalid M type assertion expression")
+	}
+	value, err := e.EvaluateWithContext(expression, environment, context)
+	if err != nil {
+		return Value{}, err
+	}
+	expected := semantic.TypeFromAST(typeExpression)
+	matches, err := valueMatchesType(value, expected, context)
+	if err != nil {
+		return Value{}, err
+	}
+	if !assert {
+		return LogicalValue(matches), nil
+	}
+	if !matches {
+		return Value{}, fmt.Errorf("%w: value does not conform to %s", ErrTypeMismatch, expected.String())
+	}
+	return value, nil
+}
 
 func evaluateLiteral(literal *ast.Literal) (Value, error) {
 	switch literal.Kind {
