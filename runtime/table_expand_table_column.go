@@ -60,6 +60,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// ephemeral: Materialize separately accounts the retained output row.
 			// Reserve before asking lazy records to allocate their field slices.
 			workingSet := newTableWorkingSet(ctx)
+			// Release even if a later reservation fails before field allocation.
+			defer workingSet.Release()
 			if err := workingSet.Reserve(48); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn working set: %w", err))
 			}
@@ -67,7 +69,6 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
-			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, it.fail(err) }
 			if len(outerFields) > it.outerColumnCount {
