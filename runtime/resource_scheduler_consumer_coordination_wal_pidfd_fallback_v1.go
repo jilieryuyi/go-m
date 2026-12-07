@@ -17,3 +17,7 @@ func resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd int) (bool,error) {
  return false,errResourceRecoveryTaskConsumerWALPIDFDUnsupportedV1
 }
 func closeResourceRecoveryTaskConsumerWALPIDFDV1(fd int) error { return nil }
+
+func classifyResourceRecoveryTaskConsumerWALProcessIdentityWithPIDFDV1(pid int,startTicks uint64,bootID string) string {
+ return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1
+}
