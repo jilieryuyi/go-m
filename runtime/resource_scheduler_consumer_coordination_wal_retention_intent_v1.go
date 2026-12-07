@@ -56,12 +56,16 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 	if intent.SourceManifestGeneration == ^uint64(0) || intent.TargetManifestGeneration != intent.SourceManifestGeneration+1 { return fmt.Errorf("WAL retention manifest generations must be consecutive") }
 	if intent.CheckpointThroughSequence == 0 || intent.CheckpointRevision == 0 || intent.SnapshotRevision < intent.CheckpointRevision { return fmt.Errorf("invalid WAL retention checkpoint evidence") }
 	if intent.ProofHash == ([32]byte{}) { return fmt.Errorf("empty WAL retention proof hash") }
+	if intent.Anchor.Version == 0 && intent.Anchor != (ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}) {
+		return fmt.Errorf("partial WAL retention intent anchor")
+	}
 	if intent.Anchor.Version != 0 {
 		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(intent.Anchor); err != nil { return fmt.Errorf("invalid WAL retention intent anchor: %w", err) }
 		if intent.Anchor.StreamID != intent.StreamID || intent.Anchor.ThroughSequence != intent.CheckpointThroughSequence ||
 			intent.Anchor.CheckpointRevision != intent.CheckpointRevision || intent.Anchor.SnapshotRevision != intent.SnapshotRevision ||
-			intent.Anchor.ManifestGeneration != intent.TargetManifestGeneration {
-			return fmt.Errorf("WAL retention intent anchor does not match checkpoint and target Manifest identity")
+			intent.Anchor.ManifestGeneration != intent.TargetManifestGeneration ||
+			!intent.Anchor.CreatedAt.Equal(intent.CreatedAt) {
+			return fmt.Errorf("WAL retention intent anchor does not match checkpoint, transaction time, and target Manifest identity")
 		}
 	}
 	if (intent.SourceManifestHash == ([32]byte{})) != (intent.TargetManifestHash == ([32]byte{})) { return fmt.Errorf("WAL retention source and target manifest hashes must be supplied together") }
