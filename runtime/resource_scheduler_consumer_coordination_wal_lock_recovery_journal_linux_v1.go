@@ -179,6 +179,31 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 			previous.RecordedStartTicks != journal.RecordedStartTicks || previous.RecordedBootID != journal.RecordedBootID {
 			return fmt.Errorf("WAL recovery journal identity cannot change during an operation")
 		}
+		if previous.Version == resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 {
+			if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 ||
+				previous.OperationID != journal.OperationID ||
+				!previous.CreatedAt.Equal(journal.CreatedAt) ||
+				!previous.PreparedAt.Equal(journal.PreparedAt) ||
+				previous.TimestampsEstimated != journal.TimestampsEstimated {
+				return fmt.Errorf("WAL recovery journal version 2 identity and creation timestamps are immutable")
+			}
+			if journal.UpdatedAt.Before(previous.UpdatedAt) {
+				return fmt.Errorf("WAL recovery journal updated_at cannot move backwards")
+			}
+			if !previous.QuarantinedAt.IsZero() && !previous.QuarantinedAt.Equal(journal.QuarantinedAt) {
+				return fmt.Errorf("WAL recovery journal quarantined_at is immutable once recorded")
+			}
+			if !previous.OriginalRemovedAt.IsZero() && !previous.OriginalRemovedAt.Equal(journal.OriginalRemovedAt) {
+				return fmt.Errorf("WAL recovery journal original_removed_at is immutable once recorded")
+			}
+			if !previous.CompletedAt.IsZero() && !previous.CompletedAt.Equal(journal.CompletedAt) {
+				return fmt.Errorf("WAL recovery journal completed_at is immutable once recorded")
+			}
+		} else if previous.Version == resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 {
+			if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 {
+				return fmt.Errorf("legacy WAL recovery journal must be upgraded before it can be rewritten")
+			}
+		}
 		if previous.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 &&
 			previous.OperationID != journal.OperationID {
 			return fmt.Errorf("WAL recovery journal operation ID cannot change")
