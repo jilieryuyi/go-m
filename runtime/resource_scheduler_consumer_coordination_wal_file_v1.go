@@ -195,7 +195,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil { _ = file.Close(); return fmt.Errorf("seek WAL file: %w", err) }
 	var offset int64
-	var last uint64
+	last := w.lastSequence
 	for {
 		frame, err := ReadResourceRecoveryTaskConsumerWALFrameV1(file)
 		if errors.Is(err, io.EOF) { break }
@@ -222,12 +222,8 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 		last = frame.Sequence
 	}
 	if _, err := file.Seek(0, io.SeekEnd); err != nil { _ = file.Close(); return fmt.Errorf("seek WAL append position: %w", err) }
-	if last != 0 && last <= w.lastSequence {
-		_ = file.Close()
-		return fmt.Errorf("%w: recovered segment ends at %d, previous segment ends at %d", ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence, last, w.lastSequence)
-	}
 	w.file = file
-	if last != 0 { w.lastSequence = last }
+	w.lastSequence = last
 	return nil
 }
 
