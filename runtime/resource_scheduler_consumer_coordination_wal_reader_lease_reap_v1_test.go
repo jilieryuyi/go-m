@@ -8,11 +8,18 @@ import (
  "os/exec"
  "path/filepath"
  "strconv"
+ "sync"
  "testing"
  "time"
 )
 
 func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
+ if os.Getenv("GO_WAL_GATE_CRASH_HELPER")=="1" {
+  dir:=os.Getenv("GO_WAL_GATE_DIR")
+  if dir=="" { os.Exit(89) }
+  if _,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir);err!=nil { os.Exit(90) }
+  os.Exit(0) // Simulate process death without releasing the gate.
+ }
  if os.Getenv("GO_WAL_GATE_HELPER")=="1" {
   dir:=os.Getenv("GO_WAL_GATE_DIR")
   ready:=os.Getenv("GO_WAL_GATE_READY")
@@ -204,4 +211,61 @@ func TestReapWALReaderLeasesV1ConcurrentProcessGateIsFailFast(t *testing.T) {
  report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
  if err!=nil { t.Fatalf("reaper did not recover after gate owner exited: %v",err) }
  if !report.DirectorySynced { t.Fatalf("retry did not sync reader directory: %+v",report) }
+}
+
+func TestRecoverWALReaderGateV1RemovesOnlyProvenStaleOwner(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
+ command.Env=append(os.Environ(),"GO_WAL_GATE_CRASH_HELPER=1","GO_WAL_GATE_DIR="+dir)
+ if err:=command.Run();err!=nil { t.Fatalf("crash helper: %v",err) }
+ gatePath:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1)
+ if _,err:=os.Lstat(gatePath);err!=nil { t.Fatalf("crashed process did not leave gate: %v",err) }
+ recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatalf("recover stale gate: %v",err) }
+ if !recovered { t.Fatal("stale gate was not recovered") }
+ if _,err:=os.Lstat(gatePath);!errors.Is(err,os.ErrNotExist) { t.Fatalf("stale gate still exists: %v",err) }
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatalf("gate unavailable after recovery: %v",err) }
+ if err:=gate.Release();err!=nil { t.Fatal(err) }
+}
+
+func TestRecoverWALReaderGateV1RetainsLiveAndLegacyOwners(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatal(err) }
+ recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatalf("inspect live gate: %v",err) }
+ if recovered { t.Fatal("live gate was incorrectly recovered") }
+ if err:=gate.Release();err!=nil { t.Fatal(err) }
+
+ gatePath:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1)
+ if err:=os.WriteFile(gatePath,[]byte("pid=12345\n"),0600);err!=nil { t.Fatal(err) }
+ recovered,err=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatalf("inspect legacy gate: %v",err) }
+ if recovered { t.Fatal("legacy PID-only gate was incorrectly recovered") }
+ if _,err:=os.Lstat(gatePath);err!=nil { t.Fatalf("legacy gate was removed: %v",err) }
+}
+
+func TestRecoverWALReaderGateV1SerializesConcurrentRecoverers(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ gatePath:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1)
+ stale:="pid="+strconv.Itoa(os.Getpid())+"\nprocess_start_ticks=1\nprocess_boot_id="+identity.BootID+"\n"
+ if err:=os.WriteFile(gatePath,[]byte(stale),0600);err!=nil { t.Fatal(err) }
+ var wg sync.WaitGroup
+ results:=make(chan bool,2)
+ errs:=make(chan error,2)
+ for i:=0;i<2;i++ {
+  wg.Add(1)
+  go func(){ defer wg.Done(); recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir);results<-recovered;errs<-err }()
+ }
+ wg.Wait();close(results);close(errs)
+ recoveredCount:=0
+ for recovered:=range results { if recovered { recoveredCount++ } }
+ for err:=range errs { if err!=nil { t.Fatalf("concurrent recovery: %v",err) } }
+ if recoveredCount!=1 { t.Fatalf("successful recoveries=%d, want exactly one",recoveredCount) }
 }
