@@ -74,6 +74,7 @@ See:
 - [P10-500 — M List removal and cardinality conformance](docs/P10-500.md)
 - [P10-501 — List removal and predicate-skip conformance](docs/P10-501.md)
 - [P10-502 — Retryable predicate suffix removal](docs/P10-502.md)
+- [P10-503 — Prefix predicate cancellation recovery](docs/P10-503.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-466 — Fresh-process replay of Prepared WAL cleanup](docs/P10-466.md)
