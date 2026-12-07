@@ -279,6 +279,13 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 			stream, exists := snapshot.WALStreams[streamID]
 			now := time.Now().UTC()
 			if !exists {
+				if walInstanceID != "" {
+					for _, previous := range snapshot.Effects {
+						if previous.WALStreamID == streamID && previous.WALSequence > 0 {
+							return false, fmt.Errorf("WAL stream %q has legacy effects and cannot be silently bound to a new file identity", streamID)
+						}
+					}
+				}
 				stream = ResourceRecoveryTaskConsumerWALStreamV1{
 					StreamID: streamID, State: ResourceRecoveryTaskConsumerWALStreamStateActiveV1,
 					Generation: 1, CreatedAt: now, UpdatedAt: now,
@@ -286,6 +293,13 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 			} else {
 				if stream.State != ResourceRecoveryTaskConsumerWALStreamStateActiveV1 {
 					return false, fmt.Errorf("WAL stream %q is closed and cannot accept new commits", streamID)
+				}
+				if stream.WALInstanceID == "" && walInstanceID != "" {
+					for _, previous := range snapshot.Effects {
+						if previous.WALStreamID == streamID && previous.WALSequence > 0 {
+							return false, fmt.Errorf("WAL stream %q has legacy effects and cannot be silently bound to a new file identity", streamID)
+						}
+					}
 				}
 				if stream.WALInstanceID != walInstanceID || stream.WALPath != walPath {
 					return false, fmt.Errorf("WAL stream %q is bound to a different WAL file instance", streamID)
