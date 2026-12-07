@@ -635,7 +635,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	defer indexWorkingSet.Release()
 	reserveIndexBytes := indexWorkingSet.Reserve
 	if needsRightTracking {
-		if err := reserveIndexBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
+		trackingBytes, sizeErr := tableJoinMatchTrackingBytes(len(rightMaterialized.rows))
+		if sizeErr != nil { return nil, sizeErr }
+		if err := reserveIndexBytes(trackingBytes); err != nil { return nil, err }
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
 	// Comparers cannot share the scalar-key hash index. In that case build
@@ -644,7 +646,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	compositeRows := make([]int, 0)
 	allRightRows := make([]int, 0)
 	if len(comparers) > 0 {
-		if err := reserveIndexBytes(int64(len(rightMaterialized.rows)) * 8); err != nil { return nil, err }
+		if err := indexWorkingSet.ReserveItems(len(rightMaterialized.rows), tableHashIndexRowSlotBytes); err != nil { return nil, err }
 		allRightRows = make([]int, len(rightMaterialized.rows))
 		for i := range allRightRows {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -659,15 +661,32 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			key, ok, keyErr := tableRowKey(row, rightKeys, context)
 			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
 			if !ok {
-				if err := reserveIndexBytes(8); err != nil { return nil, err }
+				nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(compositeRows), cap(compositeRows), tableHashIndexRowSlotBytes)
+				if estimateErr != nil { return nil, estimateErr }
+				if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+				if len(compositeRows) == cap(compositeRows) {
+					grown := make([]int, len(compositeRows), nextCapacity)
+					copy(grown, compositeRows)
+					compositeRows = grown
+				}
 				compositeRows = append(compositeRows, ri)
 				continue
 			}
+			bucket := buckets[key]
+			nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(bucket), cap(bucket), tableHashIndexRowSlotBytes)
+			if estimateErr != nil { return nil, estimateErr }
 			if _, exists := buckets[key]; !exists {
-				if err := reserveIndexBytes(int64(len(key) + 88)); err != nil { return nil, err }
+				entryBytes := tableHashIndexKeyEntryBytes(key)
+				const maxInt64 = int64(^uint64(0) >> 1)
+				if chargeBytes > maxInt64-entryBytes { chargeBytes = maxInt64 } else { chargeBytes += entryBytes }
 			}
-			if err := reserveIndexBytes(8); err != nil { return nil, err }
-			buckets[key] = append(buckets[key], ri)
+			if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+			if len(bucket) == cap(bucket) {
+				grown := make([]int, len(bucket), nextCapacity)
+				copy(grown, bucket)
+				bucket = grown
+			}
+			buckets[key] = append(bucket, ri)
 		}
 	}
 	outputRows := make([]Value, 0)
