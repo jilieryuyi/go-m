@@ -113,3 +113,45 @@ func TestTableViewTransformRowsCompositionPreservesReadAndCloseFailures(t *testi
 		t.Fatalf("source Next=%d Close=%d transform=%d, want 1/1/0", inner.nextCalls, inner.closeCalls, transformCalls)
 	}
 }
+
+func TestTableViewTransformRowsCompositionReplaysCloseFailureAfterEOF(t *testing.T) {
+	source := tableViewTestSource(t)
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(83)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeErr := errors.New("successful EOF cleanup failed")
+	inner := &tableViewSingleRowCloseIterator{row: row, closeErr: closeErr}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := tableViewForComposition(t, source, rows)
+	transformCalls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "test.composedEOFWithCloseFailure",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			transformCalls++
+			return args[0], nil
+		},
+	})
+	result, err := tableTransformRows([]Value{TableValue(view), transform}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); err != nil {
+		t.Fatalf("first item: %v", err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		_, demandErr := result.ListItem(NewEvaluationContext(), 1)
+		if !errors.Is(demandErr, closeErr) {
+			t.Fatalf("EOF demand %d error=%v, want close failure", attempt+1, demandErr)
+		}
+	}
+	if inner.nextCalls != 2 || inner.closeCalls != 1 || transformCalls != 1 {
+		t.Fatalf("source Next=%d Close=%d transform=%d, want 2/1/1", inner.nextCalls, inner.closeCalls, transformCalls)
+	}
+}
