@@ -29655,3 +29655,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 
 - Actions run [47898963814](https://github.com/jilieryuyi/go-m/actions/runs/47898963814) for HEAD 49b7c63a3f26236eb1c2710fd0cbb94e45cd2923 failed in all five jobs with no step summaries available. Treat as non-diagnostic runner/setup failure; no code pass/fail conclusion is supported.
 - Local gofmt, focused/full Go tests, race, and vet remain unrun. No passing result is claimed.
+
+
+## P10-675 — List range output budget boundaries
+
+- Added `TestListRangeOperationsBudgetPublishedOutputSlots` in `runtime/stdlib_list_output_budget_test.go`.
+- InsertRange checks 3 slots / 72 bytes; RemoveRange checks 2 slots / 48 bytes; ReplaceRange checks 4 slots / 96 bytes.
+- Every operation has exact-budget success and one-byte-under rejection cases. Rejection must return ErrEvaluationByteLimit without retaining output bytes.
+- Runtime semantics unchanged; this stage protects the existing reserve-before-allocation invariant.
+- Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed.

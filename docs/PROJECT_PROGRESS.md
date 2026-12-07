@@ -4720,3 +4720,8 @@ Added exact-budget regression coverage for List.Split's complete published outpu
 
 
 P10-674 validation note: Actions run 47898963814 failed in all five jobs with no step summaries. This is non-diagnostic; local Go validation remains pending and no pass is claimed.
+
+
+## P10-675 — List range output budget boundaries
+
+Added exact-budget and one-byte-under tests for List.InsertRange, List.RemoveRange, and List.ReplaceRange. The test matrix checks output values, exact Value-slot accounting (3, 2, and 4 slots respectively), and zero retained output bytes when reservation is rejected. Runtime behavior was already correctly ordered, so this is regression coverage rather than a semantic change. Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).

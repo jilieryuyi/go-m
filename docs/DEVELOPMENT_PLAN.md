@@ -7154,3 +7154,11 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 2. Assert exact-budget success and one-byte-under failure before any output reservation is retained.
 3. Verify uneven page partitioning (3 items split by 2 -> pages of 2 and 1).
 4. Continue the List materializer audit with nested output ownership and temporary allocations; avoid changing semantics where the implementation already reserves correctly.
+
+
+## P10-675 — List range output budget boundaries
+
+- Cover InsertRange, RemoveRange, and ReplaceRange with exact-budget and one-byte-under tests.
+- Assert output content and published Value-slot accounting.
+- Assert rejected reservations leave output bytes unconsumed.
+- Next: audit stream adapter closure on EOF, permanent failure, and early termination; extend lifecycle coverage to prefix/range adapters.
