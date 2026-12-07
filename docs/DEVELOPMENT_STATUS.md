@@ -1,3 +1,11 @@
+## P10-441 — Bind Journal lookup keys to embedded lock fingerprints
+
+- Fixed read-only Journal inspection so the metadata SHA-256 embedded in a Journal must equal the fingerprint used to derive its lookup path. A structurally valid Journal stored under another lock fingerprint is now rejected rather than reported as belonging to the requested lock.
+- Added negative and positive regressions: mismatched embedded fingerprint is rejected; matching fingerprint remains inspectable.
+- This closes an inspection-layer cross-file identity gap. Recovery already compared the embedded fingerprint against its expected lock report; this change makes the standalone inspection API enforce the same binding.
+- Commits: `17d08ca98e53bde05447156ee26de7f68b209e81`, `fc5f967271decadef9fef7294bfee756ae2bcdba`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, and vet are not verified. No passing result is claimed.
+
 ## P10-440 — Concurrent Journal writers and stale-temp cleanup
 
 - Added a subprocess role that repeatedly acquires the persistent lifecycle gate and runs the production stale-temp cleanup path.
