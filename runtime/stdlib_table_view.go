@@ -16,6 +16,7 @@ type tableViewHandlers struct {
 	onTake   Value
 	onSkip   Value
 	onSelectRows Value
+	onSort Value
 }
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
@@ -68,7 +69,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	for _, entry := range []struct {
 		name string
 		dst  *Value
-	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}} {
+	}{{"OnAccess", &handlers.onAccess}, {"GetRows", &handlers.getRows}, {"OnTake", &handlers.onTake}, {"OnSkip", &handlers.onSkip}, {"OnSelectRows", &handlers.onSelectRows}, {"OnSort", &handlers.onSort}} {
 		value, found, err := args[1].FieldWithContext(entry.name, context)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.View handler %s: %w", entry.name, err)
@@ -220,8 +221,10 @@ func tableViewApplyOperation(source *Table, handler Value, argument Value, conte
 	}
 	value, err := invokeTableViewFunctionWithArgs(handler, []Value{argument}, context)
 	if err != nil {
+		if isTransientEvaluationError(err) { return nil, err }
 		return fallback()
 	}
+	if context != nil { if err := context.HostContext().Err(); err != nil { return nil, err } }
 	result, ok := value.Table()
 	if !ok || result == nil || !sameTableSchema(source.columns, result.columns) {
 		return fallback()
@@ -240,6 +243,8 @@ func tableViewHandlerValue(table *Table, name string) Value {
 		return table.viewHandlers.onSkip
 	case "OnSelectRows":
 		return table.viewHandlers.onSelectRows
+	case "OnSort":
+		return table.viewHandlers.onSort
 	default:
 		return Value{}
 	}
