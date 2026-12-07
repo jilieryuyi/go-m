@@ -174,14 +174,16 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		if _, err := matchingFunctionArity(criteria); err != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err) }
 	}
 	for index := 0; ; index++ {
-		entry, ok, nextErr := iterator.NextWithContext(context)
-		if nextErr != nil { return nil, fmt.Errorf("Table matching rows entry %d: %w", index, nextErr) }
-		if !ok { break }
+		// Reserve the next retained rule slot before asking a lazy list
+		// generator to produce the corresponding entry.
 		if knownCount < 0 {
 			var capacityErr error
 			rules, capacityErr = ensureMatchingRowRuleCapacity(context, rules)
 			if capacityErr != nil { return nil, capacityErr }
 		}
+		entry, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil { return nil, fmt.Errorf("Table matching rows entry %d: %w", index, nextErr) }
+		if !ok { break }
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		old := entry
 		var replacement Value
