@@ -254,7 +254,7 @@ func TestListGenerateRetriesSelectorWithoutRepeatingCondition(t *testing.T) {
 }
 
 
-func TestListGenerateRetriesInitialCallbackCanceledAfterInvocation(t *testing.T) {
+func TestListGenerateCommitsInitialCallbackBeforeOwnerCancellation(t *testing.T) {
 	hostContext, cancel := context.WithCancel(context.Background())
 	initialCalls := 0
 	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
@@ -282,8 +282,8 @@ func TestListGenerateRetriesInitialCallbackCanceledAfterInvocation(t *testing.T)
 	if err != nil || got.String() != "21" {
 		t.Fatalf("retried initial item = %s, err=%v; want 21", got.String(), err)
 	}
-	if initialCalls != 2 {
-		t.Fatalf("initial calls = %d, want 2", initialCalls)
+	if initialCalls != 1 {
+		t.Fatalf("initial calls = %d, want 1; successful initial result must be committed", initialCalls)
 	}
 }
 
