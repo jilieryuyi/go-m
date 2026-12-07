@@ -114,3 +114,31 @@ func TestReapWALReaderLeaseV1RemovesPIDReusedIdentity(t *testing.T) {
  }
  if _,err:=os.Stat(path);!errors.Is(err,os.ErrNotExist) { t.Fatalf("stale PID-reuse lease remains: %v",err) }
 }
+
+func TestReapWALReaderLeaseV1RetriesDirectorySyncAfterUnlink(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700);err!=nil { t.Fatal(err) }
+ path:=filepath.Join(readerDir,"reader-exited.lease")
+ metadata:="pid=2147483647\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\nprocess_start_ticks=1\nprocess_boot_id="+identity.BootID+"\n"
+ if err:=os.WriteFile(path,[]byte(metadata),0600);err!=nil { t.Fatal(err) }
+ syncCalls:=0
+ syncFailure:=errors.New("injected directory sync failure")
+ first,firstErr:=reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(dir,func(string)error {
+  syncCalls++
+  return syncFailure
+ })
+ if !errors.Is(firstErr,syncFailure) { t.Fatalf("first reap error=%v, want injected sync failure",firstErr) }
+ if first.Removed!=1 || first.DirectorySynced { t.Fatalf("unexpected first reap report: %+v",first) }
+ if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist) { t.Fatalf("stale lease still exists after unlink: %v",err) }
+ second,secondErr:=reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithSyncV1(dir,func(string)error {
+  syncCalls++
+  return nil
+ })
+ if secondErr!=nil { t.Fatalf("retry directory sync: %v",secondErr) }
+ if second.Removed!=0 || !second.DirectorySynced { t.Fatalf("unexpected retry report: %+v",second) }
+ if syncCalls!=2 { t.Fatalf("directory sync calls=%d, want 2",syncCalls) }
+}
