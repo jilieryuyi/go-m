@@ -596,3 +596,60 @@ func TestRecoverWALLockV1ResumesVisibleV2AfterMigrationDirectorySyncUncertainty(
 		t.Fatalf("restart lost the migration timestamp provenance: %+v", after)
 	}
 }
+
+
+func TestWALRecoveryJournalMigrationPreRenameFailurePreservesLegacyAndCanRetryV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "journal.json")
+	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID: 4242,
+		RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+	legacyBytes, err := json.Marshal(legacy)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, legacyBytes, 0600); err != nil { t.Fatal(err) }
+
+	migrated, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(legacy)
+	if err != nil { t.Fatal(err) }
+	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+	renameErr := errors.New("injected pre-publication rename failure")
+	ops.Rename = func(string, string) error { return renameErr }
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, migrated, ops); !errors.Is(err, renameErr) {
+		t.Fatalf("expected injected rename failure, got %v", err)
+	}
+
+	afterFailure, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err != nil { t.Fatal(err) }
+	if !found || afterFailure.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1 ||
+		afterFailure.Phase != legacy.Phase || afterFailure.MetadataSHA256 != legacy.MetadataSHA256 {
+		t.Fatalf("pre-rename failure did not preserve readable V1 journal: %+v found=%v", afterFailure, found)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	if len(entries) != 1 || entries[0].Name() != "journal.json" {
+		t.Fatalf("failed migration left temporary files: %+v", entries)
+	}
+
+	// A fresh process may create a new migration ID because no V2 record was
+	// published. The invariant is that only one ID becomes durable.
+	retried, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(afterFailure)
+	if err != nil { t.Fatal(err) }
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, retried); err != nil {
+		t.Fatalf("retry migration failed: %v", err)
+	}
+	published, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err != nil { t.Fatal(err) }
+	if !found || published.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 ||
+		published.OperationID != retried.OperationID || published.Phase != "prepared" || !published.TimestampsEstimated {
+		t.Fatalf("retry did not publish exactly one valid V2 migration: %+v found=%v", published, found)
+	}
+	entries, err = os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	if len(entries) != 1 || entries[0].Name() != "journal.json" {
+		t.Fatalf("successful retry left temporary files: %+v", entries)
+	}
+}
