@@ -1,3 +1,11 @@
+## P10-732 — Preserve successful Table.View callbacks across invocation cancellation checks
+
+- Fixed the deeper cancellation boundary: NativeFunction and Closure invocation previously converted a successful callback that canceled its host context into an error before Table.View could commit its result.
+- Added internal lifecycle-owner invocation paths that keep the pre-invocation check and result validation but defer the post-invocation cancellation decision to Table.View.
+- Table.View uses the new paths for native and closure handlers, commits successful callback results, then checks cancellation.
+- Ordinary NativeFunction/Closure calls retain their existing completion-cancellation behavior.
+- Commits: `ac6fda7`, `4b765fc`, `48b9cc2`. Native callback cancellation regressions are in P10-731. CI continues to fail immediately across all jobs without usable diagnostics; local Go validation remains unavailable. No passing result is claimed.
+
 ## P10-731 — Table.View callback cancellation regression coverage
 
 - Added two regressions for successful OnAccess/GetRows callbacks that cancel the consumer context.
