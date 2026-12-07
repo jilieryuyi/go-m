@@ -180,7 +180,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if err != nil {
 		return Value{}, err
 	}
-	if err := checkInvocationContext(context); err != nil { return Value{}, err }
+	if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
 	if c.function.ReturnType != nil {
 		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)
 		matches, matchErr := valueMatchesType(result, expected, context)
