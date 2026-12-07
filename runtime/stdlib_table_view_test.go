@@ -1105,3 +1105,53 @@ func TestTableViewGetRowsPanicBecomesTerminalWithoutOpeningRows(t *testing.T) {
 		t.Fatalf("GetRows calls=%d factory calls=%d, want 1/0", calls, factoryCalls)
 	}
 }
+
+func TestTableViewGetRowsNonTableResultIsTerminal(t *testing.T) {
+	source := tableViewTestSource(t)
+	calls := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.nonTableGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(42), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || nextErr == nil || !strings.Contains(nextErr.Error(), "GetRows must return a table") {
+			t.Fatalf("attempt %d: ok=%v err=%v, want invalid GetRows result", attempt+1, ok, nextErr)
+		}
+	}
+	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1", calls) }
+}
+
+func TestTableViewGetRowsSchemaMismatchIsTerminal(t *testing.T) {
+	source := tableViewTestSource(t)
+	wrongRow, err := RecordValue(RecordField{Name: "other", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	wrongSchema, err := NewTable([]TableColumn{{Name: "other", TypeName: "number"}}, []Value{wrongRow})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	getRows := FunctionValue(&NativeFunction{Name: "test.schemaMismatchGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		calls++
+		return TableValue(wrongSchema), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || nextErr == nil || !strings.Contains(nextErr.Error(), "different schema") {
+			t.Fatalf("attempt %d: ok=%v err=%v, want schema mismatch", attempt+1, ok, nextErr)
+		}
+	}
+	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1", calls) }
+}
