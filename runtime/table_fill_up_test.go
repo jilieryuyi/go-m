@@ -374,7 +374,7 @@ func TestTableFillUpRetainedBudgetTransfersAcrossRepeatedContextRetries(t *testi
 	if err := iterator.reserveRetainedBytes(tooSmall, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer error = %v, want byte limit", err)
 	}
-	if err := second.consumeBytes(512); err != nil { t.Fatalf("second context retained stale reservation after failed transfer: %v", err) }
+	if err := second.consumeBytes(385); !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("failed transfer dropped original reservation: %v", err) }
 	if err := iterator.reserveRetainedBytes(final, 0); err != nil { t.Fatalf("final retry transfer: %v", err) }
 	if err := final.consumeBytes(385); !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("final context did not own transferred charge: %v", err) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
