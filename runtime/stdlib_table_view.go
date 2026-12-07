@@ -103,7 +103,9 @@ func sameTableSchema(left, right []TableColumn) bool {
 type tableViewIterator struct {
 	source *Table
 	handlers tableViewHandlers
+	rows *Table
 	inner TableRowIterator
+	onAccessDone bool
 	initialized bool
 	closed bool
 	closeErr error
@@ -111,26 +113,32 @@ type tableViewIterator struct {
 
 func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
-	it.initialized = true
-	if it.handlers.onAccess.Kind() == KindFunction {
+	if !it.onAccessDone && it.handlers.onAccess.Kind() == KindFunction {
 		if _, err := invokeTableViewFunction(it.handlers.onAccess, context); err != nil {
 			return fmt.Errorf("Table.View OnAccess: %w", err)
 		}
+		it.onAccessDone = true
+	} else {
+		it.onAccessDone = true
 	}
-	rows := it.source
-	if it.handlers.getRows.Kind() == KindFunction {
-		value, err := invokeTableViewFunction(it.handlers.getRows, context)
-		if err != nil { return fmt.Errorf("Table.View GetRows: %w", err) }
-		var ok bool
-		rows, ok = value.Table()
-		if !ok || rows == nil { return fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch) }
-		if !sameTableSchema(it.source.columns, rows.columns) {
-			return fmt.Errorf("Table.View GetRows returned a table with a different schema")
+	if it.rows == nil {
+		rows := it.source
+		if it.handlers.getRows.Kind() == KindFunction {
+			value, err := invokeTableViewFunction(it.handlers.getRows, context)
+			if err != nil { return fmt.Errorf("Table.View GetRows: %w", err) }
+			var ok bool
+			rows, ok = value.Table()
+			if !ok || rows == nil { return fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch) }
+			if !sameTableSchema(it.source.columns, rows.columns) {
+				return fmt.Errorf("Table.View GetRows returned a table with a different schema")
+			}
 		}
+		it.rows = rows
 	}
-	inner, err := rows.Iterate()
+	inner, err := it.rows.Iterate()
 	if err != nil { return err }
 	it.inner = inner
+	it.initialized = true
 	return nil
 }
 
@@ -154,6 +162,7 @@ func (it *tableViewIterator) Close() error {
 	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
 	it.inner = nil
 	it.source = nil
+	it.rows = nil
 	it.handlers = tableViewHandlers{}
 	return it.closeErr
 }
