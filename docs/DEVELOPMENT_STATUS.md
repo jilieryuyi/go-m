@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-07
 
+## P10-370 — Recovery preflight regression fixture correction
+
+- Corrected the substituted-Anchor regression fixture to create its revision-2 checkpoint snapshot through two valid CAS transitions (revision 0 → 1 → 2). The previous fixture attempted to install revision 2 directly from revision 0, which violates the coordination store's strict `next.Revision == expectedRevision + 1` contract and would fail before reaching the behavior under test.
+- Reviewed `recoverBytes`: anchored suffix replay uses the Anchor's `ThroughSequence` as the skip boundary, while still scanning and validating the complete suffix byte stream. The expected report frame count and last sequence therefore correspond to the verified suffix.
+- The test correction is committed; CI rerun status remains to be checked. No local Go test result is available.
+
+
+Last updated: 2026-12-07
+
 ## P10-369 — Anchor preflight before suffix replay
 
 - Hardened `RecoverAndCheckpointFromAnchor`: before invoking the application WAL resolver or replaying any suffix frame, it loads the authoritative coordination snapshot and verifies that the durable Anchor's stream, through-sequence, prefix digest, checkpoint revision, and snapshot revision are compatible with the current state.
