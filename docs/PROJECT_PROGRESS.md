@@ -4633,3 +4633,14 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The iterator Close path clears both staged keys and their presence flags.
 - Multi-field non-function equality still needs finer-grained checkpoints around lazy field materialization and value comparison; this increment does not claim that entire path is cancellation-resumable.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-567 — Multi-column matching comparison resume
+
+- Replaced the one-shot multi-column equality path in the matching-row iterator with staged field comparison state.
+- The iterator now retains the current column index and independently materialized left/right field values. If a lazy field thunk succeeds while canceling the caller, the value is kept and the retry continues at the next unfinished stage rather than forcing the thunk again.
+- Successful field comparisons commit the column cursor before the cancellation checkpoint. A mismatch is retained as a completed rule decision, so a cancellation at that boundary does not restart the mismatching field.
+- Close clears the staged field values, key-selector values, and their presence flags.
+- Added a two-column replacement regression where the second source field thunk cancels after returning. The retry must publish the replacement without re-evaluating either source field.
+- Equality internals for nested composite values may still require a deeper audit if their own comparison traversals invoke cancellable lazy work; this increment covers top-level selected-column staging.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
