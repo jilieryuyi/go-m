@@ -396,6 +396,9 @@ func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
 	if !reflect.DeepEqual(builder.set, listValueSet{}) {
 		t.Fatalf("completed builder retained its membership index: %#v", builder.set)
 	}
+	if err := builder.close("intersect", 1); err != nil {
+		t.Fatalf("close completed builder after transfer: %v", err)
+	}
 	result, err := listSetFilterValueWithMembership(
 		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4)),
 		[]listValueSet{transferred},
