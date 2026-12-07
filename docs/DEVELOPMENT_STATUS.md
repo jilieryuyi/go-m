@@ -1,3 +1,11 @@
+## P10-694 — LeftSemi semantics for NestedJoin
+
+- Extended Table.NestedJoin to accept JoinKind.LeftSemi. Because NestedJoin is left-anchored, this kind keeps only left rows with at least one match and retains all matching right rows in the nested output column.
+- RightSemi remains rejected by NestedJoin: returning the right side as the outer row would violate its established left-row-plus-nested-column result shape. Flat Table.Join continues to support both semi kinds.
+- Wired JoinKind.LeftSemi (6) into the M Table.NestedJoin intrinsic and advanced StandardLibraryVersion from 93 to 94.
+- Extended the all-kinds NestedJoin/Expand test and added M-source coverage for unmatched-row filtering, duplicate nested matches, and explicit RightSemi rejection.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions are not yet verified in this session.
+
 ## P10-693 — Flat semi-join support
 
 - Added JoinKindLeftSemi and JoinKindRightSemi for the flat Table.Join execution path.
