@@ -3,7 +3,6 @@
 package runtime
 
 import (
- "encoding/hex"
  "fmt"
  "os"
  "strconv"
