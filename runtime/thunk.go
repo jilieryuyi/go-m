@@ -52,6 +52,7 @@ type EvaluationContext struct {
 	bytesUsed   int64
 	maxDepth    int
 	depth       int
+	postCancellationDeferrals int
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -246,6 +247,44 @@ func (c *EvaluationContext) HostContext() context.Context {
 		return context.Background()
 	}
 	return c.hostContext
+}
+
+// deferPostCancellationForCallback lets a stateful lazy callback publish a
+// successfully computed result before its owner observes cancellation. Entry
+// checks remain active; only post-callback publication checks are deferred.
+func (c *EvaluationContext) deferPostCancellationForCallback() func() {
+	if c == nil {
+		return func() {}
+	}
+	c.mu.Lock()
+	c.postCancellationDeferrals++
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			if c.postCancellationDeferrals > 0 {
+				c.postCancellationDeferrals--
+			}
+			c.mu.Unlock()
+		})
+	}
+}
+
+// checkInvocationCompletionContext preserves ordinary cancellation semantics,
+// except while a lazy state machine is committing a callback's successful
+// result. The state machine checks cancellation immediately after committing.
+func checkInvocationCompletionContext(c *EvaluationContext) error {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	deferred := c.postCancellationDeferrals > 0
+	c.mu.Unlock()
+	if deferred {
+		return nil
+	}
+	return checkInvocationContext(c)
 }
 
 func (c *EvaluationContext) enter(thunk *Thunk) bool {
