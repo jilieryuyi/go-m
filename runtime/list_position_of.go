@@ -5,9 +5,8 @@ import (
 	"fmt"
 )
 
-// listPositionOfValue finds the first item matching value under the same
-// equation-criteria forms used by List.Contains. It remains iterator-backed
-// and returns -1 when no item matches.
+// listPositionOfValue returns the requested matching position(s) using the
+// same equation-criteria forms as List.Contains. Traversal remains iterator-backed.
 func listPositionOfValue(list, value, occurrence, equationCriteria Value, context *EvaluationContext) (result Value, resultErr error) {
 	const operation = "List.PositionOf"
 	if list.Kind() != KindList {
