@@ -1,3 +1,7 @@
+## P10-623 — FillUp → Filter → Distinct pipeline retry
+
+Added a composed lazy-operator regression for reverse-fill buffering followed by row filtering and distinct elimination. The first downstream predicate call returns a transient cancellation after FillUp has buffered and processed its source; retry must continue from the preserved output checkpoint. The test checks the reverse-fill result sequence (`2, 3, null` after duplicate suppression), exact source consumption (five rows), and predicate calls (six, including one retry). Exact-HEAD Go tests, race detector, and vet remain pending.
+
 ## P10-622 — FillDown → Filter → Distinct pipeline retry
 
 Added a cross-operator regression for `Table.FillDown` followed by lazy row filtering and distinct elimination. The first predicate invocation returns a transient cancellation; retry must preserve the original row, keep FillDown's carry-forward value intact, avoid replaying source consumption, and still produce the expected distinct output. The test also asserts exact source-row and predicate invocation counts, making duplicate reads and callback replay observable. Exact-HEAD Go tests, race detector, and vet remain pending.
