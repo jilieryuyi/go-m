@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"errors"
 	"github.com/jilieryuyi/go-m/parser"
 )
 
@@ -41,5 +42,31 @@ func TestStandardLibraryTableReplaceValueRejectsInvalidColumnsAndReplacer(t *tes
 		env := NewEnvironment(nil)
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+	}
+}
+
+func TestTableReplaceValueClosureCallbackPromotesMError(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("CallbackResult", ErrorValue("replace callback failed", NullValue())); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`Table.ToRows(Table.ReplaceValue(Table.FromRows({{1}}, {"id"}), 1, 2, each CallbackResult, "id"))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	_, err = value.ListItem(NewEvaluationContext(), 0)
+	if err == nil {
+		t.Fatal("Table.ReplaceValue closure callback M error was returned as an ordinary value")
+	}
+	var mErr *MError
+	if !errors.As(err, &mErr) {
+		t.Fatalf("error = %T %v, want *MError", err, err)
 	}
 }
