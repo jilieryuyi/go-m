@@ -119,7 +119,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 				haveOuter = true
 			}
 
-			collection, err := invokeHostFunction(collectionTransform, []Value{outerValue}, ctx)
+			collection, err := invokeHostFunctionWithBudgetedArg(collectionTransform, outerValue, ctx, "List.TransformMany collection callback")
 			if err != nil {
 				wrapped := fmt.Errorf("List.TransformMany collection transform item %d: %w", outerIndex, err)
 				if isTransientEvaluationError(err) {
