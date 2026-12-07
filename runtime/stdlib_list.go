@@ -163,11 +163,11 @@ func standardListFunctions() []*NativeFunction {
 		}),
 		stdlibFunction("List.Split", []string{"list", "pageSize"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.Split list: %w", ErrTypeMismatch) }
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
 			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
 			if err != nil { return Value{}, err }
 			if pageSize == 0 { return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero") }
+			items, err := a[0].ListWithContext(ctx)
+			if err != nil { return Value{}, err }
 			if len(items) == 0 { return ListValue(), nil }
 			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
 			size := int(pageSize)
