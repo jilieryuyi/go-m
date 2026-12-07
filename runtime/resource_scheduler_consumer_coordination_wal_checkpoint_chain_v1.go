@@ -146,6 +146,10 @@ func VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(
 		checkpoint.BaseAnchorHash != anchor.AnchorHash || checkpoint.ThroughSequence <= anchor.ThroughSequence {
 		return 0, fmt.Errorf("WAL checkpoint base does not match retained-history Anchor")
 	}
+	if checkpoint.CoordinationRevision <= anchor.SnapshotRevision ||
+		!checkpoint.CreatedAt.UTC().After(anchor.CreatedAt.UTC()) {
+		return 0, fmt.Errorf("WAL checkpoint does not advance the Anchor snapshot revision and transaction time")
+	}
 	through, verified, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(
 		checkpoint.BaseSequence, checkpoint.BaseAnchorHash, data,
 	)
