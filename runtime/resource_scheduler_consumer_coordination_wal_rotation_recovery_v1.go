@@ -87,6 +87,25 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	if err != nil { return zero, err }
 	manifest, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest for rotation recovery: %w", err) }
+	if intent.SourceManifestHash != ([32]byte{}) {
+		var actual [32]byte
+		switch manifest.Generation {
+		case intent.SourceGeneration:
+			actual, err = WALManifestDigestV1(manifest)
+			if err != nil { return zero, fmt.Errorf("digest source WAL manifest during rotation recovery: %w", err) }
+			if actual != intent.SourceManifestHash {
+				return zero, fmt.Errorf("source WAL manifest digest differs from durable rotation intent")
+			}
+		case intent.TargetGeneration:
+			actual, err = WALManifestDigestV1(manifest)
+			if err != nil { return zero, fmt.Errorf("digest target WAL manifest during rotation recovery: %w", err) }
+			if actual != intent.TargetManifestHash {
+				return zero, fmt.Errorf("target WAL manifest digest differs from durable rotation intent")
+			}
+		default:
+			return zero, fmt.Errorf("WAL manifest generation %d is outside digest-bound rotation intent", manifest.Generation)
+		}
+	}
 
 	sealedBytes, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.Sealed)
 	if err != nil { return zero, fmt.Errorf("verify sealed bytes recorded by WAL rotation intent: %w", err) }
@@ -230,10 +249,17 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 }
 
 func walManifestMatchesRotationIntentTargetV1(manifest ResourceRecoveryTaskConsumerWALManifestV1, intent ResourceRecoveryTaskConsumerWALRotationIntentV1) bool {
-	return manifest.Generation == intent.TargetGeneration &&
-		manifest.ActiveSegmentID == intent.NextActiveSegmentID &&
-		manifest.ActiveFileName == intent.NextActiveFileName &&
-		manifest.ActiveFirstSequence == intent.Sealed.LastSequence+1 &&
-		len(manifest.Segments) > 0 &&
-		equalResourceRecoveryTaskConsumerWALSegmentV1(manifest.Segments[len(manifest.Segments)-1], intent.Sealed)
+	if manifest.Generation != intent.TargetGeneration ||
+		manifest.ActiveSegmentID != intent.NextActiveSegmentID ||
+		manifest.ActiveFileName != intent.NextActiveFileName ||
+		manifest.ActiveFirstSequence != intent.Sealed.LastSequence+1 ||
+		len(manifest.Segments) == 0 ||
+		!equalResourceRecoveryTaskConsumerWALSegmentV1(manifest.Segments[len(manifest.Segments)-1], intent.Sealed) {
+		return false
+	}
+	if intent.TargetManifestHash != ([32]byte{}) {
+		digest, err := WALManifestDigestV1(manifest)
+		return err == nil && digest == intent.TargetManifestHash
+	}
+	return true
 }
