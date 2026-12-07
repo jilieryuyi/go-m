@@ -890,19 +890,6 @@ func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, 
 	return builder.String(), true, nil
 }
 
-// tableRowKeyValues snapshots values for a composite fallback key. Callers
-// use it only after scalar encoding has selected the fallback path, keeping
-// the ordinary scalar Hash Join path allocation-free.
-func tableRowKeyValues(row Value, keys []string, context *EvaluationContext) ([]Value, error) {
-	values := make([]Value, len(keys))
-	for i, name := range keys {
-		value, found, err := row.FieldWithContext(name, context)
-		if err != nil { return nil, err }
-		if !found { return nil, fmt.Errorf("join key %q missing from row", name) }
-		values[i] = value
-	}
-	return values, nil
-}
 
 
 func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string, comparers []Value, context *EvaluationContext) (bool, error) {
