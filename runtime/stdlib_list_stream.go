@@ -181,9 +181,18 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	var hasPendingSnapshot bool
 	var snapshotState *distinctSnapshotState
 	var compared int
+	var completedOutput Value
+	var hasCompletedOutput bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
+			if hasCompletedOutput {
+				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+				result := completedOutput
+				completedOutput = Value{}
+				hasCompletedOutput = false
+				return result, true, nil
+			}
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
@@ -233,12 +242,17 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, finishListStreamIterator(&iterator, err, "List.Distinct")
 			}
-			result := pendingSnapshot
+			completedOutput = pendingSnapshot
+			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
 			return result, true, nil
 		}
 	}
@@ -268,9 +282,18 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 	var snapshotState *distinctSnapshotState
 	var compared int
 	seen := &listValueSet{}
+	var completedOutput Value
+	var hasCompletedOutput bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
+			if hasCompletedOutput {
+				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+				result := completedOutput
+				completedOutput = Value{}
+				hasCompletedOutput = false
+				return result, true, nil
+			}
 			if inner == nil {
 				if !hasPendingList {
 					candidate, ok, nextErr := outer.NextWithContext(callContext)
@@ -346,12 +369,17 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, finishListStreamIterators(&outer, &inner, err, "List.Union")
 			}
-			result := pendingSnapshot
+			completedOutput = pendingSnapshot
+			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
 			return result, true, nil
 		}
 	}
