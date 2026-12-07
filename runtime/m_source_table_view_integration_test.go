@@ -238,3 +238,51 @@ func TestMSourceTableViewGetRowsMustBeInvokedWithoutArguments(t *testing.T) {
 	}
 }
 
+
+func TestMSourceTableViewOnTakeInterceptsFirstN(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnTake = (count as number) => Table.FirstN(base, 1)])
+	in
+		Table.RowCount(Table.FirstN(view, 2))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnTake result=%v, want 1 (handler result)", value)
+	}
+}
+
+func TestMSourceTableViewOnSkipInterceptsSkip(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSkip = (count as number) => Table.Skip(base, 2)])
+	in
+		Table.RowCount(Table.Skip(view, 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSkip result=%v, want 1 (handler result)", value)
+	}
+}
+
+func TestMSourceTableViewOnTakeFailureFallsBackToLocalOperation(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnTake = (count as number) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.FirstN(view, 2))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnTake fallback result=%v, want 2", value)
+	}
+}
+
+func TestMSourceTableViewOnSkipFailureFallsBackToLocalOperation(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSkip = (count as number) => error "folding unavailable"])
+	in
+		Table.RowCount(Table.Skip(view, 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSkip fallback result=%v, want 2", value)
+	}
+}
