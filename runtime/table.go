@@ -888,6 +888,11 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
 		result, err := invokeMFunctionWithBudgetedArgs2(comparers[i], lv, rv, context, "Table.NestedJoin key comparer")
 		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
+		// A host comparer is user code and may cancel the evaluation while
+		// still returning a valid comparison result. Observe cancellation at
+		// the callback boundary so a single-candidate join cannot publish a
+		// match (or invoke the next key comparer) in the canceled turn.
+		if err := context.HostContext().Err(); err != nil { return false, err }
 		number, ok := result.Number()
 		if !ok || !number.IsInt() { return false, fmt.Errorf("key comparer %d must return integer -1, 0, or 1", i) }
 		switch number.RatString() {
