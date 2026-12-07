@@ -1435,3 +1435,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-535 — Centralize List Generator lifecycle states](docs/P10-535.md)
 
 - [P10-536 — Centralize List Generator production transitions](docs/P10-536.md)
+
+- [P10-546 — Implement streaming List.Accumulate](docs/P10-546.md)
