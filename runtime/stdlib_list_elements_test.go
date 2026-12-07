@@ -14,9 +14,11 @@ func TestStandardLibraryListElementAccessors(t *testing.T) {
 	}{
 		{source: `List.First({10, 20, 30})`, want: "10"},
 		{source: `List.First({}, 99)`, want: "99"},
+		{source: `List.First({}, null)`, want: "null"},
 		{source: `List.First({null, 20}, 99)`, want: "null"},
 		{source: `List.Last({10, 20, 30})`, want: "30"},
 		{source: `List.Last({}, 99)`, want: "99"},
+		{source: `List.Last({}, null)`, want: "null"},
 		{source: `List.Item({10, 20, 30}, 1)`, want: "20"},
 		{source: `List.Item(List.Generate(() => 4, each _ < 8, each _ + 1), 2)`, want: "6"},
 		{source: `List.Last(List.Generate(() => 4, each _ < 8, each _ + 1))`, want: "7"},
