@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestTableRowKeyMatchesValueSliceEncoding(t *testing.T) {
 	fields := []RecordField{
