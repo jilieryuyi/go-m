@@ -28808,3 +28808,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - Push workflow run 14333 (`47776054141`), associated with the subprocess retirement regression commit, completed with all five jobs marked failure (runner/artifact smoke, pinned Unicode validation, unit tests, lexer/parser fuzz, static/race).
 - The job listing exposed no step summaries and the unit-test log download returned BlobNotFound. The root cause is therefore unknown; this is not sufficient evidence to attribute the failures to the new test or implementation. Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified. No pass is claimed.
+
+
+- P10-465 test-harness follow-up: subprocess stdout and stderr now use separate buffers to avoid a shared bytes.Buffer race when child processes fail concurrently. Push workflow run 14341 (`47776296049`) for this test commit again reported all five jobs as failure; job-step details were unavailable. The exact failure cause is unknown, and no Go validation pass is claimed.
