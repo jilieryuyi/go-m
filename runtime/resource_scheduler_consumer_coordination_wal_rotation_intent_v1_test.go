@@ -317,3 +317,26 @@ func TestWALRotationIntentRetirementV1RejectsCanceledContextBeforeMutation(t *te
 		}
 	}
 }
+
+
+func TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+
+	// No intent is an idempotent retirement: it must still acquire and release
+	// the complete lifecycle barrier without leaving coordination artifacts.
+	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil {
+		t.Fatalf("idempotent retirement without an intent failed: %v", err)
+	}
+	for _, name := range []string{
+		".wal-retention.lock",
+		resourceRecoveryTaskConsumerWALReaderGateV1,
+		".wal-rotation.lock",
+	} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("successful retirement left lifecycle lock %s behind: %v", name, err)
+		}
+	}
+}
