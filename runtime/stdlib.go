@@ -356,6 +356,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 							wrapped := fmt.Errorf("List.Zip input %d item %d: %w", sourceIndex, index, nextErr)
 							if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
 							finished = true
+							for i := range pending { pending[i] = Value{}; hasPending[i] = false }
 							return Value{}, false, closeIterators(wrapped)
 						}
 						if !ok {
