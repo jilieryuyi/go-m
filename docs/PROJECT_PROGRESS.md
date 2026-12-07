@@ -1,3 +1,7 @@
+## P10-689 — Early cancellation for Table transform argument parsing
+
+Added preflight cancellation checks to Table.TransformColumns and Table.TransformColumnTypes before operation-list inspection, plus a second check after workspace reservation and before snapshot materialization. Added direct regressions for pre-cancelled contexts and zero budget consumption. This closes a gap where a cancelled evaluation could still inspect and materialize a large argument list. No public intrinsic or compatibility version changed. Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-688 — Table.TransformColumnTypes nested argument budget regressions
 
 Added direct runtime coverage for the two allocation boundaries in `Table.TransformColumnTypes`: outer operation/schema workspace rejection before list snapshot, and nested pair workspace rejection after the outer snapshot is admitted. The tests call the extracted parser directly and do not alter public behavior or `StandardLibraryVersion`. This is a narrow runtime-safety increment, not a broad M compatibility milestone; retain the conservative overall estimate at approximately 38% (33–43%, low confidence). Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
