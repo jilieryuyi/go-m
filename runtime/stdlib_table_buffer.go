@@ -1,0 +1,140 @@
+package runtime
+
+import (
+	"fmt"
+	"sync"
+)
+
+// tableBuffer implements Table.Buffer's optional options record. BufferMode.Eager
+// (0) preserves the traditional eager snapshot. BufferMode.Delayed (1) returns
+// a lazy boundary that materializes exactly once when its first consumer asks
+// for rows; a transient failed materialization remains retryable.
+func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 1 || len(args) > 2 {
+		return Value{}, fmt.Errorf("Table.Buffer requires a table and optional options record")
+	}
+	table, ok := args[0].Table()
+	if !ok || table == nil {
+		return Value{}, fmt.Errorf("Table.Buffer table: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+
+	mode := int64(0) // BufferMode.Eager
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindRecord {
+			return Value{}, fmt.Errorf("Table.Buffer options must be a record or null: %w", ErrTypeMismatch)
+		}
+		value, found, err := args[1].FieldWithContext("BufferMode", context)
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.Buffer options BufferMode: %w", err)
+		}
+		if found && value.Kind() != KindNull {
+			number, valid := value.Number()
+			if !valid || !number.IsInt() || !number.Num().IsInt64() {
+				return Value{}, fmt.Errorf("Table.Buffer BufferMode must be BufferMode.Eager or BufferMode.Delayed")
+			}
+			mode = number.Num().Int64()
+		}
+	}
+	switch mode {
+	case 0:
+		buffered, err := table.Buffer(context)
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.Buffer: %w", err)
+		}
+		return TableValue(buffered), nil
+	case 1:
+		var mu sync.Mutex
+		var snapshot *Table
+		result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if snapshot == nil {
+				callContext := context
+				// The iterator's Next context is not available at factory time.
+				// The first evaluation context is supplied through the lazy
+				// table's execution context below by delayedBufferIterator.
+				_ = callContext
+				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, lock: &mu}, nil
+			}
+			return snapshot.Iterate()
+		})
+		if err != nil {
+			return Value{}, err
+		}
+		result.planOperation = "Buffer"
+		result.planDetails = "mode=Delayed"
+		result.planSources = []*Table{table}
+		return TableValue(result), nil
+	default:
+		return Value{}, fmt.Errorf("Table.Buffer unsupported BufferMode value %d", mode)
+	}
+}
+
+type delayedBufferIterator struct {
+	source *Table
+	publish func(*Table)
+	snapshot func() *Table
+	lock *sync.Mutex
+	inner TableRowIterator
+	closed bool
+}
+
+func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		return Value{}, false, nil
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if it.inner == nil {
+		it.lock.Lock()
+		buffered := it.snapshot()
+		if buffered == nil {
+			var err error
+			buffered, err = it.source.Buffer(context)
+			if err != nil {
+				it.lock.Unlock()
+				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", err)
+			}
+			it.publish(buffered)
+		}
+		iterator, err := buffered.Iterate()
+		it.lock.Unlock()
+		if err != nil {
+			return Value{}, false, err
+		}
+		it.inner = iterator
+	}
+	row, ok, err := invokeTableIteratorNext(it.inner, context)
+	if err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		it.closed = true
+		return Value{}, false, err
+	}
+	if !ok {
+		it.closed = true
+		if closeErr := invokeTableIteratorClose(it.inner); closeErr != nil {
+			return Value{}, false, closeErr
+		}
+		it.inner = nil
+	}
+	return row, ok, nil
+}
+
+func (it *delayedBufferIterator) Close() error {
+	if it.closed {
+		return nil
+	}
+	it.closed = true
+	if it.inner != nil {
+		err := invokeTableIteratorClose(it.inner)
+		it.inner = nil
+		return err
+	}
+	return nil
+}
