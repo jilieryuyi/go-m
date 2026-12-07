@@ -302,7 +302,7 @@ func TestWALStreamLifecycleV1ConcurrentCloseAndCommitAreSerialized(t *testing.T)
 	start := make(chan struct{})
 	closeErr := make(chan error, 1)
 	commitErr := make(chan error, 1)
-	go func() { <-start; closeErr <- coordinationA.CloseWALStream(ctx, "race-stream", stream.UpdatedAt.Add(time.Second)) }()
+	go func() { <-start; closeErr <- coordinationA.CloseWALStream(ctx, "race-stream", time.Now().UTC().Add(time.Hour)) }()
 	go func() { <-start; commitErr <- coordinationB.CommitWALFencedStream(ctx, token, "race-stream", 2, "two", []byte("two")) }()
 	close(start)
 	if err := <-closeErr; err != nil { t.Fatalf("concurrent close: %v", err) }
