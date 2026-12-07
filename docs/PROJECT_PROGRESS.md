@@ -1,3 +1,7 @@
+## P10-698 — RightSemi semantic-fallback order and deduplication
+
+Added a runtime regression using non-hashable list-valued join keys on both sides. Multiple probe rows match the same build rows, including duplicate build keys; the test verifies `JoinKind.RightSemi` emits each matched build row exactly once, omits an unmatched build row, and preserves original build-side order rather than probe encounter order. This is test-only coverage; runtime implementation and `StandardLibraryVersion` are unchanged. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-697 — RightSemi right-tail cancellation recovery
 
 Added a runtime regression for cancellation at the exact boundary between completing the left/probe scan and emitting the right-side tail for `JoinKind.RightSemi`. A probe source returns EOF while canceling its host context; the test verifies that EOF and the right-match bitmap remain durable, then retries with a healthy context and confirms that the matching right row is emitted once, the unmatched right row is omitted, and the tail cursor advances only on emission. This is test-only coverage; runtime behavior and `StandardLibraryVersion` are unchanged. The test commit is present; formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
