@@ -29628,3 +29628,10 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Type checks for list and replacement/value arguments remain first; range bounds still use the materialized source length, and output byte reservations still occur before output allocation.
 - Added runtime/stdlib_list_range_validation_test.go. The tests use generated source lists and assert that malformed scalar arguments are returned without invoking the source generator.
 - Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions will be inspected after commit.
+
+
+## P10-673 — Validate List.Split page size before source materialization
+
+- Moved List.Split pageSize validation ahead of ListWithContext. Invalid non-integer and zero sizes now fail without demanding source elements.
+- Added non-integer and zero page-size regressions to runtime/stdlib_list_range_validation_test.go, asserting zero source generator calls.
+- Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions status remains pending.

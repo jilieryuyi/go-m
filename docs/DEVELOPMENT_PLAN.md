@@ -7138,3 +7138,11 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Add generated-list regressions proving malformed scalar arguments do not invoke source producers.
 4. Continue the materializer audit with List.Split and other nested/eager outputs; check allocation order, output-slot reservations, and error precedence.
 5. Run gofmt, focused tests, full tests, race, and vet on the exact resulting HEAD; distinguish setup-level CI failures from code failures.
+
+
+## P10-673 — List.Split validation order
+
+1. Validate pageSize's integer and positive constraints before ListWithContext consumes the source.
+2. Keep existing page partitioning, output-buffer reservation, and page ownership semantics unchanged.
+3. Cover non-integer and zero page sizes against a generated source and assert no producer demand.
+4. Continue reviewing eager List operations for scalar argument validation that can safely precede lazy source forcing.

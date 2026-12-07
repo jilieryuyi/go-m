@@ -4704,3 +4704,8 @@ P10-671 validation note: the push-triggered Actions run for implementation commi
 ## P10-672 — Validate List range arguments before forcing elements
 
 List.InsertRange, List.RemoveRange, and List.ReplaceRange now validate their scalar index/count arguments before materializing the source list. Invalid scalar arguments therefore fail without forcing a lazy/generated source or consuming its producer state. Added a regression matrix using generated lists and verifies zero source callbacks for malformed index/count values. This is an evaluation-order and lazy-demand correctness improvement, not a broad M compatibility milestone. Keep the overall estimate at approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+## P10-673 — Validate List.Split page size before source materialization
+
+List.Split now validates that pageSize is an integer greater than zero before materializing its input list. Invalid page sizes no longer force generated source items or trigger producer side effects. Added regressions for non-integer and zero page sizes, both asserting zero source-generator calls. This extends the List eager-materializer evaluation-order audit; no broad compatibility percentage increase is claimed. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
