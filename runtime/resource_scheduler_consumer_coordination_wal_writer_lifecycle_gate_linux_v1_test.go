@@ -111,3 +111,17 @@ func TestWALWriterLifecycleGateV1RejectsWritableDirectory(t *testing.T) {
 		t.Fatal("group-writable WAL directory was accepted")
 	}
 }
+
+func TestWALWriterLifecycleGateV1RejectsHardLinkedGate(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("preserve"), 0600); err != nil { t.Fatal(err) }
+	gate := filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
+	if err := os.Link(target, gate); err != nil { t.Skipf("hard links unavailable: %v", err) }
+	if _, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir); err == nil {
+		t.Fatal("hard-linked lifecycle gate was accepted")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil { t.Fatal(err) }
+	if string(data) != "preserve" { t.Fatalf("hard-link target was modified: %q", data) }
+}
