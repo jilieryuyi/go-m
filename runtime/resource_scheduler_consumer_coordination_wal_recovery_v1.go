@@ -53,6 +53,19 @@ type ResourceRecoveryTaskConsumerWALRecoveryV1 struct {
 // RecoverBytes validates the entire WAL byte stream before applying any replay.
 // A torn tail or corrupt frame aborts the pass; callers must use the file WAL's
 // open/recovery path to repair an incomplete tail before invoking this method.
+func validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(
+	ctx context.Context, committer *ResourceRecoveryTaskConsumerWALCommitterV1,
+) error {
+	if committer == nil { return fmt.Errorf("nil WAL committer") }
+	if err := committer.validateStreamBinding(); err != nil { return err }
+	if committer.StreamID == "" { return nil }
+	validator, ok := committer.Coordination.(interface {
+		ValidateWALStreamIdentity(context.Context, string, string, string) error
+	})
+	if !ok { return fmt.Errorf("coordination committer does not support WAL stream identity validation") }
+	return validator.ValidateWALStreamIdentity(ctx, committer.StreamID, committer.WALInstanceID, committer.WALPath)
+}
+
 func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverBytes(
 	ctx context.Context,
 	data []byte,
@@ -71,6 +84,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) recoverBytes(
 	}
 	if ctx == nil { return report, fmt.Errorf("nil WAL recovery context") }
 	if err := ctx.Err(); err != nil { return report, err }
+	if err := validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(ctx, r.Committer); err != nil {
+		return report, fmt.Errorf("validate WAL recovery file identity: %w", err)
+	}
 
 	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
 	if err != nil {
@@ -134,6 +150,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 	}
 	if ctx == nil { return report, fmt.Errorf("nil WAL recovery context") }
 	if err := ctx.Err(); err != nil { return report, err }
+	if err := validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(ctx, r.Committer); err != nil {
+		return report, fmt.Errorf("validate WAL checkpoint file identity: %w", err)
+	}
 	checkpointer, ok := r.Committer.Coordination.(interface {
 		commitWALCheckpoint(context.Context, string, uint64, [32]byte) error
 		GetWALCheckpoint(context.Context, string) (ResourceRecoveryTaskConsumerWALCheckpointV1, bool, error)
