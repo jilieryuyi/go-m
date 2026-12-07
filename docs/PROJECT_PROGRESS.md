@@ -3985,3 +3985,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 
 - P10-445 CI observation: push run 14198 (`47763857285`) failed in all five jobs, including runner/artifact smoke. GitHub exposed no job steps or logs, so the cause remains unknown; no passing test result is claimed.
+
+
+## 2026-12-07 P10-465 WAL cleanup retirement replay
+
+- Added idempotent handling for an already-absent completed cleanup tombstone and a regression that repeats retirement while verifying the authoritative Manifest digest remains unchanged.
+- This is a narrow WAL lifecycle reliability improvement; it does not materially change whole-language capability coverage. Retain the prior estimate at approximately 38% (plausible range 33–43%, low confidence).
+- Cross-process cleanup contention, subprocess crash/restart tests, and exact-HEAD validation remain outstanding. No Go test or CI pass is claimed.
