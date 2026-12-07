@@ -5,7 +5,7 @@
 - Both parsers reserve nested operation-pair workspace before materializing each pair and check cancellation between entries.
 - Added outer operation-list budget regression tests for both operators; nested-pair reservations are performed before pair materialization.
 - Lazy execution, culture conversion, nullability, MissingField and lineage behavior were intentionally preserved.
-- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+- Exact-HEAD Actions run concluded failure for all five jobs, but returned job records have no executed steps and runner_id=0; source-level failure is not identified. Local gofmt, focused/full tests, race, vet, and fuzz remain unverified.
 
 ## P10-686 — Budgeted Table reorder and column-name transforms
 
