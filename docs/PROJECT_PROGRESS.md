@@ -1,3 +1,7 @@
+## P10-697 — RightSemi right-tail cancellation recovery
+
+Added a runtime regression for cancellation at the exact boundary between completing the left/probe scan and emitting the right-side tail for `JoinKind.RightSemi`. A probe source returns EOF while canceling its host context; the test verifies that EOF and the right-match bitmap remain durable, then retries with a healthy context and confirms that the matching right row is emitted once, the unmatched right row is omitted, and the tail cursor advances only on emission. This is test-only coverage; runtime behavior and `StandardLibraryVersion` are unchanged. The test commit is present; formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-696 — RightSemi probe cancellation and retry
 
 Added a runtime regression for cancellation while a lazy left-side join key is being evaluated in `JoinKind.RightSemi`. The test verifies that the canceled turn does not publish a partial match, that a healthy retry resumes the retained probe row without re-evaluating its key thunk, and that the matching right-side row is emitted exactly once from the right-semi result path. This is test-only coverage; no runtime behavior or `StandardLibraryVersion` changed. The test has been committed, but gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
