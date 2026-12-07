@@ -106,3 +106,53 @@ func TestTableViewTransformRowsCompositionReplaysPermanentSourceFailure(t *testi
 		t.Fatalf("source Next=%d Close=%d transform=%d, want 1/1/0", inner.nextCalls, inner.closeCalls, transformCalls)
 	}
 }
+
+func TestTableViewTransformRowsCompositionPublishesCompletedCallbackAfterCancellation(t *testing.T) {
+	source := tableViewTestSource(t)
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(72)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := &tableViewSingleRowCloseIterator{row: row}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := tableViewForComposition(t, source, rows)
+
+	host, cancel := context.WithCancel(context.Background())
+	transformCalls := 0
+	transform := FunctionValue(&NativeFunction{
+		Name: "test.composedCancelAfterTransform",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			transformCalls++
+			value, found, fieldErr := args[0].FieldWithContext("id", NewEvaluationContext())
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, errors.New("id field missing")
+			}
+			cancel()
+			return value, nil
+		},
+	})
+	result, err := tableTransformRows([]Value{TableValue(view), transform}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first demand error=%v, want cancellation", err)
+	}
+	got, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "72" {
+		t.Fatalf("retry item=%v err=%v, want 72", got, err)
+	}
+	if transformCalls != 1 || inner.nextCalls != 1 {
+		t.Fatalf("transform calls=%d source Next=%d, want 1/1", transformCalls, inner.nextCalls)
+	}
+}
