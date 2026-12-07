@@ -552,3 +552,59 @@ func TestListIteratorCloseReleasesCursorReferences(t *testing.T) {
 		t.Fatalf("Next after Close() = (ok=%v, err=%v), want (false, nil)", ok, err)
 	}
 }
+
+
+func TestListIteratorEOFReleasesStaticListAndContext(t *testing.T) {
+	context := NewEvaluationContext()
+	iterator, err := NewListIterator(ListValue(NumberFromInt64(3)), context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || !ok {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want one item", ok, err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("EOF Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if !iterator.exhausted || iterator.list.IsValid() || iterator.context != nil {
+		t.Fatalf("EOF retained iterator references: exhausted=%v list=%v context=%v",
+			iterator.exhausted, iterator.list, iterator.context)
+	}
+	if iterator.Remaining() != 0 {
+		t.Fatalf("Remaining after EOF = %d, want zero", iterator.Remaining())
+	}
+}
+
+func TestListIteratorDynamicEOFReleasesListAndContext(t *testing.T) {
+	context := NewEvaluationContext()
+	var sourceCalls int
+	generator := &listGeneratorData{}
+	generator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		sourceCalls++
+		return Value{}, false, nil
+	}
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("dynamic EOF Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if !iterator.exhausted || iterator.list.IsValid() || iterator.context != nil {
+		t.Fatalf("dynamic EOF retained iterator references: exhausted=%v list=%v context=%v",
+			iterator.exhausted, iterator.list, iterator.context)
+	}
+	if iterator.Remaining() != 0 {
+		t.Fatalf("dynamic Remaining after EOF = %d, want zero", iterator.Remaining())
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("dynamic source calls = %d, want one", sourceCalls)
+	}
+	// Repeated EOF reads must not restart the producer.
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("repeated EOF Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls after repeated EOF = %d, want one", sourceCalls)
+	}
+}
