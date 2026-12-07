@@ -1,3 +1,7 @@
+## P10-759 — Table.View right-side OnJoin key and join-kind contract
+
+Cover the right-side callback payload independently from the left-side test: side indicator, original input tables, receiving-view key list, and a non-inner join kind. Next add incompatible handler-result schema fallback and cancellation/retry coverage. Keep the local join as fallback and avoid claiming NestedJoin interception.
+
 # Development Plan
 
 ## Project objective
