@@ -178,7 +178,9 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("validate WAL manifest JSON keys: %w", err)
 	}
 	var manifest ResourceRecoveryTaskConsumerWALManifestV1
-	if err := json.Unmarshal(data, &manifest); err != nil { return manifest, fmt.Errorf("decode WAL manifest: %w", err) }
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&manifest); err != nil { return manifest, fmt.Errorf("decode WAL manifest: %w", err) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return manifest, fmt.Errorf("validate WAL manifest: %w", err) }
 	return manifest, nil
 }
