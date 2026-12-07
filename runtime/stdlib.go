@@ -875,7 +875,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"Record": {
 
-			stdlibFunction("Record.AddField", []string{"record", "field", "value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Record.AddField", []string{"record", "field", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text()
 				if !ok { return Value{}, ErrTypeMismatch }
 				fields, err := recordFieldThunks(a[0], ctx)
