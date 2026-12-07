@@ -1,3 +1,11 @@
+## P10-731 — Table.View callback cancellation regression coverage
+
+- Added two regressions for successful OnAccess/GetRows callbacks that cancel the consumer context.
+- OnAccess test verifies GetRows is not called until retry and the completed OnAccess callback is not replayed.
+- GetRows test verifies the validated table result is retained and GetRows is not replayed on a fresh-context retry.
+- Both tests assert successful row delivery and exact callback counts.
+- Test commit: `9820453`. GitHub Actions run `47934091937` reported all jobs failed immediately with no step summaries or retrievable logs; this is inconclusive, not a test result. Local Go tests were not run.
+
 ## P10-730 — Table.View callback cancellation commit boundaries
 
 - Successful `OnAccess` completion is committed before observing consumer cancellation, preventing a fresh-context retry from replaying a completed callback.
