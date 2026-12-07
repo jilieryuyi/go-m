@@ -340,9 +340,8 @@ func verifyWALRotationIntentOwnershipOrCompletedCleanupV1(
 
 var ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1 = errors.New("WAL rotation cleanup tombstone retirement durability is uncertain")
 
-// retireCompletedWALRotationCleanupUnderLifecycleLocksV1 removes a completed
-// tombstone only after the sidecar absence and exact target Manifest are
-// revalidated. The caller must hold retention, reader-gate, and rotation locks.
+// walRotationCleanupRetirementOpsV1 makes unlink and directory-sync
+// boundaries injectable for deterministic durability-failure tests.
 type walRotationCleanupRetirementOpsV1 struct {
 	remove   func(string) error
 	syncDir  func(string) error
