@@ -1,3 +1,7 @@
+## P10-638 — NestedJoin index capacity accounting
+
+Corrected a production accounting gap in eager NestedJoin: logical row-index entries were charged, but geometric slice capacity slack for hash buckets and composite fallback rows was not. The operator now reserves each append's entry plus growth slack before allocation, uses checked match-tracking and key-entry estimates, and reserves comparer ordinal storage with overflow-safe multiplication. Added helper tests. This is resource-accounting correctness, not a claim of increased M-language compatibility. Overall estimate remains approximately 38% (33–43%, low confidence); validation pending.
+
 ## P10-637 — Blocking table-operator composition budget regression
 
 Added an end-to-end GroupIncremental → Distinct → SortBy regression. The test checks output semantics and accounts for prior retained outputs, each new output allocation, and source row-validation charges, making temporary working-set leaks observable across operator boundaries. This improves runtime reliability rather than M grammar compatibility. Keep the overall estimate conservative at approximately 38% (33–43%, low confidence); no compatibility percentage increase is claimed. Exact-HEAD validation is pending.
