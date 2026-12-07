@@ -545,8 +545,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunctionWithOptional("Table.ToList", []string{"table", "combiner"}, []int{1}, tableToList),
 			stdlibFunction("Table.SelectRows", []string{"table", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				result, err := table.SelectRowsLazy(a[1])
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				result, err := tableViewApplyOperation(table, tableViewHandlerValue(table, "OnSelectRows"), a[1], ctx, func() (*Table, error) {
+					return table.SelectRowsLazy(a[1])
+				})
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
