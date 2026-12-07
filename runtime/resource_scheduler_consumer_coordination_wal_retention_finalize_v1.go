@@ -42,18 +42,48 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 		return fmt.Errorf("WAL retention directory must match Manifest directory")
 	}
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
-	if err != nil { return fmt.Errorf("acquire WAL retention finalization fence: %w",err) }
-	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
-	if err != nil { _ = fence.release(); return fmt.Errorf("acquire WAL finalization reader gate: %w",err) }
-	defer func(){ if e:=readerGate.Release();e!=nil{retErr=errors.Join(retErr,e)} }()
-	readerCount,err:=readerGate.ReaderCount()
-	if err!=nil{_ = readerGate.Release();_ = fence.release();return err}
-	if readerCount>0{_ = readerGate.Release();_ = fence.release();return fmt.Errorf("%w: %d",ErrResourceRecoveryTaskConsumerWALActiveReadersV1,readerCount)}
+	if err != nil {
+		return fmt.Errorf("acquire WAL retention finalization fence: %w", err)
+	}
+	fenceHeld := true
+	releaseFence := func() error {
+		if !fenceHeld {
+			return nil
+		}
+		fenceHeld = false
+		return fence.release()
+	}
 	defer func() {
-		if releaseErr := fence.release(); releaseErr != nil {
+		if releaseErr := releaseFence(); releaseErr != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("release WAL retention finalization fence: %w", releaseErr))
 		}
 	}()
+
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	if err != nil {
+		return fmt.Errorf("acquire WAL finalization reader gate: %w", err)
+	}
+	readerGateHeld := true
+	releaseReaderGate := func() error {
+		if !readerGateHeld {
+			return nil
+		}
+		readerGateHeld = false
+		return readerGate.Release()
+	}
+	defer func() {
+		if releaseErr := releaseReaderGate(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL finalization reader gate: %w", releaseErr))
+		}
+	}()
+
+	readerCount, err := readerGate.ReaderCount()
+	if err != nil {
+		return err
+	}
+	if readerCount > 0 {
+		return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount)
+	}
 
 	intent, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute)
 	if err != nil {
