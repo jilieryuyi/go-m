@@ -4080,3 +4080,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Reused the iterator's existing post-read cancellation/cursor-publication contract rather than adding duplicate buffering.
 - Overall project estimate remains approximately 38% (33–43%, low confidence). This is a narrow runtime reliability increment, not a major feature milestone.
 - Go formatting, focused/full tests, race, vet, and exact-HEAD CI are not verified.
+
+
+## 2026-12-07 P10-515 — Streaming slice retry coverage
+
+- Added cancellation/retry regression coverage for dynamic FirstN, Take, and Range offset traversal.
+- Confirmed current adapter cursor increments are placed after successful iterator reads; this milestone protects existing behavior with tests.
+- Overall project estimate remains approximately 38% (33–43%, low confidence). No feature-completion percentage increase is warranted from this focused reliability work.
+- Formatting, focused/full tests, race, vet, and exact-HEAD CI are unverified.
