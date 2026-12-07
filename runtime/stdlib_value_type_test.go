@@ -1694,3 +1694,66 @@ func TestValueMatchesTableTypeChecksCancellationBeforeOpeningIterator(t *testing
 	if !errors.Is(err, context.Canceled) { t.Fatalf("cancelled table type check error = %v, want context.Canceled", err) }
 	if calls != 0 { t.Fatalf("iterator factory calls = %d, want 0 after pre-cancelled context", calls) }
 }
+
+type p10481TypeCheckLifecycleIterator struct {
+	row Value
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *p10481TypeCheckLifecycleIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.nextErr != nil { return Value{}, false, it.nextErr }
+	if it.row.IsValid() {
+		row := it.row
+		it.row = Value{}
+		return row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p10481TypeCheckLifecycleIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestValueMatchesTableTypeJoinsTraversalAndCloseErrors(t *testing.T) {
+	traversalFailure := errors.New("type-check source traversal failed")
+	closeFailure := errors.New("type-check source cleanup failed")
+	source := &p10481TypeCheckLifecycleIterator{nextErr: traversalFailure, closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+	}}}
+	matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContext())
+	if matches || !errors.Is(checkErr, traversalFailure) || !errors.Is(checkErr, closeFailure) {
+		t.Fatalf("type check = (%v, %v), want false with traversal and cleanup causes", matches, checkErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once", source.closeCalls)
+	}
+}
+
+func TestValueMatchesTableTypeReturnsCloseErrorWhenRowDoesNotMatch(t *testing.T) {
+	closeFailure := errors.New("type-check mismatch cleanup failed")
+	row, err := RecordValue(RecordField{Name: "id", Value: TextValue("wrong")})
+	if err != nil { t.Fatal(err) }
+	source := &p10481TypeCheckLifecycleIterator{row: row, closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+	}}}
+	matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContext())
+	if matches || !errors.Is(checkErr, closeFailure) {
+		t.Fatalf("type check = (%v, %v), want false with cleanup cause", matches, checkErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once", source.closeCalls)
+	}
+}

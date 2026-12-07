@@ -1,3 +1,11 @@
+## P10-481 — Table type-check traversal and cleanup error composition
+
+- Added a lifecycle regression iterator with independent traversal and Close failures.
+- Verified a Table type check preserves both causes through the validating wrapper and the outer type-check cleanup.
+- Verified an ordinary row mismatch still surfaces a Close failure instead of silently returning a plain false result.
+- Asserted upstream Close is invoked exactly once in both cases.
+- Regression coverage only; no runtime implementation change is claimed. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
 ## P10-480 — Table type-check cancellation preflight and nil-context safety
 
 - Normalized nil evaluation contexts in the table-specific recursive type checker, matching the public value type-check entry point.
