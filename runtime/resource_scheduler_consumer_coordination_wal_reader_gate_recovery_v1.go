@@ -13,7 +13,14 @@ import (
 // RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1 removes a gate only
 // when its recorded process instance is proven stale. Legacy PID-only and
 // unverifiable lock records are deliberately retained.
-func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (recovered bool, retErr error) {
+func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (bool, error) {
+	return recoverFileResourceRecoveryTaskConsumerWALReaderGateWithSyncV1(directory, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+}
+
+func recoverFileResourceRecoveryTaskConsumerWALReaderGateWithSyncV1(directory string, syncDirectory func(string) error) (recovered bool, retErr error) {
+	if syncDirectory == nil {
+		return false, fmt.Errorf("nil WAL reader gate directory sync function")
+	}
 	if directory == "" {
 		return false, fmt.Errorf("empty WAL reader gate recovery directory")
 	}
@@ -38,7 +45,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (r
 	if errors.Is(err, os.ErrNotExist) {
 		// A prior recovery may have unlinked the gate but failed its directory
 		// sync. Repeating the barrier makes that operation crash-durable.
-		if syncErr := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); syncErr != nil {
+		if syncErr := syncDirectory(absolute); syncErr != nil {
 			return false, fmt.Errorf("sync WAL reader gate directory after recovery retry: %w", syncErr)
 		}
 		return false, nil
@@ -98,14 +105,14 @@ func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (r
 	}
 	if err := os.Remove(gatePath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if syncErr := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); syncErr != nil {
+			if syncErr := syncDirectory(absolute); syncErr != nil {
 				return false, fmt.Errorf("sync WAL reader gate directory after concurrent recovery: %w", syncErr)
 			}
 			return false, nil
 		}
 		return false, fmt.Errorf("remove stale WAL reader gate: %w", err)
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+	if err := syncDirectory(absolute); err != nil {
 		return true, fmt.Errorf("sync WAL reader gate directory after recovery: %w", err)
 	}
 	return true, nil
