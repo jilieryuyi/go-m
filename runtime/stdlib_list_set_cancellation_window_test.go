@@ -45,18 +45,18 @@ func TestListSetOperationsPublishIndexedOutputAfterCancellation(t *testing.T) {
 			for checkpoint := int32(1); checkpoint <= 32; checkpoint++ {
 				result := evaluateListExpressionWithSource(t, test.expression, test.source)
 				cancelContext := newCancelAfterErrContext(checkpoint)
-				value, ok, err := result.ListItem(NewEvaluationContextWithContext(cancelContext), 0)
+				value, err := result.ListItem(NewEvaluationContextWithContext(cancelContext), 0)
 				cancelContext.cancel()
 				if err != nil && !errors.Is(err, context.Canceled) {
 					t.Fatalf("checkpoint %d: first read error = %v; want cancellation or success", checkpoint, err)
 				}
-				if err == nil && (!ok || value.String() != "7") {
-					t.Fatalf("checkpoint %d: first read = %v, ok:%t; want 7", checkpoint, value, ok)
+				if err == nil && value.String() != "7" {
+					t.Fatalf("checkpoint %d: first read = %v; want 7", checkpoint, value)
 				}
 				if errors.Is(err, context.Canceled) {
-					retried, retryOK, retryErr := result.ListItem(NewEvaluationContext(), 0)
-					if retryErr != nil || !retryOK || retried.String() != "7" {
-						t.Fatalf("checkpoint %d: retry = %v, ok:%t err:%v; want published 7", checkpoint, retried, retryOK, retryErr)
+					retried, retryErr := result.ListItem(NewEvaluationContext(), 0)
+					if retryErr != nil || retried.String() != "7" {
+						t.Fatalf("checkpoint %d: retry = %v err:%v; want published 7", checkpoint, retried, retryErr)
 					}
 				}
 			}
