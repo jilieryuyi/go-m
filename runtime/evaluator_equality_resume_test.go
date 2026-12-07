@@ -54,6 +54,59 @@ func TestValueEqualityStateResumesAfterNestedListCancellation(t *testing.T) {
 	}
 }
 
+func TestValueEqualityTransfersPendingStackReservationAcrossRetry(t *testing.T) {
+	firstHost, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCalls, rightCalls := 0, 0
+	left := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			leftCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		}),
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			leftCalls++
+			cancel()
+			return ListValue(NumberFromInt64(2)), nil
+		}),
+	})
+	right := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			rightCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		}),
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			rightCalls++
+			return ListValue(NumberFromInt64(2)), nil
+		}),
+	})
+	state := newValueEqualityState(left, right)
+	first := NewEvaluationContextWithContext(firstHost)
+	if equal, err := state.Next(first); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() == 0 || state.pendingReservation.Context() != first {
+		t.Fatal("pending equality frames were not retained by the first context")
+	}
+	retained := state.pendingReservation.Bytes()
+	if first.BytesConsumed() != retained {
+		t.Fatalf("first context charge=%d, want retained stack charge %d", first.BytesConsumed(), retained)
+	}
+
+	second := NewEvaluationContext()
+	if equal, err := state.Next(second); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if first.BytesConsumed() != 0 || second.BytesConsumed() != 0 {
+		t.Fatalf("charges after completion: first=%d second=%d, want both refunded", first.BytesConsumed(), second.BytesConsumed())
+	}
+	if state.pendingReservation != nil || state.pending != nil {
+		t.Fatal("completed equality retained its stack reservation or frames")
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("thunk calls = (%d, %d), want (2, 2)", leftCalls, rightCalls)
+	}
+}
+
 func TestDistinctFallbackResumesNestedEqualityAfterCancellation(t *testing.T) {
 	firstCalls := 0
 	secondCalls := 0
@@ -210,8 +263,8 @@ func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.
 	if equal, err := state.Next(retry); err != nil || !equal {
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
-	if got, want := retry.BytesConsumed(), int64(2)*valueEqualityPairRetainedBytes; got < want {
-		t.Fatalf("retry byte accounting = %d, want at least %d", got, want)
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("completed equality retained %d stack bytes, want all frame reservations released", got)
 	}
 }
 
