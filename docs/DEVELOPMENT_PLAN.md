@@ -6920,3 +6920,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Preserve pre-invocation cancellation checks and ordinary non-generator native/closure cancellation semantics.
 3. Cover typed native callbacks and typed M closures where result validation interacts with cancellation.
 4. Validate P10-539 nested M-source cancellation, row/byte budget retry, and same-index concurrency with exact-HEAD tests, race detector, and CI.
+
+
+## P10-540 — Scoped cancellation lifecycle and typed callback coverage
+
+1. Test that ordinary NativeFunction and Closure calls still surface cancellation after callback completion.
+2. Test that a callback running inside the generator's scoped deferral can return a successful value for state-machine commit.
+3. Test typed NativeFunction and typed M Closure return validation under that scope.
+4. Assert deferral restoration after success, returned error, and panic, and assert repeated restore is harmless.
+5. Run exact-HEAD formatting, focused tests, full tests, race, vet, and CI; do not close the item until the actual command results are available.
