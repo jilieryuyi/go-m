@@ -1,3 +1,12 @@
+## P10-768 — Table.View cancellation precedence across callback forms
+
+- Added closure-backed GetRows panic/cancellation/fresh-context retry coverage.
+- Added M Error value plus cancellation precedence and retry coverage.
+- Added control coverage proving a non-canceled handler panic remains a cached permanent failure.
+- Regression-only; no production code/API/dependency/StandardLibraryVersion change.
+- Test commit: `3cdadb7`; task record: `docs/P10-768.md`.
+- gofmt, focused/full tests, race, vet, fuzz, benchmarks, and exact-HEAD Actions remain unverified.
+
 ## P10-767 — Preserve cancellation across Table.View handler panics
 
 - Recovered handler panics now yield the consumer context error when cancellation is already active, keeping the iterator retryable; otherwise the panic remains a permanent handler failure.
