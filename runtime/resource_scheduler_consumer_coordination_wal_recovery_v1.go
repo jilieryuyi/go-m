@@ -18,6 +18,15 @@ type ResourceRecoveryTaskConsumerWALReplayTargetV1 struct {
 
 // ResourceRecoveryTaskConsumerWALReplayResolverV1 resolves an opaque WAL frame
 // to its original effect identity and ownership token.
+//
+// The resolver MUST be deterministic across process restarts for a given
+// durable frame. It must recover the original EffectID and ownership epoch,
+// not substitute the currently active owner or generate a new effect identity.
+// Applications should derive this information from immutable frame payload
+// fields or a durable, versioned lookup keyed by the frame's stable identity.
+// If this mapping changes after a commit, recovery detects the conflict; if it
+// changes before the first commit, the application resolver is the authority
+// and must preserve the original mapping itself.
 type ResourceRecoveryTaskConsumerWALReplayResolverV1 func(
 	ResourceRecoveryTaskConsumerWALFrameV1,
 ) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error)
