@@ -5,9 +5,27 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
+
+
+func tableJoinProbeKeyCacheBytes(keyCount int) (int64, error) {
+	if keyCount < 0 {
+		return 0, fmt.Errorf("negative composite key cache length: %d", keyCount)
+	}
+	// The cache owns a Value slot and a ready flag per key, plus a pair of
+	// slice allocation headers. Derive the Value slot from the actual runtime
+	// representation instead of assuming a fixed architecture-dependent size.
+	perKey := int64(unsafe.Sizeof(Value{})) + int64(unsafe.Sizeof(bool(false)))
+	perKey += 2 * int64(unsafe.Sizeof(uintptr(0)))
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if perKey <= 0 || int64(keyCount) > maxInt64/perKey {
+		return 0, fmt.Errorf("composite key cache size overflow")
+	}
+	return int64(keyCount) * perKey, nil
+}
 
 // JoinLazy buffers the right/build side and streams the left/probe side.
 // The build side is initialized on first Next, not when this plan is created.
@@ -421,12 +439,12 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
-		const cacheEntryBytes int64 = 32
-		if int64(len(it.leftKeys)) > int64(^uint64(0)>>1)/cacheEntryBytes {
-			return fmt.Errorf("Table.Join left row %d composite key cache size overflow", it.leftIndex-1)
+		cacheBytes, sizeErr := tableJoinProbeKeyCacheBytes(len(it.leftKeys))
+		if sizeErr != nil {
+			return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, sizeErr)
 		}
 		reservation := newRetainedByteReservation(ctx)
-		if reserveErr := reservation.Reserve(int64(len(it.leftKeys)) * cacheEntryBytes); reserveErr != nil {
+		if reserveErr := reservation.Reserve(cacheBytes); reserveErr != nil {
 			return fmt.Errorf("Table.Join left row %d composite key cache: %w", it.leftIndex-1, reserveErr)
 		}
 		// Allocate cache slots only. Later key fields must remain lazy until
