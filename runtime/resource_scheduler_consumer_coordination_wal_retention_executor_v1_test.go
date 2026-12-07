@@ -54,3 +54,36 @@ func TestWALRetentionExecutorV1RejectsActiveReaderLease(t *testing.T) {
 		t.Fatalf("retention fence leaked after refusing active reader: %v", statErr)
 	}
 }
+
+func TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync(t *testing.T) {
+	dir := t.TempDir()
+	intent := validWALRetentionIntentForTestV1()
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionCommittedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	intentPath := filepath.Join(dir, ".wal-retention.intent.json")
+	syncErr := errors.New("injected retirement directory sync failure")
+	calls := 0
+	err := retireCommittedWALRetentionIntentV1(dir, func(string) error {
+		calls++
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("retirement did not propagate directory sync failure: %v", err)
+	}
+	if _, statErr := os.Stat(intentPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("committed intent should already be unlinked: %v", statErr)
+	}
+
+	err = retireCommittedWALRetentionIntentV1(dir, func(string) error {
+		calls++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("retry after successful unlink did not complete directory sync: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("directory sync called %d times, want 2", calls)
+	}
+}
