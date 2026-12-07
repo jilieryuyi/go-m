@@ -431,3 +431,74 @@ func TestLoadWALRotationIntentV1RejectsNonRegularFile(t *testing.T) {
 		t.Fatal("rotation intent loader accepted a directory")
 	}
 }
+
+
+func TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	initial := testWALRotationIntentV1(t)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, initial); err != nil {
+		t.Fatal(err)
+	}
+	next := initial
+	next.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	next.UpdatedAt = initial.UpdatedAt.Add(time.Second)
+
+	injected := fmt.Errorf("injected directory sync uncertainty")
+	ops := defaultWALRotationIntentFileOpsV1()
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return nil, injected
+	}
+	got := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	if !errors.Is(got, ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1) ||
+		!errors.Is(got, injected) {
+		t.Fatalf("expected durability-uncertain result preserving cause, got %v", got)
+	}
+
+	// Rename is the visibility point. Even though directory durability was
+	// uncertain, the next process must observe either the old or new complete
+	// record, never a partially written JSON document.
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatalf("load after uncertain publication: %v", err)
+	}
+	if loaded.Phase != next.Phase || loaded.RotationID != next.RotationID {
+		t.Fatalf("unexpected visible intent after uncertain publication: %+v", loaded)
+	}
+
+	// Retrying the exact transition must be idempotent and complete the
+	// directory sync without regressing the already visible phase.
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, next); err != nil {
+		t.Fatalf("retry after uncertain publication: %v", err)
+	}
+	reloaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Phase != ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1 {
+		t.Fatalf("retry regressed or lost published phase: %+v", reloaded)
+	}
+}
+
+func TestWALRotationIntentV1IgnoresOrphanedTempFiles(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := testWALRotationIntentV1(t)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	orphan := filepath.Join(dir, ".wal-rotation.intent-orphan.tmp")
+	if err := os.WriteFile(orphan, []byte(`{"phase":"committed","corrupt":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatalf("orphaned temp file affected authoritative intent load: %v", err)
+	}
+	if loaded.RotationID != intent.RotationID || loaded.Phase != intent.Phase {
+		t.Fatalf("orphaned temp file replaced authoritative intent: %+v", loaded)
+	}
+	if _, err := os.Stat(orphan); err != nil {
+		t.Fatalf("loader unexpectedly removed orphaned temp file: %v", err)
+	}
+}
