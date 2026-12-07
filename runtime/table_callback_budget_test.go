@@ -358,3 +358,26 @@ func TestMatchingRowsDynamicRuleCapacityReservedBeforeForcingFields(t *testing.T
 		t.Fatalf("bytes consumed = %d, want criteria column reservation %d", got, columnBytes)
 	}
 }
+
+
+func TestMatchingRowsReservesReplacementInputSlotBeforeNormalization(t *testing.T) {
+	old := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	replacement := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	columnBytes := int64(unsafe.Sizeof(""))
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	replacementSlotBytes := int64(unsafe.Sizeof(Value{}))
+	ctx := NewEvaluationContextWithLimits(nil, 10, columnBytes+ruleBytes+replacementSlotBytes-1)
+	_, err := prepareMatchingRowRules(
+		[]TableColumn{{Name: "id"}},
+		[]Value{ListValue(old, replacement)},
+		TextValue("id"),
+		true,
+		ctx,
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("replacement preparation error = %v, want byte-limit error", err)
+	}
+	if got, want := ctx.BytesConsumed(), columnBytes+ruleBytes; got != want {
+		t.Fatalf("bytes consumed before rejected replacement input slot = %d, want %d", got, want)
+	}
+}
