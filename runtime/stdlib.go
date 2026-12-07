@@ -887,64 +887,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 				fields = append(fields, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })})
 				return lazyRecordValue(fields), nil
 			}),
-			stdlibFunction("Record.RemoveFields", []string{"record", "fields"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				names, err := textListOrSingle(a[1], ctx)
-				if err != nil { return Value{}, err }
-				remove := make(map[string]struct{}, len(names))
-				for _, name := range names { remove[name] = struct{}{} }
-				fields, err := recordFieldThunks(a[0])
-				if err != nil { return Value{}, err }
-				out := make([]LazyRecordField, 0, len(fields))
-				for _, field := range fields {
-					if _, found := remove[field.Name]; !found { out = append(out, field) }
-				}
-				return lazyRecordValue(out), nil
-			}),
-			stdlibFunction("Record.SelectFields", []string{"record", "fields"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				names, err := textListOrSingle(a[1], ctx)
-				if err != nil { return Value{}, err }
-				fields, err := recordFieldThunks(a[0])
-				if err != nil { return Value{}, err }
-				byName := make(map[string]LazyRecordField, len(fields))
-				for _, field := range fields { byName[field.Name] = field }
-				out := make([]LazyRecordField, 0, len(names))
-				seen := make(map[string]struct{}, len(names))
-				for _, name := range names {
-					if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.SelectFields: duplicate field %q", name) }
-					seen[name] = struct{}{}
-					field, found := byName[name]
-					if !found { return Value{}, fmt.Errorf("Record.SelectFields: field %q not found", name) }
-					out = append(out, field)
-				}
-				return lazyRecordValue(out), nil
-			}),
-			stdlibFunction("Record.RenameFields", []string{"record", "renames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				pairs, err := a[1].ListWithContext(ctx)
-				if err != nil { return Value{}, err }
-				fields, err := recordFieldThunks(a[0])
-				if err != nil { return Value{}, err }
-				index := make(map[string]int, len(fields))
-				for i, field := range fields { index[field.Name] = i }
-				renamed := make(map[string]struct{}, len(pairs))
-				for i, pair := range pairs {
-					values, pairErr := pair.ListWithContext(ctx)
-					if pairErr != nil || len(values) != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
-					oldName, oldOK := values[0].Text()
-					newName, newOK := values[1].Text()
-					if !oldOK || !newOK { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
-					fieldIndex, found := index[oldName]
-					if !found { return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName) }
-					if _, duplicate := renamed[oldName]; duplicate { return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName) }
-					renamed[oldName] = struct{}{}
-					fields[fieldIndex].Name = newName
-				}
-				outputNames := make(map[string]struct{}, len(fields))
-				for _, field := range fields {
-					if _, duplicate := outputNames[field.Name]; duplicate { return Value{}, fmt.Errorf("Record.RenameFields: duplicate output field %q", field.Name) }
-					outputNames[field.Name] = struct{}{}
-				}
-				return lazyRecordValue(fields), nil
-			}),
+			stdlibFunction("Record.RemoveFields", []string{"record", "fields"}, nil, recordRemoveFields),
+			stdlibFunction("Record.SelectFields", []string{"record", "fields"}, nil, recordSelectFields),
+			stdlibFunction("Record.RenameFields", []string{"record", "renames"}, nil, recordRenameFields),
 			stdlibFunction("Record.Combine", []string{"records"}, listUnary, recordCombine),
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
