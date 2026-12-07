@@ -147,6 +147,10 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				return Value{}, false, nil
 			}
 			membership[membershipIndex] = builders[membershipIndex].set
+			// Transfer ownership of the completed index to membership. Keeping
+			// the map in both slices retains a second reference for the entire
+			// lifetime of the streamed result, even though the builder is done.
+			builders[membershipIndex].set = listValueSet{}
 			membershipIndex++
 		}
 
