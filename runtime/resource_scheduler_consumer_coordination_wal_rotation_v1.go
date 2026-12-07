@@ -104,18 +104,8 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		return zero, fmt.Errorf("acquire durable active WAL rotation fence: %w", err)
 	}
 	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release active WAL rotation fence: %w", releaseErr)); result = zero } }()
-	info, err := os.Lstat(activePath)
-	if err != nil { return zero, fmt.Errorf("stat active WAL segment: %w", err) }
-	if !info.Mode().IsRegular() { return zero, fmt.Errorf("active WAL segment is not a regular file") }
-	activeFile, err := os.OpenFile(activePath, os.O_RDWR, 0600)
-	if err != nil { return zero, fmt.Errorf("open active WAL segment for sealing: %w", err) }
-	defer activeFile.Close()
-	openedInfo, statErr := activeFile.Stat()
-	if statErr != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
-		_ = activeFile.Close()
-		if statErr != nil { return zero, fmt.Errorf("stat active WAL segment before sealing: %w", statErr) }
-		return zero, fmt.Errorf("active WAL segment identity changed before sealing")
-	}
+	activeFile, _, err := openVerifiedRegularWALFileV1(activePath, "active WAL segment")
+	if err != nil { return zero, err }
 	data, err := io.ReadAll(activeFile)
 	if err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("read active WAL segment: %w", err) }
 	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
