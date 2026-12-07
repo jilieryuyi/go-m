@@ -82,14 +82,23 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		if cleanup.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
 			return zero, fmt.Errorf("pending WAL rotation ownership cleanup must be replayed before starting another rotation")
 		}
+		// If the previous intent unlink failed after its tombstone was
+		// persisted, the committed intent still needs retirement. Do that
+		// while the matching SidecarRemoved tombstone is available: clearing
+		// the intent validates this durable proof and must not be attempted
+		// after the tombstone itself has been retired.
+		if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
+			return zero, fmt.Errorf("retire previous committed WAL rotation intent before cleanup tombstone: %w", err)
+		}
 		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, directory, store); err != nil {
 			return zero, fmt.Errorf("retire completed prior WAL ownership cleanup before rotation: %w", err)
 		}
-	} else if !errors.Is(cleanupErr, os.ErrNotExist) {
+	} else if errors.Is(cleanupErr, os.ErrNotExist) {
+		if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
+			return zero, fmt.Errorf("retire previous committed WAL rotation intent: %w", err)
+		}
+	} else {
 		return zero, fmt.Errorf("inspect pending WAL rotation ownership cleanup before rotation: %w", cleanupErr)
-	}
-	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, store); err != nil {
-		return zero, fmt.Errorf("retire previous committed WAL rotation intent: %w", err)
 	}
 	if current.ActiveSegmentID == "" { return zero, fmt.Errorf("WAL manifest has no active segment to rotate") }
 	if sealedID != current.ActiveSegmentID {
