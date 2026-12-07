@@ -68,6 +68,7 @@ See:
 - [P10-134 — Atomic lock-path claim during release](docs/P10-134.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+- [P10-497 — Lazy List.Generate state machine](docs/P10-497.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-466 — Fresh-process replay of Prepared WAL cleanup](docs/P10-466.md)
