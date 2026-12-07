@@ -121,3 +121,21 @@ func TestRecoverWALLockV1ReportsFinalDirectorySyncFailure(t *testing.T) {
 	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after removal: %v",err)}
 	if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine evidence missing: %v",err)}
 }
+
+func TestRecoverWALLockV1QuarantinesPIDReuseAndBootMismatch(t *testing.T) {
+	for _,tc:=range []struct{name string; identity resourceRecoveryTaskConsumerWALProcessIdentityV1; want ResourceRecoveryTaskConsumerWALLockOwnerStateV1}{
+		{name:"pid reused",identity:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:4242,StartTicks:200,BootID:testResourceRecoveryTaskConsumerWALBootIDV1,State:'S'},want:ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1},
+		{name:"boot mismatch",identity:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:4242,StartTicks:100,BootID:"fedcba98-7654-3210-fedc-ba9876543210",State:'S'},want:ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1},
+	}{
+		t.Run(tc.name,func(t *testing.T){
+			dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+			reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return tc.identity,nil}
+			report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+			if report.State!=tc.want{t.Fatalf("state=%q want=%q",report.State,tc.want)}
+			quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);if err!=nil{t.Fatal(err)}
+			if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine missing: %v",err)}
+			if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains: %v",err)}
+		})
+	}
+}
