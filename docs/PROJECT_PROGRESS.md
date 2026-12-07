@@ -1,3 +1,7 @@
+## P10-548 — List membership quantifiers
+
+Implemented the structural-equality forms of `List.ContainsAll` and `List.ContainsAny`, including lazy traversal, early termination, generated source lists, and iterator cleanup. Optional equation criteria remain future work. This bounded standard-library increment does not justify changing the conservative whole-project estimate (approximately 38%, range 33–43%, low confidence). Exact-HEAD Go validation and CI remain unverified.
+
 ## P10-547 — List predicate quantifiers
 
 Added streaming `List.MatchesAll` and `List.MatchesAny`, including M-source coverage for short-circuiting, empty-list identities, generated input, and error boundaries. This is a bounded standard-library increment; retain the conservative whole-project estimate at approximately 38% (33–43%, low confidence). It does not justify a percentage increase before broader specification and differential-conformance audits. Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
