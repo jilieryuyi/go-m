@@ -477,3 +477,37 @@ func TestListValueSetFingerprintBudgetFailureDoesNotPublishIndexEntry(t *testing
 		t.Fatalf("bytes consumed = %d, want only 128-byte fingerprint scratch", got)
 	}
 }
+
+
+func TestListValueSetLazyCompositeGrowthBudgetsBothSlicesAtomically(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		return Value{}, false, nil
+	}
+	value := Value{kind: KindList, listGenerator: generator}
+	growthBytes := int64(2) * int64(unsafe.Sizeof(Value{}))
+	entryBytes := int64(24)
+	limited := NewEvaluationContextWithLimits(nil, 10, entryBytes+growthBytes-1)
+	set := &listValueSet{}
+	if err := set.addWithContext(value, limited, "lazy composite growth"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("insert below dual-slice budget = %v, want byte-limit error", err)
+	}
+	if len(set.composites) != 0 || cap(set.composites) != 0 ||
+		len(set.lazyComposites) != 0 || cap(set.lazyComposites) != 0 {
+		t.Fatalf("failed insertion mutated slices: composites=%d/%d lazy=%d/%d",
+			len(set.composites), cap(set.composites), len(set.lazyComposites), cap(set.lazyComposites))
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, entryBytes+growthBytes)
+	if err := set.addWithContext(value, allowed, "lazy composite growth"); err != nil {
+		t.Fatalf("insert with exact dual-slice budget: %v", err)
+	}
+	if len(set.composites) != 1 || cap(set.composites) != 1 ||
+		len(set.lazyComposites) != 1 || cap(set.lazyComposites) != 1 {
+		t.Fatalf("successful insertion slices: composites=%d/%d lazy=%d/%d; want 1/1 each",
+			len(set.composites), cap(set.composites), len(set.lazyComposites), cap(set.lazyComposites))
+	}
+	if got := allowed.BytesConsumed(); got != entryBytes+growthBytes {
+		t.Fatalf("charged bytes = %d, want %d", got, entryBytes+growthBytes)
+	}
+}
