@@ -1,3 +1,10 @@
+## P10-499 — List element accessors
+
+- Added and registered `List.First(list, optional default)`, `List.Last(list, optional default)`, and zero-based `List.Item(list, index)`.
+- First and Item delegate to lazy indexed access; First does not force a generated list's tail. Last completes a dynamic list to determine its final index, then reads that item.
+- Added tests for optional defaults, explicit null elements, generated-list access, invalid types/indices, and empty-list errors.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
+
 ## P10-498 CI observation
 
 - Push workflow run 14479 (`47792454045`) for the P10-498 documentation/status HEAD completed with all five jobs marked failure: pinned Unicode validation, runner/artifact smoke, unit tests, lexer/parser fuzz, and static/race.
