@@ -4067,3 +4067,8 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Repaired the predicate Skip adapter's active-context reference and added cancellation-safe pending-item/predicate-result regression tests.
 - Whole-project estimate remains approximately 38% (33–43%, low confidence); this is a targeted List runtime correctness fix.
 - Go formatting, focused/full tests, race, vet, and exact-HEAD CI have not been verified.
+
+
+### CI note for P10-513
+
+- Exact recorded HEAD has a completed failing GitHub Actions run (`47802682914`); all five jobs are marked failed, but job steps/logs are unavailable (BlobNotFound). Root cause remains unknown and no test success is claimed.
