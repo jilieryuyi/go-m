@@ -79,6 +79,7 @@ See:
 - [P10-505 — List generator terminal-state regression coverage](docs/P10-505.md)
 - [P10-506 — Prefix concurrency and nested cancellation](docs/P10-506.md)
 - [P10-507 — Streaming adapter source lifecycle](docs/P10-507.md)
+- [P10-508 — Bounded List view iterator cleanup](docs/P10-508.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
 - [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-466 — Fresh-process replay of Prepared WAL cleanup](docs/P10-466.md)
