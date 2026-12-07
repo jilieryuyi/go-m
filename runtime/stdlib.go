@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -269,38 +270,68 @@ func NewStandardLibrary() (map[string]Value, error) {
 					}
 				}
 				outer, err := NewListIterator(a[0], ctx)
-					if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
+				if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
 				var inner *ListIterator
 				var outerIndex int64
 				generator := &listGeneratorData{}
 				generator.next = func(callCtx *EvaluationContext, _ int64) (Value, bool, error) {
 					for {
+						if callCtx == nil { callCtx = NewEvaluationContext() }
 						if inner != nil {
 							item, ok, nextErr := inner.NextWithContext(callCtx)
-							if nextErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d: %w", outerIndex-1, nextErr) }
+							if nextErr != nil {
+								wrapped := fmt.Errorf("List.Combine input %d: %w", outerIndex-1, nextErr)
+								if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+								return Value{}, false, finishListStreamIterators(&inner, &outer, wrapped, "List.Combine")
+							}
 							if ok { return item, true, nil }
-							inner = nil
+							if closeErr := finishListStreamIterator(&inner, nil, "List.Combine inner"); closeErr != nil {
+								return Value{}, false, finishListStreamIterator(&outer, closeErr, "List.Combine outer")
+							}
 						}
 						segment, ok, nextErr := outer.NextWithContext(callCtx)
-						if nextErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d: %w", outerIndex, nextErr) }
-						if !ok { return Value{}, false, nil }
+						if nextErr != nil {
+							wrapped := fmt.Errorf("List.Combine input %d: %w", outerIndex, nextErr)
+							if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+							return Value{}, false, finishListStreamIterator(&outer, wrapped, "List.Combine outer")
+						}
+						if !ok {
+							if closeErr := finishListStreamIterator(&outer, nil, "List.Combine outer"); closeErr != nil { return Value{}, false, closeErr }
+							return Value{}, false, nil
+						}
 						segmentIterator, iteratorErr := NewListIterator(segment, callCtx)
-						if iteratorErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d must be a list: %w", outerIndex, iteratorErr) }
+						if iteratorErr != nil {
+							wrapped := fmt.Errorf("List.Combine input %d must be a list: %w", outerIndex, iteratorErr)
+							return Value{}, false, finishListStreamIterator(&outer, wrapped, "List.Combine outer")
+						}
 						outerIndex++
 						inner = segmentIterator
 					}
 				}
-				return Value{kind:KindList, listGenerator:generator}, nil
+				return Value{kind: KindList, listGenerator: generator}, nil
 			}),
 			stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				sources, err := a[0].ListWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Zip input list: %w", err) }
 				if len(sources) == 0 { return ListValue(), nil }
 				iterators := make([]*ListIterator, len(sources))
+				closeIterators := func(terminalErr error) error {
+					result := terminalErr
+					for index := range iterators {
+						if iterators[index] == nil { continue }
+						if closeErr := iterators[index].Close(); closeErr != nil {
+							result = errors.Join(result, fmt.Errorf("List.Zip input %d iterator close: %w", index, closeErr))
+						}
+						iterators[index] = nil
+					}
+					return result
+				}
 				limit := int64(-1)
 				for sourceIndex, source := range sources {
 					iterator, iteratorErr := NewListIterator(source, ctx)
-					if iteratorErr != nil { return Value{}, fmt.Errorf("List.Zip input %d must be a list: %w", sourceIndex, iteratorErr) }
+					if iteratorErr != nil {
+						return Value{}, closeIterators(fmt.Errorf("List.Zip input %d must be a list: %w", sourceIndex, iteratorErr))
+					}
 					iterators[sourceIndex] = iterator
 					if remaining := iterator.Remaining(); remaining >= 0 && (limit < 0 || remaining < limit) { limit = remaining }
 				}
@@ -315,16 +346,22 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if limit >= 0 && index >= limit {
 						finished = true
 						for i := range pending { pending[i] = Value{}; hasPending[i] = false }
-						return Value{}, false, nil
+						return Value{}, false, closeIterators(nil)
 					}
 					for sourceIndex, iterator := range iterators {
 						if hasPending[sourceIndex] { continue }
+						if iterator == nil { finished = true; return Value{}, false, closeIterators(nil) }
 						item, ok, nextErr := iterator.NextWithContext(callCtx)
-						if nextErr != nil { return Value{}, false, fmt.Errorf("List.Zip input %d item %d: %w", sourceIndex, index, nextErr) }
+						if nextErr != nil {
+							wrapped := fmt.Errorf("List.Zip input %d item %d: %w", sourceIndex, index, nextErr)
+							if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+							finished = true
+							return Value{}, false, closeIterators(wrapped)
+						}
 						if !ok {
 							finished = true
 							for i := range pending { pending[i] = Value{}; hasPending[i] = false }
-							return Value{}, false, nil
+							return Value{}, false, closeIterators(nil)
 						}
 						pending[sourceIndex] = item
 						hasPending[sourceIndex] = true
