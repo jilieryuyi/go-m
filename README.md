@@ -1,3 +1,4 @@
+- [P10-763 — Table.View OnJoin permanent and transient error classification](docs/P10-763.md)
 - [P10-762 — Table.View OnJoin cancellation guards around fallback preparation](docs/P10-762.md)
 - [P10-761 — Table.View OnJoin cancellation and fresh-context retry](docs/P10-761.md)
 - [P10-760 — Table.View OnJoin incompatible-schema fallback](docs/P10-760.md)
