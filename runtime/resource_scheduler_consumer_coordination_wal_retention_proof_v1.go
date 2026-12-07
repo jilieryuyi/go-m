@@ -31,6 +31,7 @@ type resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1 interface {
 // Index one immutable coordination snapshot once so proof verification is
 // O(effects + frames), rather than rescanning every effect for every frame.
 type resourceRecoveryTaskConsumerWALEffectKeyV1 struct {
+	streamID string
 	groupID string
 	taskID string
 	sequence uint64
@@ -49,7 +50,9 @@ func newResourceRecoveryTaskConsumerWALEffectIndexV1(
 	}
 	for i := range effects {
 		effect := &effects[i]
+		if effect.WALStreamID != streamID { continue }
 		key := resourceRecoveryTaskConsumerWALEffectKeyV1{
+			streamID: streamID,
 			groupID: effect.GroupID,
 			taskID: effect.TaskID,
 			sequence: effect.WALSequence,
@@ -67,10 +70,12 @@ func newResourceRecoveryTaskConsumerWALEffectIndexV1(
 }
 
 func (index resourceRecoveryTaskConsumerWALEffectIndexV1) lookup(
+	streamID string,
 	token ResourceRecoveryTaskConsumerOwnershipToken,
 	sequence uint64,
 ) (*ResourceRecoveryTaskConsumerFencedEffect, bool) {
 	key := resourceRecoveryTaskConsumerWALEffectKeyV1{
+		streamID: streamID,
 		groupID: token.GroupID,
 		taskID: token.TaskID,
 		sequence: sequence,
@@ -90,6 +95,7 @@ func validateResourceRecoveryTaskConsumerWALReverseEffectsV1(
 	effects []ResourceRecoveryTaskConsumerFencedEffect,
 	observedTasks map[resourceRecoveryTaskConsumerTaskKey]struct{},
 	matched map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{},
+	streamID string,
 	afterSequence, throughSequence uint64,
 ) error {
 	for i := range effects {
@@ -169,7 +175,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 		taskKey := resourceRecoveryTaskConsumerTaskKey{groupID: target.Token.GroupID, taskID: target.Token.TaskID}
 		observedTasks[taskKey] = struct{}{}
 
-		committed, duplicate := effectIndex.lookup(target.Token, frame.Sequence)
+		committed, duplicate := effectIndex.lookup(r.Committer.StreamID, target.Token, frame.Sequence)
 		if duplicate {
 			return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID)
 		}
@@ -183,7 +189,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 			!bytes.Equal(committed.Payload, frame.Payload) {
 			return proof, fmt.Errorf("WAL sequence %d does not match its authoritative effect", frame.Sequence)
 		}
-		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence}] = struct{}{}
+		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{streamID: r.Committer.StreamID, groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence}] = struct{}{}
 		verified++
 		if frame.Sequence == checkpoint.ThroughSequence {
 			checkpointFound = true
@@ -193,7 +199,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 		}
 	}
 	if !checkpointFound { return proof, fmt.Errorf("WAL does not contain checkpoint sequence %d", checkpoint.ThroughSequence) }
-	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(snapshot.Effects, observedTasks, matchedEffects, 0, checkpoint.ThroughSequence); err != nil {
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(snapshot.Effects, observedTasks, matchedEffects, r.Committer.StreamID, 0, checkpoint.ThroughSequence); err != nil {
 		return proof, fmt.Errorf("reverse-audit coordination effects against WAL prefix: %w", err)
 	}
 
@@ -286,7 +292,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 		}
 		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence}] = struct{}{}
 	}
-	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(snapshot.Effects, observedTasks, matchedEffects, anchor.ThroughSequence, checkpoint.ThroughSequence); err != nil {
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(snapshot.Effects, observedTasks, matchedEffects, r.Committer.StreamID, anchor.ThroughSequence, checkpoint.ThroughSequence); err != nil {
 		return proof, fmt.Errorf("reverse-audit coordination effects against retained WAL suffix: %w", err)
 	}
 	proof = ResourceRecoveryTaskConsumerWALRetentionProofV1{
