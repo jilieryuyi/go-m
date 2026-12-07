@@ -223,13 +223,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 			return proof, fmt.Errorf("invalid owner for WAL sequence %d: %w", frame.Sequence, err)
 		}
 		if target.EffectID == "" { return proof, fmt.Errorf("empty effect ID for WAL sequence %d", frame.Sequence) }
-		var committed *ResourceRecoveryTaskConsumerFencedEffect
-		for i := range snapshot.Effects {
-			effect := &snapshot.Effects[i]
-			if effect.GroupID == target.Token.GroupID && effect.TaskID == target.Token.TaskID && effect.WALSequence == frame.Sequence {
-				if committed != nil { return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID) }
-				committed = effect
-			}
+		committed, duplicate := effectIndex.lookup(target.Token, frame.Sequence)
+		if duplicate {
+			return proof, fmt.Errorf("multiple coordination effects claim WAL sequence %d for task %q", frame.Sequence, target.Token.TaskID)
 		}
 		if committed == nil { return proof, fmt.Errorf("WAL sequence %d has no authoritative committed effect", frame.Sequence) }
 		if committed.ConsumerID != target.Token.ConsumerID ||
