@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -454,7 +455,7 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 		t.Fatal(err)
 	}
 	var release [1]byte
-	if _, err := os.Stdin.Read(release[:]); err != nil {
+	if _, err := io.ReadFull(os.Stdin, release[:]); err != nil {
 		t.Fatalf("wait for parent release: %v", err)
 	}
 	ctx := context.Background()
