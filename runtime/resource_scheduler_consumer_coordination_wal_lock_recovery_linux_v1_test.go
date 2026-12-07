@@ -355,3 +355,28 @@ func TestWALRecoveryJournalRejectsIncompleteCompletedPhase(t *testing.T) {
 	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("completed journal without prior phase timestamps was persisted")}
 	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("invalid completed journal exists: %v",err)}
 }
+
+
+func TestRecoverWALLockV1MigratesLegacyJournalWithoutLosingRecoveryState(t *testing.T) {
+	dir:=t.TempDir()
+	path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	owner,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
+	if err!=nil{t.Fatal(err)}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,owner.MetadataSHA256)
+	legacy:=`{"version":1,"metadata_sha256":"`+owner.MetadataSHA256+`","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"`+testResourceRecoveryTaskConsumerWALBootIDV1+`","phase":"prepared"}`
+	if err:=os.WriteFile(journalPath,[]byte(legacy),0600);err!=nil{t.Fatal(err)}
+	before,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,owner.MetadataSHA256)
+	if err!=nil{t.Fatal(err)}
+	if !found || before.OperationID!="" || !before.CreatedAt.IsZero(){t.Fatalf("legacy query should not mutate or invent audit fields: %+v",before)}
+	if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,owner,reader);err!=nil{t.Fatal(err)}
+	after,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err!=nil{t.Fatal(err)}
+	if !found || after.Version!=resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || after.OperationID=="" || !after.TimestampsEstimated || after.Phase!="complete" {
+		t.Fatalf("legacy journal was not migrated and completed: %+v found=%v",after,found)
+	}
+	if after.MetadataSHA256!=owner.MetadataSHA256 || after.PID!=owner.PID || after.RecordedStartTicks!=owner.RecordedStartTicks || after.RecordedBootID!=owner.RecordedBootID {
+		t.Fatalf("legacy identity changed during migration: %+v",after)
+	}
+}
