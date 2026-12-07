@@ -4215,3 +4215,12 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - Added M-source coverage for matching, short-circuiting, callback failures, invalid criteria, invalid comparer results, and optional-argument metadata. Standard-library version advanced from 86 to 88.
 - This is a bounded standard-library compatibility increment. Keep the conservative whole-project estimate at approximately 38% (33–43%, low confidence); API additions do not justify a broad completion increase.
 - Exact-HEAD formatting, compilation, focused/full tests, race, vet, and CI remain unverified. No passing result is claimed.
+
+
+## P10-552 — List.PositionOf equation criteria
+
+- Extended `List.PositionOf(list, value)` with an optional `equationCriteria` argument, sharing the List membership criteria model: structural equality, unary key selectors, binary three-way comparers, and selector/comparer pairs.
+- Kept source traversal iterator-backed and short-circuiting at the first match; preserves zero-based index and `-1` for no match, propagates callback/comparer/cancellation failures, and closes the iterator on all return paths.
+- Added M-source regression coverage for built-in ordinal-ignore-case comparer, selector, selector/comparer pair, custom comparer, default behavior, missing values, and invalid criteria.
+- Advanced `StandardLibraryVersion` from 88 to 89.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI are not yet verified; no passing result is claimed.
