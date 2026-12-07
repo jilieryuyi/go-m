@@ -7086,3 +7086,12 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 3. Reserve default-criteria RecordField snapshots and derived column-name slices before forcing lookup fields.
 4. Remove avoidable per-rule copies and duplicate-detection map allocation.
 5. Verify exact-budget admission and fail-before-force behavior; continue with cancellation, malformed criteria, and high-cardinality stress coverage.
+
+
+## P10-667 — Bounded replacement-pair inspection
+
+1. Avoid materializing each replacement pair into a temporary `[]Value`.
+2. Read exactly the two required elements and inspect only index 2 to validate pair cardinality.
+3. Preserve dynamic-list EOF, cancellation, and producer-error semantics.
+4. Add `List.Generate` regressions for valid pairs and overlong pairs, proving bounded demand.
+5. Next audit outer replacement argument materialization and repeated normalized replacement-row retention.
