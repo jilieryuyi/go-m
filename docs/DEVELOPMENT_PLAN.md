@@ -6955,3 +6955,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Add M-source tests for numeric, text, empty, list-valued, and generated-source folds.
 - [x] Cover callback failure and row-budget exhaustion.
 - [ ] Run gofmt, focused List.Accumulate tests, full tests, race detector, and vet on exact HEAD; diagnose the Actions runner failure before claiming CI validation.
+
+
+## P10-547 — List predicate quantifiers
+
+- [x] Register `List.MatchesAll(list, condition)` and `List.MatchesAny(list, condition)` with native type metadata.
+- [x] Evaluate predicates in source order with short-circuit behavior and active consumer-context iteration.
+- [x] Cover empty-list identities, generated lists, lazy short-circuit boundaries, invalid results, and callback failures in M-source tests.
+- [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before accepting the milestone.
