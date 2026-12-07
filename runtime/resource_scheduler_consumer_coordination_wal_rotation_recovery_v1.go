@@ -205,7 +205,7 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 			return zero, fmt.Errorf("recreate missing replacement active WAL from Prepared intent: %w", err)
 		}
 		intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
-		intent.UpdatedAt = time.Now().UTC()
+		intent.UpdatedAt = nextWALRotationIntentUpdatedAtV1(intent.UpdatedAt, time.Now())
 		if err := ops.saveIntent(ctx, directory, intent); err != nil {
 			return zero, fmt.Errorf("replacement active created but intent phase update failed: %w", err)
 		}
