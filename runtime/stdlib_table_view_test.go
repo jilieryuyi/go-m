@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func tableViewTestSource(t *testing.T) *Table {
@@ -440,5 +441,62 @@ func TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation(t *test
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTableViewSchemaComparisonPreservesNullableColumnTypes(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.NullableType(number)
+	base := []TableColumn{{Name: "id", Type: &number}}
+	same := []TableColumn{{Name: "id", Type: &number}}
+	nullable := []TableColumn{{Name: "id", Type: &nullableNumber}}
+
+	if !sameTableSchema(base, same) {
+		t.Fatal("identical structural column types were rejected")
+	}
+	if sameTableSchema(base, nullable) {
+		t.Fatal("nullable column type was treated as identical to non-nullable number")
+	}
+	if !sameTableSchema(nullable, []TableColumn{{Name: "id", Type: &nullableNumber}}) {
+		t.Fatal("identical nullable column types were rejected")
+	}
+}
+
+func TestTableViewSchemaComparisonPreservesNestedOptionalRecordFields(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	required := semantic.Type{
+		Kind: semantic.TypeRecord,
+		Fields: []semantic.TypeField{{Name: "code", Type: number}},
+	}
+	optional := semantic.Type{
+		Kind: semantic.TypeRecord,
+		Fields: []semantic.TypeField{{Name: "code", Type: number, Optional: true}},
+	}
+	requiredColumn := []TableColumn{{Name: "payload", Type: &required}}
+	optionalColumn := []TableColumn{{Name: "payload", Type: &optional}}
+
+	if !sameTableSchema(requiredColumn, []TableColumn{{Name: "payload", Type: &required}}) {
+		t.Fatal("identical nested record schema was rejected")
+	}
+	if sameTableSchema(requiredColumn, optionalColumn) {
+		t.Fatal("nested optional field difference was ignored")
+	}
+	if sameTableSchema(optionalColumn, requiredColumn) {
+		t.Fatal("nested required field difference was ignored")
+	}
+}
+
+func TestTableConstructorNormalizesNullableColumnTypeName(t *testing.T) {
+	nullableNumber := semantic.NullableType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})
+	table, err := NewTable([]TableColumn{{Name: "value", Type: &nullableNumber}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := table.Columns()
+	if len(columns) != 1 {
+		t.Fatalf("column count=%d, want 1", len(columns))
+	}
+	if columns[0].TypeName != nullableNumber.String() {
+		t.Fatalf("TypeName=%q, want %q", columns[0].TypeName, nullableNumber.String())
 	}
 }
