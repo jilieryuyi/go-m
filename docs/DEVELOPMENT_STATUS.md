@@ -1,3 +1,11 @@
+## P10-440 — Concurrent Journal writers and stale-temp cleanup
+
+- Added a subprocess role that repeatedly acquires the persistent lifecycle gate and runs the production stale-temp cleanup path.
+- Added a multi-process stress test running six journal writers and two cleanup workers against the same published Journal. It verifies the eligible orphan is removed while the published Journal remains readable and retains its immutable operation identity and phase.
+- This exercises cooperating cross-process serialization; it does not claim protection against a same-UID non-cooperating process that bypasses the lifecycle lock.
+- Commits: `801f9157e2d6fa32143262ef5b98b3fa1100ebe4`, `674bc95008eba98b87e8b9f2fb3f84112e37f76c`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, and vet are not verified. No passing result is claimed.
+
 ## P10-439 — Abrupt writer termination and orphan-temp recovery
 
 - Added a subprocess fixture that creates, chmods, writes, syncs, and closes a journal temp, then remains alive without publishing it. The parent kills the process after the temp path is observable, exercising abrupt termination rather than a returned-error/deferred-cleanup path.
