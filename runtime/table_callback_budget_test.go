@@ -157,7 +157,7 @@ func TestRecordTransformFieldsReservesArgumentBeforeCallback(t *testing.T) {
 		Name: "recordTransform",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
-			(*calls)++
+			calls++
 			return args[0], nil
 		},
 	})
@@ -183,7 +183,7 @@ func TestMatchingRowsKeySelectorReservesArgumentBeforeCallback(t *testing.T) {
 		Name: "matchingKeySelector",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
-			(*calls)++
+			calls++
 			return args[0], nil
 		},
 	})
@@ -205,7 +205,7 @@ func TestMatchingRowsComparerReservesArgumentsBeforeCallback(t *testing.T) {
 		Name: "matchingComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func([]Value, *EvaluationContext) (Value, error) {
-			(*calls)++
+			calls++
 			return LogicalValue(true), nil
 		},
 	})
