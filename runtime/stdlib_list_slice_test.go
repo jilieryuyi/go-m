@@ -584,10 +584,12 @@ func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.RemoveFirstN({1, 2, 3}, 2)`, `{3}`},
 		{`List.RemoveFirstN({1, 2, 3})`, `{2, 3}`},
+		{`List.RemoveFirstN({1, 2, 3}, null)`, `{2, 3}`},
 		{`List.RemoveFirstN({1, 2, 3}, each _ < 3)`, `{3}`},
 		{`List.RemoveFirstN({1, 2, 3}, 0)`, `{1, 2, 3}`},
 		{`List.RemoveLastN({1, 2, 3}, 2)`, `{1}`},
 		{`List.RemoveLastN({1, 2, 3})`, `{1, 2}`},
+		{`List.RemoveLastN({1, 2, 3}, null)`, `{1, 2}`},
 		{`List.RemoveLastN({1, 2, 3}, 0)`, `{1, 2, 3}`},
 		{`List.RemoveLastN({5, 4, 2, 6, 4}, each _ > 3)`, `{5, 4, 2}`},
 		{`List.Skip({1, 2, 3, 1}, each _ < 3)`, `{3, 1}`},
