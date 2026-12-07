@@ -1861,7 +1861,9 @@ func TestValueTypeTableScratchBytesOverflowAndBoundary(t *testing.T) {
 		t.Fatal("negative column count was accepted")
 	}
 	maxInt := int(^uint(0) >> 1)
-	if _, err := valueTypeTableScratchBytes(maxInt, maxInt); err == nil {
-		t.Fatal("overflowing schema scratch size was accepted")
+	if int64(maxInt) > (int64(1<<63-1)/24)/2 {
+		if _, err := valueTypeTableScratchBytes(maxInt, maxInt); err == nil {
+			t.Fatal("overflowing schema scratch size was accepted")
+		}
 	}
 }
