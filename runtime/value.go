@@ -488,6 +488,9 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			g.mu.Unlock()
 			return Value{}, err
 		}
+		// Published prefix items remain readable after a later production
+		// failure. The terminal error applies only at and beyond the first
+		// unpublished index, so check the cache before the failure state.
 		if index < int64(len(g.items)) {
 			value := g.items[index]
 			g.mu.Unlock()
