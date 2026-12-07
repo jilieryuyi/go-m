@@ -4661,3 +4661,8 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added direct runtime regression coverage for both `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`.
 - This is a semantic/laziness correction within the existing Table compatibility surface; it does not materially change the whole-project completion estimate.
 - Local Go validation and exact-HEAD CI remain unverified; no passing result is claimed.
+
+
+## P10-665 — Matching-row rule storage budget admission
+
+The matching-row preparation path now reserves the retained rule-vector backing storage before allocating it. The charge uses `unsafe.Sizeof(matchingRowRule{})` with checked multiplication, and the new regression verifies rejection one byte below the required capacity and success at the exact boundary. This closes one specific retained-allocation gap; per-rule field-name copies and criterion-list materialization remain separate audit items. No overall M compatibility percentage increase is claimed. Exact-HEAD validation remains unverified.
