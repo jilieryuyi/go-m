@@ -19,6 +19,8 @@ type ResourceRecoveryTaskConsumerWALStreamV1 struct {
 	StreamID string `json:"stream_id"`
 	State ResourceRecoveryTaskConsumerWALStreamStateV1 `json:"state"`
 	Generation uint64 `json:"generation"`
+	WALInstanceID string `json:"wal_instance_id,omitempty"`
+	WALPath string `json:"wal_path,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	ClosedAt time.Time `json:"closed_at,omitempty"`
