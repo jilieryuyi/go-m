@@ -1,3 +1,11 @@
+## P10-399 — Unified WAL lifecycle fencing for rotation-intent retirement
+
+- Public committed-rotation-intent retirement now acquires the same retention fence → reader gate → rotation lock sequence used by other WAL lifecycle mutations.
+- Active reader leases block retirement; durable lock release verifies ownership and persists namespace changes; cleanup failures are preserved.
+- Regression tests cover reader/fence/rotation-lock contention, canceled context, successful idempotent retirement with no leftover locks, and malformed-intent failure cleanup without deleting diagnostic evidence.
+- Exact-HEAD CI run 13907 failed across the workflow, but GitHub returned no step records or downloadable logs; no source-level failure cause or passing validation is claimed. Go tests were not run locally.
+- See [P10-399](P10-399.md).
+
 # Development Status
 
 Last updated: 2026-12-07
