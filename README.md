@@ -1,3 +1,4 @@
+- [P10-736 — Typed Table.View GetRows empty-table retry](docs/P10-736.md)
 - [P10-735 — Typed Table.View GetRows completion and retry](docs/P10-735.md)
 - [P10-734 — Typed callback results at Table.View cancellation boundaries](docs/P10-734.md)
 - [P10-733 — Table.View closure-handler cancellation regression coverage](docs/P10-733.md)
