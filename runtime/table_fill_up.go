@@ -98,7 +98,7 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 	copy(rows, it.rows)
 	it.rows = rows
 	if it.rowsCapacityBytes > 0 {
-		it.retainedContext.releaseBytes(it.rowsCapacityBytes)
+		it.reservation.context.releaseBytes(it.rowsCapacityBytes)
 		it.reservation.bytes -= it.rowsCapacityBytes
 	}
 	it.rowsCapacityBytes = newCapacityBytes
