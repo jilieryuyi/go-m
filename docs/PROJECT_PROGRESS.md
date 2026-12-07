@@ -1,3 +1,7 @@
+## P10-763 — Table.View OnJoin permanent and transient error classification
+
+Added runtime regression coverage distinguishing permanent OnJoin handler failures from transient resource exhaustion. Permanent failure falls back to the local Join result; `ErrEvaluationByteLimit` propagates instead of being swallowed. Both branches assert one callback and one fallback/schema preparation. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Recent Actions runs failed across all jobs within ~2 seconds and exposed no steps; local Go validation remains unexecuted.
+
 ## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
 
 Added cancellation guards before local Join fallback/schema preparation and immediately after it returns. An already-canceled consumer no longer starts fallback work; cancellation triggered during fallback prevents OnJoin dispatch and result publication. Added invocation-count regressions for both boundaries. Runtime behavior change is limited to cancellation responsiveness; no API/dependency/StandardLibraryVersion change. Previous Actions run failed across all jobs without step details; local Go validation remains unexecuted.
