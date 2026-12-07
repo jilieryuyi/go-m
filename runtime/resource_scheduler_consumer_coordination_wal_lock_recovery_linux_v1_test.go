@@ -812,3 +812,45 @@ func TestRecoverWALLockV1DoesNotCompleteWhenQuarantineEvidenceIsMissing(t *testi
 		t.Fatalf("missing evidence incorrectly advanced journal: %+v found=%v", after, found)
 	}
 }
+
+
+func TestRecoverWALLockV1RejectsOriginalLockReappearingAfterCompleteJournal(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	raw := writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	quarantineName := filepath.Base(path) + ".quarantine.completed"
+	quarantinePath := filepath.Join(dir, quarantineName)
+	if err := os.Link(path, quarantinePath); err != nil { t.Fatal(err) }
+	if err := os.Remove(path); err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: "0123456789abcdef0123456789abcdef",
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		QuarantinedAt: now, OriginalRemovedAt: now, CompletedAt: now,
+		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
+		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
+		Phase: "complete", QuarantineName: quarantineName,
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { t.Fatal(err) }
+	// Simulate an unexpected external recreation of the original pathname.
+	if err := os.WriteFile(path, raw, 0600); err != nil { t.Fatal(err) }
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err == nil {
+		t.Fatal("recovery accepted an original lock reappearing after complete")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != string(raw) { t.Fatalf("reappeared original lock was modified: err=%v", err) }
+	if _, err := os.Lstat(quarantinePath); err != nil { t.Fatalf("quarantine evidence was modified or removed: %v", err) }
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || after.Phase != "complete" || after.OperationID != journal.OperationID {
+		t.Fatalf("complete journal changed after inconsistent reappearance: %+v found=%v", after, found)
+	}
+}
