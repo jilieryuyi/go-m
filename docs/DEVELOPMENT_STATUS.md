@@ -1,6 +1,15 @@
 # Development Status
 
 Last updated: 2026-12-07
+## P10-378 — Two file-backed WAL retention rounds across restarts
+
+- Added an executor-level integration test using file-backed Manifest and coordination stores.
+- Runs two retention rounds: the first publishes an Anchor and physically deletes the original segments; after reopening stores, the second rotates and commits a suffix, installs an Anchor-based checkpoint chain, then proves and deletes the suffix without the old WAL bytes.
+- Reopens stores again and verifies the final Manifest, chained Anchor, checkpoint chain, and suffix-only proof.
+- Test constructs the Manifest/rotation boundary directly; a full production writer/rotation integration remains future work.
+- GitHub Actions for the exact HEAD completed with all jobs failed in about four seconds and no step/log details; validation remains unverified.
+- See [P10-378](P10-378.md).
+
 ## P10-377 — Retention proof from an anchored WAL suffix
 
 - Added a recovery-layer integration regression that derives an Anchor from an initial checkpoint, commits a later suffix, atomically installs an Anchor-based checkpoint chain, and builds a proof from suffix bytes alone.
