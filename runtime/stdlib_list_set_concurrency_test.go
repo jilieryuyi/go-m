@@ -327,3 +327,47 @@ func TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor(t *testi
 		})
 	}
 }
+
+func TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors(t *testing.T) {
+	sentinel := errors.New("membership builder source failed")
+	membership := &listGeneratorData{}
+	membership.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(2), true, nil
+		}
+		return Value{}, false, sentinel
+	}
+	result, err := listSetFilterListsValue(
+		ListValue(
+			ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+			Value{kind: KindList, listGenerator: membership},
+		),
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, nextErr := first.NextWithContext(NewEvaluationContext()); !errors.Is(nextErr, sentinel) || ok {
+		t.Fatalf("first cursor = ok:%t err:%v; want membership failure", ok, nextErr)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first cursor: %v", err)
+	}
+	if _, ok, nextErr := second.NextWithContext(NewEvaluationContext()); !errors.Is(nextErr, sentinel) || ok {
+		t.Fatalf("second cursor = ok:%t err:%v; want same membership failure", ok, nextErr)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatalf("close second cursor: %v", err)
+	}
+}
