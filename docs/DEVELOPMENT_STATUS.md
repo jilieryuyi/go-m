@@ -28830,3 +28830,8 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 - Push workflow run 14343 (`47776678590`) for the fresh-process regression commit completed with all five jobs marked failure: static/race, pinned Unicode, lexer/parser fuzz, unit tests, and runner/artifact smoke.
 - GitHub job-log retrieval returned BlobNotFound, and the job listing did not expose step summaries. The failure cause is unknown; do not attribute it to the new test or runtime change without logs. Exact-HEAD gofmt, focused/full Go tests, race, and vet remain unverified. No pass is claimed.
+
+
+## P10-467 CI observation
+
+- Push workflow run 14352 (`47777270905`) for the retirement sync-failure regression commit completed with all five jobs marked failure: unit tests, lexer/parser fuzz, pinned Unicode, runner/artifact smoke, and static/race. The job listing exposed no step summaries; the failure cause is unknown. No test pass is claimed.
