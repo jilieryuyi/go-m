@@ -74,6 +74,38 @@ func validateMatchingRow(row Value, columns []string, context *EvaluationContext
 	return nil
 }
 
+func matchingReplacementPair(entry Value, context *EvaluationContext, index int) (Value, Value, error) {
+	if entry.Kind() != KindList {
+		return Value{}, Value{}, fmt.Errorf("replacement %d must be a two-item list", index)
+	}
+	if context == nil { context = NewEvaluationContext() }
+	readItem := func(itemIndex int64) (Value, error) {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		value, err := entry.ListItem(context, itemIndex)
+		if err != nil { return Value{}, err }
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		return value, nil
+	}
+	old, err := readItem(0)
+	if errors.Is(err, ErrListIndexOutOfRange) {
+		return Value{}, Value{}, fmt.Errorf("replacement %d must be a two-item list", index)
+	}
+	if err != nil { return Value{}, Value{}, fmt.Errorf("replacement %d first item: %w", index, err) }
+	replacement, err := readItem(1)
+	if errors.Is(err, ErrListIndexOutOfRange) {
+		return Value{}, Value{}, fmt.Errorf("replacement %d must be a two-item list", index)
+	}
+	if err != nil { return Value{}, Value{}, fmt.Errorf("replacement %d second item: %w", index, err) }
+	_, err = readItem(2)
+	if err == nil {
+		return Value{}, Value{}, fmt.Errorf("replacement %d must be a two-item list", index)
+	}
+	if !errors.Is(err, ErrListIndexOutOfRange) {
+		return Value{}, Value{}, fmt.Errorf("replacement %d trailing item check: %w", index, err)
+	}
+	return old, replacement, nil
+}
+
 func reserveMatchingRowStorage(context *EvaluationContext, count int64, elementSize uintptr, operation string) error {
 	if count <= 0 { return nil }
 	const maxInt64 = int64(^uint64(0) >> 1)
@@ -125,9 +157,9 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 		old := entry
 		var replacement Value
 		if replace {
-			pair, listErr := entry.ListWithContext(context)
-			if listErr != nil || len(pair) != 2 { return nil, fmt.Errorf("Table.ReplaceMatchingRows replacement %d must be a two-item list", index) }
-			old, replacement = pair[0], pair[1]
+			var pairErr error
+			old, replacement, pairErr = matchingReplacementPair(entry, context, index)
+			if pairErr != nil { return nil, fmt.Errorf("Table.ReplaceMatchingRows %w", pairErr) }
 			if replacement.Kind() != KindRecord { return nil, fmt.Errorf("Table.ReplaceMatchingRows replacement %d new row must be a record", index) }
 		}
 		if old.Kind() != KindRecord { return nil, fmt.Errorf("matching row %d must be a record", index) }
