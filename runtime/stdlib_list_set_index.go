@@ -82,10 +82,10 @@ func (set *listValueSet) addWithFingerprint(value Value, fingerprint string, fin
 		fingerprint = ""
 	}
 	set.composites = append(set.composites, value)
-	if fingerprint == "" {
+	if !fingerprintOK {
 		set.lazyComposites = append(set.lazyComposites, value)
 	}
-	if fingerprint != "" {
+	if fingerprintOK {
 		if set.fingerprinted == nil {
 			set.fingerprinted = make(map[string]struct{})
 		}
