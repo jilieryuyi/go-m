@@ -168,3 +168,52 @@ func TestWALRetentionAnchorV1IdempotentSaveRetriesDirectorySync(t *testing.T) {
 		t.Fatalf("successful retry synchronized directory %d times, want 1", calls)
 	}
 }
+
+
+func TestWALRetentionAnchorV1InitialSaveUsesInjectedDirectorySync(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected initial directory sync failure")
+	calls := 0
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor, func(got string) error {
+		calls++
+		if got != dir {
+			t.Fatalf("sync directory = %q, want %q", got, dir)
+		}
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("initial save did not propagate injected sync failure: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("directory sync called %d times, want 1", calls)
+	}
+
+	// Rename has already installed the anchor. A retry must observe the
+	// identical value and re-establish the directory durability barrier.
+	calls = 0
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor, func(string) error {
+		calls++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("retry after uncertain initial directory sync: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("retry directory sync called %d times, want 1", calls)
+	}
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != anchor {
+		t.Fatalf("loaded anchor = %+v, want %+v", loaded, anchor)
+	}
+}
