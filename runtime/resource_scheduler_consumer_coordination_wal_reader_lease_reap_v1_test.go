@@ -14,6 +14,21 @@ import (
 )
 
 func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
+ if os.Getenv("GO_WAL_GUARD_HELPER")=="1" {
+  dir:=os.Getenv("GO_WAL_GATE_DIR")
+  ready:=os.Getenv("GO_WAL_GATE_READY")
+  release:=os.Getenv("GO_WAL_GATE_RELEASE")
+  if dir=="" || ready=="" || release=="" { os.Exit(91) }
+  unlock,err:=acquireResourceRecoveryTaskConsumerWALGateRecoveryGuardV1(dir)
+  if err!=nil { os.Exit(92) }
+  if err:=os.WriteFile(ready,[]byte("ready"),0600);err!=nil { _=unlock(); os.Exit(93) }
+  for {
+   if _,err:=os.Stat(release);err==nil { break } else if !errors.Is(err,os.ErrNotExist) { _=unlock(); os.Exit(94) }
+   time.Sleep(5*time.Millisecond)
+  }
+  if err:=unlock();err!=nil { os.Exit(95) }
+  return
+ }
  if os.Getenv("GO_WAL_GATE_CRASH_HELPER")=="1" {
   dir:=os.Getenv("GO_WAL_GATE_DIR")
   if dir=="" { os.Exit(89) }
@@ -277,4 +292,33 @@ func TestRecoverWALReaderGateV1SerializesConcurrentRecoverers(t *testing.T) {
  for recovered:=range results { if recovered { recoveredCount++ } }
  for err:=range errs { if err!=nil { t.Fatalf("concurrent recovery: %v",err) } }
  if recoveredCount!=1 { t.Fatalf("successful recoveries=%d, want exactly one",recoveredCount) }
+}
+
+func TestRecoverWALReaderGateV1CrossProcessRecoveryGuardContention(t *testing.T) {
+ requireWALPIDFDSupportV1(t)
+ dir:=t.TempDir()
+ identity,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(os.Getpid())
+ if err!=nil { t.Fatal(err) }
+ stale:="pid="+strconv.Itoa(os.Getpid())+"\nprocess_start_ticks=1\nprocess_boot_id="+identity.BootID+"\n"
+ if err:=os.WriteFile(filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderGateV1),[]byte(stale),0600);err!=nil { t.Fatal(err) }
+ ready:=filepath.Join(dir,"guard.ready")
+ release:=filepath.Join(dir,"guard.release")
+ command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
+ command.Env=append(os.Environ(),"GO_WAL_GUARD_HELPER=1","GO_WAL_GATE_DIR="+dir,"GO_WAL_GATE_READY="+ready,"GO_WAL_GATE_RELEASE="+release)
+ if err:=command.Start();err!=nil { t.Fatal(err) }
+ defer func(){ _=command.Process.Kill(); _=command.Wait() }()
+ deadline:=time.Now().Add(5*time.Second)
+ for {
+  if _,err:=os.Stat(ready);err==nil { break } else if !errors.Is(err,os.ErrNotExist) { t.Fatal(err) }
+  if time.Now().After(deadline) { t.Fatal("recovery guard helper did not become ready") }
+  time.Sleep(5*time.Millisecond)
+ }
+ if _,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir);!errors.Is(err,os.ErrExist) {
+  t.Fatalf("recovery should fail fast while another process owns guard: %v",err)
+ }
+ if err:=os.WriteFile(release,[]byte("release"),0600);err!=nil { t.Fatal(err) }
+ if err:=command.Wait();err!=nil { t.Fatalf("guard helper failed: %v",err) }
+ recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatalf("recover after guard release: %v",err) }
+ if !recovered { t.Fatal("stale gate not recovered after guard release") }
 }
