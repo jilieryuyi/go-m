@@ -458,3 +458,23 @@ func TestMSourceTableViewOnJoinInterceptsRightView(t *testing.T) {
 		t.Fatalf("right-side OnJoin result=%v, want 1", value)
 	}
 }
+
+func TestMSourceTableViewOnJoinReceivesDocumentedArguments(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
+		right = Table.FromRecords({[key = 1, rightValue = "x"], [key = 2, rightValue = "y"]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 0
+				and Table.RowCount(leftTable) = 2
+				and Table.RowCount(rightTable) = 2
+				and List.Contains(joinKeys, "id")
+				and joinKind = 0
+			then Table.FirstN(Table.Join(base, "id", right, "key"), 1)
+			else error "unexpected OnJoin arguments"])
+	in
+		Table.RowCount(Table.Join(view, "id", right, "key"))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnJoin argument contract result=%v, want 1", value)
+	}
+}
