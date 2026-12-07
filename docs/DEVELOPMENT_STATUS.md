@@ -3,7 +3,7 @@
 - Corrected the scope distinction: the process lock-recovery Journal is not the WAL rotation Intent. Rotation Intent already stores source/target Manifest generation and digest; recovery compares the loaded Manifest digest against the intent at the matching generation.
 - Hardened file-backed Manifest loading with recursive duplicate JSON key rejection before typed decoding and canonical digest computation. Escaped-equivalent keys are compared after JSON unescaping.
 - Added regression cases for duplicate generation, duplicate nested segment identity, escaped-equivalent top-level identity, and valid unique-key Manifest JSON.
-- Implementation: `6769852a31fa98496ecea0ac5f1f2ab511c12d30`; tests: `e4deaa1946ec566fca512587ab4350b11f21e0a1`, `628610b168db22f4b469ecd41bc9d44480502fd5`; task record: pending.
+- Implementation: `6769852a31fa98496ecea0ac5f1f2ab511c12d30`; tests: `e4deaa1946ec566fca512587ab4350b11f21e0a1`, `628610b168db22f4b469ecd41bc9d44480502fd5`; task record: `2dce24e056de049731c9604f2df65e5616f5b32d`.
 - Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI remain unverified. No passing result is claimed.
 
 
@@ -28528,3 +28528,10 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Added a deterministic failure-injection matrix covering intent persistence, Manifest publication, Anchor rename/directory sync, partial and complete segment deletion, restart reconciliation, replay/checkpoint boundaries, and intent retirement.
 - This commit records the acceptance contract only. Runtime integration, executable fault-injection tests, and exact-HEAD gofmt/build/test/race/vet remain pending; no validation pass is claimed.
 - See [P10-372](P10-372.md).
+
+
+## P10-444 CI observation
+
+- Push workflow run `47763179466` for HEAD `d2b59ded3d9049221cb00c4f5d0502c3ffda08d3` completed with failure in all five jobs: runner/artifact smoke, unit tests, Unicode validation, static/race, and fuzz campaigns.
+- Job-step details and downloadable logs were not exposed by the available GitHub endpoints; the run's artifact listing was empty. The root cause is unknown. Do not attribute the result to the new Manifest parser without logs.
+- Exact-HEAD build/test status remains unresolved; no test pass is claimed.
