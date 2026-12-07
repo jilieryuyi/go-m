@@ -21,9 +21,7 @@ func validResourceRecoveryTaskConsumerWALBootIDV1(value string) bool {
 }
 
 func classifyResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int,startTicks uint64,bootID string) string {
- if pid<=0 || bootID=="" { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
- observed,err:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(pid)
- return classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(pid,startTicks,bootID,observed,err)
+ return classifyResourceRecoveryTaskConsumerWALProcessIdentityWithPIDFDV1(pid,startTicks,bootID)
 }
 
 func classifyObservedResourceRecoveryTaskConsumerWALProcessIdentityV1(pid int,startTicks uint64,bootID string,observed resourceRecoveryTaskConsumerWALProcessIdentityV1,err error) string {
