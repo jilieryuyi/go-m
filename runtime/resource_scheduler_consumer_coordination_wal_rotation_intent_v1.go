@@ -13,7 +13,12 @@ import (
 	"time"
 )
 
-const resourceRecoveryTaskConsumerWALRotationIntentVersionV1 = 1
+const (
+	resourceRecoveryTaskConsumerWALRotationIntentVersionV1 = 1
+	// Rotation intents contain one segment descriptor and are intentionally
+	// small. Bound reads before JSON token validation to avoid unbounded memory.
+	maxWALRotationIntentBytesV1 = 1 << 20
+)
 
 type ResourceRecoveryTaskConsumerWALRotationPhaseV1 string
 
@@ -96,10 +101,13 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx context.Context
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
 	file, _, err := openVerifiedRegularWALFileV1(path, "WAL rotation intent")
 	if err != nil { return zero, err }
-	data, readErr := io.ReadAll(file)
+	data, readErr := io.ReadAll(io.LimitReader(file, maxWALRotationIntentBytesV1+1))
 	closeErr := file.Close()
 	if readErr != nil { return zero, fmt.Errorf("read WAL rotation intent: %w", readErr) }
 	if closeErr != nil { return zero, fmt.Errorf("close WAL rotation intent: %w", closeErr) }
+	if len(data) > maxWALRotationIntentBytesV1 {
+		return zero, fmt.Errorf("WAL rotation intent exceeds %d-byte limit", maxWALRotationIntentBytesV1)
+	}
 	// Durable identity fields must have one unambiguous JSON representation.
 	// encoding/json otherwise accepts duplicate keys with last-value-wins semantics.
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
