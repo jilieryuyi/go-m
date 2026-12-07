@@ -84,7 +84,9 @@ func NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(*previous); err != nil {
 			return ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}, fmt.Errorf("invalid previous WAL retention anchor: %w", err)
 		}
-		if previous.StreamID != proof.StreamID || proof.ThroughSequence <= previous.ThroughSequence ||
+		if previous.StreamID != proof.StreamID ||
+			previous.WALInstanceID != proof.WALInstanceID || previous.WALPath != proof.WALPath ||
+			proof.ThroughSequence <= previous.ThroughSequence ||
 			proof.CheckpointRevision < previous.CheckpointRevision ||
 			proof.SnapshotRevision < previous.SnapshotRevision ||
 			!now.UTC().After(previous.CreatedAt.UTC()) ||
@@ -188,7 +190,9 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
 			}
 			return nil
 		}
-		if next.StreamID != current.StreamID || next.PreviousAnchorHash != current.AnchorHash ||
+		if next.StreamID != current.StreamID ||
+			next.WALInstanceID != current.WALInstanceID || next.WALPath != current.WALPath ||
+			next.PreviousAnchorHash != current.AnchorHash ||
 			next.ThroughSequence <= current.ThroughSequence ||
 			next.CheckpointRevision < current.CheckpointRevision ||
 			next.SnapshotRevision < current.SnapshotRevision ||
