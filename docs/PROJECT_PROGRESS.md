@@ -1,3 +1,9 @@
+## P10-714 — Composite probe-cache reservation retry
+
+Added a regression for the retry boundary in streamJoinIterator.prepareLeftKey. A one-byte-short byte budget must reject the composite cache reservation without consuming the pending probe key, publishing either cache slice, retaining a reservation token, charging bytes, or forcing lazy key fields. A second attempt with an exact-size budget must publish the complete cache-slot shape and release the full reservation during cleanup. This covers the resource-admission boundary between the existing lazy composite-key cache and its retryable execution lifecycle.
+
+No production code or public API changed. No Go formatting, unit tests, race tests, vet, fuzzing, or benchmarks were executed in this session.
+
 ## P10-713 — Verify composite-key cache reuse and budget lifecycle
 
 Extended the composite fallback cache coverage from short-circuit behavior to reuse across multiple build-side candidates. The regression test uses a lazy first key and two candidates: the first mismatches on the second key, while the second matches. It verifies that the first key is evaluated and cached once, the cache is populated only for keys actually reached by the comparison, and the second candidate reuses the first key value.
