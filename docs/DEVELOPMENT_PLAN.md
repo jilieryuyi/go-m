@@ -6980,3 +6980,10 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Record the observed workflow failure mode and validation limitation.
 - [ ] Obtain a runner-backed workflow execution with job steps and logs.
 - [ ] Verify formatting, full tests, vet, and race detector before expanding the next compatibility surface.
+
+## P10-550 — Standard-library syntax acceptance gate
+
+- [x] Remove the remaining duplicate separator from the Number module registration.
+- [x] Scan registration boundaries for duplicate/missing separators.
+- [ ] Obtain runner-backed CI logs with executed steps.
+- [ ] Verify gofmt, full unit tests, vet, and race detector on exact HEAD.
