@@ -109,6 +109,24 @@ func tableMissingFieldMode(value Value, label string) (int64, error) {
 	return mode, nil
 }
 
+func reserveTableColumnWorkspace(context *EvaluationContext, operation string, counts ...int64) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if len(counts)%2 != 0 { return fmt.Errorf("%s invalid workspace reservation", operation) }
+	var total int64
+	for i := 0; i < len(counts); i += 2 {
+		count, bytesPerItem := counts[i], counts[i+1]
+		if count < 0 || bytesPerItem < 0 || (bytesPerItem != 0 && count > maxInt64/bytesPerItem) {
+			return fmt.Errorf("%s workspace size overflow", operation)
+		}
+		amount := count * bytesPerItem
+		if total > maxInt64-amount { return fmt.Errorf("%s workspace size overflow", operation) }
+		total += amount
+	}
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.consumeBytes(total); err != nil { return fmt.Errorf("%s workspace: %w", operation, err) }
+	return nil
+}
+
 func tableColumnNamesArgument(value Value, context *EvaluationContext, operation string) ([]string, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -141,7 +159,7 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	names, err := tableColumnNamesArgument(args[1], ctx, "Table.RemoveColumns"); if err != nil { return Value{}, err }
 	mode := int64(0)
 	if len(args) > 2 { mode, err = tableMissingFieldMode(args[2], "Table.RemoveColumns missingField"); if err != nil { return Value{}, err } }
-	if err := ctx.consumeBytes(int64(len(names))*48 + int64(len(table.columns))*48); err != nil { return Value{}, fmt.Errorf("Table.RemoveColumns workspace: %w", err) }
+	if err := reserveTableColumnWorkspace(ctx, "Table.RemoveColumns", int64(len(names)), 48, int64(len(table.columns)), 48); err != nil { return Value{}, err }
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
 		if name == "" { return Value{}, fmt.Errorf("Table.RemoveColumns column name must not be empty") }
@@ -183,12 +201,11 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	pairCount, err := args[1].ListLengthWithContext(ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.RenameColumns renames: %w", err) }
 	if pairCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
-	if pairCount > int64(^uint64(0)>>1)/64 { return Value{}, fmt.Errorf("Table.RenameColumns pair storage overflow") }
-	if err := ctx.consumeBytes(pairCount*64 + int64(len(table.columns))*64); err != nil { return Value{}, fmt.Errorf("Table.RenameColumns workspace: %w", err) }
+	if err := reserveTableColumnWorkspace(ctx, "Table.RenameColumns", pairCount, 64, int64(len(table.columns)), 64); err != nil { return Value{}, err }
 	pairs, err := args[1].ListWithContext(ctx); if err != nil { return Value{}, err }
 	mode := int64(0)
 	if len(args) > 2 { mode, err = tableMissingFieldMode(args[2], "Table.RenameColumns missingField"); if err != nil { return Value{}, err } }
-	if err := ctx.consumeBytes(int64(len(pairs))*48); err != nil { return Value{}, fmt.Errorf("Table.RenameColumns parsed pairs: %w", err) }
+	if err := reserveTableColumnWorkspace(ctx, "Table.RenameColumns parsed pairs", int64(len(pairs)), 48); err != nil { return Value{}, err }
 	renamePairs := make([][2]string, len(pairs))
 	renames := make(map[string]string, len(pairs))
 	targets := make(map[string]string, len(pairs))
