@@ -142,6 +142,7 @@ func (it *matchingRowsIterator) clearPendingRuleState() {
 }
 
 func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, context *EvaluationContext) (bool, error) {
+	if it.pendingRuleDone { return it.pendingRuleMatched, nil }
 	for it.pendingColumnIndex < len(rule.columns) {
 		name := rule.columns[it.pendingColumnIndex]
 		if !it.hasPendingLeftField {
