@@ -97,6 +97,11 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
 	fields, err := it.pendingRow.FieldsWithContext(ctx)
 	if err != nil { return Value{}, err }
+	// The detached source fields and the replacement RecordValue field
+	// vector coexist until the output row is constructed.
+	if err := workingSet.ReserveItems(len(fields), 24); err != nil {
+		return Value{}, fmt.Errorf("Table.ExpandListColumn output fields working set: %w", err)
+	}
 	if len(fields) > it.outerColumnCount {
 		if err := workingSet.ReserveItems(len(fields)-it.outerColumnCount, 24); err != nil { return Value{}, fmt.Errorf("Table.ExpandListColumn dynamic field working set: %w", err) }
 	}
