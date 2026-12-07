@@ -1395,3 +1395,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-512 — List suffix cancellation publication boundaries](docs/P10-512.md)
 - [P10-513 — Predicate Skip retry and boundary correctness](docs/P10-513.md)
 - [P10-514 — List iterator context normalization and Skip retry](docs/P10-514.md)
+- [P10-515 — Streaming slice adapter cancellation regression coverage](docs/P10-515.md)
