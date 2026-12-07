@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-07
 
+## P10-367 — Anchor-based WAL checkpoint suffix digest
+
+- Added a domain-separated per-frame hash-chain digest. Each frame commits the prior digest, sequence, payload length, and payload bytes; the prior Anchor hash is the base digest.
+- Added a suffix builder that requires contiguous sequence numbers beginning exactly at Anchor.ThroughSequence + 1 and rejects empty, malformed, truncated, or discontinuous suffixes.
+- Added a verifier that binds stream ID, base sequence, BaseAnchorHash, through-sequence, and computed digest to the exact retained-history Anchor.
+- Added tests for valid multi-frame suffix verification, payload tampering, sequence gaps, and wrong Anchor identity.
+- This is a standalone proof primitive. It is not yet wired into the coordination snapshot/checkpoint writer or BuildRetentionProof; legacy full-prefix checkpoint behavior remains unchanged until that integration can be done atomically.
+- CI for P10-366 run 13658 reported failures in all five jobs; unit-test logs were unavailable (BlobNotFound). No passing validation is claimed for this or the preceding integration. Local Go formatting/build/test/race/vet were not run.
+
+
+Last updated: 2026-12-07
+
 ## P10-366 — Bind WAL retention Anchor to the durable transaction
 
 - Extended the immutable retention intent with the exact expected Anchor record, including the original verified WAL-prefix digest, predecessor hash, target Manifest generation, and anchor timestamp.
