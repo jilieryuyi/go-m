@@ -1,3 +1,7 @@
+## P10-731 — Table.View callback cancellation regression coverage
+
+Added deterministic OnAccess and GetRows cancellation-from-callback regressions. Both verify cancellation is returned to the first consumer, the completed callback is not replayed on a fresh-context retry, and the row is delivered exactly once. Test commit: 9820453. GitHub Actions run 47934091937 failed across all jobs immediately without usable step diagnostics; local Go execution was unavailable, so validation remains unresolved.
+
 ## P10-730 — Table.View callback cancellation commit boundaries
 
 Table.View now commits successful OnAccess completion and a validated GetRows result before observing cancellation, with cancellation checkpoints between callbacks and before opening the source iterator. This prevents replay of callbacks that completed their side effects while canceling the consumer. Callback-returned errors remain retryable. No public API or StandardLibraryVersion change. Explicit callback-cancellation regression tests and exact-HEAD validation remain outstanding; no pass is claimed.
