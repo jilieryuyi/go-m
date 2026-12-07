@@ -535,3 +535,26 @@ func TestAddListValueSetBytesChecksOverflowAndNegativeComponents(t *testing.T) {
 		t.Fatalf("valid sum = %d, %v; want 42, nil", got, err)
 	}
 }
+
+
+func TestListValueSetEmptyFingerprintIsStillIndexed(t *testing.T) {
+	value := ListValue(NumberFromInt64(1))
+	set := &listValueSet{}
+	set.addWithFingerprint(value, "", true)
+
+	if len(set.composites) != 1 {
+		t.Fatalf("composite entries = %d, want 1", len(set.composites))
+	}
+	if len(set.lazyComposites) != 0 {
+		t.Fatalf("lazy composite entries = %d, want 0 for a valid empty fingerprint", len(set.lazyComposites))
+	}
+	if _, ok := set.fingerprinted[""]; !ok {
+		t.Fatal("empty fingerprint was not indexed")
+	}
+
+	cursor := 0
+	found, fingerprint, eager, err := set.containsWithFingerprint(value, NewEvaluationContext(), &cursor)
+	if err != nil || !found || !eager || fingerprint == "" {
+		t.Fatalf("lookup = (%t, %q, %t, %v), want fingerprint hit", found, fingerprint, eager, err)
+	}
+}
