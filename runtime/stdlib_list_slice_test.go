@@ -613,6 +613,8 @@ func TestStandardLibraryListRemovalAndSkipRejectInvalidArguments(t *testing.T) {
 		`List.RemoveFirstN({1, 2}, -1)`,
 		`List.RemoveLastN("text", 1)`,
 		`List.RemoveLastN({1, 2}, 1/2)`,
+		`List.RemoveLastN({1, 2}, each 1)`,
+		`List.RemoveFirstN({1, 2}, each 1)`,
 		`List.Skip(1, each true)`,
 		`List.Skip({1, 2}, each 1)`,
 	} {
