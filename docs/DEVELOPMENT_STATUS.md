@@ -29613,7 +29613,7 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Updated listBufferValue to call growBudgetedValueSlice before append, accounting for the actual output backing-array allocation in addition to the existing 24-byte logical item charge.
 - The shared growth helper charges the full replacement array while the previous array remains live during copying, matching the runtime's existing allocation-accounting policy.
 - Added stdlib_list_buffer_budget_test.go with exact-budget one-item coverage, a failure boundary where the backing array fits but the logical slot does not, and a two-item 1-to-2 capacity growth case.
-- Validation: no local Go toolchain was available in this session; gofmt, focused/full tests, race, and vet have not been run. No passing result is claimed. Exact-HEAD CI will be checked after this documentation commit.
+- Validation: local Go validation was not performed in this session; gofmt, focused/full tests, race, and vet have not been run. No passing result is claimed. Exact-HEAD CI will be checked after this documentation commit.
 
 
 ### P10-671 validation follow-up
