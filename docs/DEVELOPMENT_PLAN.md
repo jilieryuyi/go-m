@@ -6879,3 +6879,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Add row-budget exhaustion and retry tests for two independent iterators sharing one dynamic generator.
 3. Add error-boundary tests for Range and Skip where the source fails during offset traversal versus output traversal.
 4. Diagnose failing CI jobs from accessible logs or reproduce locally; do not mark the branch green without exact-HEAD evidence.
+
+
+## P10-519 follow-up
+
+1. Add a symmetric test where a consumer is canceled after another iterator has already published a shared item; verify cancellation remains cursor-local and retry consumes the cached item.
+2. Add adapter-level budget retry coverage for List.FirstN, List.Take, and List.Range, including offset traversal.
+3. Review stream-adapter close paths and ensure terminal errors/EOF/count completion release iterator references without closing shared generators.
+4. Obtain actionable CI diagnostics; workflow inspection confirms independent jobs but does not establish the failure cause.
