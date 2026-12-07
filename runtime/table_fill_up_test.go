@@ -213,3 +213,58 @@ func TestTableFillUpByteBudgetFailureRetainsPendingRow(t *testing.T) {
 	if !found || id.String() != "17" { t.Fatalf("retry row id = %v found=%v, want 17", id, found) }
 	if sourceIterator.index != 1 { t.Fatalf("source index after retry = %d, want no duplicate source read", sourceIterator.index) }
 }
+
+
+type cancelAfterYieldFillUpIterator struct {
+	row Value
+	cancel context.CancelFunc
+	nextCalls int
+	closeCalls int
+}
+
+func (it *cancelAfterYieldFillUpIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		it.cancel()
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *cancelAfterYieldFillUpIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableFillUpCancellationAfterYieldRetainsPendingRowForRetry(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(29)})
+	if err != nil { t.Fatal(err) }
+	sourceIterator := &cancelAfterYieldFillUpIterator{row: row, cancel: cancel}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation after source yielded", ok, err)
+	}
+	if sourceIterator.nextCalls != 1 || sourceIterator.closeCalls != 0 {
+		t.Fatalf("source after canceled yield: Next=%d Close=%d, want 1/0", sourceIterator.nextCalls, sourceIterator.closeCalls)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.String() != "29" { t.Fatalf("retry row id = %v found=%v, want 29", id, found) }
+	if sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source after retry: Next=%d Close=%d, want 2/1", sourceIterator.nextCalls, sourceIterator.closeCalls)
+	}
+}
