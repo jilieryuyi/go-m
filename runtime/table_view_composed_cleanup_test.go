@@ -155,3 +155,44 @@ func TestTableViewTransformRowsCompositionReplaysCloseFailureAfterEOF(t *testing
 		t.Fatalf("source Next=%d Close=%d transform=%d, want 2/1/1", inner.nextCalls, inner.closeCalls, transformCalls)
 	}
 }
+
+type tableViewCancelAtEOFIterator struct {
+	cancel context.CancelFunc
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewCancelAtEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	it.cancel()
+	return Value{}, false, nil
+}
+
+func (it *tableViewCancelAtEOFIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableViewCommitsEOFAndClosesWhenSourceCancelsDuringEOF(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	source := tableViewTestSource(t)
+	inner := &tableViewCancelAtEOFIterator{cancel: cancel}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := tableViewForComposition(t, source, rows)
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if nextErr != nil || ok {
+		t.Fatalf("EOF Next row=%v ok=%v err=%v, want committed EOF", row, ok, nextErr)
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 1 {
+		t.Fatalf("source Next=%d Close=%d, want 1/1", inner.nextCalls, inner.closeCalls)
+	}
+}
