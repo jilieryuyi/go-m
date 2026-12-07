@@ -36,6 +36,11 @@ func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (r
 	gatePath := filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderGateV1)
 	info, err := os.Lstat(gatePath)
 	if errors.Is(err, os.ErrNotExist) {
+		// A prior recovery may have unlinked the gate but failed its directory
+		// sync. Repeating the barrier makes that operation crash-durable.
+		if syncErr := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); syncErr != nil {
+			return false, fmt.Errorf("sync WAL reader gate directory after recovery retry: %w", syncErr)
+		}
 		return false, nil
 	}
 	if err != nil {
@@ -93,6 +98,9 @@ func RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string) (r
 	}
 	if err := os.Remove(gatePath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if syncErr := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); syncErr != nil {
+				return false, fmt.Errorf("sync WAL reader gate directory after concurrent recovery: %w", syncErr)
+			}
 			return false, nil
 		}
 		return false, fmt.Errorf("remove stale WAL reader gate: %w", err)
