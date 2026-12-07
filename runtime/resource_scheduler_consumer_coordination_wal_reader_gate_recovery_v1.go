@@ -95,6 +95,11 @@ func recoverFileResourceRecoveryTaskConsumerWALReaderGateWithSyncV1(directory st
 
 	current, err := os.Lstat(gatePath)
 	if errors.Is(err, os.ErrNotExist) {
+		// Another recovery may have removed the gate after our first stat.
+		// Complete the durability barrier before treating it as recovered.
+		if syncErr := syncDirectory(absolute); syncErr != nil {
+			return false, fmt.Errorf("sync WAL reader gate directory after concurrent recovery: %w", syncErr)
+		}
 		return false, nil
 	}
 	if err != nil {
