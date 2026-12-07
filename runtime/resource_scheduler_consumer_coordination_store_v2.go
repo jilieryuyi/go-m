@@ -199,17 +199,23 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(checkpoint, snapshot.Revision); err != nil {
 			return fmt.Errorf("invalid v2 WAL chain checkpoint for stream %q: %w", streamID, err)
 		}
-		// During the compatibility window, only the legacy digest algorithm is
-		// writable through the old recovery API. Both representations must match.
-		if checkpoint.DigestAlgorithm != resourceRecoveryTaskConsumerWALCheckpointDigestLegacyV1 {
-			return fmt.Errorf("anchored WAL chain checkpoint %q is not yet enabled in coordination storage", streamID)
-		}
 		legacy, exists := snapshot.WALCheckpoints[streamID]
-		if !exists || legacy.ThroughSequence != checkpoint.ThroughSequence ||
-			legacy.WALPrefixHash != checkpoint.ChainDigest ||
-			legacy.CoordinationRevision != checkpoint.CoordinationRevision ||
-			!legacy.CreatedAt.Equal(checkpoint.CreatedAt) {
-			return fmt.Errorf("v2 WAL checkpoint representations diverge for stream %q", streamID)
+		switch checkpoint.DigestAlgorithm {
+		case resourceRecoveryTaskConsumerWALCheckpointDigestLegacyV1:
+			if !exists || legacy.ThroughSequence != checkpoint.ThroughSequence ||
+				legacy.WALPrefixHash != checkpoint.ChainDigest ||
+				legacy.CoordinationRevision != checkpoint.CoordinationRevision ||
+				!legacy.CreatedAt.Equal(checkpoint.CreatedAt) {
+				return fmt.Errorf("v2 WAL checkpoint representations diverge for stream %q", streamID)
+			}
+		case resourceRecoveryTaskConsumerWALCheckpointDigestChainV1:
+			// Anchored checkpoints supersede the legacy full-prefix record.
+			// Keeping both would create two competing authorities for one stream.
+			if exists {
+				return fmt.Errorf("anchored WAL checkpoint %q must not coexist with a legacy full-prefix checkpoint", streamID)
+			}
+		default:
+			return fmt.Errorf("unsupported WAL checkpoint digest algorithm %q", checkpoint.DigestAlgorithm)
 		}
 	}
 	if err := validateResourceRecoveryTaskConsumerOutboxIndexV1(snapshot); err != nil {
