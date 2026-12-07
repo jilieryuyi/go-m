@@ -354,12 +354,17 @@ func TestEagerCompositeFingerprintReservesRationalTemporaryBeforeFormatting(t *t
 	if !ok {
 		t.Fatal("rational size estimate overflowed")
 	}
-	ctx := NewEvaluationContextWithLimits(nil, 100, 128+2*estimate-1)
+	// Reserve the initial buffer, the conservative encoder growth, and
+	// all but one byte of the rational formatter's temporary allowance.
+	encoderGrowth := estimate + 149
+	limit := int64(128) + encoderGrowth + 2*estimate - 1
+	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
 	if _, fingerprintOK, err := eagerCompositeFingerprintWithContext(value, ctx); fingerprintOK || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", fingerprintOK, err)
 	}
-	if got := ctx.BytesConsumed(); got != 128 {
-		t.Fatalf("bytes consumed = %d, want only the initial encoder reservation", got)
+	wantConsumed := int64(128) + encoderGrowth
+	if got := ctx.BytesConsumed(); got != wantConsumed {
+		t.Fatalf("bytes consumed = %d, want encoder reservation %d before formatter reservation fails", got, wantConsumed)
 	}
 }
 
@@ -374,5 +379,24 @@ func TestEagerCompositeFingerprintReservesEncoderGrowthBeforeWrite(t *testing.T)
 	}
 	if got := ctx.BytesConsumed(); got != 128 {
 		t.Fatalf("bytes consumed = %d, want only the initial 128-byte encoder reservation", got)
+	}
+}
+
+
+// Rational formatting must not start when its encoded destination cannot
+// reserve the required Builder growth.
+func TestEagerCompositeFingerprintPreflightsRationalEncoderBeforeFormatting(t *testing.T) {
+	rational := new(big.Rat).SetFrac(
+		new(big.Int).Lsh(big.NewInt(1), 4096),
+		new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 2048), big.NewInt(1)),
+	)
+	value := ListValue(NumberValue(rational))
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+
+	if _, ok, err := eagerCompositeFingerprintWithContext(value, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fingerprint = (ok=%t, err=%v), want encoder byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes consumed = %d, want only initial encoder reservation before formatting", got)
 	}
 }
