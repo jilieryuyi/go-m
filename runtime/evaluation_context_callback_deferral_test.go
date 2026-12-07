@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestNativeInvocationKeepsOrdinaryPostCallbackCancellation(t *testing.T) {
@@ -145,4 +146,56 @@ func TestPostCancellationDeferralRestoreIsIdempotent(t *testing.T) {
 	if remaining != 0 {
 		t.Fatalf("post-cancellation deferrals = %d, want 0 after repeated restore", remaining)
 	}
+}
+
+func TestTypedNativeAndClosureResultsCanBeCommittedBeforeCancellation(t *testing.T) {
+	t.Run("typed native", func(t *testing.T) {
+		host, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		evaluation := NewEvaluationContextWithContext(host)
+		function := &NativeFunction{
+			Name: "TypedCancelAndReturn",
+			ReturnType: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+			Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+				cancel()
+				return NumberFromInt64(23), nil
+			},
+		}
+		restore := evaluation.deferPostCancellationForCallback()
+		got, err := function.Invoke(nil, evaluation)
+		restore()
+		if err != nil || got.String() != "23" {
+			t.Fatalf("typed native result = %v, %v; want 23", got, err)
+		}
+		if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+			t.Fatalf("typed native completion = %v, want context.Canceled", err)
+		}
+	})
+
+	t.Run("typed closure", func(t *testing.T) {
+		host, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		evaluation := NewEvaluationContextWithContext(host)
+		function := &ast.FunctionExpr{
+			Body:       identifier("body"),
+			ReturnType: &ast.PrimitiveType{Name: "number"},
+		}
+		closure, err := NewClosure(function, NewEnvironment(nil),
+			ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+				cancel()
+				return NumberFromInt64(29), nil
+			}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore := evaluation.deferPostCancellationForCallback()
+		got, err := closure.InvokeWithContext(nil, evaluation)
+		restore()
+		if err != nil || got.String() != "29" {
+			t.Fatalf("typed closure result = %v, %v; want 29", got, err)
+		}
+		if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+			t.Fatalf("typed closure completion = %v, want context.Canceled", err)
+		}
+	})
 }
