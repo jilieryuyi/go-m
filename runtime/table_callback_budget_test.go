@@ -10,7 +10,7 @@ func budgetProbeFunction(name string, calls *int, observedBytes *int64) Value {
 		Name: name,
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
-			*calls++
+			(*calls)++
 			if observedBytes != nil {
 				*observedBytes = context.BytesConsumed()
 			}
