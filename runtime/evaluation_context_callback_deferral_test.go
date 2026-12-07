@@ -265,3 +265,61 @@ func TestScopedDeferralDoesNotMaskTypedCallbackValidationErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestNestedPostCancellationDeferralsRestoreIndependently(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+
+	outerRestore := evaluation.deferPostCancellationForCallback()
+	innerRestore := evaluation.deferPostCancellationForCallback()
+	cancel()
+
+	innerRestore()
+	if err := checkInvocationCompletionContext(evaluation); err != nil {
+		t.Fatalf("completion while outer deferral remains active = %v, want nil", err)
+	}
+
+	outerRestore()
+	if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("completion after outer restore = %v, want context.Canceled", err)
+	}
+
+	// Restoring either scope more than once must not underflow the shared count.
+	innerRestore()
+	outerRestore()
+	evaluation.mu.Lock()
+	remaining := evaluation.postCancellationDeferrals
+	evaluation.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("post-cancellation deferrals = %d, want 0", remaining)
+	}
+}
+
+func TestScopedDeferralPreservesCallbackErrorAfterCancellation(t *testing.T) {
+	sentinel := errors.New("native callback failed")
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	function := &NativeFunction{
+		Name: "CancelAndFail",
+		Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
+			cancel()
+			return Value{}, sentinel
+		},
+	}
+
+	restore := evaluation.deferPostCancellationForCallback()
+	_, err := function.Invoke(nil, evaluation)
+	restore()
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("scoped invocation error = %v, want callback error %v", err, sentinel)
+	}
+	if errors.Is(err, context.Canceled) {
+		t.Fatalf("callback error was replaced or joined with cancellation: %v", err)
+	}
+	if got := checkInvocationCompletionContext(evaluation); !errors.Is(got, context.Canceled) {
+		t.Fatalf("completion after callback error = %v, want context.Canceled", got)
+	}
+}
+
