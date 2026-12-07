@@ -174,26 +174,26 @@ func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
 	return int64(delta) * int64(unsafe.Sizeof(Value{})), newCapacity, nil
 }
 
-func (set *listValueSet) reserveCompositeSliceGrowth(context *EvaluationContext, needsLazy bool) (int64, error) {
+func (set *listValueSet) compositeSliceGrowth(needsLazy bool) (int64, int, int, error) {
 	compositeBytes, compositeCapacity, err := listValueSetSliceGrowthBytes(len(set.composites), cap(set.composites))
 	if err != nil {
-		return 0, err
+		return 0, 0, 0, err
 	}
 	var lazyBytes int64
 	var lazyCapacity int
 	if needsLazy {
 		lazyBytes, lazyCapacity, err = listValueSetSliceGrowthBytes(len(set.lazyComposites), cap(set.lazyComposites))
 		if err != nil {
-			return 0, err
+			return 0, 0, 0, err
 		}
 	}
 	if compositeBytes > int64(^uint64(0)>>1)-lazyBytes {
-		return 0, ErrEvaluationByteLimit
+		return 0, 0, 0, ErrEvaluationByteLimit
 	}
-	total := compositeBytes + lazyBytes
-	if err := context.consumeBytes(total); err != nil {
-		return 0, err
-	}
+	return compositeBytes + lazyBytes, compositeCapacity, lazyCapacity, nil
+}
+
+func (set *listValueSet) applyCompositeSliceGrowth(compositeCapacity, lazyCapacity int, needsLazy bool) {
 	if compositeCapacity != cap(set.composites) {
 		grown := make([]Value, len(set.composites), compositeCapacity)
 		copy(grown, set.composites)
@@ -204,7 +204,6 @@ func (set *listValueSet) reserveCompositeSliceGrowth(context *EvaluationContext,
 		copy(grown, set.lazyComposites)
 		set.lazyComposites = grown
 	}
-	return total, nil
 }
 
 func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationContext, operation string, cursor *int) error {
@@ -251,8 +250,9 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 	} else {
 		return nil
 	}
+	var compositeCapacity, lazyCapacity int
 	if isComposite {
-		growthBytes, err := set.reserveCompositeSliceGrowth(context, needsLazy)
+		growthBytes, nextCompositeCapacity, nextLazyCapacity, err := set.compositeSliceGrowth(needsLazy)
 		if err != nil {
 			return fmt.Errorf("%s index slice capacity: %w", operation, err)
 		}
@@ -260,9 +260,13 @@ func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationCo
 			return fmt.Errorf("%s index entry size overflow", operation)
 		}
 		bytes += growthBytes
+		compositeCapacity, lazyCapacity = nextCompositeCapacity, nextLazyCapacity
 	}
 	if err := context.consumeBytes(bytes); err != nil {
 		return fmt.Errorf("%s index: %w", operation, err)
+	}
+	if isComposite {
+		set.applyCompositeSliceGrowth(compositeCapacity, lazyCapacity, needsLazy)
 	}
 	set.addWithFingerprint(value, fingerprint, fingerprintOK)
 	return nil
