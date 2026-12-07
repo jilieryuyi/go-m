@@ -4015,3 +4015,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Corrected retry semantics after tombstone unlink / directory-sync uncertainty: an absent tombstone now triggers a fresh directory sync before success.
 - Added injectable retirement remove/sync operations and tests for pre-unlink sync failure, post-unlink sync failure, and successful retry confirmation.
 - This is WAL durability hardening and does not materially increase M language feature compatibility. Overall estimate remains approximately 38% (33–43%, low confidence). Tests are committed but unexecuted; no validation pass is claimed.
+
+
+- P10-467 CI observation: push run 14352 completed with all five jobs marked failure, with no step summaries available from the job listing. Root cause is unknown; the regression remains committed but unverified. No pass is claimed; overall estimate remains approximately 38% (33–43%, low confidence).
