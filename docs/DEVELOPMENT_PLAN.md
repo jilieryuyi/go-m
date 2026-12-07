@@ -7017,7 +7017,7 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 ## P10-604 — List callback argument tuple budgeting
 
 1. Reserve one- and two-Value callback argument tuples before allocation and callback execution.
-2. Apply the reservation consistently to Transform pipelines/views, TransformMany, Generate, Select, Matches, and Accumulate.
+2. Apply the reservation consistently to Transform pipelines/views, TransformMany, Generate, Select, Matches, Accumulate, and equation-criteria selectors/comparers.
 3. Preserve lazy execution, callback side-effect boundaries, cancellation handling, and retry semantics.
 4. Add exact-budget and rejected-budget tests, including a TransformMany retry that must not repeat the already-successful collection callback.
 5. Audit the remaining Runtime callback sites and non-Value temporary containers; run gofmt, focused tests, full tests, race, and vet on exact HEAD when a functioning runner is available.
