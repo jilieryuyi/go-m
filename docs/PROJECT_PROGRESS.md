@@ -1,3 +1,7 @@
+## P10-761 — Table.View OnJoin cancellation and fresh-context retry
+
+Added a runtime lifecycle regression for cancellation during OnJoin, then retry with a fresh EvaluationContext. The matrix covers both left- and right-side views and verifies the callback side indicator and five-argument payload. A callback that returns a valid table while canceling the first consumer must not publish that result; a fresh-context retry can complete. The test explicitly records that local fallback/schema preparation currently runs per attempt. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Formatting, tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no pass is claimed.
+
 ## P10-760 — Table.View OnJoin incompatible-schema fallback
 
 Added an M-source regression proving that a successful OnJoin callback returning a table with an incompatible schema is rejected and the ordinary local LeftOuter Join is used. This covers invalid handler output separately from callback-error fallback. Regression-only; no runtime/API/dependency/StandardLibraryVersion change. Formatting, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no pass is claimed.
