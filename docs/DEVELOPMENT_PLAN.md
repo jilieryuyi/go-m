@@ -6839,3 +6839,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Run focused `List.LastN`/`List.RemoveLastN` tests, then gofmt, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
 3. Extend the same publication-boundary audit to `List.FirstN`, `List.Skip`, `List.RemoveFirstN`, `List.Take`, and `List.Range` without changing established callback counts or EOF semantics.
 4. Add differential M-source tests for nested suffix views and repeated/out-of-order indexed reads.
+
+
+## Next batch after P10-513
+
+1. Audit count-based `List.Skip` / `List.RemoveFirstN` iterator cursor semantics when cancellation occurs after `NextWithContext` succeeds.
+2. Add state-publication checkpoints to streaming `List.FirstN`, `List.Take`, and `List.Range`, preserving output indices and iterator ownership on retry.
+3. Add M-source integration tests for predicate overload dispatch, omitted optional counts, and EOF/error behavior.
+4. Run gofmt, focused List tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
