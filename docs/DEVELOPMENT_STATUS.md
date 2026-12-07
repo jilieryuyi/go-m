@@ -1,3 +1,10 @@
+## P10-437 — Cover non-regular and non-private WAL cleanup candidates
+
+- Added a regression matrix for stale-name FIFO, directory, and regular file with non-private permissions.
+- Confirms cleanup uses nonblocking opens for candidate inspection and skips objects that are not private regular files, without deleting them.
+- Test commits: `fca0567e032bfb4100d42904b7cfbfed163499a2`, `f6c85e7a8f34b272c67f72d2c9571d23cefc6aba` (import ordering).
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, and vet are not verified. No passing result is claimed.
+
 ## P10-436 follow-up — Route production recovery through pinned-directory sync
 
 - Updated the production recovery entry point to pass a pinned-directory sync callback into stale-temp cleanup. The cleanup's final directory sync now calls `Sync` on the already-open directory descriptor rather than reopening the directory path.
