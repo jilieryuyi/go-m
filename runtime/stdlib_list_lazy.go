@@ -84,6 +84,6 @@ func listLazyFunctions() []*NativeFunction {
 				if _, secondErr := list.ListItem(context, 1); errors.Is(secondErr, ErrListIndexOutOfRange) { return first, nil } else if secondErr != nil { return Value{}, secondErr }
 				return Value{}, fmt.Errorf("List.SingleOrDefault: expected at most one item, found at least 2")
 			},
-		},,
+		},
 	}
 }
