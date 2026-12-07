@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"bytes"
+	"bytes"
 	"os"
 	"os/exec"
 	"strconv"
@@ -124,6 +125,9 @@ func TestWALRecoveryCleanupWaitsForLifecycleGateBeforeRemovingStaleTempsV1(t *te
 		walRecoveryProcessRoleEnvV1+"=recover",
 		walRecoveryProcessPathEnvV1+"="+path,
 	)
+	output := &bytes.Buffer{}
+	cmd.Stdout = output
+	cmd.Stderr = output
 	if err := cmd.Start(); err != nil {
 		_ = release()
 		t.Fatalf("start recovery process: %v", err)
@@ -138,8 +142,8 @@ func TestWALRecoveryCleanupWaitsForLifecycleGateBeforeRemovingStaleTempsV1(t *te
 		t.Fatalf("stale temp disappeared while recovery was excluded by lifecycle gate: %v", err)
 	}
 	if err := release(); err != nil { t.Fatalf("release parent lifecycle gate: %v", err) }
-	output, waitErr := cmd.CombinedOutput()
-	if waitErr != nil { t.Fatalf("recovery process failed after gate release: %v: %s", waitErr, output) }
+	waitErr := cmd.Wait()
+	if waitErr != nil { t.Fatalf("recovery process failed after gate release: %v: %s", waitErr, output.String()) }
 	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
 		t.Fatalf("stale temp was not cleaned after recovery acquired gate: %v", err)
 	}
