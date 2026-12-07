@@ -132,3 +132,21 @@ func TestWALRecoveryJournalConcurrentProcessUpdatesPreserveOperationIDV1(t *test
 		t.Fatalf("journal identity mutated during concurrent writes: %+v", got)
 	}
 }
+
+
+func TestWALWriterLifecycleGateReleasesAfterHolderProcessDeathV1(t *testing.T) {
+	dir := t.TempDir()
+	holder := startWALJournalHelperV1(t, "holder", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
+	contender := startWALJournalHelperV1(t, "contender", dir, "")
+	time.Sleep(100 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(dir, "contender.acquired")); err == nil {
+		_ = holder.Process.Kill()
+		_ = holder.Wait()
+		t.Fatal("contender acquired lifecycle gate before holder process death")
+	}
+	if err := holder.Process.Kill(); err != nil { t.Fatalf("kill gate holder: %v", err) }
+	if err := holder.Wait(); err == nil { t.Fatal("killed holder unexpectedly exited successfully") }
+	waitForWALJournalPathV1(t, filepath.Join(dir, "contender.acquired"), 5*time.Second)
+	if err := contender.Wait(); err != nil { t.Fatalf("contender after holder death: %v", err) }
+}
