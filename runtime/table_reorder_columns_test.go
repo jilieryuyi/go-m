@@ -107,9 +107,10 @@ func TestLazyReorderColumnsReservesBudgetAndRetriesPendingRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Schema reservation is 2*48 bytes. The transform wrapper reserves
-	// 64 bytes; the two-field output record needs another 72 bytes.
-	first := NewEvaluationContextWithLimits(nil, 10, 96+64+71)
+	// The request snapshot (96), workspace (256), and output schema (96)
+	// are reserved at construction. The row wrapper reserves 64 bytes and
+	// the two-field output record needs another 72 bytes.
+	first := NewEvaluationContextWithLimits(nil, 10, 96+256+96+64+71)
 	value, err := tableReorderColumns([]Value{
 		TableValue(lazy),
 		ListValue(TextValue("label"), TextValue("id")),
@@ -136,8 +137,8 @@ func TestLazyReorderColumnsReservesBudgetAndRetriesPendingRow(t *testing.T) {
 	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
 	}
-	if got := first.BytesConsumed(); got != 96 {
-		t.Fatalf("first context retained %d bytes after failed reorder; want schema-only 96", got)
+	if got := first.BytesConsumed(); got != 96+256+96 {
+		t.Fatalf("first context retained %d bytes after failed reorder; want construction reservations %d", got, 96+256+96)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
@@ -158,5 +159,19 @@ func TestLazyReorderColumnsReservesBudgetAndRetriesPendingRow(t *testing.T) {
 	}
 	if opens != 1 {
 		t.Fatalf("source opened %d times; want exactly once", opens)
+	}
+}
+
+func TestTableReorderColumnsRejectsWorkspaceBudgetBeforeSchemaConstruction(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	context := NewEvaluationContextWithLimits(nil, 10, 48+127)
+	_, err = tableReorderColumns([]Value{TableValue(table), TextValue("id")}, context)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("ReorderColumns error = %v, want workspace budget error", err)
+	}
+	if got := context.BytesConsumed(); got != 48 {
+		t.Fatalf("retained bytes = %d, want only scalar name snapshot reservation 48", got)
 	}
 }
