@@ -1,3 +1,7 @@
+## P10-571 — Lazy set-filter lifecycle cleanup
+
+The lazy List.Intersect / List.Difference pipeline now releases outer/delegate iterators, builder cursors, pending values, membership indexes, and retained source references on successful EOF and permanent failure. Successful completion is sticky EOF. Transient failures during final filter preparation preserve state for retry. Added regression coverage for stable EOF and no post-completion source reads. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
+
 ## P10-570 — Retained outer-input memory budget
 
 The lazy List.Intersect / List.Difference collector now grows its retained outer-input slice explicitly, reserving the exact additional Value backing-array capacity before allocation. A consumed input is held in a pending checkpoint when reservation fails, so a later demand can retry without rereading it. Added a generator-backed regression test for this checkpoint. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs still fail before runner steps execute.
