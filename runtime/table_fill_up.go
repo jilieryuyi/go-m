@@ -86,7 +86,9 @@ func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error 
 		if cap(it.rows) > int(^uint(0)>>1)/2 { return fmt.Errorf("Table.FillUp row buffer capacity overflow") }
 		newCapacity = cap(it.rows) * 2
 	}
-	newCapacityBytes := int64(newCapacity) * int64(unsafe.Sizeof(Value{}))
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	if int64(newCapacity) > int64(^uint64(0)>>1)/valueSize { return fmt.Errorf("Table.FillUp row buffer byte size overflow") }
+	newCapacityBytes := int64(newCapacity) * valueSize
 	if err := it.reserveRetainedBytes(ctx, newCapacityBytes); err != nil { return err }
 	rows := make([]Value, len(it.rows), newCapacity)
 	copy(rows, it.rows)
