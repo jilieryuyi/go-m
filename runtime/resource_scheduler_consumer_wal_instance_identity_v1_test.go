@@ -74,3 +74,21 @@ func TestWALStreamIdentityV1RejectsDifferentFileAndAllowsOriginalReopen(t *testi
 		t.Fatalf("stream identity binding changed: %+v", stream)
 	}
 }
+
+func TestWALCommitterStreamBindingV1RejectsMutatedIdentity(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(filepath.Join(t.TempDir(), "identity.wal"))
+	if err != nil { t.Fatal(err) }
+	defer wal.Close()
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(wal, coordination, "immutable")
+	if err != nil { t.Fatal(err) }
+	committer.WALPath = committer.WALPath + ".substituted"
+	if _, err := committer.AppendAndCommit(ctx, token, "tampered", []byte("must-not-append")); err == nil {
+		t.Fatal("mutated committer identity was accepted")
+	}
+	if got := wal.LastSequence(); got != 0 { t.Fatalf("WAL append occurred before identity validation: sequence=%d", got) }
+}
