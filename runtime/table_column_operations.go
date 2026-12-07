@@ -109,12 +109,39 @@ func tableMissingFieldMode(value Value, label string) (int64, error) {
 	return mode, nil
 }
 
+func tableColumnNamesArgument(value Value, context *EvaluationContext, operation string) ([]string, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if value.Kind() == KindText {
+		name, _ := value.Text()
+		if err := context.consumeBytes(48); err != nil { return nil, fmt.Errorf("%s column names: %w", operation, err) }
+		return []string{name}, nil
+	}
+	if value.Kind() != KindList { return nil, fmt.Errorf("%s columns: %w", operation, ErrTypeMismatch) }
+	length, err := value.ListLengthWithContext(context)
+	if err != nil { return nil, fmt.Errorf("%s columns: %w", operation, err) }
+	if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	if length > int64(^uint64(0)>>1)/48 { return nil, fmt.Errorf("%s column-name storage overflow", operation) }
+	if err := context.consumeBytes(length * 48); err != nil { return nil, fmt.Errorf("%s column-name storage: %w", operation, err) }
+	items, err := value.ListWithContext(context)
+	if err != nil { return nil, fmt.Errorf("%s columns: %w", operation, err) }
+	names := make([]string, len(items))
+	for i, item := range items {
+		name, ok := item.Text()
+		if !ok { return nil, fmt.Errorf("%s column %d must be text", operation, i) }
+		names[i] = name
+	}
+	return names, nil
+}
+
 func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.RemoveColumns: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
-	names, err := textListOrSingle(args[1], ctx); if err != nil { return Value{}, err }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	names, err := tableColumnNamesArgument(args[1], ctx, "Table.RemoveColumns"); if err != nil { return Value{}, err }
 	mode := int64(0)
 	if len(args) > 2 { mode, err = tableMissingFieldMode(args[2], "Table.RemoveColumns missingField"); if err != nil { return Value{}, err } }
+	if err := ctx.consumeBytes(int64(len(names))*48 + int64(len(table.columns))*48); err != nil { return Value{}, fmt.Errorf("Table.RemoveColumns workspace: %w", err) }
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
 		if name == "" { return Value{}, fmt.Errorf("Table.RemoveColumns column name must not be empty") }
@@ -152,12 +179,23 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.RenameColumns: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
+	if ctx == nil { ctx = NewEvaluationContext() }
+	pairCount, err := args[1].ListLengthWithContext(ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.RenameColumns renames: %w", err) }
+	if pairCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	if pairCount > int64(^uint64(0)>>1)/64 { return Value{}, fmt.Errorf("Table.RenameColumns pair storage overflow") }
+	if err := ctx.consumeBytes(pairCount*64 + int64(len(table.columns))*64); err != nil { return Value{}, fmt.Errorf("Table.RenameColumns workspace: %w", err) }
 	pairs, err := args[1].ListWithContext(ctx); if err != nil { return Value{}, err }
 	mode := int64(0)
 	if len(args) > 2 { mode, err = tableMissingFieldMode(args[2], "Table.RenameColumns missingField"); if err != nil { return Value{}, err } }
+	if err := ctx.consumeBytes(int64(len(pairs))*48); err != nil { return Value{}, fmt.Errorf("Table.RenameColumns parsed pairs: %w", err) }
+	renamePairs := make([][2]string, len(pairs))
 	renames := make(map[string]string, len(pairs))
 	targets := make(map[string]string, len(pairs))
 	for i, pair := range pairs {
+		pairLength, pairErr := pair.ListLengthWithContext(ctx)
+		if pairErr != nil || pairLength != 2 { return Value{}, fmt.Errorf("Table.RenameColumns pair %d must contain old and new names", i) }
+		if pairErr = ctx.consumeBytes(32); pairErr != nil { return Value{}, fmt.Errorf("Table.RenameColumns pair %d: %w", i, pairErr) }
 		items, pairErr := pair.ListWithContext(ctx)
 		if pairErr != nil || len(items) != 2 { return Value{}, fmt.Errorf("Table.RenameColumns pair %d must contain old and new names", i) }
 		oldName, oldOK := items[0].Text(); newName, newOK := items[1].Text()
@@ -165,19 +203,15 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if _, duplicate := renames[oldName]; duplicate { return Value{}, fmt.Errorf("Table.RenameColumns duplicate source %q", oldName) }
 		if previous, duplicate := targets[newName]; duplicate { return Value{}, fmt.Errorf("Table.RenameColumns sources %q and %q target the same name %q", previous, oldName, newName) }
 		renames[oldName] = newName; targets[newName] = oldName
+		renamePairs[i] = [2]string{oldName, newName}
 	}
 	existing := make(map[string]struct{}, len(table.columns))
 	for _, column := range table.columns { existing[column.Name] = struct{}{} }
 	active := make(map[string]string, len(renames))
 	// Preserve the order of the M rename-pair list when validating missing
 	// source columns. Iterating the Go map made diagnostics nondeterministic.
-	for _, pair := range pairs {
-		items, pairErr := pair.ListWithContext(ctx)
-		if pairErr != nil || len(items) != 2 {
-			return Value{}, fmt.Errorf("Table.RenameColumns: invalid rename pair")
-		}
-		oldName, _ := items[0].Text()
-		newName, _ := items[1].Text()
+	for _, pair := range renamePairs {
+		oldName, newName := pair[0], pair[1]
 		if _, found := existing[oldName]; !found {
 			if mode == 0 { return Value{}, fmt.Errorf("Table.RenameColumns: column %q not found", oldName) }
 			continue
