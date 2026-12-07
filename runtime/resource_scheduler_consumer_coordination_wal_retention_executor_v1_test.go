@@ -374,9 +374,13 @@ func TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts(t *
 	if finalProof.ThroughSequence != 4 || finalProof.VerifiedFrames != 2 {
 		t.Fatalf("unexpected final suffix proof: %+v", finalProof)
 	}
-	finalCheckpoint, ok, err := ownership.GetWALCheckpoint(ctx, "file-retention-stream")
-	if err != nil || !ok { t.Fatalf("reopened checkpoint missing: ok=%v err=%v", ok, err) }
-	if finalCheckpoint.ThroughSequence != 4 || finalCheckpoint.WALPrefixHash != finalProof.WALPrefixHash {
+	finalChainStore, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(fileCoordination)
+	if err != nil { t.Fatal(err) }
+	finalCheckpoint, ok, err := finalChainStore.Load(ctx, "file-retention-stream")
+	if err != nil || !ok { t.Fatalf("reopened checkpoint chain missing: ok=%v err=%v", ok, err) }
+	if finalCheckpoint.ThroughSequence != 4 || finalCheckpoint.ChainDigest != finalProof.WALPrefixHash ||
+		finalCheckpoint.BaseSequence != firstAnchor.ThroughSequence ||
+		finalCheckpoint.BaseAnchorHash != firstAnchor.AnchorHash {
 		t.Fatalf("reopened checkpoint=%+v proof=%+v", finalCheckpoint, finalProof)
 	}
 }
