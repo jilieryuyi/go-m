@@ -1,9 +1,12 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -434,5 +437,145 @@ func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *t
 	}
 	if afterDigest != beforeDigest {
 		t.Fatalf("idempotent retirement changed authoritative Manifest: before=%x after=%x", beforeDigest, afterDigest)
+	}
+}
+
+
+func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
+	dir := os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR")
+	if dir == "" {
+		return
+	}
+	readyPath := os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_READY")
+	if readyPath == "" {
+		t.Fatal("missing subprocess ready path")
+	}
+	if err := os.WriteFile(readyPath, []byte("ready"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var release [1]byte
+	if _, err := os.Stdin.Read(release[:]); err != nil {
+		t.Fatalf("wait for parent release: %v", err)
+	}
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.release()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Release()
+	if count, err := gate.ReaderCount(); err != nil || count != 0 {
+		t.Fatalf("reader count=%d err=%v", count, err)
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type child struct {
+		cmd   *exec.Cmd
+		stdin interface{ Write([]byte) (int, error); Close() error }
+		ready string
+		output *bytes.Buffer
+	}
+	children := make([]child, 2)
+	for i := range children {
+		readyPath := filepath.Join(dir, fmt.Sprintf("retire-child-%d.ready", i))
+		var output bytes.Buffer
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
+		cmd.Env = append(os.Environ(),
+			"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
+			"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
+		)
+		cmd.Stdout = &output
+		cmd.Stderr = &output
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		children[i] = child{cmd: cmd, stdin: stdin, ready: readyPath, output: &output}
+	}
+
+	// Release both independent processes only after both have reached the
+	// barrier. The race outcome is synchronized by file markers, not sleeps.
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	for ready := 0; ready < len(children); {
+		select {
+		case <-ticker.C:
+			ready = 0
+			for _, child := range children {
+				if _, err := os.Stat(child.ready); err == nil {
+					ready++
+				}
+			}
+		case <-timeout.C:
+			for _, child := range children {
+				_ = child.stdin.Close()
+				_ = child.cmd.Process.Kill()
+				_ = child.cmd.Wait()
+			}
+			t.Fatal("subprocesses did not reach the synchronized start barrier")
+		}
+	}
+	for _, child := range children {
+		if _, err := child.stdin.Write([]byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := child.stdin.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, child := range children {
+		if err := child.cmd.Wait(); err != nil {
+			t.Fatalf("retirement subprocess %d failed: %v; output: %s", i, err, child.output.String())
+		}
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleanup tombstone remains after competing retirement: %v", err)
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDigest, err := WALManifestDigestV1(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterDigest != beforeDigest {
+		t.Fatalf("competing retirement changed Manifest: before=%x after=%x", beforeDigest, afterDigest)
 	}
 }
