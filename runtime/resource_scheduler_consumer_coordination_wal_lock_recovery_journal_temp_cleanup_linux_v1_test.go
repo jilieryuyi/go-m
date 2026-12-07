@@ -5,9 +5,9 @@ package runtime
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
-	"syscall"
 )
 
 func TestCleanupStaleWALJournalTempsV1RemovesOnlyOldPrivateSingleLinkFiles(t *testing.T) {
