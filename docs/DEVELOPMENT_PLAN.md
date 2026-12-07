@@ -7060,3 +7060,11 @@ Align eager NestedJoin's temporary index accounting with streaming Join. Charge 
 ## P10-639 — ExpandTableColumn working-set accounting
 
 Audit lazy expansion operators for simultaneous temporary vectors. For each row, reserve detached source fields, selected nested fields, and output fields independently before allocation; use checked item arithmetic and account for dynamic-width records. Extend the same lifetime analysis to ExpandRecordColumn, ExpandListColumn, and Unpivot.
+
+
+## P10-664 — Explicit matching criteria preserve lazy lookup fields
+
+1. Avoid enumerating all lookup-record fields when `equationCriteria` explicitly names a text column or list of columns.
+2. Keep full field enumeration only for the default/null criteria path where comparison columns are inferred from the lookup record.
+3. Verify both RemoveMatchingRows and ReplaceMatchingRows through lazy lookup fields; selected fields may be evaluated, unrelated fields must not be forced.
+4. Run gofmt, focused matching-row tests, full tests, race, vet, and exact-HEAD CI when a functioning runner is available.
