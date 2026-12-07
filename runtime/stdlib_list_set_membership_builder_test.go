@@ -342,3 +342,60 @@ func TestListSetFilterListsStopsAfterCompletion(t *testing.T) {
 		t.Fatalf("outer generator reads after completion = %d, want unchanged %d", got, readsAtEOF)
 	}
 }
+
+
+func TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs(t *testing.T) {
+	reads := 0
+	later := &listGeneratorData{}
+	later.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		reads++
+		switch index {
+		case 0:
+			return NumberFromInt64(20), true, nil
+		case 1:
+			return NumberFromInt64(40), true, nil
+		default:
+			return Value{}, false, nil
+		}
+	}
+	result, err := listSetFilterListsValue(
+		ListValue(
+			ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30)),
+			Value{kind: KindList, listGenerator: later},
+		),
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outerStorage := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 20, outerStorage)
+	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("limited first result = ok:%t err:%v; want retryable builder-state allocation failure", ok, nextErr)
+	}
+	if reads != 0 {
+		t.Fatalf("membership source reads before builder allocation succeeds = %d, want 0", reads)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 20, 4096)
+	value, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || value.String() != "20" {
+		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
+	}
+	if reads != 3 {
+		t.Fatalf("membership source reads after retry = %d, want two items and one EOF probe", reads)
+	}
+
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final result = ok:%t err:%v; want EOF", ok, err)
+	}
+	if reads != 3 {
+		t.Fatalf("membership source reads after completion = %d, want unchanged 3", reads)
+	}
+}
