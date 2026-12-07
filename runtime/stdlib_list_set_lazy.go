@@ -146,11 +146,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 			if !done {
 				return Value{}, false, nil
 			}
-			membership[membershipIndex] = builders[membershipIndex].set
-			// Transfer ownership of the completed index to membership. Keeping
-			// the map in both slices retains a second reference for the entire
-			// lifetime of the streamed result, even though the builder is done.
-			builders[membershipIndex].set = listValueSet{}
+			membership[membershipIndex] = takeListSetMembershipIndex(&builders[membershipIndex])
 			membershipIndex++
 		}
 
@@ -224,4 +220,17 @@ func appendListSetOuterInput(values *[]Value, value Value, context *EvaluationCo
 	}
 	*values = append(current, value)
 	return nil
+}
+
+
+// takeListSetMembershipIndex transfers a completed membership index out of
+// its builder. The builder no longer needs the map after EOF; clearing the
+// field prevents the builder slice from retaining an extra map reference.
+func takeListSetMembershipIndex(builder *listSetMembershipBuilder) listValueSet {
+	if builder == nil {
+		return listValueSet{}
+	}
+	set := builder.set
+	builder.set = listValueSet{}
+	return set
 }
