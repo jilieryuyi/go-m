@@ -242,6 +242,11 @@ func TestWALCommitterForStreamPersistsStreamID(t *testing.T) {
 	if effect.WALStreamID != "orders-v1" || effect.EffectID != "order-1" {
 		t.Fatalf("stream identity was not persisted: %+v", effect)
 	}
+	stream, ok, err := coordination.GetWALStream(ctx, "orders-v1")
+	if err != nil || !ok { t.Fatalf("WAL stream registry lookup: ok=%v err=%v", ok, err) }
+	if stream.WALInstanceID != committer.WALInstanceID || stream.WALPath != committer.WALPath {
+		t.Fatalf("WAL file identity was not persisted: %+v", stream)
+	}
 }
 
 
