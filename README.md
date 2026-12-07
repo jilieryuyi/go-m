@@ -1,5 +1,7 @@
 # go-m
 
+- [P10-667 — Bounded replacement-pair inspection](docs/P10-667.md)
+
 - [P10-666 — Matching-row criteria and fallback snapshot accounting](docs/P10-666.md)
 
 - [P10-665 — Matching-row rule storage budget admission](docs/P10-665.md)
