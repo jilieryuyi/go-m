@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listRemoveNullsValue creates a streaming null filter. The iterator advances
 // only after a successful read, so transient consumer failures can be retried.
@@ -36,9 +39,16 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 		for {
 			item, ok, nextErr := iterator.NextWithContext(callContext)
 			if nextErr != nil {
-				return Value{}, false, fmt.Errorf("List.RemoveNulls item %d: %w", sourceIndex, nextErr)
+				wrapped := fmt.Errorf("List.RemoveNulls item %d: %w", sourceIndex, nextErr)
+				if isTransientEvaluationError(nextErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.RemoveNulls")
 			}
 			if !ok {
+				if closeErr := finishListStreamIterator(&iterator, nil, "List.RemoveNulls"); closeErr != nil {
+					return Value{}, false, closeErr
+				}
 				return Value{}, false, nil
 			}
 			sourceIndex++
@@ -90,32 +100,58 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
+	var predicateCompleted bool
+	var predicateKeep bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
-					return Value{}, false, fmt.Errorf("List.Select item %d: %w", sourceIndex, nextErr)
+					wrapped := fmt.Errorf("List.Select item %d: %w", sourceIndex, nextErr)
+					if isTransientEvaluationError(nextErr) {
+						return Value{}, false, wrapped
+					}
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Select")
 				}
 				if !ok {
+					if closeErr := finishListStreamIterator(&iterator, nil, "List.Select"); closeErr != nil {
+						return Value{}, false, closeErr
+					}
 					return Value{}, false, nil
 				}
 				pending = item
 				hasPending = true
 				sourceIndex++
 			}
-			result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
-			if callErr != nil {
-				return Value{}, false, fmt.Errorf("List.Select item %d: %w", sourceIndex-1, callErr)
+			if !predicateCompleted {
+				result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
+				if callErr != nil {
+					wrapped := fmt.Errorf("List.Select item %d: %w", sourceIndex-1, callErr)
+					if isTransientEvaluationError(callErr) {
+						return Value{}, false, wrapped
+					}
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Select")
+				}
+				keep, valid := result.Logical()
+				if !valid {
+					wrapped := fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch)
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Select")
+				}
+				predicateKeep = keep
+				predicateCompleted = true
 			}
-			keep, valid := result.Logical()
-			if !valid {
-				return Value{}, false, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch)
+			// Store the successful predicate outcome before observing cancellation.
+			// A retry under a fresh context must not repeat user callback side effects.
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
 			}
 			item := pending
 			pending = Value{}
 			hasPending = false
+			keep := predicateKeep
+			predicateCompleted = false
+			predicateKeep = false
 			if keep {
 				return item, true, nil
 			}
@@ -299,4 +335,23 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+
+// finishListStreamIterator closes an adapter-owned cursor on terminal paths.
+// Transient evaluation errors deliberately retain the cursor for retry.
+func finishListStreamIterator(iterator **ListIterator, terminalErr error, operation string) error {
+	if iterator == nil || *iterator == nil {
+		return terminalErr
+	}
+	closeErr := (*iterator).Close()
+	*iterator = nil
+	if closeErr == nil {
+		return terminalErr
+	}
+	closeErr = fmt.Errorf("%s iterator close: %w", operation, closeErr)
+	if terminalErr != nil {
+		return errors.Join(terminalErr, closeErr)
+	}
+	return closeErr
 }
