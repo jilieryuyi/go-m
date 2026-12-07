@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listSetFilterValue streams the first input for Intersect and Difference.
 // Remaining inputs are indexed once because membership in every later list
@@ -24,7 +27,7 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 	for listIndex := range builders {
 		done, err := builders[listIndex].advance(context, operation, listIndex+1)
 		if err != nil {
-			return Value{}, err
+			return Value{}, errors.Join(err, closeListSetBuilders(builders, operation))
 		}
 		if !done {
 			return Value{}, fmt.Errorf("List.%s input %d: membership index did not complete", operation, listIndex+1)
@@ -61,9 +64,12 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
-					return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex, nextErr)
+					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex, nextErr)
+					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
 				}
 				if !ok {
+					if closeErr := finishListStreamIterator(&iterator, nil, "List."+operation); closeErr != nil { return Value{}, false, closeErr }
 					return Value{}, false, nil
 				}
 				pending = item
@@ -81,7 +87,9 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 
 			duplicate, compareErr := seen.contains(pending, callContext, &seenIndex)
 			if compareErr != nil {
-				return Value{}, false, fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
+				wrapped := fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
+				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
 			}
 			if duplicate {
 				pending = Value{}
@@ -95,7 +103,9 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 					var compareErr error
 					foundInList, compareErr = membership[listIndex].contains(pending, callContext, &itemIndex)
 					if compareErr != nil {
-						return Value{}, false, fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
+						wrapped := fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
+						if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
 					}
 				}
 				if operation == "intersect" && !foundInList {
@@ -122,13 +132,16 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				}
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
-					return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
+					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
+					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List."+operation)
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
-				return Value{}, false, err
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, finishListStreamIterator(&iterator, err, "List."+operation)
 			}
 			result := pendingSnapshot
 			pending = Value{}
@@ -141,4 +154,12 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+func closeListSetBuilders(builders []listSetMembershipBuilder, operation string) error {
+	var result error
+	for index := range builders {
+		if err := builders[index].close(operation, index+1); err != nil { result = errors.Join(result, err) }
+	}
+	return result
 }
