@@ -216,9 +216,9 @@ func TestTableFillUpByteBudgetFailureRetainsPendingRow(t *testing.T) {
 
 
 type cancelAfterYieldFillUpIterator struct {
-	row Value
-	cancel context.CancelFunc
-	nextCalls int
+	row        Value
+	cancel     context.CancelFunc
+	nextCalls  int
 	closeCalls int
 }
 
