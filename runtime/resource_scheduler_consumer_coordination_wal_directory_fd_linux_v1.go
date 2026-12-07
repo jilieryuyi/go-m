@@ -128,6 +128,12 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifi
 	if err := h.exchangeEntries(first, second); err != nil {
 		return err
 	}
+	// Persist the namespace transition before reporting a successful exchange.
+	// A sync error is ambiguous: the exchange may already be visible, so do not
+	// attempt an automatic reverse exchange.
+	if err := h.sync(); err != nil {
+		return fmt.Errorf("WAL entries exchanged but directory sync failed; recovery state is ambiguous: %w", err)
+	}
 	// Keep the original descriptors alive until both names have been checked.
 	firstAfter, err := h.openRegularFile(first, expectedSecond)
 	if err != nil {
