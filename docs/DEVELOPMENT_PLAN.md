@@ -6831,3 +6831,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Audit count- and predicate-based suffix adapters as a single semantic family: retry boundaries, permanent-error memoization, indexed repeatability, cancellation after successful callbacks/reads, and composition through nested List views.
 3. Consolidate shared suffix-discovery state only after differential tests prove identical callback counts, output order, error timing, and context isolation.
 4. Resume standard-library signature/conformance inventory beyond the recent List slicing additions; API presence is not equivalent to Microsoft M semantic compatibility.
+
+
+## Next batch after P10-512
+
+1. Add deterministic cancellation seams for dynamic List length discovery and indexed item reads; cover cancellation after successful source work but before adapter state publication.
+2. Run focused `List.LastN`/`List.RemoveLastN` tests, then gofmt, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD.
+3. Extend the same publication-boundary audit to `List.FirstN`, `List.Skip`, `List.RemoveFirstN`, `List.Take`, and `List.Range` without changing established callback counts or EOF semantics.
+4. Add differential M-source tests for nested suffix views and repeated/out-of-order indexed reads.
