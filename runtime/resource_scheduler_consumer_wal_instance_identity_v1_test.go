@@ -46,6 +46,8 @@ func TestWALStreamIdentityV1RejectsDifferentFileAndAllowsOriginalReopen(t *testi
 	committerA, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(walA, coordination, "orders")
 	if err != nil { t.Fatal(err) }
 	if _, err := committerA.AppendAndCommit(ctx, token, "effect-1", []byte("one")); err != nil { t.Fatalf("initial stream commit: %v", err) }
+	originalBytes, err := os.ReadFile(pathA)
+	if err != nil { t.Fatal(err) }
 	identityA, _ := walA.WALIdentity()
 	if err := walA.Close(); err != nil { t.Fatal(err) }
 
@@ -53,6 +55,15 @@ func TestWALStreamIdentityV1RejectsDifferentFileAndAllowsOriginalReopen(t *testi
 	if err != nil { t.Fatal(err) }
 	committerB, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(walB, coordination, "orders")
 	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committerB,
+		Resolver: func(ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "effect-1"}, nil
+		},
+	}
+	if report, err := recovery.RecoverBytes(ctx, originalBytes); err == nil || report.AlreadyCommitted != 0 {
+		t.Fatalf("recovery accepted a different WAL file identity: report=%+v err=%v", report, err)
+	}
 	if _, err := committerB.AppendAndCommit(ctx, token, "effect-2", []byte("two")); err == nil {
 		t.Fatal("different WAL file was allowed to take over an existing stream")
 	}
