@@ -18,6 +18,16 @@ type listValueSet struct {
 	stats                 listValueSetStats
 }
 
+// addListValueSetBytes combines two non-negative budget components without
+// allowing int64 overflow. A negative component is treated as an invalid
+// accounting request rather than being allowed to reduce the reservation.
+func addListValueSetBytes(left, right int64) (int64, error) {
+	if left < 0 || right < 0 || left > int64(^uint64(0)>>1)-right {
+		return 0, ErrEvaluationByteLimit
+	}
+	return left + right, nil
+}
+
 type listValueSetStats struct {
 	ScalarLookups         uint64
 	CompositeComparisons uint64
@@ -189,10 +199,11 @@ func (set *listValueSet) compositeSliceGrowth(needsLazy bool) (int64, int, int, 
 			return 0, 0, 0, err
 		}
 	}
-	if compositeBytes > int64(^uint64(0)>>1)-lazyBytes {
-		return 0, 0, 0, ErrEvaluationByteLimit
+	totalBytes, err := addListValueSetBytes(compositeBytes, lazyBytes)
+	if err != nil {
+		return 0, 0, 0, err
 	}
-	return compositeBytes + lazyBytes, compositeCapacity, lazyCapacity, nil
+	return totalBytes, compositeCapacity, lazyCapacity, nil
 }
 
 func (set *listValueSet) applyCompositeSliceGrowth(compositeCapacity, lazyCapacity int, needsLazy bool) {
