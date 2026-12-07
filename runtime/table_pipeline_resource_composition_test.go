@@ -70,3 +70,45 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+type compositionCountAccumulator struct { count int64 }
+func (a *compositionCountAccumulator) Add(Value, *EvaluationContext) error { a.count++; return nil }
+func (a *compositionCountAccumulator) Result(*EvaluationContext) (Value, error) { return NumberFromInt64(a.count), nil }
+
+func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.T) {
+ source, err := TableFromRecords([]Value{
+  mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
+  mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+  mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
+  mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+ })
+ if err != nil { t.Fatal(err) }
+ ctx := NewEvaluationContextWithLimits(nil, 1000, 1<<20)
+ grouped, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+  Name:"count", NewAccumulator:func() TableAccumulator { return &compositionCountAccumulator{} },
+ }}, GroupKindGlobal)
+ if err != nil { t.Fatalf("GroupIncremental: %v", err) }
+ if grouped.RowCount() != 2 || stats.Groups != 2 || stats.AccumulatorAdds != 4 {
+  t.Fatalf("GroupIncremental rows/stats = %d/%#v, want 2 groups and 4 adds", grouped.RowCount(), stats)
+ }
+ groupOutputContext := NewEvaluationContext()
+ if _, err := newTableWithContext(grouped.columns, grouped.rows, groupOutputContext); err != nil { t.Fatal(err) }
+ if got, want := ctx.BytesConsumed(), groupOutputContext.BytesConsumed(); got != want {
+  t.Fatalf("after GroupIncremental retained bytes=%d, want output-only %d", got, want)
+ }
+
+ distinct, err := grouped.Distinct(ctx)
+ if err != nil { t.Fatalf("Distinct after GroupIncremental: %v", err) }
+ if distinct.RowCount() != 2 { t.Fatalf("Distinct rows=%d, want 2", distinct.RowCount()) }
+ assertOnlyOutputTableBudget(t, ctx, grouped, distinct, "GroupIncremental -> Distinct")
+
+ sorted, err := distinct.SortBy(ctx, []SortCriterion{{Column:"key"}}, Value{})
+ if err != nil { t.Fatalf("SortBy after Distinct: %v", err) }
+ if sorted.RowCount() != 2 { t.Fatalf("SortBy rows=%d, want 2", sorted.RowCount()) }
+ assertOnlyOutputTableBudget(t, ctx, distinct, sorted, "GroupIncremental -> Distinct -> SortBy")
+ for i, want := range []string{"a", "b"} {
+  value, found := sorted.rows[i].Field("key")
+  if !found || value.String() != want { t.Fatalf("sorted row %d key=%v found=%v, want %q", i, value, found, want) }
+ }
+}
