@@ -1,3 +1,7 @@
+## P10-637 — Blocking table-operator composition budget regression
+
+Added an end-to-end GroupIncremental → Distinct → SortBy regression. The test checks output semantics and accounts for prior retained outputs, each new output allocation, and source row-validation charges, making temporary working-set leaks observable across operator boundaries. This improves runtime reliability rather than M grammar compatibility. Keep the overall estimate conservative at approximately 38% (33–43%, low confidence); no compatibility percentage increase is claimed. Exact-HEAD validation is pending.
+
 ## P10-636 — Multi-destination reservation transfer interleavings
 
 Added 128-round regressions for concurrent transfers to three destination contexts and for partial refund racing a context transfer. Assertions validate final token ownership and every involved context's byte balance, including exact refund on Release. This is resource-accounting reliability work, not additional M grammar or standard-library compatibility. Retain the conservative overall estimate at approximately 38% (33–43%, low confidence). Exact-HEAD validation remains pending; recent Actions failures have no retrievable step summaries or logs, so their cause is unknown.
