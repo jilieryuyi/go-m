@@ -168,3 +168,57 @@ func TestEagerListSetOperationsFailBeforeRetainingOverBudgetEntry(t *testing.T) 
 		t.Fatalf("charged bytes after rejected first index entry = %d, want 0", got)
 	}
 }
+
+func TestListSplitBudgetsAllPublishedPageAndOuterSlots(t *testing.T) {
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	var function *NativeFunction
+	for _, candidate := range standardListFunctions() {
+		if candidate.Name == "List.Split" {
+			function = candidate
+			break
+		}
+	}
+	if function == nil {
+		t.Fatal("standard function List.Split not found")
+	}
+
+	t.Run("exact output budget", func(t *testing.T) {
+		ctx := NewEvaluationContextWithLimits(nil, 100, valueSize*5)
+		result, err := function.Invoke([]Value{
+			ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+			NumberFromInt64(2),
+		}, ctx)
+		if err != nil {
+			t.Fatalf("List.Split: %v", err)
+		}
+		pages, ok := result.List()
+		if !ok || len(pages) != 2 {
+			t.Fatalf("pages = %v, want two pages", result)
+		}
+		first, ok := pages[0].List()
+		if !ok || len(first) != 2 || first[0].String() != "1" || first[1].String() != "2" {
+			t.Fatalf("first page = %v, want {1, 2}", pages[0])
+		}
+		second, ok := pages[1].List()
+		if !ok || len(second) != 1 || second[0].String() != "3" {
+			t.Fatalf("second page = %v, want {3}", pages[1])
+		}
+		if got := ctx.BytesConsumed(); got != valueSize*5 {
+			t.Fatalf("charged bytes = %d, want %d (three page slots plus two outer slots)", got, valueSize*5)
+		}
+	})
+
+	t.Run("reject before publishing page buffers", func(t *testing.T) {
+		ctx := NewEvaluationContextWithLimits(nil, 100, valueSize*5-1)
+		_, err := function.Invoke([]Value{
+			ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
+			NumberFromInt64(2),
+		}, ctx)
+		if !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("List.Split error = %v, want byte-limit error", err)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("charged bytes after rejected output reservation = %d, want 0", got)
+		}
+	})
+}
