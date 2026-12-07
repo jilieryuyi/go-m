@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/rand"
 	"testing"
@@ -298,5 +299,25 @@ func BenchmarkEagerRecordFingerprintFieldCounts(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestEagerCompositeFingerprintReservesRecordSortScratchBeforeCopy(t *testing.T) {
+	value, err := RecordValue(
+		RecordField{Name: "z", Value: NumberFromInt64(1)},
+		RecordField{Name: "a", Value: NumberFromInt64(2)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 128 bytes for the initial encoder plus 2*32 bytes for the shallow
+	// Record-field sorting slice. The second reservation must fail before
+	// the field slice is copied or sorted.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 191)
+	if _, ok, err := eagerCompositeFingerprintWithContext(value, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("fingerprint = (ok=%t, err=%v), want byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes consumed = %d, want only the initial 128-byte encoder reservation", got)
 	}
 }
