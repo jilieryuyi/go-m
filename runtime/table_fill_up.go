@@ -30,6 +30,7 @@ type fillUpTableIterator struct {
 	retainedContext *EvaluationContext
 	retainedBytes int64
 	rowsCapacityBytes int64
+	pendingRowReserved bool
 	previousStateReserved bool
 }
 
@@ -63,11 +64,15 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				retainedBytes += int64(len(field.Name))
 				if value, ok := field.Value.Text(); ok { retainedBytes += int64(len(value)) }
 			}
+			if !it.pendingRowReserved {
+				if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
+				it.pendingRowReserved = true
+			}
 			if err := it.ensureRowsCapacity(ctx); err != nil { return err }
-			if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
 			it.rows = append(it.rows, it.pendingRow)
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
+			it.pendingRowReserved = false
 		}
 		it.nextReverse = len(it.rows)-1
 		it.buffered = true
@@ -217,6 +222,7 @@ func (it *fillUpTableIterator) Close() error {
 	it.previous = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingRowReserved = false
 	if it.sourceIterator != nil {
 		err := invokeTableIteratorClose(it.sourceIterator)
 		it.sourceIterator = nil
