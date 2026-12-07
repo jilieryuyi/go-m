@@ -290,7 +290,7 @@ func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind J
 			source,
 			tableViewHandlerValue(source, "OnJoin"),
 			[]Value{joinSide, TableValue(left), TableValue(right), ListValue(keyValues...), kindValue},
-			nil,
+			expectedSchema,
 			context,
 		)
 		if err != nil { return nil, false, err }
