@@ -274,6 +274,7 @@ func (v Value) List() ([]Value, bool) {
 // only when requested, and the supplied context preserves cycle detection.
 func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	if v.kind != KindList { return nil, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
 	length := int64(0)
 	if v.listGenerator == nil {
 		length, _ = v.ListLength()
