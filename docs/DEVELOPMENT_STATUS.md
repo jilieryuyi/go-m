@@ -1,3 +1,10 @@
+## P10-451 — Keep WAL rotation phase snapshots immutable
+
+- A durable phase can no longer be rewritten with a timestamp-only change; timestamp changes are reserved for one-stage phase advancement.
+- Exact same-phase retries remain fully persisted and directory-synced, preserving recovery from a prior durability-uncertain publication result.
+- Added regression coverage for exact retry, rejected timestamp-only rewrite, and byte preservation.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI are not yet verified. No passing result is claimed.
+
 ## P10-450 — Require Prepared as the first durable WAL rotation phase
 
 - A missing rotation-intent file now accepts only the `prepared` phase; later phases require a previously persisted predecessor.
