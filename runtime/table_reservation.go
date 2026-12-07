@@ -36,6 +36,23 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 	return nil
 }
 
+// Transfer moves the complete retained charge to a new evaluation context.
+// The destination is charged first, so a failed transfer leaves the original
+// reservation and its owner unchanged.
+func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
+	if r == nil || context == nil { return ErrEvaluationByteLimit }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released { return fmt.Errorf("retained byte reservation already released") }
+	if r.context == context { return nil }
+	if r.bytes > 0 {
+		if err := context.consumeBytes(r.bytes); err != nil { return err }
+		if r.context != nil { r.context.releaseBytes(r.bytes) }
+	}
+	r.context = context
+	return nil
+}
+
 // ReleaseBytes refunds part of this token's balance without releasing the
 // token itself. It is used when a retained structure shrinks while its owner
 // remains alive. A failed or oversized refund leaves both balances unchanged.
