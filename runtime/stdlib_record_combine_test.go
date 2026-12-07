@@ -50,7 +50,10 @@ func TestRecordCombineDoesNotForceSupersededFields(t *testing.T) {
 }
 
 func TestRecordCombineRejectsNonRecordItemsBeforePublishing(t *testing.T) {
-	record := mustRecord(t, RecordField{Name: "a", Value: NumberFromInt64(1)})
+	record, err := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, input := range []Value{
 		NumberFromInt64(1),
 		ListValue(record, NumberFromInt64(2)),
