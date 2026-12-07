@@ -139,13 +139,24 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{sealed},
 	}); err != nil { return zero, fmt.Errorf("validate sealed WAL metadata: %w", err) }
+	next := current
+	next.Generation++
+	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments...), sealed)
+	next.ActiveSegmentID = nextActiveID
+	next.ActiveFileName = nextActiveFileName
+	next.ActiveFirstSequence = last + 1
+	sourceManifestHash, err := WALManifestDigestV1(current)
+	if err != nil { return zero, fmt.Errorf("digest source WAL manifest before rotation: %w", err) }
+	targetManifestHash, err := WALManifestDigestV1(next)
+	if err != nil { return zero, fmt.Errorf("digest target WAL manifest before rotation: %w", err) }
 	intentNow := time.Now().UTC()
 	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
 		RotationID: fmt.Sprintf("rotation-%020d", current.Generation),
 		Phase: ResourceRecoveryTaskConsumerWALRotationPreparedV1,
 		SourceGeneration: current.Generation, TargetGeneration: current.Generation + 1,
-		Sealed: sealed, NextActiveSegmentID: nextActiveID, NextActiveFileName: nextActiveFileName,
+		Sealed: sealed, SourceManifestHash: sourceManifestHash, TargetManifestHash: targetManifestHash,
+		NextActiveSegmentID: nextActiveID, NextActiveFileName: nextActiveFileName,
 		CreatedAt: intentNow, UpdatedAt: intentNow,
 	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
@@ -159,12 +170,6 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory, intent); err != nil {
 		return zero, fmt.Errorf("persist active-created WAL rotation intent: %w", err)
 	}
-	next := current
-	next.Generation++
-	next.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments...), sealed)
-	next.ActiveSegmentID = nextActiveID
-	next.ActiveFileName = nextActiveFileName
-	next.ActiveFirstSequence = last + 1
 	if err := store.CompareAndSwap(ctx, current.Generation, next); err != nil {
 		return zero, fmt.Errorf("publish WAL rotation manifest (intent and files retained for reconciliation): %w", err)
 	}
