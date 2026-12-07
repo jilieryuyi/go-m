@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -754,5 +755,117 @@ func TestListGeneratorEOFIsMemoizedAndReleasesProducer(t *testing.T) {
 	}
 	if !generator.done || generator.next != nil || generator.pipeline != nil {
 		t.Fatalf("EOF did not release producer state: done=%t next=%t pipeline=%t", generator.done, generator.next != nil, generator.pipeline != nil)
+	}
+}
+
+
+// TestCanceledListGeneratorProducerHandsOffToSingleWaitingConsumer verifies
+// that when the current producer is canceled, exactly one healthy waiter
+// takes ownership of the retry and all healthy waiters observe its result.
+func TestCanceledListGeneratorProducerHandsOffToSingleWaitingConsumer(t *testing.T) {
+	ownerHost, cancelOwner := context.WithCancel(context.Background())
+	defer cancelOwner()
+	var calls atomic.Int32
+	firstProducerStarted := make(chan struct{})
+	retryStarted := make(chan struct{})
+	releaseRetry := make(chan struct{})
+	generator := &listGeneratorData{}
+	generator.next = func(evalContext *EvaluationContext, index int64) (Value, bool, error) {
+		call := calls.Add(1)
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		switch call {
+		case 1:
+			close(firstProducerStarted)
+			<-evalContext.HostContext().Done()
+			return Value{}, false, evalContext.HostContext().Err()
+		case 2:
+			close(retryStarted)
+			<-releaseRetry
+			return NumberFromInt64(782), true, nil
+		default:
+			return Value{}, false, fmt.Errorf("unexpected duplicate production call %d", call)
+		}
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	owner, err := NewListIterator(list, NewEvaluationContextWithContext(ownerHost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+
+	type result struct {
+		item Value
+		ok   bool
+		err  error
+	}
+	ownerResult := make(chan result, 1)
+	go func() {
+		item, ok, nextErr := owner.Next()
+		ownerResult <- result{item: item, ok: ok, err: nextErr}
+	}()
+	<-firstProducerStarted
+
+	waiterContexts := make([]context.CancelFunc, 2)
+	waiterResults := make([]chan result, 2)
+	for i := range waiterResults {
+		host, cancel := context.WithCancel(context.Background())
+		waiterContexts[i] = cancel
+		waiter, createErr := NewListIterator(list, NewEvaluationContextWithContext(host))
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		defer waiter.Close()
+		waiterResults[i] = make(chan result, 1)
+		go func(ch chan result, iterator *ListIterator) {
+			item, ok, nextErr := iterator.Next()
+			ch <- result{item: item, ok: ok, err: nextErr}
+		}(waiterResults[i], waiter)
+	}
+	defer func() {
+		for _, cancel := range waiterContexts {
+			cancel()
+		}
+	}()
+
+	// Confirm both consumers have joined the in-flight production before
+	// canceling its owner. The next production attempt must have one owner.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiting := generator.waiters
+		generator.mu.Unlock()
+		if waiting == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancelOwner()
+			t.Fatalf("healthy waiters registered = %d, want 2", waiting)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelOwner()
+	ownerGot := <-ownerResult
+	if !errors.Is(ownerGot.err, context.Canceled) || ownerGot.ok {
+		t.Fatalf("canceled owner = (%v, %t, %v), want context.Canceled", ownerGot.item, ownerGot.ok, ownerGot.err)
+	}
+	<-retryStarted
+
+	// The replacement producer is deliberately held in flight. Both waiters
+	// must remain attached to that one attempt until it is published.
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("producer calls while retry is in flight = %d, want exactly 2", got)
+	}
+	close(releaseRetry)
+	for i, ch := range waiterResults {
+		got := <-ch
+		if got.err != nil || !got.ok || got.item.String() != "782" {
+			t.Fatalf("waiter %d = (%v, %t, %v), want (782, true, nil)", i, got.item, got.ok, got.err)
+		}
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("total producer calls = %d, want one canceled attempt and one takeover", got)
 	}
 }
