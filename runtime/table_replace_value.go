@@ -49,9 +49,7 @@ func tableReplaceValue(args []Value, context *EvaluationContext) (Value, error) 
 			if fieldErr != nil { return Value{}, fieldErr }
 			for i := range fields {
 				if _, found := selected[fields[i].Name]; !found { continue }
-				arguments := [3]Value{fields[i].Value, args[1], args[2]}
-				if reserveErr := reserveCallbackArgumentBytes(rowContext, int64(len(arguments)), "Table.ReplaceValue replacer"); reserveErr != nil { return Value{}, fmt.Errorf("column %q arguments: %w", fields[i].Name, reserveErr) }
-				replaced, callErr := invokeHostFunction(replacer, arguments[:], rowContext)
+				replaced, callErr := invokeHostFunctionWithBudgetedArgs3(replacer, fields[i].Value, args[1], args[2], rowContext, "Table.ReplaceValue replacer")
 				if callErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, callErr) }
 				fields[i].Value = replaced
 			}
