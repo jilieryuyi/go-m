@@ -29221,3 +29221,6 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 ### P10-540 typed-validation precedence follow-up
 
 - Added cases where a typed NativeFunction and typed Closure cancel the host context but return a value violating their declared return type. The expected type-contract errors (`ErrNativeReturnType` / `ErrFunctionTypeMismatch`) must remain observable rather than being replaced by `context.Canceled` during the scoped publication window.
+
+
+- Workflow run `47816132834` for the latest typed-validation regression commit also failed in all five jobs (unit tests, pinned Unicode validation, static analysis/race, runner/artifact smoke, lexer/parser fuzz). Job records contain no actionable step output; the cause remains undetermined. Local Go validation has not been performed, so source correctness is not yet established.
