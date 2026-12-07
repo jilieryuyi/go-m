@@ -54,6 +54,9 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 					if err != nil { return Value{}, false, it.fail(fmt.Errorf("column %q: %w", it.column, err)) }
 				}
 				it.listInitialized = true
+				// NewListIterator may itself perform context-sensitive setup.
+				// Keep the initialized iterator in pending state before returning.
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 			}
 			if it.nullPending {
 				row, err := it.withValue(NullValue(), ctx, workingSet)
