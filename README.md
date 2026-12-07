@@ -1,3 +1,4 @@
+- [P10-748 — Composed Table.View cleanup boundaries](docs/P10-748.md)
 - [P10-747 — Completion boundary across Table.View and TransformRows](docs/P10-747.md)
 - [P10-746 — Table.View and TransformRows composition](docs/P10-746.md)
 - [P10-745 — Terminal validation for Table.View GetRows results](docs/P10-745.md)
