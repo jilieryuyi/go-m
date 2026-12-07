@@ -1,3 +1,7 @@
+## P10-764 — Table.View callback argument budget admission
+
+Charge Table.View callback argument tuples before callback entry, and reserve OnJoin key-list slots before allocating them. Next check the Actions re-run, expand cleanup/Close error lifecycle coverage, and validate all handler argument shapes against budget accounting.
+
 ## P10-763 — Table.View OnJoin permanent and transient error classification
 
 Preserve the error policy: permanent handler failure means folding unavailable and should use local Join; transient byte/resource limits must propagate for consumer retry. Next diagnose the common Actions startup failure, then run focused Table.View tests and full validation when runners are available.
