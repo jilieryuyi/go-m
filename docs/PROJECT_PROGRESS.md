@@ -1,3 +1,7 @@
+## P10-682 — Record field inspection conformance
+
+Expanded the Record.HasFields and Record.FieldNames regression matrix: scalar/list membership, all-present and missing-name cases, empty requests/records, declaration order, invalid field-name types, and non-forcing inspection of lazy fields. No production behavior or standard-library inventory changed. Keep the conservative overall estimate at approximately 38% (33–43%, low confidence); conformance tests for two existing functions do not justify a whole-project percentage increase. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
+
 ## P10-681 — Record.FieldOrDefault
 
 Added the missing Record.FieldOrDefault intrinsic with optional defaultValue, null-record handling, and correct distinction between absent fields and present fields whose value is null. Added lazy-field and invalid-argument regression coverage plus signature metadata assertions. StandardLibraryVersion is 92. Project-wide progress estimate remains approximately 38% (33–43%, low confidence); a single intrinsic addition is not enough evidence to revise the overall estimate.
