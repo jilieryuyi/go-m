@@ -29641,3 +29641,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 
 - Actions run [47898235447](https://github.com/jilieryuyi/go-m/actions/runs/47898235447) was triggered by push for implementation HEAD f59b3745ce3d8f0c02ae996907caa7102c71b9d8. All five jobs failed with no step summaries available. Treat as non-diagnostic runner/setup failure; do not infer code failure or success.
 - Local gofmt, focused/full Go tests, race, and vet remain unrun. No passing result is claimed.
+
+
+## P10-674 — Verify List.Split output-buffer budget boundaries
+
+- Added exact-budget and one-byte-under regression cases to runtime/stdlib_list_output_budget_test.go.
+- For three input values and page size two, the test checks the 2+1 page structure and accounts for three inner page slots plus two outer slots using unsafe.Sizeof(Value{}).
+- The under-budget case expects ErrEvaluationByteLimit and verifies no output bytes were retained, confirming reservation occurs before page-buffer allocation.
+- Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions status will be inspected after commit.

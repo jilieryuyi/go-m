@@ -7146,3 +7146,11 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 2. Keep existing page partitioning, output-buffer reservation, and page ownership semantics unchanged.
 3. Cover non-integer and zero page sizes against a generated source and assert no producer demand.
 4. Continue reviewing eager List operations for scalar argument validation that can safely precede lazy source forcing.
+
+
+## P10-674 — List.Split output allocation budget regression
+
+1. Verify the budget accounts for every published inner-page Value slot and the outer page-list Value slot.
+2. Assert exact-budget success and one-byte-under failure before any output reservation is retained.
+3. Verify uneven page partitioning (3 items split by 2 -> pages of 2 and 1).
+4. Continue the List materializer audit with nested output ownership and temporary allocations; avoid changing semantics where the implementation already reserves correctly.
