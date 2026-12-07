@@ -80,3 +80,25 @@ func TestWALReverseEffectAuditV1ScopesTasksAndAnchoredSequenceRange(t *testing.T
 		t.Fatalf("reverse audit rejected valid anchored suffix scope: %v", err)
 	}
 }
+
+
+func TestWALRetentionEffectIndexV1SeparatesStreamNamespaces(t *testing.T) {
+	effects := []ResourceRecoveryTaskConsumerFencedEffect{
+		{GroupID: "g", TaskID: "t", WALStreamID: "alpha", WALSequence: 1, EffectID: "alpha-1"},
+		{GroupID: "g", TaskID: "t", WALStreamID: "beta", WALSequence: 1, EffectID: "beta-1"},
+	}
+	index := newResourceRecoveryTaskConsumerWALEffectIndexV1(effects)
+	token := ResourceRecoveryTaskConsumerOwnershipToken{GroupID: "g", TaskID: "t"}
+	for _, tc := range []struct{ stream, effect string }{
+		{"alpha", "alpha-1"},
+		{"beta", "beta-1"},
+	} {
+		got, duplicate := index.lookup(tc.stream, token, 1)
+		if duplicate || got == nil || got.EffectID != tc.effect {
+			t.Fatalf("stream %q lookup returned effect=%+v duplicate=%v", tc.stream, got, duplicate)
+		}
+	}
+	if got, duplicate := index.lookup("", token, 1); got != nil || duplicate {
+		t.Fatalf("legacy namespace unexpectedly matched stream-scoped effects: %+v duplicate=%v", got, duplicate)
+	}
+}
