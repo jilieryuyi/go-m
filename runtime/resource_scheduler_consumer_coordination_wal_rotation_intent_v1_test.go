@@ -379,11 +379,11 @@ func TestLoadWALRotationIntentV1RejectsDuplicateJSONKeys(t *testing.T) {
 		},
 		{
 			name: "duplicate nested sealed identity",
-			data: `{"sealed_segment":{"id":"first","i\\u0064":"second"}}`,
+			data: `{"sealed_segment":{"id":"first","i\u0064":"second"}}`,
 		},
 		{
 			name: "escaped-equivalent top-level key",
-			data: `{"version":1,"versio\\u006e":1}`,
+			data: `{"version":1,"versio\u006e":1}`,
 		},
 	}
 	for _, fixture := range fixtures {
