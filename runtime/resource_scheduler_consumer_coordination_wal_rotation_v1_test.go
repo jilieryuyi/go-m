@@ -419,3 +419,56 @@ func TestRotateFileWALV1BlocksWhilePriorCleanupTombstoneIsPending(t *testing.T) 
 		t.Fatalf("blocked rotation removed pending cleanup tombstone: %v", loadErr)
 	}
 }
+
+func TestRotateFileWALV1RetiresIntentBeforeCompletedCleanupTombstone(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Reproduce a crash/retry window where cleanup authority is durable but
+	// the committed intent unlink failed and therefore the intent remains.
+	unlinkErr := errors.New("injected committed intent unlink failure")
+	ops := defaultWALRotationIntentFileOpsV1()
+	ops.remove = func(string) error { return unlinkErr }
+	if err := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, ops); !errors.Is(err, unlinkErr) {
+		t.Fatalf("expected injected intent unlink failure, got %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("committed intent should remain after failed unlink: %v", err)
+	}
+
+	// Complete sidecar cleanup independently. The old intent must still be
+	// retired while its matching SidecarRemoved tombstone is available.
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	cleanup, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil || cleanup.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup did not reach SidecarRemoved: record=%+v err=%v", cleanup, err)
+	}
+
+	activeBytes := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: manifest.ActiveFirstSequence, Payload: []byte("next-generation")},
+	)
+	if err := os.WriteFile(filepath.Join(dir, manifest.ActiveFileName), activeBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	next, err := RotateFileResourceRecoveryTaskConsumerWALV1(
+		ctx, store, dir,
+		manifest.ActiveSegmentID, manifest.ActiveFileName,
+		"active-after-retry", "active-after-retry.wal",
+	)
+	if err != nil {
+		t.Fatalf("rotation did not recover from completed cleanup with surviving intent: %v", err)
+	}
+	if next.Generation != manifest.Generation+1 || next.ActiveSegmentID != "active-after-retry" {
+		t.Fatalf("unexpected post-recovery rotation Manifest: %+v", next)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old cleanup tombstone was not retired: %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
+		t.Fatalf("new rotation intent missing after successful rotation: %v", err)
+	}
+	_ = intent
+}
