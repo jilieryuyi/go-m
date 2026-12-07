@@ -1,6 +1,6 @@
 package runtime
 
-import (
+import (\n\t"errors"
 	"context"
 	"crypto/sha256"
 	"os"
