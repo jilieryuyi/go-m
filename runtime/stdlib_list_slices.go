@@ -321,20 +321,73 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 // Dynamic sources must be completed to locate the end; the returned prefix is
 // still a lazy view and does not force its retained elements.
 func listRemoveLastNCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
+	if source.Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveLastN list: %w", ErrTypeMismatch) }
 	if predicate.Kind() != KindFunction { return Value{}, fmt.Errorf("List.RemoveLastN condition: %w", ErrTypeMismatch) }
 	if context == nil { context = NewEvaluationContext() }
-	length, err := source.ListLengthWithContext(context)
-	if err != nil { return Value{}, fmt.Errorf("List.RemoveLastN length: %w", err) }
-	prefixLength := length
-	for index := length - 1; index >= 0; index-- {
-		item, itemErr := source.ListItem(context, index)
-		if itemErr != nil { return Value{}, fmt.Errorf("List.RemoveLastN item %d: %w", index, itemErr) }
-		result, callErr := invokeHostFunction(predicate, []Value{item}, context)
-		if callErr != nil { return Value{}, fmt.Errorf("List.RemoveLastN condition item %d: %w", index, callErr) }
-		keep, valid := result.Logical()
-		if !valid { return Value{}, fmt.Errorf("%w: List.RemoveLastN condition must return logical", ErrTypeMismatch) }
-		if !keep { break }
-		prefixLength = index
+
+	// Suffix discovery is demand-driven and retryable. In particular, a
+	// predicate that completed just before cancellation must not be invoked
+	// again when the consumer retries with a live context.
+	generator := &listGeneratorData{}
+	lengthKnown := false
+	var length int64
+	var scanIndex int64
+	var prefixLength int64
+	var outputIndex int64
+	var pending Value
+	var hasPending bool
+	var predicateCompleted bool
+	var predicateKeep bool
+	scanComplete := false
+
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		if callContext == nil { callContext = context }
+		if callContext == nil { callContext = NewEvaluationContext() }
+		if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+
+		if !lengthKnown {
+			value, err := source.ListLengthWithContext(callContext)
+			if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN length: %w", err) }
+			length, scanIndex, prefixLength = value, value-1, value
+			lengthKnown = true
+		}
+
+		for !scanComplete && scanIndex >= 0 {
+			if !hasPending {
+				item, err := source.ListItem(callContext, scanIndex)
+				if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN item %d: %w", scanIndex, err) }
+				pending, hasPending = item, true
+			}
+			if !predicateCompleted {
+				result, err := invokeHostFunction(predicate, []Value{pending}, callContext)
+				if err != nil {
+					wrapped := fmt.Errorf("List.RemoveLastN condition item %d: %w", scanIndex, err)
+					if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+					return Value{}, false, wrapped
+				}
+				keep, ok := result.Logical()
+				if !ok { return Value{}, false, fmt.Errorf("%w: List.RemoveLastN condition must return logical", ErrTypeMismatch) }
+				predicateKeep, predicateCompleted = keep, true
+			}
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+			if !predicateKeep {
+				scanComplete = true
+				pending, hasPending = Value{}, false
+				predicateCompleted, predicateKeep = false, false
+				break
+			}
+			prefixLength = scanIndex
+			scanIndex--
+			pending, hasPending = Value{}, false
+			predicateCompleted, predicateKeep = false, false
+		}
+		if scanIndex < 0 { scanComplete = true }
+		if !scanComplete { return Value{}, false, nil }
+		if outputIndex >= prefixLength { return Value{}, false, nil }
+		item, err := source.ListItem(callContext, outputIndex)
+		if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err) }
+		outputIndex++
+		return item, true, nil
 	}
-	return listSliceView(source, 0, prefixLength), nil
+	return Value{kind: KindList, listGenerator: generator}, nil
 }
