@@ -45,7 +45,7 @@ func TestTableRowKeyReportsMissingColumn(t *testing.T) {
 
 
 
-func TestStreamJoinFallbackProbeKeySnapshotReleasesReservation(t *testing.T) {
+func TestStreamJoinFallbackProbeKeyCacheReleasesReservation(t *testing.T) {
 	iterator := &streamJoinIterator{}
 	reservation := newRetainedByteReservation(NewEvaluationContext())
 	if err := reservation.Reserve(48); err != nil { t.Fatal(err) }
