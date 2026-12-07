@@ -3957,3 +3957,9 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 - P10-443 expands strict Journal JSON tests to nested objects, array-contained objects, escaped-equivalent duplicate keys, trailing values, and truncated input. The whole-project estimate remains approximately 38% (33–43%, low confidence); this is focused durability hardening, not a broad compatibility milestone.
 - Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI remain unverified.
+
+
+## 2026-12-07 CI observation
+
+- Push workflow run `47762668949` for P10-443 completed with failure across all five jobs. GitHub exposed neither job steps nor downloadable logs (BlobNotFound); root cause is unknown and must not be attributed to the code without evidence.
+- Exact-HEAD validation remains unresolved; overall project estimate remains approximately 38% (33–43%, low confidence).
