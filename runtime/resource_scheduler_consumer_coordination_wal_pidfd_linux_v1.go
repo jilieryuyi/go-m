@@ -5,7 +5,6 @@ package runtime
 import (
  "errors"
  "fmt"
- "errors"
  stdruntime "runtime"
  "syscall"
  "unsafe"
