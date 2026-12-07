@@ -312,3 +312,23 @@ func TestFileResourceRecoveryTaskConsumerWALV1CloseReportsMissingWriterLock(t *t
 		t.Fatalf("Close after external lock removal error=%v want ErrResourceRecoveryTaskConsumerWALLockLost", err)
 	}
 }
+
+
+func TestFileWALAtSequenceV1RejectsFramesBeforeSegmentBoundary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "active.wal")
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 4, Payload: []byte("four")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 5, Payload: []byte("five")},
+	)
+	if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(path, 4); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALNonMonotonicSequence) {
+		t.Fatalf("opened active segment with frame at/before previous boundary: %v", err)
+	}
+	writer, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(path, 3)
+	if err != nil { t.Fatalf("open with preceding boundary 3: %v", err) }
+	defer writer.Close()
+	if got := writer.LastSequence(); got != 5 { t.Fatalf("recovered last sequence=%d, want 5", got) }
+	if got, err := writer.Append([]byte("six")); err != nil || got != 6 {
+		t.Fatalf("append after boundary recovery sequence=%d err=%v, want 6", got, err)
+	}
+}
