@@ -29552,3 +29552,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Explicit text/list criteria now validate and evaluate only the named fields. Unrelated lazy lookup fields remain untouched for both `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`.
 - Added a shared regression covering both operations with a selected lazy field and an unrelated field that fails if forced.
 - Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD CI must be inspected separately; no passing result is claimed.
+
+
+## P10-665 — Matching-row rule storage budget admission
+
+- Added checked, pre-allocation byte reservation for the retained `matchingRowRule` backing slice in `prepareMatchingRowRules`. This prevents a large lookup/replacement rule set from allocating its rule vector after the evaluation byte budget has already been exhausted.
+- The reservation uses the actual Go struct slot size and checks multiplication overflow before charging.
+- Added a byte-boundary regression: one byte below the rule-vector requirement is rejected before allocation; the exact rule-vector budget admits the allocation.
+- Validation: local gofmt, focused/full tests, race, and vet were not run in this environment. Exact-HEAD hosted CI remains non-diagnostic and must be inspected; no passing result is claimed.
