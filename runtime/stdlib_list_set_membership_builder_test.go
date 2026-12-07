@@ -196,3 +196,31 @@ func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.
 		t.Fatal("membership builder retained its iterator after permanent failure")
 	}
 }
+
+func TestListSetMembershipBuilderRetainsPermanentReadFailure(t *testing.T) {
+	terminal := errors.New("permanent membership source failure")
+	generator := &listGeneratorData{}
+	generator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		return Value{}, false, terminal
+	}
+	builder, err := newListSetMembershipBuilder(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, firstErr := builder.advance(NewEvaluationContext(), "intersect", 2)
+	if !errors.Is(firstErr, terminal) {
+		t.Fatalf("first advance error = %v; want permanent source failure", firstErr)
+	}
+	if builder.iterator != nil || builder.terminalErr == nil {
+		t.Fatalf("terminal state = iterator:%v terminalErr:%v; want closed iterator and retained error", builder.iterator, builder.terminalErr)
+	}
+
+	_, secondErr := builder.advance(NewEvaluationContext(), "intersect", 2)
+	if !errors.Is(secondErr, terminal) {
+		t.Fatalf("second advance error = %v; want the same permanent source failure", secondErr)
+	}
+	if secondErr.Error() != firstErr.Error() {
+		t.Fatalf("terminal error changed on repeated advance: first=%q second=%q", firstErr, secondErr)
+	}
+}
