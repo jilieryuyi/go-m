@@ -244,6 +244,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, true); err != nil { return err }
 	if (walInstanceID == "") != (walPath == "") { return fmt.Errorf("WAL instance ID and path must be supplied together") }
+	if streamID == "" && walInstanceID != "" { return fmt.Errorf("legacy WAL namespace cannot carry a named file identity") }
 	if walInstanceID != "" {
 		if len(walInstanceID) != 64 { return fmt.Errorf("WAL instance ID must be a 256-bit hexadecimal identity") }
 		if _, err := hex.DecodeString(walInstanceID); err != nil { return fmt.Errorf("invalid WAL instance ID: %w", err) }
