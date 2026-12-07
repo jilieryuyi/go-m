@@ -436,3 +436,88 @@ func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
 		t.Fatalf("total comparer calls=%d, want one independent call per iterator", comparerCalls)
 	}
 }
+
+
+type closeTrackingMatchingRowsIterator struct {
+	rows []Value
+	index int
+	closed bool
+}
+
+func (it *closeTrackingMatchingRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *closeTrackingMatchingRowsIterator) Close() error {
+	it.closed = true
+	return nil
+}
+
+func TestMatchingRowsCloseReleasesPendingStateAndClosesSource(t *testing.T) {
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	oldRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	newRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	inner := &closeTrackingMatchingRowsIterator{rows: []Value{sourceRow}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.ReplaceMatchingRowsLazy(
+		NewEvaluationContext(),
+		[]Value{ListValue(oldRow, newRow)},
+		NullValue(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	matching, ok := iterator.(*matchingRowsIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *matchingRowsIterator", iterator)
+	}
+
+	matching.pending = sourceRow
+	matching.hasPending = true
+	matching.pendingMatched = true
+	matching.pendingEquality = newValueEqualityState(ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(1)))
+	matching.pendingRuleDone = true
+	matching.pendingRuleMatched = true
+	matching.pendingColumnIndex = 3
+	matching.pendingLeftField = TextValue("left")
+	matching.hasPendingLeftField = true
+	matching.pendingRightField = TextValue("right")
+	matching.hasPendingRightField = true
+	matching.pendingLeftKey = TextValue("left-key")
+	matching.hasPendingLeftKey = true
+	matching.pendingRightKey = TextValue("right-key")
+	matching.hasPendingRightKey = true
+
+	if err := matching.Close(); err != nil {
+		t.Fatalf("Close() error=%v", err)
+	}
+	if !inner.closed {
+		t.Fatal("Close() did not close the source iterator")
+	}
+	if matching.hasPending || matching.pendingMatched || matching.pending.IsValid() {
+		t.Fatal("Close() retained the pending source row")
+	}
+	if matching.pendingEquality != nil || matching.pendingRuleDone || matching.pendingRuleMatched || matching.pendingColumnIndex != 0 {
+		t.Fatal("Close() retained pending equality/rule progress")
+	}
+	if matching.hasPendingLeftField || matching.hasPendingRightField || matching.pendingLeftField.IsValid() || matching.pendingRightField.IsValid() {
+		t.Fatal("Close() retained pending comparison fields")
+	}
+	if matching.hasPendingLeftKey || matching.hasPendingRightKey || matching.pendingLeftKey.IsValid() || matching.pendingRightKey.IsValid() {
+		t.Fatal("Close() retained pending key values")
+	}
+}
