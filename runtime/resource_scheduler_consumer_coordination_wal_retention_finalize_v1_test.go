@@ -465,3 +465,114 @@ func mustEncodeRetentionFrameForFinalizeTestV1(t *testing.T, sequence uint64, pa
 	if err != nil { t.Fatal(err) }
 	return data
 }
+
+
+func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t *testing.T) {
+	for _, failurePoint := range []string{"second unlink", "directory sync"} {
+		t.Run(failurePoint, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			manifestPath := filepath.Join(dir, "manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+			if err != nil { t.Fatal(err) }
+			now := time.Now().UTC()
+			segments := make([]ResourceRecoveryTaskConsumerWALSegmentV1, 2)
+			for i, payload := range []string{"first", "second"} {
+				data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+					Sequence: uint64(i+1), Payload: []byte(payload),
+				})
+				if err != nil { t.Fatal(err) }
+				segments[i] = ResourceRecoveryTaskConsumerWALSegmentV1{
+					ID: []string{"fault-first", "fault-second"}[i],
+					FileName: []string{"fault-first.wal", "fault-second.wal"}[i],
+					FirstSequence: uint64(i+1), LastSequence: uint64(i+1), FrameCount: 1,
+					ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+				}
+				writeRetentionSegmentForFinalizeTestV1(t, dir, segments[i], data)
+			}
+			manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+				Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+				Generation: 2, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+				ActiveSegmentID: "fault-active", ActiveFileName: "fault-active.wal",
+				ActiveFirstSequence: 3,
+			}
+			if err := store.persist(manifest); err != nil { t.Fatal(err) }
+			targetHash, err := WALManifestDigestV1(manifest)
+			if err != nil { t.Fatal(err) }
+			intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+				Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+				RetentionID: "ret-injected-"+strings.ReplaceAll(failurePoint, " ", "-"),
+				Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+				StreamID: "injected-failure-stream",
+				SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+				TargetManifestHash: targetHash,
+				CheckpointThroughSequence: 2, CheckpointRevision: 4, SnapshotRevision: 5,
+				ProofHash: [32]byte{0x71}, Segments: segments,
+				CreatedAt: now, UpdatedAt: now,
+			}
+			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+			removeCalls := 0
+			remove := func(path string) error {
+				removeCalls++
+				if failurePoint == "second unlink" && removeCalls == 2 {
+					return errors.New("injected unlink failure")
+				}
+				return os.Remove(path)
+			}
+			syncCalls := 0
+			syncDir := func(path string) error {
+				syncCalls++
+				if failurePoint == "directory sync" {
+					return errors.New("injected directory sync failure")
+				}
+				return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+			}
+			if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
+				ctx, dir, store, remove, syncDir,
+			); err == nil {
+				t.Fatal("injected finalization failure was ignored")
+			}
+
+			firstPath := filepath.Join(dir, segments[0].FileName)
+			secondPath := filepath.Join(dir, segments[1].FileName)
+			if _, err := os.Stat(firstPath); failurePoint == "second unlink" && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("first segment should be removed before injected second unlink failure: %v", err)
+			}
+			if _, err := os.Stat(secondPath); failurePoint == "second unlink" && err != nil {
+				t.Fatalf("second segment must remain after failed unlink: %v", err)
+			}
+			if failurePoint == "directory sync" {
+				for _, segment := range segments {
+					if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("segment %q should be unlinked before injected directory sync failure: %v", segment.ID, err)
+					}
+				}
+			}
+			persisted, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+			if err != nil { t.Fatal(err) }
+			if persisted.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+				t.Fatalf("intent phase advanced despite injected durability failure: %q", persisted.Phase)
+			}
+
+			// Reopen after the failed operation. A retry must accept already
+			// missing files, finish any remaining unlink, sync the directory,
+			// and commit the exact same immutable transaction.
+			store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+			if err != nil { t.Fatal(err) }
+			if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+				t.Fatalf("restart retry failed: %v", err)
+			}
+			persisted, err = LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+			if err != nil { t.Fatal(err) }
+			if persisted.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+				t.Fatalf("restart retry phase=%q, want committed", persisted.Phase)
+			}
+			for _, segment := range segments {
+				if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("segment %q remains after restart retry: %v", segment.ID, err)
+				}
+			}
+		})
+	}
+}
