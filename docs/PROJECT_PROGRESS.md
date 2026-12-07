@@ -1,3 +1,7 @@
+## P10-701 — Semi-join build-memory estimate parity
+
+Cross-checked `EstimateJoinBuildMemory` against the streaming join's actual retained reservations. This exposed two estimator defects: its supported-kind upper bound rejected both semi joins, and its match-tracking estimate omitted `RightSemi` even though the runtime allocates the right-side match bitmap for that kind. The estimator now accepts `LeftSemi` and `RightSemi`, and includes the right match-tracking charge for `RightSemi`. Added a regression that compares estimated and runtime-charged bytes for both semi kinds and verifies `Close` refunds all iterator-owned reservations. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-700 — Join match statistics across all join kinds
 
 Added an eight-kind `IterateWithStats` regression matrix. Each case uses one matching and one unmatched row on each side and checks build/probe rows, candidate pairs, matches, emitted row counts, and unmatched-side counters. The matrix exposed a missing diagnostic increment in the `RightSemi` right-tail path: unmatched build-side rows were correctly skipped but were not included in `UnmatchedRight`. The runtime now records that count while preserving the existing right-tail cursor behavior. Formatting, focused/full tests, race, vet, fuzz, and Actions remain unverified.
