@@ -25,7 +25,7 @@ func TestParseWALProcessStatV1HandlesParenthesesInCommand(t *testing.T) {
 }
 
 func TestParseWALProcessStatV1RejectsMalformedInput(t *testing.T) {
-	for _, stat := range []string{"", "123 worker S", "123 (worker) S", "123 (worker) Q 1 2"} {
+	for _, stat := range []string{"", "123 worker S", "123 (worker) S", "123 (worker) Q 1 2", "124 (worker) S 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 987654"} {
 		if _, err := parseResourceRecoveryTaskConsumerWALProcessStatV1(123, stat); err == nil {
 			t.Errorf("accepted malformed proc stat %q", stat)
 		}
@@ -37,7 +37,7 @@ func TestReadWALProcessIdentityV1ForCurrentProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.PID != os.Getpid() || got.StartTicks == 0 || got.State == 0 {
+	if got.PID != os.Getpid() || got.BootID == "" || got.State == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(got.BootID) {
 		t.Fatalf("invalid current process identity: %+v", got)
 	}
 }
