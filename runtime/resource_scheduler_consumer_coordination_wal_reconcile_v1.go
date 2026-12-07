@@ -4,20 +4,37 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // ResourceRecoveryTaskConsumerWALReconciliationReportV1 is a read-only
 // inventory. The reconciler deliberately does not remove lock files or adopt
 // orphan segments: filesystem presence alone cannot prove that a lock owner is
 // dead or that an orphan belongs to the committed WAL history.
+type ResourceRecoveryTaskConsumerWALOrphanInspectionV1 struct {
+	Name string
+	RegularFile bool
+	Decodable bool
+	Complete bool
+	Contiguous bool
+	FirstSequence uint64
+	LastSequence uint64
+	FrameCount uint64
+	Issue string
+}
+
 type ResourceRecoveryTaskConsumerWALReconciliationReportV1 struct {
 	Manifest ResourceRecoveryTaskConsumerWALManifestV1
 	VerifiedSealedSegmentIDs []string
 	OrphanWALFiles []string
+	OrphanDetails []ResourceRecoveryTaskConsumerWALOrphanInspectionV1
+	TemporaryArtifacts []string
 	LockArtifacts []string
+	RotationIntentPresent bool
 	ActiveFilePresent bool
 	ActiveFileValid bool
 	Issues []string
@@ -61,6 +78,7 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 	for _, name := range []string{".wal-rotation.lock", filepath.Base(store.path)+".lock"} {
 		if _, ok := present[name]; ok { report.LockArtifacts = append(report.LockArtifacts, name) }
 	}
+	if _, ok := present[".wal-rotation.intent.json"]; ok { report.RotationIntentPresent = true }
 	if manifest.ActiveFileName != "" {
 		if _, ok := present[manifest.ActiveFileName+".lock"]; ok {
 			report.LockArtifacts = append(report.LockArtifacts, manifest.ActiveFileName+".lock")
@@ -84,9 +102,11 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 			report.Issues = append(report.Issues, fmt.Sprintf("active segment %q is missing file %q", manifest.ActiveSegmentID, manifest.ActiveFileName))
 		} else {
 			report.ActiveFilePresent = true
-			if entry.Type().IsRegular() {
-				data, readErr := os.ReadFile(filepath.Join(absolute, manifest.ActiveFileName))
-				if readErr == nil {
+			activeFile, _, openErr := openVerifiedRegularWALFileV1(filepath.Join(absolute, manifest.ActiveFileName), "active WAL during reconciliation")
+			if openErr == nil {
+				data, readErr := io.ReadAll(activeFile)
+				closeErr := activeFile.Close()
+				if readErr == nil && closeErr == nil {
 					frames, consumed, decodeErr := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
 					if decodeErr == nil && consumed == len(data) {
 						if len(frames) == 0 {
@@ -101,11 +121,13 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 					} else {
 						report.Issues = append(report.Issues, "active WAL file contains an incomplete trailing frame")
 					}
-				} else {
+				} else if readErr != nil {
 					report.Issues = append(report.Issues, fmt.Sprintf("read active WAL file: %v", readErr))
+				} else {
+					report.Issues = append(report.Issues, fmt.Sprintf("close active WAL file: %v", closeErr))
 				}
 			} else {
-				report.Issues = append(report.Issues, "active WAL path is not a regular file")
+				report.Issues = append(report.Issues, fmt.Sprintf("open active WAL file safely: %v", openErr))
 			}
 		}
 	}
@@ -115,11 +137,59 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 	for _, entry := range entries {
 		if entry.IsDir() { continue }
 		name := entry.Name()
+		if strings.Contains(name, ".tmp-") || strings.HasSuffix(name, ".tmp") ||
+			strings.HasPrefix(name, ".wal-rotation.intent.json.") {
+			report.TemporaryArtifacts = append(report.TemporaryArtifacts, name)
+		}
 		if filepath.Ext(name) != ".wal" { continue }
-		if _, ok := known[name]; !ok { report.OrphanWALFiles = append(report.OrphanWALFiles, name) }
+		if _, ok := known[name]; ok { continue }
+		report.OrphanWALFiles = append(report.OrphanWALFiles, name)
+		inspection := ResourceRecoveryTaskConsumerWALOrphanInspectionV1{Name:name}
+		file, info, openErr := openVerifiedRegularWALFileV1(filepath.Join(absolute, name), "orphan WAL candidate")
+		if openErr != nil {
+			inspection.Issue = openErr.Error()
+			report.OrphanDetails = append(report.OrphanDetails, inspection)
+			continue
+		}
+		inspection.RegularFile = info.Mode().IsRegular()
+		data, readErr := io.ReadAll(file)
+		closeErr := file.Close()
+		if readErr != nil {
+			inspection.Issue = fmt.Sprintf("read orphan WAL: %v", readErr)
+		} else if closeErr != nil {
+			inspection.Issue = fmt.Sprintf("close orphan WAL: %v", closeErr)
+		} else {
+			frames, consumed, decodeErr := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
+			if decodeErr != nil {
+				inspection.Issue = fmt.Sprintf("decode orphan WAL: %v", decodeErr)
+			} else {
+				inspection.Decodable = true
+				inspection.Complete = consumed == len(data)
+				inspection.FrameCount = uint64(len(frames))
+				if len(frames) > 0 {
+					inspection.FirstSequence = frames[0].Sequence
+					inspection.LastSequence = frames[len(frames)-1].Sequence
+					inspection.Contiguous = true
+					for i := 1; i < len(frames); i++ {
+						if frames[i-1].Sequence == ^uint64(0) || frames[i].Sequence != frames[i-1].Sequence+1 {
+							inspection.Contiguous = false
+							break
+						}
+					}
+				} else {
+					inspection.Contiguous = false
+				}
+				if !inspection.Complete { inspection.Issue = "orphan WAL has an incomplete trailing frame" } else if !inspection.Contiguous {
+					inspection.Issue = "orphan WAL sequence range is empty or non-contiguous"
+				}
+			}
+		}
+		report.OrphanDetails = append(report.OrphanDetails, inspection)
 	}
 	sort.Strings(report.VerifiedSealedSegmentIDs)
 	sort.Strings(report.OrphanWALFiles)
+	sort.Slice(report.OrphanDetails, func(i, j int) bool { return report.OrphanDetails[i].Name < report.OrphanDetails[j].Name })
+	sort.Strings(report.TemporaryArtifacts)
 	sort.Strings(report.LockArtifacts)
 	sort.Strings(report.Issues)
 	return report, nil
