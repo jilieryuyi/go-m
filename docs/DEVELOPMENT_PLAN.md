@@ -7228,3 +7228,7 @@ A lazy build-key thunk that cancels the consumer while returning a valid key mus
 ## Current continuation: P10-720 — Join tail lifecycle matrix
 
 Extend the cancellation/resource matrix across RightOuter, FullOuter, RightAnti, and RightSemi. Focus on empty build/probe sides, multiple unmatched tail rows, cancellation between consecutive emissions, repeated EOF/Close, and exact ownership of retained build snapshot, match bitmap, index, and escaped output. Avoid duplicating existing cancellation tests; add coverage only for missing state transitions or fix concrete runtime defects.
+
+## P10-758 — Table.View OnJoin argument contract
+
+Verify the complete M-visible callback payload for Table.View join folding. The acceptance test must assert the receiving side, original left/right tables, side-specific key list, and join kind in one callback, and must distinguish a valid dispatch from fallback caused by an incorrect payload. Follow with right-side key-list and non-inner join-kind coverage, then transient cancellation and incompatible handler-result schema behavior. Keep the local join as the semantic fallback and do not claim Table.NestedJoin interception.
