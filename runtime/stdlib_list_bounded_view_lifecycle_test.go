@@ -1,0 +1,69 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestBoundedDynamicListViewsReleaseSourceAtEnd(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		expression string
+		want []string
+	}{
+		{name: "FirstN", expression: "List.FirstN(source, 2)", want: []string{"1", "2"}},
+		{name: "Take", expression: "List.Take(source, 2)", want: []string{"1", "2"}},
+		{name: "Range", expression: "List.Range(source, 1, 2)", want: []string{"2", "3"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index >= 5 { return Value{}, false, nil }
+				return NumberFromInt64(index + 1), true, nil
+			}
+			result := evaluateListExpressionWithSource(t, test.expression, Value{kind: KindList, listGenerator: source})
+			for index, want := range test.want {
+				item, err := result.ListItem(NewEvaluationContext(), int64(index))
+				if err != nil || item.String() != want {
+					t.Fatalf("item %d = %s, err=%v; want %s", index, item.String(), err, want)
+				}
+			}
+			if _, err := result.ListItem(NewEvaluationContext(), int64(len(test.want))); !errors.Is(err, ErrListIndexOutOfRange) {
+				t.Fatalf("terminal read = %v, want EOF", err)
+			}
+			if source.next != nil {
+				t.Fatal("bounded view retained source producer after reaching its boundary")
+			}
+		})
+	}
+}
+
+func TestBoundedDynamicListViewsReleaseSourceAfterPermanentError(t *testing.T) {
+	permanent := errors.New("source permanently failed")
+	for _, expression := range []string{
+		"List.FirstN(source, 3)",
+		"List.Take(source, 3)",
+		"List.Range(source, 0, 3)",
+	} {
+		t.Run(expression, func(t *testing.T) {
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 { return NumberFromInt64(8), true, nil }
+				return Value{}, false, permanent
+			}
+			result := evaluateListExpressionWithSource(t, expression, Value{kind: KindList, listGenerator: source})
+			if _, err := result.ListItem(NewEvaluationContext(), 0); err != nil {
+				t.Fatalf("first item: %v", err)
+			}
+			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, permanent) {
+				t.Fatalf("permanent read = %v, want source failure", err)
+			}
+			if source.next != nil {
+				t.Fatal("bounded view retained source producer after permanent failure")
+			}
+			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, permanent) {
+				t.Fatalf("memoized failure = %v, want source failure", err)
+			}
+		})
+	}
+}
