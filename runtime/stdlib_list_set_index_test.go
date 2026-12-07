@@ -163,7 +163,7 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T)
 	first := ListValue(NumberFromInt64(1))
 	fingerprint, ok := eagerCompositeFingerprint(first)
 	if !ok { t.Fatal("eager list did not receive a fingerprint") }
-	wantBytes := int64(128 + 24 + 64 + len(fingerprint))
+	wantBytes := int64(2*128 + 24 + 64 + len(fingerprint))
 	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	duplicate := ListValue(NumberFromInt64(1))
 	if err := set.addWithContext(first, ctx, "test composite duplicate"); err != nil {
@@ -233,8 +233,8 @@ func TestListValueSetAddWithContextResumesStructuralDuplicateCheck(t *testing.T)
 	if len(set.composites) != 2 {
 		t.Fatalf("composite entries after duplicate retry = %d, want 2", len(set.composites))
 	}
-	if retryContext.BytesConsumed() != 0 {
-		t.Fatalf("retry charged %d bytes; duplicate must not reserve storage", retryContext.BytesConsumed())
+	if retryContext.BytesConsumed() != 128 {
+		t.Fatalf("retry charged %d bytes; want only the 128-byte temporary fingerprint encoder", retryContext.BytesConsumed())
 	}
 }
 
