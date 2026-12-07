@@ -52,9 +52,20 @@ func listSliceFunctions() []*NativeFunction {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
 				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					if index >= count { return Value{}, false, nil }
+					if index >= count {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil { return Value{}, false, closeErr }
+						return Value{}, false, nil
+					}
 					value, ok, nextErr := iterator.NextWithContext(callCtx)
-					return value, ok, nextErr
+					if nextErr != nil {
+						wrapped := fmt.Errorf("List.FirstN item %d: %w", index, nextErr)
+						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+					}
+					if !ok {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil { return Value{}, false, closeErr }
+					}
+					return value, ok, nil
 				}
 				return Value{kind:KindList, listGenerator:generator}, nil
 			}
@@ -73,8 +84,20 @@ func listSliceFunctions() []*NativeFunction {
 				if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
 				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					if index >= count { return Value{}, false, nil }
-					return iterator.NextWithContext(callCtx)
+					if index >= count {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.Take"); closeErr != nil { return Value{}, false, closeErr }
+						return Value{}, false, nil
+					}
+					value, ok, nextErr := iterator.NextWithContext(callCtx)
+					if nextErr != nil {
+						wrapped := fmt.Errorf("List.Take item %d: %w", index, nextErr)
+						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Take")
+					}
+					if !ok {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.Take"); closeErr != nil { return Value{}, false, closeErr }
+					}
+					return value, ok, nil
 				}
 				return Value{kind: KindList, listGenerator: generator}, nil
 			}
@@ -134,12 +157,31 @@ func listSliceFunctions() []*NativeFunction {
 				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
 					for skipped < offset {
 						_, ok, nextErr := iterator.NextWithContext(callCtx)
-						if nextErr != nil { return Value{}, false, nextErr }
-						if !ok { return Value{}, false, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, skipped) }
+						if nextErr != nil {
+							wrapped := fmt.Errorf("List.Range skip item %d: %w", skipped, nextErr)
+							if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+							return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
+						}
+						if !ok {
+							wrapped := fmt.Errorf("List.Range offset %d exceeds list length %d", offset, skipped)
+							return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
+						}
 						skipped++
 					}
-					if hasCount && index >= count { return Value{}, false, nil }
-					return iterator.NextWithContext(callCtx)
+					if hasCount && index >= count {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.Range"); closeErr != nil { return Value{}, false, closeErr }
+						return Value{}, false, nil
+					}
+					value, ok, nextErr := iterator.NextWithContext(callCtx)
+					if nextErr != nil {
+						wrapped := fmt.Errorf("List.Range item %d: %w", skipped+index, nextErr)
+						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
+					}
+					if !ok {
+						if closeErr := finishListStreamIterator(&iterator, nil, "List.Range"); closeErr != nil { return Value{}, false, closeErr }
+					}
+					return value, ok, nil
 				}
 				return Value{kind:KindList, listGenerator:generator}, nil
 			}
