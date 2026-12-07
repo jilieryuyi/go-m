@@ -560,3 +560,57 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	}
 	return lazyRecordValue(fields), nil
 }
+
+
+// recordCombine combines records in order. When a field occurs more than once,
+// the last record supplies its value while the field retains its first-seen
+// position. Values remain lazy; superseded field thunks are never forced.
+func recordCombine(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) == 0 || args[0].Kind() != KindList {
+		return Value{}, fmt.Errorf("Record.Combine records: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	records, err := args[0].ListWithContext(context)
+	if err != nil {
+		return Value{}, fmt.Errorf("Record.Combine records: %w", err)
+	}
+
+	totalFields := int64(0)
+	for index, record := range records {
+		backing, ok := record.recordBackingValue()
+		if !ok {
+			return Value{}, fmt.Errorf("Record.Combine item %d: %w", index, ErrTypeMismatch)
+		}
+		count := len(backing.record)
+		if backing.lazyFields != nil {
+			count = len(backing.lazyFields)
+		}
+		if int64(count) > int64(^uint64(0)>>1)-totalFields {
+			return Value{}, fmt.Errorf("Record.Combine field count overflow")
+		}
+		totalFields += int64(count)
+	}
+	if err := reserveRecordOperationStorage(context, "Record.Combine output", totalFields, 72); err != nil {
+		return Value{}, err
+	}
+
+	fields := make([]LazyRecordField, 0, totalFields)
+	positions := make(map[string]int, totalFields)
+	for recordIndex, record := range records {
+		recordFields, fieldErr := recordFieldThunks(record, context)
+		if fieldErr != nil {
+			return Value{}, fmt.Errorf("Record.Combine item %d: %w", recordIndex, fieldErr)
+		}
+		for _, field := range recordFields {
+			if position, exists := positions[field.Name]; exists {
+				fields[position] = field
+				continue
+			}
+			positions[field.Name] = len(fields)
+			fields = append(fields, field)
+		}
+	}
+	return lazyRecordValue(fields), nil
+}
