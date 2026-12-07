@@ -156,3 +156,72 @@ func TestListPrefixPredicateAdaptersConcurrentConsumersShareProgress(t *testing.
 		})
 	}
 }
+
+
+func TestNestedListPrefixPredicateResumesAfterSourceCancellation(t *testing.T) {
+	for _, functionName := range []string{"List.Skip", "List.RemoveFirstN"} {
+		t.Run(functionName, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var sourceCalls int
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				sourceCalls++
+				if index >= 4 {
+					return Value{}, false, nil
+				}
+				if sourceCalls == 1 {
+					cancel()
+				}
+				return NumberFromInt64(index + 1), true, nil
+			}
+			predicateCalls := 0
+			predicate := &NativeFunction{
+				Name:       "NestedPrefixPredicate",
+				Parameters: []NativeParameter{{Name: "value"}},
+				Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
+					predicateCalls++
+					value, ok := arguments[0].Number()
+					if !ok {
+						return Value{}, ErrTypeMismatch
+					}
+					return LogicalValue(value.Num().Int64() < 3), nil
+				},
+			}
+			program, diagnostics := parser.Parse(functionName + "(List.FirstN(source, 4), each NestedPrefixPredicate(_))")
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("NestedPrefixPredicate", FunctionValue(predicate)); err != nil {
+				t.Fatal(err)
+			}
+			result, err := NewEvaluator().Evaluate(program.Expression, env)
+			if err != nil {
+				t.Fatalf("construct nested %s: %v", functionName, err)
+			}
+			if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+				t.Fatalf("first read error = %v, want context.Canceled", err)
+			}
+			if predicateCalls != 0 {
+				t.Fatalf("predicate ran before nested source recovered: %d calls", predicateCalls)
+			}
+			first, err := result.ListItem(NewEvaluationContext(), 0)
+			if err != nil || first.String() != "3" {
+				t.Fatalf("retried first item = %s, err=%v; want 3", first.String(), err)
+			}
+			if predicateCalls != 3 {
+				t.Fatalf("predicate calls = %d, want 3", predicateCalls)
+			}
+			if sourceCalls != 4 {
+				t.Fatalf("source calls = %d, want 4 (one canceled attempt plus three published values)", sourceCalls)
+			}
+		})
+	}
+}
