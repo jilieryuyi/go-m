@@ -854,3 +854,69 @@ func TestRecoverWALLockV1RejectsOriginalLockReappearingAfterCompleteJournal(t *t
 		t.Fatalf("complete journal changed after inconsistent reappearance: %+v found=%v", after, found)
 	}
 }
+
+
+func TestWALRecoveryJournalRejectsPhaseRegressionV1(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock.recovery.json")
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: strings.Repeat("a", 32),
+		CreatedAt: now, UpdatedAt: now, PreparedAt: now,
+		MetadataSHA256: strings.Repeat("b", 64),
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+
+	journal.Phase = "quarantined"
+	journal.QuarantineName = "lock.quarantine." + strings.Repeat("c", 32)
+	journal.QuarantinedAt = now.Add(time.Second)
+	journal.UpdatedAt = now.Add(2 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+
+	journal.Phase = "prepared"
+	journal.QuarantineName = ""
+	journal.QuarantinedAt = time.Time{}
+	journal.UpdatedAt = now.Add(3 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+		t.Fatal("accepted recovery journal phase regression")
+	}
+}
+
+func TestWALRecoveryJournalRejectsIdentityAndQuarantineMutationV1(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock.recovery.json")
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: strings.Repeat("d", 32),
+		CreatedAt: now, UpdatedAt: now, PreparedAt: now,
+		MetadataSHA256: strings.Repeat("e", 64),
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+
+	changed := journal
+	changed.OperationID = strings.Repeat("f", 32)
+	changed.UpdatedAt = now.Add(time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, changed); err == nil {
+		t.Fatal("accepted recovery operation ID mutation")
+	}
+
+	changed = journal
+	changed.Phase = "quarantined"
+	changed.QuarantineName = "lock.quarantine." + strings.Repeat("1", 32)
+	changed.QuarantinedAt = now.Add(time.Second)
+	changed.UpdatedAt = now.Add(2 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, changed); err != nil { t.Fatal(err) }
+
+	changed.QuarantineName = "lock.quarantine." + strings.Repeat("2", 32)
+	changed.QuarantinedAt = now.Add(3 * time.Second)
+	changed.UpdatedAt = now.Add(4 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, changed); err == nil {
+		t.Fatal("accepted quarantine evidence name mutation")
+	}
+}
