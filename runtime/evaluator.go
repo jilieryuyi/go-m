@@ -648,22 +648,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				leftColumns, rightColumns := leftTable.columns, rightTable.columns
 				if len(leftColumns) != len(rightColumns) { state.finish(false); return false, nil }
 				if !pair.tableSchemaChecked {
-					const columnIndexEntryBytes int64 = 64
-					if int64(len(rightColumns)) > int64(^uint64(0)>>1)/columnIndexEntryBytes {
-						return false, ErrEvaluationByteLimit
-					}
-					if err := context.consumeBytes(int64(len(rightColumns)) * columnIndexEntryBytes); err != nil {
+					equalSchema, err := tableSchemasEqualWithContext(leftColumns, rightColumns, context)
+					if err != nil {
 						return false, err
 					}
-					rightNames := make(map[string]struct{}, len(rightColumns))
-					for _, column := range rightColumns {
-						rightNames[column.Name] = struct{}{}
-					}
-					for _, column := range leftColumns {
-						if _, found := rightNames[column.Name]; !found {
-							state.finish(false)
-							return false, nil
-						}
+					if !equalSchema {
+						state.finish(false)
+						return false, nil
 					}
 					pair.tableSchemaChecked = true
 				}
@@ -807,7 +798,38 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 }
 
 func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool, error) {
-	return newValueEqualityState(left, right).Next(context)
+	state := newValueEqualityState(left, right)
+	equal, err := state.Next(context)
+	if err != nil {
+		// This convenience API does not expose the resumable state to its
+		// caller. Once it returns an error, no later call can resume these
+		// iterators, so close them and release every retained frame reservation.
+		state.finish(false)
+	}
+	return equal, err
+}
+
+func tableSchemasEqualWithContext(left, right []TableColumn, context *EvaluationContext) (bool, error) {
+	const columnIndexEntryBytes int64 = 64
+	if int64(len(right)) > int64(^uint64(0)>>1)/columnIndexEntryBytes {
+		return false, ErrEvaluationByteLimit
+	}
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(int64(len(right)) * columnIndexEntryBytes); err != nil {
+		return false, err
+	}
+	defer reservation.Release()
+
+	rightNames := make(map[string]struct{}, len(right))
+	for _, column := range right {
+		rightNames[column.Name] = struct{}{}
+	}
+	for _, column := range left {
+		if _, found := rightNames[column.Name]; !found {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // sameCallableIdentity compares pointer-backed callable objects by identity.
