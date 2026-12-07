@@ -128,7 +128,12 @@ func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL retention anchor directory: %w", err) }
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, directory)
 	if err == nil {
-		if current == next { return nil }
+		if current == next {
+			if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+				return fmt.Errorf("sync WAL retention anchor directory on idempotent retry: %w", err)
+			}
+			return nil
+		}
 		if next.StreamID != current.StreamID || next.PreviousAnchorHash != current.AnchorHash ||
 			next.ThroughSequence <= current.ThroughSequence ||
 			next.CheckpointRevision < current.CheckpointRevision ||
