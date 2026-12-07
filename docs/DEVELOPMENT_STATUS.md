@@ -29614,3 +29614,9 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - The shared growth helper charges the full replacement array while the previous array remains live during copying, matching the runtime's existing allocation-accounting policy.
 - Added stdlib_list_buffer_budget_test.go with exact-budget one-item coverage, a failure boundary where the backing array fits but the logical slot does not, and a two-item 1-to-2 capacity growth case.
 - Validation: no local Go toolchain was available in this session; gofmt, focused/full tests, race, and vet have not been run. No passing result is claimed. Exact-HEAD CI will be checked after this documentation commit.
+
+
+### P10-671 validation follow-up
+
+- GitHub Actions run [47896991155](https://github.com/jilieryuyi/go-m/actions/runs/47896991155) corresponds to implementation commit 95ad83e7df0dc8b877a311b890b13ce130f89f7f. All five jobs failed with empty step lists; no job reached a reported step. Treat this as non-diagnostic runner/setup failure, not as evidence that the Go code failed or passed.
+- Local gofmt, focused/full tests, race, and vet remain unrun. No passing result is claimed.

@@ -4696,3 +4696,6 @@ Dynamic MatchingRows rule storage is now reserved before requesting the next lis
 ## P10-671 — Budget List.Buffer backing-array growth
 
 List.Buffer now reserves each replacement backing array before growing its output slice, in addition to its existing per-item byte charge. Growth follows the runtime's shared budgeted-slice policy: the full new backing array is charged while the previous array remains live during copying. Regression tests cover exact one-item admission, rejection when the logical item charge does not fit after the backing allocation, and the 1-to-2 capacity replacement boundary. Overall capability estimate remains approximately 38% (33–43%, low confidence); this is a memory-accounting correction, not a broad compatibility milestone. Local validation remains pending.
+
+
+P10-671 validation note: the push-triggered Actions run for implementation commit 95ad83e7df0dc8b877a311b890b13ce130f89f7f failed in all five jobs with empty step lists. This is a runner/setup-level, non-diagnostic failure; no test pass or runtime failure is inferred. Local Go validation remains pending.
