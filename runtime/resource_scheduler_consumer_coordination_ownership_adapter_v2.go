@@ -212,6 +212,19 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	effectID string,
 	payload []byte,
 ) error {
+	return s.CommitWALFencedStream(ctx, token, "", walSequence, effectID, payload)
+}
+
+// CommitWALFencedStream persists the WAL stream identity with the immutable
+// effect. Sequence monotonicity and idempotency are scoped to stream + task.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFencedStream(
+	ctx context.Context,
+	token ResourceRecoveryTaskConsumerOwnershipToken,
+	streamID string,
+	walSequence uint64,
+	effectID string,
+	payload []byte,
+) error {
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if walSequence == 0 { return fmt.Errorf("WAL sequence must be greater than zero") }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
@@ -223,24 +236,27 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 		if !exists || snapshot.Owners[index] != token { return false, fmt.Errorf("stale task ownership token") }
 		var lastSequence uint64
 		for _, previous := range snapshot.Effects {
-			if previous.GroupID != token.GroupID || previous.TaskID != token.TaskID { continue }
+			if previous.GroupID != token.GroupID || previous.TaskID != token.TaskID || previous.WALStreamID != streamID {
+				continue
+			}
 			if previous.EffectID == effectID {
-				if previous.PayloadHash != hash || !bytes.Equal(previous.Payload, payload) || previous.WALSequence != walSequence {
-					return false, fmt.Errorf("effect ID %q was already committed with different payload or WAL sequence", effectID)
+				if previous.PayloadHash != hash || !bytes.Equal(previous.Payload, payload) ||
+					previous.WALSequence != walSequence || previous.WALStreamID != streamID {
+					return false, fmt.Errorf("effect ID %q was already committed with different payload or WAL identity", effectID)
 				}
 				return false, nil
 			}
 			if previous.WALSequence > lastSequence { lastSequence = previous.WALSequence }
 		}
 		if walSequence <= lastSequence {
-			return false, fmt.Errorf("WAL sequence %d is not greater than committed sequence %d for task %q", walSequence, lastSequence, token.TaskID)
+			return false, fmt.Errorf("WAL sequence %d is not greater than committed sequence %d for stream %q task %q", walSequence, lastSequence, streamID, token.TaskID)
 		}
 		snapshot.Effects = append(snapshot.Effects, ResourceRecoveryTaskConsumerFencedEffect{
 			GroupID: token.GroupID, TaskID: token.TaskID, EffectID: effectID,
 			ConsumerID: token.ConsumerID, AssignmentEpoch: token.AssignmentEpoch,
 			MemberGeneration: token.MemberGeneration, LeaseGeneration: token.LeaseGeneration,
-			WALSequence: walSequence, Payload: append([]byte(nil), payload...),
-			PayloadHash: hash, CommittedAt: time.Now(),
+			WALSequence: walSequence, WALStreamID: streamID,
+			Payload: append([]byte(nil), payload...), PayloadHash: hash, CommittedAt: time.Now(),
 		})
 		return true, nil
 	})
@@ -349,6 +365,31 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommit(
 		}
 	}
 	return ResourceRecoveryTaskConsumerFencedEffect{}, false, nil
+}
+
+// GetWALCommitStream resolves a frame using its explicit WAL stream identity.
+func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommitStream(
+	ctx context.Context, groupID, taskID, streamID string, sequence uint64,
+) (ResourceRecoveryTaskConsumerFencedEffect, bool, error) {
+	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership adapter") }
+	if ctx == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership context") }
+	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	if groupID == "" || taskID == "" || streamID == "" || sequence == 0 {
+		return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("WAL stream commit lookup identity and sequence must be non-zero")
+	}
+	snapshot, err := s.store.Load(ctx)
+	if err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	var found *ResourceRecoveryTaskConsumerFencedEffect
+	for i := range snapshot.Effects {
+		effect := &snapshot.Effects[i]
+		if effect.GroupID != groupID || effect.TaskID != taskID ||
+			effect.WALStreamID != streamID || effect.WALSequence != sequence { continue }
+		if found != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("duplicate WAL stream commit identity") }
+		copy := cloneResourceRecoveryTaskConsumerFencedEffect(*effect)
+		found = &copy
+	}
+	if found == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, nil }
+	return *found, true, nil
 }
 
 // LastCommittedWALSequence returns the largest committed WAL sequence for one
