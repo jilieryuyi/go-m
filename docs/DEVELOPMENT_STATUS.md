@@ -29131,3 +29131,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Clarified the generator's cache-before-error publication contract: already published items remain readable after a later permanent failure; the memoized error applies at and beyond the first unpublished index.
 - Added a regression for successful prefix publication followed by a permanent source failure. It checks cached-prefix reads, stable errors for later indices, exactly-once source execution, and producer-closure release.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-535 — Centralize List Generator lifecycle states
+
+- Added a mutex-protected derived lifecycle model: idle, running, exhausted, failed, and invalid.
+- The state is derived from existing fields rather than duplicated mutable state, avoiding drift between a new enum and the legacy synchronization flags.
+- The read path now handles lifecycle states centrally and rejects contradictory terminal/running combinations before invoking the producer.
+- Added state-matrix and fail-closed regression tests. Published cache-prefix reads remain ahead of terminal lifecycle handling.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
