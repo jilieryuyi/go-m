@@ -3,7 +3,7 @@
 package runtime
 
 import (
-	"os"
+	"os"\n\t"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -60,4 +60,54 @@ func TestWALWriterLifecycleGateV1RejectsSymlink(t *testing.T) {
 	data, err := os.ReadFile(target)
 	if err != nil { t.Fatal(err) }
 	if string(data) != "not a gate" { t.Fatalf("symlink target was modified: %q", data) }
+}
+
+func TestWALWriterLifecycleGateV1ChildHoldsUntilKilled(t *testing.T) {
+	if os.Getenv("GO_WAL_GATE_CHILD") == "1" {
+		dir := os.Getenv("GO_WAL_GATE_DIR")
+		ready := os.Getenv("GO_WAL_GATE_READY")
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		if err != nil { t.Fatalf("child acquire gate: %v", err) }
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { t.Fatalf("child ready marker: %v", err) }
+		_ = release
+		select {}
+	}
+
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "child.ready")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALWriterLifecycleGateV1ChildHoldsUntilKilled$")
+	cmd.Env = append(os.Environ(), "GO_WAL_GATE_CHILD=1", "GO_WAL_GATE_DIR="+dir, "GO_WAL_GATE_READY="+ready)
+	if err := cmd.Start(); err != nil { t.Fatal(err) }
+	defer func() { if cmd.Process != nil { _ = cmd.Process.Kill(); _ = cmd.Wait() } }()
+	deadline := time.Now().Add(5*time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil { break }
+		if time.Now().After(deadline) { t.Fatal("child did not acquire lifecycle gate") }
+		time.Sleep(10*time.Millisecond)
+	}
+	if err := cmd.Process.Kill(); err != nil { t.Fatal(err) }
+	if err := cmd.Wait(); err == nil { t.Fatal("expected child to be killed") }
+	cmd.Process = nil
+
+	acquired := make(chan error, 1)
+	go func() {
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		if err == nil { err = release() }
+		acquired <- err
+	}()
+	select {
+	case err := <-acquired:
+		if err != nil { t.Fatalf("acquire gate after child death: %v", err) }
+	case <-time.After(2*time.Second):
+		t.Fatal("kernel did not release lifecycle gate after child death")
+	}
+}
+
+func TestWALWriterLifecycleGateV1RejectsWritableDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(dir, 0770); err != nil { t.Fatal(err) }
+	if err := os.Chmod(dir, 0770); err != nil { t.Fatal(err) }
+	if _, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir); err == nil {
+		t.Fatal("group-writable WAL directory was accepted")
+	}
 }
