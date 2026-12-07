@@ -823,33 +823,45 @@ func tableColumnIndex(columns []TableColumn, name string) int {
 
 // tableValuesKey creates an unambiguous canonical key for scalar M values.
 // Unsupported composite kinds return ok=false and are handled by equality scans.
+// writeTableValueKey appends one scalar value using the stable, type-tagged
+// key encoding shared by row and value-slice key extraction. Composite values
+// are deliberately left to semantic equality.
+func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
+	var kind byte
+	var payload string
+	switch value.Kind() {
+	case KindNull:
+		kind = 'n'
+	case KindLogical:
+		kind = 'b'
+		v, _ := value.Logical()
+		if v { payload = "1" } else { payload = "0" }
+	case KindNumber:
+		kind = 'd'
+		v, ok := value.Number()
+		if !ok { return false, fmt.Errorf("invalid numeric key") }
+		payload = v.RatString()
+	case KindText:
+		kind = 't'
+		v, _ := value.Text()
+		payload = v
+	default:
+		return false, nil
+	}
+	builder.WriteByte(kind)
+	builder.WriteString(strconv.Itoa(len(payload)))
+	builder.WriteByte(':')
+	builder.WriteString(payload)
+	return true, nil
+}
+
+// Unsupported composite kinds return ok=false and are handled by equality scans.
 func tableValuesKey(values []Value) (string, bool, error) {
 	var builder strings.Builder
 	for _, value := range values {
-		var kind byte
-		var payload string
-		switch value.Kind() {
-		case KindNull: kind = 'n'
-		case KindLogical:
-			kind = 'b'
-			v, _ := value.Logical()
-			if v { payload = "1" } else { payload = "0" }
-		case KindNumber:
-			kind = 'd'
-			v, ok := value.Number()
-			if !ok { return "", false, fmt.Errorf("invalid numeric key") }
-			payload = v.RatString()
-		case KindText:
-			kind = 't'
-			v, _ := value.Text()
-			payload = v
-		default:
-			return "", false, nil
-		}
-		builder.WriteByte(kind)
-		builder.WriteString(strconv.Itoa(len(payload)))
-		builder.WriteByte(':')
-		builder.WriteString(payload)
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil { return "", false, err }
+		if !ok { return "", false, nil }
 	}
 	return builder.String(), true, nil
 }
@@ -866,14 +878,16 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 }
 
 func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
-	values := make([]Value, len(keys))
-	for i, name := range keys {
+	var builder strings.Builder
+	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return "", false, err }
 		if !found { return "", false, fmt.Errorf("join key %q missing from row", name) }
-		values[i] = value
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil { return "", false, err }
+		if !ok { return "", false, nil }
 	}
-	return tableValuesKey(values)
+	return builder.String(), true, nil
 }
 
 
