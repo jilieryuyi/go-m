@@ -1,3 +1,7 @@
+## P10-622 — FillDown → Filter → Distinct pipeline retry
+
+Added a cross-operator regression for `Table.FillDown` followed by lazy row filtering and distinct elimination. The first predicate invocation returns a transient cancellation; retry must preserve the original row, keep FillDown's carry-forward value intact, avoid replaying source consumption, and still produce the expected distinct output. The test also asserts exact source-row and predicate invocation counts, making duplicate reads and callback replay observable. Exact-HEAD Go tests, race detector, and vet remain pending.
+
 ## P10-621 — Table.FillDown cancellation and resume coverage
 
 Added a cancellation regression for the lazy FillDown pipeline. The source iterator cancels the active host context while yielding its first row; the first consumer call must report cancellation, and a fresh context must resume with that row intact. The following null row must still inherit the prior value, and the source cursor must have advanced exactly twice for the two requested rows. This complements P10-620's FillUp retry coverage and checks state continuity across the shared transform/validation wrappers. Exact-HEAD Go test, race, and vet execution remains pending.
