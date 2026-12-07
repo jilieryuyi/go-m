@@ -164,3 +164,33 @@ func TestRecoverWALLockV1WaitsForWriterLifecycleGate(t *testing.T) {
 	case <-time.After(2*time.Second):t.Fatal("recovery did not proceed after lifecycle gate release")
 	}
 }
+
+func TestRecoverWALLockV1ResumesAfterFirstDirectorySyncFailure(t *testing.T) {
+	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+	syncErr:=errors.New("crash-window sync failure")
+	first,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{return syncErr})
+	if !errors.Is(err,syncErr){t.Fatalf("first recovery error=%v",err)}
+	if first==""{t.Fatal("first recovery did not return quarantine path")}
+	retried,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
+	if err!=nil{t.Fatalf("retry after quarantine creation: %v",err)}
+	if retried!=first{t.Fatalf("retry quarantine=%q first=%q",retried,first)}
+	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after retry: %v",err)}
+	if _,err:=os.Stat(retried);err!=nil{t.Fatalf("quarantine evidence missing after retry: %v",err)}
+}
+
+func TestRecoverWALLockV1ResumesAfterFinalDirectorySyncFailure(t *testing.T) {
+	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+	syncErr:=errors.New("final sync failure")
+	calls:=0
+	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{calls++;if calls==2{return syncErr};return nil})
+	if !errors.Is(err,syncErr){t.Fatalf("first recovery error=%v",err)}
+	retried,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
+	if err!=nil{t.Fatalf("retry after original unlink: %v",err)}
+	if retried!=quarantine{t.Fatalf("retry quarantine=%q original=%q",retried,quarantine)}
+}
