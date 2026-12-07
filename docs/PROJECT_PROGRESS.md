@@ -1,10 +1,10 @@
-## P10-712 — Reuse probe-side composite key values across fallback candidates
+## P10-712 — Reuse probe-side composite key fields across fallback candidates
 
 Composite fallback previously re-read every left-side join field for every candidate row. Lazy thunks memoize successful values, so this did not necessarily rerun the underlying expression, but it still repeated field lookup and key dispatch for high-candidate fallback buckets.
 
-The probe preparation path now allocates cache slots only after scalar key encoding identifies a composite fallback. It does not force later key fields during preparation: values are populated lazily as candidate comparison reaches each key, preserving left-to-right short-circuit evaluation. The scalar Hash Join path remains allocation-free because it never creates the fallback value slice. The snapshot is charged through a retained-byte reservation before allocation, and that reservation is released when the probe row advances or the iterator closes. The existing resumable equality cursor continues to own nested comparison progress.
+The probe preparation path now allocates cache slots only after scalar key encoding identifies a composite fallback. It does not force later key fields during preparation: values are populated lazily as candidate comparison reaches each key, preserving left-to-right short-circuit evaluation. The scalar Hash Join path remains allocation-free because it never creates the fallback cache. The cache slots are charged through a retained-byte reservation before allocation, and that reservation is released when the probe row advances or the iterator closes. The existing resumable equality cursor continues to own nested comparison progress.
 
-Added focused tests for mixed scalar/composite key snapshots and exact reservation release. No Go formatting, tests, or benchmarks have been executed in this session.
+Added focused tests for lazy composite-key short-circuiting and exact reservation release. No Go formatting, tests, or benchmarks have been executed in this session.
 
 ## P10-711 — Resume composite Join equality across transient failures
 
