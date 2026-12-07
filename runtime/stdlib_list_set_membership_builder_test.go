@@ -224,3 +224,34 @@ func TestListSetMembershipBuilderRetainsPermanentReadFailure(t *testing.T) {
 		t.Fatalf("terminal error changed on repeated advance: first=%q second=%q", firstErr, secondErr)
 	}
 }
+
+
+func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testing.T) {
+	result, err := listSetFilterListsValue(
+		ListValue(
+			ListValue(NumberFromInt64(10), NumberFromInt64(20)),
+			ListValue(NumberFromInt64(20), NumberFromInt64(30)),
+			ListValue(NumberFromInt64(20), NumberFromInt64(40)),
+		),
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 20, 1)
+	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("limited first result = ok:%t err:%v; want retryable state-allocation budget error", ok, nextErr)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 20, 4096)
+	value, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || value.String() != "20" {
+		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
+	}
+}
