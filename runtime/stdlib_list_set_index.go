@@ -170,8 +170,10 @@ func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
 	if newCapacity < capacity || newCapacity > maxInt/int(unsafe.Sizeof(Value{})) {
 		return 0, 0, ErrEvaluationByteLimit
 	}
-	delta := newCapacity - capacity
-	return int64(delta) * int64(unsafe.Sizeof(Value{})), newCapacity, nil
+	// A growth allocates a new backing array while the old one is still
+	// live for the copy. Charge the full new array, not only its capacity
+	// delta; the old allocation was already charged when it was created.
+	return int64(newCapacity) * int64(unsafe.Sizeof(Value{})), newCapacity, nil
 }
 
 func (set *listValueSet) compositeSliceGrowth(needsLazy bool) (int64, int, int, error) {
