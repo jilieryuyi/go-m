@@ -1,0 +1,118 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
+	*FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	ResourceRecoveryTaskConsumerWALRotationIntentV1,
+	ResourceRecoveryTaskConsumerWALManifestV1,
+	ResourceRecoveryTaskConsumerWALManifestV1,
+) {
+	t.Helper()
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	target := source
+	target.Generation = source.Generation + 1
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = target.Generation
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	return store, intent, source, target
+}
+
+func TestWALRotationReconciliationV1ClassifiesDurableBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		phase ResourceRecoveryTaskConsumerWALRotationPhaseV1
+		commitManifest bool
+		want ResourceRecoveryTaskConsumerWALRotationReconciliationV1
+	}{
+		{name:"prepared at source", phase:ResourceRecoveryTaskConsumerWALRotationPreparedV1, want:ResourceRecoveryTaskConsumerWALRotationBeforeManifestCommitV1},
+		{name:"active created at source", phase:ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, want:ResourceRecoveryTaskConsumerWALRotationBeforeManifestCommitV1},
+		{name:"active created at target", phase:ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, commitManifest:true, want:ResourceRecoveryTaskConsumerWALRotationManifestCommittedV1},
+		{name:"committed at target", phase:ResourceRecoveryTaskConsumerWALRotationCommittedV1, commitManifest:true, want:ResourceRecoveryTaskConsumerWALRotationManifestCommittedV1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx:=context.Background(); dir:=t.TempDir()
+			store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
+			if tc.phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
+				intent.Phase=tc.phase
+				intent.UpdatedAt=intent.CreatedAt.Add(time.Second)
+				if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+			}
+			if tc.commitManifest {
+				if err:=store.CompareAndSwap(ctx,intent.SourceGeneration,target); err!=nil { t.Fatal(err) }
+			}
+			got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
+			if err!=nil { t.Fatalf("reconcile failed: %v",err) }
+			if got.State!=tc.want { t.Fatalf("state=%q want %q",got.State,tc.want) }
+			if got.Intent==nil { t.Fatal("reconciliation omitted durable intent evidence") }
+		})
+	}
+}
+
+func TestWALRotationReconciliationV1RejectsImpossiblePhaseAndManifestPair(t *testing.T) {
+	ctx:=context.Background(); dir:=t.TempDir()
+	store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
+	if err:=store.CompareAndSwap(ctx,intent.SourceGeneration,target); err!=nil { t.Fatal(err) }
+	got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
+	if !errors.Is(err,ErrResourceRecoveryTaskConsumerWALRotationReconciliationConflictV1) {
+		t.Fatalf("target Manifest with Prepared intent was not rejected: state=%q err=%v",got.State,err)
+	}
+	if got.State!=ResourceRecoveryTaskConsumerWALRotationReconciliationConflictV1 { t.Fatalf("state=%q",got.State) }
+	if _,statErr:=os.Stat(filepath.Join(dir,".wal-rotation.intent.json")); statErr!=nil {
+		t.Fatalf("conflicting intent was modified or removed: %v",statErr)
+	}
+}
+
+func TestWALRotationReconciliationV1RejectsManifestDigestMismatch(t *testing.T) {
+	ctx:=context.Background(); dir:=t.TempDir()
+	store,intent,_,_:=prepareWALRotationReconciliationFixtureV1(t,dir)
+	intent.TargetManifestHash[0]^=0xff
+	if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+	got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
+	if !errors.Is(err,ErrResourceRecoveryTaskConsumerWALRotationReconciliationConflictV1) {
+		t.Fatalf("digest mismatch was not rejected: state=%q err=%v",got.State,err)
+	}
+}
+
+func TestWALRotationReconciliationV1NoIntentIsIdempotent(t *testing.T) {
+	ctx:=context.Background(); dir:=t.TempDir()
+	store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
+	if err!=nil { t.Fatal(err) }
+	for i:=0;i<2;i++ {
+		got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
+		if err!=nil { t.Fatal(err) }
+		if got.State!=ResourceRecoveryTaskConsumerWALRotationNoIntentV1 { t.Fatalf("state=%q",got.State) }
+		if got.Intent!=nil { t.Fatal("no-intent result unexpectedly contains intent") }
+	}
+}
+
+func TestWALRotationReconciliationV1RejectsCanceledContext(t *testing.T) {
+	dir:=t.TempDir()
+	store,err:=OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"wal.manifest.json"))
+	if err!=nil { t.Fatal(err) }
+	ctx,cancel:=context.WithCancel(context.Background()); cancel()
+	if _,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store); !errors.Is(err,context.Canceled) {
+		t.Fatalf("canceled context was not preserved: %v",err)
+	}
+}
