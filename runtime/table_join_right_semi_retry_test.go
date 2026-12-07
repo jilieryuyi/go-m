@@ -6,6 +6,50 @@ import (
 	"testing"
 )
 
+func TestRightSemiSkipsHashBucketAlreadyFullyMatchedWithoutStats(t *testing.T) {
+	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	key, hashable, err := tableRowKey(leftRow, []string{"id"}, NewEvaluationContext())
+	if err != nil || !hashable {
+		t.Fatalf("tableRowKey = (%q, hashable=%t, err=%v), want hashable key", key, hashable, err)
+	}
+	iterator := &streamJoinIterator{
+		leftKeys: []string{"id"},
+		kind: JoinKindRightSemi,
+		buckets: map[string][]int{key: []int{0, 1}},
+		rightMatched: []bool{true, true},
+		leftKeyPending: true,
+		currentLeft: leftRow,
+	}
+	if err := iterator.prepareLeftKey(NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.candidateIndex != len(iterator.candidates) {
+		t.Fatalf("candidate cursor = %d, want %d after fully matched bucket is skipped", iterator.candidateIndex, len(iterator.candidates))
+	}
+	if iterator.leftKeyPending {
+		t.Fatal("left key remained pending after preparation")
+	}
+}
+
+func TestRightSemiDoesNotSkipPartiallyMatchedBucket(t *testing.T) {
+	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	key, _, err := tableRowKey(leftRow, []string{"id"}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator := &streamJoinIterator{
+		leftKeys: []string{"id"},
+		kind: JoinKindRightSemi,
+		buckets: map[string][]int{key: []int{0, 1}},
+		rightMatched: []bool{true, false},
+		leftKeyPending: true,
+		currentLeft: leftRow,
+	}
+	if err := iterator.prepareLeftKey(NewEvaluationContext()); err != nil { t.Fatal(err) }
+	if iterator.candidateIndex != 0 {
+		t.Fatalf("candidate cursor = %d, want 0 while bucket still contains unmatched build rows", iterator.candidateIndex)
+	}
+}
+
+
 // P10-696: RightSemi must not publish a right-side match when probe-key
 // evaluation cancels its consumer. A healthy retry must finish the same probe
 // row and emit the matching build row exactly once from the right-side tail.
