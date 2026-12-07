@@ -859,6 +859,7 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
 		if err != nil { return false, err }
 		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
+		if err := reserveCallbackArgumentBytes(context, 2, "Table.NestedJoin key comparer"); err != nil { return false, fmt.Errorf("key comparer %d arguments: %w", i, err) }
 		result, err := invokeMFunction(comparers[i], []Value{lv, rv}, context)
 		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
 		number, ok := result.Number()
@@ -984,7 +985,7 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 		} else {
 			leftKey, rightKey = ListValue(left...), ListValue(right...)
 		}
-		result, err := invokeHostFunction(comparer, []Value{leftKey, rightKey}, context)
+		result, err := invokeHostFunctionWithBudgetedArgs2(comparer, leftKey, rightKey, context, "Table.Group comparer")
 		if err != nil { return false, fmt.Errorf("Table.Group comparer: %w", err) }
 		number, ok := result.Number()
 		if !ok { return false, fmt.Errorf("Table.Group comparer must return a number") }
@@ -1137,7 +1138,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
 		for _, aggregation := range aggregations {
-			result, invokeErr := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(subtable), context, "Table.Group aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
 			fields = append(fields, RecordField{Name:aggregation.Name, Value:result})
 		}
@@ -1219,7 +1220,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		resultFields := make([]RecordField, 0, len(columns))
 		for _, field := range fields { if field.Name != columnName { resultFields = append(resultFields, field) } }
 		for _, aggregation := range aggregations {
-			value, invokeErr := invokeHostFunction(aggregation.Function, []Value{TableValue(nested)}, context)
+			value, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(nested), context, "Table.AggregateTableColumn aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.AggregateTableColumn row %d aggregation %q: %w", rowIndex, aggregation.Name, invokeErr) }
 			resultFields = append(resultFields, RecordField{Name:aggregation.Name, Value:value})
 		}
@@ -1333,7 +1334,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 			left, right := ranked[i].keys[keyIndex], ranked[j].keys[keyIndex]
 			comparison := 0
 			if comparer.Kind() == KindFunction {
-				result, err := invokeHostFunction(comparer, []Value{left, right}, context)
+				result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Sort comparer")
 				if err != nil {
 					sortErr = fmt.Errorf("Table.Sort comparer column %q: %w", criterion.Column, err)
 					return false
