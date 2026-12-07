@@ -1,3 +1,11 @@
+## P10-442 — Reject duplicate keys in WAL recovery journals
+
+- Added a strict JSON token-validation pass before typed Journal decoding. Duplicate keys are rejected recursively at every object depth, preventing encoding/json's last-key-wins behavior from making durable identity fields ambiguous.
+- Added a regression proving that a duplicated metadata fingerprint is rejected by the read-only Journal inspection API.
+- Preserved the existing bounded read, unknown-field rejection, typed validation, and legacy migration path.
+- Implementation commits: `bd5224a0a6124deada81006af42527c54c31c0fe`, `225b2e83784b8ae63ce780bf022bb4a7b241de47`; regression: `542d53ac33f47abb54e729675dd1d62e7e220f3e`; design record: `38278dc944901fb44a42ad4ea979d5c8c6d028a8`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI are not verified. No passing result is claimed.
+
 ## P10-441 — Bind Journal lookup keys to embedded lock fingerprints
 
 - Fixed read-only Journal inspection so the metadata SHA-256 embedded in a Journal must equal the fingerprint used to derive its lookup path. A structurally valid Journal stored under another lock fingerprint is now rejected rather than reported as belonging to the requested lock.
