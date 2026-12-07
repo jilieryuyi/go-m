@@ -283,6 +283,15 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 			return fmt.Errorf("authoritative WAL manifest digest differs from committed rotation intent; refusing intent cleanup")
 		}
 	}
+	// A token-bearing intent is the last durable source of ownership identity.
+	// Persist an independent tombstone before unlinking it so cleanup can be
+	// resumed after a crash without guessing which sidecar belongs to whom.
+	if intent.ActiveCreationToken != "" {
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, directory, intent, manifest); err != nil {
+			return fmt.Errorf("prepare durable WAL ownership cleanup before intent retirement: %w", err)
+		}
+	}
+	if err := ctx.Err(); err != nil { return err }
 	if ops.remove == nil || ops.openDir == nil { return fmt.Errorf("WAL rotation intent clear file operations are not fully configured") }
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
 	if err := ops.remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
