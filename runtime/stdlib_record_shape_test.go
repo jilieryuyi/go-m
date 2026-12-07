@@ -1,0 +1,112 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues(t *testing.T) {
+	if got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String(); got != `[c = 3, a = 1]` {
+		t.Fatalf("SelectFields = %s, want [c = 3, a = 1]", got)
+	}
+	if got := evalWithStandardLibrary(t, `Record.RemoveFields([a = 1, b = 2, c = 3], "b")`).String(); got != `[a = 1, c = 3]` {
+		t.Fatalf("RemoveFields = %s, want [a = 1, c = 3]", got)
+	}
+
+	calls := 0
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "drop", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	selected, err := recordSelectFields([]Value{source, ListValue(TextValue("keep"))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatalf("SelectFields forced %d source values, want 0", calls)
+	}
+	value, found, err := selected.FieldWithContext("keep", NewEvaluationContext())
+	if err != nil || !found || value.String() != "1" {
+		t.Fatalf("selected field = %v, found=%v, err=%v", value, found, err)
+	}
+	if calls != 1 {
+		t.Fatalf("selected field force count = %d, want 1", calls)
+	}
+}
+
+func TestRecordShapeOperationsValidateDuplicatesAndRenameCollisions(t *testing.T) {
+	source := RecordValueMustForTest(RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)})
+	if _, err := recordSelectFields([]Value{source, ListValue(TextValue("a"), TextValue("a"))}, NewEvaluationContext()); err == nil {
+		t.Fatal("SelectFields accepted duplicate requested names")
+	}
+	if _, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("b")))}, NewEvaluationContext()); err == nil {
+		t.Fatal("RenameFields accepted a final output-name collision")
+	}
+	if _, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("x")), ListValue(TextValue("a"), TextValue("y")))}, NewEvaluationContext()); err == nil {
+		t.Fatal("RenameFields accepted a duplicate source name")
+	}
+	cycle, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("b")), ListValue(TextValue("b"), TextValue("a")))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("RenameFields rejected a valid cycle: %v", err)
+	}
+	if got := cycle.String(); got != `[b = 1, a = 2]` {
+		t.Fatalf("cyclic rename = %s, want [b = 1, a = 2]", got)
+	}
+}
+
+func TestRecordShapeNameSnapshotReservesBeforeMaterialization(t *testing.T) {
+	names := ListValue(TextValue("a"), TextValue("b"))
+	limited := NewEvaluationContextWithLimits(nil, 10, 31)
+	if _, err := recordShapeNames(names, limited, "Record.SelectFields"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short name snapshot error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected name snapshot consumed %d bytes, want 0", got)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 32)
+	got, err := recordShapeNames(names, allowed, "Record.SelectFields")
+	if err != nil {
+		t.Fatalf("exact-budget name snapshot: %v", err)
+	}
+	if len(got) != 2 || got[0] != "a" || got[1] != "b" || allowed.BytesConsumed() != 32 {
+		t.Fatalf("names=%v bytes=%d, want [a b] and 32", got, allowed.BytesConsumed())
+	}
+}
+
+func TestRecordSelectFieldsReservesWorkspaceAndDoesNotForceFields(t *testing.T) {
+	calls := 0
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "b", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	args := []Value{source, ListValue(TextValue("a"))}
+	limited := NewEvaluationContextWithLimits(nil, 10, 239)
+	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short SelectFields error = %v, want byte limit", err)
+	}
+	if calls != 0 {
+		t.Fatalf("rejected SelectFields forced %d fields, want 0", calls)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 240)
+	if _, err := recordSelectFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget SelectFields: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != 240 {
+		t.Fatalf("SelectFields consumed %d bytes, want 240", got)
+	}
+	if calls != 0 {
+		t.Fatalf("successful SelectFields forced %d fields, want 0", calls)
+	}
+}
