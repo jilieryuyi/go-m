@@ -722,3 +722,93 @@ func TestRecoverWALLockV1ConcurrentCallsAreSerializedAndIdempotent(t *testing.T)
 		t.Fatalf("expected exactly one quarantine link after concurrent recovery, got %d (%+v)", quarantineCount, entries)
 	}
 }
+
+
+func TestRecoverWALLockV1RejectsRecordedQuarantineNameOccupiedByOtherInode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	raw := writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	occupiedName := filepath.Base(path) + ".quarantine.reserved"
+	occupiedPath := filepath.Join(dir, occupiedName)
+	occupiedBytes := []byte("not the WAL lock inode")
+	if err := os.WriteFile(occupiedPath, occupiedBytes, 0600); err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: "0123456789abcdef0123456789abcdef",
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
+		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
+		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
+		Phase: "quarantined", QuarantineName: occupiedName,
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { t.Fatal(err) }
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err == nil {
+		t.Fatal("recovery accepted a recorded quarantine name occupied by another inode")
+	}
+	gotLock, err := os.ReadFile(path)
+	if err != nil || string(gotLock) != string(raw) { t.Fatalf("original lock changed: err=%v bytes=%q", err, gotLock) }
+	gotOccupied, err := os.ReadFile(occupiedPath)
+	if err != nil || string(gotOccupied) != string(occupiedBytes) { t.Fatalf("unrelated occupant changed: err=%v bytes=%q", err, gotOccupied) }
+}
+
+func TestRecoverWALLockV1RejectsMultipleQuarantineLinksToPinnedInode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	first := path + ".quarantine.one"
+	second := path + ".quarantine.two"
+	if err := os.Link(path, first); err != nil { t.Fatal(err) }
+	if err := os.Link(path, second); err != nil { t.Fatal(err) }
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err == nil {
+		t.Fatal("recovery accepted multiple quarantine links to one inode")
+	}
+	for _, name := range []string{path, first, second} {
+		if _, err := os.Lstat(name); err != nil { t.Errorf("recovery unexpectedly removed evidence %q: %v", name, err) }
+	}
+}
+
+func TestRecoverWALLockV1DoesNotCompleteWhenQuarantineEvidenceIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	quarantineName := filepath.Base(path) + ".quarantine.missing"
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: "0123456789abcdef0123456789abcdef",
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
+		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
+		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
+		Phase: "quarantined", QuarantineName: quarantineName,
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { t.Fatal(err) }
+	if err := os.Remove(path); err != nil { t.Fatal(err) }
+
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err == nil {
+		t.Fatal("recovery completed despite missing quarantine evidence")
+	}
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || after.Phase != "quarantined" || after.OperationID != journal.OperationID {
+		t.Fatalf("missing evidence incorrectly advanced journal: %+v found=%v", after, found)
+	}
+}
