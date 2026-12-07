@@ -119,17 +119,38 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Contex
 // SaveFile...Anchor atomically advances the anchor chain. The caller must hold
 // the retention fence across proof verification, Manifest publication, anchor
 // publication, and segment deletion.
+type walRetentionAnchorTempFileV1 interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
 func SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
 ) error {
-	return saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, directory, next, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+	return saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
+		ctx, directory, next, os.CreateTemp, os.Rename, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
 }
 
 func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
 	syncDirectory func(string) error,
+) error {
+	return saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
+		ctx, directory, next, os.CreateTemp, os.Rename, syncDirectory,
+	)
+}
+
+func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOpsV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+	createTemp func(string, string) (walRetentionAnchorTempFileV1, error),
+	renameFile func(string, string) error,
+	syncDirectory func(string) error,
 ) (retErr error) {
-	if syncDirectory == nil { return fmt.Errorf("nil WAL retention anchor directory sync operation") }
+	if createTemp == nil || renameFile == nil || syncDirectory == nil { return fmt.Errorf("WAL retention anchor file operations are required") }
 	if ctx == nil { return fmt.Errorf("nil WAL retention anchor context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" { return fmt.Errorf("empty WAL retention anchor directory") }
@@ -159,7 +180,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	if err := ctx.Err(); err != nil { return err }
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL retention anchor: %w", err) }
-	temp, err := os.CreateTemp(directory, ".wal-retention.anchor-*.tmp")
+	temp, err := createTemp(directory, ".wal-retention.anchor-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL retention anchor temp file: %w", err) }
 	tempPath := temp.Name()
 	renamed := false
@@ -174,7 +195,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(
 	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL retention anchor: %w", io.ErrShortWrite) }
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL retention anchor: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL retention anchor: %w", err) }
-	if err := os.Rename(tempPath, filepath.Join(directory, ".wal-retention.anchor.json")); err != nil { return fmt.Errorf("publish WAL retention anchor: %w", err) }
+	if err := renameFile(tempPath, filepath.Join(directory, ".wal-retention.anchor.json")); err != nil { return fmt.Errorf("publish WAL retention anchor: %w", err) }
 	renamed = true
 	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("WAL retention anchor installed but directory durability is uncertain: %w", err)
