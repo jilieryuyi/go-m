@@ -4,6 +4,7 @@
 - Confirmed the next-state transition is not repeated when the subsequent condition callback fails transiently.
 - Added retry regressions for initial, condition, and selector callbacks.
 - Added cancellation-after-initial-callback coverage: a value returned after host cancellation is not published, and a fresh consumer context can retry initialization.
+- Added concurrent adjacent-index reads from distinct consumer contexts; the regression asserts ordered publication and exactly-once initial/next callbacks.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
 
 ## P10-497 — Lazy List.Generate state machine
