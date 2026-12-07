@@ -28545,3 +28545,9 @@ P10-226 implementation note: atomic fenced checkpoints are supported by combined
 - Push workflow run `47763179466` for HEAD `d2b59ded3d9049221cb00c4f5d0502c3ffda08d3` completed with failure in all five jobs: runner/artifact smoke, unit tests, Unicode validation, static/race, and fuzz campaigns.
 - Job-step details and downloadable logs were not exposed by the available GitHub endpoints; the run's artifact listing was empty. The root cause is unknown. Do not attribute the result to the new Manifest parser without logs.
 - Exact-HEAD build/test status remains unresolved; no test pass is claimed.
+
+
+## CI observation
+
+- Push workflow run `47763857285` (run 14198), associated with the P10-445 regression commit, completed with failure in all five jobs: unit tests, static/race, fuzz, Unicode validation, and runner/artifact smoke.
+- GitHub job records exposed no step details or log URLs. The cause is unknown; it cannot be attributed to the P10-445 change without diagnostics. Exact-HEAD validation remains unresolved and no passing tests are claimed.
