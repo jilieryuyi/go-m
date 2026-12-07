@@ -97,3 +97,10 @@ func TestStandardLibraryExposesBufferModeAndTableBufferOptions(t *testing.T) {
 		t.Fatalf("Table.Buffer descriptor=%v, want optional options parameter", buffer)
 	}
 }
+
+func TestTableBufferDelayedIsAvailableThroughMStandardLibrary(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.RowCount(Table.Buffer(Table.FromRecords({[id = 1], [id = 2]}), [BufferMode = BufferMode.Delayed]))`)
+	if value.String() != "2" {
+		t.Fatalf("delayed Table.Buffer row count=%s, want 2", value.String())
+	}
+}
