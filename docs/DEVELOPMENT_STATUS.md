@@ -28721,3 +28721,13 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Push workflow run `47772492770` (run 14283), associated with the cleanup tombstone regression commit, completed with all five jobs marked `failure` (static/race, unit tests, fuzz, Unicode validation, runner/artifact smoke).
 - The GitHub job-step endpoint returned empty step lists. The failure cause is unavailable; it cannot be attributed to the new cleanup-record code from this evidence.
 - A separate earlier P10-460 source run `47772359772` also reported failure. Exact-HEAD validation remains unresolved; no passing result is claimed.
+
+
+## P10-461 — Bind cleanup tombstones to committed WAL rotations
+
+- Added committed-intent cleanup preparation requiring exact target Manifest identity/digest and matching token-bound ownership sidecar.
+- Cleanup tombstone binds RotationID, target generation, active filename, creation token, and target Manifest digest; identical existing records are idempotent and a different pending tombstone blocks replacement.
+- Committed intent clearing now persists the tombstone before attempting to unlink the intent. On unlink failure, the intent and tombstone both remain available.
+- Legacy tokenless intents preserve compatibility but do not authorize sidecar cleanup. No sidecar deletion is enabled in this milestone.
+- Added tests for identity binding, idempotence, wrong Manifest, mismatched owner token, and tombstone-before-intent-unlink ordering.
+- Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed. See docs/P10-461.md.
