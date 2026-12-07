@@ -43,7 +43,7 @@ func NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(
 	coordination ResourceRecoveryTaskConsumerWALFencedCommitterV1,
 	streamID string,
 ) (*ResourceRecoveryTaskConsumerWALCommitterV1, error) {
-	if streamID == "" { return nil, fmt.Errorf("WAL stream ID must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return nil, err }
 	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
 	if err != nil { return nil, err }
 	if _, ok := coordination.(interface {
@@ -68,6 +68,7 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
 	}
 	if ctx == nil { return 0, fmt.Errorf("nil WAL commit context") }
 	if err := ctx.Err(); err != nil { return 0, err }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(c.StreamID, true); err != nil { return 0, err }
 	if effectID == "" { return 0, fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return 0, err }
 	sequence, err := c.WAL.Append(payload)
@@ -99,6 +100,7 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) ReplayFrame(
 	if ctx == nil { return fmt.Errorf("nil WAL replay context") }
 	if err := ctx.Err(); err != nil { return err }
 	if frame.Sequence == 0 { return ErrResourceRecoveryTaskConsumerWALInvalidSequence }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(c.StreamID, true); err != nil { return err }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
 	if c.StreamID != "" {
