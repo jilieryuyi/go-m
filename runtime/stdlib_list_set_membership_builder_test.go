@@ -6,6 +6,47 @@ import (
 	"unsafe"
 )
 
+
+func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		switch index {
+		case 0:
+			return NumberFromInt64(11), true, nil
+		case 1:
+			return Value{}, false, ErrEvaluationRowLimit
+		default:
+			return Value{}, false, nil
+		}
+	}
+	builder, err := newListSetMembershipBuilder(
+		Value{kind: KindList, listGenerator: generator},
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(advanceErr, ErrEvaluationRowLimit) || done {
+		t.Fatalf("advance = done:%t err:%v; want retryable row-limit error", done, advanceErr)
+	}
+	if len(builder.set.values) == 0 {
+		t.Fatal("expected partial membership index before close")
+	}
+	if err := builder.close("intersect", 2); err != nil {
+		t.Fatalf("close builder: %v", err)
+	}
+	if builder.iterator != nil || builder.hasPending || builder.pending != (Value{}) {
+		t.Fatalf("builder retained iterator or pending item after close: iterator:%v hasPending:%t pending:%#v",
+			builder.iterator, builder.hasPending, builder.pending)
+	}
+	if len(builder.set.values) != 0 || len(builder.set.composites) != 0 {
+		t.Fatalf("builder retained partial index after close: %#v", builder.set)
+	}
+	if err := builder.close("intersect", 2); err != nil {
+		t.Fatalf("repeated close: %v", err)
+	}
+}
+
 func TestListSetMembershipBuilderResumesAfterByteBudgetFailure(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(
 		ListValue(NumberFromInt64(10), NumberFromInt64(20)),
