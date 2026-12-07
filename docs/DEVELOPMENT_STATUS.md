@@ -28975,3 +28975,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added repeated-read tests for non-logical predicate results across the same operations.
 - Existing concurrent-consumer and source-cancellation retry coverage for `List.RemoveLastN` was reviewed and incorporated into the milestone scope.
 - Local tests, gofmt, race, and vet remain unverified.
+
+
+## P10-506 — Prefix concurrency and nested cancellation
+
+- Added concurrent-consumer coverage for predicate-based `List.Skip` and `List.RemoveFirstN`.
+- Added nested `List.FirstN` source cancellation/retry coverage for both prefix predicate adapters.
+- Reviewed direct generator synchronization tests covering cached reads, canceled waiters, and concurrent same-index requests.
+- Local gofmt, Go tests, race, and vet remain unverified.
