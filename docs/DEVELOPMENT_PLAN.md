@@ -7203,3 +7203,8 @@ Implement the documented optional Record.FieldOrDefault intrinsic, preserving co
 The composite Join probe-cache admission boundary now has a dedicated retry regression. A rejected reservation must leave the probe row pending and the cache unpublished; a later consumer with sufficient budget must be able to prepare the cache and release its reservation deterministically. This is regression coverage only and does not constitute completion of Join compatibility or resource-lifecycle acceptance.
 
 Next: continue the Join execution audit across cancellation after reservation, partial key-value population, probe-row advancement, iterator close, and repeated traversal. Preserve the rule that transient consumer failures do not become permanent source failures and that every retained reservation has one observable release path.
+
+
+## Current continuation: P10-715 — Partial composite probe-key cache retry
+
+The Join fallback path now has regression coverage for a transient failure after a prefix of the composite probe key has been evaluated. Continue the lifecycle audit from this point: cancellation after reservation, cache release on probe-row replacement, explicit iterator close, terminal errors, and repeated traversal. For each path, verify both the retained reservation owner and the exact release point; do not infer resource safety from slice clearing alone.
