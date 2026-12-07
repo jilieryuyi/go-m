@@ -29101,3 +29101,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Both consumers must observe the same underlying permanent error; source and transform callback execute once.
 - Verified the test contract includes terminal metadata release and a later read observing the cached failure without re-execution.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-531 — Concurrent EOF publication for fused List.Transform
+
+- Added a one-item generated source regression that blocks at the EOF probe while two consumers request the same next output index.
+- Both consumers must receive ErrListIndexOutOfRange while the source EOF probe executes once; the transform callback remains exactly-once.
+- The test asserts pipeline metadata is released at exhaustion and repeated post-EOF reads do not re-enter the source.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
