@@ -4644,3 +4644,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added a two-column replacement regression where the second source field thunk cancels after returning. The retry must publish the replacement without re-evaluating either source field.
 - Equality internals for nested composite values may still require a deeper audit if their own comparison traversals invoke cancellable lazy work; this increment covers top-level selected-column staging.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
+
+
+## P10-568 — Nested composite equality traversal resume
+
+- Matching-row comparison now owns a `valueEqualityState` for the active selected-column pair. The traversal stack therefore survives cancellation or traversal-budget exhaustion inside nested Lists, Records, Tables, and Error reasons instead of restarting through `valuesEqualWithContext`.
+- The same resumable equality state is used for the two staged keys produced by a unary `equationCriteria` selector.
+- A completed equality state is cleared only after it returns a result; interrupted traversal remains attached to the current column/key pair. The existing column cursor and rule-decision checkpoints then commit the completed result.
+- Added a nested-list regression with two lazy child lists. The second child cancels after yielding; retry resumes the equality traversal and does not re-force the first child.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and hosted CI have not been verified. No passing result is claimed.
