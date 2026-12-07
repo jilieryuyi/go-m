@@ -20,7 +20,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
 	if ctx == nil { return report, fmt.Errorf("nil anchored WAL recovery context") }
 	if err := ctx.Err(); err != nil { return report, err }
-	if streamID == "" || checkpoints == nil || checkpoints.Store == nil {
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return report, err }
+	if checkpoints == nil || checkpoints.Store == nil {
 		return report, fmt.Errorf("stream ID and anchored WAL checkpoint store are required")
 	}
 	if r == nil || r.Committer == nil || r.Committer.Coordination == nil || r.Resolver == nil {
