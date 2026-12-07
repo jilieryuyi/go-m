@@ -7050,3 +7050,8 @@ Extend retained-byte reservation verification beyond two-operation races. Accept
 ## P10-637 — Blocking operator composition gate
 
 Add end-to-end tests for sequences of eager/blocking table operators. At each boundary, assert both semantic output and the expected budget equation: prior retained outputs + new output + required source-validation charges, with temporary operator working sets fully released. Expand from GroupIncremental → Distinct → SortBy to Group, Join, and other blocking operators after the baseline is validated.
+
+
+## P10-638 — NestedJoin resource accounting
+
+Align eager NestedJoin's temporary index accounting with streaming Join. Charge hash bucket and composite fallback slice capacity slack before allocation, use shared checked key and match-tracking estimators, and cover arithmetic boundaries. Follow-up: audit other eager operators for slices/maps whose geometric allocation exceeds their logical entry count.
