@@ -101,6 +101,13 @@ func TestStreamJoinOutputRetryMovesReservationBetweenContexts(t *testing.T) {
 	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want transient output-field error", ok, err)
 	}
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 71)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized retry = (ok=%v, err=%v), want byte limit", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 72 {
+		t.Fatalf("failed transfer changed old context charge to %d; want 72", got)
+	}
 	second := NewEvaluationContext()
 	row, ok, err := iterator.Next(second)
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want joined row", ok, err) }
