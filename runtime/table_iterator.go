@@ -228,7 +228,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		// row, but do not invoke user predicates under an already-canceled context.
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingKeep {
-			result, err := invokeHostFunction(it.predicate, []Value{it.pendingRow}, context)
+			result, err := invokeHostFunctionWithBudgetedArg(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
 			if err != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
 			}
@@ -326,7 +326,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		if it.hasPendingKeep { keep = it.pendingKeep }
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
-			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(it.predicates[i], row, context, "Table.SelectRows predicate")
 			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped) }
 			value, valid := result.Logical()
 			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
@@ -482,7 +482,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		if it.hasPendingKeep { keep = it.pendingKeep }
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
-			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{projected}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(it.predicates[i], projected, context, "Table.SelectRows projected predicate")
 			if invokeErr != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
@@ -622,7 +622,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
-			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(it.predicates[i], row, context, "Table.SelectRows predicate")
 			if invokeErr != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
@@ -1010,7 +1010,7 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
 		return &transformTableIterator{inner: source, label: "Table.AddColumn", transform: func(row Value, context *EvaluationContext) (Value, error) {
-			value, err := invokeHostFunction(generator, []Value{row}, context)
+			value, err := invokeHostFunctionWithBudgetedArg(generator, row, context, "Table.AddColumn generator")
 			if err != nil { return Value{}, err }
 			fields, err := row.FieldsWithContext(context)
 			if err != nil { return Value{}, err }
