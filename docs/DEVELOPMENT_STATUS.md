@@ -29422,3 +29422,13 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Added regression tests for one- and two-argument callback admission, TransformMany retry behavior, predicate/accumulator rejection, and equation-criteria selector/comparer rejection in `runtime/list_callback_budget_test.go`.
 - Updated List.Select output-budget expectations to include the temporary predicate argument tuple.
 - Exact-HEAD gofmt, focused/full Go tests, race, and vet have not been run in this session. Hosted Actions run [47853014599](https://github.com/jilieryuyi/go-m/actions/runs/47853014599) reports four jobs failed with zero steps and the remaining Unicode validation job queued at inspection time. No passing validation is claimed.
+
+
+## P10-605 — Table callbacks and lazy generator cache budgeting
+
+- Extended budget-aware callback invocation to Table.SelectRows predicates (including fused/projected filters), Table.AddColumn generators, Table.SplitColumn splitters, Table.CombineColumns combiners, and Table.Group aggregation callbacks.
+- Closed four remaining direct unary callback-argument allocations in lazy List.FirstN, List.LastN, List.SkipWhile/related condition path, and List.RemoveLastN.
+- Added a pending-publication state to lazy List generators. If a producer successfully computes an item but cache backing-array growth is rejected by the active Byte Budget, the generated value is retained and can be published by a later consumer without re-running the producer callback.
+- Generator cache growth now uses the shared budgeted Value-slice growth policy under the generator publication mutex. The pending value is cleared only after successful cache admission and publication.
+- Added regression coverage for Table.SelectRows callback admission/retry, lazy List.FirstN predicate admission/retry, and lazy generator cache growth failure/retry without duplicate production.
+- Validation has not been run locally in this session (gofmt, focused/full tests, race, vet). Hosted Actions run 47854223493 failed all five jobs with zero steps; this is non-diagnostic and does not establish a source-code test failure.
