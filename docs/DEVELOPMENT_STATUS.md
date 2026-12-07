@@ -28663,3 +28663,11 @@ Covers no-intent idempotence, pre-commit refusal without modifying the intent or
 ## Validation
 
 Formatting, compilation, focused/full tests, race detector, vet, and GitHub Actions have not been run in this environment. No passing result is claimed.
+
+
+## P10-456 — WAL rotation recovery crash-boundary verification
+
+- Added committed-recovery success coverage: ActiveCreated + target Manifest + verified files advances to Committed, retires the intent, and remains idempotent on a second invocation.
+- Added negative coverage proving a corrupt sealed segment or missing replacement active file cannot cause intent retirement.
+- Kept pre-Manifest-commit recovery conservative. The current intent does not prove exclusive ownership of a replacement active file created immediately before a crash, so automatic deletion/recreation remains unsafe.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, vet, and CI remain unverified; no passing result is claimed.
