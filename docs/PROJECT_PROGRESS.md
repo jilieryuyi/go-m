@@ -1,3 +1,12 @@
+## P10-566 — Rational fingerprint formatting budget
+
+Numeric fingerprinting now estimates decimal formatting memory from
+`big.Int` bit lengths before invoking `big.Rat.RatString()`. Non-integer
+rationals reserve for numerator/denominator intermediates and the combined
+string. Regression tests cover estimate bounds and pre-format budget failure.
+Runtime execution validation remains outstanding because CI runners are not
+being allocated.
+
 ## P10-565 — Fingerprint scratch allocation budgeting
 
 The eager composite fingerprint encoder now reserves its initial scratch
