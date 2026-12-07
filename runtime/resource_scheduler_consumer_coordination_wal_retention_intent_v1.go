@@ -184,12 +184,14 @@ func WALRetentionIntentProofDigestV1(intent ResourceRecoveryTaskConsumerWALReten
 		StreamID string
 		SourceGeneration uint64
 		TargetGeneration uint64
+		SourceManifestHash [32]byte
+		TargetManifestHash [32]byte
 		CheckpointThroughSequence uint64
 		CheckpointRevision uint64
 		SnapshotRevision uint64
 		ProofHash [32]byte
 		Segments []ResourceRecoveryTaskConsumerWALSegmentV1
 	}{intent.StreamID, intent.SourceManifestGeneration, intent.TargetManifestGeneration,
-		intent.CheckpointThroughSequence, intent.CheckpointRevision, intent.SnapshotRevision, intent.ProofHash, intent.Segments})
+		intent.SourceManifestHash, intent.TargetManifestHash, intent.CheckpointThroughSequence, intent.CheckpointRevision, intent.SnapshotRevision, intent.ProofHash, intent.Segments})
 	return sha256.Sum256(data)
 }
