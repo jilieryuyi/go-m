@@ -172,9 +172,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 			it.pendingMatched = false
 			it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
 			it.hasPendingLeftKey, it.hasPendingRightKey = false, false
-			it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
-		it.hasPendingLeftKey, it.hasPendingRightKey = false, false
-		it.rowIndex++
+			it.rowIndex++
 			return row, true, nil
 		}
 		row := it.pending
