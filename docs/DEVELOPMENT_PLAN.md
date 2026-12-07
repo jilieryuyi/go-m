@@ -7021,3 +7021,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Preserve lazy execution, callback side-effect boundaries, cancellation handling, and retry semantics.
 4. Add exact-budget and rejected-budget tests, including a TransformMany retry that must not repeat the already-successful collection callback.
 5. Audit the remaining Runtime callback sites and non-Value temporary containers; run gofmt, focused tests, full tests, race, and vet on exact HEAD when a functioning runner is available.
+
+
+## P10-605 — Table callbacks and lazy generator cache budgeting
+
+1. Route Table iterator and conversion callbacks through the shared one-argument budget reservation helper.
+2. Audit remaining lazy List predicate callbacks and remove direct temporary []Value construction.
+3. Charge generator cache backing-array growth before publication; retain completed-but-unpublished values across byte-budget failures so callbacks are not repeated.
+4. Test callback rejection, lazy retry, and generator cache publication under exact and insufficient budgets.
+5. Continue auditing other Table and Record callback sites and non-Value temporary containers; run gofmt, focused tests, full tests, race, and vet on exact HEAD once the CI runner starts reporting steps.
