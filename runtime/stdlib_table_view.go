@@ -17,7 +17,16 @@ type tableViewHandlers struct {
 
 // invokeTableViewFunction invokes a handler without discarding native/closure
 // errors or the caller's evaluation context.
-func invokeTableViewFunction(handler Value, context *EvaluationContext) (Value, error) {
+func invokeTableViewFunction(handler Value, context *EvaluationContext) (value Value, err error) {
+	// Table.View handlers are user-provided callbacks. Contain host panics at
+	// this boundary so they become ordinary permanent evaluation failures and
+	// the iterator lifecycle can close and publish a terminal result.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			value = Value{}
+			err = fmt.Errorf("Table.View handler panicked: %v", recovered)
+		}
+	}()
 	if handler.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("Table.View handler must be a function")
 	}
