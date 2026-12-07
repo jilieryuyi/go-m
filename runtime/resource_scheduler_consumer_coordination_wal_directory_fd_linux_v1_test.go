@@ -97,3 +97,37 @@ func TestWALDirectoryHandleSyncUsesPinnedDescriptorV1(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
 	if err := handle.sync(); err != nil { t.Fatalf("sync pinned directory: %v", err) }
 }
+
+func TestWALDirectoryHandleExchangesEntriesAtomicallyV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("one"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("two"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntries("first", "second"); err != nil { t.Fatal(err) }
+	gotFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(firstInfo, gotSecond) || !os.SameFile(secondInfo, gotFirst) {
+		t.Fatal("directory entries were not exchanged")
+	}
+}
+
+func TestWALDirectoryHandleExchangeRejectsUnsafeNamesV1(t *testing.T) {
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	for _, pair := range [][2]string{{"../outside", "safe"}, {"same", "same"}, {"", "safe"}, {".", "safe"}} {
+		if err := handle.exchangeEntries(pair[0], pair[1]); err == nil {
+			t.Errorf("accepted unsafe exchange names %q and %q", pair[0], pair[1])
+		}
+	}
+}
