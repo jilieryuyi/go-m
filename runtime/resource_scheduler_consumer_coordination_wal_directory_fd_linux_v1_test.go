@@ -227,3 +227,55 @@ func TestWALVerifiedExchangeReleasesDirectoryLockAfterPreconditionFailureV1(t *t
 	}
 	if err := handle.unlockExclusive(); err != nil { t.Fatal(err) }
 }
+
+
+func TestWALDirectoryHandleValidatesPinnedDirectoryOwnershipV1(t *testing.T) {
+	dir := t.TempDir()
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+
+	if err := handle.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
+		t.Fatalf("current owner should be accepted: %v", err)
+	}
+	if err := handle.validatePrivateDirectory(^uint32(0)); err == nil {
+		t.Fatal("accepted a directory with an unexpected owner")
+	}
+}
+
+func TestWALDirectoryHandleRejectsGroupWritableDirectoryV1(t *testing.T) {
+	dir := t.TempDir()
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+
+	if err := os.Chmod(dir, 0770); err != nil { t.Fatal(err) }
+	if err := handle.validatePrivateDirectory(uint32(os.Geteuid())); err == nil {
+		t.Fatal("accepted a group-writable WAL directory")
+	}
+}
+
+func TestWALVerifiedExchangeRejectsWritableDirectoryBeforeMutationV1(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := filepath.Join(dir, "first")
+	secondPath := filepath.Join(dir, "second")
+	if err := os.WriteFile(firstPath, []byte("first"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(secondPath, []byte("second"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(secondPath)
+	if err != nil { t.Fatal(err) }
+	if err := os.Chmod(dir, 0777); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", firstInfo, secondInfo); err == nil {
+		t.Fatal("verified exchange accepted a world-writable WAL directory")
+	}
+	gotFirst, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(firstInfo, gotFirst) {
+		t.Fatal("directory policy failure modified the first entry")
+	}
+}
