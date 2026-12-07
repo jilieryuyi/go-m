@@ -1,3 +1,15 @@
+## P10-559 — Scalar index for ContainsAll and ContainsAny
+
+Added a lazily initialized scalar index for `List.ContainsAll` and
+`List.ContainsAny` when the source is a plain eager list containing only
+scalar values and default equality is in use. The index is built only after
+the first requested value, preflights all source values before charging
+memory, and uses the existing context-aware set insertion path. Composite,
+lazy, generated, view, zip, concat, and custom-comparer inputs retain the
+structural scan path. Added direct tests for results, byte-budget failure,
+empty-request identities, and composite fallback. Exact-HEAD Go tests,
+formatting, race, vet, and CI remain unverified.
+
 ## P10-558 — Scalar index for List.PositionOfAny
 
 Added a budget-aware scalar-key index for `List.PositionOfAny`. When target
