@@ -56,6 +56,10 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 		t.Fatalf("checkpoint: candidate=%d haveLeft=%t matched=%t, want 1/true/false",
 			iterator.candidateIndex, iterator.haveLeft, iterator.matched)
 	}
+	if iterator.pendingEquality == nil || !iterator.pendingEqualityActive || iterator.pendingEqualityCandidate != 1 {
+		t.Fatalf("composite equality checkpoint was not retained: state=%t active=%t candidate=%d",
+			iterator.pendingEquality != nil, iterator.pendingEqualityActive, iterator.pendingEqualityCandidate)
+	}
 	if produced != 1 || source.nextCalls != 1 {
 		t.Fatalf("before retry: generator calls=%d source reads=%d, want 1/1", produced, source.nextCalls)
 	}
