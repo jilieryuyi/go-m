@@ -217,6 +217,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 			if err := validateMatchingRow(old, selected, context, "Table matching rows"); err != nil { return nil, err }
 		}
 		if replace {
+			if err := reserveMatchingRowStorage(context, 1, unsafe.Sizeof(Value{}), "Table matching rows replacement input slot"); err != nil { return nil, err }
 			normalized, normalizeErr := newTableWithContext(columns, []Value{replacement}, context)
 			if normalizeErr != nil { return nil, fmt.Errorf("replacement %d: %w", index, normalizeErr) }
 			replacement = normalized.rows[0]
