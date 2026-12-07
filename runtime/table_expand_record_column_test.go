@@ -269,3 +269,40 @@ func TestTableExpandRecordColumnTypedNullableRowsConformToExpandedSchema(t *test
 		t.Fatalf("missing optional field = %v found=%t err=%v; want normalized null", optional, found, err)
 	}
 }
+
+func TestExpandRecordColumnReservesCompleteOutputFieldVector(t *testing.T) {
+	nested := mustRecord(t, RecordField{Name: "value", Value: TextValue("x")})
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "left", Value: TextValue("a")},
+		RecordField{Name: "middle", Value: TextValue("b")},
+		RecordField{Name: "right", Value: TextValue("c")},
+		RecordField{Name: "payload", Value: nested},
+	)
+	source, err := NewTable([]TableColumn{
+		{Name: "id"}, {Name: "left"}, {Name: "middle"}, {Name: "right"}, {Name: "payload"},
+	}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, ok := resultValue.Table()
+	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	// 48 bytes of fixed working state + 5 outer fields + 1 selected
+	// nested field + 5 output fields, at 24 bytes each = 312 bytes.
+	// The previous estimate charged only 192 bytes and admitted 250.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 250)
+	if _, ok, err := iterator.Next(ctx); ok {
+		t.Fatal("unexpected expanded row under an under-sized working-set budget")
+	} else if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected row = %d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
