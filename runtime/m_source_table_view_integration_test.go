@@ -424,7 +424,7 @@ func TestMSourceTableViewOnJoinInterceptsLeftView(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
 		right = Table.FromRecords({[key = 1, rightValue = "x"], [key = 2, rightValue = "y"]}),
-		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => Table.FirstN(Table.Join(base, "id", right, "key"), 1)])
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => if joinSide = 0 then Table.FirstN(Table.Join(base, "id", right, "key"), 1) else error "wrong join side"])
 	in
 		Table.RowCount(Table.Join(view, "id", right, "key"))`
 	value := evaluateMSourceWithStandardLibrary(t, source)
@@ -450,7 +450,7 @@ func TestMSourceTableViewOnJoinInterceptsRightView(t *testing.T) {
 	source := `let
 		left = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
 		base = Table.FromRecords({[key = 1, rightValue = "x"], [key = 2, rightValue = "y"]}),
-		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => Table.FirstN(Table.Join(left, "id", base, "key"), 1)])
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => if joinSide = 1 then Table.FirstN(Table.Join(left, "id", base, "key"), 1) else error "wrong join side"])
 	in
 		Table.RowCount(Table.Join(left, "id", view, "key"))`
 	value := evaluateMSourceWithStandardLibrary(t, source)
