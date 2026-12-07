@@ -154,3 +154,59 @@ func TestStreamJoinPlanOwnsKeyColumnSlices(t *testing.T) {
 		t.Fatalf("right_tag = %q; want right", value)
 	}
 }
+
+
+func TestStreamJoinSemiKindsEmitEachMatchingSideOnce(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "left_tag"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "left_tag", Value: TextValue("L0")}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "left_tag", Value: TextValue("L1")}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "left_tag", Value: TextValue("L2")}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "right_tag"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "right_tag", Value: TextValue("R0")}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "right_tag", Value: TextValue("R1")}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "right_tag", Value: TextValue("R2")}),
+	)
+
+	for _, test := range []struct {
+		name string
+		kind JoinKind
+		wantColumns []string
+		wantValues []string
+	}{
+		{name: "left semi", kind: JoinKindLeftSemi, wantColumns: []string{"id", "left_tag"}, wantValues: []string{"L0", "L2"}},
+		{name: "right semi", kind: JoinKindRightSemi, wantColumns: []string{"key", "right_tag"}, wantValues: []string{"R0", "R2"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, test.kind)
+			if err != nil { t.Fatal(err) }
+			if got := joined.ColumnNames(); len(got) != len(test.wantColumns) || got[0] != test.wantColumns[0] || got[1] != test.wantColumns[1] {
+				t.Fatalf("columns = %v; want %v", got, test.wantColumns)
+			}
+			got, err := joined.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			if got.RowCount() != len(test.wantValues) { t.Fatalf("rows = %d; want %d", got.RowCount(), len(test.wantValues)) }
+			column := "left_tag"
+			if test.kind == JoinKindRightSemi { column = "right_tag" }
+			for i, row := range got.rows {
+				value, found, fieldErr := row.FieldWithContext(column, NewEvaluationContext())
+				if fieldErr != nil || !found { t.Fatalf("row %d field %q: found=%v err=%v", i, column, found, fieldErr) }
+				textValue, _ := value.Text()
+				if textValue != test.wantValues[i] { t.Fatalf("row %d %s=%q; want %q", i, column, textValue, test.wantValues[i]) }
+			}
+		})
+	}
+}
+
+func TestStreamJoinSemiKindsAllowOverlappingInputColumnNames(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "shared"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "shared", Value: TextValue("left")}))
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "shared"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "shared", Value: TextValue("right")}))
+
+	for _, kind := range []JoinKind{JoinKindLeftSemi, JoinKindRightSemi} {
+		if _, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, kind); err != nil {
+			t.Fatalf("kind %v rejected irrelevant overlapping column: %v", kind, err)
+		}
+	}
+}
