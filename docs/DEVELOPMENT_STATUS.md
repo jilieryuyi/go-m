@@ -28681,3 +28681,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Tests cover token format validation, exact sidecar verification, mismatched token rejection, collision refusal, symlink rejection, and end-to-end rotation provenance.
 - Pre-commit cleanup remains disabled until a durable cleanup phase makes removal of the active file, sidecar, and intent restart-safe.
 - Exact-HEAD gofmt, compilation, tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P10-458 — Recovery API and ownership enforcement
+
+- Fixed duplicate Go function declarations by renaming the lifecycle-fenced recovery API to `RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1`; retained the established `RecoverFileResourceRecoveryTaskConsumerWALRotationV1` API.
+- The established recovery path now verifies token-bound ownership sidecars for ActiveCreated source-manifest recovery and target-manifest finalization. Prepared recovery that creates a missing replacement file installs and syncs the owner sidecar before advancing phase.
+- Interrupted-rotation tests now use creation tokens and matching sidecars. New negative cases reject missing and mismatched ownership proofs without changing Manifest or deleting Intent.
+- Ambiguous Prepared artifacts remain preserved; no pre-commit automatic deletion is enabled. Sidecar retirement is deferred to a separately journaled cleanup protocol.
+- GitHub source files were updated and will be re-fetched; CI and exact-HEAD compilation/tests remain unverified until workflow results are available.
