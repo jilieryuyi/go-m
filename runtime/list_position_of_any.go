@@ -34,12 +34,34 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 	}
 
 	wantedKeys := make([]Value, len(wanted))
+	allScalarKeys := comparer.Kind() != KindFunction
 	for i, target := range wanted {
 		wantedKeys[i], err = listSelectEquationKey(target, keySelector, context, operation)
 		if err != nil {
 			return Value{}, fmt.Errorf("%s values item %d: %w", operation, i, err)
 		}
+		if _, ok := scalarListValueKey(wantedKeys[i]); !ok {
+			allScalarKeys = false
+		}
 	}
+
+	// Scalar equality is fully represented by scalarListValueKey. Build the
+	// existing budget-aware set index once instead of comparing every source
+	// item against every requested value. Composite keys and custom comparers
+	// retain the ordered structural-comparison path below.
+	if allScalarKeys {
+		index := &listValueSet{}
+		for i, key := range wantedKeys {
+			if err := index.addWithContext(key, context, fmt.Sprintf("%s values item %d", operation, i)); err != nil {
+				return Value{}, err
+			}
+		}
+		return listScanMatchingPositions(list, mode, operation, context, func(candidate Value) (bool, error) {
+			cursor := 0
+			return index.contains(candidate, context, &cursor)
+		})
+	}
+
 	return listScanMatchingPositions(list, mode, operation, context, func(candidate Value) (bool, error) {
 		candidateKey, err := listSelectEquationKey(candidate, keySelector, context, operation)
 		if err != nil {
