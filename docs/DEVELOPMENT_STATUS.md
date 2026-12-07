@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-07
 
+## P10-364 — Enforce monotonic WAL retention anchor timestamps
+
+- WAL retention anchor creation now requires each successor's UTC creation timestamp to be strictly later than its predecessor's timestamp.
+- The persistence boundary independently enforces the same rule, so a caller cannot bypass the constructor by supplying a rehashed anchor with an equal or regressing timestamp.
+- Added constructor regressions for equal and regressing timestamps, plus a persistence regression proving a rehashed invalid successor is rejected without changing the current anchor.
+- This supplements the existing sequence, checkpoint revision, snapshot revision, and manifest generation monotonicity checks. Timestamp ordering is an additional chain invariant, not a substitute for the durable manifest/intent state machine.
+- See the source and tests in `runtime/resource_scheduler_consumer_coordination_wal_retention_anchor_v1.go` and `runtime/resource_scheduler_consumer_coordination_wal_retention_anchor_v1_test.go`.
+- Formatting, compilation, tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+
+Last updated: 2026-12-07
+
 ## P10-336 — Durable WAL retention intent and shared fencing foundation
 
 - Added a durable, atomic WAL retention intent with immutable proof/manifest/checkpoint identity and monotonic transaction phases.
