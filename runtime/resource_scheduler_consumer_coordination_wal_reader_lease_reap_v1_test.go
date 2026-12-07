@@ -13,6 +13,15 @@ import (
 )
 
 func TestWALReaderLeaseReapV1SubprocessHelper(t *testing.T) {
+ if os.Getenv("GO_WAL_GATE_HELPER")=="1" {
+  dir:=os.Getenv("GO_WAL_GATE_DIR")
+  ready:=os.Getenv("GO_WAL_GATE_READY")
+  if dir=="" || ready=="" { os.Exit(84) }
+  gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+  if err!=nil { os.Exit(85) }
+  if err:=os.WriteFile(ready,[]byte("ready"),0600);err!=nil { _=gate.Release(); os.Exit(86) }
+  for { time.Sleep(time.Hour) }
+ }
  if os.Getenv("GO_WAL_REAP_HELPER")!="1" { return }
  dir:=os.Getenv("GO_WAL_REAP_DIR")
  ready:=os.Getenv("GO_WAL_REAP_READY")
@@ -168,4 +177,30 @@ func TestReapWALReaderLeaseV1ConcurrentReleaseIsIdempotent(t *testing.T) {
  if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist) {
   t.Fatalf("lease remains after simulated concurrent Release: %v",err)
  }
+}
+
+func TestReapWALReaderLeasesV1ConcurrentProcessGateIsFailFast(t *testing.T) {
+ dir:=t.TempDir()
+ ready:=filepath.Join(dir,"gate.ready")
+ command:=exec.Command(os.Args[0],"-test.run=^TestWALReaderLeaseReapV1SubprocessHelper$")
+ command.Env=append(os.Environ(),"GO_WAL_GATE_HELPER=1","GO_WAL_GATE_DIR="+dir,"GO_WAL_GATE_READY="+ready)
+ if err:=command.Start();err!=nil { t.Fatal(err) }
+ defer func(){ _=command.Process.Kill(); _=command.Wait() }()
+ deadline:=time.Now().Add(5*time.Second)
+ for {
+  if _,err:=os.Stat(ready);err==nil { break } else if !errors.Is(err,os.ErrNotExist) { t.Fatal(err) }
+  if time.Now().After(deadline) { t.Fatal("gate helper did not become ready") }
+  time.Sleep(5*time.Millisecond)
+ }
+ if _,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir);!errors.Is(err,os.ErrExist) {
+  t.Fatalf("reaper should fail fast while another process owns Reader Gate: %v",err)
+ }
+ if err:=command.Process.Kill();err!=nil { t.Fatal(err) }
+ if err:=command.Wait();err!=nil {
+  var exitErr *exec.ExitError
+  if !errors.As(err,&exitErr) { t.Fatal(err) }
+ }
+ report,err:=ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatalf("reaper did not recover after gate owner exited: %v",err) }
+ if !report.DirectorySynced { t.Fatalf("retry did not sync reader directory: %+v",report) }
 }
