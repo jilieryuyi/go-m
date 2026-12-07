@@ -680,32 +680,78 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 
 // listRemoveLastNCountView defers dynamic suffix discovery until the returned
 // list is consumed. Known-length lists can use a zero-copy lazy prefix view.
+// Dynamic length and item failures follow the same retry/terminal policy as
+// List.LastN: transient consumer failures are retryable; permanent source
+// failures are memoized by the result generator.
 func listRemoveLastNCountView(source Value, count int64, context *EvaluationContext) (Value, error) {
-	if count == 0 { return source, nil }
+	if count == 0 {
+		return source, nil
+	}
 	if length, known := source.ListLength(); known {
-		if count > length { count = length }
+		if count > length {
+			count = length
+		}
 		return listSliceView(source, 0, length-count), nil
 	}
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	generator := &listGeneratorData{}
-	lengthKnown := false
+	var lengthKnown bool
 	var outputCount int64
 	var outputIndex int64
+	var terminalErr error
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
-		if callContext == nil { callContext = context }
-		if callContext == nil { callContext = NewEvaluationContext() }
-		if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
+		if callContext == nil {
+			callContext = context
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if !lengthKnown {
 			length, err := source.ListLengthWithContext(callContext)
-			if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN length: %w", err) }
-			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-			if count > length { count = length }
+			if err != nil {
+				wrapped := fmt.Errorf("List.RemoveLastN length: %w", err)
+				if isTransientEvaluationError(err) {
+					return Value{}, false, wrapped
+				}
+				terminalErr = wrapped
+				return Value{}, false, terminalErr
+			}
+			// Do not publish the discovered boundary after the consumer has
+			// canceled. A retry can reuse the source's completed length.
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			if count > length {
+				count = length
+			}
 			outputCount = length - count
 			lengthKnown = true
 		}
-		if outputIndex >= outputCount { return Value{}, false, nil }
+		if outputIndex >= outputCount {
+			return Value{}, false, nil
+		}
 		item, err := source.ListItem(callContext, outputIndex)
-		if err != nil { return Value{}, false, fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err) }
+		if err != nil {
+			wrapped := fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err)
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
+			terminalErr = wrapped
+			return Value{}, false, terminalErr
+		}
+		// Keep the same output index if cancellation wins after a successful
+		// source read; the underlying lazy list memoizes that item.
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		outputIndex++
 		return item, true, nil
 	}
