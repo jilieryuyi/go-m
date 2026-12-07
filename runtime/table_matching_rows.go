@@ -174,6 +174,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		if _, err := matchingFunctionArity(criteria); err != nil { return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err) }
 	}
 	for index := 0; ; index++ {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		// Reserve the next retained rule slot before asking a lazy list
 		// generator to produce the corresponding entry.
 		if knownCount < 0 {
