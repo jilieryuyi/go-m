@@ -1,3 +1,10 @@
+## P10-766 — Cancellation precedence over permanent Table.View callback errors
+
+- Callback invocation now checks the consumer context after all callback forms, before classifying callback errors.
+- Added GetRows cancellation-over-error and fresh-context retry coverage.
+- Added OnJoin cancellation precedence coverage across both view sides.
+- No API/dependency/StandardLibraryVersion change. CI remains blocked before steps; local Go validation is unverified.
+
 ## P10-765 — Table.View exact callback-budget boundary and context normalization
 
 - Normalized nil EvaluationContext in Table.View callback invocation and operation dispatch.
