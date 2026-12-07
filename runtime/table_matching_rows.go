@@ -167,8 +167,12 @@ func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, 
 			it.pendingRightField, it.hasPendingRightField = value, true
 			if err := context.HostContext().Err(); err != nil { return false, err }
 		}
-		equal, err := valuesEqualWithContext(it.pendingLeftField, it.pendingRightField, context)
+		if it.pendingEquality == nil {
+			it.pendingEquality = newValueEqualityState(it.pendingLeftField, it.pendingRightField)
+		}
+		equal, err := it.pendingEquality.Next(context)
 		if err != nil { return false, err }
+		it.pendingEquality = nil
 		it.pendingColumnIndex++
 		it.pendingLeftField, it.pendingRightField = Value{}, Value{}
 		it.hasPendingLeftField, it.hasPendingRightField = false, false
