@@ -1,3 +1,11 @@
+## P10-438 — Exercise WAL journal atomic-publication failure boundaries
+
+- Added an injected directory-sync failure test for the post-rename boundary. It asserts the writer reports uncertain directory durability while leaving the already-published journal intact and readable; it must not attempt to remove the installed journal as if it were an uninstalled temp.
+- Added a rename-failure test asserting the unpublished temporary file is removed and no journal destination is exposed.
+- The tests use the existing zero-dependency filesystem operation seam and real temporary files.
+- Commit: `ef0e53b880b573b22e2c2a0f6068d2ff98bb47f6`.
+- Exact-HEAD gofmt, compilation, focused/full tests, race detector, and vet are not verified. No passing result is claimed.
+
 ## P10-437 — Cover non-regular and non-private WAL cleanup candidates
 
 - Added a regression matrix for stale-name FIFO, directory, and regular file with non-private permissions.
