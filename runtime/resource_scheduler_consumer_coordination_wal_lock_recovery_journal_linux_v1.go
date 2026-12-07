@@ -169,6 +169,8 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 		(!journal.QuarantinedAt.IsZero() && journal.QuarantinedAt.Before(journal.PreparedAt)) ||
 		(!journal.OriginalRemovedAt.IsZero() && journal.OriginalRemovedAt.Before(journal.QuarantinedAt)) ||
 		(!journal.CompletedAt.IsZero() && journal.CompletedAt.Before(journal.OriginalRemovedAt)) ||
+		journal.UpdatedAt.Before(journal.QuarantinedAt) ||
+		journal.UpdatedAt.Before(journal.OriginalRemovedAt) ||
 		journal.UpdatedAt.Before(journal.CompletedAt) {
 		return fmt.Errorf("WAL recovery journal phase timestamps are out of order")
 	}
@@ -308,6 +310,8 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 		(!journal.QuarantinedAt.IsZero() && journal.QuarantinedAt.Before(journal.PreparedAt)) ||
 		(!journal.OriginalRemovedAt.IsZero() && journal.OriginalRemovedAt.Before(journal.QuarantinedAt)) ||
 		(!journal.CompletedAt.IsZero() && journal.CompletedAt.Before(journal.OriginalRemovedAt)) ||
+		journal.UpdatedAt.Before(journal.QuarantinedAt) ||
+		journal.UpdatedAt.Before(journal.OriginalRemovedAt) ||
 		journal.UpdatedAt.Before(journal.CompletedAt) {
 		return journal, false, fmt.Errorf("WAL recovery journal phase timestamps are out of order")
 	}
