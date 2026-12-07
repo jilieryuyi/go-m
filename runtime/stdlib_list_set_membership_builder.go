@@ -59,6 +59,8 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 					closeErr := builder.iterator.Close()
 					builder.iterator = nil
 					if closeErr != nil {
+						builder.closed = true
+						builder.releaseRetainedState()
 						builder.terminalErr = fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
 						return false, builder.terminalErr
 					}
@@ -99,12 +101,19 @@ func (builder *listSetMembershipBuilder) close(operation string, inputIndex int)
 	// completed index must be transferred with takeListSetMembershipIndex
 	// before close; close must never silently keep a partial map or pending
 	// value alive after cancellation or a permanent failure.
-	builder.pending = Value{}
-	builder.hasPending = false
-	builder.duplicateCursor = 0
-	builder.set = listValueSet{}
+	builder.releaseRetainedState()
 	if closeErr != nil {
 		return fmt.Errorf("List.%s input %d iterator close: %w", operation, inputIndex, closeErr)
 	}
 	return nil
+}
+
+func (builder *listSetMembershipBuilder) releaseRetainedState() {
+	if builder == nil {
+		return
+	}
+	builder.pending = Value{}
+	builder.hasPending = false
+	builder.duplicateCursor = 0
+	builder.set = listValueSet{}
 }
