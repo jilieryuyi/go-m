@@ -136,7 +136,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 			item, ok, nextErr := iterator.NextWithContext(context)
 			if nextErr != nil { return false, nextErr }
 			if !ok { return true, nil }
-			matches, matchErr := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1)
+			matches, matchErr := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1, checkCancellation)
 			if matchErr != nil || !matches { return matches, matchErr }
 		}
 	case semantic.TypeRecord:
@@ -156,7 +156,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 			}
 		} else {
 			for _, field := range recordValue.record {
-				if err := context.HostContext().Err(); err != nil { return false, err }
+				if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 				if _, duplicate := actualNames[field.Name]; duplicate { return false, nil }
 				actualNames[field.Name] = struct{}{}
 			}
@@ -238,7 +238,7 @@ func valueTypeTableScratchBytes(expectedFields, columns int) (int64, error) {
 // preserved rather than silently turning a failed traversal into a true type
 // predicate.
 func valueMatchesTableType(value Value, expectedRow semantic.Type, context *EvaluationContext) (bool, error) {
-	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0)
+	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0, true)
 }
 
 func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (matches bool, resultErr error) {
