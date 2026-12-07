@@ -287,6 +287,18 @@ func resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(
 	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
 	syncDirectory func(string) error,
 ) (string, error) {
+	return resumeResourceRecoveryTaskConsumerWALLockQuarantineWithHookV1(originalPath, expected, readIdentity, syncDirectory, nil)
+}
+
+// The hook is a deterministic test seam for pathname substitution at the
+// final validation boundary. Production recovery always supplies nil.
+func resumeResourceRecoveryTaskConsumerWALLockQuarantineWithHookV1(
+	originalPath string,
+	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
+	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
+	syncDirectory func(string) error,
+	beforeDirectorySync func(string) error,
+) (string, error) {
 	directory := filepath.Dir(originalPath)
 	entries, err := os.ReadDir(directory)
 	if err != nil { return "", fmt.Errorf("list WAL quarantine directory for recovery resume: %w", err) }
@@ -355,8 +367,22 @@ func resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(
 		if err != nil { return "", fmt.Errorf("revalidate resumed WAL quarantine evidence: %w", err) }
 		return "", fmt.Errorf("resumed WAL quarantine pathname changed during validation")
 	}
+	if beforeDirectorySync != nil {
+		if err := beforeDirectorySync(matched); err != nil {
+			return matched, fmt.Errorf("before resumed quarantine directory sync hook: %w", err)
+		}
+	}
 	if err := syncDirectory(directory); err != nil {
 		return matched, fmt.Errorf("sync resumed WAL quarantine evidence: %w", err)
+	}
+	// Directory sync does not pin a pathname. Revalidate after the sync so a
+	// concurrent rename or replacement cannot be accepted as recovered evidence.
+	current, err = os.Lstat(matched)
+	if err != nil || !os.SameFile(matchedInfo, current) {
+		if err != nil {
+			return matched, fmt.Errorf("revalidate resumed WAL quarantine after directory sync: %w", err)
+		}
+		return matched, fmt.Errorf("resumed WAL quarantine pathname changed during directory sync")
 	}
 	return matched, nil
 }
