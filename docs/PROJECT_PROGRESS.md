@@ -4709,3 +4709,6 @@ List.InsertRange, List.RemoveRange, and List.ReplaceRange now validate their sca
 ## P10-673 — Validate List.Split page size before source materialization
 
 List.Split now validates that pageSize is an integer greater than zero before materializing its input list. Invalid page sizes no longer force generated source items or trigger producer side effects. Added regressions for non-integer and zero page sizes, both asserting zero source-generator calls. This extends the List eager-materializer evaluation-order audit; no broad compatibility percentage increase is claimed. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+P10-673 validation note: Actions run 47898235447 for HEAD f59b3745ce3d8f0c02ae996907caa7102c71b9d8 failed across five jobs with no step summaries. This is non-diagnostic; local Go validation is still pending and no pass is claimed.

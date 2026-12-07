@@ -29635,3 +29635,9 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Moved List.Split pageSize validation ahead of ListWithContext. Invalid non-integer and zero sizes now fail without demanding source elements.
 - Added non-integer and zero page-size regressions to runtime/stdlib_list_range_validation_test.go, asserting zero source generator calls.
 - Validation: local gofmt, focused/full Go tests, race, and vet have not been run in this session. No passing result is claimed; exact-HEAD Actions status remains pending.
+
+
+### P10-673 validation follow-up
+
+- Actions run [47898235447](https://github.com/jilieryuyi/go-m/actions/runs/47898235447) was triggered by push for implementation HEAD f59b3745ce3d8f0c02ae996907caa7102c71b9d8. All five jobs failed with no step summaries available. Treat as non-diagnostic runner/setup failure; do not infer code failure or success.
+- Local gofmt, focused/full Go tests, race, and vet remain unrun. No passing result is claimed.
