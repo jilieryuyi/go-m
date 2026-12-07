@@ -373,3 +373,66 @@ func TestMatchingRowsPreservesSourceWhenAllRulesMissAcrossCancellation(t *testin
 		})
 	}
 }
+
+
+func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	oldRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	newRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CountIndependentComparisons",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparerCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	result, err := table.ReplaceMatchingRowsLazy(
+		NewEvaluationContext(),
+		[]Value{ListValue(oldRow, newRow)},
+		comparer,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	for index, iterator := range []TableRowIterator{first, second} {
+		got, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil || !ok {
+			t.Fatalf("iterator %d Next=(ok=%v, err=%v), want replacement", index, ok, nextErr)
+		}
+		id, found, fieldErr := got.FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !found || id.String() != "2" {
+			t.Fatalf("iterator %d replacement id=%v found=%v err=%v, want 2", index, id, found, fieldErr)
+		}
+		if comparerCalls != index+1 {
+			t.Fatalf("comparer calls after iterator %d=%d, want %d", index, comparerCalls, index+1)
+		}
+	}
+
+	for index, iterator := range []TableRowIterator{second, first} {
+		if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+			t.Fatalf("iterator %d terminal Next=(ok=%v, err=%v), want EOF", index, ok, nextErr)
+		}
+	}
+	if comparerCalls != 2 {
+		t.Fatalf("total comparer calls=%d, want one independent call per iterator", comparerCalls)
+	}
+}
