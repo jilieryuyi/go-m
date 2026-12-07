@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-07
 
+## P10-369 — Anchor preflight before suffix replay
+
+- Hardened `RecoverAndCheckpointFromAnchor`: before invoking the application WAL resolver or replaying any suffix frame, it loads the authoritative coordination snapshot and verifies that the durable Anchor's stream, through-sequence, prefix digest, checkpoint revision, and snapshot revision are compatible with the current state.
+- `CommitAnchored` still repeats the prior-checkpoint identity check at CAS time, closing the race between preflight and publication.
+- Added a regression test with a substituted Anchor; it asserts the resolver and fenced committer are never called and the authoritative snapshot remains unchanged.
+- CI run 13679 failed in all five jobs. Unit-test and static-analysis logs again returned `BlobNotFound`; failed jobs were re-run, but no passing result is available. No local Go validation is claimed.
+
+
+Last updated: 2026-12-07
+
 ## P10-368 — Atomic anchored checkpoint and repeated-retention proof path
 
 - Coordination Snapshot V2 now accepts anchored chain checkpoints as the sole checkpoint authority for a stream; it rejects simultaneous legacy and anchored records to prevent split-brain checkpoint identity. Legacy full-prefix checkpoint pairs remain compatible.
