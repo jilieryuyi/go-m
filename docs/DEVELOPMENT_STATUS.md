@@ -1,3 +1,11 @@
+## P10-717 — Automatic Join probe-cache cleanup
+
+- Added a probe-row replacement regression proving `loadLeft` releases the previous composite probe-key cache reservation before retaining the next row.
+- Added a permanent candidate-error regression proving terminal Join cleanup closes the probe source, clears cache slots/token, and refunds the exact retained byte charge.
+- Both tests inspect the reservation owner's `BytesConsumed()` and underlying iterator lifecycle.
+- No production behavior, public API, dependency, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-716 — Join Close releases composite probe cache
 
 - Added a regression that attaches a retained composite probe-key cache reservation to a Join iterator and explicitly closes it before normal probe-row advancement.
