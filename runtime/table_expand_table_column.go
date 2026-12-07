@@ -49,6 +49,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				if ok {
 					it.pendingNestedRow = nestedRow
 					it.hasPendingNestedRow = true
+					// Commit the nested cursor result before surfacing cancellation.
+					// A fresh context can then resume this exact row without
+					// advancing the nested iterator a second time.
+					if err := ctx.HostContext().Err(); err != nil {
+						return Value{}, false, err
+					}
 				} else {
 					if err := it.closeNested(); err != nil { return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", err)) }
 					it.pendingOuter = Value{}
@@ -131,6 +137,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			}
 			it.pendingSourceRow = outerRow
 			it.hasPendingSourceRow = true
+			// Retain a successfully read outer row before checking cancellation.
+			// This keeps the upstream cursor and expansion state in sync.
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
 		}
 		outerRow := it.pendingSourceRow
 		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
