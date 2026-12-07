@@ -369,16 +369,16 @@ func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
 		args func(Value) []Value
 		want string
 	}{
-		{name: "FirstN", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
-		{name: "Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
-		{name: "RangeOffset", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
+		{name: "FirstN", functionName: "List.FirstN", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "Take", functionName: "List.Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "RangeOffset", functionName: "List.Range", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
 	}
 	functions := listSliceFunctions()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var implementation NativeImplementation
 			for _, function := range functions {
-				if function.Name == "List."+test.name {
+				if function.Name == test.functionName {
 					implementation = function.Implementation
 					break
 				}
