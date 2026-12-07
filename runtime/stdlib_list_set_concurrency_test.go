@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"reflect"
 	"errors"
 	"fmt"
 	"sync"
@@ -371,3 +372,43 @@ func TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors(t *testi
 		t.Fatalf("close second cursor: %v", err)
 	}
 }
+
+func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
+	context := NewEvaluationContext()
+	builder, err := newListSetMembershipBuilder(
+		ListValue(NumberFromInt64(2), NumberFromInt64(4)),
+		context,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := builder.advance(context, "intersect", 1)
+	if err != nil {
+		t.Fatalf("advance membership builder: %v", err)
+	}
+	if !done {
+		t.Fatal("membership builder did not complete")
+	}
+
+	transferred := takeListSetMembershipIndex(&builder)
+	if !reflect.DeepEqual(builder.set, listValueSet{}) {
+		t.Fatalf("completed builder retained its membership index: %#v", builder.set)
+	}
+	result, err := listSetFilterValueWithMembership(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3), NumberFromInt64(4)),
+		[]listValueSet{transferred},
+		NewEvaluationContext(),
+		"intersect",
+	)
+	if err != nil {
+		t.Fatalf("filter with transferred index: %v", err)
+	}
+	got, err := collectListStrings(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("collect filtered result: %v", err)
+	}
+	if !reflect.DeepEqual(got, []string{"2", "4"}) {
+		t.Fatalf("filtered values = %v, want [2 4]", got)
+	}
+}
+
