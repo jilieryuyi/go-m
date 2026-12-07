@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -651,5 +652,72 @@ func TestWALRecoveryJournalMigrationPreRenameFailurePreservesLegacyAndCanRetryV1
 	if err != nil { t.Fatal(err) }
 	if len(entries) != 1 || entries[0].Name() != "journal.json" {
 		t.Fatalf("successful retry left temporary files: %+v", entries)
+	}
+}
+
+
+func TestRecoverWALLockV1ConcurrentCallsAreSerializedAndIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+
+	const workers = 8
+	start := make(chan struct{})
+	type result struct {
+		path string
+		err error
+	}
+	results := make(chan result, workers)
+	var ready sync.WaitGroup
+	ready.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			ready.Done()
+			<-start
+			quarantine, recoverErr := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader)
+			results <- result{path: quarantine, err: recoverErr}
+		}()
+	}
+	ready.Wait()
+	close(start)
+
+	var canonical string
+	for i := 0; i < workers; i++ {
+		got := <-results
+		if got.err != nil { t.Errorf("concurrent recovery failed: %v", got.err); continue }
+		if got.path == "" { t.Error("successful recovery returned an empty quarantine path"); continue }
+		if canonical == "" { canonical = got.path } else if got.path != canonical {
+			t.Errorf("concurrent recovery produced multiple quarantine paths: %q and %q", canonical, got.path)
+		}
+	}
+	if canonical == "" { t.Fatal("no recovery invocation completed successfully") }
+
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || journal.Phase != "complete" || journal.QuarantineName != filepath.Base(canonical) {
+		t.Fatalf("concurrent recovery did not converge on one completed journal: %+v found=%v", journal, found)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original WAL lock still exists after recovery: err=%v", err)
+	}
+	info, err := os.Lstat(canonical)
+	if err != nil { t.Fatalf("canonical quarantine evidence is missing: %v", err) }
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		t.Fatalf("quarantine evidence has unsafe file mode: %v", info.Mode())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	quarantineCount := 0
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), filepath.Base(path)+".quarantine.") { quarantineCount++ }
+	}
+	if quarantineCount != 1 {
+		t.Fatalf("expected exactly one quarantine link after concurrent recovery, got %d (%+v)", quarantineCount, entries)
 	}
 }
