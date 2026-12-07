@@ -254,6 +254,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 	if err := ctx.Err(); err != nil { return proof, err }
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return proof, err }
 	if anchor.StreamID != streamID { return proof, fmt.Errorf("anchored WAL retention proof stream mismatch") }
+	if err := validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(ctx, r.Committer); err != nil {
+		return proof, fmt.Errorf("validate anchored WAL retention proof file identity: %w", err)
+	}
 	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor); err != nil {
 		return proof, fmt.Errorf("invalid retained-history Anchor: %w", err)
@@ -266,6 +269,13 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 		return proof, fmt.Errorf("invalid coordination snapshot for anchored retention proof: %w", err)
 	}
 	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
+	stream, streamExists := snapshot.WALStreams[streamID]
+	if r.Committer.WALInstanceID != "" {
+		if !streamExists || stream.WALInstanceID != r.Committer.WALInstanceID || stream.WALPath != r.Committer.WALPath ||
+			anchor.WALInstanceID != r.Committer.WALInstanceID || anchor.WALPath != r.Committer.WALPath {
+			return proof, fmt.Errorf("anchored WAL retention proof identity does not match the registered stream and Anchor")
+		}
+	}
 	checkpoint, ok := snapshot.WALCheckpointChains[streamID]
 	if !ok { return proof, fmt.Errorf("WAL stream %q has no versioned checkpoint", streamID) }
 	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainForSnapshotV1(checkpoint, snapshot.Revision); err != nil {
@@ -311,13 +321,18 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProofFromAncho
 		return proof, fmt.Errorf("reverse-audit coordination effects against retained WAL suffix: %w", err)
 	}
 	proof = ResourceRecoveryTaskConsumerWALRetentionProofV1{
-		StreamID: streamID, ThroughSequence: checkpoint.ThroughSequence,
+		StreamID: streamID, WALInstanceID: r.Committer.WALInstanceID, WALPath: r.Committer.WALPath,
+		ThroughSequence: checkpoint.ThroughSequence,
 		VerifiedFrames: uint64(len(frames)), WALPrefixHash: checkpoint.ChainDigest,
 		CheckpointRevision: checkpoint.CoordinationRevision, SnapshotRevision: snapshot.Revision,
 	}
 	var canonical bytes.Buffer
 	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(streamID)))
 	canonical.WriteString(streamID)
+	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(proof.WALInstanceID)))
+	canonical.WriteString(proof.WALInstanceID)
+	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(proof.WALPath)))
+	canonical.WriteString(proof.WALPath)
 	_ = binary.Write(&canonical, binary.BigEndian, proof.ThroughSequence)
 	_ = binary.Write(&canonical, binary.BigEndian, proof.VerifiedFrames)
 	canonical.Write(proof.WALPrefixHash[:])
