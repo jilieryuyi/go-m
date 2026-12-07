@@ -66,11 +66,10 @@ func standardListFunctions() []*NativeFunction {
 			}
 			return listContainsValuesValue(a[0], a[1], criteria, ctx, false)
 		}),
-		stdlibFunction("List.PositionOf", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			index, found, err := listFindFirst(a[0], a[1], ctx, "List.PositionOf")
-			if err != nil { return Value{}, err }
-			if !found { return NumberFromInt64(-1), nil }
-			return NumberFromInt64(index), nil
+		stdlibFunctionWithOptional("List.PositionOf", []string{"list", "value", "equationCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 { criteria = a[2] }
+			return listPositionOfValue(a[0], a[1], criteria, ctx)
 		}),
 		stdlibFunction("List.Distinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listDistinctValue(a[0], ctx)

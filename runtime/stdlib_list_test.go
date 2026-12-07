@@ -641,3 +641,41 @@ func TestListBufferAndNonNullCountRespectCancellation(t *testing.T) {
 		})
 	}
 }
+
+
+// TestListPositionOfEquationCriteria verifies that PositionOf shares the
+// membership functions' selector/comparer semantics without losing its index.
+func TestListPositionOfEquationCriteria(t *testing.T) {
+	tests := []struct {
+		source, want string
+	}{
+		{ `List.PositionOf({"A", "b", "C"}, "B", Comparer.OrdinalIgnoreCase)`, "1" },
+		{ `List.PositionOf({"A", "b", "C"}, "c", (x) => Text.Lower(x))`, "2" },
+		{ `List.PositionOf({"A", "b", "C"}, "c", {(x) => Text.Lower(x), Comparer.Ordinal})`, "2" },
+		{ `List.PositionOf({"A", "b", "C"}, "B", (x, y) => if Text.Lower(x) < Text.Lower(y) then -1 else if Text.Lower(x) > Text.Lower(y) then 1 else 0)`, "1" },
+		{ `List.PositionOf({"A", "b", "C"}, "missing", Comparer.OrdinalIgnoreCase)`, "-1" },
+		{ `List.PositionOf({1, 2, 3}, 2)`, "1" },
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListPositionOfRejectsInvalidEquationCriteria(t *testing.T) {
+	for _, source := range []string{
+		`List.PositionOf({1}, 1, 42)`,
+		`List.PositionOf({1}, 1, (a, b, c) => true)`,
+		`List.PositionOf({1}, 1, (a, b) => true)`,
+		`List.PositionOf({1}, 1, {(x) => x})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected equation criteria error", source)
+		}
+	}
+}
