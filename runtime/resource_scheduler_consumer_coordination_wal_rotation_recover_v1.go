@@ -26,7 +26,7 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
-) error {
+) (retErr error) {
 	if ctx == nil { return fmt.Errorf("nil WAL rotation recovery context") }
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
@@ -41,18 +41,18 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationV1(
 
 	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory)
 	if err != nil { return fmt.Errorf("acquire WAL retention fence for recovery: %w", err) }
-	defer func() { _ = retentionFence.release() }()
+	defer func() { if releaseErr := retentionFence.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after recovery: %w", releaseErr)) } }()
 
 	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory)
 	if err != nil { return fmt.Errorf("acquire WAL lifecycle reader gate for recovery: %w", err) }
-	defer func() { _ = readerGate.Release() }()
+	defer func() { if releaseErr := readerGate.Release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL reader gate after recovery: %w", releaseErr)) } }()
 	readers, err := readerGate.ReaderCount()
 	if err != nil { return fmt.Errorf("count WAL readers before recovery: %w", err) }
 	if readers != 0 { return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALRotationRecoveryReadersActiveV1, readers) }
 
 	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(directory, ".wal-rotation.lock"))
 	if err != nil { return fmt.Errorf("acquire WAL rotation recovery lock: %w", err) }
-	defer func() { _ = lock.release() }()
+	defer func() { if releaseErr := lock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL rotation lock after recovery: %w", releaseErr)) } }()
 
 	if err := ctx.Err(); err != nil { return err }
 	state, err := ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx, directory, store)
