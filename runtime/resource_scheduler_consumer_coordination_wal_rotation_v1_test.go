@@ -397,3 +397,25 @@ func TestWALWriterV1AppendsAcrossManifestRotationsAndRestarts(t *testing.T) {
 		t.Fatalf("active WAL does not continue sequence 5: frames=%+v consumed=%d err=%v", activeFrames, consumed, err)
 	}
 }
+
+func TestRotateFileWALV1BlocksWhilePriorCleanupTombstoneIsPending(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	_, err = RotateFileResourceRecoveryTaskConsumerWALV1(
+		ctx, store, dir,
+		manifest.ActiveSegmentID, manifest.ActiveFileName,
+		"active-next", "active-next.wal",
+	)
+	if err == nil { t.Fatal("rotation overtook a pending ownership cleanup tombstone") }
+	after, loadErr := store.Load(ctx)
+	if loadErr != nil { t.Fatal(loadErr) }
+	if !EqualWALManifestBytes(after, manifest) { t.Fatal("blocked rotation changed the authoritative Manifest") }
+	if _, statErr := os.Lstat(ownerPath); statErr != nil { t.Fatalf("blocked rotation removed the prior ownership sidecar: %v", statErr) }
+	if _, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); loadErr != nil {
+		t.Fatalf("blocked rotation removed pending cleanup tombstone: %v", loadErr)
+	}
+}
