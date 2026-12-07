@@ -5,6 +5,7 @@ package runtime
 import (
  "errors"
  "fmt"
+ "errors"
  stdruntime "runtime"
  "syscall"
  "unsafe"
@@ -62,4 +63,25 @@ func closeResourceRecoveryTaskConsumerWALPIDFDV1(fd int) error {
  if fd<0 { return nil }
  if err:=syscall.Close(fd);err!=nil { return fmt.Errorf("close pidfd %d: %w",fd,err) }
  return nil
+}
+
+func classifyResourceRecoveryTaskConsumerWALProcessIdentityWithPIDFDV1(pid int,startTicks uint64,bootID string) string {
+ if pid<=0 || bootID=="" { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
+ fd,err:=openResourceRecoveryTaskConsumerWALPIDFDV1(pid)
+ if errors.Is(err,syscall.ESRCH) { return resourceRecoveryTaskConsumerWALProcessStatusExitedV1 }
+ if err!=nil { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
+ defer closeResourceRecoveryTaskConsumerWALPIDFDV1(fd)
+ observed,identityErr:=readResourceRecoveryTaskConsumerWALProcessIdentityV1(pid)
+ if identityErr!=nil {
+  exited,pollErr:=resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd)
+  if pollErr==nil && exited { return resourceRecoveryTaskConsumerWALProcessStatusExitedV1 }
+  return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1
+ }
+ if observed.PID!=pid || observed.BootID=="" { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
+ if observed.BootID!=bootID { return resourceRecoveryTaskConsumerWALProcessStatusBootChangedV1 }
+ if observed.StartTicks!=startTicks { return resourceRecoveryTaskConsumerWALProcessStatusPIDReusedV1 }
+ exited,pollErr:=resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd)
+ if pollErr!=nil { return resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 }
+ if exited || observed.State=='Z' || observed.State=='X' { return resourceRecoveryTaskConsumerWALProcessStatusExitedV1 }
+ return resourceRecoveryTaskConsumerWALProcessStatusRunningV1
 }
