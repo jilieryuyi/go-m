@@ -487,3 +487,67 @@ func TestNestedListSelectBudgetAccountsForEachPipelineStage(t *testing.T) {
 		t.Fatalf("retry repeated source work: calls=%d, want one", sourceCalls)
 	}
 }
+
+
+func TestListSelectRetainsSuccessfulPredicateWhenCallbackCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index == 0 { return NumberFromInt64(12), true, nil }
+		return Value{}, false, nil
+	}
+	predicateCalls := 0
+	predicate := stdlibFunction("test.cancelAfterPredicateSuccess", []string{"item"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	selected, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if _, err := selected.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled first attempt = %v, want context.Canceled", err)
+	}
+	item, err := selected.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "12" {
+		t.Fatalf("retried item = %s, err=%v; want 12", item.String(), err)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls = %d, want 1; completed predicate must be retained", predicateCalls)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls = %d, want 1", sourceCalls)
+	}
+}
+
+func TestListSelectRetainsFalsePredicateWhenCallbackCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	predicateCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 { return NumberFromInt64(1), true, nil }
+		if index == 1 { return NumberFromInt64(2), true, nil }
+		return Value{}, false, nil
+	}
+	predicate := stdlibFunction("test.cancelAfterFalsePredicate", []string{"item"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		if predicateCalls == 1 {
+			cancel()
+			return LogicalValue(false), nil
+		}
+		return LogicalValue(true), nil
+	})
+	selected, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if _, err := selected.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled first attempt = %v, want context.Canceled", err)
+	}
+	item, err := selected.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "2" {
+		t.Fatalf("retried item = %s, err=%v; want 2", item.String(), err)
+	}
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls = %d, want 2; first completed false result must not repeat", predicateCalls)
+	}
+}
