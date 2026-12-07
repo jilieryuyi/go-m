@@ -200,7 +200,13 @@ func (c *Closure) invokeWithThunksAndCompletionCheck(arguments []*Thunk, context
 	}
 	if c.function.ReturnType != nil {
 		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)
-		matches, matchErr := valueMatchesType(result, expected, context)
+		var matches bool
+		var matchErr error
+		if checkCompletion {
+			matches, matchErr = valueMatchesType(result, expected, context)
+		} else {
+			matches, matchErr = valueMatchesTypeForCompletionBoundary(result, expected, context)
+		}
 		if matchErr != nil {
 			return Value{}, matchErr
 		}
