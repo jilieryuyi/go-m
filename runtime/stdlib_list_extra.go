@@ -234,7 +234,12 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 			return Value{}, fmt.Errorf("List.Buffer exceeds the runtime allocation limit (%d)", maxStandardListSize)
 		}
 		// Buffer creates a second backing store in addition to the source.
-		// Charge before append so a failed reservation never grows the buffer.
+		// Account for both the replacement backing array and the logical item
+		// before append. The old backing array remains live while it is copied.
+		items, err = growBudgetedValueSlice(items, context, "List.Buffer")
+		if err != nil {
+			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, err)
+		}
 		if err := context.consumeBytes(24); err != nil {
 			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, err)
 		}
