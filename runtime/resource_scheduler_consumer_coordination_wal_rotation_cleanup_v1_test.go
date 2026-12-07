@@ -288,3 +288,26 @@ func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing
 	}
 	if _, err := os.Stat(ownerPath); err != nil { t.Fatalf("reappeared sidecar was unexpectedly removed: %v", err) }
 }
+
+func TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+		t.Fatal("executor deleted a sidecar whose token no longer matches the tombstone")
+	}
+	data, err := os.ReadFile(ownerPath)
+	if err != nil { t.Fatalf("mismatched sidecar was removed: %v", err) }
+	if string(data) != "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n" {
+		t.Fatalf("mismatched sidecar was modified: %q", data)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("mismatched sidecar advanced cleanup phase: %q", record.Phase)
+	}
+}
