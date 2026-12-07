@@ -403,9 +403,21 @@ func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("filter with transferred index: %v", err)
 	}
-	got, err := collectListStrings(result, NewEvaluationContext())
+	iterator, err := NewListIterator(result, NewEvaluationContext())
 	if err != nil {
-		t.Fatalf("collect filtered result: %v", err)
+		t.Fatalf("create filtered iterator: %v", err)
+	}
+	defer iterator.Close()
+	var got []string
+	for {
+		item, ok, nextErr := iterator.NextWithContext(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("read filtered result: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		got = append(got, item.String())
 	}
 	if !reflect.DeepEqual(got, []string{"2", "4"}) {
 		t.Fatalf("filtered values = %v, want [2 4]", got)
