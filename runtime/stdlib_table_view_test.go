@@ -872,3 +872,109 @@ func TestTableViewPermanentGetRowsErrorIsNotReplayed(t *testing.T) {
 	if ok || !errors.Is(retryErr, permanentErr) { t.Fatalf("retry Next ok=%v err=%v", ok, retryErr) }
 	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1; permanent error was replayed", calls) }
 }
+
+
+type tableViewSingleRowCloseIterator struct {
+	row Value
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableViewSingleRowCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 { return it.row, true, nil }
+	return Value{}, false, nil
+}
+
+func (it *tableViewSingleRowCloseIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableViewIteratorFactoryPermanentErrorIsTerminal(t *testing.T) {
+	source := tableViewTestSource(t)
+	factoryErr := fmt.Errorf("iterator factory configuration failed")
+	factoryCalls := 0
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		factoryCalls++
+		return nil, factoryErr
+	})
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.factoryFailureGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(rows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(nextErr, factoryErr) {
+			t.Fatalf("attempt %d: ok=%v err=%v, want factory error", attempt+1, ok, nextErr)
+		}
+	}
+	if factoryCalls != 1 { t.Fatalf("factory calls=%d, want 1", factoryCalls) }
+}
+
+func TestTableViewNormalEOFPropagatesInnerCloseErrorOnce(t *testing.T) {
+	source := tableViewTestSource(t)
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(9)})
+	if err != nil { t.Fatal(err) }
+	closeErr := fmt.Errorf("close after EOF failed")
+	inner := &tableViewSingleRowCloseIterator{row: row, closeErr: closeErr}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) { return inner, nil })
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.closeAtEOFGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(rows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first row ok=%v err=%v", ok, err)
+	}
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, closeErr) { t.Fatalf("EOF ok=%v err=%v, want close error", ok, firstErr) }
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(retryErr, closeErr) { t.Fatalf("terminal retry ok=%v err=%v, want close error", ok, retryErr) }
+	if inner.nextCalls != 2 || inner.closeCalls != 1 {
+		t.Fatalf("inner Next=%d Close=%d, want 2/1", inner.nextCalls, inner.closeCalls)
+	}
+}
+
+func TestTableViewExplicitClosePropagatesInnerCloseErrorOnce(t *testing.T) {
+	source := tableViewTestSource(t)
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(11)})
+	if err != nil { t.Fatal(err) }
+	closeErr := fmt.Errorf("explicit close failed")
+	inner := &tableViewSingleRowCloseIterator{row: row, closeErr: closeErr}
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) { return inner, nil })
+	if err != nil { t.Fatal(err) }
+	getRows := FunctionValue(&NativeFunction{Name: "test.explicitCloseGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(rows), nil
+	}})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first row ok=%v err=%v", ok, err)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close err=%v, want close error", err) }
+	if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("second Close err=%v, want same close error", err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("Next after Close ok=%v err=%v, want close error", ok, err)
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 1 {
+		t.Fatalf("inner Next=%d Close=%d, want 1/1", inner.nextCalls, inner.closeCalls)
+	}
+}
