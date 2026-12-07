@@ -17,23 +17,25 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		ctx = NewEvaluationContext()
 	}
 	table, _ := args[0].Table()
-	requested, err := textListOrSingle(args[1], ctx)
+	requested, err := tableColumnNamesArgument(args[1], ctx, "Table.ReorderColumns")
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.ReorderColumns columnOrder: %w", err)
 	}
 	missingMode := int64(0) // MissingField.Error
-	if len(args) > 2 && args[2].Kind() != KindNull {
-		value, ok := args[2].Number()
-		if !ok || !value.IsInt() || !value.Num().IsInt64() {
-			return Value{}, fmt.Errorf("Table.ReorderColumns missingField must be a MissingField value")
-		}
-		missingMode = value.Num().Int64()
-	}
-	if missingMode < 0 || missingMode > 2 {
-		return Value{}, fmt.Errorf("Table.ReorderColumns missingField must be Error, Ignore or UseNull")
+	if len(args) > 2 {
+		missingMode, err = tableMissingFieldMode(args[2], "Table.ReorderColumns missingField")
+		if err != nil { return Value{}, err }
 	}
 
-	columns := table.Columns()
+	// Table columns are immutable after construction; read the internal slice
+	// directly and reserve all reorder workspaces before allocating maps/slices.
+	columns := table.columns
+	if len(columns) > int(^uint(0)>>1)-len(requested) {
+		return Value{}, fmt.Errorf("Table.ReorderColumns output column count overflow")
+	}
+	if err := reserveTableColumnWorkspace(ctx, "Table.ReorderColumns", int64(len(columns)), 64, int64(len(requested)), 64); err != nil {
+		return Value{}, err
+	}
 	byName := make(map[string]TableColumn, len(columns))
 	for _, column := range columns {
 		byName[column.Name] = column
@@ -42,6 +44,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	outputColumns := make([]TableColumn, 0, len(columns)+len(requested))
 	outputNames := make([]string, 0, len(columns)+len(requested))
 	for _, name := range requested {
+		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		if name == "" {
 			return Value{}, fmt.Errorf("Table.ReorderColumns column name must not be empty")
 		}
@@ -64,6 +67,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		outputNames = append(outputNames, name)
 	}
 	for _, column := range columns {
+		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		if _, alreadyOrdered := seen[column.Name]; alreadyOrdered {
 			continue
 		}
