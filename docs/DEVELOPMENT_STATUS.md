@@ -29093,3 +29093,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Repeated requests for the same output index must observe the terminal error without re-running any callback.
 - Verified the test contract also requires transform-pipeline metadata to be released after terminal failure.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
+
+
+## P10-530 — Concurrent terminal failure publication for fused List.Transform
+
+- Added a two-consumer regression where one consumer starts a fused transform and blocks inside a permanently failing callback while the second joins the same in-flight output request.
+- Both consumers must observe the same underlying permanent error; source and transform callback execute once.
+- Verified the test contract includes terminal metadata release and a later read observing the cached failure without re-execution.
+- Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified; no passing result is claimed.
