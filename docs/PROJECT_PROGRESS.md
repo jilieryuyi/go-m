@@ -1,3 +1,7 @@
+## P10-717 — Automatic Join probe-cache cleanup
+
+Added two resource-lifecycle regressions: advancing to a new probe row must refund the prior composite-key cache reservation, and a permanent candidate comparison error must close the iterator and refund the same reservation. The tests assert byte-accounting balance and source Close count. No production code changed; formatting and Go validation remain unexecuted.
+
 ## P10-716 — Join Close releases composite probe cache
 
 Added a resource-lifecycle regression for explicit early Close while a Join iterator owns a reserved composite probe-key cache. The test checks exact byte-budget refund, clearing of both cache slices and the reservation token, one underlying source Close, and idempotency across repeated Close calls. This extends P10-715's partial-evaluation retry coverage into the explicit iterator shutdown path.
