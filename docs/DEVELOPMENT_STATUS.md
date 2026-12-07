@@ -5,6 +5,8 @@
 - Verified EOF cleanup closes the source exactly once.
 - Added `docs/P10-626.md`.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing result is claimed.
+- Workflow run `47865951109` for the regression commit failed all five jobs; GitHub exposed no step summaries and each job-log endpoint returned `BlobNotFound`. This is an unresolved runner/logging failure, not evidence of a source-level test failure.
+
 
 ## P10-601 — Shared budgeted Value-slice growth
 
