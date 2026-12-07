@@ -5,7 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"testing"\n\t"time"
+	"testing"
+	"time"
 )
 
 func TestWALRetentionExecutorV1RejectsMissingConfiguration(t *testing.T) {
@@ -115,8 +116,9 @@ func TestWALRetentionPreparedPublicationEvidenceV1ChecksCheckpointBoundary(t *te
 		{"checkpoint-covered segment remains", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
 			covered := remaining
 			covered.ID, covered.FileName = "covered", "covered.wal"
-			covered.FirstSequence, covered.LastSequence, covered.FrameCount = 5, 7, 3
+			covered.FirstSequence, covered.LastSequence, covered.FrameCount = 5, 6, 2
 			m.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{covered}
+			m.ActiveFirstSequence = 7
 		}},
 		{"active segment overlaps checkpoint", func(m *ResourceRecoveryTaskConsumerWALManifestV1) {
 			m.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
