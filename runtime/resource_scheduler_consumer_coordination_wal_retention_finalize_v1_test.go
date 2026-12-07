@@ -365,3 +365,103 @@ func TestWALRetentionFinalizeV1RestartsAfterAnchorDurableBeforeUnlink(t *testing
 		t.Fatalf("verified prefix still exists after successful retry: %v", err)
 	}
 }
+
+
+func TestWALRetentionFinalizeV1RestartsAfterPartialSegmentUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	frames := [][]byte{
+		mustEncodeRetentionFrameForFinalizeTestV1(t, 1, "first authorized segment"),
+		mustEncodeRetentionFrameForFinalizeTestV1(t, 2, "second authorized segment"),
+	}
+	segments := make([]ResourceRecoveryTaskConsumerWALSegmentV1, 2)
+	for i, data := range frames {
+		segments[i] = ResourceRecoveryTaskConsumerWALSegmentV1{
+			ID: []string{"partial-first", "partial-second"}[i],
+			FileName: []string{"partial-first.wal", "partial-second.wal"}[i],
+			FirstSequence: uint64(i+1), LastSequence: uint64(i+1), FrameCount: 1,
+			ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+		}
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segments[0], frames[0])
+	// The second segment is deliberately corrupt. Finalization must remove
+	// the first verified segment, stop at the second, and remain restartable.
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segments[1], []byte("corrupt second segment"))
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1, Generation: 2,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "partial-active", ActiveFileName: "partial-active.wal",
+		ActiveFirstSequence: 3,
+	}
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	proof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+		StreamID: "partial-stream", ThroughSequence: 2, VerifiedFrames: 2,
+		WALPrefixHash: [32]byte{0x41}, CheckpointRevision: 6,
+		SnapshotRevision: 7, ProofHash: [32]byte{0x42},
+	}
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 2, nil, now)
+	if err != nil { t.Fatal(err) }
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-restart-partial-unlink",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "partial-stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		SourceManifestHash: [32]byte{0x51}, TargetManifestHash: targetHash,
+		CheckpointThroughSequence: 2, CheckpointRevision: 6, SnapshotRevision: 7,
+		ProofHash: proof.ProofHash, Anchor: anchor, Segments: segments,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
+		t.Fatal("finalizer succeeded despite corrupt second segment")
+	}
+	if _, err := os.Stat(filepath.Join(dir, segments[0].FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("first verified segment was not removed before injected failure: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, segments[1].FileName)); err != nil {
+		t.Fatalf("second segment disappeared despite failed verification: %v", err)
+	}
+	gotAnchor, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil || gotAnchor != anchor {
+		t.Fatalf("Anchor was not durable across partial unlink: got=%+v err=%v", gotAnchor, err)
+	}
+	gotIntent, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if gotIntent.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("intent advanced after partial unlink failure: %q", gotIntent.Phase)
+	}
+
+	// Simulate a process restart, restore the second authorized segment, and
+	// retry. The already-missing first segment must be accepted idempotently.
+	store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segments[1], frames[1])
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+		t.Fatalf("restart retry after partial unlink failed: %v", err)
+	}
+	gotIntent, err = LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if gotIntent.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("restart retry phase=%q, want committed", gotIntent.Phase)
+	}
+	for _, segment := range segments {
+		if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("authorized segment %q remains after successful retry: %v", segment.ID, err)
+		}
+	}
+}
+
+func mustEncodeRetentionFrameForFinalizeTestV1(t *testing.T, sequence uint64, payload string) []byte {
+	t.Helper()
+	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: sequence, Payload: []byte(payload),
+	})
+	if err != nil { t.Fatal(err) }
+	return data
+}
