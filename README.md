@@ -1393,3 +1393,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-399 — Unified WAL lifecycle fencing for intent retirement](docs/P10-399.md)
 
 - [P10-512 — List suffix cancellation publication boundaries](docs/P10-512.md)
+- [P10-513 — Predicate Skip retry and boundary correctness](docs/P10-513.md)
