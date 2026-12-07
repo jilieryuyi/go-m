@@ -23,6 +23,7 @@ func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 		{"Splitter", "SplitTextByDelimiter", []bool{false, true}},
 		{"Combiner", "CombineTextByDelimiter", []bool{false, true}},
 		{"Table", "RemoveRows", []bool{false, false, true}},
+		{"Table", "Buffer", []bool{false, true}},
 		{"Table", "Pivot", []bool{false, false, false, false, true}},
 		{"Table", "Contains", []bool{false, false, true}},
 		{"Table", "ContainsAny", []bool{false, false, true}},
