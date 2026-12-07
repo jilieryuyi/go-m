@@ -117,6 +117,7 @@ type matchingRowsIterator struct {
 	hasPending bool
 	ruleIndex int
 	pendingMatched bool
+	pendingEquality *valueEqualityState
 	pendingRuleDone bool
 	pendingRuleMatched bool
 	pendingColumnIndex int
@@ -134,6 +135,7 @@ type matchingRowsIterator struct {
 func (it *matchingRowsIterator) clearPendingRuleState() {
 	it.pendingRuleDone = false
 	it.pendingRuleMatched = false
+	it.pendingEquality = nil
 	it.pendingColumnIndex = 0
 	it.pendingLeftField, it.pendingRightField = Value{}, Value{}
 	it.hasPendingLeftField, it.hasPendingRightField = false, false
@@ -210,7 +212,11 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 						it.hasPendingRightKey = true
 						if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 					}
-					equal, err = valuesEqualWithContext(it.pendingLeftKey, it.pendingRightKey, context)
+					if it.pendingEquality == nil {
+						it.pendingEquality = newValueEqualityState(it.pendingLeftKey, it.pendingRightKey)
+					}
+					equal, err = it.pendingEquality.Next(context)
+					if err == nil { it.pendingEquality = nil }
 				} else {
 					equal, err = matchingRowEqualWithComparer(it.pending, rule.old, rule.columns, rule.comparer, context)
 				}
