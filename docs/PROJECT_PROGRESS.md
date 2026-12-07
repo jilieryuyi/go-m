@@ -1,3 +1,15 @@
+## P10-707 — Skip redundant Right Semi hash-bucket probes
+
+Added a Right Semi Join fast path for repeated hashable probe keys. Once every build-row index in a hash bucket is already marked as matched, later probes with that same bucket cannot add any row to the Right Semi output. The uninstrumented iterator now skips those redundant candidate comparisons. The stats-enabled path deliberately retains full comparisons so CandidatePairs continues to represent actual candidate work.
+
+Added focused tests for fully matched and partially matched buckets, plus BenchmarkStreamingRightSemiRepeatedProbeKeys for a duplicate-heavy workload.
+
+The fast path is restricted to non-empty hash buckets and validates every candidate index against the match bitmap. Composite-key semantic fallback remains unchanged because its fallback list can contain non-matching rows.
+
+Compatibility: emitted build rows, their source order, and Right Semi multiplicity are unchanged. No public API or dependencies changed.
+
+Validation: source, tests, benchmark, and progress record committed. Go formatting and test execution were not available in this editing session; CI runner startup status is tracked separately.
+
 ## P10-706 — Short-circuit Left Semi Join after first match
 
 Optimized the streaming Join probe loop for `JoinKindLeftSemi`. This join kind is an existence test: once a left row has one matching build row, additional candidates in the same hash bucket cannot change the emitted result. The iterator now advances its candidate cursor to the end of that bucket after the first match. `RightSemi` deliberately continues scanning because it must mark every matching right/build row for the right-side output pass.
