@@ -67,6 +67,28 @@
 # Development Status
 
 Last updated: 2026-12-07
+
+## P10-416 — Subprocess crash at WAL recovery journal publication boundary
+
+- Added a subprocess regression that terminates the test process immediately after the recovery journal's atomic rename and before containing-directory Sync.
+- The parent process reopens the journal, verifies that the published record is structurally valid and retains its operation identity, then retries publication and verifies idempotent identity/phase preservation.
+- This exercises a real process exit and descriptor cleanup boundary; it is not a physical power-loss or storage-controller durability test.
+- Test commit: 0671a866b63ea6af8b72aba27225186ab6394c8d.
+- Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI are not yet verified. No passing result is claimed.
+- See [P10-416](P10-416.md).
+
+## P10-415 — Immutable and monotonic WAL recovery journal timestamps
+
+- Made V2 operation identity, creation/preparation timestamps, and already-recorded phase timestamps immutable across journal rewrites.
+- Enforced nondecreasing UpdatedAt and required UpdatedAt to cover every recorded phase timestamp in both writer and reader validation.
+- Rejected phase regressions, operation identity changes, quarantine-name changes, and attempts to rewrite a recorded phase timestamp.
+- Added focused regressions for UpdatedAt regression and UpdatedAt preceding quarantined/original-removed timestamps.
+- Code/test commits: 9175de6e731505e1fd3bccab0f99ecfa0a2613b6, 00e6bf7b5f9c21c06a7989f028a19f8306c2aa63, and related regression commits.
+- Exact-HEAD gofmt, compilation, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+- See [P10-415](P10-415.md).
+
+
+Last updated: 2026-12-07
 ## P10-382 — Replay durable WAL frames after a coordination restart
 
 - Expanded the durable-append/coordination-failure test to use file-backed WAL and coordination stores and reopen both after the failure.
