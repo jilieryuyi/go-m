@@ -444,6 +444,9 @@ func recordFieldOrDefault(args []Value, context *EvaluationContext) (Value, erro
 	if !record.IsRecordLike() {
 		return Value{}, fmt.Errorf("Record.FieldOrDefault record: %w", ErrTypeMismatch)
 	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	value, found, err := record.FieldWithContext(name, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.FieldOrDefault field %q: %w", name, err)
