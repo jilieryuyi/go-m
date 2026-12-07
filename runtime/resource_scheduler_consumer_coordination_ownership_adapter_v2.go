@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"encoding/hex"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -248,6 +249,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	if walInstanceID != "" {
 		if len(walInstanceID) != 64 { return fmt.Errorf("WAL instance ID must be a 256-bit hexadecimal identity") }
 		if _, err := hex.DecodeString(walInstanceID); err != nil { return fmt.Errorf("invalid WAL instance ID: %w", err) }
+		if walInstanceID != strings.ToLower(walInstanceID) { return fmt.Errorf("WAL instance ID must use lowercase hexadecimal") }
 		if !filepath.IsAbs(walPath) || filepath.Clean(walPath) != walPath { return fmt.Errorf("WAL path must be canonical and absolute") }
 	}
 	if walSequence == 0 { return fmt.Errorf("WAL sequence must be greater than zero") }
