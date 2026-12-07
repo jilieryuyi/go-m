@@ -38,38 +38,75 @@ func TestWALCommitterV1AppendAndCommit(t *testing.T) {
 
 func TestWALCommitterV1ReplaysDurableFrameAfterCoordinationFailure(t *testing.T) {
 	ctx := context.Background()
-	store, token := newV2OwnershipFixture(t)
-	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	memory, token := newV2OwnershipFixture(t)
+	initial, err := memory.Load(ctx)
 	if err != nil { t.Fatal(err) }
-	path := filepath.Join(t.TempDir(), "events.wal")
-	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+
+	dir := t.TempDir()
+	coordinationPath := filepath.Join(dir, "coordination.json")
+	fileStore, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(coordinationPath)
+	if err != nil { t.Fatal(err) }
+	if err := fileStore.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(fileStore)
+	if err != nil { t.Fatal(err) }
+
+	walPath := filepath.Join(dir, "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(walPath)
 	if err != nil { t.Fatal(err) }
 	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(wal, coordination)
 	if err != nil { t.Fatal(err) }
 
+	// Ownership is deliberately inactive. AppendAndCommit must fsync the WAL
+	// frame, then fail at the coordination boundary without losing its sequence.
 	sequence, err := committer.AppendAndCommit(ctx, token, "recover-me", []byte("durable-before-cas"))
 	if err == nil || sequence != 1 {
 		t.Fatalf("expected durable frame plus failed coordination commit, sequence=%d err=%v", sequence, err)
 	}
-	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	if got := wal.LastSequence(); got != 1 { t.Fatalf("durable WAL last sequence=%d, want 1", got) }
 	if err := wal.Close(); err != nil { t.Fatal(err) }
 
-	data, err := os.ReadFile(path)
+	// Reopen both stores to model a process restart after the WAL fsync and
+	// before the coordination commit.
+	reopenedStore, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(coordinationPath)
 	if err != nil { t.Fatal(err) }
-	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
-	if err != nil || consumed != len(data) || len(frames) != 1 {
-		t.Fatalf("WAL recovery frames=%d consumed=%d size=%d err=%v", len(frames), consumed, len(data), err)
+	reopenedCoordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(reopenedStore)
+	if err != nil { t.Fatal(err) }
+	if err := reopenedCoordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+
+	reopenedWAL, err := OpenFileResourceRecoveryTaskConsumerWALV1(walPath)
+	if err != nil { t.Fatal(err) }
+	defer reopenedWAL.Close()
+	reopenedCommitter, err := NewResourceRecoveryTaskConsumerWALCommitterV1(reopenedWAL, reopenedCoordination)
+	if err != nil { t.Fatal(err) }
+	data, err := os.ReadFile(walPath)
+	if err != nil { t.Fatal(err) }
+
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: reopenedCommitter,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			if frame.Sequence != 1 || string(frame.Payload) != "durable-before-cas" {
+				return ResourceRecoveryTaskConsumerWALReplayTargetV1{}, errors.New("unexpected recovered WAL frame")
+			}
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "recover-me"}, nil
+		},
 	}
-	if err := committer.ReplayFrame(ctx, token, frames[0], "recover-me"); err != nil {
-		t.Fatalf("replay durable frame: %v", err)
+	first, err := recovery.RecoverBytes(ctx, data)
+	if err != nil { t.Fatalf("replay durable frame after restart: %v", err) }
+	if first.Frames != 1 || first.Replayed != 1 || first.AlreadyCommitted != 0 || first.LastSequence != 1 {
+		t.Fatalf("unexpected first recovery report: %+v", first)
 	}
-	if err := committer.ReplayFrame(ctx, token, frames[0], "recover-me"); err != nil {
-		t.Fatalf("idempotent replay: %v", err)
+	second, err := recovery.RecoverBytes(ctx, data)
+	if err != nil { t.Fatalf("idempotent recovery after restart: %v", err) }
+	if second.Frames != 1 || second.Replayed != 0 || second.AlreadyCommitted != 1 || second.LastSequence != 1 {
+		t.Fatalf("unexpected idempotent recovery report: %+v", second)
 	}
-	effect, ok, err := coordination.GetEffect(ctx, token.GroupID, token.TaskID, "recover-me")
+
+	effect, ok, err := reopenedCoordination.GetEffect(ctx, token.GroupID, token.TaskID, "recover-me")
 	if err != nil || !ok || effect.WALSequence != 1 || string(effect.Payload) != "durable-before-cas" {
 		t.Fatalf("replayed effect=%+v ok=%v err=%v", effect, ok, err)
 	}
+	last, err := reopenedCoordination.LastCommittedWALSequence(ctx, token.GroupID, token.TaskID)
+	if err != nil || last != 1 { t.Fatalf("committed sequence after recovery=%d err=%v", last, err) }
 }
 
 func TestWALCommitterV1RejectsStaleOwnerDuringReplay(t *testing.T) {
