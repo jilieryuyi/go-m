@@ -1,3 +1,10 @@
+## P10-549 — Standard-library registration syntax repair
+
+- Fixed four missing commas in the `runtime/stdlib.go` Number/Text module registration composite literals.
+- Re-scanned adjacent registration boundaries in that file; no further missing separators were detected by the targeted scan.
+- The workflow for this commit reported all five jobs failed in roughly two seconds, with no steps started or logs available. Treat this as an unresolved runner/provisioning failure, not a successful code validation.
+- `gofmt`, `go test ./...`, `go vet ./...`, and `go test -race ./...` remain unverified.
+
 ## P10-548 — List.ContainsAll and List.ContainsAny
 
 - Added lazy two-argument `List.ContainsAll(list, values)` and `List.ContainsAny(list, values)` using the runtime's structural equality and iterator paths.
