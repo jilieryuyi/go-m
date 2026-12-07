@@ -287,7 +287,9 @@ func TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts(t *
 		FrameCount: 2, ByteSize: uint64(len(secondWAL)), SHA256: sha256.Sum256(secondWAL),
 		SealedAt: time.Now().UTC(),
 	}
-	if err := os.WriteFile(filepath.Join(dir, secondSegment.FileName), secondWAL, 0600); err != nil { t.Fatal(err) }
+	if err := os.Rename(filepath.Join(dir, "active-round-two.wal"), filepath.Join(dir, secondSegment.FileName)); err != nil {
+		t.Fatalf("rotate active WAL into sealed segment: %v", err)
+	}
 	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-round-three", "active-round-three.wal"); err != nil {
 		t.Fatal(err)
 	}
