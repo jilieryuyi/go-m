@@ -7213,3 +7213,8 @@ The Join fallback path now has regression coverage for a transient failure after
 ## Current continuation: P10-716 — Join Close releases composite probe cache
 
 Explicit iterator shutdown now has a regression for releasing retained composite probe-cache budget exactly once. Continue with automatic cleanup on probe-row replacement, cancellation after cache reservation, terminal error cleanup, and build/index reservation release. Prefer lifecycle tests that assert exact owner byte counts and underlying iterator close counts rather than only checking nil slices.
+
+
+## Current continuation: P10-717 — Automatic Join probe-cache cleanup
+
+Probe-row replacement and permanent candidate errors now have byte-accounting regressions for automatic composite-key cache release. Next inspect cancellation specifically in the reservation-to-publication window, then verify build/index reservation release across retry, terminal failure, and close. Keep transient context errors retryable and do not turn cancellation into a permanent source error.
