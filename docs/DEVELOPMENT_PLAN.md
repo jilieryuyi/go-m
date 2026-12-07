@@ -7112,3 +7112,11 @@ Audit lazy expansion operators for simultaneous temporary vectors. For each row,
 2. Reserve its slot before invoking the table constructor.
 3. Add a byte-budget boundary test that verifies rejection before normalization.
 4. Continue auditing transient per-rule normalization allocations and constructor snapshots.
+
+
+## P10-670 — Reserve dynamic rule capacity before list demand
+
+1. Move dynamic rule-vector reservation before `ListIterator.NextWithContext` so a budget failure cannot trigger a generator side effect first.
+2. Check cancellation before reserving or allocating the next capacity.
+3. Add initial-capacity and growth-boundary tests asserting generator demand stops before the rejected item.
+4. Continue the repeated replacement-schema normalization audit after this ordering fix.
