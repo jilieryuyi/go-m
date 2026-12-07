@@ -43,14 +43,11 @@ func TestStreamJoinRetainsCompletedNestedKeyEqualityAtCancellationBoundary(t *te
 	}
 	stream, ok := iterator.(*streamJoinIterator)
 	if !ok { t.Fatalf("iterator type=%T, want *streamJoinIterator", iterator) }
-	if stream.pendingEquality == nil || !stream.pendingEquality.done || !stream.pendingEquality.equal {
-		t.Fatal("completed nested equality checkpoint was not retained")
-	}
-	if stream.pendingEqualityComplete {
-		t.Fatal("candidate-level completion should remain pending until the outer cancellation boundary is crossed")
+	if stream.pendingEquality != nil || !stream.pendingEqualityComplete || !stream.pendingEqualityResult {
+		t.Fatal("completed candidate equality checkpoint was not retained across cancellation")
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err = iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
 		t.Fatalf("healthy retry=(ok=%t, err=%v), want joined row", ok, err)
 	}
@@ -63,5 +60,4 @@ func TestStreamJoinRetainsCompletedNestedKeyEqualityAtCancellationBoundary(t *te
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
-	_ = row
 }
