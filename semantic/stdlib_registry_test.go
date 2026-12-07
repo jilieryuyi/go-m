@@ -99,3 +99,19 @@ func TestStandardLibraryRegistryInfersTableStopFoldingAsRowPreserving(t *testing
 		t.Fatalf("inferred type = %s, want table<record>", got.String())
 	}
 }
+
+func TestStandardLibraryRegistryInfersTableViewAsRowPreserving(t *testing.T) {
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.View(Table.FromRecords({[id = 1, name = "a"]}), [])`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("inference diagnostics = %#v", inferred.Diagnostics)
+	}
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeTable || got.Row == nil || got.Row.Kind != TypeRecord {
+		t.Fatalf("inferred type = %s, want table<record>", got.String())
+	}
+}
