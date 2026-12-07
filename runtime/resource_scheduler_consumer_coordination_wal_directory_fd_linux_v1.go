@@ -104,3 +104,40 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntries(first
 func validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name string) bool {
 	return name != "" && name != "." && name != ".." && filepath.Base(name) == name
 }
+
+
+// exchangeEntriesVerified keeps both expected inodes open across the atomic
+// rename exchange and verifies the postcondition through fresh descriptor-
+// relative opens. A failed postcondition is reported without an unsafe
+// best-effort rollback: another writer may already have changed either name.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerified(first, second string, expectedFirst, expectedSecond os.FileInfo) error {
+	if expectedFirst == nil || expectedSecond == nil {
+		return fmt.Errorf("verified WAL exchange requires both expected inode identities")
+	}
+	firstFile, err := h.openRegularFile(first, expectedFirst)
+	if err != nil {
+		return fmt.Errorf("verify first WAL entry before exchange: %w", err)
+	}
+	defer firstFile.Close()
+	secondFile, err := h.openRegularFile(second, expectedSecond)
+	if err != nil {
+		return fmt.Errorf("verify second WAL entry before exchange: %w", err)
+	}
+	defer secondFile.Close()
+
+	if err := h.exchangeEntries(first, second); err != nil {
+		return err
+	}
+	// Keep the original descriptors alive until both names have been checked.
+	firstAfter, err := h.openRegularFile(first, expectedSecond)
+	if err != nil {
+		return fmt.Errorf("WAL exchange postcondition failed at %q; manual recovery required: %w", first, err)
+	}
+	_ = firstAfter.Close()
+	secondAfter, err := h.openRegularFile(second, expectedFirst)
+	if err != nil {
+		return fmt.Errorf("WAL exchange postcondition failed at %q; manual recovery required: %w", second, err)
+	}
+	_ = secondAfter.Close()
+	return nil
+}
