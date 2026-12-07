@@ -1355,3 +1355,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-388 — Canonical WAL stream identity validation](docs/P10-388.md)
 
 - [P10-389 — Durable WAL stream lifecycle registry](docs/P10-389.md)
+
+- [P10-390 — Immutable WAL file-instance binding](docs/P10-390.md)
