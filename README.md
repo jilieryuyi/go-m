@@ -1349,3 +1349,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-385 — Idempotent recovery after a lost WAL checkpoint acknowledgement](docs/P10-385.md)
 
 - [P10-386 — Bidirectional WAL and coordination consistency audit](docs/P10-386.md)
+
+- [P10-387 — Persisted WAL stream identity](docs/P10-387.md)
