@@ -4060,3 +4060,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added cancellation checks after length discovery, predicate source-item reads, and retained output reads in count/predicate `List.LastN` and `List.RemoveLastN` adapters.
 - Whole-project estimate remains approximately 38% (33–43%, low confidence); this is a runtime reliability refinement, not a broad increase in grammar or standard-library compatibility.
 - Local formatting/tests/race/vet and exact-HEAD CI were not verified.
+
+
+## 2026-12-07 P10-513 — Predicate Skip recovery
+
+- Repaired the predicate Skip adapter's active-context reference and added cancellation-safe pending-item/predicate-result regression tests.
+- Whole-project estimate remains approximately 38% (33–43%, low confidence); this is a targeted List runtime correctness fix.
+- Go formatting, focused/full tests, race, vet, and exact-HEAD CI have not been verified.
