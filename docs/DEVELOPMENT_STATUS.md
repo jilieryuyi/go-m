@@ -1,3 +1,12 @@
+## P10-449 — Bound WAL rotation-intent reads
+
+- Added a 1 MiB maximum for the durable rotation-intent JSON document.
+- The loader reads through an `io.LimitReader` capped at limit+1, preventing unbounded allocation before strict JSON validation.
+- The descriptor is closed before returning the size error; read and close failures retain their existing precedence.
+- Added a regression that writes a file one byte above the limit and verifies fail-closed loading.
+- Scope is limited to the single-record rotation intent; it does not impose a limit on the append-only WAL Manifest or WAL segment data.
+- Formatting, focused/full tests, race, vet, and exact-HEAD CI are not yet run in this environment. No passing result is claimed.
+
 ## P10-448 — WAL rotation-intent publication uncertainty and crash residue
 
 - Added a post-rename directory-open failure test: the operation reports the durability-uncertain sentinel while preserving the underlying cause.
