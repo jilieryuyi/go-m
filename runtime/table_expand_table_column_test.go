@@ -493,3 +493,108 @@ func TestExpandTableColumnReservesCompleteOutputFieldVector(t *testing.T) {
 		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
 	}
 }
+
+
+// expandRetryOnceIterator simulates an upstream iterator that can be resumed
+// after a context-scoped failure without losing its next logical row.
+type expandRetryOnceIterator struct {
+	row Value
+	transient error
+	failed bool
+	closed int
+}
+
+func (it *expandRetryOnceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if !it.failed {
+		it.failed = true
+		return Value{}, false, it.transient
+	}
+	if it.row.IsValid() {
+		row := it.row
+		it.row = Value{}
+		return row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *expandRetryOnceIterator) Close() error {
+	it.closed++
+	it.row = Value{}
+	return nil
+}
+
+func TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name:"value", Value:TextValue("retained")})
+	transient := context.Canceled
+	nestedIterator := &expandRetryOnceIterator{row:nestedRow, transient:transient}
+	nested, err := NewLazyTable([]TableColumn{{Name:"value"}}, func() (TableRowIterator, error) {
+		return nestedIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(7)},
+		RecordField{Name:"nested", Value:TableValue(nested)},
+	)
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, []Value{outerRow})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, transient) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient nested read error", ok, err)
+	}
+	if nestedIterator.closed != 0 {
+		t.Fatalf("nested iterator closed after transient read: %d", nestedIterator.closed)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want expanded row", ok, err) }
+	if got := row.String(); got != `[id = 7, value = "retained"]` {
+		t.Fatalf("retried expanded row = %s", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if nestedIterator.closed != 1 {
+		t.Fatalf("nested iterator close calls = %d, want 1", nestedIterator.closed)
+	}
+}
+
+func TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name:"value", Value:TextValue("x")})
+	nestedIterator := &countingTableIterator{rows:[]Value{nestedRow}}
+	nested, err := NewLazyTable([]TableColumn{{Name:"value"}}, func() (TableRowIterator, error) {
+		return nestedIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"nested", Value:TableValue(nested)},
+	)
+	outerIterator := &countingTableIterator{rows:[]Value{outerRow}}
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, func() (TableRowIterator, error) {
+		return outerIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := resultValue.Table()
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%v, err=%v), want row", ok, err)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if nestedIterator.closeCalls != 1 {
+		t.Fatalf("nested close calls = %d, want 1", nestedIterator.closeCalls)
+	}
+	if outerIterator.closeCalls != 1 {
+		t.Fatalf("outer close calls = %d, want 1", outerIterator.closeCalls)
+	}
+}
