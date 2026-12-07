@@ -6995,3 +6995,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve lazy traversal, short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
 - [x] Add M-source and signature metadata regression cases.
 - [ ] Verify gofmt, full tests, vet, race, and exact-HEAD CI when the runner executes jobs.
+
+
+## P10-602 — List materialization backing-array budget
+
+1. Charge every replacement backing array in `Value.ListWithContext` before allocation, using the shared Value-slice growth policy.
+2. Preserve iterator close behavior on success, cancellation, budget exhaustion, and producer errors.
+3. Verify exact-budget success, rejected growth without overcharging, and empty-list zero-allocation behavior.
+4. Run gofmt, focused tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD before marking validation complete.
