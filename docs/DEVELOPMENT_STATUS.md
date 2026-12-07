@@ -28793,3 +28793,9 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - Follow-up workflow run `47774640995` (run 14316), associated with the cleanup tombstone retirement regression, also completed with all five jobs marked `failure` (unit tests, fuzz, runner/artifact smoke, Unicode validation, static/race). Step details are unavailable from the job listing; failure cause remains unknown. This is not evidence that these changes caused the failures.
+
+
+## P10-465 CI observation
+
+- Push workflow run 14330 (`47775847733`) for the P10-465 HEAD completed with all five jobs marked failure: pinned Unicode validation, static analysis/race, lexer/parser fuzz, unit tests, and runner/artifact smoke.
+- GitHub's job-log endpoint returned BlobNotFound, so the failing step and root cause are unavailable. This result cannot be attributed to the P10-465 code from the available evidence. Exact-HEAD local gofmt, focused/full tests, race, and vet remain unverified; no passing result is claimed.
