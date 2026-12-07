@@ -1,3 +1,11 @@
+## P10-692 — Snapshot ownership for lazy Join key plans
+
+- JoinLazy now copies left and right key-column slices at plan construction, rather than waiting until the deferred iterator factory runs.
+- This prevents caller mutation between JoinLazy and first iteration from silently changing join semantics or causing unexpected key lookup failures.
+- Added TestStreamJoinPlanOwnsKeyColumnSlices: creates a lazy join, mutates both original argument slices before materialization, and verifies the original key plan still matches.
+- No public intrinsic, JoinKind behavior, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified in this session.
+
 ## P10-691 — Snapshot ownership for lazy Group plans
 
 - Extracted a shared TableAggregation snapshot helper for deferred grouping plans.
