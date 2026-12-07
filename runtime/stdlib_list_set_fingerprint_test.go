@@ -460,3 +460,32 @@ func TestEagerCompositeFingerprintCanonicalizesMixedRecordFieldNames(t *testing.
 		t.Fatalf("Record equality = (%t, %v), want true", equal, err)
 	}
 }
+
+
+func TestEagerRecordFingerprintSkipsCanonicalSortScratch(t *testing.T) {
+	canonical := recordValueForFingerprintTest(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	if _, ok, err := eagerCompositeFingerprintWithContext(canonical, ctx); err != nil || !ok {
+		t.Fatalf("canonical Record fingerprint = (ok=%t, err=%v), want success without sort scratch", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("canonical Record consumed %d bytes, want only initial 128-byte encoder reservation", got)
+	}
+}
+
+func TestEagerRecordFingerprintStillBudgetsUnsortedCopy(t *testing.T) {
+	unsorted := recordValueForFingerprintTest(t,
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	if _, ok, err := eagerCompositeFingerprintWithContext(unsorted, ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("unsorted Record fingerprint = (ok=%t, err=%v), want sort scratch byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("unsorted Record consumed %d bytes, want no unreserved sort allocation", got)
+	}
+}
