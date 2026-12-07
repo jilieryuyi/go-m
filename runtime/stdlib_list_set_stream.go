@@ -15,11 +15,13 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 	builders := make([]listSetMembershipBuilder, len(remaining))
 	for listIndex, list := range remaining {
 		if list.Kind() != KindList {
-			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
+			terminalErr := fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
+			return Value{}, errors.Join(terminalErr, closeListSetBuilders(builders, operation))
 		}
 		builder, err := newListSetMembershipBuilder(list, context)
 		if err != nil {
-			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
+			terminalErr := fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
+			return Value{}, errors.Join(terminalErr, closeListSetBuilders(builders, operation))
 		}
 		builders[listIndex] = builder
 	}
@@ -30,7 +32,8 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 			return Value{}, errors.Join(err, closeListSetBuilders(builders, operation))
 		}
 		if !done {
-			return Value{}, fmt.Errorf("List.%s input %d: membership index did not complete", operation, listIndex+1)
+			terminalErr := fmt.Errorf("List.%s input %d: membership index did not complete", operation, listIndex+1)
+			return Value{}, errors.Join(terminalErr, closeListSetBuilders(builders, operation))
 		}
 		membership[listIndex] = builders[listIndex].set
 	}
