@@ -95,7 +95,7 @@ func listSliceFunctions() []*NativeFunction {
 			return listSliceView(a[0], length-count, count), nil
 		}),
 		stdlibFunctionWithOptional("List.RemoveFirstN", []string{"list", "countOrCondition"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: %s expects a list", ErrTypeMismatch, functionName) }
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.RemoveFirstN expects a list", ErrTypeMismatch) }
 			if len(a) > 1 && a[1].Kind() == KindFunction { return listSkipWhileCondition(a[0], a[1], ctx) }
 			count := int64(1)
 			var err error
