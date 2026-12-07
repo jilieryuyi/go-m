@@ -1,3 +1,7 @@
+## P10-611 — Verify List.Generate callback budget boundaries
+
+Audited the list callback paths touched by the current budget pass: List.Accumulate, List.Transform/Select pipeline stages, List.TransformMany, List.Matches predicates, equation key selectors/comparers, and List.Generate already route argument-bearing calls through the budgeted invocation helpers. List.Generate's zero-argument initial callback correctly has no argument tuple to reserve. Added focused regressions proving that its condition, next-state, and selector callbacks are denied before user code runs when their one-slot reservations cannot be admitted; the selector case also verifies that a preceding successful condition remains committed. Exact-HEAD tests and CI validation remain pending.
+
 ## P10-610 — Budget List.Sort callbacks
 
 Added pre-invocation argument-slot reservations to both List.Sort callback forms: the unary key selector reserves one Value slot per source item, and the binary comparer reserves two slots per comparison. A denied reservation is propagated as the sort error before user code executes. Added regressions for both callback arities. This is a blocking operation, so a failed sort returns no partial sorted value; its callback side effects before a later failure are not rolled back. Exact-HEAD tests and CI validation remain pending.
