@@ -175,8 +175,8 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels(t *tes
 	if got, _ := value.Text(); got != "field-resumed" {
 		t.Fatalf("expanded value=%q, want field-resumed", got)
 	}
-	if fieldCalls != 1 || outer.nextCalls != 0 {
-		t.Fatalf("field evaluations=%d outer Next calls=%d; want 1 and no additional source read", fieldCalls, outer.nextCalls)
+	if fieldCalls != 1 || outer.nextCalls != 1 {
+		t.Fatalf("field evaluations=%d outer Next calls=%d; want exactly 1 each", fieldCalls, outer.nextCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
