@@ -131,6 +131,9 @@ func createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path string, expe
 	for attempt := 0; attempt < 8; attempt++ {
 		if _, err := rand.Read(random[:]); err != nil { return "", fmt.Errorf("generate WAL quarantine suffix: %w", err) }
 		target := path + ".quarantine." + hex.EncodeToString(random[:])
+		current, statErr := os.Lstat(path)
+		if statErr != nil { return "", fmt.Errorf("revalidate WAL lock before quarantine link: %w", statErr) }
+		if !os.SameFile(expected, current) { return "", fmt.Errorf("WAL lock path changed before quarantine link") }
 		if err := os.Link(path, target); err != nil {
 			if errors.Is(err, os.ErrExist) { continue }
 			return "", fmt.Errorf("create WAL quarantine hard link: %w", err)
