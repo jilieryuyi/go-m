@@ -50,7 +50,8 @@ func NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(
 	if err != nil { return nil, err }
 	if _, ok := coordination.(interface {
 		CommitWALFencedStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string, uint64, string, []byte) error
-	}); !ok { return nil, fmt.Errorf("coordination committer does not support WAL file identity binding") }
+		ClaimWALStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string) error
+	}); !ok { return nil, fmt.Errorf("coordination committer does not support WAL file identity claims") }
 	identityProvider, ok := wal.(interface {
 		WALIdentity() (string, error)
 		WALLocation() string
@@ -104,6 +105,15 @@ func (c *ResourceRecoveryTaskConsumerWALCommitterV1) AppendAndCommit(
 	if err := c.validateStreamBinding(); err != nil { return 0, err }
 	if effectID == "" { return 0, fmt.Errorf("effect ID must not be empty") }
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return 0, err }
+	if c.StreamID != "" {
+		claimer, ok := c.Coordination.(interface {
+			ClaimWALStreamIdentity(context.Context, ResourceRecoveryTaskConsumerOwnershipToken, string, string, string) error
+		})
+		if !ok { return 0, fmt.Errorf("coordination committer does not support WAL file identity claims") }
+		if err := claimer.ClaimWALStreamIdentity(ctx, token, c.StreamID, c.WALInstanceID, c.WALPath); err != nil {
+			return 0, fmt.Errorf("claim WAL stream identity before append: %w", err)
+		}
+	}
 	sequence, err := c.WAL.Append(payload)
 	if err != nil { return 0, err }
 	var commitErr error
