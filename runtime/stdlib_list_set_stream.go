@@ -57,10 +57,19 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 	var listIndex int
 	var itemIndex int
 	var foundInList bool
+	var completedOutput Value
+	var hasCompletedOutput bool
 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
+			if hasCompletedOutput {
+				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+				result := completedOutput
+				completedOutput = Value{}
+				hasCompletedOutput = false
+				return result, true, nil
+			}
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
@@ -143,13 +152,21 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, finishListStreamIterator(&iterator, err, "List."+operation)
 			}
-			result := pendingSnapshot
+			// The membership set is already mutated. Keep the output in a
+			// durable pending slot until the generator successfully publishes it;
+			// cancellation in this narrow window must not turn it into a duplicate.
+			completedOutput = pendingSnapshot
+			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
 			seenAddCursor = 0
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
 			return result, true, nil
 		}
 	}
