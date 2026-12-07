@@ -29077,3 +29077,11 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Added finite/dynamic Range boundary tests for zero count, exact-end offset, omitted count, explicit count reaching EOF, and offset beyond EOF.
 - Tests explicitly distinguish eager finite validation from lazy dynamic validation: an out-of-range dynamic offset errors on consumption, not construction.
 - Production code unchanged. Formatting and test execution remain unverified.
+
+
+## P10-518 — Shared Generator cache and iterator budget isolation
+
+- Added a regression test with two independent iterators over one dynamic Generator.
+- One iterator exhausts its row budget; the other still reads the shared memoized item using its own budget; the first then retries with a fresh context.
+- Confirms producer cache sharing without sharing cursor position or consumer row-budget accounting.
+- Test committed; execution and exact-HEAD CI remain unverified.
