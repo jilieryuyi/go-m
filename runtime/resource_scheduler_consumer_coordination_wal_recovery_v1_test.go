@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func encodeWALRecoveryFramesForTest(t *testing.T, frames ...ResourceRecoveryTaskConsumerWALFrameV1) []byte {
