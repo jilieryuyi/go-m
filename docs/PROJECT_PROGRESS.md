@@ -1,3 +1,7 @@
+## P10-719 — RightOuter unmatched-tail cancellation
+
+Added RightOuter-specific coverage for cancellation while constructing an unmatched right-side tail row. It checks cursor stability, pending-output retention, cross-context reservation transfer, null synthesis, exactly-once emission, and escaped-output accounting after Close. No runtime code changed; tests have not been executed in this session.
+
 ## P10-718 — Join build-key cancellation rollback
 
 Added an end-to-end regression for cancellation after a lazy build-side key thunk returns a value. The local hash-index attempt must roll back, while the already materialized right snapshot remains owned by the original context. A fresh-context retry reuses the memoized key, publishes the index under its own owner, and Close releases both owners. No production code changed; Go validation remains unexecuted.
