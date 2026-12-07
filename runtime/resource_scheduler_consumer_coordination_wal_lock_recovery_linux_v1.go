@@ -28,12 +28,13 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(
 	expected ResourceRecoveryTaskConsumerWALLockOwnerReportV1,
 	readIdentity resourceRecoveryTaskConsumerWALProcessIdentityReaderV1,
 ) (string, error) {
-	return recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, expected, readIdentity, syncResourceRecoveryTaskConsumerWALDirectoryV1)
+	return recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, expected, readIdentity, syncResourceRecoveryTaskConsumerWALDirectoryV1, resourceRecoveryTaskConsumerWALRecoveryHooksV1{SyncPinnedDirectory: func(dir *os.File) error { return dir.Sync() }})
 }
 
 type resourceRecoveryTaskConsumerWALRecoveryHooksV1 struct {
 	AfterQuarantineLink func(string) error
 	AfterOriginalUnlink func(string) error
+	SyncPinnedDirectory func(*os.File) error
 }
 
 func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
@@ -64,7 +65,11 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
 	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithSyncV1(directory, time.Now().UTC(), syncDirectory); err != nil {
+	cleanupSync := hooks.SyncPinnedDirectory
+	if cleanupSync == nil {
+		cleanupSync = func(*os.File) error { return syncDirectory(directory) }
+	}
+	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(directory, time.Now().UTC(), cleanupSync, nil); err != nil {
 		return "", fmt.Errorf("clean stale WAL recovery journal temp files: %w", err)
 	}
 
