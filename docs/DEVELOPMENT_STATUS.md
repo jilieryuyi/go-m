@@ -1,3 +1,11 @@
+## P10-445 — Verify reconstructed target Manifest before recovery publication
+
+- Fixed a recovery gap: source-generation recovery already verified `SourceManifestHash`, but did not verify the reconstructed target against `TargetManifestHash` before CAS publication.
+- Recovery now computes the canonical digest of the exact reconstructed target Manifest and refuses CAS when it differs from the durable intent.
+- Regression tests cover valid digest-bound recovery and a forged target digest; the failure case verifies source Manifest preservation and that the ActiveCreated intent remains available and unchanged.
+- Implementation: `b6840409e2f58a0acfc98e72b4b4b330bf9ab38e`; tests: `65b7412077b6125042d89b034dc974b4c19be954`; task record: pending.
+- Exact-HEAD gofmt, compilation, focused/full tests, race, vet, and CI are not yet verified. No passing result is claimed.
+
 
 - Follow-up hardening: Manifest decoding now also uses `DisallowUnknownFields`. Unknown top-level and nested segment fields are rejected rather than silently omitted from the typed Manifest and its canonical digest. Added regressions for both locations (implementation `61064debf16f8d0474046607369f74fe86a8cacf`, tests `3d5a64a1a267d4150e0cda525eeb7643d8f29985`).
 ## P10-444 — Canonical WAL Manifest identity parsing
