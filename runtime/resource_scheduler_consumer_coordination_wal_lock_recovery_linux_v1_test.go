@@ -920,3 +920,48 @@ func TestWALRecoveryJournalRejectsIdentityAndQuarantineMutationV1(t *testing.T) 
 		t.Fatal("accepted quarantine evidence name mutation")
 	}
 }
+
+
+func TestWALRecoveryJournalRejectsUpdatedAtRegressionV1(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock.recovery.json")
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: strings.Repeat("9", 32),
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+		MetadataSHA256: strings.Repeat("8", 64),
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+	journal.UpdatedAt = now.Add(30 * time.Minute)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+		t.Fatal("accepted updated_at regression")
+	}
+}
+
+func TestWALRecoveryJournalRejectsRecordedPhaseTimestampMutationV1(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock.recovery.json")
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: strings.Repeat("7", 32),
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		MetadataSHA256: strings.Repeat("6", 64),
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "prepared",
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+	journal.Phase = "quarantined"
+	journal.QuarantineName = "lock.quarantine." + strings.Repeat("5", 32)
+	journal.QuarantinedAt = now.Add(time.Second)
+	journal.UpdatedAt = now.Add(2 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+	journal.QuarantinedAt = now.Add(3 * time.Second)
+	journal.UpdatedAt = now.Add(4 * time.Second)
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+		t.Fatal("accepted mutation of a previously recorded phase timestamp")
+	}
+}
