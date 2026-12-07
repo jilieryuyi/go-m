@@ -91,7 +91,11 @@ func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Va
 		}
 		if old.Kind() != KindRecord { return nil, fmt.Errorf("matching row %d must be a record", index) }
 		fallback := []string(nil)
-		if !isComparer {
+		// Enumerating a lazy record forces every field. Only the default
+		// column-based criteria needs that snapshot to infer its comparison
+		// columns; explicit text/list criteria must touch only selected fields.
+		needsFallback := criteria.Kind() == KindNull || !criteria.IsValid()
+		if !isComparer && needsFallback {
 			fields, fieldErr := old.FieldsWithContext(context)
 			if fieldErr != nil { return nil, fmt.Errorf("matching row %d: %w", index, fieldErr) }
 			fallback = make([]string, len(fields))
