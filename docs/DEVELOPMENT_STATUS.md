@@ -1,3 +1,11 @@
+## P10-627 — FillUp retained-buffer budget transfer
+
+- Replaced per-call-only FillUp row charging with an iterator-owned retained-buffer reservation.
+- On EvaluationContext changes, release the previous context charge and reserve the entire retained buffer against the retry context before reading more source rows.
+- Preserve pending row and buffered state if reservation transfer fails; release retained reservation on iterator Close.
+- Added regression coverage for cancellation after a yielded row, an undersized retry budget, and a subsequent successful retry without an extra source read.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI have not been confirmed.
+
 ## P10-626 — FillUp post-yield cancellation retry
 
 - Added a regression where the source iterator returns a row and cancels the host context in the same call.
