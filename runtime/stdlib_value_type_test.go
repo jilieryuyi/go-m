@@ -1669,3 +1669,28 @@ func TestTypeRecordReflectionRoundTripPreservesOpenShape(t *testing.T) {
 		t.Fatalf("open record round-trip = %q, want %q", got, want)
 	}
 }
+
+func TestValueMatchesTableTypeAcceptsNilContext(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
+	matches, err := valueMatchesTableType(TableValue(table), expected, nil)
+	if err != nil || !matches { t.Fatalf("nil-context table type check = %v, %v; want true, nil", matches, err) }
+}
+
+func TestValueMatchesTableTypeChecksCancellationBeforeOpeningIterator(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	calls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		calls++
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
+	_, err = valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(ctx))
+	if !errors.Is(err, context.Canceled) { t.Fatalf("cancelled table type check error = %v, want context.Canceled", err) }
+	if calls != 0 { t.Fatalf("iterator factory calls = %d, want 0 after pre-cancelled context", calls) }
+}

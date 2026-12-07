@@ -176,20 +176,25 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 
 func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int) (matches bool, resultErr error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return false, err }
 	table, ok := value.Table()
 	if !ok || table == nil { return false, nil }
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
 	for _, field := range expectedRow.Fields {
+		if err := context.HostContext().Err(); err != nil { return false, err }
 		if _, duplicate := seenFields[field.Name]; duplicate { return false, nil }
 		seenFields[field.Name] = struct{}{}
 	}
 	columns := table.Columns()
 	seenColumns := make(map[string]struct{}, len(columns))
 	for _, column := range columns {
+		if err := context.HostContext().Err(); err != nil { return false, err }
 		if _, duplicate := seenColumns[column.Name]; duplicate { return false, nil }
 		seenColumns[column.Name] = struct{}{}
 	}
 	for _, field := range expectedRow.Fields {
+		if err := context.HostContext().Err(); err != nil { return false, err }
 		index := tableColumnIndex(columns, field.Name)
 		if index < 0 {
 			if !field.Optional { return false, nil }
@@ -200,6 +205,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		if !semantic.IsAssignable(columnType, field.Type) { return false, nil }
 	}
 	for _, column := range columns {
+		if err := context.HostContext().Err(); err != nil { return false, err }
 		known := false
 		for _, field := range expectedRow.Fields { if field.Name == column.Name { known = true; break } }
 		if !known && !expectedRow.Open { return false, nil }

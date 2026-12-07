@@ -1,3 +1,10 @@
+## P10-480 — Table type-check cancellation preflight and nil-context safety
+
+- Normalized nil evaluation contexts in the table-specific recursive type checker, matching the public value type-check entry point.
+- Added cancellation checks before table schema inspection, throughout schema/field validation, and before opening the row iterator. A pre-cancelled context exits without invoking a lazy iterator factory.
+- Added regressions for nil-context success and cancellation-before-factory behavior.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified in this workflow.
+
 ## P10-479 — M table type assertion row and record-shape conformance
 
 - Extended source-level `as` / `is` tests beyond declared schema checks to verify actual table row values are validated.
