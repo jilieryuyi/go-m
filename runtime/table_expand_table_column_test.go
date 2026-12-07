@@ -463,9 +463,11 @@ func TestEagerSelectAndRenamePreserveNestedLineage(t *testing.T) {
 }
 
 
-func TestExpandTableColumnReservesBothExpandedAndOutputFieldVectors(t *testing.T) {
+func TestExpandTableColumnReservesCompleteOutputFieldVector(t *testing.T) {
 	pendingOuter := mustRecord(t,
 		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "left", Value: TextValue("a")},
+		RecordField{Name: "right", Value: TextValue("b")},
 		RecordField{Name: "nested", Value: NullValue()},
 	)
 	pendingNested := mustRecord(t, RecordField{Name: "value", Value: TextValue("x")})
@@ -473,16 +475,16 @@ func TestExpandTableColumnReservesBothExpandedAndOutputFieldVectors(t *testing.T
 		fields: []string{"value"},
 		outputNames: []string{"value"},
 		optionalFields: map[string]bool{},
-		outerColumnCount: 2,
+		outerColumnCount: 4,
 		pendingOuter: pendingOuter,
 		pendingNestedRow: pendingNested,
 		hasPendingNestedRow: true,
 	}
-	// The previous estimate charged 48 + (2 outer + 1 expanded) * 24
-	// = 120 bytes. The implementation now accounts for both the expanded
-	// field vector and the replacement output vector: 48 + 2*24 + 1*48
-	// = 144 bytes, so this budget must be rejected before allocation.
-	ctx := NewEvaluationContextWithLimits(nil, 10, 120)
+	// The complete live set includes the detached outer fields, the selected
+	// nested fields, and the final row (three retained outer fields plus one
+	// expanded field): 48 + 4*24 + 1*24 + 4*24 = 264 bytes. The old estimate
+	// charged only 192 bytes and incorrectly admitted this 200-byte budget.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 200)
 	_, ok, err := iterator.Next(ctx)
 	if ok {
 		t.Fatal("unexpected expanded row under an under-sized working-set budget")
