@@ -1,3 +1,10 @@
+## P10-630 — FillUp reservation ownership and cleanup
+
+- Added repeated context-transfer coverage, including a failed transfer to an undersized context followed by successful recovery.
+- Verified old-context reservations are released on transfer and failed transfer, using budget reuse assertions.
+- Added Close cleanup coverage for aggregate retained reservations, row/output/pending references, and idempotence.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-629 — FillUp row-buffer capacity accounting
 
 - Replaced implicit append growth with explicit, budgeted capacity expansion; old and replacement buffers remain charged during copying.
