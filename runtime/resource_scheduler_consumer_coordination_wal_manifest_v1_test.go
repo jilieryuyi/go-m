@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -631,4 +632,29 @@ func TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename(t *testing.T) 
 	if persisted.Generation != next.Generation {
 		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, next.Generation)
 	}
+}
+
+func TestWALManifestV1RejectsDuplicateJSONKeysBeforeCanonicalDecode(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct { name, data string }{
+		{name: "duplicate generation", data: `{"version":1,"generation":0,"generation":1,"segments":[]}`},
+		{name: "duplicate nested segment identity", data: `{"version":1,"generation":0,"segments":[{"id":"first","i\u0064":"second"}]}`},
+		{name: "escaped equivalent top-level key", data: `{"version":1,"generatio\u006e":0,"segments":[]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatalf("open manifest store: %v", err) }
+			if err := os.WriteFile(path, []byte(tt.data), 0600); err != nil { t.Fatalf("write duplicate-key manifest: %v", err) }
+			if _, err := store.Load(ctx); err == nil || !strings.Contains(err.Error(), "duplicate object key") {
+				t.Fatalf("Load() error = %v, want duplicate object key rejection", err)
+			}
+		})
+	}
+}
+
+func TestRejectDuplicateWALManifestJSONKeysV1AcceptsUniqueNestedManifest(t *testing.T) {
+	data := []byte(`{"version":1,"generation":0,"segments":[],"active_segment_id":"active-a","active_file_name":"active.wal","active_first_sequence":1}`)
+	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil { t.Fatalf("unique manifest JSON rejected: %v", err) }
 }
