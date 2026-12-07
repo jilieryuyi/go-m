@@ -1,3 +1,10 @@
+## P10-639 — ExpandTableColumn working-set accounting
+
+- Corrected the per-row temporary memory estimate to account for three simultaneously live field vectors: detached outer fields, selected nested fields, and replacement output fields.
+- Replaced unchecked combined-length arithmetic with checked `ReserveItems` calls; dynamic outer-row width is charged separately.
+- Added a regression proving a 120-byte limit is rejected where the previous estimate would have admitted the row; corrected minimum is 144 bytes for the fixture.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified. Actions failures still include runner smoke and have no available step logs; cause unknown.
+
 ## P10-638 — NestedJoin index capacity accounting
 
 - Fixed NestedJoin to reserve hash-bucket and composite-fallback slice growth slack before allocation/appending, matching the streaming Join accounting model.
