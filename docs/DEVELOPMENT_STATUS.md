@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-07
 
+## P10-366 — Bind WAL retention Anchor to the durable transaction
+
+- Extended the immutable retention intent with the exact expected Anchor record, including the original verified WAL-prefix digest, predecessor hash, target Manifest generation, and anchor timestamp.
+- The planner now loads the current Anchor and constructs the next chain link before persisting Prepared. The Anchor is therefore part of the durable recovery evidence rather than transient executor state.
+- Finalization verifies the exact target Manifest first, then atomically persists the intent-bound Anchor before unlinking any retained segment. A crash after Anchor publication is retryable because the same immutable Anchor is embedded in the intent and its save is idempotent.
+- Intent validation checks that Anchor checkpoint identity, stream, generation, and creation time match the transaction. Intent identity comparison now includes the complete Anchor, preventing later phase updates from substituting a different trust root.
+- Legacy intents with no Anchor remain readable and retain their existing behavior. This does not yet implement anchored suffix proof verification for subsequent retention rounds; the legacy proof builder still requires the original full WAL prefix.
+- Added regressions for anchor-before-unlink ordering and immutable intent/Anchor identity.
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+
+Last updated: 2026-12-07
+
 ## P10-365 — Bind WAL garbage collection to the exact target Manifest digest
 
 - Finalization now verifies the loaded target Manifest digest against the immutable retention intent whenever the intent carries a target digest.
