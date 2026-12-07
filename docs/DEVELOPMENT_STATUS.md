@@ -29216,3 +29216,8 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 
 
 - A subsequent workflow run on the latest P10-540 test commit, `47815846562`, also failed in all five jobs (Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, Lexer/parser fuzz campaigns). The job API again returned no actionable step output. This reinforces that CI is currently non-diagnostic; it does not establish whether source tests pass or fail.
+
+
+### P10-540 typed-validation precedence follow-up
+
+- Added cases where a typed NativeFunction and typed Closure cancel the host context but return a value violating their declared return type. The expected type-contract errors (`ErrNativeReturnType` / `ErrFunctionTypeMismatch`) must remain observable rather than being replaced by `context.Canceled` during the scoped publication window.
