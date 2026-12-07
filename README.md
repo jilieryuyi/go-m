@@ -1397,3 +1397,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-514 — List iterator context normalization and Skip retry](docs/P10-514.md)
 - [P10-515 — Streaming slice adapter cancellation regression coverage](docs/P10-515.md)
 - [P10-516 — List slice differential and iterator lifecycle tests](docs/P10-516.md)
+- [P10-517 — Dynamic List.Range boundary semantics](docs/P10-517.md)
