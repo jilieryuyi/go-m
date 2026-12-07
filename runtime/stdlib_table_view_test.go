@@ -1155,3 +1155,53 @@ func TestTableViewGetRowsSchemaMismatchIsTerminal(t *testing.T) {
 	}
 	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1", calls) }
 }
+
+func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
+	for _, side := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("side_%d", side), func(t *testing.T) {
+			viewSource := tableViewTestSource(t)
+			other, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+			if err != nil { t.Fatal(err) }
+			left, right := viewSource, other
+			viewKey, otherKey := "id", "key"
+			if side == 1 {
+				left, right = other, viewSource
+				viewKey, otherKey = "id", "key"
+			}
+			expectedColumns := append(left.Columns(), right.Columns()...)
+			expected, err := NewTable(expectedColumns, nil)
+			if err != nil { t.Fatal(err) }
+			host, cancel := stdcontext.WithCancel(stdcontext.Background())
+			defer cancel()
+			attempts, fallbackCalls := 0, 0
+			onJoin := FunctionValue(&NativeFunction{
+				Name: "test.OnJoinCancellationRetry",
+				Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+					attempts++
+					if len(args) != 5 { t.Fatalf("OnJoin args=%d, want 5", len(args)) }
+					gotSide, ok := args[0].Number()
+					if !ok || gotSide.RatString() != fmt.Sprint(side) { t.Fatalf("OnJoin side=%v, want %d", args[0], side) }
+					if attempts == 1 {
+						cancel()
+						return TableValue(expected), nil
+					}
+					return TableValue(expected), nil
+				},
+			})
+			handlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: onJoin})
+			viewValue, err := tableView([]Value{TableValue(viewSource), handlers}, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			view, _ := viewValue.Table()
+			if side == 0 { left = view } else { right = view }
+			fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
+			_, err = tableViewApplyJoin(left, right, []string{otherKey}, []string{viewKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
+			if err != stdcontext.Canceled { t.Fatalf("first OnJoin attempt error=%v, want context.Canceled", err) }
+			if attempts != 1 { t.Fatalf("attempts after cancellation=%d, want 1", attempts) }
+			result, err := tableViewApplyJoin(left, right, []string{otherKey}, []string{viewKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
+			if err != nil { t.Fatalf("retry OnJoin: %v", err) }
+			if result != expected { t.Fatal("retry did not publish the handler result") }
+			if attempts != 2 { t.Fatalf("OnJoin attempts=%d, want 2", attempts) }
+			if fallbackCalls != 2 { t.Fatalf("fallback calls=%d, want 2 (one schema probe per attempt)", fallbackCalls) }
+		})
+	}
+}
