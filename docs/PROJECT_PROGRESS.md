@@ -1,3 +1,7 @@
+## P10-606 — Budget Table.TransformRows callback arguments
+
+Reserved the temporary one-Value callback argument tuple before invoking the user transformation in the lazy `Table.TransformRows` generator. A byte-budget rejection now occurs before user code runs and remains retryable with the same pending source row; successful attempts charge the callback tuple independently from the generator's retained output cache. Added a regression covering rejection-before-callback and retry with a fresh evaluation context. Exact-HEAD Go tests and CI validation remain pending.
+
 ## P10-586 — Release partial membership state on terminal failure
 
 Centralized the membership builder's retained-state teardown and applied it to the defensive EOF iterator-close failure path as well as ordinary close. A permanent source failure after a successfully indexed prefix now has explicit regression coverage: the iterator, pending value, and partial membership containers must all be released, while subsequent advances return the original sticky terminal error. The concrete ListIterator.Close implementation currently always returns nil, so the EOF-close-error branch is defensive and is not directly inducible with the current iterator type. Exact-HEAD Go validation remains unverified.
