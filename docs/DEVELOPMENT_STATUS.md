@@ -10,7 +10,7 @@ Last updated: 2026-12-07
 - Intent validation checks that Anchor checkpoint identity, stream, generation, and creation time match the transaction. Intent identity comparison now includes the complete Anchor, preventing later phase updates from substituting a different trust root.
 - Legacy intents with no Anchor remain readable and retain their existing behavior. This does not yet implement anchored suffix proof verification for subsequent retention rounds; the legacy proof builder still requires the original full WAL prefix.
 - Added regressions for anchor-before-unlink ordering and immutable intent/Anchor identity.
-- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+- GitHub Actions run 47725293433 (run 13658) reported failure in all five jobs. Unit-test log retrieval returned `BlobNotFound`, and step details were unavailable; root cause is unknown. No local formatting/build/test/race/vet pass is claimed.
 
 
 Last updated: 2026-12-07
