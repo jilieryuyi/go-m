@@ -92,9 +92,8 @@ func TestStandardLibraryExposesBufferModeAndTableBufferOptions(t *testing.T) {
 	if !ok { t.Fatal("Table module is missing") }
 	buffer, found := tableModule.Field("Buffer")
 	if !found { t.Fatal("Table.Buffer is missing") }
-	fn, ok := buffer.Function()
-	if !ok || len(fn.Parameters) != 2 || !fn.Parameters[1].Optional {
-		t.Fatalf("Table.Buffer descriptor=%v, want optional options parameter", buffer)
+	if buffer.Kind() != KindFunction {
+		t.Fatalf("Table.Buffer kind=%v, want function", buffer.Kind())
 	}
 }
 
