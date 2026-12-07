@@ -6929,3 +6929,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 3. Test typed NativeFunction and typed M Closure return validation under that scope.
 4. Assert deferral restoration after success, returned error, and panic, and assert repeated restore is harmless.
 5. Run exact-HEAD formatting, focused tests, full tests, race, vet, and CI; do not close the item until the actual command results are available.
+
+
+### P10-541 — Cancellation precedence and error classification
+
+1. Define and test precedence when a callback returns a permanent error, a transient budget error, or `context.Canceled` while the host context is canceled.
+2. Ensure cancellation before callback entry always wins and callback code does not run.
+3. Verify type validation errors are not accidentally masked by a canceled host context during the scoped publication window.
+4. Review panic recovery boundaries and Generator terminal-state transitions after callback failures.
+5. Obtain actionable CI diagnostics and run exact-HEAD Go validation before marking P10-540 complete.
