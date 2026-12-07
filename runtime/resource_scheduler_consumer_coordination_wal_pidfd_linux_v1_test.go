@@ -38,8 +38,13 @@ func TestWALPIDFDV1TracksChildExit(t *testing.T) {
   var exitErr *exec.ExitError
   if !errors.As(err,&exitErr) { t.Fatal(err) }
  }
- if err:=waitResourceRecoveryTaskConsumerWALPIDFDExitV1(fd,time.Now().Add(2*time.Second));err!=nil {
-  t.Fatalf("pidfd did not report child exit: %v",err)
+ deadline:=time.Now().Add(2*time.Second)
+ for {
+  exited,checkErr:=resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd)
+  if checkErr!=nil { t.Fatal(checkErr) }
+  if exited { break }
+  if time.Now().After(deadline) { t.Fatal("pidfd did not report child exit before deadline") }
+  time.Sleep(time.Millisecond)
  }
 }
 
