@@ -6963,3 +6963,13 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Evaluate predicates in source order with short-circuit behavior and active consumer-context iteration.
 - [x] Cover empty-list identities, generated lists, lazy short-circuit boundaries, invalid results, and callback failures in M-source tests.
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before accepting the milestone.
+
+
+## P10-548 — List membership quantifiers
+
+- [x] Add two-argument `List.ContainsAll` and `List.ContainsAny` using structural equality.
+- [x] Preserve lazy traversal and short-circuit both requested-values iteration and source searches.
+- [x] Close the shared list-search iterator on all return paths.
+- [x] Add M-source regressions for empty inputs, generated inputs, invalid arguments, and early termination.
+- [ ] Implement optional equation-criteria overloads with M-compatible comparison callback semantics.
+- [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before acceptance.
