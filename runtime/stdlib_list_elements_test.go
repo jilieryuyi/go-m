@@ -86,6 +86,7 @@ func TestStandardLibraryListSingle(t *testing.T) {
 		{`List.Single({null})`, "null"},
 		{`List.SingleOrDefault({})`, "null"},
 		{`List.SingleOrDefault({}, 99)`, "99"},
+		{`List.SingleOrDefault({}, null)`, "null"},
 		{`List.SingleOrDefault({null})`, "null"},
 		{`List.SingleOrDefault({1}, error "unused default")`, "1"},
 		{`List.Single(List.Generate(() => 7, each _ < 8, each _ + 1))`, "7"},
