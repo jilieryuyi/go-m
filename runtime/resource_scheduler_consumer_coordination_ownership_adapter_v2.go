@@ -226,6 +226,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) CommitWALFenc
 	payload []byte,
 ) error {
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil { return err }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, true); err != nil { return err }
 	if walSequence == 0 { return fmt.Errorf("WAL sequence must be greater than zero") }
 	if effectID == "" { return fmt.Errorf("effect ID must not be empty") }
 	hash := sha256.Sum256(payload)
@@ -375,7 +376,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommitS
 	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership adapter") }
 	if ctx == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership context") }
 	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
-	if groupID == "" || taskID == "" || streamID == "" || sequence == 0 {
+	if groupID == "" || taskID == "" || sequence == 0 {
 		return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("WAL stream commit lookup identity and sequence must be non-zero")
 	}
 	snapshot, err := s.store.Load(ctx)
@@ -423,7 +424,8 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) LastCommitted
 	if s == nil || s.store == nil { return 0, fmt.Errorf("nil v2 coordination ownership adapter") }
 	if ctx == nil { return 0, fmt.Errorf("nil v2 coordination ownership context") }
 	if err := ctx.Err(); err != nil { return 0, err }
-	if groupID == "" || taskID == "" || streamID == "" { return 0, fmt.Errorf("WAL stream watermark identity must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return 0, err }
+	if groupID == "" || taskID == "" { return 0, fmt.Errorf("WAL stream watermark identity must not be empty") }
 	snapshot, err := s.store.Load(ctx)
 	if err != nil { return 0, err }
 	var last uint64
