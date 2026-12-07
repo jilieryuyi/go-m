@@ -199,29 +199,65 @@ func listSliceFunctions() []*NativeFunction {
 // until its predicate succeeds, so transient predicate/context failures can
 // be retried without skipping source values.
 func listFirstNCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	iterator, err := NewListIterator(source, context)
-	if err != nil { return Value{}, fmt.Errorf("List.FirstN: %w", err) }
+	if err != nil {
+		return Value{}, fmt.Errorf("List.FirstN: %w", err)
+	}
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
 	var stopped bool
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
-		if stopped { return Value{}, false, nil }
+		if stopped {
+			return Value{}, false, nil
+		}
 		if !hasPending {
 			item, ok, nextErr := iterator.NextWithContext(callContext)
-			if nextErr != nil { return Value{}, false, fmt.Errorf("List.FirstN item %d: %w", sourceIndex, nextErr) }
-			if !ok { stopped = true; return Value{}, false, nil }
+			if nextErr != nil {
+				wrapped := fmt.Errorf("List.FirstN item %d: %w", sourceIndex, nextErr)
+				if isTransientEvaluationError(nextErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+			}
+			if !ok {
+				stopped = true
+				if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil {
+					return Value{}, false, closeErr
+				}
+				return Value{}, false, nil
+			}
 			pending, hasPending = item, true
 		}
 		result, callErr := invokeHostFunction(predicate, []Value{pending}, callContext)
-		if callErr != nil { return Value{}, false, fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr) }
+		if callErr != nil {
+			wrapped := fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr)
+			if isTransientEvaluationError(callErr) {
+				return Value{}, false, wrapped
+			}
+			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+		}
 		keep, valid := result.Logical()
-		if !valid { return Value{}, false, fmt.Errorf("%w: List.FirstN condition must return logical", ErrTypeMismatch) }
+		if !valid {
+			wrapped := fmt.Errorf("%w: List.FirstN condition must return logical", ErrTypeMismatch)
+			return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
+		}
+		if err := callContext.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		item := pending
 		pending, hasPending = Value{}, false
-		if !keep { stopped = true; return Value{}, false, nil }
+		if !keep {
+			stopped = true
+			if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil {
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
 		sourceIndex++
 		return item, true, nil
 	}
