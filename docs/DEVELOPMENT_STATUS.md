@@ -1,3 +1,10 @@
+## P10-479 — M table type assertion row and record-shape conformance
+
+- Extended source-level `as` / `is` tests beyond declared schema checks to verify actual table row values are validated.
+- Added optional-column acceptance, closed-row rejection of extra columns, and open-row acceptance.
+- Added an `as` regression requiring a table with a nonconforming row to return `ErrTypeMismatch`.
+- This batch adds regression coverage only; it does not claim a runtime behavior change. Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified in this workflow.
+
 ## P10-478 — M table type assertion regression coverage
 
 - Extended source-level `as` / `is` coverage to table values: matching numeric rows, incompatible declared column types, and empty tables.

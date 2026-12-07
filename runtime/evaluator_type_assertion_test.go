@@ -101,3 +101,33 @@ func TestEvaluatorMAsAndIsSupportTableTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluatorMAsAndIsValidateTableRowsAndRecordShape(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: `#table(type table [A = number], {{"not a number"}}) is table [A = number]`, want: "false"},
+		{source: `#table(type table [A = number], {{1}}) is table [A = number, optional B = text]`, want: "true"},
+		{source: `#table(type table [A = number, B = text], {{1, "extra"}}) is table [A = number]`, want: "false"},
+		{source: `#table(type table [A = number, B = text], {{1, "extra"}}) is table [A = number, ...]`, want: "true"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got, err := evaluateSource(t, test.source)
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("evaluate %q = %s, want %s", test.source, got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestEvaluatorAsRejectsTableWithNonconformingRow(t *testing.T) {
+	_, err := evaluateSource(t, `#table(type table [A = number], {{"not a number"}}) as table [A = number]`)
+	if !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("table as mismatch error = %v, want ErrTypeMismatch", err)
+	}
+}
