@@ -1,3 +1,7 @@
+## P10-763 — Table.View OnJoin permanent and transient error classification
+
+Preserve the error policy: permanent handler failure means folding unavailable and should use local Join; transient byte/resource limits must propagate for consumer retry. Next diagnose the common Actions startup failure, then run focused Table.View tests and full validation when runners are available.
+
 ## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
 
 Keep fallback/schema preparation cancellation-aware: reject an already-canceled consumer before doing work and recheck before handler dispatch. Next diagnose the CI runner failure and add explicit permanent-error fallback versus transient resource-error propagation coverage.
