@@ -422,12 +422,20 @@ func TestListValueSetCompositeSliceGrowthUsesCapacityDoubling(t *testing.T) {
 	if len(set.composites) != 5 || cap(set.composites) != 8 {
 		t.Fatalf("composite slice len/cap = %d/%d, want 5/8", len(set.composites), cap(set.composites))
 	}
-	wantGrowth := int64(1+2+4) * int64(unsafe.Sizeof(Value{}))
-	// Every fingerprint encoder also reserves 128 bytes; entry costs are
-	// charged separately, while backing-array growth is charged by capacity.
-	minimum := int64(5*128) + wantGrowth
-	if got := ctx.BytesConsumed(); got < minimum {
-		t.Fatalf("bytes consumed = %d, want at least %d including slice growth", got, minimum)
+	wantGrowth := int64(1+2+4+8) * int64(unsafe.Sizeof(Value{}))
+	// Account for every fingerprint scratch reservation, each indexed entry,
+	// and every replacement backing array (including the final 4 -> 8 growth).
+	wantBytes := wantGrowth
+	for index := int64(0); index < 5; index++ {
+		item := ListValue(NumberFromInt64(index))
+		fingerprint, ok := eagerCompositeFingerprint(item)
+		if !ok {
+			t.Fatalf("item %d did not receive an eager fingerprint", index)
+		}
+		wantBytes += 128 + 24 + 64 + int64(len(fingerprint))
+	}
+	if got := ctx.BytesConsumed(); got != wantBytes {
+		t.Fatalf("bytes consumed = %d, want exact accounting %d", got, wantBytes)
 	}
 }
 
@@ -443,5 +451,29 @@ func TestListValueSetSliceGrowthChargesFullReplacementArray(t *testing.T) {
 	}
 	if gotCapacity != 2 {
 		t.Fatalf("next capacity = %d, want 2", gotCapacity)
+	}
+}
+
+
+func TestListValueSetFingerprintBudgetFailureDoesNotPublishIndexEntry(t *testing.T) {
+	value := ListValue(NumberFromInt64(42))
+	fingerprint, ok := eagerCompositeFingerprint(value)
+	if !ok {
+		t.Fatal("eager list did not receive a fingerprint")
+	}
+	entryBytes := int64(24 + 64 + len(fingerprint))
+	ctx := NewEvaluationContextWithLimits(nil, 10, 128+entryBytes-1)
+	set := &listValueSet{}
+	if err := set.addWithContext(value, ctx, "fingerprint budget"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("insert below fingerprint-entry budget = %v, want byte-limit error", err)
+	}
+	if len(set.composites) != 0 || cap(set.composites) != 0 {
+		t.Fatalf("composite slice mutated: len/cap=%d/%d", len(set.composites), cap(set.composites))
+	}
+	if set.fingerprinted != nil || set.lazyComposites != nil {
+		t.Fatalf("fingerprint index partially published: fingerprinted=%v lazy=%v", set.fingerprinted != nil, set.lazyComposites != nil)
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes consumed = %d, want only 128-byte fingerprint scratch", got)
 	}
 }
