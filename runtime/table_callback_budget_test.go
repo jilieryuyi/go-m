@@ -300,3 +300,30 @@ func TestMatchingRowsBudgetsExplicitCriteriaColumnsOnce(t *testing.T) {
 		t.Fatal("explicit comparison columns were duplicated per rule")
 	}
 }
+
+
+func TestMatchingRowsBudgetsExplicitListCriteriaMaterialization(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	second := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	criteriaValueBytes := int64(unsafe.Sizeof(Value{}))
+	columnBytes := int64(unsafe.Sizeof(""))
+	wantBytes := 2*ruleBytes + criteriaValueBytes + columnBytes
+	ctx := NewEvaluationContextWithLimits(nil, 10, wantBytes)
+	rules, err := prepareMatchingRowRules(
+		[]TableColumn{{Name: "id"}},
+		[]Value{first, second},
+		ListValue(TextValue("id")),
+		false,
+		ctx,
+	)
+	if err != nil {
+		t.Fatalf("list criteria preparation at exact combined budget: %v", err)
+	}
+	if len(rules) != 2 {
+		t.Fatalf("prepared rules = %d, want 2", len(rules))
+	}
+	if got := ctx.BytesConsumed(); got != wantBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, wantBytes)
+	}
+}
