@@ -45,10 +45,12 @@ func checkedListOutputCount(base, count, scale int64, function string) (int64, e
 // rational number model.
 func standardListFunctions() []*NativeFunction {
 	return []*NativeFunction{
-		stdlibFunction("List.Contains", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			_, found, err := listFindFirst(a[0], a[1], ctx, "List.Contains")
-			if err != nil { return Value{}, err }
-			return LogicalValue(found), nil
+		stdlibFunctionWithOptional("List.Contains", []string{"list", "value", "equationCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			return listContainsSingleValue(a[0], a[1], criteria, ctx)
 		}),
 		stdlibFunctionWithOptional("List.ContainsAll", []string{"list", "values", "equationCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria := NullValue()
