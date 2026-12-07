@@ -453,6 +453,65 @@ func listConcatValue(segments []Value) (Value, bool) {
 type listConcatData struct { segments []Value; ends []int64; length int64 }
 type listZipData struct { sources []Value; length int64 }
 
+type listGeneratorState uint8
+
+const (
+	listGeneratorIdle listGeneratorState = iota
+	listGeneratorRunning
+	listGeneratorExhausted
+	listGeneratorFailed
+	listGeneratorInvalid
+)
+
+func (state listGeneratorState) String() string {
+	switch state {
+	case listGeneratorIdle:
+		return "idle"
+	case listGeneratorRunning:
+		return "running"
+	case listGeneratorExhausted:
+		return "exhausted"
+	case listGeneratorFailed:
+		return "failed"
+	default:
+		return "invalid"
+	}
+}
+
+// lifecycleStateLocked derives the externally meaningful lifecycle from the
+// fields protected by mu. The item cache is deliberately orthogonal: a failed
+// generator may still serve its already-published prefix.
+func (g *listGeneratorData) lifecycleStateLocked() listGeneratorState {
+	if g == nil {
+		return listGeneratorInvalid
+	}
+	if g.generating {
+		if g.done || g.err != nil || g.next == nil {
+			return listGeneratorInvalid
+		}
+		return listGeneratorRunning
+	}
+	if g.done {
+		if g.err != nil || g.next != nil || g.pipeline != nil {
+			return listGeneratorInvalid
+		}
+		return listGeneratorExhausted
+	}
+	if g.err != nil {
+		if g.next != nil || g.pipeline != nil {
+			return listGeneratorInvalid
+		}
+		return listGeneratorFailed
+	}
+	if g.next == nil {
+		if g.pipeline != nil {
+			return listGeneratorInvalid
+		}
+		return listGeneratorExhausted
+	}
+	return listGeneratorIdle
+}
+
 type listGeneratorData struct {
 	mu         sync.Mutex
 	cond       *sync.Cond
@@ -496,14 +555,17 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			g.mu.Unlock()
 			return value, nil
 		}
-		if g.err != nil {
+		switch state := g.lifecycleStateLocked(); state {
+		case listGeneratorFailed:
 			err := g.err
 			g.mu.Unlock()
 			return Value{}, err
-		}
-		if g.done || g.next == nil {
+		case listGeneratorExhausted:
 			g.mu.Unlock()
 			return Value{}, ErrListIndexOutOfRange
+		case listGeneratorInvalid:
+			g.mu.Unlock()
+			return Value{}, fmt.Errorf("invalid list generator lifecycle state: %s", state)
 		}
 		if err := ctx.HostContext().Err(); err != nil {
 			g.mu.Unlock()
