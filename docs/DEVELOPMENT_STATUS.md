@@ -1,3 +1,13 @@
+## P10-500 — Lazy list removal and predicate skipping
+
+- Added `List.RemoveFirstN(list, optional countOrCondition)`, including the predicate overload and lazy dynamic-list suffix.
+- Added `List.RemoveLastN(list, optional count)`; zero count returns the original list without forcing a dynamic source, while nonzero count scans length and returns a lazy prefix view.
+- Added `List.SkipWhile(list, condition)` as a lazy streaming adapter. Successful predicate outcomes are retained across cancellation boundaries; transient source/predicate failures retain retry state.
+- Added regressions for finite and generated lists, defaults, zero counts, predicate behavior, invalid inputs, consumer budgets, and retry after transient byte-budget failures.
+- Confirmed `List.Single` already existed in the lazy List module and added direct source-level cardinality regressions rather than duplicating its implementation.
+- Advanced `StandardLibraryVersion` from 81 to 82.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
+
 ## P10-499 CI observation
 
 - Push workflow run 14487 (`47793395129`) for the P10-499 status HEAD failed in all five jobs: unit tests, static analysis/race, lexer/parser fuzz, pinned Unicode validation, and runner/artifact smoke.
