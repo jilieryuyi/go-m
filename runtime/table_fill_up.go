@@ -26,6 +26,8 @@ type fillUpTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	retainedContext *EvaluationContext
+	retainedBytes int64
 }
 
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
@@ -58,7 +60,7 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				retainedBytes += int64(len(field.Name))
 				if value, ok := field.Value.Text(); ok { retainedBytes += int64(len(value)) }
 			}
-			if err := ctx.consumeBytes(retainedBytes); err != nil { return err }
+			if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
 			it.rows = append(it.rows, it.pendingRow)
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
@@ -68,6 +70,32 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 		it.buffered = true
 	}
 	return it.fillReverse(ctx)
+}
+
+// reserveRetainedBytes accounts for the complete buffer in the context that is
+// currently driving the iterator. A retry with a fresh context must transfer
+// the outstanding reservation rather than silently treating previously
+// buffered rows as free memory.
+func (it *fillUpTableIterator) reserveRetainedBytes(ctx *EvaluationContext, additional int64) error {
+	if ctx == nil { return ErrEvaluationByteLimit }
+	if additional < 0 || it.retainedBytes > int64(^uint64(0)>>1)-additional {
+		return fmt.Errorf("Table.FillUp retained buffer size overflow")
+	}
+	if it.retainedContext != ctx {
+		if it.retainedContext != nil && it.retainedBytes > 0 {
+			it.retainedContext.releaseBytes(it.retainedBytes)
+		}
+		it.retainedContext = nil
+		if it.retainedBytes > 0 {
+			if err := ctx.consumeBytes(it.retainedBytes); err != nil { return err }
+		}
+		it.retainedContext = ctx
+	}
+	if additional > 0 {
+		if err := ctx.consumeBytes(additional); err != nil { return err }
+		it.retainedBytes += additional
+	}
+	return nil
 }
 
 func (it *fillUpTableIterator) fillReverse(ctx *EvaluationContext) error {
@@ -132,6 +160,11 @@ func (it *fillUpTableIterator) Close() error {
 	it.closed = true
 	it.rows = nil
 	it.output = nil
+	if it.retainedContext != nil && it.retainedBytes > 0 {
+		it.retainedContext.releaseBytes(it.retainedBytes)
+	}
+	it.retainedContext = nil
+	it.retainedBytes = 0
 	it.previous = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
