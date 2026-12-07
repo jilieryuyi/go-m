@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"crypto/sha256"
 	"os"
@@ -695,4 +696,48 @@ func TestRecoverFileWALRotationV1RejectsActiveReaderLease(t *testing.T) {
  manifest,err:=store.Load(ctx)
  if err!=nil{t.Fatal(err)}
  if manifest.Generation!=1||manifest.ActiveSegmentID!="active-21"{t.Fatalf("recovery changed manifest: %+v",manifest)}
+}
+
+func TestWALRotationV1RecoveryRejectsSameGenerationManifestRewrite(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	current, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err != nil { t.Fatal(err) }
+	current.Generation++
+	current.ActiveSegmentID = "active-1"
+	current.ActiveFileName = "active-1.wal"
+	current.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, current); err != nil { t.Fatal(err) }
+	writer, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(filepath.Join(dir, "active-1.wal"), 0)
+	if err != nil { t.Fatal(err) }
+	for _, payload := range []string{"one", "two"} {
+		if _, err := writer.Append([]byte(payload)); err != nil { t.Fatal(err) }
+	}
+	if err := writer.Close(); err != nil { t.Fatal(err) }
+
+	target, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir, "active-1", "active-1.wal", "active-2", "active-2.wal")
+	if err != nil { t.Fatal(err) }
+	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	sourceDigest, err := WALManifestDigestV1(current)
+	if err != nil { t.Fatal(err) }
+	targetDigest, err := WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	if intent.SourceManifestHash != sourceDigest || intent.TargetManifestHash != targetDigest {
+		t.Fatalf("rotation intent did not bind exact manifests: %+v", intent)
+	}
+
+	// Rewrite a still-valid Manifest at the same generation. Generation-only
+	// recovery would accept this; the durable target digest must reject it.
+	target.ActiveFileName = "substituted-active.wal"
+	data, err := json.Marshal(target)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(manifestPath, data, 0600); err != nil { t.Fatal(err) }
+	if _, err := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir); err == nil {
+		t.Fatal("rotation recovery accepted a same-generation but different target Manifest")
+	}
 }
