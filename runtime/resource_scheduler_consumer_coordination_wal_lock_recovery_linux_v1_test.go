@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 const testResourceRecoveryTaskConsumerWALBootIDV1 = "01234567-89ab-cdef-0123-456789abcdef"
@@ -52,6 +53,9 @@ func TestRecoverWALLockV1QuarantinesProvenExitedOwner(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil {
 		t.Fatalf("persistent lifecycle gate missing: %v", err)
 	}
+	nextWriter, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil { t.Fatalf("new writer could not acquire recovered lock path: %v", err) }
+	if err := nextWriter.release(); err != nil { t.Fatalf("release new writer lock: %v", err) }
 }
 
 func TestRecoverWALLockV1RejectsLiveAndUnknownOwners(t *testing.T) {
@@ -137,5 +141,26 @@ func TestRecoverWALLockV1QuarantinesPIDReuseAndBootMismatch(t *testing.T) {
 			if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine missing: %v",err)}
 			if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains: %v",err)}
 		})
+	}
+}
+
+func TestRecoverWALLockV1WaitsForWriterLifecycleGate(t *testing.T) {
+	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
+	release,err:=acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir);if err!=nil{t.Fatal(err)}
+	result:=make(chan error,1)
+	go func(){_,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);result<-err}()
+	select{
+	case err:=<-result:
+		_ = release()
+		t.Fatalf("recovery entered while writer lifecycle gate was held: %v",err)
+	case <-time.After(75*time.Millisecond):
+	}
+	if err:=release();err!=nil{t.Fatal(err)}
+	select{
+	case err:=<-result:if err!=nil{t.Fatalf("recovery after gate release: %v",err)}
+	case <-time.After(2*time.Second):t.Fatal("recovery did not proceed after lifecycle gate release")
 	}
 }
