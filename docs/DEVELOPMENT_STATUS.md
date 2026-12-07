@@ -28741,3 +28741,13 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Workflow run `47773084801` (run 14291), associated with the cleanup-unlink replay regression commit, completed with all five jobs marked `failure` (static/race, fuzz, runner/artifact smoke, unit tests, Unicode validation).
 - GitHub returned empty step lists for all five jobs; the failure cause is unavailable. This does not establish that the P10-461 changes caused the failures, and no passing result is claimed.
 - Exact-HEAD gofmt, focused/full tests, race detector, and vet remain unverified.
+
+
+## P10-462 — Token-bound ownership Sidecar cleanup executor
+
+- Added `RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1` with retention fence -> reader gate -> rotation lock ordering and active-reader exclusion.
+- Executor validates the durable cleanup tombstone against the authoritative Manifest generation, active filename, and digest before touching the ownership sidecar.
+- In Prepared phase it verifies the exact regular-file token, unlinks only that sidecar, syncs the directory, and durably advances to SidecarRemoved.
+- Handles crash replay after unlink but before phase advancement; a reappearing sidecar after SidecarRemoved is rejected and preserved.
+- Added tests for successful unlink/phase advancement, unlink replay, Manifest mismatch, active-reader and rotation-lock exclusion, and sidecar reappearance.
+- Tombstone retirement is intentionally not implemented in this milestone. Exact-HEAD gofmt, focused/full tests, race detector, vet, and CI remain unverified. See `docs/P10-462.md`.
