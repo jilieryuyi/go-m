@@ -20,6 +20,11 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 		if tableColumnIndex(t.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(right.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
 	}
+	// The returned table is lazy: its iterator may be created long after
+	// this method returns. Snapshot key lists now so caller mutation cannot
+	// silently rewrite the join plan before its first iteration.
+	leftKeyPlan := append([]string(nil), leftKeys...)
+	rightKeyPlan := append([]string(nil), rightKeys...)
 	leftColumns := t.Columns()
 	rightColumns := right.Columns()
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter {
@@ -40,7 +45,7 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:leftColumns}, nil
+		return &streamJoinIterator{left:left, right:right, leftKeys:leftKeyPlan, rightKeys:rightKeyPlan, kind:kind, leftColumns:leftColumns}, nil
 	})
 	if err != nil { return nil, err }
 	joined.planOperation = "Join"
