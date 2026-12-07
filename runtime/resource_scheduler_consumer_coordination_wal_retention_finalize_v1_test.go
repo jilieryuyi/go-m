@@ -113,3 +113,46 @@ func TestWALRetentionFinalizeV1ReleasesLocksOnceWhenReaderIsActive(t *testing.T)
 		t.Fatalf("release reacquired reader gate: %v", err)
 	}
 }
+
+func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("already removed")})
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "crash-prefix", FileName: "crash-prefix.wal", FirstSequence: 1, LastSequence: 1,
+		FrameCount: 1, ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	// Simulate a crash after unlink completed but before the phase transition
+	// to FilesRemoved was durably recorded.
+	manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
+	manifest.Generation = 12
+	manifest.ActiveSegmentID = "active"
+	manifest.ActiveFileName = "active.wal"
+	manifest.ActiveFirstSequence = 2
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-crash-unlink", Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 11, TargetManifestGeneration: 12,
+		CheckpointThroughSequence: 1, CheckpointRevision: 4, SnapshotRevision: 5,
+		ProofHash: [32]byte{9}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	// The segment is intentionally absent: unlink happened before the crash.
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+		t.Fatalf("finalizer did not recover missing already-unlinked segment: %v", err)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("recovered phase=%q, want committed", got.Phase)
+	}
+	if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already-unlinked segment unexpectedly exists: %v", err)
+	}
+}
