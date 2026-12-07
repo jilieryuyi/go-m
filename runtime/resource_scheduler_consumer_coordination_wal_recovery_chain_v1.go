@@ -114,6 +114,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpointFromAnch
 		streamID, through, anchor.ThroughSequence, anchor.AnchorHash, digest, nextRevision, now,
 	)
 	if err != nil { return report, err }
+	checkpoint.WALInstanceID = r.Committer.WALInstanceID
+	checkpoint.WALPath = r.Committer.WALPath
+	if err := ValidateResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint); err != nil { return report, err }
 	if err := checkpoints.CommitAnchored(ctx, snapshot.Revision, checkpoint, anchor); err != nil {
 		return report, fmt.Errorf("commit anchored WAL checkpoint through sequence %d: %w", through, err)
 	}
