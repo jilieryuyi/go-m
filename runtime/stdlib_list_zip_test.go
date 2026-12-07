@@ -153,3 +153,38 @@ func TestListZipCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.T) {
 		t.Fatalf("healthy consumer EOF = ok:%t err:%v; want EOF", ok, err)
 	}
 }
+
+
+func TestListZipCancellationDuringSourceProductionPreservesIndependentConsumer(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	leftCalls := 0
+	left := &listGeneratorData{}
+	left.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftCalls++
+		if index == 0 {
+			cancel()
+			return NumberFromInt64(5), true, nil
+		}
+		return Value{}, false, nil
+	}
+	zipped := evaluateZipExpression(t,
+		Value{kind: KindList, listGenerator: left},
+		ListValue(NumberFromInt64(8)),
+	)
+	canceledIterator, err := NewListIterator(zipped, NewEvaluationContextWithContext(host))
+	if err != nil { t.Fatal(err) }
+	if _, _, err := canceledIterator.Next(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Zip consumer read = %v; want context cancellation", err)
+	}
+
+	healthyIterator, err := NewListIterator(zipped, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	defer healthyIterator.Close()
+	item, ok, err := healthyIterator.Next()
+	if err != nil || !ok || item.String() != "{5, 8}" {
+		t.Fatalf("independent Zip consumer read = %v, ok:%t err:%v; want {5, 8}", item, ok, err)
+	}
+	if leftCalls != 1 {
+		t.Fatalf("left source calls = %d; want 1 (memoized value must be reused)", leftCalls)
+	}
+}
