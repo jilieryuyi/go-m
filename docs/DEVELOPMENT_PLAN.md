@@ -1,3 +1,7 @@
+## P10-762 — Table.View OnJoin cancellation guards around fallback preparation
+
+Keep fallback/schema preparation cancellation-aware: reject an already-canceled consumer before doing work and recheck before handler dispatch. Next diagnose the CI runner failure and add explicit permanent-error fallback versus transient resource-error propagation coverage.
+
 ## P10-761 — Table.View OnJoin cancellation and fresh-context retry
 
 Cover transient cancellation during OnJoin for both left and right view placement. Ensure a callback result is not published after the consumer context is canceled, and a fresh-context retry can complete. Explicitly treat OnJoin as a synchronous callback: retry may invoke it again, so do not imply exactly-once side effects. Next inspect permanent-error fallback versus transient resource-error propagation, then evaluate repeated local fallback/schema work.
