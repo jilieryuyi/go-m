@@ -1,3 +1,10 @@
+## P10-719 — RightOuter unmatched-tail cancellation
+
+- Added a RightOuter-specific cancellation/retry regression for a lazy unmatched build-row payload.
+- The canceled turn retains the pending output and does not advance the right-tail cursor; retry transfers the provisional output reservation to the new EvaluationContext and emits the row exactly once.
+- The test verifies null synthesis for the absent left side and that the escaped output charge survives iterator Close.
+- Regression-only change; no production code or public API changed. Go validation remains unexecuted.
+
 ## P10-718 — Join build-key cancellation rollback
 
 - Added a regression where a lazy right/build key thunk cancels the active host context while returning a valid key.
