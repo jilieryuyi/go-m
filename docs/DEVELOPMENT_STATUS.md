@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-07
 
+## P10-365 — Bind WAL garbage collection to the exact target Manifest digest
+
+- Finalization now verifies the loaded target Manifest digest against the immutable retention intent whenever the intent carries a target digest.
+- A generation match is no longer sufficient for digest-bound transactions: a same-generation Manifest rewrite or corruption is rejected before any selected WAL segment is unlinked.
+- Added a regression that stores a deliberately mismatched target digest and verifies finalization refuses deletion, preserves the source segment, and leaves the intent in ManifestPublished.
+- Intents without a target digest retain the legacy compatibility path; newly planned retention transactions already populate the digest.
+- Formatting, compilation, unit tests, race checks, and vet have not been run in this environment; no passing result is claimed.
+
+
+Last updated: 2026-12-07
+
 ## P10-364 — Enforce monotonic WAL retention anchor timestamps
 
 - WAL retention anchor creation now requires each successor's UTC creation timestamp to be strictly later than its predecessor's timestamp.
