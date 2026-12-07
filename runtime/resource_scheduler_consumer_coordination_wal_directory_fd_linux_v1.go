@@ -84,3 +84,23 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) sync() error {
 	}
 	return h.file.Sync()
 }
+
+ 
+// exchangeEntries atomically exchanges two directory entries relative to the
+// pinned directory. It does not compare inode identities: callers must pin and
+// validate both objects before and after the exchange. The operation never
+// follows a final-component symlink; it exchanges the directory entries.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntries(first, second string) error {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	if !validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(first) ||
+		!validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(second) || first == second {
+		return fmt.Errorf("WAL directory exchange requires two distinct basenames")
+	}
+	return resourceRecoveryTaskConsumerWALRenameExchangeAtV1(int(h.file.Fd()), first, second)
+}
+
+func validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name string) bool {
+	return name != "" && name != "." && name != ".." && filepath.Base(name) == name
+}
