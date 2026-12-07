@@ -1,3 +1,7 @@
+## P10-678 — List.Range lifecycle coverage
+
+Added tests for cancellation during source production, successful retry with a fresh context, bounded-range source/adapter cleanup at EOF, and permanent-error memoization/cleanup. No production code or standard-library version change was required. Overall project completion estimate remains approximately 38% (33–43%, low confidence); this test increment does not justify revising it. Exact-HEAD Go validation is still pending.
+
 ## P10-677 — List.Range conformance coverage
 
 Expanded validation and boundary tests without changing runtime semantics: invalid scalar arguments must not demand the source; positive offsets beyond the end return empty; negative offsets clamp at the beginning or select a suffix; null count is equivalent to omitted count; negative-offset output budget rejection must not publish or charge a partial result. StandardLibraryVersion remains 91. Validation commands and exact-HEAD Actions are still unverified.
