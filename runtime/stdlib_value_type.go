@@ -96,16 +96,20 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 	case semantic.TypeList:
 		if value.Kind() != KindList { return false, nil }
 		if expected.Item == nil { return true, nil }
-		length, lengthErr := value.ListLengthWithContext(context)
-		if lengthErr != nil { return false, lengthErr }
-		for i := int64(0); i < length; i++ {
-			if err := context.HostContext().Err(); err != nil { return false, err }
-			item, err := value.ListItem(context, i)
-			if err != nil { return false, err }
-			matches, err := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1)
-			if err != nil || !matches { return matches, err }
+		// Traverse through the shared ListIterator so materialized and generated
+		// lists consume the same row budget. ListLengthWithContext would fully
+		// consume a generated list before this pass, while direct ListItem calls
+		// would let materialized lists bypass row accounting entirely.
+		iterator, err := NewListIterator(value, context)
+		if err != nil { return false, err }
+		defer iterator.Close()
+		for {
+			item, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil { return false, nextErr }
+			if !ok { return true, nil }
+			matches, matchErr := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1)
+			if matchErr != nil || !matches { return matches, matchErr }
 		}
-		return true, nil
 	case semantic.TypeRecord:
 		recordValue, recordOK := value.recordBackingValue()
 		if !recordOK { return false, nil }

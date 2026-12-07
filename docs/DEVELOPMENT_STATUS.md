@@ -1,3 +1,10 @@
+## P10-482 — Unified list type-check row-budget accounting
+
+- Fixed recursive `TypeList` validation to use one `ListIterator` pass with the shared evaluation context.
+- Materialized lists now charge each checked item; generated lists no longer need a separate length pass before validation.
+- Added regressions for row-limit enforcement, nested-list aggregate accounting, and generated-list exact-once charging.
+- Validation pending; gofmt, focused/full tests, race, and vet have not been executed locally.
+
 ## P10-481 — Table type-check traversal and cleanup error composition
 
 - Added a lifecycle regression iterator with independent traversal and Close failures.

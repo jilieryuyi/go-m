@@ -1757,3 +1757,58 @@ func TestValueMatchesTableTypeReturnsCloseErrorWhenRowDoesNotMatch(t *testing.T)
 		t.Fatalf("source Close calls = %d, want exactly once", source.closeCalls)
 	}
 }
+
+func TestValueMatchesListTypeChargesMaterializedRows(t *testing.T) {
+	list := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	ctx := NewEvaluationContextWithLimits(nil, 2, 1024)
+	matches, err := valueMatchesType(list, semantic.Type{Kind: semantic.TypeList, Item: &number}, ctx)
+	if matches || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited list type check = (%v, %v), want row-budget failure", matches, err)
+	}
+	if got := ctx.RowsConsumed(); got != 2 {
+		t.Fatalf("rows consumed = %d, want 2", got)
+	}
+}
+
+func TestValueMatchesNestedListTypesShareRowBudget(t *testing.T) {
+	list := ListValue(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		ListValue(NumberFromInt64(3)),
+	)
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	inner := semantic.Type{Kind: semantic.TypeList, Item: &number}
+	outer := semantic.Type{Kind: semantic.TypeList, Item: &inner}
+	ctx := NewEvaluationContextWithLimits(nil, 5, 1024)
+	matches, err := valueMatchesType(list, outer, ctx)
+	if err != nil || !matches {
+		t.Fatalf("nested list type check = (%v, %v), want true", matches, err)
+	}
+	if got := ctx.RowsConsumed(); got != 5 {
+		t.Fatalf("nested rows consumed = %d, want 5 (2 outer + 3 inner)", got)
+	}
+}
+
+func TestValueMatchesGeneratedListDoesNotDoubleChargeLengthPass(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 3 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	ctx := NewEvaluationContextWithLimits(nil, 3, 1024)
+	matches, err := valueMatchesType(list, semantic.Type{Kind: semantic.TypeList, Item: &number}, ctx)
+	if err != nil || !matches {
+		t.Fatalf("generated list type check = (%v, %v), want true", matches, err)
+	}
+	if got := ctx.RowsConsumed(); got != 3 {
+		t.Fatalf("generated rows consumed = %d, want exactly 3", got)
+	}
+	if calls != 4 {
+		t.Fatalf("generator calls = %d, want 4 (three values and one EOF probe)", calls)
+	}
+}
+
