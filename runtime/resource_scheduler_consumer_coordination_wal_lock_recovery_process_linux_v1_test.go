@@ -1,0 +1,102 @@
+//go:build linux
+
+package runtime
+
+import (
+	"os"
+	"os/exec"
+	"strconv"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	walRecoveryProcessRoleEnvV1 = "GO_M_WAL_RECOVERY_PROCESS_ROLE_V1"
+	walRecoveryProcessPathEnvV1 = "GO_M_WAL_RECOVERY_PROCESS_PATH_V1"
+)
+
+func TestWALRecoveryProcessHelperV1(t *testing.T) {
+	if os.Getenv(walRecoveryProcessRoleEnvV1) != "recover" { return }
+	path := os.Getenv(walRecoveryProcessPathEnvV1)
+	if path == "" { os.Exit(81) }
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Errorf("inspect lock: %v", err); os.Exit(82) }
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil { t.Errorf("recover lock: %v", err); os.Exit(83) }
+	if quarantine == "" { t.Errorf("recovery returned empty quarantine path"); os.Exit(84) }
+	if err := os.WriteFile(path+".recovery-result."+strconv.Itoa(os.Getpid()), []byte(quarantine), 0600); err != nil {
+		t.Errorf("publish recovery result: %v", err)
+		os.Exit(85)
+	}
+	os.Exit(0)
+}
+
+func TestWALRecoveryAcrossIndependentProcessesConvergesOnOneQuarantineV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+
+	const workers = 6
+	commands := make([]*exec.Cmd, 0, workers)
+	for i := 0; i < workers; i++ {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWALRecoveryProcessHelperV1$")
+		cmd.Env = append(os.Environ(),
+			walRecoveryProcessRoleEnvV1+"=recover",
+			walRecoveryProcessPathEnvV1+"="+path,
+		)
+		if err := cmd.Start(); err != nil { t.Fatalf("start recovery process %d: %v", i, err) }
+		commands = append(commands, cmd)
+	}
+	for i, cmd := range commands {
+		output, err := cmd.CombinedOutput()
+		if err != nil { t.Errorf("recovery process %d failed: %v: %s", i, err, output) }
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	var results []string
+	for time.Now().Before(deadline) {
+		entries, err := os.ReadDir(dir)
+		if err != nil { t.Fatal(err) }
+		results = results[:0]
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), filepath.Base(path)+".recovery-result.") {
+				raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+				if err != nil { t.Fatal(err) }
+				results = append(results, string(raw))
+			}
+		}
+		if len(results) == workers { break }
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(results) != workers { t.Fatalf("received %d recovery results, want %d", len(results), workers) }
+	canonical := results[0]
+	if canonical == "" { t.Fatal("empty canonical quarantine path") }
+	for _, got := range results[1:] {
+		if got != canonical { t.Errorf("processes returned different quarantine paths: %q and %q", canonical, got) }
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) { t.Fatalf("original lock remains: %v", err) }
+	if _, err := os.Lstat(canonical); err != nil { t.Fatalf("canonical quarantine missing: %v", err) }
+
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(canonical, func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	})
+	if err != nil { t.Fatalf("inspect quarantined owner: %v", err) }
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil { t.Fatal(err) }
+	if !found || journal.Phase != "complete" || journal.QuarantineName != filepath.Base(canonical) {
+		t.Fatalf("recovery journal did not converge: %+v found=%v", journal, found)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	quarantines := 0
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), filepath.Base(path)+".quarantine.") { quarantines++ }
+	}
+	if quarantines != 1 { t.Fatalf("quarantine link count=%d want=1", quarantines) }
+}
