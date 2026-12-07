@@ -2,7 +2,7 @@
 
 Extended the composite fallback cache coverage from short-circuit behavior to reuse across multiple build-side candidates. The regression test uses a lazy first key and two candidates: the first mismatches on the second key, while the second matches. It verifies that the first key is evaluated and cached once, the cache is populated only for keys actually reached by the comparison, and the second candidate reuses the first key value.
 
-The test also asserts the two-key cache reservation (64 bytes under the current per-entry accounting) and verifies that clearing the per-probe cache refunds the full reservation. This provides direct coverage of cache reuse, lazy evaluation order, and memory-budget cleanup together.
+The test also asserts the two-key cache reservation computed from the actual `Value` layout, ready flags, and slice allocation overhead and verifies that clearing the per-probe cache refunds the full reservation. This provides direct coverage of cache reuse, lazy evaluation order, and memory-budget cleanup together.
 
 No Go formatting, unit tests, race tests, or benchmarks have been executed in this session.
 
