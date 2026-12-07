@@ -500,3 +500,99 @@ func TestStreamJoinCloseReleasesCompositeProbeCacheReservationExactlyOnce(t *tes
 		t.Fatalf("probe source Close calls after repeated Close = %d, want 1", source.closeCalls)
 	}
 }
+
+
+func TestStreamJoinProbeRowReplacementReleasesPreviousCompositeCache(t *testing.T) {
+	nextRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
+	source := &countingJoinIterator{rows: []Value{nextRow}}
+	owner := NewEvaluationContext()
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(2)
+	if err != nil { t.Fatal(err) }
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(cacheBytes); err != nil { t.Fatal(err) }
+
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		currentLeft: mustRecord(t, RecordField{Name: "old", Value: NumberFromInt64(1)}),
+		fallbackLeftKeyValues: make([]Value, 2),
+		fallbackLeftKeyValueReady: make([]bool, 2),
+		fallbackLeftKeyValuesReservation: reservation,
+		haveLeft: false,
+		initialized: true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}}},
+		buckets: map[string][]int{},
+		fallbackRows: []int{},
+	}
+	if got := owner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("bytes before row replacement = %d, want %d", got, cacheBytes)
+	}
+
+	ok, err := iterator.loadLeft(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("loadLeft = (ok=%v, err=%v), want next row", ok, err) }
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after row replacement = %d, want 0", got)
+	}
+	if iterator.fallbackLeftKeyValues != nil ||
+		iterator.fallbackLeftKeyValueReady != nil ||
+		iterator.fallbackLeftKeyValuesReservation != nil {
+		t.Fatal("probe-row replacement retained previous composite cache")
+	}
+	if iterator.currentLeft != nextRow {
+		t.Fatal("probe row was not replaced with the fetched row")
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("probe source pulls = %d, want 1", source.nextCalls)
+	}
+	_ = iterator.Close()
+}
+
+func TestStreamJoinPermanentCandidateErrorReleasesCompositeCache(t *testing.T) {
+	source := &closeTrackingJoinIterator{}
+	owner := NewEvaluationContext()
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(1)
+	if err != nil { t.Fatal(err) }
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(cacheBytes); err != nil { t.Fatal(err) }
+
+	left := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	right := mustRecord(t, RecordField{Name: "not_key", Value: NumberFromInt64(1)})
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "not_key"}},
+			rows: []Value{right},
+		},
+		fallbackRows: []int{0},
+		candidates: []int{0},
+		currentLeft: left,
+		haveLeft: true,
+		candidateIndex: 0,
+		fallbackLeftKeyValues: make([]Value, 1),
+		fallbackLeftKeyValueReady: make([]bool, 1),
+		fallbackLeftKeyValuesReservation: reservation,
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err == nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want permanent missing-key error", ok, err)
+	}
+	if !iterator.closed {
+		t.Fatal("Join iterator remained open after permanent candidate error")
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after permanent error = %d, want 0", got)
+	}
+	if iterator.fallbackLeftKeyValues != nil ||
+		iterator.fallbackLeftKeyValueReady != nil ||
+		iterator.fallbackLeftKeyValuesReservation != nil {
+		t.Fatal("permanent error retained composite cache storage")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls = %d, want 1", source.closeCalls)
+	}
+}
