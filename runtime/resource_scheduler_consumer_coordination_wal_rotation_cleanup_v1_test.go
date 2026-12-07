@@ -661,3 +661,83 @@ func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
 		t.Fatalf("parent replay after subprocess completion failed: %v", err)
 	}
 }
+
+
+func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected directory sync failure after tombstone unlink")
+	syncCalls := 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(path string) error {
+		syncCalls++
+		if syncCalls == 2 {
+			return syncErr
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) {
+		t.Fatalf("expected durability-uncertain error, got %v", err)
+	}
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("wrapped error does not preserve injected sync failure: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected tombstone unlink before injected post-unlink sync failure: %v", err)
+	}
+
+	// The next pass observes an absent tombstone. It must issue a fresh
+	// directory sync rather than treating transient absence as durable.
+	retrySyncCalls := 0
+	retryOps := defaultWALRotationCleanupRetirementOpsV1()
+	retryOps.syncDir = func(path string) error {
+		retrySyncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, retryOps); err != nil {
+		t.Fatalf("retry failed to confirm durable tombstone absence: %v", err)
+	}
+	if retrySyncCalls != 1 {
+		t.Fatalf("absent-tombstone replay performed %d directory syncs, want exactly 1", retrySyncCalls)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected pre-retirement directory sync failure")
+	removed := false
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(string) error { return syncErr }
+	ops.remove = func(path string) error {
+		removed = true
+		return os.Remove(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) || !errors.Is(err, syncErr) {
+		t.Fatalf("expected wrapped pre-sync durability error, got %v", err)
+	}
+	if removed {
+		t.Fatal("retirement unlinked tombstone after pre-retirement directory sync failed")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+		t.Fatalf("tombstone disappeared despite pre-sync failure: %v", err)
+	}
+}
