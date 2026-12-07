@@ -97,7 +97,7 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 		report.VerifiedSealedSegmentIDs = append(report.VerifiedSealedSegmentIDs, segment.ID)
 	}
 	if manifest.ActiveSegmentID != "" {
-		entry, ok := present[manifest.ActiveFileName]
+		_, ok := present[manifest.ActiveFileName]
 		if !ok {
 			report.Issues = append(report.Issues, fmt.Sprintf("active segment %q is missing file %q", manifest.ActiveSegmentID, manifest.ActiveFileName))
 		} else {
