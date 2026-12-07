@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -385,4 +387,89 @@ func TestListTransformPipelineRetainsSuccessfulOutputWhenCallbackCancels(t *test
     if calls != 1 {
         t.Fatalf("transform calls = %d, want 1 (completed output must be memoized across cancellation)", calls)
     }
+}
+
+
+// TestConcurrentReadersShareFusedTransformOutput verifies that a fused
+// transform chain is evaluated once when independent consumers request the
+// same output index concurrently.
+func TestConcurrentReadersShareFusedTransformOutput(t *testing.T) {
+	var firstCalls atomic.Int32
+	var secondCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	first := FunctionValue(&NativeFunction{
+		Name: "ConcurrentPipelineFirst",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			if firstCalls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 1), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "ConcurrentPipelineSecond",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			secondCalls.Add(1)
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 10), nil
+		},
+	})
+	list := listTransformPipelineValue(ListValue(NumberFromInt64(4)), []Value{first, second})
+
+	type result struct {
+		value Value
+		err error
+	}
+	results := []chan result{make(chan result, 1), make(chan result, 1)}
+	go func() {
+		value, err := list.ListItem(NewEvaluationContext(), 0)
+		results[0] <- result{value: value, err: err}
+	}()
+	<-started
+	go func() {
+		value, err := list.ListItem(NewEvaluationContext(), 0)
+		results[1] <- result{value: value, err: err}
+	}()
+
+	generator := list.listGenerator
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		generator.mu.Lock()
+		waiters := generator.waiters
+		generator.mu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("second consumer did not join the in-flight transform")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+
+	for i, ch := range results {
+		got := <-ch
+		if got.err != nil || got.value.String() != "50" {
+			t.Fatalf("consumer %d = (%v, %v), want (50, nil)", i, got.value, got.err)
+		}
+	}
+	if got := firstCalls.Load(); got != 1 {
+		t.Fatalf("first-stage calls = %d, want one shared execution", got)
+	}
+	if got := secondCalls.Load(); got != 1 {
+		t.Fatalf("second-stage calls = %d, want one shared execution", got)
+	}
+
+	// A subsequent index request (which is EOF for this finite source) must
+	// complete the pipeline and release its retained fusion metadata.
+	if _, err := list.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("next item error = %v, want EOF", err)
+	}
+	if list.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("completed pipeline retained fusion metadata")
+	}
 }
