@@ -7003,3 +7003,12 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Preserve iterator close behavior on success, cancellation, budget exhaustion, and producer errors.
 3. Verify exact-budget success, rejected growth without overcharging, and empty-list zero-allocation behavior.
 4. Run gofmt, focused tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD before marking validation complete.
+
+
+## P10-603 — List.Zip tuple materialization budget
+
+1. Reserve the full Zip tuple backing array before evaluating any source item.
+2. Keep budget rejection side-effect-free with respect to source generators; retry under a larger budget must produce the same row.
+3. Cover exact-budget success, failed growth, empty Zip tuples, and source callback counts.
+4. Inspect other per-item composite allocations (including List.Transform argument tuples and generated list caches) for equivalent unbudgeted paths.
+5. Run gofmt, focused tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on exact HEAD; inspect Actions job logs before claiming validation.
