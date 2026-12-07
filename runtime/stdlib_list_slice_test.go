@@ -638,6 +638,7 @@ func TestLazyListRemoveAndSkipUseConsumerContext(t *testing.T) {
 		{`List.RemoveFirstN(dynamic, 2)`, "3"},
 		{`List.RemoveFirstN(dynamic, each _ < 3)`, "3"},
 		{`List.RemoveLastN(dynamic, 0)`, "1"},
+		{`List.RemoveLastN(dynamic, 1)`, "1"},
 		{`List.Skip(dynamic, each _ < 3)`, "3"},
 	}
 	for _, test := range tests {
@@ -727,4 +728,34 @@ func TestDynamicListRemoveLastNConditionRetriesAfterSuffixDiscoveryBudgetFailure
 	if _, err := result.ListItem(retry, 2); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("third item error = %v, want end of list", err)
 	}
+}
+
+
+func TestDynamicListRemoveLastNCountDefersAndRetriesSuffixDiscovery(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 4 { return Value{}, false, nil }
+		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("dynamic", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`List.RemoveLastN(dynamic, 1)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContextWithLimits(nil, 10, 0))
+	if err != nil { t.Fatalf("construct lazy result: %v", err) }
+	if calls != 0 { t.Fatalf("construction forced source %d times", calls) }
+
+	if _, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 64), 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited first read error = %v, want byte limit", err)
+	}
+	first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+	if err != nil { t.Fatalf("retry first item: %v", err) }
+	if first.String() != "1" { t.Fatalf("first retained item = %s, want 1", first.String()) }
+	second, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 1)
+	if err != nil { t.Fatalf("retry second item: %v", err) }
+	if second.String() != "2" { t.Fatalf("second retained item = %s, want 2", second.String()) }
 }
