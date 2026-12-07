@@ -69,6 +69,10 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 		}
 		it.fields = fields
 		it.fieldsReady = true
+		// The final lazy field may have completed while canceling the caller.
+		// Commit the materialized field snapshot before returning so retry
+		// neither forces the record again nor starts column callbacks early.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	}
 
 	for it.fieldIndex < len(it.fields) {
