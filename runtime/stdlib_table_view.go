@@ -30,6 +30,9 @@ func invokeTableViewFunction(handler Value, context *EvaluationContext) (Value, 
 }
 
 func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *EvaluationContext) (value Value, err error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Table.View handlers are user-provided callbacks. Contain host panics at
 	// this boundary so they become ordinary permanent evaluation failures and
 	// the iterator lifecycle can close and publish a terminal result.
@@ -223,6 +226,9 @@ func (it *tableViewIterator) Close() error {
 // falls back to the ordinary local operation. A successful handler must return
 // a table with the view's declared schema.
 func tableViewTryOperationWithArgs(source *Table, handler Value, args []Value, expectedSchema []TableColumn, context *EvaluationContext) (*Table, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if source == nil || source.viewHandlers == nil || handler.Kind() != KindFunction {
 		return nil, false, nil
 	}
