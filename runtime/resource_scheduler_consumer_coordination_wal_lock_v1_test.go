@@ -270,3 +270,35 @@ func TestWALCoordinationLockV1InjectedReleaseCloseFailureIsReported(t *testing.T
 		t.Fatalf("lock path not removed before close failure: %v", err)
 	}
 }
+
+func TestWALCoordinationLockV1VerifyDetectsMissingAndReplacedPath(t *testing.T) {
+	t.Run("missing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), ".wal.lock")
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+		if err != nil { t.Fatal(err) }
+		if err := os.Remove(path); err != nil { t.Fatal(err) }
+		if err := lock.verify(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+			t.Fatalf("verify missing path error=%v, want lock-lost", err)
+		}
+		if err := lock.release(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+			t.Fatalf("release missing path error=%v, want lock-lost", err)
+		}
+	})
+
+	t.Run("replaced", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), ".wal.lock")
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+		if err != nil { t.Fatal(err) }
+		if err := os.Remove(path); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(path, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+		if err := lock.verify(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+			t.Fatalf("verify replaced path error=%v, want lock-lost", err)
+		}
+		if err := lock.release(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+			t.Fatalf("release replaced path error=%v, want lock-lost", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil { t.Fatal(err) }
+		if string(data) != "replacement" { t.Fatalf("replacement path changed: %q", data) }
+	})
+}
