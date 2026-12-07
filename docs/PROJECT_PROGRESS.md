@@ -3963,3 +3963,11 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 
 - Push workflow run `47762668949` for P10-443 completed with failure across all five jobs. GitHub exposed neither job steps nor downloadable logs (BlobNotFound); root cause is unknown and must not be attributed to the code without evidence.
 - Exact-HEAD validation remains unresolved; overall project estimate remains approximately 38% (33–43%, low confidence).
+
+
+## 2026-12-07 P10-444 WAL Manifest parsing hardening
+
+- File-backed WAL Manifest loading now rejects duplicate JSON object keys recursively before decode and digest calculation. This closes a representation ambiguity at the boundary used by rotation intent's existing source/target Manifest digest checks.
+- Scope clarification recorded: process lock-recovery Journal and WAL rotation Intent are distinct durable records; no incorrect cross-link fields were added to the lock-recovery Journal.
+- Overall Go-M estimate remains approximately 38% (33–43%, low confidence); this is a focused persistence-integrity improvement, not a language-compatibility milestone.
+- Exact-HEAD formatting, compilation, focused/full tests, race detector, vet, and CI are unverified.
