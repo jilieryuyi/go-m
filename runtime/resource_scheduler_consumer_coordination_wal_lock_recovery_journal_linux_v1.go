@@ -101,10 +101,13 @@ func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (reso
 	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return journal, false, fmt.Errorf("WAL recovery journal identity is invalid")
 	}
+	if journal.QuarantineName != "" && filepath.Base(journal.QuarantineName) != journal.QuarantineName {
+		return journal, false, fmt.Errorf("WAL recovery journal quarantine name is invalid")
+	}
 	switch journal.Phase {
 	case "prepared":
 	case "quarantined", "original-removed", "complete":
-		if journal.QuarantineName == "" || filepath.Base(journal.QuarantineName) != journal.QuarantineName { return journal, false, fmt.Errorf("WAL recovery journal quarantine name is invalid") }
+		if journal.QuarantineName == "" { return journal, false, fmt.Errorf("WAL recovery journal quarantine name is required") }
 	default:
 		return journal, false, fmt.Errorf("WAL recovery journal phase %q is invalid", journal.Phase)
 	}
