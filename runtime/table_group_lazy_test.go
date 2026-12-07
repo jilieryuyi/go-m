@@ -753,3 +753,54 @@ func TestGroupLocalStreamingDoesNotRepeatAggregationAfterOutputRowBudgetFailure(
 		t.Fatalf("Next after final group = (ok=%t, err=%v), want EOF", ok, err)
 	}
 }
+
+
+func TestLazyGroupPlansOwnAggregationDependencySlices(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "key"}, {Name: "value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	inputColumns := []string{"value"}
+	aggregation := []TableAggregation{{
+		Name: "total",
+		InputColumns: inputColumns,
+		Function: FunctionValue(&NativeFunction{
+			Name: "sumGroup",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Implementation: func([]Value) (Value, error) { return NumberFromInt64(0), nil },
+		}),
+	}}
+
+	builders := []struct {
+		name string
+		build func() (*Table, error)
+	}{
+		{"global-lazy", func() (*Table, error) {
+			return source.GroupLazy([]string{"key"}, aggregation, GroupKindGlobal)
+		}},
+		{"local-streaming", func() (*Table, error) {
+			return source.GroupLocalStreaming([]string{"key"}, aggregation)
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			inputColumns[0] = "value"
+			grouped, err := builder.build()
+			if err != nil { t.Fatal(err) }
+			inputColumns[0] = "mutated-after-plan"
+			iterator, err := grouped.iteratorFactory()
+			if err != nil { t.Fatal(err) }
+			defer iterator.Close()
+			var retained []TableAggregation
+			switch typed := iterator.(type) {
+			case *groupLazyIterator:
+				retained = typed.aggregations
+			case *localGroupStreamingIterator:
+				retained = typed.aggregations
+			default:
+				t.Fatalf("iterator type = %T", iterator)
+			}
+			if len(retained) != 1 || len(retained[0].InputColumns) != 1 || retained[0].InputColumns[0] != "value" {
+				t.Fatalf("retained aggregation dependencies = %#v; want detached [value]", retained)
+			}
+		})
+	}
+}
