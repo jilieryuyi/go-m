@@ -423,3 +423,94 @@ func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListSliceAdaptersMatchFiniteAndDynamicLists(t *testing.T) {
+	tests := []struct {
+		name string
+		function string
+		args func(Value) []Value
+	}{
+		{name: "FirstN", function: "List.FirstN", args: func(v Value) []Value { return []Value{v, NumberFromInt64(3)} }},
+		{name: "Take", function: "List.Take", args: func(v Value) []Value { return []Value{v, NumberFromInt64(3)} }},
+		{name: "Skip", function: "List.Skip", args: func(v Value) []Value { return []Value{v, NumberFromInt64(2)} }},
+		{name: "RemoveFirstN", function: "List.RemoveFirstN", args: func(v Value) []Value { return []Value{v, NumberFromInt64(2)} }},
+		{name: "Range", function: "List.Range", args: func(v Value) []Value { return []Value{v, NumberFromInt64(1), NumberFromInt64(3)} }},
+	}
+	functions := listSliceFunctions()
+	finite := ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30), NumberFromInt64(40), NumberFromInt64(50))
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var implementation ContextualNativeImplementation
+			for _, function := range functions {
+				if function.Name == test.function { implementation = function.Contextual; break }
+			}
+			if implementation == nil { t.Fatalf("%s implementation not found", test.function) }
+			makeDynamic := func() Value {
+				generator := &listGeneratorData{}
+				generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					values := []int64{10, 20, 30, 40, 50}
+					if index >= int64(len(values)) { return Value{}, false, nil }
+					return NumberFromInt64(values[index]), true, nil
+				}
+				return Value{kind: KindList, listGenerator: generator}
+			}
+			eagerResult, err := implementation(test.args(finite), NewEvaluationContext())
+			if err != nil { t.Fatalf("finite adapter: %v", err) }
+			dynamicResult, err := implementation(test.args(makeDynamic()), NewEvaluationContext())
+			if err != nil { t.Fatalf("dynamic adapter: %v", err) }
+			readAll := func(value Value) []string {
+				t.Helper()
+				var got []string
+				for index := int64(0); index < 10; index++ {
+					item, readErr := value.ListItem(NewEvaluationContext(), index)
+					if errors.Is(readErr, ErrListIndexOutOfRange) { return got }
+					if readErr != nil { t.Fatalf("read item %d: %v", index, readErr) }
+					got = append(got, item.String())
+				}
+				t.Fatalf("result did not terminate within 10 items")
+				return nil
+			}
+			eagerItems, dynamicItems := readAll(eagerResult), readAll(dynamicResult)
+			if len(eagerItems) != len(dynamicItems) { t.Fatalf("length mismatch: finite=%v dynamic=%v", eagerItems, dynamicItems) }
+			for index := range eagerItems {
+				if eagerItems[index] != dynamicItems[index] { t.Fatalf("item %d mismatch: finite=%v dynamic=%v", index, eagerItems, dynamicItems) }
+			}
+		})
+	}
+}
+
+func TestListIteratorCloseIsIdempotentAndDoesNotCloseSharedGenerator(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 2 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	source := Value{kind: KindList, listGenerator: generator}
+	first, err := NewListIterator(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	second, err := NewListIterator(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if err := first.Close(); err != nil { t.Fatalf("first close: %v", err) }
+	if err := first.Close(); err != nil { t.Fatalf("second close: %v", err) }
+	if first.Remaining() != 0 { t.Fatalf("closed iterator remaining = %d, want 0", first.Remaining()) }
+	value, ok, err := second.Next()
+	if err != nil || !ok || value.String() != "1" { t.Fatalf("independent iterator = %s, ok=%v err=%v", value.String(), ok, err) }
+	if calls != 1 { t.Fatalf("generator calls = %d, want 1", calls) }
+}
+
+func TestListIteratorDynamicRemainingAndEOF(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 1 { return Value{}, false, nil }
+		return NumberFromInt64(7), true, nil
+	}
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got := iterator.Remaining(); got != -1 { t.Fatalf("dynamic remaining = %d, want -1", got) }
+	if _, ok, err := iterator.Next(); err != nil || !ok { t.Fatalf("first Next ok=%v err=%v", ok, err) }
+	if _, ok, err := iterator.Next(); err != nil || ok { t.Fatalf("EOF Next ok=%v err=%v", ok, err) }
+	if got := iterator.Remaining(); got != 0 { t.Fatalf("exhausted remaining = %d, want 0", got) }
+}
