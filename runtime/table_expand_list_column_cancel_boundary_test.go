@@ -51,7 +51,7 @@ func TestExpandListColumnRetainsSourceRowWhenReadCancelsConsumer(t *testing.T) {
 	if source.calls != 1 {
 		t.Fatalf("source calls after cancellation = %d, want 1", source.calls)
 	}
-	if iterator.hasPendingRow != true {
+	if !iterator.hasPendingRow {
 		t.Fatal("source row was not retained after cancellation")
 	}
 
