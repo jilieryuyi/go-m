@@ -38,17 +38,12 @@ func (it *distinctNestedTableCancelIterator) Close() error {
 
 func TestDistinctNestedLazyTableEqualityResumesAfterCancellation(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(7)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	var leftIterator *distinctNestedTableCancelIterator
 	left, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
-		host, cancel := context.WithCancel(context.Background())
-		_ = host
-		// The cancellation is installed below on the first iterator only.
-		iterator := &distinctNestedTableCancelIterator{row: nestedRow}
-		if leftIterator == nil {
-			_, cancelFirst := context.WithCancel(context.Background())
-			iterator.cancel = cancelFirst
-			leftIterator = iterator
-		}
+		iterator := &distinctNestedTableCancelIterator{row: nestedRow, cancel: cancel}
+		leftIterator = iterator
 		return iterator, nil
 	})
 	if err != nil {
@@ -79,39 +74,26 @@ func TestDistinctNestedLazyTableEqualityResumesAfterCancellation(t *testing.T) {
 	}
 	defer iterator.Close()
 
-	first, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok {
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("first row: ok=%t err=%v", ok, err)
 	}
-	if key, found := first.Field("key"); !found || key.Kind() != KindList {
-		t.Fatalf("first key=%v found=%t, want composite list", key, found)
-	}
 
-	// Use a dedicated host context for the second row. The lazy left iterator
-	// cancels it after returning its row; the structural comparison must retain
-	// that successful read while the opposite iterator observes cancellation.
-	host, cancel := context.WithCancel(context.Background())
-	// Replace the left table factory with one whose first traversal cancels the
-	// exact context used by this comparison.
-	_ = host
-	_ = cancel
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled nested comparison: ok=%t err=%v, want context.Canceled", ok, err)
+	}
 	if leftIterator == nil {
-		t.Fatal("left nested iterator was not opened during first Distinct row")
+		t.Fatal("nested left iterator factory was not called")
+	}
+	if leftIterator.closeCalls != 0 {
+		t.Fatalf("nested iterator closed during transient cancellation: calls=%d, want 0", leftIterator.closeCalls)
 	}
 
-	// The first stored key has not yet been traversed; force the second-row
-	// comparison under a cancellable context by using a fresh canceling iterator.
-	// Its callback is wired through the table factory's captured cancel below.
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
-		t.Fatalf("second distinct row: ok=%t err=%v; equal nested tables should be deduplicated", ok, err)
-	}
+	// The first nested row was already delivered and must remain buffered in
+	// the equality state. The retry resumes on a fresh context and deduplicates.
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
-		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+		t.Fatalf("retry after nested cancellation: ok=%t err=%v, want duplicate skipped", ok, err)
 	}
-	if leftIterator.closeCalls == 0 {
-		t.Fatal("nested left iterator was not closed after structural comparison")
-	}
-	if _, err := valuesEqualWithContext(leftKey, rightKey, NewEvaluationContext()); err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatalf("unexpected equality error: %v", err)
+	if leftIterator.closeCalls != 1 {
+		t.Fatalf("nested iterator Close calls=%d, want exactly 1", leftIterator.closeCalls)
 	}
 }
