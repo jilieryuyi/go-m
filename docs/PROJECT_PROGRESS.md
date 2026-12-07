@@ -1,3 +1,7 @@
+## P10-681 — Record.FieldOrDefault
+
+Added the missing Record.FieldOrDefault intrinsic with optional defaultValue, null-record handling, and correct distinction between absent fields and present fields whose value is null. Added lazy-field and invalid-argument regression coverage plus signature metadata assertions. StandardLibraryVersion is 92. Project-wide progress estimate remains approximately 38% (33–43%, low confidence); a single intrinsic addition is not enough evidence to revise the overall estimate.
+
 ## P10-680 — Record.Combine semantics
 
 Corrected Record.Combine so later records win on duplicate field names while the first occurrence determines field order. The result preserves lazy field thunks, and superseded values are not evaluated. Added regression tests for precedence, order, laziness, and invalid inputs. StandardLibraryVersion remains 91 because this is a semantic correction to an existing function. Overall progress estimate remains approximately 38% (33–43%, low confidence); one intrinsic correction does not justify changing the project-wide estimate.
