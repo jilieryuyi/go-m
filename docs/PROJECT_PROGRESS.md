@@ -1,3 +1,7 @@
+## P10-614 — Unify List.Sort callback admission
+
+Completed another pass over the remaining List/Table/Record callback call sites. List.Sort's interpreted unary key selector and binary comparer were still manually reserving callback tuple bytes before invoking M functions; replaced both paths with the shared budgeted M invocation helpers, preserving the existing error context and cancellation checks. This removes another pair of hand-maintained reserve/invoke sequences and keeps argument admission behavior consistent across List.Sort, List.Generate, Table and Record callbacks. Existing List.Sort budget-boundary regressions cover both callback arities. Exact-HEAD tests and CI diagnostics remain pending.
+
 ## P10-613 — Consolidate remaining callback budget paths
 
 Extended the budgeted invocation layer with a three-argument host callback helper and routed Record.TransformFields, Table matching-row equationCriteria (unary key selector and binary comparer), Table.Pivot aggregation, Table.ReplaceValue replacer, Table.TransformRows, and Table.TransformColumns through the common helpers. Added focused pre-invocation budget regressions for Record.TransformFields and both matching-row callback arities. Tightened the Table callback tests so their budget limit is placed immediately below the callback tuple reservation, rather than merely below the total cost observed during a successful run. Exact-HEAD tests remain pending.
