@@ -1,3 +1,7 @@
+## P10-766 — Cancellation precedence over permanent Table.View callback errors
+
+Centralized post-callback context inspection so consumer cancellation takes precedence over a simultaneous ordinary callback error. This prevents cancellation from being misclassified as permanent handler failure and hidden by local fallback. Added GetRows cancellation/error/retry coverage and a two-sided OnJoin test proving a canceled left callback prevents right callback dispatch and result publication. No API/dependency/StandardLibraryVersion change. Actions jobs still fail before steps/logs; local Go validation remains unexecuted.
+
 ## P10-765 — Table.View exact callback-budget boundary and context normalization
 
 Normalized nil EvaluationContext at callback invocation and operation dispatch so contextual handlers always receive a usable context and cancellation checks remain effective. Added an exact-budget OnJoin regression for one key-list slot plus five callback tuple slots; the callback must receive five arguments and a non-nil context, and its result is accepted at the exact limit. Together with P10-764 this covers zero-budget rejection and exact-boundary success. No API/dependency/StandardLibraryVersion change. Actions retry still fails all jobs immediately with no logs/steps; local Go validation remains unexecuted.
