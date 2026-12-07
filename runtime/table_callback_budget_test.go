@@ -407,3 +407,30 @@ func TestMatchingRowsDynamicCapacityBudgetPrecedesListDemand(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want criteria column reservation %d", got, columnBytes)
 	}
 }
+
+
+func TestMatchingRowsDynamicGrowthBudgetStopsBeforeNextEntry(t *testing.T) {
+	generatorCalls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatorCalls++
+		return mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(index + 1)}), true, nil
+	}
+	entries := Value{kind: KindList, listGenerator: generator}
+	columnBytes := int64(unsafe.Sizeof(""))
+	ruleBytes := int64(unsafe.Sizeof(matchingRowRule{}))
+	ctx := NewEvaluationContextWithLimits(nil, 10, columnBytes+ruleBytes)
+	_, err := prepareMatchingRowRulesFromList([]TableColumn{{Name: "id"}}, entries, TextValue("id"), false, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("dynamic rule preparation error = %v, want byte-limit error", err)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("list generator calls = %d, want 1; second growth reservation must precede second demand", generatorCalls)
+	}
+	if got := ctx.RowsConsumed(); got != 1 {
+		t.Fatalf("rows consumed = %d, want 1", got)
+	}
+	if got, want := ctx.BytesConsumed(), columnBytes+ruleBytes; got != want {
+		t.Fatalf("bytes consumed = %d, want %d", got, want)
+	}
+}
