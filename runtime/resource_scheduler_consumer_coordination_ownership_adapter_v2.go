@@ -376,6 +376,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) GetWALCommitS
 	if s == nil || s.store == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership adapter") }
 	if ctx == nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("nil v2 coordination ownership context") }
 	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return ResourceRecoveryTaskConsumerFencedEffect{}, false, err }
 	if groupID == "" || taskID == "" || sequence == 0 {
 		return ResourceRecoveryTaskConsumerFencedEffect{}, false, fmt.Errorf("WAL stream commit lookup identity and sequence must be non-zero")
 	}
