@@ -263,16 +263,10 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 	switch record.Phase {
 	case ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1:
 		if err := ctx.Err(); err != nil { return err }
-		ownerErr := verifyWALActiveCreationOwnerV1(absolute, record.ActiveFileName, record.ActiveCreationToken)
-		if ownerErr == nil {
-			// The sidecar has been opened as a verified regular file and its
-			// exact token checked. Lifecycle locks prevent a cooperating WAL
-			// process from replacing it between verification and unlink.
-			if err := os.Remove(ownerPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("unlink verified WAL active ownership sidecar: %w", err)
-			}
-		} else if !errors.Is(ownerErr, os.ErrNotExist) {
-			return fmt.Errorf("verify WAL ownership sidecar before unlink: %w", ownerErr)
+		// Recheck both token bytes and inode identity immediately before
+		// unlink. The lifecycle locks serialize all cooperating WAL actors.
+		if _, err := removeVerifiedWALActiveCreationOwnerV1(absolute, record.ActiveFileName, record.ActiveCreationToken); err != nil {
+			return fmt.Errorf("remove verified WAL ownership sidecar: %w", err)
 		}
 		// If the sidecar is already absent, this is the crash-replay window
 		// after unlink and before phase advancement. The tombstone is the
