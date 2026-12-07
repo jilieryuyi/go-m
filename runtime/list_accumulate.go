@@ -30,7 +30,7 @@ func listAccumulateValue(list, seed, accumulator Value, context *EvaluationConte
 		if !ok {
 			return state, nil
 		}
-		nextState, callErr := invokeHostFunction(accumulator, []Value{state, item}, context)
+		nextState, callErr := invokeHostFunctionWithBudgetedArgs2(accumulator, state, item, context, "List.Accumulate callback")
 		if callErr != nil {
 			return Value{}, fmt.Errorf("List.Accumulate accumulator item %d: %w", index, callErr)
 		}
