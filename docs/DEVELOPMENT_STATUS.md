@@ -1,3 +1,11 @@
+## P10-497 — Lazy List.Generate state machine
+
+- Registered and implemented `List.Generate` as a demand-driven state machine with optional selector support.
+- Initial state is evaluated on first demand; condition gates each emitted item; next-state evaluation is deferred until the following item is requested.
+- Transient cancellation and resource-budget failures preserve the pending state transition for retry; permanent callback failures terminate the generator.
+- Added focused regressions for basic generation, selector projection, empty output, invalid callbacks/condition values, deferred transitions, and callback error propagation.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified. No passing test claim is made.
+
 ## P10-483 — Budget type-check scratch allocations
 
 - Added pre-allocation byte reservations for Record type-check maps and closed-record scratch.
