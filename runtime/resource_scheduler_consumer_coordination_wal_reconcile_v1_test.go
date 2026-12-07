@@ -47,6 +47,15 @@ func TestInspectFileWALV1ReportsOrphansAndLockArtifactsWithoutMutation(t *testin
 	if len(report.OrphanWALFiles) != 1 || report.OrphanWALFiles[0] != "orphan-99.wal" {
 		t.Fatalf("unexpected orphan inventory: %+v", report.OrphanWALFiles)
 	}
+	if len(report.OrphanDetails) != 1 {
+		t.Fatalf("expected orphan inspection details, got %+v", report.OrphanDetails)
+	}
+	orphan := report.OrphanDetails[0]
+	if !orphan.RegularFile || !orphan.Decodable || !orphan.Complete || !orphan.Contiguous ||
+		orphan.FirstSequence != 99 || orphan.LastSequence != 99 || orphan.FrameCount != 1 {
+		t.Fatalf("valid orphan was not accurately classified: %+v", orphan)
+	}
+	if report.RotationIntentPresent { t.Fatal("unexpected rotation intent reported") }
 	if len(report.LockArtifacts) != 2 {
 		t.Fatalf("expected both lock artifacts, got %+v", report.LockArtifacts)
 	}
@@ -101,4 +110,54 @@ func TestInspectFileWALV1UsesAndReleasesReaderLease(t *testing.T) {
  if count!=0{t.Fatalf("inspection leaked %d reader leases",count)}
  if err:=os.WriteFile(filepath.Join(dir,resourceRecoveryTaskConsumerWALRetentionFenceNameV1),[]byte("held"),0600);err!=nil{t.Fatal(err)}
  if _,err:=InspectFileResourceRecoveryTaskConsumerWALV1(ctx,store,dir);!errors.Is(err,ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1){t.Fatalf("inspection ignored retention fence: %v",err)}
+}
+
+
+func TestInspectFileWALV1ClassifiesUnsafeAndIncompleteOrphanCandidates(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+
+	valid := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 7, Payload: []byte("seven")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 8, Payload: []byte("eight")},
+	)
+	if err := os.WriteFile(filepath.Join(dir, "orphan-valid.wal"), valid, 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "orphan-truncated.wal"), valid[:len(valid)-1], 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "orphan-corrupt.wal"), []byte("not a WAL frame"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json.tmp-recovery"), []byte("partial"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "wal.manifest.json.tmp-abandoned"), []byte("partial"), 0600); err != nil { t.Fatal(err) }
+	if err := os.Symlink(filepath.Join(dir, "orphan-valid.wal"), filepath.Join(dir, "orphan-link.wal")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	report, err := InspectFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir)
+	if err != nil { t.Fatal(err) }
+	if len(report.OrphanDetails) != 4 { t.Fatalf("expected four orphan classifications, got %+v", report.OrphanDetails) }
+	byName := make(map[string]ResourceRecoveryTaskConsumerWALOrphanInspectionV1)
+	for _, item := range report.OrphanDetails { byName[item.Name] = item }
+	good := byName["orphan-valid.wal"]
+	if !good.RegularFile || !good.Decodable || !good.Complete || !good.Contiguous || good.FrameCount != 2 {
+		t.Fatalf("valid orphan classification incorrect: %+v", good)
+	}
+	truncated := byName["orphan-truncated.wal"]
+	if !truncated.RegularFile || !truncated.Decodable || truncated.Complete || truncated.Issue == "" {
+		t.Fatalf("truncated orphan classification incorrect: %+v", truncated)
+	}
+	corrupt := byName["orphan-corrupt.wal"]
+	if !corrupt.RegularFile || corrupt.Decodable || corrupt.Issue == "" {
+		t.Fatalf("corrupt orphan classification incorrect: %+v", corrupt)
+	}
+	link := byName["orphan-link.wal"]
+	if link.RegularFile || link.Issue == "" {
+		t.Fatalf("symlink orphan was not rejected: %+v", link)
+	}
+	if len(report.TemporaryArtifacts) != 2 {
+		t.Fatalf("expected both abandoned temp artifacts, got %+v", report.TemporaryArtifacts)
+	}
+	// Classification is read-only: no candidate or temporary artifact is reclaimed.
+	for _, name := range []string{"orphan-valid.wal", "orphan-truncated.wal", "orphan-corrupt.wal", "orphan-link.wal", ".wal-rotation.intent.json.tmp-recovery", "wal.manifest.json.tmp-abandoned"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil { t.Fatalf("inspection removed candidate %s: %v", name, err) }
+	}
 }
