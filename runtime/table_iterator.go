@@ -1623,18 +1623,10 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 	if context == nil { return ErrEvaluationByteLimit }
 	if it.resourceReservation == nil {
 		it.resourceReservation = newRetainedByteReservation(context)
+	} else if err := it.resourceReservation.Transfer(context); err != nil {
+		return err
 	}
-	if it.resourceReservation.Context() == context {
-		if err := it.resourceReservation.Reserve(bytes); err != nil { return err }
-	} else {
-		oldBytes := it.resourceReservation.Bytes()
-		total := oldBytes + bytes
-		if total < oldBytes { return fmt.Errorf("Distinct retained resource size overflow") }
-		next := newRetainedByteReservation(context)
-		if err := next.Reserve(total); err != nil { return err }
-		it.resourceReservation.Release()
-		it.resourceReservation = next
-	}
+	if err := it.resourceReservation.Reserve(bytes); err != nil { return err }
 	if it.stats != nil {
 		delta := TableOperatorStats{}
 		switch kind {
