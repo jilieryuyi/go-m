@@ -136,7 +136,7 @@ func (it *fillUpTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	if it.sourceIterator != nil {
-		err := it.sourceIterator.Close()
+		err := invokeTableIteratorClose(it.sourceIterator)
 		it.sourceIterator = nil
 		it.closeErr = err
 	}
