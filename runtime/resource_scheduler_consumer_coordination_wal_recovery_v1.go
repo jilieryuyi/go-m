@@ -127,7 +127,7 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) RecoverAndCheckpoint(
 	ctx context.Context, streamID string, data []byte,
 ) (ResourceRecoveryTaskConsumerWALRecoveryReportV1, error) {
 	var report ResourceRecoveryTaskConsumerWALRecoveryReportV1
-	if streamID == "" { return report, fmt.Errorf("WAL checkpoint stream ID must not be empty") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return report, err }
 	if r != nil && r.Committer != nil && r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return report, fmt.Errorf("WAL committer stream ID %q does not match checkpoint stream %q", r.Committer.StreamID, streamID) }
 	if r == nil || r.Committer == nil || r.Committer.Coordination == nil || r.Resolver == nil {
 		return report, fmt.Errorf("incomplete WAL recovery configuration")
