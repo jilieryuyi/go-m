@@ -41,7 +41,7 @@ func TestInspectWALReaderLeasesV1ReportsValidMalformedAndNonRegularEntries(t *te
 		switch {
 		case entry.Name == filepath.Base(lease.path):
 			valid++
-			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessStartTicks == 0 {
+			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessStartTicks == 0 || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusRunningV1 {
 				t.Fatalf("live lease metadata was not parsed: %+v", entry)
 			}
 		case entry.Name == "reader-malformed.lease":
@@ -175,4 +175,28 @@ func TestParseWALReaderLeaseMetadataV1SupportsLegacyAndProcessIdentity(t *testin
   if err!=nil { t.Fatal(err) }
   if pid!=42 || created.IsZero() || ticks!=tc.want { t.Fatalf("got pid=%d created=%v ticks=%d",pid,created,ticks) }
  }) }
+}
+
+func TestLegacyWALReaderLeaseRemainsUnknownAndCountedV1(t *testing.T) {
+ dir:=t.TempDir()
+ readerDir:=filepath.Join(dir,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700); err!=nil { t.Fatal(err) }
+ legacy:=filepath.Join(readerDir,"reader-legacy.lease")
+ metadata:="pid=424242\ncreated_at="+time.Now().UTC().Format(time.RFC3339Nano)+"\n"
+ if err:=os.WriteFile(legacy,[]byte(metadata),0600); err!=nil { t.Fatal(err) }
+ report,err:=InspectFileResourceRecoveryTaskConsumerWALReaderLeasesV1(dir)
+ if err!=nil { t.Fatal(err) }
+ if len(report.Entries)!=1 { t.Fatalf("expected one legacy entry, got %+v",report.Entries) }
+ entry:=report.Entries[0]
+ if !entry.MetadataValid || entry.ProcessIdentityAvailable || entry.ProcessStatus!=resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 {
+  t.Fatalf("legacy lease must remain identity-unknown: %+v",entry)
+ }
+ gate,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil { t.Fatal(err) }
+ count,countErr:=gate.ReaderCount()
+ releaseErr:=gate.Release()
+ if countErr!=nil { t.Fatal(countErr) }
+ if releaseErr!=nil { t.Fatal(releaseErr) }
+ if count!=1 { t.Fatalf("legacy lease must remain counted fail-closed, got %d",count) }
+ if _,err:=os.Stat(legacy); err!=nil { t.Fatalf("legacy lease was unexpectedly removed: %v",err) }
 }
