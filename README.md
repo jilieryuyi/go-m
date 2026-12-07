@@ -1365,3 +1365,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-393 — Monotonic WAL rotation intent timestamps](docs/P10-393.md)
 
 - [P10-394 — Clock-rollback-safe WAL rotation recovery timestamps](docs/P10-394.md)
+
+- [P10-395 — Reject same-generation source Manifest rewrites during WAL recovery](docs/P10-395.md)
