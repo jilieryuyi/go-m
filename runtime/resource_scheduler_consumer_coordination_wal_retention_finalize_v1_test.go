@@ -275,3 +275,93 @@ func TestWALRetentionFinalizeV1PersistsIntentAnchorBeforeUnlink(t *testing.T) {
 		t.Fatalf("anchored prefix was not removed after anchor publication: %v", err)
 	}
 }
+
+
+func TestWALRetentionFinalizeV1RestartsAfterAnchorDurableBeforeUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("durable prefix before unlink"),
+	})
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "restart-anchor-prefix", FileName: "restart-anchor-prefix.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	// A corrupt on-disk copy makes finalization stop after publishing the
+	// Anchor but before unlink. The immutable intent retains the expected bytes.
+	if err := os.WriteFile(filepath.Join(dir, segment.FileName), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 2, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active-after-restart", ActiveFileName: "active-after-restart.wal",
+		ActiveFirstSequence: 2,
+	}
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	proof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+		StreamID: "stream", ThroughSequence: 1, VerifiedFrames: 1,
+		WALPrefixHash: [32]byte{0x31}, CheckpointRevision: 4,
+		SnapshotRevision: 5, ProofHash: [32]byte{0x32},
+	}
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 2, nil, now)
+	if err != nil { t.Fatal(err) }
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-restart-anchor-before-unlink",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		SourceManifestHash: [32]byte{0x21}, TargetManifestHash: targetHash,
+		CheckpointThroughSequence: 1, CheckpointRevision: 4, SnapshotRevision: 5,
+		ProofHash: proof.ProofHash, Anchor: anchor,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
+		t.Fatal("finalizer removed a segment whose bytes did not match immutable intent")
+	}
+	persistedAnchor, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
+	if err != nil { t.Fatalf("Anchor must be durable before attempted unlink: %v", err) }
+	if persistedAnchor != anchor { t.Fatalf("persisted Anchor mismatch: got %+v want %+v", persistedAnchor, anchor) }
+	if _, err := os.Stat(filepath.Join(dir, segment.FileName)); err != nil {
+		t.Fatalf("failed finalization removed or lost segment: %v", err)
+	}
+	persistedIntent, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if persistedIntent.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("intent advanced despite pre-unlink failure: %q", persistedIntent.Phase)
+	}
+
+	// Model process restart: discard the first store handle and reopen all
+	// durable state from the same directory before retrying finalization.
+	store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, segment.FileName), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+		t.Fatalf("restart retry did not finish the same retention transaction: %v", err)
+	}
+	persistedIntent, err = LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if persistedIntent.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("restart retry phase=%q, want committed", persistedIntent.Phase)
+	}
+	if got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir); err != nil || got != anchor {
+		t.Fatalf("restart changed durable Anchor: got=%+v err=%v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("verified prefix still exists after successful retry: %v", err)
+	}
+}
