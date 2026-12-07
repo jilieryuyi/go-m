@@ -5,6 +5,7 @@
 - Added retry regressions for initial, condition, and selector callbacks.
 - Added cancellation-after-initial-callback coverage: a value returned after host cancellation is not published, and a fresh consumer context can retry initialization.
 - Added concurrent adjacent-index reads from distinct consumer contexts; the regression asserts ordered publication and exactly-once initial/next callbacks.
+- Added terminal cleanup checks for false-condition exhaustion and permanent callback errors, verifying producer closures and transform metadata are released.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified; no passing test claim is made.
 
 ## P10-497 — Lazy List.Generate state machine
