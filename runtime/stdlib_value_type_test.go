@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"context"
 	"strings"
 	"errors"
@@ -1865,5 +1866,29 @@ func TestValueTypeTableScratchBytesOverflowAndBoundary(t *testing.T) {
 		if _, err := valueTypeTableScratchBytes(maxInt, maxInt); err == nil {
 			t.Fatal("overflowing schema scratch size was accepted")
 		}
+	}
+}
+
+
+func TestValueMatchesWideTableTypeUsesCompleteSchemaIndex(t *testing.T) {
+	const width = 256
+	columns := make([]TableColumn, width)
+	fields := make([]RecordField, width)
+	typeFields := make([]semantic.TypeField, width)
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	for i := 0; i < width; i++ {
+		name := fmt.Sprintf("column_%03d", i)
+		columns[i] = TableColumn{Name: name, TypeName: "number"}
+		fields[i] = RecordField{Name: name, Value: NumberFromInt64(int64(i))}
+		typeFields[i] = semantic.TypeField{Name: name, Type: number}
+	}
+	row, err := RecordValue(fields...)
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable(columns, []Value{row})
+	if err != nil { t.Fatal(err) }
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: typeFields}
+	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expected}, NewEvaluationContext())
+	if err != nil || !matches {
+		t.Fatalf("wide table type check = (%v, %v), want true, nil", matches, err)
 	}
 }
