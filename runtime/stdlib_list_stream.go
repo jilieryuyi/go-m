@@ -80,7 +80,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 			item, ok, nextErr := iterator.NextWithContext(context)
 			if nextErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, nextErr) }
 			if !ok { break }
-			result, callErr := invokeHostFunction(predicate, []Value{item}, context)
+			result, callErr := invokeHostFunctionWithBudgetedArg(predicate, item, context, "List.Select predicate")
 			if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr) }
 			keep, valid := result.Logical()
 			if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }
