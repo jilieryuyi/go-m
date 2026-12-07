@@ -965,3 +965,59 @@ func TestWALRecoveryJournalRejectsRecordedPhaseTimestampMutationV1(t *testing.T)
 		t.Fatal("accepted mutation of a previously recorded phase timestamp")
 	}
 }
+
+
+func TestWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
+	now := time.Now().UTC()
+	cases := []struct {
+		name string
+		phase string
+		quarantined time.Time
+		originalRemoved time.Time
+	}{
+		{name: "quarantined", phase: "quarantined", quarantined: now.Add(2 * time.Hour)},
+		{name: "original-removed", phase: "original-removed", quarantined: now.Add(time.Hour), originalRemoved: now.Add(2 * time.Hour)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+				Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+				OperationID: strings.Repeat("a", 32),
+				CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+				MetadataSHA256: strings.Repeat("b", 64),
+				PID: 4242, RecordedStartTicks: 100,
+				RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+				Phase: tc.phase,
+				QuarantineName: "events.wal.lock.quarantine." + strings.Repeat("c", 32),
+				QuarantinedAt: tc.quarantined,
+				OriginalRemovedAt: tc.originalRemoved,
+			}
+			path := filepath.Join(t.TempDir(), "lock.recovery.json")
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+				t.Fatal("writer accepted updated_at before a recorded phase timestamp")
+			}
+		})
+	}
+}
+
+func TestReadWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
+	now := time.Now().UTC()
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		OperationID: strings.Repeat("d", 32),
+		CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+		MetadataSHA256: strings.Repeat("e", 64),
+		PID: 4242, RecordedStartTicks: 100,
+		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase: "quarantined",
+		QuarantineName: "events.wal.lock.quarantine." + strings.Repeat("f", 32),
+		QuarantinedAt: now.Add(2 * time.Hour),
+	}
+	data, err := json.Marshal(journal)
+	if err != nil { t.Fatal(err) }
+	path := filepath.Join(t.TempDir(), "lock.recovery.json")
+	if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+	if _, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path); err == nil || found {
+		t.Fatalf("reader accepted updated_at before recorded phase timestamp: found=%v err=%v", found, err)
+	}
+}
