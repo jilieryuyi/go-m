@@ -6812,5 +6812,6 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 - [x] Preserve fail-closed checks for every present tombstone: SidecarRemoved phase, exact Manifest generation/name/digest, and absent ownership sidecar.
 - [x] Add a regression that retires a real committed rotation tombstone, repeats retirement, and verifies the authoritative Manifest digest is unchanged.
 - [x] Add a two-process retirement race with a parent-controlled readiness/release barrier and Manifest digest assertions.
-- [ ] Extend subprocess coverage to crash/restart at each cleanup durability boundary from P10-464.
+- [x] Add a fresh-process restart regression for unlink-before-directory-sync/phase-advance using the public cleanup executor.
+- [ ] Extend subprocess coverage to the remaining cleanup durability boundaries and injected directory-sync failures.
 - [ ] Run gofmt, focused cleanup tests, full tests, race detector, vet, and exact-HEAD CI.
