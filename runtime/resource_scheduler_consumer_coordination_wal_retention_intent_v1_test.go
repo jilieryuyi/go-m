@@ -185,3 +185,33 @@ func TestWALRetentionIntentV1ManifestDigestPairValidation(t *testing.T) {
 		t.Fatalf("intent with paired manifest digests rejected: %v", err)
 	}
 }
+
+
+func TestWALRetentionIntentV1AnchorIsPartOfImmutableIdentity(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := validWALRetentionIntentForTestV1()
+	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: intent.StreamID, ThroughSequence: intent.CheckpointThroughSequence,
+		WALPrefixHash: [32]byte{8}, CheckpointRevision: intent.CheckpointRevision,
+		SnapshotRevision: intent.SnapshotRevision, ManifestGeneration: intent.TargetManifestGeneration,
+		CreatedAt: intent.CreatedAt,
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	intent.Anchor = anchor
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatalf("save anchored intent: %v", err)
+	}
+	tampered := intent
+	tampered.Anchor.WALPrefixHash = [32]byte{9}
+	tampered.Anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(tampered.Anchor)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, tampered); err == nil {
+		t.Fatal("retention intent accepted a different anchor under the same transaction identity")
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Anchor != anchor {
+		t.Fatalf("persisted immutable anchor changed: got %+v want %+v", got.Anchor, anchor)
+	}
+}
