@@ -194,3 +194,52 @@ func TestRecoverWALLockV1ResumesAfterFinalDirectorySyncFailure(t *testing.T) {
 	if err!=nil{t.Fatalf("retry after original unlink: %v",err)}
 	if retried!=quarantine{t.Fatalf("retry quarantine=%q original=%q",retried,quarantine)}
 }
+
+func TestRecoverWALLockV1WritesDurablePhaseJournal(t *testing.T) {
+	dir:=t.TempDir()
+	path:=filepath.Join(dir,"events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
+	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
+	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
+	if err!=nil{t.Fatal(err)}
+	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
+	if err!=nil{t.Fatal(err)}
+	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
+	journal,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err!=nil{t.Fatal(err)}
+	if !found{t.Fatal("recovery journal not found")}
+	if journal.Phase!="complete"{t.Fatalf("journal phase=%q want complete",journal.Phase)}
+	if journal.QuarantineName!=filepath.Base(quarantine){t.Fatalf("journal quarantine=%q want %q",journal.QuarantineName,filepath.Base(quarantine))}
+	if journal.MetadataSHA256!=report.MetadataSHA256 || journal.PID!=report.PID || journal.RecordedStartTicks!=report.RecordedStartTicks || journal.RecordedBootID!=report.RecordedBootID {
+		t.Fatal("journal identity differs from inspected lock identity")
+	}
+}
+
+func TestWALRecoveryJournalRejectsSymlinkAndMalformedContent(t *testing.T) {
+	dir:=t.TempDir()
+	target:=filepath.Join(dir,"target")
+	if err:=os.WriteFile(target,[]byte("not a journal"),0600);err!=nil{t.Fatal(err)}
+	link:=filepath.Join(dir,"journal-link")
+	if err:=os.Symlink(target,link);err==nil{
+		if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(link);err==nil{t.Fatal("symlink journal was accepted")}
+	}
+	bad:=filepath.Join(dir,"bad-journal")
+	if err:=os.WriteFile(bad,[]byte("{\"version\":1,\"unexpected\":true}"),0600);err!=nil{t.Fatal(err)}
+	if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(bad);err==nil{t.Fatal("journal with unknown fields was accepted")}
+}
+
+func TestWALRecoveryJournalPreparedPhaseAllowsNoQuarantine(t *testing.T) {
+	path:=filepath.Join(t.TempDir(),"journal")
+	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:"0123456789abcdef",
+		PID:4242,
+		RecordedStartTicks:100,
+		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:"prepared",
+	}
+	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err!=nil{t.Fatal(err)}
+	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err!=nil{t.Fatal(err)}
+	if !found || got.Phase!="prepared" || got.QuarantineName!=""{t.Fatalf("unexpected prepared journal: %+v found=%v",got,found)}
+}
