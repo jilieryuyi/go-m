@@ -381,3 +381,29 @@ func TestMatchingRowsReservesReplacementInputSlotBeforeNormalization(t *testing.
 		t.Fatalf("bytes consumed before rejected replacement input slot = %d, want %d", got, want)
 	}
 }
+
+
+func TestMatchingRowsDynamicCapacityBudgetPrecedesListDemand(t *testing.T) {
+	generatorCalls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatorCalls++
+		return mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(index + 1)}), true, nil
+	}
+	entries := Value{kind: KindList, listGenerator: generator}
+	columnBytes := int64(unsafe.Sizeof(""))
+	ctx := NewEvaluationContextWithLimits(nil, 10, columnBytes)
+	_, err := prepareMatchingRowRulesFromList([]TableColumn{{Name: "id"}}, entries, TextValue("id"), false, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("dynamic rule preparation error = %v, want byte-limit error", err)
+	}
+	if generatorCalls != 0 {
+		t.Fatalf("list generator calls = %d, want 0 before rule capacity reservation", generatorCalls)
+	}
+	if got := ctx.RowsConsumed(); got != 0 {
+		t.Fatalf("rows consumed = %d, want 0 before list demand", got)
+	}
+	if got := ctx.BytesConsumed(); got != columnBytes {
+		t.Fatalf("bytes consumed = %d, want criteria column reservation %d", got, columnBytes)
+	}
+}
