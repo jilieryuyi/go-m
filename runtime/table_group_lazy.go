@@ -153,8 +153,7 @@ func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggrega
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
 	keyCopy := append([]string(nil), keys...)
-	aggregationCopy := append([]TableAggregation(nil), aggregations...)
-	for i := range aggregationCopy { aggregationCopy[i].InputColumns = append([]string(nil), aggregationCopy[i].InputColumns...) }
+	aggregationCopy := cloneTableAggregations(aggregations)
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind, comparer: comparer}, nil
 	})
@@ -178,6 +177,17 @@ func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggrega
 }
 
  
+// cloneTableAggregations snapshots aggregation descriptors and their nested
+// dependency slices. Lazy grouping plans retain these descriptors beyond the
+// call that creates them, so they must not alias caller-owned backing arrays.
+func cloneTableAggregations(aggregations []TableAggregation) []TableAggregation {
+	cloned := append([]TableAggregation(nil), aggregations...)
+	for i := range cloned {
+		cloned[i].InputColumns = append([]string(nil), aggregations[i].InputColumns...)
+	}
+	return cloned
+}
+
 // GroupLocalStreaming returns a bounded-state streaming implementation of
 // contiguous grouping. It buffers only the active group and one lookahead row.
 // Unlike GroupLazy, it can emit the first group before consuming the full input.
@@ -201,7 +211,10 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
 	keyCopy := append([]string(nil), keys...)
-	aggregationCopy := append([]TableAggregation(nil), aggregations...)
+	// Plans outlive the caller's argument slices. Take ownership of nested
+	// aggregation dependency lists just as GroupLazy does, so caller mutation
+	// cannot rewrite retained plan metadata after construction.
+	aggregationCopy := cloneTableAggregations(aggregations)
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
