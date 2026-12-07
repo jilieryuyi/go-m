@@ -29014,3 +29014,13 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Transient cancellation/budget failures preserve retryability; permanent failures are memoized.
 - Added regression coverage for laziness, canceled length discovery, suffix order, EOF, and permanent source failure.
 - Local gofmt, Go tests, race, and vet remain unverified.
+
+
+## P10-511 — Retryable dynamic RemoveLastN count views
+
+- Dynamic count-based `List.RemoveLastN` now defers length discovery until demand, matching the demand boundary used by count-based `List.LastN`.
+- Cancellation/deadline/budget failures during length discovery and retained-prefix item reads remain retryable; permanent failures are memoized.
+- Added post-operation cancellation checkpoints so a successful length/item result is not published across a canceled consumer boundary.
+- Added lazy-construction/cancellation-retry and permanent-error memoization regressions in `runtime/stdlib_list_lastn_retry_test.go`.
+- Implementation commit `35ff33aa40ebd73c6d7f974f6a3c36ff0f2a29f8`; test commit `41c378050e1c87bed10326fe5356cd01492ace27`; milestone doc commit recorded separately.
+- Local gofmt, focused/full tests, race, and vet were not run. Exact-HEAD CI must be checked; no passing test claim is made.
