@@ -1,3 +1,11 @@
+## P10-714 — Composite probe-cache reservation retry
+
+- Added a regression proving that a composite probe-cache reservation failure under a one-byte-short evaluation budget is retryable.
+- The failed attempt must preserve the pending probe key, publish no partial cache slices or reservation token, retain zero bytes, and avoid forcing lazy key fields.
+- Retrying with an exact-size budget must publish the full cache shape and release the complete reservation when cleared.
+- No runtime behavior, public API, or StandardLibraryVersion changed.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, benchmarks, and GitHub Actions have not been run in this session; no passing result is claimed.
+
 ## P10-694 — LeftSemi semantics for NestedJoin
 
 - Extended Table.NestedJoin to accept JoinKind.LeftSemi. Because NestedJoin is left-anchored, this kind keeps only left rows with at least one match and retains all matching right rows in the nested output column.
