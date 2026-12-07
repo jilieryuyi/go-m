@@ -1,6 +1,6 @@
 ## P10-689 — Early cancellation for Table transform argument parsing
 
-Added preflight cancellation checks to Table.TransformColumns and Table.TransformColumnTypes before operation-list inspection, plus a second check after workspace reservation and before snapshot materialization. Added direct regressions for pre-cancelled contexts and zero budget consumption. This closes a gap where a cancelled evaluation could still inspect and materialize a large argument list. No public intrinsic or compatibility version changed. Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+Added preflight cancellation checks to Table.TransformColumns and Table.TransformColumnTypes before operation-list inspection, plus a second check after workspace reservation and before snapshot materialization. Added direct regressions for pre-cancelled contexts and zero budget consumption. This closes a gap where a cancelled evaluation could still inspect and materialize a large argument list. No public intrinsic or compatibility version changed. The exact-HEAD Actions run created five jobs, all of which failed before exposing any executed steps (steps=null); no source-level diagnostic was produced. Local execution was unavailable because the environment could not resolve github.com. gofmt, focused/full tests, race, vet, and fuzz remain unverified.
 
 ## P10-688 — Table.TransformColumnTypes nested argument budget regressions
 
