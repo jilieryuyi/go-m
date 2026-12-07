@@ -284,11 +284,13 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	// Materialization owns this cursor. Release its list and evaluation-context
 	// references on success, cancellation, budget failure, or producer error.
 	defer iterator.Close()
-	result := make([]Value, 0, int(length))
+	result := make([]Value, 0)
 	for {
 		item, ok, nextErr := iterator.Next()
 		if nextErr != nil { return nil, nextErr }
 		if !ok { break }
+		result, err = growBudgetedValueSlice(result, context, "Value.ListWithContext")
+		if err != nil { return nil, err }
 		result = append(result, item)
 	}
 	return result, nil
