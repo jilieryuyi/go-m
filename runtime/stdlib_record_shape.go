@@ -67,8 +67,8 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	return lazyRecordValue(out), nil
 }
 
-// recordSelectFields selects fields in the order requested by the caller.
-// Duplicate or missing names are errors; selected field thunks remain lazy.
+// recordSelectFields preserves input order while selecting requested fields.
+// Duplicate or missing names are errors under MissingField.Error.
 func recordSelectFields(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 2 {
 		return Value{}, fmt.Errorf("Record.SelectFields requires record and fields")
@@ -148,6 +148,14 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err)
 	}
+	// M accepts either a single {oldName, newName} pair or a list of pairs.
+	if len(pairs) == 2 {
+		_, firstIsText := pairs[0].Text()
+		_, secondIsText := pairs[1].Text()
+		if firstIsText && secondIsText {
+			pairs = []Value{args[1]}
+		}
+	}
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RenameFields record: %w", err)
@@ -172,6 +180,10 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		if !oldOK || !newOK {
 			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
 		}
+		if _, duplicate := renamed[oldName]; duplicate {
+			return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName)
+		}
+		renamed[oldName] = struct{}{}
 		fieldIndex, found := index[oldName]
 		if !found {
 			switch policy {
@@ -184,10 +196,6 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 				return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName)
 			}
 		}
-		if _, duplicate := renamed[oldName]; duplicate {
-			return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName)
-		}
-		renamed[oldName] = struct{}{}
 		fields[fieldIndex].Name = newName
 	}
 	outputNames := make(map[string]struct{}, len(fields))
