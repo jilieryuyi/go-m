@@ -116,20 +116,20 @@ func TestListPositionOfAnyRequestedKeyStorageChargesReplacementArrays(t *testing
 }
 
 
-func TestListPositionOfAnyAllResultsChargeBackingArrayGrowth(t *testing.T) {
+func TestListPositionScanAllResultsChargeBackingArrayGrowth(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	result, err := listPositionOfAnyValue(
+	result, err := listScanMatchingPositions(
 		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
-		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
-		NumberFromInt64(2),
-		NullValue(),
+		2,
+		"test PositionOf",
 		context,
+		func(Value) (bool, error) { return true, nil },
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := materializedListString(t, result); got != "{0, 1, 2}" {
-		t.Fatalf("PositionOfAny All = %s, want {0, 1, 2}", got)
+		t.Fatalf("Position scan All = %s, want {0, 1, 2}", got)
 	}
 	wantGrowth := int64(1+2+4) * int64(unsafe.Sizeof(Value{}))
 	if got := context.BytesConsumed(); got < wantGrowth {
@@ -137,21 +137,21 @@ func TestListPositionOfAnyAllResultsChargeBackingArrayGrowth(t *testing.T) {
 	}
 }
 
-func TestListPositionOfAnyAllResultsRejectUnbudgetedBackingArrayGrowth(t *testing.T) {
+func TestListPositionScanAllResultsRejectUnbudgetedBackingArrayGrowth(t *testing.T) {
 	valueSize := int64(unsafe.Sizeof(Value{}))
 	// Two logical output slots can be reserved, but the second replacement
 	// array cannot fit. The operation must fail before allocating that array.
 	limit := int64(24) + valueSize + int64(24) + 2*valueSize - 1
 	context := NewEvaluationContextWithLimits(nil, 100, limit)
-	_, err := listPositionOfAnyValue(
+	_, err := listScanMatchingPositions(
 		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
-		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
-		NumberFromInt64(2),
-		NullValue(),
+		2,
+		"test PositionOf",
 		context,
+		func(Value) (bool, error) { return true, nil },
 	)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("PositionOfAny All error = %v, want byte-limit error", err)
+		t.Fatalf("Position scan All error = %v, want byte-limit error", err)
 	}
 	if got := context.BytesConsumed(); got != int64(48)+valueSize {
 		t.Fatalf("charged bytes before rejected growth = %d, want %d", got, int64(48)+valueSize)
