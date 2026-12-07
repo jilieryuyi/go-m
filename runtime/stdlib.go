@@ -1102,6 +1102,8 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Text.ToList": {[]string{"text"}, "list"},
 		"Text.Reverse": {[]string{"text"}, "text"},
 		"Text.From": {[]string{"any", "any"}, "text"},
+		"List.ContainsAll": {[]string{"list", "list", "any"}, "logical"},
+		"List.ContainsAny": {[]string{"list", "list", "any"}, "logical"},
 		"Record.Field": {[]string{"record", "text"}, "any"},
 		"Record.HasFields": {[]string{"record", "any"}, "logical"},
 		"Record.FieldNames": {[]string{"record"}, "list"},
