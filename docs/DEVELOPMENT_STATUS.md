@@ -1,3 +1,9 @@
+## P2-04 — Generalized identifier source fidelity
+
+- Added a regression fixture for digit-prefixed, dotted, and reserved-keyword generalized record field names.
+- Verifies exact spelling preservation, the Generalized AST marker, and half-open source spans against the original source bytes.
+- Exact-HEAD CI and local Go test execution remain unverified; this is targeted coverage, not full grammar acceptance.
+- See [P2-04](P2-04.md).
 ## P10-399 — Unified WAL lifecycle fencing for rotation-intent retirement
 
 - Public committed-rotation-intent retirement now acquires the same retention fence → reader gate → rotation lock sequence used by other WAL lifecycle mutations.
