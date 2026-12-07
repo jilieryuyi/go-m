@@ -275,9 +275,12 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				if !hasPendingList {
 					candidate, ok, nextErr := outer.NextWithContext(callContext)
 					if nextErr != nil {
-						return Value{}, false, fmt.Errorf("List.Union input %d: %w", outerIndex, nextErr)
+						wrapped := fmt.Errorf("List.Union input %d: %w", outerIndex, nextErr)
+						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 					}
 					if !ok {
+						if closeErr := finishListStreamIterators(&outer, &inner, nil, "List.Union"); closeErr != nil { return Value{}, false, closeErr }
 						return Value{}, false, nil
 					}
 					pendingList = candidate
@@ -286,7 +289,8 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				var listErr error
 				inner, listErr = NewListIterator(pendingList, callContext)
 				if listErr != nil {
-					return Value{}, false, fmt.Errorf("List.Union input %d: %w", outerIndex, listErr)
+					wrapped := fmt.Errorf("List.Union input %d: %w", outerIndex, listErr)
+					return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 				}
 				pendingList = Value{}
 				hasPendingList = false
@@ -296,10 +300,14 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			if !hasPending {
 				item, ok, nextErr := inner.NextWithContext(callContext)
 				if nextErr != nil {
-					return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex, nextErr)
+					wrapped := fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex, nextErr)
+					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 				}
 				if !ok {
-					inner = nil
+					if closeErr := finishListStreamIterator(&inner, nil, "List.Union inner"); closeErr != nil {
+						return Value{}, false, finishListStreamIterators(&outer, nil, closeErr, "List.Union")
+					}
 					continue
 				}
 				pending = item
@@ -312,7 +320,9 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			}
 			duplicate, compareErr := seen.contains(pending, callContext, &compared)
 			if compareErr != nil {
-				return Value{}, false, fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
+				wrapped := fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
+				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 			}
 			if duplicate {
 				pending = Value{}
@@ -325,13 +335,16 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				}
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
-					return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
+					wrapped := fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
+					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Union input %d item %d", outerIndex-1, innerIndex-1)); err != nil {
-				return Value{}, false, err
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, finishListStreamIterators(&outer, &inner, err, "List.Union")
 			}
 			result := pendingSnapshot
 			pending = Value{}
