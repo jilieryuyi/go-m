@@ -6,6 +6,7 @@ import (
  "io"
  "os"
  "path/filepath"
+ "strings"
 )
 
 type ResourceRecoveryTaskConsumerWALReaderLeaseReapReportV1 struct {
@@ -57,6 +58,7 @@ func ReapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesV1(directory strin
 
 func reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,name string) (d ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1,removed bool,retErr error) {
  d.Name=name
+ if !strings.HasPrefix(name,"reader-") || !strings.HasSuffix(name,".lease") { d.MetadataIssue="entry name is not a reader lease"; return d,false,nil }
  path:=filepath.Join(readerDir,name)
  info,err:=os.Lstat(path)
  if err!=nil {
