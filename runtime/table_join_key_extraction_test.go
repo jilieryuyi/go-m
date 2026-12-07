@@ -44,19 +44,6 @@ func TestTableRowKeyReportsMissingColumn(t *testing.T) {
 }
 
 
-func TestTableRowKeyValuesSnapshotCompositeFallback(t *testing.T) {
-	row, err := RecordValue(
-		RecordField{Name: "id", Value: NumberFromInt64(7)},
-		RecordField{Name: "region", Value: ListValue(TextValue("apac"), NumberFromInt64(3))},
-	)
-	if err != nil { t.Fatal(err) }
-	values, err := tableRowKeyValues(row, []string{"id", "region"}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if len(values) != 2 { t.Fatalf("key values length=%d, want 2", len(values)) }
-	if got, _ := values[0].Number(); got.RatString() != "7" { t.Fatalf("first key=%s, want 7", got.RatString()) }
-	if got, ok := values[1].ListLength(); !ok || got != 2 { t.Fatalf("composite key list length=(%d, %t), want (2, true)", got, ok) }
-}
-
 
 func TestStreamJoinFallbackProbeKeySnapshotReleasesReservation(t *testing.T) {
 	iterator := &streamJoinIterator{}
@@ -68,4 +55,42 @@ func TestStreamJoinFallbackProbeKeySnapshotReleasesReservation(t *testing.T) {
 	if iterator.fallbackLeftKeyValues != nil { t.Fatal("fallback probe key values were retained after clear") }
 	if iterator.fallbackLeftKeyValuesReservation != nil { t.Fatal("fallback key reservation token was retained after clear") }
 	if got := reservation.Bytes(); got != 0 { t.Fatalf("reservation bytes=%d, want 0", got) }
+}
+
+
+func TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation(t *testing.T) {
+	leftLaterCalls := 0
+	rightLaterCalls := 0
+	left := Value{kind: KindRecord,
+		lazyFields: []LazyRecordField{
+			{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return ListValue(NumberFromInt64(1)), nil })},
+			{Name: "later", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { leftLaterCalls++; return NumberFromInt64(10), nil })},
+		},
+		lazyRecordIndex: map[string]int{"first": 0, "later": 1},
+	}
+	right := Value{kind: KindRecord,
+		lazyFields: []LazyRecordField{
+			{Name: "key1", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return ListValue(NumberFromInt64(2)), nil })},
+			{Name: "key2", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { rightLaterCalls++; return NumberFromInt64(10), nil })},
+		},
+		lazyRecordIndex: map[string]int{"key1": 0, "key2": 1},
+	}
+	iterator := &streamJoinIterator{
+		currentLeft: left, leftKeys: []string{"first", "later"},
+		rightKeys: []string{"key1", "key2"}, leftKeyPending: true,
+		fallbackRows: []int{0}, buckets: map[string][]int{},
+	}
+	ctx := NewEvaluationContext()
+	if err := iterator.prepareLeftKey(ctx); err != nil { t.Fatal(err) }
+	if leftLaterCalls != 0 { t.Fatalf("later left key forced during preparation: %d", leftLaterCalls) }
+	if len(iterator.fallbackLeftKeyValues) != 2 || iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
+		t.Fatal("preparation eagerly populated composite key cache")
+	}
+	equal, err := iterator.compareFallbackCandidate(right, ctx)
+	if err != nil { t.Fatal(err) }
+	if equal { t.Fatal("different first composite key unexpectedly matched") }
+	if leftLaterCalls != 0 || rightLaterCalls != 0 {
+		t.Fatalf("later keys evaluated after first-key mismatch: left=%d right=%d", leftLaterCalls, rightLaterCalls)
+	}
+	iterator.clearFallbackLeftKeyValues()
 }
