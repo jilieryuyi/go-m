@@ -28944,3 +28944,10 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Implementation is unchanged in this batch; this is executable regression coverage for the P10-500 runtime surface.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified. No passing result is claimed.
 - Follow-up: cancellation-after-predicate callback-count tests and `List.RemoveLastN` suffix-scan cancellation/budget-retry coverage.
+
+## P10-502 — Retryable predicate suffix removal
+
+- `List.RemoveLastN` predicate overload now performs suffix discovery through a demand-driven generator.
+- Successful predicate decisions survive cancellation; retries resume without repeating completed callbacks.
+- Added callback-count regression coverage for cancellation immediately after a successful predicate result.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI remain unverified.
