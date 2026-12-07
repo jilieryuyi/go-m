@@ -421,13 +421,13 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
-		const valueHeaderBytes int64 = 24
-		if int64(len(it.leftKeys)) > int64(^uint64(0)>>1)/valueHeaderBytes {
-			return fmt.Errorf("Table.Join left row %d composite key snapshot size overflow", it.leftIndex-1)
+		const cacheEntryBytes int64 = 32
+		if int64(len(it.leftKeys)) > int64(^uint64(0)>>1)/cacheEntryBytes {
+			return fmt.Errorf("Table.Join left row %d composite key cache size overflow", it.leftIndex-1)
 		}
 		reservation := newRetainedByteReservation(ctx)
-		if reserveErr := reservation.Reserve(int64(len(it.leftKeys)) * valueHeaderBytes); reserveErr != nil {
-			return fmt.Errorf("Table.Join left row %d composite key snapshot: %w", it.leftIndex-1, reserveErr)
+		if reserveErr := reservation.Reserve(int64(len(it.leftKeys)) * cacheEntryBytes); reserveErr != nil {
+			return fmt.Errorf("Table.Join left row %d composite key cache: %w", it.leftIndex-1, reserveErr)
 		}
 		// Allocate cache slots only. Later key fields must remain lazy until
 		// candidate comparison reaches them, preserving left-to-right
