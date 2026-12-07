@@ -15,6 +15,8 @@ import (
 // It does not itself authorize deletion or truncation.
 type ResourceRecoveryTaskConsumerWALRetentionProofV1 struct {
 	StreamID string
+	WALInstanceID string
+	WALPath string
 	ThroughSequence uint64
 	VerifiedFrames uint64
 	WALPrefixHash [32]byte
@@ -134,12 +136,21 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	if err := ctx.Err(); err != nil { return proof, err }
 	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil { return proof, err }
 	if r.Committer.StreamID != "" && r.Committer.StreamID != streamID { return proof, fmt.Errorf("WAL committer stream ID %q does not match proof stream %q", r.Committer.StreamID, streamID) }
+	if err := validateResourceRecoveryTaskConsumerWALRecoveryBindingV1(ctx, r.Committer); err != nil {
+		return proof, fmt.Errorf("validate WAL retention proof file identity: %w", err)
+	}
 
 	reader, ok := r.Committer.Coordination.(resourceRecoveryTaskConsumerCoordinationSnapshotReaderV1)
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
 	snapshot, err := reader.LoadSnapshot(ctx)
 	if err != nil { return proof, err }
 	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
+	stream, streamExists := snapshot.WALStreams[streamID]
+	if r.Committer.WALInstanceID != "" {
+		if !streamExists || stream.WALInstanceID != r.Committer.WALInstanceID || stream.WALPath != r.Committer.WALPath {
+			return proof, fmt.Errorf("WAL retention proof file identity does not match the registered stream")
+		}
+	}
 	checkpoint, ok := snapshot.WALCheckpoints[streamID]
 	if !ok { return proof, fmt.Errorf("WAL stream %q has no committed checkpoint", streamID) }
 	if checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision {
@@ -205,6 +216,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 
 	proof = ResourceRecoveryTaskConsumerWALRetentionProofV1{
 		StreamID: streamID,
+		WALInstanceID: r.Committer.WALInstanceID,
+		WALPath: r.Committer.WALPath,
 		ThroughSequence: checkpoint.ThroughSequence,
 		VerifiedFrames: verified,
 		WALPrefixHash: checkpoint.WALPrefixHash,
