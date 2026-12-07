@@ -298,10 +298,22 @@ func tableViewApplyJoin(left, right *Table, leftKeys, rightKeys []string, kind J
 		return result, true, nil
 	}
 
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Do not start local schema/fallback work for a consumer that has already
+	// been canceled. The fallback may itself force lazy inputs, so check again
+	// before dispatching a handler if that preparation canceled the consumer.
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	// The output schema is determined by the local join implementation. Build
 	// it before invoking a handler so handler output can be checked exactly.
 	expected, err := fallback()
 	if err != nil { return nil, err }
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if left != nil && left.viewHandlers != nil && left.viewHandlers.onJoin.Kind() == KindFunction {
 		handled, ok, handlerErr := attempt(left, 0, leftKeys, expected.columns)
 		if handlerErr != nil { return nil, handlerErr }
