@@ -1,12 +1,13 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 )
 
 // listPositionOfAnyValue returns positions of source items matching any
 // requested value. Requested values and their equation keys are prepared once.
-func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, context *EvaluationContext) (Value, error) {
+func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, context *EvaluationContext) (result Value, resultErr error) {
 	const operation = "List.PositionOfAny"
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("%s list: %w", operation, ErrTypeMismatch)
@@ -25,24 +26,54 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 	if err != nil {
 		return Value{}, err
 	}
-	wanted, err := values.ListWithContext(context)
+
+	// Prepare selected keys directly from the iterator. This avoids holding
+	// both a materialized values slice and a second key slice at the same time.
+	// Every replacement backing array is reserved before allocation.
+	requested, err := NewListIterator(values, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("%s values: %w", operation, err)
 	}
-	if len(wanted) == 0 {
-		return NumberFromInt64(-1), nil
-	}
-
-	wantedKeys := make([]Value, len(wanted))
-	allScalarKeys := comparer.Kind() != KindFunction
-	for i, target := range wanted {
-		wantedKeys[i], err = listSelectEquationKey(target, keySelector, context, operation)
-		if err != nil {
-			return Value{}, fmt.Errorf("%s values item %d: %w", operation, i, err)
+	defer func() {
+		if closeErr := requested.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("%s values iterator close: %w", operation, closeErr))
 		}
-		if _, ok := scalarListValueKey(wantedKeys[i]); !ok {
+	}()
+
+	wantedKeys := make([]Value, 0)
+	allScalarKeys := comparer.Kind() != KindFunction
+	for itemIndex := int64(0); ; itemIndex++ {
+		target, ok, nextErr := requested.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("%s values item %d: %w", operation, itemIndex, nextErr)
+		}
+		if !ok {
+			break
+		}
+		key, selectErr := listSelectEquationKey(target, keySelector, context, operation)
+		if selectErr != nil {
+			return Value{}, fmt.Errorf("%s values item %d: %w", operation, itemIndex, selectErr)
+		}
+		if _, scalar := scalarListValueKey(key); !scalar {
 			allScalarKeys = false
 		}
+
+		growthBytes, nextCapacity, growthErr := listValueSetSliceGrowthBytes(len(wantedKeys), cap(wantedKeys))
+		if growthErr != nil {
+			return Value{}, fmt.Errorf("%s values index capacity: %w", operation, growthErr)
+		}
+		if growthBytes != 0 {
+			if reserveErr := context.consumeBytes(growthBytes); reserveErr != nil {
+				return Value{}, fmt.Errorf("%s values index allocation: %w", operation, reserveErr)
+			}
+			grown := make([]Value, len(wantedKeys), nextCapacity)
+			copy(grown, wantedKeys)
+			wantedKeys = grown
+		}
+		wantedKeys = append(wantedKeys, key)
+	}
+	if len(wantedKeys) == 0 {
+		return NumberFromInt64(-1), nil
 	}
 
 	// Scalar equality is fully represented by scalarListValueKey. Build the
