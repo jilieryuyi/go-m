@@ -6895,3 +6895,11 @@ Acceptance: reject recursive pointer graphs in generic function declarations, de
 2. Audit `initial`, `condition`, and `selector` for the same success-before-cancellation boundary, while preserving established lazy demand and callback ordering.
 3. Add M-source nested consumer tests for cancellation/budget interruption between List.Generate stages and verify exact callback counts and output order.
 4. Run gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; inspect exact-HEAD CI before claiming validation.
+
+
+## P10-538 — List.Generate four-stage callback commit matrix
+
+1. Preserve successful `initial` values, `condition` decisions (including terminal false), `next` states, and `selector` projections before reporting cancellation observed after callback completion.
+2. Verify callback errors remain retryable only when classified transient; permanent failures must remain terminal and must not publish partial callback results.
+3. Add source-level nested-consumer coverage for cancellation and row/byte budget interruption, including callback invocation counts, output order, EOF, and concurrent consumers.
+4. Run gofmt, focused List.Generate tests, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; inspect exact-HEAD CI before claiming validation.
