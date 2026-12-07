@@ -382,12 +382,14 @@ func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, err := builder.advance(context, "intersect", 1)
-	if err != nil {
-		t.Fatalf("advance membership builder: %v", err)
-	}
-	if !done {
-		t.Fatal("membership builder did not complete")
+	for {
+		done, advanceErr := builder.advance(context, "intersect", 1)
+		if advanceErr != nil {
+			t.Fatalf("advance membership builder: %v", advanceErr)
+		}
+		if done {
+			break
+		}
 	}
 
 	transferred := takeListSetMembershipIndex(&builder)
