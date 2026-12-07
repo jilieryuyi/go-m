@@ -1,6 +1,6 @@
 ## P2-04 — Generalized identifier source fidelity
 
-- Added a regression fixture for digit-prefixed, dotted, and reserved-keyword generalized record field names.
+- Added regression fixtures for digit-prefixed, dotted, and reserved-keyword generalized field names in both record expressions and record type declarations.
 - Verifies exact spelling preservation, the Generalized AST marker, and half-open source spans against the original source bytes.
 - Exact-HEAD CI and local Go test execution remain unverified; this is targeted coverage, not full grammar acceptance.
 - See [P2-04](P2-04.md).
