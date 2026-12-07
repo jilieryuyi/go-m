@@ -1,3 +1,13 @@
+## P10-685 — Budgeted Table column-shape arguments
+
+- Reused the existing Table.SelectColumns, Table.RemoveColumns, and Table.RenameColumns implementations; no duplicate operators were introduced.
+- Added a shared budgeted parser for scalar/list column-name arguments. List lengths are resolved and storage reserved before snapshot materialization.
+- SelectColumns and RemoveColumns now use the shared parser.
+- RenameColumns now bounds and reserves the outer rename list, reserves nested pair materialization, and parses each pair once into an ordered representation.
+- Preserved deterministic first-missing-column diagnostics and existing MissingField behavior.
+- Added regression tests for budget rejection and invalid scalar/list name inputs.
+- Exact-HEAD gofmt, focused/full tests, race, vet, fuzz, and Actions remain unverified.
+
 ## P10-684 — MissingField compatibility for Record shape APIs
 
 - Added optional third `missingField` argument to Record.RemoveFields, Record.SelectFields, and Record.RenameFields.
