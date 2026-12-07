@@ -307,3 +307,33 @@ func TestTableFillUpTransfersRetainedBufferBudgetToRetryContext(t *testing.T) {
 		t.Fatalf("source lifecycle after retry: Next=%d Close=%d, want 2/1", sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 }
+
+func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NullValue()})
+	if err != nil { t.Fatal(err) }
+	sourceIterator := &retryFillUpSourceIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return sourceIterator, nil })
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillUp([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	// The retained row and carry-state fit, but the reverse working set does not.
+	small := NewEvaluationContextWithLimits(nil, 10, 250)
+	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
+	}
+	if sourceIterator.index != 1 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source after reverse budget failure: reads=%d closes=%d, want 1/1", sourceIterator.index, sourceIterator.closeCalls)
+	}
+	large := NewEvaluationContextWithLimits(nil, 10, 1024)
+	got, ok, err := iterator.Next(large)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.Kind() != KindNull { t.Fatalf("retried id = %v found=%v, want null", id, found) }
+	if sourceIterator.index != 1 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source after successful retry: reads=%d closes=%d, want 1/1", sourceIterator.index, sourceIterator.closeCalls)
+	}
+}
