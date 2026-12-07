@@ -1,3 +1,11 @@
+## P10-709 — Remove per-row temporary slices from Join key extraction
+
+Refactored scalar key encoding into a shared writeTableValueKey helper. tableRowKey now reads each join-key field and appends its type-tagged representation directly to a strings.Builder, instead of first allocating a temporary []Value for every build and probe row. tableValuesKey uses the same encoder, preserving the exact key format and composite-value fallback behavior.
+
+Added parity tests for null, logical, numeric, and text components, plus explicit composite fallback and missing-column cases. Added BenchmarkTableRowKeyExtraction for one-key and four-key rows with allocation reporting.
+
+No public API or key encoding changes. Go formatting and test execution have not yet been run in this session.
+
 ## P10-708 — Reduce build-index map lookups and verify capacity accounting
 
 The streaming Join build loop now retrieves a hash bucket and its existence flag with one map lookup instead of two. This removes one redundant directory lookup per hashable build row for both unique-key and duplicate-key distributions, without changing bucket allocation, insertion order, reservations, or fallback semantics.
