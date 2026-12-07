@@ -65,8 +65,23 @@ func listScanMatchingPositions(list Value, mode int64, operation string, context
 		case 1:
 			last = index
 		case 2:
+			// Charge the logical output slot and any replacement backing array
+			// before append. append's implicit growth would otherwise allocate
+			// memory that is invisible to the evaluation byte budget.
+			growthBytes, nextCapacity, growthErr := listValueSetSliceGrowthBytes(len(positions), cap(positions))
+			if growthErr != nil {
+				return Value{}, fmt.Errorf("%s result capacity: %w", operation, growthErr)
+			}
 			if err := reserveListOutputBytes(context, 1, operation); err != nil {
 				return Value{}, err
+			}
+			if growthBytes != 0 {
+				if err := context.consumeBytes(growthBytes); err != nil {
+					return Value{}, fmt.Errorf("%s result allocation: %w", operation, err)
+				}
+				grown := make([]Value, len(positions), nextCapacity)
+				copy(grown, positions)
+				positions = grown
 			}
 			positions = append(positions, NumberFromInt64(index))
 		}
