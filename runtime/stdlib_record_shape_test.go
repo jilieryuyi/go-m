@@ -6,8 +6,8 @@ import (
 )
 
 func TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues(t *testing.T) {
-	if got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String(); got != `[c = 3, a = 1]` {
-		t.Fatalf("SelectFields = %s, want [c = 3, a = 1]", got)
+	if got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String(); got != `[a = 1, c = 3]` {
+		t.Fatalf("SelectFields = %s, want [a = 1, c = 3]", got)
 	}
 	if got := evalWithStandardLibrary(t, `Record.RemoveFields([a = 1, b = 2, c = 3], "b")`).String(); got != `[a = 1, c = 3]` {
 		t.Fatalf("RemoveFields = %s, want [a = 1, c = 3]", got)
@@ -108,5 +108,42 @@ func TestRecordSelectFieldsReservesWorkspaceAndDoesNotForceFields(t *testing.T) 
 	}
 	if calls != 0 {
 		t.Fatalf("successful SelectFields forced %d fields, want 0", calls)
+	}
+}
+
+func TestRecordShapeFunctionsHonorMissingFieldPolicies(t *testing.T) {
+	tests := []struct {
+		name string
+		source string
+		want string
+		wantErr bool
+	}{
+		{"remove default error", `Record.RemoveFields([a = 1], "missing")`, "", true},
+		{"remove ignore", `Record.RemoveFields([a = 1], "missing", MissingField.Ignore)`, `[a = 1]`, false},
+		{"remove use null behaves as ignore", `Record.RemoveFields([a = 1], "missing", MissingField.UseNull)`, `[a = 1]`, false},
+		{"select default error", `Record.SelectFields([a = 1], "missing")`, "", true},
+		{"select ignore", `Record.SelectFields([a = 1], {"missing", "a"}, MissingField.Ignore)`, `[a = 1]`, false},
+		{"select use null", `Record.SelectFields([a = 1], {"missing", "a"}, MissingField.UseNull)`, `[a = 1, missing = null]`, false},
+		{"rename default error", `Record.RenameFields([a = 1], {{"missing", "b"}})`, "", true},
+		{"rename ignore", `Record.RenameFields([a = 1], {{"missing", "b"}}, MissingField.Ignore)`, `[a = 1]`, false},
+		{"rename use null", `Record.RenameFields([a = 1], {{"missing", "b"}}, MissingField.UseNull)`, `[a = 1, b = null]`, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evalWithStandardLibraryError(t, test.source)
+			if test.wantErr {
+				if err == nil { t.Fatalf("%s unexpectedly succeeded: %s", test.source, got) }
+				return
+			}
+			if err != nil { t.Fatalf("%s: %v", test.source, err) }
+			if got.String() != test.want { t.Fatalf("%s = %s, want %s", test.source, got, test.want) }
+		})
+	}
+}
+
+func TestRecordSelectFieldsPreservesInputOrder(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String()
+	if want := `[a = 1, c = 3]`; got != want {
+		t.Fatalf("SelectFields = %s, want input field order %s", got, want)
 	}
 }
