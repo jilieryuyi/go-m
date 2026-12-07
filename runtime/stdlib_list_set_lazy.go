@@ -69,11 +69,11 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 					if nextErr != nil {
 						wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
 						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-						terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
+						terminalErr = errors.Join(finishListStreamIterator(&outer, wrapped, "List."+operation), releaseState())
 						return Value{}, false, terminalErr
 					}
 					if !ok {
-						if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+						if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = errors.Join(closeErr, releaseState()); return Value{}, false, terminalErr }
 						break
 					}
 					pendingOuter = candidate
@@ -81,7 +81,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				}
 				if pendingOuter.Kind() != KindList {
 					wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, ErrTypeMismatch)
-					terminalErr = finishListStreamIterator(&outer, wrapped, "List."+operation)
+					terminalErr = errors.Join(finishListStreamIterator(&outer, wrapped, "List."+operation), releaseState())
 					return Value{}, false, terminalErr
 				}
 				if outerIndex == 0 {
