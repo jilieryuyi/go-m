@@ -565,6 +565,8 @@ type listGeneratorData struct {
 	generating bool
 	waiters    int
 	items      []Value
+	pendingValue Value
+	hasPendingValue bool
 	done       bool
 	err        error
 	next       func(*EvaluationContext, int64) (Value, bool, error)
@@ -601,6 +603,22 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			value := g.items[index]
 			g.mu.Unlock()
 			return value, nil
+		}
+		// A producer callback may already have completed while the active
+		// consumer lacked enough byte budget to grow the cache. Publish that
+		// value on a later attempt without executing the callback again.
+		if g.hasPendingValue {
+			grown, growErr := growBudgetedValueSlice(g.items, ctx, "List generator cache")
+			if growErr != nil {
+				g.mu.Unlock()
+				return Value{}, growErr
+			}
+			g.items = grown
+			g.items = append(g.items, g.pendingValue)
+			g.pendingValue = Value{}
+			g.hasPendingValue = false
+			g.cond.Broadcast()
+			continue
 		}
 		switch state := g.lifecycleStateLocked(); state {
 		case listGeneratorFailed:
@@ -654,6 +672,21 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			value = Value{}
 			ok = false
 			produceErr = contextErr
+		}
+		if produceErr == nil && ok {
+			grown, growErr := growBudgetedValueSlice(g.items, ctx, "List generator cache")
+			if growErr != nil {
+				// The producer has committed its result, but cache admission is
+				// retryable. Retain the value and release the producer claim so
+				// another consumer can publish it under a sufficient budget.
+				g.pendingValue = value
+				g.hasPendingValue = true
+				g.generating = false
+				g.cond.Broadcast()
+				g.mu.Unlock()
+				return Value{}, growErr
+			}
+			g.items = grown
 		}
 		g.publishProductionLocked(value, ok, produceErr)
 		if produceErr != nil {
