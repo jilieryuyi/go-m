@@ -1,3 +1,12 @@
+## P10-680 — Record.Combine overwrite semantics
+
+- Corrected duplicate-field behavior: later records replace earlier values; first-seen field order is retained.
+- Preserved lazy values; superseded field thunks are not forced.
+- Added validation for non-list input and non-record list elements, overflow checks, and pre-allocation output budgeting.
+- Added regression tests for overwrite precedence, stable field order, laziness, and invalid inputs.
+- StandardLibraryVersion remains 91; no new public intrinsic was introduced.
+- Go formatting/tests/race/vet and exact-HEAD CI remain unverified.
+
 ## P10-679 — List slicing conformance matrix
 
 - Added a table-driven semantic matrix for FirstN, Take, LastN, Skip, RemoveFirstN, and RemoveLastN across zero, normal, oversized, omitted, and null counts where applicable.
