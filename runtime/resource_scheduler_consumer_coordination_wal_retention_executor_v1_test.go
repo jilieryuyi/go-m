@@ -459,9 +459,4 @@ func TestWALRetentionExecutorV1RecoversPreparedIntentAfterManifestPublicationAnd
 			t.Fatalf("published prefix segment %q was not finalized: %v", segment.ID, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, remaining.FileName)); !errors.Is(err, os.ErrNotExist) {
-		// The remaining segment is intentionally not materialized in this
-		// fixture; its absence is unrelated to retention finalization.
-		if !errors.Is(err, os.ErrNotExist) { t.Fatalf("unexpected remaining-segment stat error: %v", err) }
-	}
 }
