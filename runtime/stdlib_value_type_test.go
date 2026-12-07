@@ -1977,3 +1977,40 @@ func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
         t.Fatalf("iterator Close calls = %d, want exactly 1", source.closeCalls)
     }
 }
+
+
+func TestListIteratorDoesNotPublishItemWhenGeneratorCancelsConsumer(t *testing.T) {
+    host1, cancel1 := context.WithCancel(context.Background())
+    defer cancel1()
+    generator := &listGeneratorData{}
+    generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+        if index > 0 { return Value{}, false, nil }
+        cancel1()
+        return NumberFromInt64(42), true, nil
+    }
+    list := Value{kind: KindList, listGenerator: generator}
+    firstContext := NewEvaluationContextWithLimits(host1, 2, 1024)
+    iterator, err := NewListIterator(list, firstContext)
+    if err != nil { t.Fatal(err) }
+    defer iterator.Close()
+
+    if _, ok, nextErr := iterator.NextWithContext(firstContext); ok || !errors.Is(nextErr, context.Canceled) {
+        t.Fatalf("first Next = (ok=%v, err=%v), want cancellation without publishing item", ok, nextErr)
+    }
+    if got := firstContext.RowsConsumed(); got != 0 {
+        t.Fatalf("cancelled context consumed %d rows, want 0", got)
+    }
+
+    secondContext := NewEvaluationContextWithLimits(context.Background(), 2, 1024)
+    value, ok, err := iterator.NextWithContext(secondContext)
+    if err != nil || !ok {
+        t.Fatalf("retry Next = (ok=%v, err=%v), want cached item", ok, err)
+    }
+    number, isNumber := value.Number()
+    if !isNumber || number != 42 {
+        t.Fatalf("retried item = %v, want 42", value)
+    }
+    if got := secondContext.RowsConsumed(); got != 1 {
+        t.Fatalf("retry context consumed %d rows, want 1", got)
+    }
+}
