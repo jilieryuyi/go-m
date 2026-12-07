@@ -7196,3 +7196,10 @@ Correct the duplicate-field behavior of Record.Combine: process input records in
 
 Implement the documented optional Record.FieldOrDefault intrinsic, preserving contextual lookup and lazy evaluation. Verify missing-vs-null behavior, nullable record input, invalid argument types, optional signature metadata, and ensure unrelated record fields are not forced. Continue the Record/Table conformance inventory after this API addition. StandardLibraryVersion advances to 92.
 
+
+
+## Current continuation: P10-714 — Composite probe-cache reservation retry
+
+The composite Join probe-cache admission boundary now has a dedicated retry regression. A rejected reservation must leave the probe row pending and the cache unpublished; a later consumer with sufficient budget must be able to prepare the cache and release its reservation deterministically. This is regression coverage only and does not constitute completion of Join compatibility or resource-lifecycle acceptance.
+
+Next: continue the Join execution audit across cancellation after reservation, partial key-value population, probe-row advancement, iterator close, and repeated traversal. Preserve the rule that transient consumer failures do not become permanent source failures and that every retained reservation has one observable release path.
