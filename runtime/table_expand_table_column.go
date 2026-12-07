@@ -151,6 +151,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// owned iterators.
 			return Value{}, false, it.fail(err)
 		}
+		// Lazy field evaluation may itself cancel the consumer while still
+		// producing a value. Keep pendingSourceRow intact and do not discard
+		// null/optional rows or open a nested iterator in the canceled turn.
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if !found {
 			if it.columnOptional {
 				it.pendingSourceRow = Value{}
@@ -173,10 +179,15 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if isTransientEvaluationError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(fmt.Errorf("nested iterator open: %w", err))
 		}
+		// Publish ownership of the newly opened iterator before checking
+		// cancellation: a fresh context can resume it, and Close still owns it.
 		it.pendingOuter = outerRow
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
 		it.nested = nestedIterator
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 	}
 }
 
