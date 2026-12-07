@@ -105,3 +105,39 @@ func TestListGeneratePreservesCallbackErrors(t *testing.T) {
 		t.Fatalf("second item error = %v, want the next callback error", err)
 	}
 }
+
+func TestListGenerateRetriesTransientNextFailureWithoutAdvancingState(t *testing.T) {
+	nextCalls := 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		n, _ := a[0].Number()
+		return LogicalValue(n.Int64() <= 2), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		nextCalls++
+		if nextCalls == 1 {
+			return Value{}, ErrEvaluationRowLimit
+		}
+		return NumberFromInt64(2), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := generated.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; want 1", first.String(), err)
+	}
+	if _, err := generated.ListItem(NewEvaluationContext(), 1); err == nil || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first next attempt error = %v, want ErrEvaluationRowLimit", err)
+	}
+	second, err := generated.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "2" {
+		t.Fatalf("retried second item = %s, err=%v; want 2", second.String(), err)
+	}
+	if nextCalls != 2 {
+		t.Fatalf("next callback calls = %d, want 2", nextCalls)
+	}
+}
