@@ -70,6 +70,13 @@ func (s *ResourceRecoveryTaskConsumerWALCheckpointChainStoreV1) CommitAnchored(
 	}
 	snapshot, err := s.Store.Load(ctx)
 	if err != nil { return err }
+
+	// A CAS may have reached durable storage even when its acknowledgement was
+	// lost. Treat an exact checkpoint already present as successful publication;
+	// never advance the coordination revision a second time for the same proof.
+	if persisted, ok := snapshot.WALCheckpointChains[checkpoint.StreamID]; ok && persisted == checkpoint {
+		return nil
+	}
 	if snapshot.Revision != expectedRevision {
 		return fmt.Errorf("WAL checkpoint coordination revision conflict: expected %d, actual %d", expectedRevision, snapshot.Revision)
 	}
