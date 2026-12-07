@@ -69,6 +69,7 @@ See:
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [P10-464 — WAL cleanup concurrency and restart verification](docs/P10-464.md)
+- [P10-465 — Idempotent completed WAL cleanup retirement replay](docs/P10-465.md)
 - [P10-219 — Context-aware live task-event consumption](docs/P10-219.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
 - [Project progress and capability estimates](docs/PROJECT_PROGRESS.md)
