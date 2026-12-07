@@ -131,6 +131,9 @@ func TestStreamJoinPlanOwnsKeyColumnSlices(t *testing.T) {
 	// iterator construction must not change the columns used by that plan.
 	leftKeys[0] = "left_tag"
 	rightKeys[0] = "right_tag"
+	if want := "kind=inner, leftKeys=[id], rightKeys=[key]"; joined.planDetails != want {
+		t.Fatalf("join plan details = %q; want immutable key snapshot %q", joined.planDetails, want)
+	}
 
 	got, err := joined.Materialize(NewEvaluationContext(), 0)
 	if err != nil {
