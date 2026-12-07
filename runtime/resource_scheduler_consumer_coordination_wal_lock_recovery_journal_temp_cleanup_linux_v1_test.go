@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"syscall"
 )
 
 func TestCleanupStaleWALJournalTempsV1RemovesOnlyOldPrivateSingleLinkFiles(t *testing.T) {
@@ -99,5 +100,33 @@ func TestCleanupStaleWALJournalTempsV1RemainsAnchoredAfterDirectoryPathReplaceme
 	if err != nil { t.Fatalf("replacement directory entry was affected: %v", err) }
 	if string(got) != "replacement must survive" {
 		t.Fatalf("replacement file changed: %q", got)
+	}
+}
+
+func TestCleanupStaleWALJournalTempsV1SkipsFIFOAndNonPrivateCandidates(t *testing.T) {
+	dir := t.TempDir()
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := release(); err != nil { t.Error(err) } }()
+	now := time.Now().UTC()
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+
+	fifo := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"fifo"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := syscall.Mkfifo(fifo, 0600); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(fifo, old, old); err != nil { t.Fatal(err) }
+
+	directory := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"directory"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.Mkdir(directory, 0700); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(directory, old, old); err != nil { t.Fatal(err) }
+
+	wrongMode := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"wrong-mode"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(wrongMode, []byte("preserve"), 0644); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(wrongMode, old, old); err != nil { t.Fatal(err) }
+
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
+	if err != nil { t.Fatal(err) }
+	if removed != 0 { t.Fatalf("removed=%d want=0", removed) }
+	for _, path := range []string{fifo, directory, wrongMode} {
+		if _, err := os.Lstat(path); err != nil { t.Errorf("candidate %q was removed: %v", path, err) }
 	}
 }
