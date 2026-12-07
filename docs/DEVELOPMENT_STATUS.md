@@ -1,3 +1,12 @@
+## P10-676 — Demand-driven List.Range with retry-safe output publication
+
+- Added `List.Range(list, offset, optional count)` to the List standard-library module and advanced `StandardLibraryVersion` to 91.
+- Non-negative offsets use a lazy iterator-backed result; bounded ranges stop without forcing the unrequested source tail. A zero count returns an empty list without source demand.
+- Negative offsets are resolved relative to the end and explicitly materialize the source because total cardinality is required.
+- Output byte admission occurs before item publication. If admission fails after a source read, the item is retained as pending so a fresh-context retry does not advance the source twice.
+- Added M-source and direct-runtime regressions for lazy construction, offset skipping, bounded termination, zero-count no-demand, negative offsets, and budget retry.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and Actions are not verified in this session. No passing result is claimed.
+
 ## P10-639 — ExpandTableColumn working-set accounting
 
 - Corrected the per-row temporary memory estimate to account for three simultaneously live field vectors: detached outer fields, selected nested fields, and replacement output fields.
