@@ -1,5 +1,7 @@
 # go-m
 
+- [P10-666 — Matching-row criteria and fallback snapshot accounting](docs/P10-666.md)
+
 - [P10-665 — Matching-row rule storage budget admission](docs/P10-665.md)
 
 - [P10-664 — Preserve lazy fields for explicit matching criteria](docs/P10-664.md)
