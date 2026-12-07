@@ -15,21 +15,21 @@ func TestListRangeOperationsValidateScalarArgumentsBeforeForcingItems(t *testing
 			name: "insert range index",
 			fnName: "List.InsertRange",
 			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
-				return NumberFromInt64(1), true, nil
+				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, TextValue("bad"), ListValue()},
 		},
 		{
 			name: "remove range count",
 			fnName: "List.RemoveRange",
 			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
-				return NumberFromInt64(1), true, nil
+				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, NumberFromInt64(0), TextValue("bad")},
 		},
 		{
 			name: "replace range count",
 			fnName: "List.ReplaceRange",
 			args: []Value{Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
-				return NumberFromInt64(1), true, nil
+				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}, NumberFromInt64(0), TextValue("bad"), ListValue()},
 		},
 	}
@@ -50,7 +50,7 @@ func TestListRangeOperationsValidateScalarArgumentsBeforeForcingItems(t *testing
 			calls := 0
 			test.args[0] = Value{kind: KindList, listGenerator: &listGeneratorData{next: func(*EvaluationContext, int64) (Value, bool, error) {
 				calls++
-				return NumberFromInt64(1), true, nil
+				if index == 0 { return NumberFromInt64(1), true, nil }; return Value{}, false, nil
 			}}}
 			_, err := function.Invoke(test.args, NewEvaluationContext())
 			if err == nil || !strings.Contains(err.Error(), "must be a non-negative integer") && !strings.Contains(err.Error(), "requires an integer") {
