@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"sync"
 	"errors"
 	"strings"
 	"testing"
@@ -283,5 +284,58 @@ func TestListGenerateRetriesInitialCallbackCanceledAfterInvocation(t *testing.T)
 	}
 	if initialCalls != 2 {
 		t.Fatalf("initial calls = %d, want 2", initialCalls)
+	}
+}
+
+
+func TestListGenerateConcurrentConsumersPublishOrderedItemsOnce(t *testing.T) {
+	var mu sync.Mutex
+	initialCalls, conditionCalls, nextCalls := 0, 0, 0
+	initial := FunctionValue(stdlibFunction("test.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		mu.Lock()
+		initialCalls++
+		mu.Unlock()
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("test.condition", []string{"state"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		mu.Lock()
+		conditionCalls++
+		mu.Unlock()
+		return LogicalValue(a[0].String() != "3"), nil
+	}))
+	next := FunctionValue(stdlibFunction("test.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		mu.Lock()
+		nextCalls++
+		mu.Unlock()
+		return NumberFromInt64(2), nil
+	}))
+	generated, err := listGenerateValue([]Value{initial, condition, next}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	values := make([]Value, 2)
+	errs := make([]error, 2)
+	for index := range values {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			values[index], errs[index] = generated.ListItem(NewEvaluationContext(), int64(index))
+		}(index)
+	}
+	wg.Wait()
+	for index := range values {
+		if errs[index] != nil {
+			t.Fatalf("consumer %d: %v", index, errs[index])
+		}
+	}
+	if values[0].String() != "1" || values[1].String() != "2" {
+		t.Fatalf("concurrent results = (%s, %s), want (1, 2)", values[0].String(), values[1].String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if initialCalls != 1 || conditionCalls != 2 || nextCalls != 1 {
+		t.Fatalf("callback counts initial/condition/next = %d/%d/%d, want 1/2/1", initialCalls, conditionCalls, nextCalls)
 	}
 }
