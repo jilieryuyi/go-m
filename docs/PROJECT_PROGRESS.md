@@ -4166,3 +4166,6 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 ### P10-540 CI note
 
 Workflow `47815691238` failed in all five jobs; the API exposed no job steps or logs. The failure cause remains unknown. This is not evidence that the new tests failed, nor evidence that they passed. Exact-HEAD local Go validation remains outstanding.
+
+
+- A subsequent workflow run on the latest P10-540 test commit, `47815846562`, also failed in all five jobs (Unit tests, Pinned Unicode table validation, Static analysis and race detector, Runner and artifact smoke test, Lexer/parser fuzz campaigns). The job API again returned no actionable step output. This reinforces that CI is currently non-diagnostic; it does not establish whether source tests pass or fail.
