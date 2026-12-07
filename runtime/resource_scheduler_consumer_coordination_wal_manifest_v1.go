@@ -174,6 +174,9 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 	data, err := os.ReadFile(s.path)
 	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("read WAL manifest: %w", err) }
 	if err := os.Chmod(s.path, 0600); err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("secure WAL manifest: %w", err) }
+	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
+		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("validate WAL manifest JSON keys: %w", err)
+	}
 	var manifest ResourceRecoveryTaskConsumerWALManifestV1
 	if err := json.Unmarshal(data, &manifest); err != nil { return manifest, fmt.Errorf("decode WAL manifest: %w", err) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return manifest, fmt.Errorf("validate WAL manifest: %w", err) }
@@ -406,4 +409,76 @@ func WALManifestDigestV1(manifest ResourceRecoveryTaskConsumerWALManifestV1) ([3
 	data, err := json.Marshal(manifest)
 	if err != nil { return [32]byte{}, fmt.Errorf("encode WAL manifest for digest: %w", err) }
 	return sha256.Sum256(data), nil
+}
+
+
+// rejectDuplicateWALManifestJSONKeysV1 rejects ambiguous JSON object members
+// before a Manifest is decoded and hashed as canonical recovery evidence.
+func rejectDuplicateWALManifestJSONKeysV1(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("trailing JSON value")
+		}
+		return fmt.Errorf("invalid trailing JSON: %w", err)
+	}
+	return nil
+}
+
+func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return fmt.Errorf("manifest JSON object key is not a string")
+			}
+			if _, exists := seen[key]; exists {
+				return fmt.Errorf("duplicate object key %q", key)
+			}
+			seen[key] = struct{}{}
+			if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+				return err
+			}
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if end != json.Delim('}') {
+			return fmt.Errorf("unterminated manifest JSON object")
+		}
+	case '[':
+		for decoder.More() {
+			if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+				return err
+			}
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if end != json.Delim(']') {
+			return fmt.Errorf("unterminated manifest JSON array")
+		}
+	default:
+		return fmt.Errorf("unexpected manifest JSON delimiter %q", delim)
+	}
+	return nil
 }
