@@ -1,3 +1,7 @@
+## P10-575 — Cancellation isolation between lazy set consumers
+
+Added independent-cursor cancellation isolation coverage for List.Intersect and List.Difference. A pre-canceled cursor must not advance or poison the shared lazy result; a separate live cursor drains the result, after which the canceled cursor resumes from its original position and observes the complete ordered output. Exact-HEAD gofmt, tests, race, and vet remain unverified because recent Actions jobs fail before runner steps execute.
+
 ## P10-574 — Concurrent lazy set consumers
 
 Added a 24-consumer concurrency regression for one shared List.Intersect result. Independent iterators must observe identical ordered output while the first-input and membership source generators are each consumed exactly once through EOF. Exact-HEAD gofmt, tests, race, and vet remain unverified because recent Actions jobs fail before runner steps execute.
