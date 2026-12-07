@@ -80,15 +80,12 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 			manifest, loadErr := store.Load(ctx)
 			if loadErr != nil { return fmt.Errorf("load Manifest while recovering Prepared retention: %w", loadErr) }
 			if manifest.Generation == intent.TargetManifestGeneration {
-				// CAS may have reached disk immediately before a crash prevented
-				// the phase update. The target generation plus absence of every
-				// selected segment is the publication evidence for this retry.
-				for _, selected := range intent.Segments {
-					for _, current := range manifest.Segments {
-						if current.ID == selected.ID || current.FileName == selected.FileName {
-							return fmt.Errorf("Prepared retention target still references selected segment %q", selected.ID)
-						}
-					}
+				// A generation match alone is not publication evidence: an
+				// unrelated or malformed manifest could also have advanced once.
+				// Validate the target's retained-history boundary before promoting
+				// the durable intent to ManifestPublished.
+				if err := validatePreparedWALRetentionPublicationV1(manifest, intent); err != nil {
+					return fmt.Errorf("Prepared retention target is not a valid publication: %w", err)
 				}
 				intent.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
 				intent.UpdatedAt = time.Now().UTC()
@@ -227,6 +224,51 @@ func retireCommittedWALRetentionIntentV1(directory string, syncDirectory func(st
 	}
 	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("sync directory after retiring committed retention intent: %w", err)
+	}
+	return nil
+}
+
+ 
+// validatePreparedWALRetentionPublicationV1 verifies the evidence available
+// after a crash between Manifest CAS and the intent phase update. The selected
+// prefix must be absent, and no sealed or active history at/before the
+// checkpoint may remain in the target. This deliberately rejects ambiguous
+// generation advances rather than treating generation alone as proof.
+func validatePreparedWALRetentionPublicationV1(
+	manifest ResourceRecoveryTaskConsumerWALManifestV1,
+	intent ResourceRecoveryTaskConsumerWALRetentionIntentV1,
+) error {
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil {
+		return fmt.Errorf("invalid target Manifest: %w", err)
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		return fmt.Errorf("invalid Prepared intent: %w", err)
+	}
+	if intent.Phase != ResourceRecoveryTaskConsumerWALRetentionPreparedV1 {
+		return fmt.Errorf("publication evidence requires Prepared intent")
+	}
+	if manifest.Generation != intent.TargetManifestGeneration {
+		return fmt.Errorf("target generation %d does not match intent generation %d", manifest.Generation, intent.TargetManifestGeneration)
+	}
+	selectedIDs := make(map[string]struct{}, len(intent.Segments))
+	selectedNames := make(map[string]struct{}, len(intent.Segments))
+	for _, selected := range intent.Segments {
+		selectedIDs[selected.ID] = struct{}{}
+		selectedNames[selected.FileName] = struct{}{}
+	}
+	for _, remaining := range manifest.Segments {
+		if _, ok := selectedIDs[remaining.ID]; ok {
+			return fmt.Errorf("target still references selected segment ID %q", remaining.ID)
+		}
+		if _, ok := selectedNames[remaining.FileName]; ok {
+			return fmt.Errorf("target still references selected segment file %q", remaining.FileName)
+		}
+		if remaining.LastSequence <= intent.CheckpointThroughSequence {
+			return fmt.Errorf("target retains sealed segment %q wholly covered by checkpoint", remaining.ID)
+		}
+	}
+	if manifest.ActiveSegmentID != "" && manifest.ActiveFirstSequence <= intent.CheckpointThroughSequence {
+		return fmt.Errorf("target active segment begins at sequence %d, not beyond checkpoint %d", manifest.ActiveFirstSequence, intent.CheckpointThroughSequence)
 	}
 	return nil
 }
