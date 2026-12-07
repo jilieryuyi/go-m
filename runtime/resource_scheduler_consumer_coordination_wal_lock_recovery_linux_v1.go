@@ -88,6 +88,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
 			if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantine) { return quarantine, fmt.Errorf("resumed quarantine path does not match recovery journal") }
 			journal.Phase = "complete"
 			journal.QuarantineName = filepath.Base(quarantine)
+			if journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = time.Now().UTC() }
 			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { return quarantine, fmt.Errorf("persist completed WAL recovery journal: %w", err) }
 			return quarantine, nil
 		}
