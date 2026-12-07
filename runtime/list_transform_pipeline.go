@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listTransformPipeline stores consecutive List.Transform callbacks over one
 // source. It is immutable after publication and is shared by fused wrappers.
@@ -32,13 +35,42 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 	var current Value
 	var pending bool
 	var stage int
-	generator.next = func(context *EvaluationContext, _ int64) (Value, bool, error) {
+	// Keep a completed output until the generator asks for the next output
+	// index. The generator may reject a callback result if its context was
+	// canceled immediately after the callback returned; retrying the same
+	// index must return the already-computed value rather than skip the item.
+	var completed bool
+	var completedIndex int64
+	var completedValue Value
+
+	generator.next = func(context *EvaluationContext, outputIndex int64) (Value, bool, error) {
+		if completed {
+			if outputIndex == completedIndex {
+				return completedValue, true, nil
+			}
+			if outputIndex > completedIndex {
+				completed = false
+				completedValue = Value{}
+				current = Value{}
+				pending = false
+				stage = 0
+				sourceIndex++
+			}
+		}
+
 		if !pending {
 			item, ok, nextErr := iterator.NextWithContext(context)
 			if nextErr != nil {
-				return Value{}, false, fmt.Errorf("List.Transform source item %d: %w", sourceIndex, nextErr)
+				wrapped := fmt.Errorf("List.Transform source item %d: %w", sourceIndex, nextErr)
+				if isTransientEvaluationError(nextErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, finishListTransformPipeline(&iterator, wrapped)
 			}
 			if !ok {
+				if closeErr := finishListTransformPipeline(&iterator, nil); closeErr != nil {
+					return Value{}, false, closeErr
+				}
 				return Value{}, false, nil
 			}
 			current = item
@@ -49,18 +81,36 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 		for stage < len(copied) {
 			result, callErr := invokeHostFunction(copied[stage], []Value{current}, context)
 			if callErr != nil {
-				return Value{}, false, fmt.Errorf("List.Transform stage %d item %d: %w", stage, sourceIndex, callErr)
+				wrapped := fmt.Errorf("List.Transform stage %d item %d: %w", stage, sourceIndex, callErr)
+				if isTransientEvaluationError(callErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, finishListTransformPipeline(&iterator, wrapped)
 			}
 			current = result
 			stage++
 		}
 
-		result := current
-		current = Value{}
-		pending = false
-		stage = 0
-		sourceIndex++
-		return result, true, nil
+		completed = true
+		completedIndex = outputIndex
+		completedValue = current
+		return completedValue, true, nil
 	}
 	return Value{kind: KindList, listGenerator: generator}
+}
+
+func finishListTransformPipeline(iterator **ListIterator, terminalErr error) error {
+	if iterator == nil || *iterator == nil {
+		return terminalErr
+	}
+	closeErr := (*iterator).Close()
+	*iterator = nil
+	if closeErr != nil {
+		closeErr = fmt.Errorf("List.Transform source iterator close: %w", closeErr)
+		if terminalErr != nil {
+			return errors.Join(terminalErr, closeErr)
+		}
+		return closeErr
+	}
+	return terminalErr
 }
