@@ -232,7 +232,7 @@ func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
-) error {
+) (retErr error) {
 	if ctx == nil { return fmt.Errorf("nil WAL rotation retirement context") }
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
@@ -242,15 +242,43 @@ func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 	if filepath.Clean(absolute) != filepath.Clean(filepath.Dir(store.path)) {
 		return fmt.Errorf("WAL rotation retirement directory must match manifest directory")
 	}
-	lockPath := filepath.Join(absolute, ".wal-rotation.lock")
-	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+
+	// Match the lock order used by Rotation and Recovery:
+	// retention fence -> reader gate -> rotation lock. This keeps intent
+	// retirement inside the same lifecycle exclusion domain as file mutation.
+	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
 	if err != nil {
-		if os.IsExist(err) { return fmt.Errorf("WAL rotation lock exists; retirement refused: %w", err) }
-		return fmt.Errorf("acquire WAL rotation retirement lock: %w", err)
+		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL retention is in progress; intent retirement refused: %w", err) }
+		return fmt.Errorf("acquire WAL retention fence for intent retirement: %w", err)
 	}
-	if err := lock.Sync(); err != nil { _ = lock.Close(); _ = os.Remove(lockPath); return fmt.Errorf("sync WAL rotation retirement lock: %w", err) }
-	if err := lock.Close(); err != nil { _ = os.Remove(lockPath); return fmt.Errorf("close WAL rotation retirement lock: %w", err) }
-	defer os.Remove(lockPath)
+	defer func() {
+		if releaseErr := retentionFence.release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL retention fence after intent retirement: %w", releaseErr))
+		}
+	}()
+
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	if err != nil { return fmt.Errorf("acquire WAL lifecycle reader gate for intent retirement: %w", err) }
+	defer func() {
+		if releaseErr := readerGate.Release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL lifecycle reader gate after intent retirement: %w", releaseErr))
+		}
+	}()
+	readerCount, err := readerGate.ReaderCount()
+	if err != nil { return fmt.Errorf("count WAL readers before intent retirement: %w", err) }
+	if readerCount > 0 { return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount) }
+
+	lockPath := filepath.Join(absolute, ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(lockPath)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL rotation lock exists; intent retirement refused: %w", err) }
+		return fmt.Errorf("acquire durable WAL rotation retirement lock: %w", err)
+	}
+	defer func() {
+		if releaseErr := lock.release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL rotation retirement lock: %w", releaseErr))
+		}
+	}()
 	if err := ctx.Err(); err != nil { return err }
 	return ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, absolute, store)
 }
