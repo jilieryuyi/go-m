@@ -75,3 +75,40 @@ func BenchmarkStreamingRightSemiRepeatedProbeKeys(b *testing.B) {
 		if _, err := joined.Materialize(NewEvaluationContext(), 0); err != nil { b.Fatal(err) }
 	}
 }
+
+func BenchmarkTableRowKeyExtraction(b *testing.B) {
+	for _, scenario := range []struct {
+		name string
+		keys []string
+		fields []RecordField
+	}{
+		{
+			name: "SingleScalar",
+			keys: []string{"id"},
+			fields: []RecordField{{Name: "id", Value: NumberFromInt64(42)}},
+		},
+		{
+			name: "FourScalar",
+			keys: []string{"id", "region", "active", "note"},
+			fields: []RecordField{
+				{Name: "id", Value: NumberFromInt64(42)},
+				{Name: "region", Value: TextValue("apac")},
+				{Name: "active", Value: LogicalValue(true)},
+				{Name: "note", Value: TextValue("quarterly")},
+			},
+		},
+	} {
+		b.Run(scenario.name, func(b *testing.B) {
+			row, err := RecordValue(scenario.fields...)
+			if err != nil { b.Fatal(err) }
+			ctx := NewEvaluationContext()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, ok, err := tableRowKey(row, scenario.keys, ctx); err != nil || !ok {
+					b.Fatalf("tableRowKey = (ok=%t, err=%v)", ok, err)
+				}
+			}
+		})
+	}
+}
