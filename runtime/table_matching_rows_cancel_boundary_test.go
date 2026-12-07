@@ -521,3 +521,66 @@ func TestMatchingRowsCloseReleasesPendingStateAndClosesSource(t *testing.T) {
 		t.Fatal("Close() retained pending key values")
 	}
 }
+
+
+func TestMatchingRowsResumesNestedEqualityAfterRowBudgetExhaustion(t *testing.T) {
+	sourceNested := equalityRecord(t,
+		RecordField{Name: "inner", Value: NumberFromInt64(7)},
+	)
+	lookupNested := equalityRecord(t,
+		RecordField{Name: "inner", Value: NumberFromInt64(7)},
+	)
+	sourceRow := mustRecord(t, RecordField{Name: "key", Value: sourceNested})
+	lookupRow := mustRecord(t, RecordField{Name: "key", Value: lookupNested})
+	replacement := mustRecord(t, RecordField{Name: "key", Value: TextValue("replaced")})
+	table, err := NewTable([]TableColumn{{Name: "key"}}, []Value{sourceRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := table.ReplaceMatchingRowsLazy(
+		NewEvaluationContext(),
+		[]Value{ListValue(lookupRow, replacement)},
+		NullValue(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	if _, ok, nextErr := iterator.Next(limited); ok || !errors.Is(nextErr, ErrEvaluationRowLimit) {
+		t.Fatalf("limited Next=(ok=%v, err=%v), want row-budget exhaustion", ok, nextErr)
+	}
+	matching, ok := iterator.(*matchingRowsIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *matchingRowsIterator", iterator)
+	}
+	if matching.pendingEquality == nil || !matching.hasPending {
+		t.Fatal("nested equality checkpoint or pending source row was lost after budget exhaustion")
+	}
+	if matching.ruleIndex != 0 {
+		t.Fatalf("rule cursor=%d, want uncommitted rule 0", matching.ruleIndex)
+	}
+
+	got, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement row", ok, nextErr)
+	}
+	key, found, fieldErr := got.FieldWithContext("key", NewEvaluationContext())
+	if fieldErr != nil || !found {
+		t.Fatalf("replacement key found=%v err=%v", found, fieldErr)
+	}
+	if value, _ := key.Text(); value != "replaced" {
+		t.Fatalf("replacement key=%q, want replaced", value)
+	}
+	if matching.pendingEquality != nil || matching.hasPending {
+		t.Fatal("successful retry retained completed matching state")
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("terminal Next=(ok=%v, err=%v), want EOF", ok, nextErr)
+	}
+}
