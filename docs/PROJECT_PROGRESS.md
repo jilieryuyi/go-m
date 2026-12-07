@@ -1,3 +1,7 @@
+## P10-759 — Table.View right-side OnJoin key and join-kind contract
+
+Added an M-source integration regression for right-side join folding. The callback must receive side `1`, both original input tables, the right view's own key list, and `JoinKind.LeftOuter = 1`; it returns a deliberately reduced result only when the full payload matches. This complements P10-758's left-side / inner-join contract. Regression-only change; no runtime/API/dependency/StandardLibraryVersion change. gofmt, Go tests, race, vet, fuzz, benchmarks, and exact-HEAD CI were not run; no passing result is claimed.
+
 ## P10-734 — Typed callback results at Table.View cancellation boundaries
 
 Fixed the typed-return validation gap in the Table.View callback completion boundary. Native and Closure callback results now use a dedicated structural type-check path that ignores host cancellation only during successful result validation, while retaining the original EvaluationContext and all resource accounting. Added a typed Closure OnAccess regression. Commits: 87d2fa4, eed87d1, 1229737, 876a983, 713bc1d; test: b94b7ca. CI is still failing immediately without usable diagnostics; local Go tests/gofmt were not run.
