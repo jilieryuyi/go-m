@@ -35,6 +35,8 @@ func BenchmarkStreamingJoin(b *testing.B) {
 	for _, scenario := range []struct{name string; composite bool; duplicateEvery int; lowSelectivity bool; rows int}{
 		{"ScalarUnique", false, 0, false, 256},
 		{"ScalarHighDuplicate", false, 16, false, 256},
+		{"ScalarAllDuplicate", false, 1, false, 256},
+		{"ScalarTwoKeys", false, 2, false, 256},
 		{"CompositeUniqueFallback", true, 0, false, 256},
 		{"CompositeHighDuplicateFallback", true, 16, false, 256},
 		{"ScalarLowSelectivity", false, 0, true, 1024},
