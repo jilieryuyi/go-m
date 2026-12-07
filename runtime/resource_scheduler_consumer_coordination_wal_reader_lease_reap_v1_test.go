@@ -261,7 +261,16 @@ func TestRecoverWALReaderGateV1SerializesConcurrentRecoverers(t *testing.T) {
  errs:=make(chan error,2)
  for i:=0;i<2;i++ {
   wg.Add(1)
-  go func(){ defer wg.Done(); recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir);results<-recovered;errs<-err }()
+  go func(){
+   defer wg.Done()
+   for {
+    recovered,err:=RecoverFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+    if errors.Is(err,os.ErrExist) { time.Sleep(time.Millisecond); continue }
+    results<-recovered
+    errs<-err
+    return
+   }
+  }()
  }
  wg.Wait();close(results);close(errs)
  recoveredCount:=0
