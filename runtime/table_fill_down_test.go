@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestStandardLibraryTableFillDown(t *testing.T) {
 	source := `Table.ToRows(Table.FillDown(Table.FromRows({{1, "A"}, {null, null}, {2, null}, {null, "B"}}, {"id", "name"}), {"id", "name"}))`
@@ -57,4 +60,52 @@ func TestTableFillDownRejectsInvalidColumns(t *testing.T) {
 			t.Errorf("columns %s: expected validation error", columns.String())
 		}
 	}
+}
+
+type cancelAfterFirstFillDownRowIterator struct {
+	rows []Value
+	index int
+	cancel context.CancelFunc
+}
+
+func (it *cancelAfterFirstFillDownRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	if it.index == 1 && it.cancel != nil { it.cancel() }
+	return row, true, nil
+}
+func (it *cancelAfterFirstFillDownRowIterator) Close() error { return nil }
+
+func TestTableFillDownCachesCommittedRowAcrossCancellation(t *testing.T) {
+	first, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(29)})
+	if err != nil { t.Fatal(err) }
+	second, err := RecordValue(RecordField{Name: "id", Value: NullValue()})
+	if err != nil { t.Fatal(err) }
+	host, cancel := context.WithCancel(context.Background())
+	sourceIterator := &cancelAfterFirstFillDownRowIterator{rows: []Value{first, second}, cancel: cancel}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number", Optional: true}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableFillDown([]Value{TableValue(source), ListValue(TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || err != context.Canceled {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation after source row", ok, err)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry first row = (ok=%v, err=%v), want cached row", ok, err) }
+	id, found := got.Field("id")
+	if !found || id.String() != "29" { t.Fatalf("first retry id = %v found=%v, want 29", id, found) }
+
+	got, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second row = (ok=%v, err=%v), want filled row", ok, err) }
+	id, found = got.Field("id")
+	if !found || id.String() != "29" { t.Fatalf("second row id = %v found=%v, want carried value 29", id, found) }
+	if sourceIterator.index != 2 { t.Fatalf("source rows consumed = %d, want 2", sourceIterator.index) }
 }
