@@ -1,7 +1,7 @@
 ## P10-551 — List membership equation criteria
 
 - Added optional `equationCriteria` to `List.ContainsAll` and `List.ContainsAny`.
-- Unary criteria functions act as key selectors; binary criteria functions act as logical equality predicates. Default/null criteria retains structural M equality.
+- Unary criteria functions act as key selectors; binary comparer functions return -1/0/1; a two-item list combines selector and comparer. Default/null criteria retains structural M equality.
 - Preserved lazy iterator traversal, all/any short-circuiting, callback error propagation, cancellation checks, and iterator cleanup.
 - Added M-source tests for key selectors, binary predicates, short-circuit behavior, invalid criteria, callback failures, and optional-argument metadata.
 - Advanced `StandardLibraryVersion` from 86 to 87 and declared semantic signatures for both functions.
