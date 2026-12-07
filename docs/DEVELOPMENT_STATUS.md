@@ -29288,3 +29288,12 @@ Formatting, compilation, focused/full tests, race detector, vet, and GitHub Acti
 - Preserved iterator-backed traversal, short-circuiting, callback error propagation, cancellation checks, and iterator cleanup; added M-source regression coverage and advanced the standard-library version from 86 to 88.
 - Implementation notes: [P10-551](P10-551.md).
 - Exact-HEAD `gofmt`, compilation, focused/full tests, race, vet, and CI are not verified. The recent Actions runs have not exposed actionable job steps/logs; no passing result is claimed.
+
+
+## P10-552 — List.PositionOf equation criteria
+
+- Extended `List.PositionOf(list, value)` with an optional `equationCriteria` argument, sharing the List membership criteria model: structural equality, unary key selectors, binary three-way comparers, and selector/comparer pairs.
+- Kept source traversal iterator-backed and short-circuiting at the first match; preserves zero-based index and `-1` for no match, propagates callback/comparer/cancellation failures, and closes the iterator on all return paths.
+- Added M-source regression coverage for built-in ordinal-ignore-case comparer, selector, selector/comparer pair, custom comparer, default behavior, missing values, and invalid criteria.
+- Advanced `StandardLibraryVersion` from 88 to 89.
+- Exact-HEAD gofmt, focused/full tests, race, vet, and CI are not yet verified; no passing result is claimed.
