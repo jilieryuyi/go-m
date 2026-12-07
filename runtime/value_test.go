@@ -527,3 +527,28 @@ func TestValueFmtVerbsDoNotExposeInternalsOrForceLazyValues(t *testing.T) {
 		t.Fatalf("fmt formatting evaluated %d lazy fields, want zero", calls)
 	}
 }
+
+
+func TestListIteratorCloseReleasesCursorReferences(t *testing.T) {
+	context := NewEvaluationContext()
+	iterator, err := NewListIterator(ListValue(NumberFromInt64(1)), context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iterator.list.Kind() != KindList || iterator.context == nil {
+		t.Fatal("iterator did not retain its initial list and context")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close() error = %v", err)
+	}
+	if !iterator.closed || !iterator.exhausted || iterator.list.IsValid() || iterator.context != nil {
+		t.Fatalf("closed iterator retained state: closed=%v exhausted=%v list=%v context=%v",
+			iterator.closed, iterator.exhausted, iterator.list, iterator.context)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close() error = %v", err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("Next after Close() = (ok=%v, err=%v), want (false, nil)", ok, err)
+	}
+}
