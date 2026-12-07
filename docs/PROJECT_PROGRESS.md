@@ -1,3 +1,7 @@
+## P10-574 — Concurrent lazy set consumers
+
+Added a 24-consumer concurrency regression for one shared List.Intersect result. Independent iterators must observe identical ordered output while the first-input and membership source generators are each consumed exactly once through EOF. Exact-HEAD gofmt, tests, race, and vet remain unverified because recent Actions jobs fail before runner steps execute.
+
 ## P10-573 — Retryable lazy set builder allocation
 
 Separated outer-input collection from membership-builder initialization. A byte-budget failure while reserving the parallel builder/index slices now preserves collected inputs and retries the allocation phase with a fresh EvaluationContext, rather than skipping initialization after the collection flag was set. Added a generator-backed regression test verifying correct output, one-time membership-source reads, and stable EOF. Exact-HEAD gofmt, tests, race, and vet remain unverified because Actions jobs fail before runner steps execute.
