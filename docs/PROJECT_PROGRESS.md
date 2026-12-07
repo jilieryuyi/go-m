@@ -4224,3 +4224,10 @@ Workflow `47815691238` failed in all five jobs; the API exposed no job steps or 
 - Added M-source regression coverage for built-in ordinal-ignore-case comparer, selector, selector/comparer pair, custom comparer, default behavior, missing values, and invalid criteria.
 - Advanced `StandardLibraryVersion` from 88 to 89.
 - Exact-HEAD gofmt, focused/full tests, race, vet, and CI are not yet verified; no passing result is claimed.
+
+
+## P10-552 compatibility correction
+
+- Corrected the initial implementation to the documented four-parameter signature: `list`, `value`, optional `occurrence`, optional `equationCriteria`. The occurrence values are `First=0`, `Last=1`, and `All=2`; omitted/null defaults to First.
+- `Occurrence.All` returns all matching zero-based positions; no match returns -1. The fourth argument accepts the equation-criteria forms, including logical custom equality predicates and numeric three-way comparers.
+- See `docs/P10-552.md` for the corrected contract. Exact-HEAD formatting and tests remain unverified.
