@@ -584,7 +584,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				}
 				predicateKeep, predicateCompleted = keep, true
 			}
-			if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
+			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
 			if skipping && predicateKeep {
 				pending, hasPending = Value{}, false
 				predicateCompleted, predicateKeep = false, false
