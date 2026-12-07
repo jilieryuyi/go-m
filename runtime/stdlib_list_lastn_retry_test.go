@@ -289,3 +289,75 @@ func TestListSkipConditionKeepsFirstPredicateFalseItem(t *testing.T) {
 		t.Fatalf("predicate calls = %d, want 2 (stop at first false)", predicateCalls)
 	}
 }
+
+
+func TestListSkipCountRetriesCancellationAfterSourceItemProduction(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sourceCalls := 0
+	cancelOnce := true
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if cancelOnce {
+			cancelOnce = false
+			cancel()
+		}
+		if index >= 3 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	result, err := listSkipCountView(Value{kind: KindList, listGenerator: source}, 1, NewEvaluationContext(), "List.Skip")
+	if err != nil {
+		t.Fatalf("construct: %v", err)
+	}
+	if _, err := result.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled read = %v, want context.Canceled", err)
+	}
+	first, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "2" {
+		t.Fatalf("first item after retry = %s, err=%v; want 2", first.String(), err)
+	}
+	if sourceCalls != 2 {
+		t.Fatalf("source calls = %d, want 2 (memoized canceled item plus next item)", sourceCalls)
+	}
+}
+
+func TestListFirstNConditionAcceptsNilGeneratorContext(t *testing.T) {
+	predicate := stdlibFunction("test.firstNNilContext", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	})
+	result, err := listFirstNCondition(ListValue(NumberFromInt64(7)), FunctionValue(predicate), NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("construct: %v", err)
+	}
+	item, ok, err := result.listGenerator.next(nil, 0)
+	if err != nil || !ok || item.String() != "7" {
+		t.Fatalf("next(nil) = %s, %v, %v; want 7, true, nil", item.String(), ok, err)
+	}
+}
+
+func TestListSkipConditionAcceptsNilGeneratorContext(t *testing.T) {
+	predicate := stdlibFunction("test.skipNilContext", []string{"item"}, nil, func(arguments []Value, _ *EvaluationContext) (Value, error) {
+		number, ok := arguments[0].Number()
+		if !ok {
+			return Value{}, ErrTypeMismatch
+		}
+		return LogicalValue(number.Num().Int64() < 2), nil
+	})
+	result, err := listSkipCondition(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		FunctionValue(predicate),
+		NewEvaluationContext(),
+		"List.Skip",
+	)
+	if err != nil {
+		t.Fatalf("construct: %v", err)
+	}
+	item, ok, err := result.listGenerator.next(nil, 0)
+	if err != nil || !ok || item.String() != "2" {
+		t.Fatalf("next(nil) = %s, %v, %v; want 2, true, nil", item.String(), ok, err)
+	}
+}
