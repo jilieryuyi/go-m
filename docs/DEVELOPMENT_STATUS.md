@@ -1,3 +1,11 @@
+## P10-634 — Distinct reservation transfer and Group audit
+
+- Migrated Distinct retained-resource context switching to retainedByteReservation.Transfer; removed duplicate token migration logic.
+- Distinct still records per-kind stats only after successful reservation admission.
+- Audited GroupIncremental: its temporary working set already uses retainedByteReservation; descriptor/index/accumulator estimates are admitted before retained-state publication and released on all exits.
+- Existing regression suites cover Distinct failed-transfer preservation/recovery and Group accumulator Result growth/shrink/error cleanup.
+- Validation remains pending: exact-HEAD gofmt, focused/full tests, race, vet, and CI.
+
 ## P10-633 — Join output reservation ownership
 
 - Added retainedByteReservation.Detach for charges transferred to caller-owned emitted values.
