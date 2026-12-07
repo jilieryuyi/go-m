@@ -90,6 +90,18 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionManifestTransitionV1(current, next, intent); err != nil {
 		return fmt.Errorf("validate authorized WAL retention transition: %w", err)
 	}
+	if intent.SourceManifestHash != ([32]byte{}) {
+		sourceHash, err := WALManifestDigestV1(current)
+		if err != nil { return err }
+		targetHash, err := WALManifestDigestV1(next)
+		if err != nil { return err }
+		if sourceHash != intent.SourceManifestHash {
+			return fmt.Errorf("current WAL Manifest digest does not match Prepared intent source")
+		}
+		if targetHash != intent.TargetManifestHash {
+			return fmt.Errorf("next WAL Manifest digest does not match Prepared intent target")
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
