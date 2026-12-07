@@ -4139,3 +4139,10 @@ Generic subtype relations now support explicit logical-edge deletion, canonical 
 - Added M-source integration tests covering nested `List.Generate → List.Transform → List.FirstN` composition, cancellation after selector success, Row Budget/Byte Budget retry, and 24 same-index concurrent consumers.
 - This improves confidence in lazy runtime composition; it does not establish additional M language feature compatibility. Keep whole-project completion estimate at approximately 38% (33–43%, low confidence).
 - New tests are committed but not yet validated by exact-HEAD Go tooling or CI.
+
+
+### 2026-12-07 P10-539 follow-up — callback completion boundary
+
+- Added scoped `EvaluationContext` post-cancellation deferral for `List.Generate` callbacks. This was necessary because native and interpreted function invocation previously converted a callback's successful return into `context.Canceled` before the generator could commit it.
+- Pre-invocation cancellation remains enforced; `List.Generate` checks the host context after committing callback results. Outside this scoped generator callback, ordinary cancellation behavior is unchanged.
+- This closes a correctness gap discovered during integration review. Compatibility estimate remains approximately 38% (33–43%, low confidence); no feature-completion credit is inferred.
