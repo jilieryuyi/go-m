@@ -7,9 +7,19 @@ import "fmt"
 func tableTransformColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.TransformColumns: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
-	items, err := args[1].ListWithContext(ctx); if err != nil { return Value{}, err }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	operationCount, err := args[1].ListLengthWithContext(ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.TransformColumns operations: %w", err) }
+	if operationCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumns operations", operationCount, 72, int64(len(table.columns)), 64); err != nil { return Value{}, err }
+	items, err := args[1].ListWithContext(ctx)
+	if err != nil { return Value{}, err }
 	operations := make([]TableColumnTransform, len(items))
 	for i, item := range items {
+		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+		pairLength, pairErr := item.ListLengthWithContext(ctx)
+		if pairErr != nil || pairLength < 2 || pairLength > 3 { return Value{}, fmt.Errorf("Table.TransformColumns operation %d must contain two or three values", i) }
+		if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumns operation pair", pairLength, 32); err != nil { return Value{}, err }
 		pair, pairErr := item.ListWithContext(ctx)
 		if pairErr != nil || len(pair) < 2 || len(pair) > 3 { return Value{}, fmt.Errorf("Table.TransformColumns operation %d must contain two or three values", i) }
 		name, nameOK := pair[0].Text()
