@@ -1246,3 +1246,42 @@ func TestTableViewOnJoinChecksCancellationBeforeAndAfterFallbackPreparation(t *t
 		})
 	}
 }
+
+func TestTableViewOnJoinPermanentErrorsFallbackAndTransientLimitsPropagate(t *testing.T) {
+	for _, testCase := range []struct {
+		name string
+		handlerErr error
+		wantErr error
+	}{
+		{name: "permanent handler failure falls back", handlerErr: fmt.Errorf("connector unavailable")},
+		{name: "transient byte limit propagates", handlerErr: ErrEvaluationByteLimit, wantErr: ErrEvaluationByteLimit},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			viewSource := tableViewTestSource(t)
+			right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+			if err != nil { t.Fatal(err) }
+			expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
+			if err != nil { t.Fatal(err) }
+			handlerCalls, fallbackCalls := 0, 0
+			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinErrorClassification", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				handlerCalls++
+				return Value{}, testCase.handlerErr
+			}})
+			handlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: onJoin})
+			viewValue, err := tableView([]Value{TableValue(viewSource), handlers}, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			view, _ := viewValue.Table()
+			fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
+			result, gotErr := tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
+			if testCase.wantErr != nil {
+				if gotErr != testCase.wantErr { t.Fatalf("error=%v, want %v", gotErr, testCase.wantErr) }
+				if result != nil { t.Fatal("transient failure unexpectedly returned a table") }
+			} else {
+				if gotErr != nil { t.Fatalf("permanent handler error did not fall back: %v", gotErr) }
+				if result != expected { t.Fatal("permanent handler error did not return local fallback") }
+			}
+			if handlerCalls != 1 { t.Fatalf("handler calls=%d, want 1", handlerCalls) }
+			if fallbackCalls != 1 { t.Fatalf("fallback calls=%d, want 1", fallbackCalls) }
+		})
+	}
+}
