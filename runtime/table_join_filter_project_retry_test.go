@@ -528,3 +528,126 @@ func TestJoinProjectFilterResumesAfterPredicateDependencyCancellation(t *testing
 		t.Fatalf("source Next/Close=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+// P10-792 covers a transient byte-budget failure while a Filter predicate
+// forces a nested field from a preceding Project. The nested thunk must remain
+// retryable, while the Join row remains pending and is not acquired twice.
+func TestJoinProjectFilterResumesAfterPredicateDependencyByteBudgetFailure(t *testing.T) {
+	keepCalls, predicateCalls := 0, 0
+	nested := lazyRecordValue([]LazyRecordField{
+		{Name: "keep", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			keepCalls++
+			if keepCalls == 1 {
+				// Consume the remaining budget (or fail if upstream work has
+				// already consumed it), then force a deterministic exhaustion.
+				if err := eval.consumeBytes(eval.ByteLimit()); err != nil {
+					return Value{}, err
+				}
+				return Value{}, eval.consumeBytes(1)
+			}
+			if err := eval.consumeBytes(1); err != nil {
+				return Value{}, err
+			}
+			return LogicalValue(true), nil
+		})},
+	})
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(792), nil
+		})},
+		{Name: "meta", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return nested, nil
+		})},
+	})
+	source := &p10789JoinPipelineRows{rows: []Value{leftRow}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "meta"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(792)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := joined.SelectColumnsLazy([]string{"id", "meta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10792NestedProjectedDependencyBudget",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, eval *EvaluationContext) (Value, error) {
+			predicateCalls++
+			meta, found, fieldErr := args[0].FieldWithContext("meta", eval)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			keep, found, fieldErr := meta.FieldWithContext("keep", eval)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, nextErr := iterator.Next(limited); ok || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("limited Next: ok=%t err=%v, want nested dependency byte-budget failure", ok, nextErr)
+	}
+	if keepCalls != 1 || predicateCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after budget failure keep=%d predicate=%d sourceNext=%d, want 1,1,1",
+			keepCalls, predicateCalls, source.nextCalls)
+	}
+	if got := limited.BytesConsumed(); got == 0 {
+		t.Fatal("limited context consumed no bytes; budget failure did not exercise accounting")
+	}
+
+	retryContext := NewEvaluationContext()
+	row, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("healthy retry: ok=%t err=%v, want retained joined row", ok, err)
+	}
+	if keepCalls != 2 || predicateCalls != 2 || source.nextCalls != 1 {
+		t.Fatalf("after retry keep=%d predicate=%d sourceNext=%d, want 2,2,1",
+			keepCalls, predicateCalls, source.nextCalls)
+	}
+	meta, found, fieldErr := row.FieldWithContext("meta", retryContext)
+	if fieldErr != nil || !found {
+		t.Fatalf("meta=(found %t, err %v), want projected nested record", found, fieldErr)
+	}
+	keep, found, fieldErr := meta.FieldWithContext("keep", retryContext)
+	if fieldErr != nil || !found || keep.String() != "true" {
+		t.Fatalf("meta.keep=(%v, found %t, err %v), want true", keep, found, fieldErr)
+	}
+	if keepCalls != 2 {
+		t.Fatalf("completed nested thunk evaluated %d times after output read, want 2 total", keepCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
+	}
+}
