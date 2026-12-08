@@ -1,3 +1,7 @@
+## P10-812 — ExpandListColumn permanent item-failure cleanup
+
+Added `TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow` to exercise the real terminal-error cleanup path. It checks active list cursor and pending-state release, upstream exactly-once Close, and stable terminal-error replay. Production cleanup is from P10-811. Details: `docs/P10-812.md`.
+
 ## P10-811 — ExpandListColumn active list cursor release
 
 Fixed `expandListColumnIterator.clearPending` to close an active `ListIterator` before dropping it, releasing the retained source list and construction context on early termination. Added `TestExpandListColumnCloseReleasesActiveListCursor`. Details: `docs/P10-811.md`.
