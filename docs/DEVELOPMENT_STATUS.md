@@ -1,7 +1,7 @@
 ## P10-924 — ToRecords public snapshot-isolation regression
 
 Added a focused ownership-boundary matrix around the P10-923 eager row-slice sharing optimization. It verifies that internal ToRecords storage is shared while Value.List, Table.Rows, ListValue, TableValue, and Value.Table retain detached public snapshots; also covers empty and nil-table results. Details: `docs/P10-924.md`.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17017 was retried; all five jobs failed before runner assignment with empty step lists and no logs, so no Go validation result is available.
 
 ## P10-923 — eager ToRecords row-storage sharing
 
