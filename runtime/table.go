@@ -1741,6 +1741,9 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	}
 	rows = make([]Value, len(ranked))
 	for i := range ranked {
+		if err := context.HostContext().Err(); err != nil {
+			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, err)
+		}
 		row := ranked[i].row
 		// Inspect the representation directly: Fields() returns a detached
 		// copy, which would allocate an unaccounted temporary slice merely to
