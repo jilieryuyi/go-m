@@ -1,3 +1,4 @@
+- [P10-1285 — Pareto pruning workload benchmarks](docs/P10-1285.md)
 - [P10-1284 — Generated Pareto dominance law checks](docs/P10-1284.md)
 - [P10-1283 — Generated exhaustive-oracle coverage for Join DP](docs/P10-1283.md)
 - [P10-1282 — Differentially execute every three-way Join order](docs/P10-1282.md)
