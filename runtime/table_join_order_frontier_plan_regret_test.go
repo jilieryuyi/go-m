@@ -567,6 +567,38 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 						return summary.totalBoundaryGap / uint64(summary.retentionEventCount)
 					}())
 			}
+
+			// Apply the same stage policy to each statistics profile. This
+			// isolates whether a policy calibrated on topology/seed experiments
+			// behaves consistently when NDV and skew evidence changes.
+			const fixedCapacity = 32
+			fixedDiagnostics := new(joinOrderFrontierDiagnostics)
+			fixedPlan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
+				relations, predicates, nil, fixedCapacity, fixedDiagnostics)
+			if err != nil {
+				t.Fatalf("fixed policy: %v", err)
+			}
+			stagePolicy := map[int]int{2: 8, 3: 16, 4: 24, 5: 32, 6: 48, 7: 64, 8: 64}
+			stageDiagnostics := new(joinOrderFrontierDiagnostics)
+			stagePlan, err := optimizeInnerJoinOrderWithStageFrontierLimits(
+				relations, predicates, nil, 0, stagePolicy, stageDiagnostics)
+			if err != nil {
+				t.Fatalf("stage policy: %v", err)
+			}
+			if fixedPlan.EstimatedWork < oracle.work || stagePlan.EstimatedWork < oracle.work ||
+				len(fixedPlan.RelationOrder) != relationCount ||
+				len(stagePlan.RelationOrder) != relationCount {
+				t.Fatalf("invalid profile policy plans: fixed=%d stage=%d oracle=%d fixed_order=%v stage_order=%v",
+					fixedPlan.EstimatedWork, stagePlan.EstimatedWork, oracle.work,
+					fixedPlan.RelationOrder, stagePlan.RelationOrder)
+			}
+			fixedRegret := fixedPlan.EstimatedWork - oracle.work
+			stageRegret := stagePlan.EstimatedWork - oracle.work
+			t.Logf("profile_stage_policy_comparison profile=%s fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v stage_regret=%d stage_candidates=%d stage_peak=%d stage_capacity_limited=%d",
+				profile.name, fixedCapacity, fixedRegret,
+				fixedDiagnostics.CandidatesBeforeRetention, fixedDiagnostics.PeakCandidates,
+				stagePolicy, stageRegret, stageDiagnostics.CandidatesBeforeRetention,
+				stageDiagnostics.PeakCandidates, stageDiagnostics.CapacityLimitedEvents)
 		})
 	}
 }
