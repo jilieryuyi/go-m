@@ -1,3 +1,8 @@
+## P10-906 — Pre-canceled Table.Column source-open boundary
+
+Fixed `tableColumnListState.next` to check the consumer context before calling the table iterator factory. A pre-canceled column read no longer opens a source only to close it on the first Next; cancellation remains retryable. Added `TestTableColumnListDoesNotOpenSourceForPreCanceledContext` to assert zero factory calls and a successful later retry. Production + regression test. Details: `docs/P10-906.md`.
+- Local Go tests were not run. The preceding exact-HEAD Actions run failed all jobs within seconds with empty step lists and unavailable logs; this is not enough evidence to attribute failure to source tests. Recheck the final HEAD.
+
 ## P10-905 — Predicate skip terminal cursor cleanup
 
 Added regression coverage for predicate-based `List.Skip` and `List.RemoveFirstN`: all-skipped early EOF and permanent source failure release both source and adapter producers; permanent failures remain replayable and do not invoke the predicate when source retrieval fails. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-905.md`.
