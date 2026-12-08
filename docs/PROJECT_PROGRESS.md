@@ -1,3 +1,7 @@
+## P10-1240 — Frontier regret across cardinality and skew profiles
+
+Added a dense eight-relation end-to-end regret matrix with three statistics profiles: low-NDV near-uniform, high-NDV near-uniform, and elevated largest-bucket skew. Each profile compares the adaptive production budget (diagnostic K=0) with explicit K=1/4/16/32/64/128 against the exhaustive connected-order oracle. Logs plan regret, heuristic status, peak candidate count, explicit capacity clamps, zero-regret count, aggregate regret, and maximum regret. The oracle intentionally excludes max-frequency ranking evidence, isolating changes to bounded-search behavior rather than claiming a physical-skew cost model. No production retention policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1240.md`.
+
 ## P10-1239 — Seeded graph frontier-capacity regret and pruning observability
 
 Added test-only diagnostics for frontier prune events, capacity-limited events, peak candidate count, and candidate totals before/after retention. Expanded end-to-end regret coverage to eight deterministic seeded eight-relation connected graphs with varying density, tested at K=1/4/16/32/64/128 against the exhaustive connected-order oracle. Tests require evidence that pruning occurred and that K=1 actually constrained a frontier; every graph/capacity pair also checks relation-index permutation invariance. No production retention policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1239.md`.
