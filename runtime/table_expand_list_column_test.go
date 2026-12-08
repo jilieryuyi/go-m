@@ -419,3 +419,57 @@ func mustNestedItemsTable(t *testing.T) *Table {
 	return table
 }
 
+func TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows(t *testing.T) {
+	rows := []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "items", Value: ListValue()},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "items", Value: ListValue()},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(3)},
+			RecordField{Name: "items", Value: ListValue(TextValue("kept"))},
+		),
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "items"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultValue, err := tableExpandListColumn([]Value{
+		TableValue(source), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := resultValue.Table()
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Each skipped row needs 48 fixed + 2*24 field slots = 96 bytes.
+	// The emitted row needs 96 bytes of iterator bookkeeping plus 48 bytes
+	// for its detached/output field vectors. A 150-byte budget is sufficient
+	// per row, but not if skipped-row reservations accumulate in one Next call.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 150)
+	row, hasRow, err := iterator.Next(ctx)
+	if err != nil || !hasRow {
+		t.Fatalf("Next after two empty lists = (ok=%v, err=%v), want emitted row", hasRow, err)
+	}
+	if got, want := row.String(), `[id = 3, items = "kept"]`; got != want {
+		t.Fatalf("emitted row = %s, want %s", got, want)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after emitted row = %d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
