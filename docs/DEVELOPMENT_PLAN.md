@@ -1,3 +1,10 @@
+## P10-906 — Pre-canceled Table.Column source-open boundary
+
+- [x] Check host cancellation before opening the source iterator.
+- [x] Preserve transient cancellation retryability.
+- [x] Test that a pre-canceled read causes zero source factory calls and healthy retry succeeds.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-905 — Predicate skip terminal cursor cleanup
 
 - [x] Verify predicate skip releases source and adapter producers at EOF.
