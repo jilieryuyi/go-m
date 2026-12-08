@@ -1,3 +1,7 @@
+## P10-1057 — Join fallback and selectivity benchmark expansion
+
+Extended `BenchmarkStreamingJoin` with 4,096-row composite high-duplicate fallback and scalar low-selectivity (no-match) cases. Fixtures remain outside timed iterations; Join construction and materialization are measured with allocation reporting. Benchmark execution and Go validation remain pending; no performance claim is made. Details: `docs/P10-1057.md`.
+
 ## P10-1056 — Larger Join cardinality benchmark matrix
 
 Extended `BenchmarkStreamingJoin` with 4,096-row scalar unique, scalar high-duplicate, scalar all-duplicate, and composite-fallback workloads. Fixtures remain outside timed iterations; the benchmark reports allocations. This adds larger-scale cardinality coverage for future measured optimization; no runtime behavior changed. Execution and baseline metrics pending. Details: `docs/P10-1056.md`.
