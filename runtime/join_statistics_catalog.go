@@ -418,3 +418,28 @@ func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64
 	catalog.mu.Unlock()
 	return cloneJoinStatisticsSnapshot(snapshot), true
 }
+
+
+// CollectDeltaAndPublish scans actual inserted/deleted rows for the complete
+// key vectors in the current snapshot, applies the exact delta, and publishes
+// against the expected revision. It returns published=false when another
+// writer has already replaced the snapshot.
+func (catalog *JoinStatisticsCatalog) CollectDeltaAndPublish(
+	name string,
+	expectedRevision uint64,
+	newSourceVersion uint64,
+	addedRows *Table,
+	removedRows *Table,
+	context *EvaluationContext,
+) (uint64, bool, error) {
+	snapshot, ok := catalog.GetByRevision(name, expectedRevision)
+	if !ok { return 0, false, nil }
+	if newSourceVersion <= snapshot.SourceVersion {
+		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
+	}
+	delta, err := CollectTableJoinStatisticsDelta(addedRows, removedRows, snapshot.Statistics.CompleteKeyVectors, context)
+	if err != nil { return 0, false, err }
+	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
+	if err != nil { return 0, false, err }
+	return catalog.PublishIfRevision(name, expectedRevision, newSourceVersion, updated)
+}
