@@ -175,6 +175,48 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
  // joinOrderExactHistogramMatches returns exact equi-join matches only when
  // both value-frequency maps account for every row on their respective
  // relations. Partial maps deliberately fall back to the NDV estimator.
+func cloneJoinValueFrequencies(src map[string]map[string]uint64) map[string]map[string]uint64 {
+	dst := make(map[string]map[string]uint64, len(src))
+	for key, buckets := range src {
+		copyBuckets := make(map[string]uint64, len(buckets))
+		for value, count := range buckets { copyBuckets[value] = count }
+		dst[key] = copyBuckets
+	}
+	return dst
+}
+
+// completeJoinValueFrequencyMap accepts only positive, non-overflowing
+// buckets that account for every row in the represented relation.
+func completeJoinValueFrequencyMap(buckets map[string]uint64, rows uint64) bool {
+	if len(buckets) == 0 { return false }
+	var total uint64
+	for _, count := range buckets {
+		if count == 0 || ^uint64(0)-total < count { return false }
+		total += count
+	}
+	return total == rows
+}
+
+// joinOrderExactFrequencyJoin computes exact output cardinality and its
+// resulting key distribution, reusable by a later join on the same key.
+func joinOrderExactFrequencyJoin(left map[string]uint64, leftRows uint64, right map[string]uint64, rightRows uint64) (uint64, map[string]uint64, bool) {
+	if !completeJoinValueFrequencyMap(left, leftRows) || !completeJoinValueFrequencyMap(right, rightRows) {
+		return 0, nil, false
+	}
+	out := make(map[string]uint64)
+	var rows uint64
+	for value, leftCount := range left {
+		if rightCount, ok := right[value]; ok {
+			count := saturatingMul(leftCount, rightCount)
+			if count > 0 {
+				out[value] = count
+				rows = saturatingAdd(rows, count)
+			}
+		}
+	}
+	return rows, out, true
+}
+
 func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, rightKey string) (uint64, bool) {
 	return joinOrderExactFrequencyJoin(left.KeyFrequencyByValue[leftKey], left.Rows,
 		right.KeyFrequencyByValue[rightKey], right.Rows)
