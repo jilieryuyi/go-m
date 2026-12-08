@@ -1,3 +1,4 @@
+- [P10-1209 — Benchmark Join order optimization at component scale](docs/P10-1209.md)
 - [P10-1208 — Verify value-copied Join frontier candidate sources](docs/P10-1208.md)
 - [P10-1207 — Pass Join frontier candidate source by value](docs/P10-1207.md)
 - [P10-1206 — Remove per-call candidate-provider closures](docs/P10-1206.md)
