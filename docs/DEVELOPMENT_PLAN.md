@@ -1,3 +1,10 @@
+## P10-1042 — Encode Distinct keys directly from record fields
+
+- [x] Add direct `[]RecordField` key encoding.
+- [x] Remove the per-row `[]Value` copy in eager `Table.Distinct`.
+- [x] Add encoding-equivalence regression coverage and repeated-row allocation benchmark.
+- [ ] Run formatting, focused regression tests, benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1041 — Reduce temporary key vectors in global Group
 
 - [x] Encode hashable global group keys directly from row fields.
