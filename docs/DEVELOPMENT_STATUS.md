@@ -1,3 +1,9 @@
+## P10-794 — Repeated row-level predicate dependency cancellation
+
+- Added a two-row Join → Project → Filter regression. Each row's nested predicate dependency completes and cancels its active consumer context; a fresh context resumes the committed row and proceeds to the next cancellation boundary.
+- Verifies each dependency/predicate executes once, source rows are not replayed or skipped, EOF is clean, and upstream Close occurs exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-794.md`.
+- Exact-HEAD CI pending; local execution unavailable in this environment.
+
 ## P10-793 — Completed predicate dependency before budget failure
 
 - Added a regression where Filter successfully forces and memoizes a nested Project dependency, then exhausts the active context budget before the predicate result is published.
