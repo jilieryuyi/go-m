@@ -1,3 +1,12 @@
+## P10-856 — Transactional Table.FromList output ownership
+
+- [x] Put all Table.FromList output-owned byte charges under one retained reservation.
+- [x] Keep CSV splitter staging row-scoped while retaining output text in the constructor transaction.
+- [x] Roll back prior successful rows if a later row, splitter, budget check, or table materialization fails.
+- [x] Detach output charges only after the completed table is ready to publish.
+- [x] Add late-row budget and malformed-CSV rollback regressions.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-855 — Table.FromList row-scoped splitter scratch ownership
 
 - [x] Replace cumulative default CSV splitter scratch charges with a row-owned reservation.
