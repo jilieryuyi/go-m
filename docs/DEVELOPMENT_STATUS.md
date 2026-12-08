@@ -30195,3 +30195,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Locks down the operator boundary: downstream Filter rejection must not roll back Join's already-published match bookkeeping or cause a matched build row to be emitted again in the FullOuter right tail.
 - Test-only; no public API or production semantics change. Details: `docs/P10-782.md`.
 - Validation: not run locally; verify exact-head CI.
+
+
+## P10-783 — Inner/LeftOuter Join → Filter semantics
+
+- Added `runtime/table_join_filter_outer_semantics_test.go`: Inner Join rejects its only match and must return no rows; LeftOuter Join with one matched and one unmatched probe row retains only the null-extended unmatched row when downstream Filter rejects actual matches.
+- Complements P10-782 FullOuter coverage. Locks down that Join owns match/unmatched-row synthesis while Filter only controls downstream visibility; rejection must not manufacture or duplicate unmatched rows.
+- Test-only; no production/API/dependency change. Details: `docs/P10-783.md`.
+- Validation: not run locally; verify exact-head CI.
