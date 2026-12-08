@@ -1,3 +1,9 @@
+## P10-1049 — Verify Group and Distinct share canonical key encoding
+
+- [x] Compare Group, Distinct, and value-vector encodings for supported scalar keys.
+- [x] Cover composite fallback consistency.
+- [ ] Run formatting, focused tests, full suite, race, and vet.
+
 ## P10-1048 — Benchmark Distinct fallback bucket growth
 
 - [x] Add same-shape, unequal fallback candidate benchmarks at 32/128/256 rows.
