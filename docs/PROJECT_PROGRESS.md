@@ -5414,3 +5414,7 @@ Added a focused regression proving that equal-NDV candidates for the same future
 ## P10-1222 — Fair bounded allocation across per-key Join continuations
 
 When the frontier limit cannot accommodate every future-key NDV winner, selection no longer depends on lexical key order. Per-key winners are deduplicated by candidate signature and admitted in stable work/order/signature rank, while minimum-row and feedback-baseline protections remain in force. Added a capacity-constrained regression where a cheaper continuation on a lexically later key must win. The frontier limit remains unchanged. Local Go tests, race, vet, and fresh CI results are not yet verified. Details: `docs/P10-1222.md`.
+
+## P10-1223 — End-to-end Join frontier permutation regression
+
+Added a production-optimizer integration test over a dense ten-relation complete equality graph. The fixture is intended to exceed the legacy per-subset frontier budget, then reruns optimization after reversing relation input order and remapping predicate endpoints. It asserts heuristic pruning is exercised and that named relation order, estimated work, and heuristic lineage remain identical. This covers DP expansion and frontier retention together, without claiming exhaustive optimality. Local tests, race, vet, and fresh CI remain unverified. Details: `docs/P10-1223.md`.
