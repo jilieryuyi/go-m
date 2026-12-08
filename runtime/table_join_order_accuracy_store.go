@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // JoinOrderAccuracyStore persists versioned tracker snapshots. Implementations
@@ -22,7 +25,81 @@ type JoinOrderAccuracyStore interface {
 // same-directory replacement. It uses only the Go standard library.
 type FileJoinOrderAccuracyStore struct {
 	Path string
+	// LockTimeout bounds waiting for another managed tracker using this path.
+	// Non-positive values use a 30-second default.
+	LockTimeout time.Duration
 	mu sync.Mutex
+}
+
+// JoinOrderAccuracyLifecycleLocker optionally serializes the complete lifetime
+// of a persistent tracker across processes. Stores without this capability
+// retain their existing coordination contract.
+type JoinOrderAccuracyLifecycleLocker interface {
+	AcquireLifecycleLock() (release func() error, err error)
+}
+
+// AcquireLifecycleLock reserves <snapshot-path>.lock using atomic directory
+// creation. The owner token prevents a delayed release from deleting a lock
+// directory that was externally replaced after the original lock disappeared.
+func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, error) {
+	if store == nil || store.Path == "" {
+		return nil, fmt.Errorf("Join accuracy file store requires a path")
+	}
+	lockPath := store.Path + ".lock"
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0700); err != nil {
+		return nil, fmt.Errorf("create Join accuracy lock directory: %w", err)
+	}
+	timeout := store.LockTimeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	var tokenBytes [24]byte
+	if _, err := rand.Read(tokenBytes[:]); err != nil {
+		return nil, fmt.Errorf("generate Join accuracy lock owner token: %w", err)
+	}
+	token := hex.EncodeToString(tokenBytes[:])
+	deadline := time.Now().Add(timeout)
+	for {
+		err := os.Mkdir(lockPath, 0700)
+		if err == nil {
+			ownerPath := filepath.Join(lockPath, "owner")
+			if writeErr := os.WriteFile(ownerPath, []byte(token), 0600); writeErr != nil {
+				_ = os.Remove(lockPath)
+				return nil, fmt.Errorf("write Join accuracy lock owner: %w", writeErr)
+			}
+			var releaseMu sync.Mutex
+			released := false
+			return func() error {
+				releaseMu.Lock()
+				defer releaseMu.Unlock()
+				if released {
+					return nil
+				}
+				owner, readErr := os.ReadFile(ownerPath)
+				if readErr != nil {
+					return fmt.Errorf("read Join accuracy lock owner: %w", readErr)
+				}
+				if string(owner) != token {
+					return fmt.Errorf("Join accuracy lifecycle lock ownership changed")
+				}
+				if removeErr := os.Remove(ownerPath); removeErr != nil {
+					return fmt.Errorf("remove Join accuracy lock owner: %w", removeErr)
+				}
+				if removeErr := os.Remove(lockPath); removeErr != nil {
+					return fmt.Errorf("remove Join accuracy lifecycle lock: %w", removeErr)
+				}
+				released = true
+				return nil
+			}, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("acquire Join accuracy lifecycle lock: %w", err)
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("timed out after %s waiting for Join accuracy lifecycle lock %q", timeout, lockPath)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 const maxJoinAccuracySnapshotBytes = 64 << 20
