@@ -919,7 +919,48 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 // and feedback/accuracy lineages must match so this check never discards a
 // path merely because its statistical evidence is different.
 func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
-	return joinOrderDPStateDominatesMeasured(left, right, nil)
+	if left.feedbackApplied != right.feedbackApplied ||
+		(left.heuristic && !right.heuristic) ||
+		left.work > right.work || left.rows > right.rows {
+		return false
+	}
+	if len(left.distinct) != len(right.distinct) ||
+		len(left.maxFrequency) != len(right.maxFrequency) ||
+		len(left.valueFrequency) != len(right.valueFrequency) {
+		return false
+	}
+	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
+	for key, rightNDV := range right.distinct {
+		leftNDV, exists := left.distinct[key]
+		if !exists || leftNDV < rightNDV {
+			return false
+		}
+		if leftNDV > rightNDV {
+			strict = true
+		}
+	}
+	for key, rightFrequency := range right.maxFrequency {
+		leftFrequency, exists := left.maxFrequency[key]
+		if !exists || leftFrequency > rightFrequency {
+			return false
+		}
+		if leftFrequency < rightFrequency {
+			strict = true
+		}
+	}
+	for key, rightBuckets := range right.valueFrequency {
+		leftBuckets, exists := left.valueFrequency[key]
+		if !exists || len(leftBuckets) != len(rightBuckets) {
+			return false
+		}
+		for value, frequency := range rightBuckets {
+			leftFrequency, valueExists := leftBuckets[value]
+			if !valueExists || leftFrequency != frequency {
+				return false
+			}
+		}
+	}
+	return strict
 }
 
 // joinOrderDPStateDominatesMeasured keeps the production predicate identical
