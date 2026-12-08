@@ -255,16 +255,33 @@ func TestJoinOrderFrontierSignalAllocationAgainstExhaustiveOracle(t *testing.T) 
 			t.Fatalf("capacity %d omitted required baseline lineage", capacity)
 		}
 		var actualMask uint64
-		for signature := range actual { actualMask |= oracle.maskBySignature[signature] }
+		var actualWork uint64
+		for signature, state := range actual {
+			actualMask |= oracle.maskBySignature[signature]
+			actualWork += state.work
+		}
 		optimalSet, optimalMask := exhaustiveJoinFrontierSignalSelection(candidates, capacity, oracle)
+		var optimalWork uint64
+		for _, signature := range optimalSet {
+			for _, candidate := range candidates {
+				if candidate.signature == signature {
+					optimalWork += candidate.state.work
+					break
+				}
+			}
+		}
 		actualCoverage := bits.OnesCount64(actualMask)
 		optimalCoverage := bits.OnesCount64(optimalMask)
 		if actualCoverage > optimalCoverage {
 			t.Fatalf("capacity %d production coverage=%d exceeds oracle=%d", capacity, actualCoverage, optimalCoverage)
 		}
-		t.Logf("capacity=%d actual_coverage=%d/%d oracle_coverage=%d/%d coverage_regret=%d actual=%v oracle=%v",
+		if actualCoverage == optimalCoverage && actualWork < optimalWork {
+			t.Fatalf("capacity %d production work=%d beats exhaustive oracle=%d", capacity, actualWork, optimalWork)
+		}
+		t.Logf("capacity=%d actual_coverage=%d/%d oracle_coverage=%d/%d coverage_regret=%d actual_work=%d oracle_work=%d work_regret=%d actual=%v oracle=%v",
 			capacity, actualCoverage, len(oracle.names), optimalCoverage, len(oracle.names),
-			optimalCoverage-actualCoverage, frontierSignatures(actual), optimalSet)
+			optimalCoverage-actualCoverage, actualWork, optimalWork, actualWork-optimalWork,
+			frontierSignatures(actual), optimalSet)
 	}
 }
 
