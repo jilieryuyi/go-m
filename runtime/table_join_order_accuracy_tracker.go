@@ -226,6 +226,9 @@ func (tracker *JoinOrderAccuracyTracker) ObserveStats(
 	if observedAt.IsZero() {
 		return fmt.Errorf("Join accuracy stats observation requires a non-zero timestamp")
 	}
+	if snapshot.JoinOrderPlanFingerprint == "" || snapshot.JoinOrderPlanFingerprint != expectedPlanID {
+		return fmt.Errorf("Join execution snapshot plan fingerprint does not match expected plan ID")
+	}
 	if len(snapshot.JoinOrderRelationOrder) != len(plan.RelationOrder) {
 		return fmt.Errorf("Join execution snapshot relation order does not match optimizer plan")
 	}
