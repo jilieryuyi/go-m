@@ -127,7 +127,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 
 			for _, capacity := range capacities {
 				diagnostics := new(joinOrderFrontierDiagnostics)
-				plan, err := optimizeInnerJoinWithFrontierDiagnostics(
+				plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
 					relations, predicates, nil, capacity, diagnostics)
 				if err != nil {
 					t.Fatalf("capacity %d: %v", capacity, err)
