@@ -1,0 +1,109 @@
+package runtime
+
+import (
+	"fmt"
+	"math"
+	"sort"
+)
+
+// TableJoinStatisticsDelta describes exact observed row changes. For every
+// currently complete key vector, both maps must contain an entry (an empty
+// map means no changes for that vector). Values are the same canonical tokens
+// used by TableJoinStatistics.KeyFrequencyByValue.
+type TableJoinStatisticsDelta struct {
+	RowsAdded uint64
+	RowsRemoved uint64
+	AddedKeyFrequencyByValue map[string]map[string]uint64
+	RemovedKeyFrequencyByValue map[string]map[string]uint64
+}
+
+// ApplyTableJoinStatisticsDelta applies exact observed changes to a detached
+// statistics value. It refuses incomplete deltas, underflow, overflow, and
+// any result whose per-vector frequencies do not sum to the new row count.
+func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta) (TableJoinStatistics, error) {
+	result := cloneTableJoinStatistics(current)
+	if delta.RowsRemoved > result.Relation.Rows {
+		return TableJoinStatistics{}, fmt.Errorf("statistics delta removes %d rows from relation with %d rows", delta.RowsRemoved, result.Relation.Rows)
+	}
+	remaining := result.Relation.Rows - delta.RowsRemoved
+	if math.MaxUint64-remaining < delta.RowsAdded {
+		return TableJoinStatistics{}, fmt.Errorf("statistics row count overflow")
+	}
+	newRows := remaining + delta.RowsAdded
+
+	for _, vector := range result.CompleteKeyVectors {
+		key := joinOrderKeyName(vector)
+		added, hasAdded := delta.AddedKeyFrequencyByValue[key]
+		removed, hasRemoved := delta.RemovedKeyFrequencyByValue[key]
+		if !hasAdded || !hasRemoved {
+			return TableJoinStatistics{}, fmt.Errorf("statistics delta must include add and remove distributions for complete key vector %q", key)
+		}
+		buckets := result.Relation.KeyFrequencyByValue[key]
+		if buckets == nil && result.Relation.Rows != 0 {
+			return TableJoinStatistics{}, fmt.Errorf("complete key vector %q has no current frequency map", key)
+		}
+		if buckets == nil {
+			buckets = make(map[string]uint64)
+		}
+		for token, count := range removed {
+			if count == 0 {
+				return TableJoinStatistics{}, fmt.Errorf("removed frequency for key vector %q token %q must be positive", key, token)
+			}
+			existing := buckets[token]
+			if count > existing {
+				return TableJoinStatistics{}, fmt.Errorf("statistics delta removes %d occurrences of token %q from bucket of %d", count, token, existing)
+			}
+			if count == existing {
+				delete(buckets, token)
+			} else {
+				buckets[token] = existing - count
+			}
+		}
+		for token, count := range added {
+			if count == 0 {
+				return TableJoinStatistics{}, fmt.Errorf("added frequency for key vector %q token %q must be positive", key, token)
+			}
+			existing := buckets[token]
+			if math.MaxUint64-existing < count {
+				return TableJoinStatistics{}, fmt.Errorf("statistics frequency overflow for key vector %q token %q", key, token)
+			}
+			buckets[token] = existing + count
+		}
+		var total uint64
+		for token, count := range buckets {
+			if count == 0 {
+				return TableJoinStatistics{}, fmt.Errorf("zero frequency bucket for key vector %q token %q", key, token)
+			}
+			if math.MaxUint64-total < count {
+				return TableJoinStatistics{}, fmt.Errorf("statistics frequency total overflow for key vector %q", key)
+			}
+			total += count
+		}
+		if total != newRows {
+			return TableJoinStatistics{}, fmt.Errorf("statistics delta for key vector %q covers %d rows; expected %d", key, total, newRows)
+		}
+		result.Relation.KeyFrequencyByValue[key] = buckets
+		result.Relation.DistinctKeys[key] = uint64(len(buckets))
+		histogram := make([]uint64, 0, len(buckets))
+		var maximum uint64
+		for _, count := range buckets {
+			histogram = append(histogram, count)
+			if count > maximum { maximum = count }
+		}
+		sort.Slice(histogram, func(i, j int) bool { return histogram[i] > histogram[j] })
+		result.Relation.KeyFrequencyHistogram[key] = histogram
+		result.Relation.MaxKeyFrequency[key] = maximum
+	}
+	// Reject delta keys not represented by the current complete-statistics
+	// contract; silently ignoring them would make caller mistakes invisible.
+	known := make(map[string]struct{}, len(result.CompleteKeyVectors))
+	for _, vector := range result.CompleteKeyVectors { known[joinOrderKeyName(vector)] = struct{}{} }
+	for key := range delta.AddedKeyFrequencyByValue {
+		if _, ok := known[key]; !ok { return TableJoinStatistics{}, fmt.Errorf("delta references unknown or incomplete key vector %q", key) }
+	}
+	for key := range delta.RemovedKeyFrequencyByValue {
+		if _, ok := known[key]; !ok { return TableJoinStatistics{}, fmt.Errorf("delta references unknown or incomplete key vector %q", key) }
+	}
+	result.Relation.Rows = newRows
+	return result, nil
+}
