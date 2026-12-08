@@ -1,3 +1,7 @@
+## P10-1184 — Reduce signature allocations and scale Join planning benchmarks
+
+`joinOrderStateSignature` now bypasses temporary sorting slices for singleton distinct-key maps, singleton exact-frequency maps, and singleton value buckets; multi-entry canonical ordering is unchanged. Added nil/empty and singleton signature regression coverage, plus deterministic 8/10/12-relation chain planning benchmarks with allocation reporting. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1184.md`.
+
 ## P10-1183 — Reuse canonical signatures during Join DP frontier pruning
 
 The optimizer now collects each subset map's existing canonical signature alongside its state and passes pre-ranked entries directly to heap-based frontier retention, avoiding a second signature encoding pass. Feedback budget selection also uses the matched-candidate count gathered during collection. The signature-generating wrapper remains for existing tests. Added parity tests for ranked retention and count-based budgets. No benchmark or test pass is claimed pending execution. Details: `docs/P10-1183.md`.
