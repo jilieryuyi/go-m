@@ -354,3 +354,40 @@ func TestOptimizeInnerJoinOrderRejectsUnsafeOrInvalidGraphs(t *testing.T) {
 		t.Fatal("expected components larger than eight relations to be rejected")
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderSupportsCompositeEqualityKeys(t *testing.T) {
+	const compositeKey = "country\x1fcustomer_id"
+	relations := []JoinOrderRelation{
+		{Name: "orders", Rows: 1000, DistinctKeys: map[string]uint64{compositeKey: 100}},
+		{Name: "customers", Rows: 100, DistinctKeys: map[string]uint64{compositeKey: 20}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"country", "customer_id"},
+		RightKeys: []string{"country_code", "id"},
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.RelationOrder) != 2 || len(plan.EstimatedRowsAfterStep) != 1 {
+		t.Fatalf("unexpected composite-key plan: %+v", plan)
+	}
+	if plan.EstimatedRowsAfterStep[0] != 5000 || plan.EstimatedJoinKeyDistinctAfterStep[0] != 20 {
+		t.Fatalf("composite NDV was not used/propagated: %+v", plan)
+	}
+}
+
+func TestOptimizeInnerJoinOrderRejectsMalformedCompositeKeys(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 10}, {Name: "b", Rows: 10},
+	}
+	_, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"country", "id"}, RightKeys: []string{"country_code"},
+	}})
+	if err == nil { t.Fatal("expected mismatched composite key arity to be rejected") }
+	_, err = OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"country", ""}, RightKeys: []string{"country_code", "id"},
+	}})
+	if err == nil { t.Fatal("expected empty composite key column to be rejected") }
+}
