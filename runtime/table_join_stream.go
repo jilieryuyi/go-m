@@ -304,6 +304,13 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		// Retain the completed snapshot before index construction. If a later
 		// index reservation fails, retry must not reopen an exhausted source.
 		it.materializedRight = right
+		// The detached snapshot carries a planSources edge back to its source.
+		// Join execution only needs the snapshot rows/schema from this point on;
+		// keeping that provenance edge (and the original source field below)
+		// would unnecessarily retain the pre-materialized build graph for the
+		// lifetime of the streaming iterator.
+		right.planSources = nil
+		it.right = nil
 	}
 
 	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti || it.kind == JoinKindRightSemi
