@@ -153,7 +153,7 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		HasObservedBuildDistribution: distributionObserved,
 	})
 	cost.ShortCircuitProbeRows = stats.ShortCircuitProbeRows
-	cost.HasObservedShortCircuit = stats.CandidatePairsObserved
+	cost.HasObservedShortCircuit = stats.ShortCircuitProbeRowsObserved
 	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
 	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
 	return cost
