@@ -3,7 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
-	"runtime"
+	goruntime "runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -117,7 +117,7 @@ func TestNestedListGeneratorPendingHandoffWithMixedCanceledWaiters(t *testing.T)
 			}
 			t.Fatalf("registered outer waiters=%d, want %d", waiters, total)
 		}
-		runtime.Gosched()
+		goruntime.Gosched()
 	}
 
 	for _, cancel := range cancels {
