@@ -134,7 +134,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	it.nodeIDs = nil
 	it.distinct.closed = true
 	it.distinct.releaseState()
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
 	if it.closeErr != nil { it.terminalErr = it.closeErr }
 	return it.closeErr
 }
@@ -270,7 +270,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	it.nodeIDs = nil
 	it.distinct.closed = true
 	it.distinct.releaseState()
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
 	if it.closeErr != nil { it.terminalErr = it.closeErr }
 	return it.closeErr
 }
