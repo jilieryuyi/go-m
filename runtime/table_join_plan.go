@@ -144,9 +144,9 @@ func joinOrderLexicographicallyLess(left, right []int) bool {
 
 // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
 // left-deep order. Cyclic graphs and multiple predicates between a relation
-// pair are supported. The state retains one lowest-work path per relation
-// subset; because propagated statistics can be path-dependent, this is a
-// bounded planning heuristic rather than a proof of globally optimal cost.
+// pair are supported. Each subset retains distinct path-dependent statistical
+// states, deduplicating equivalent row-count/NDV signatures. The bounded
+// frontier is a planning heuristic, not a proof of global optimality.
 func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
@@ -305,7 +305,11 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			current, hasCurrent := states[nextMask][nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && joinOrderLexicographicallyLess(next.order, current.order)) {
+				if hasCurrent { next.heuristic = next.heuristic || current.heuristic }
 				states[nextMask][nextSignature] = next
+			} else if hasCurrent && current.work == next.work && next.heuristic && !current.heuristic {
+				current.heuristic = true
+				states[nextMask][nextSignature] = current
 			}
 			// Keep a bounded frontier. Exact-statistics duplicates are already
 			// collapsed; when the cap is reached, retain the cheapest states.
