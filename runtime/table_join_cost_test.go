@@ -396,3 +396,29 @@ func TestEstimateJoinCardinalityUsesHeuristicWhenDistinctCountsMissing(t *testin
 		t.Fatalf("missing distinct counts did not use deterministic prior: %+v", got)
 	}
 }
+
+func TestEstimateJoinCostMaxBucketAloneDoesNotImplyAllDistinct(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 10000, ProbeRows: 100, MaxBucketRows: 5000,
+		HasObservedBuildDistribution: true,
+	})
+	if !got.HasObservedBuildDistribution || !got.UsedHeuristicCardinality {
+		t.Fatalf("maximum-bucket-only evidence should retain heuristic NDV: %+v", got)
+	}
+	if got.AverageBucket != 100 || got.CandidateCost != 40000 {
+		t.Fatalf("maximum bucket was incorrectly treated as unique-key evidence: %+v", got)
+	}
+	if got.SkewRatio != 50 || !got.Skewed {
+		t.Fatalf("observed hot bucket was not compared with heuristic average: %+v", got)
+	}
+}
+
+func TestEstimateJoinCostClampsMaximumBucketToHashableRows(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 1000, ProbeRows: 10, DistinctKeys: 1000,
+		MaxBucketRows: 5000,
+	})
+	if got.SkewRatio != 1000 || got.WorstCaseCandidateCost != 40000 {
+		t.Fatalf("maximum bucket exceeded hashable population: %+v", got)
+	}
+}
