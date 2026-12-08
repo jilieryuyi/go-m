@@ -88,16 +88,17 @@ func ApplyTableMutationAndPublish(
 	if change.TargetVersion <= change.BaseVersion {
 		return 0, false, fmt.Errorf("Table mutation target version must be newer than base version")
 	}
-	if context == nil { context = NewEvaluationContext() }
-	added, err := NewTable(mutatedTable.Columns(), change.AddedRows)
-	if err != nil { return 0, false, fmt.Errorf("build added-row delta table: %w", err) }
-	removed, err := NewTable(mutatedTable.Columns(), change.RemovedRows)
-	if err != nil { return 0, false, fmt.Errorf("build removed-row delta table: %w", err) }
 	snapshot, ok := catalog.GetByRevision(snapshotName, expectedRevision)
 	if !ok { return 0, false, nil }
 	if snapshot.SourceVersion != change.BaseVersion {
 		return 0, false, fmt.Errorf("Table ChangeSet base version %d does not match statistics source version %d", change.BaseVersion, snapshot.SourceVersion)
 	}
+	if context == nil { context = NewEvaluationContext() }
+	columns := mutatedTable.Columns()
+	added, err := NewTable(columns, change.AddedRows)
+	if err != nil { return 0, false, fmt.Errorf("build added-row delta table: %w", err) }
+	removed, err := NewTable(columns, change.RemovedRows)
+	if err != nil { return 0, false, fmt.Errorf("build removed-row delta table: %w", err) }
 	return catalog.CollectDeltaAndPublish(
 		snapshotName, expectedRevision, change.TargetVersion,
 		added, removed, context,
