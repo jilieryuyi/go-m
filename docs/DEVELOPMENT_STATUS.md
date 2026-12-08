@@ -1,3 +1,8 @@
+## P10-968 — Compose adjacent lazy rename stages
+
+Changed `RenameColumnsLazy` to resolve output fields to the nearest non-rename source and execute one composed transformation. The composed path preserves schema order, maps final names to physical source fields, reuses lazy thunks, and retains non-rename semantic barriers. Added chained-rename regression coverage for source resolution, single source opening, and deferred field evaluation. Details: `docs/P10-968.md`.
+- Validation pending: gofmt, focused projection/rename tests, runtime race tests, and the full Go suite have not been run in this environment.
+
 ## P10-967 — Preserve lazy fields through Table.RenameColumns
 
 Fixed `RenameColumnsLazy` so lazy-record rows are renamed by reusing their field thunks instead of calling `FieldsWithContext` and forcing every field. Materialized records retain their existing reconstruction path. Added a regression test proving row advancement is non-forcing and each requested renamed/unchanged field evaluates once. Details: `docs/P10-967.md`.
