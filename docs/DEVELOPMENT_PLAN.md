@@ -1,3 +1,6 @@
+- [x] Retain the highest valid generation from either slot during rotation.
+- [x] Probe schema version before strict decoding so future schemas with new fields fail closed.
+- [x] Add V2 migration, future-field, and newest-backup rotation regressions.
 # P10-1144 — Join accuracy snapshot integrity and recovery provenance
 
 - [x] Promote persisted snapshots to V3 with a SHA-256 integrity digest.
