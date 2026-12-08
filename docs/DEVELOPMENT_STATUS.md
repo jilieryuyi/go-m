@@ -1,3 +1,8 @@
+## P10-832 — Concurrent Delayed Buffer retry handoff
+
+Added `TestTableBufferDelayedConcurrentReaderTakesOverAfterTransientFailure`. Reader A enters the first source iterator while holding the shared delayed-materialization path; reader B begins an overlapping traversal. The first iterator then cancels A's host context after yielding a partial row. The test checks that A's attempt fails with a complete budget rollback and one iterator close, while B can open a fresh iterator, materialize and publish the complete snapshot. A third reader then reuses that snapshot without a source reopen or snapshot-byte charge.
+
+The test covers the failure-to-retry handoff across independent consumers, successful publication ownership, and subsequent snapshot reuse. Validation is pending; the test has not been executed in this environment.
 ## P10-831 — Delayed Buffer transient retry lifecycle
 
 Added `TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot`. The first materialization attempt yields a row and then cancels its EvaluationContext. The test checks that the attempt returns cancellation, rolls its partial snapshot byte charge back to zero, and closes its source iterator once. A second traversal opens a fresh source iterator, completes materialization, and publishes the snapshot. A third traversal reuses the published snapshot without reopening the source or charging its retained snapshot bytes again.
