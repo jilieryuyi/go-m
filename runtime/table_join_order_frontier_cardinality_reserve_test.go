@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestJoinOrderFrontierCardinalityReserveProtectsCheaperContinuation(t *testing.T) {
 	const limit = 4
@@ -68,5 +71,72 @@ func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing
 	}
 	if len(got) != 3 {
 		t.Fatalf("frontier size=%d, want 3", len(got))
+	}
+}
+
+
+func TestJoinOrderFrontierPreservesHighNDVContinuation(t *testing.T) {
+	const frontierLimit = 128
+	const relationRows = uint64(100000)
+	candidates := make([]joinOrderDPRankedState, frontierLimit+1)
+	for i := range candidates {
+		ndv := uint64(i + 1)
+		candidates[i] = joinOrderDPRankedState{
+			state: joinOrderDPState{
+				work: uint64(i + 1),
+				rows: relationRows,
+				distinct: map[string]uint64{"future-join-key": ndv},
+				order: []int{i},
+			},
+			signature: fmt.Sprintf("candidate-%03d", i),
+		}
+	}
+	// The last state has the highest NDV but is ranked 129th by sunk work.
+	// All 129 states are Pareto-incomparable: work improves in one direction,
+	// while the future join-key NDV improves in the other.
+	candidates[frontierLimit].state.distinct["future-join-key"] = relationRows
+	states := make(map[string]joinOrderDPState, len(candidates))
+	for _, candidate := range candidates {
+		states[candidate.signature] = candidate.state
+	}
+	pruneJoinOrderDominatedStates(states)
+	if len(states) != frontierLimit+1 {
+		t.Fatalf("Pareto pass retained %d states, want %d incomparable states", len(states), frontierLimit+1)
+	}
+
+	source := joinOrderFrontierCandidateSource{ranked: candidates}
+	withoutNDVReserve := retainJoinOrderDPFrontierGeneratedWithStableRank(source, frontierLimit, false, nil)
+	if _, ok := withoutNDVReserve[candidates[frontierLimit].signature]; ok {
+		t.Fatal("fixture error: work-only Top-K unexpectedly retained the high-NDV path")
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, frontierLimit, false, nil)
+	highNDV, ok := got[candidates[frontierLimit].signature]
+	if !ok {
+		t.Fatal("frontier dropped the high-NDV path needed by a later equality join")
+	}
+	if !highNDV.heuristic {
+		t.Fatal("high-NDV reserve must be marked heuristic after frontier pruning")
+	}
+
+	rightRows := relationRows
+	rightNDV := relationRows
+	continuationWork := func(state joinOrderDPState) uint64 {
+		estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
+			Kind: JoinKindInner, LeftRows: state.rows, RightRows: rightRows,
+			LeftDistinctKeys: state.distinct["future-join-key"], RightDistinctKeys: rightNDV,
+		})
+		if err != nil {
+			t.Fatalf("estimate continuation: %v", err)
+		}
+		return saturatingAdd(state.work, saturatingAdd(saturatingMul(state.rows, rightRows), estimate.Rows))
+	}
+	bestRetained := ^uint64(0)
+	for _, state := range withoutNDVReserve {
+		if cost := continuationWork(state); cost < bestRetained {
+			bestRetained = cost
+		}
+	}
+	if cost := continuationWork(highNDV); cost >= bestRetained {
+		t.Fatalf("high-NDV continuation cost=%d, work-only frontier best=%d; expected reserve to retain the cheaper future path", cost, bestRetained)
 	}
 }
