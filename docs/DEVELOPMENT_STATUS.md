@@ -1,6 +1,7 @@
 ## P10-803 — Cross-wrapper explicit Close error replay
 
 Expanded the explicit-Close lifecycle matrix across nine iterator wrappers. Each must replay an upstream Close failure through subsequent Next and repeated Close calls while closing the source exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-803.md`.
+- Exact code-commit workflow `47958301036` failed all five jobs; every job completed with zero steps, so the failure occurred before test commands or diagnostics were exposed. The new assertions remain unverified. Do not infer a Go test failure or pass from this runner-level result.
 
 ## P10-802 — Align explicit Close regression with terminal error replay
 
