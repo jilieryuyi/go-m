@@ -782,8 +782,10 @@ func TestListGenerateRunsCallbacksInMStateMachineOrder(t *testing.T) {
 	}))
 	next := FunctionValue(stdlibFunction("ordered.next", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 		events = append(events, "next:"+args[0].String())
-		value, _ := args[0].Number()
-		return NumberValue(value.AddInt64(1)), nil
+		if args[0].String() == "1" {
+			return NumberFromInt64(2), nil
+		}
+		return NumberFromInt64(3), nil
 	}))
 	selector := FunctionValue(stdlibFunction("ordered.selector", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 		events = append(events, "selector:"+args[0].String())
