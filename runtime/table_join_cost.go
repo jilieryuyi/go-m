@@ -110,6 +110,13 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 	return cost
 }
 
+// ChooseJoinStrategyFromOperatorStats applies the same physical-plan
+// comparison to a completed or partial instrumented Join traversal.
+func ChooseJoinStrategyFromOperatorStats(stats TableOperatorStats, memoryBudgetBytes uint64) JoinStrategyDecision {
+	cost := EstimateJoinCostFromOperatorStats(stats)
+	return ChooseJoinStrategy(cost, stats.BuildRows, stats.ProbeRows, cost.EstimatedMemoryBytes, memoryBudgetBytes)
+}
+
 // EstimateJoinCostFromBuildMemory reuses the exact build-side distribution
 // observed by EstimateJoinBuildMemory instead of reconstructing key statistics.
 func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows uint64) JoinCostEstimate {
