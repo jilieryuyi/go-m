@@ -630,3 +630,35 @@ func TestJoinOrderParetoStageBenchmarkFixturesCoverNestedHistogramShapes(t *test
 		})
 	}
 }
+
+func TestJoinOrderParetoCompatibilityGroupsSortKeysLocallyAndDeterministically(t *testing.T) {
+	input := makeJoinOrderParetoPartitionedBenchmarkStates(257, 16)
+	var firstOrdered []joinOrderParetoCompatibilityKey
+	for iteration := 0; iteration < 8; iteration++ {
+		groups := buildJoinOrderParetoCompatibilityGroups(input)
+		if iteration == 0 {
+			firstOrdered = append([]joinOrderParetoCompatibilityKey(nil), groups.ordered...)
+		} else if !reflect.DeepEqual(groups.ordered, firstOrdered) {
+			t.Fatalf("group order changed across builds: iteration=%d", iteration)
+		}
+		seen := make(map[string]bool, len(input))
+		for _, group := range groups.ordered {
+			keys, ok := groups.byKey[group]
+			if !ok {
+				t.Fatalf("ordered group missing from lookup map: %+v", group)
+			}
+			if !sort.StringsAreSorted(keys) {
+				t.Fatalf("candidate keys are not sorted within group: %v", keys)
+			}
+			for _, key := range keys {
+				if seen[key] {
+					t.Fatalf("candidate %q appears in more than one compatibility group", key)
+				}
+				seen[key] = true
+			}
+		}
+		if len(seen) != len(input) {
+			t.Fatalf("grouped %d candidates, want %d", len(seen), len(input))
+		}
+	}
+}
