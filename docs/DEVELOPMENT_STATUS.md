@@ -30171,3 +30171,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Follow-up regression coverage for P10-778; test-only, no public API/semantics/dependency/StandardLibraryVersion change.
 - Details: `docs/P10-779.md`.
 - Validation: not executed locally; awaiting exact-HEAD CI.
+
+
+## P10-780 — Pending Join output transfer retry
+
+- Added `runtime/table_join_pending_output_transfer_retry_test.go`. It cancels after Join has constructed an output record but before commit, then verifies two undersized-context transfer failures preserve the pending row, candidate cursor, and original reservation owner. A later adequate context receives the charge and emits the retained row without repeating source pulls or lazy payload evaluation; Close preserves the detached emitted-output charge.
+- Test-only follow-up for Join output lifecycle; no public API/semantics/dependency/StandardLibraryVersion change.
+- Details: `docs/P10-780.md`.
+- Validation: not executed locally. Prior workflow run had all jobs fail but exposed no steps/logs/artifacts, so its cause remains unresolved. Check CI for this exact head.
