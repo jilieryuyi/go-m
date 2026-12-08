@@ -44,14 +44,17 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
 	}
-	for it.offset > 0 {
-		_, ok, err := it.inner.Next(context)
+	// Rows before offset are part of the result. Return them unchanged rather
+	// than consuming them as though offset were a prefix-skip count.
+	if it.offset > 0 {
+		row, ok, err := it.inner.Next(context)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(err)
 		}
 		if !ok { return Value{}, false, it.finish(nil) }
 		it.offset--
+		return row, true, nil
 	}
 	for it.count > 0 {
 		_, ok, err := it.inner.Next(context)
@@ -81,8 +84,8 @@ func (it *removeRowsTableIterator) Close() error {
 	return it.closeErr
 }
 
-// RemoveRowsLazy returns a repeatable pipeline that skips offset rows,
-// discards count rows, and streams the remaining rows in source order.
+// RemoveRowsLazy returns a repeatable pipeline that preserves the prefix
+// before offset, discards count rows, and streams the remaining rows.
 func (t *Table) RemoveRowsLazy(offset, count int) (*Table, error) {
 	return t.RemoveRowsLazyWithContext(NewEvaluationContext(), offset, count)
 }
