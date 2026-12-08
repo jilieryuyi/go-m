@@ -295,6 +295,14 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if len(args) == 0 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ToList table: %w", ErrTypeMismatch) }
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	// Table.Columns deep-copies the schema and nested semantic type graphs.
+	// Admit that temporary snapshot before acquiring the source iterator.
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil { return Value{}, err }
+	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	var combiner Value
 	if len(args) > 1 && args[1].Kind() != KindNull {
 		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
@@ -314,7 +322,6 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if resultErr != nil { result = Value{} }
 	}()
 	out := make([]Value, 0)
-	columns := table.Columns()
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
