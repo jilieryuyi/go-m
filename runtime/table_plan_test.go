@@ -920,3 +920,62 @@ func BenchmarkCloneTablePlanNodeWideLineageTree(b *testing.B) {
 		_ = cloneTablePlanNode(root)
 	}
 }
+
+
+func TestCloneTablePlanNodeBatchesOutputColumnsAcrossTree(t *testing.T) {
+	source := TablePlanNode{
+		Operation: "Root",
+		OutputColumns: []string{"root_a", "root_b"},
+		Children: []TablePlanNode{
+			{Operation: "Child", OutputColumns: []string{"child_a", "child_b", "child_c"}},
+			{Operation: "Empty"},
+			{Operation: "Leaf", OutputColumns: []string{"leaf"}},
+		},
+	}
+	clone := cloneTablePlanNode(source)
+	if len(clone.OutputColumns) != 2 || len(clone.Children[0].OutputColumns) != 3 ||
+		clone.Children[1].OutputColumns != nil || len(clone.Children[2].OutputColumns) != 1 {
+		t.Fatalf("cloned output columns = %#v", clone)
+	}
+	for name, columns := range map[string][]string{
+		"root": clone.OutputColumns,
+		"child": clone.Children[0].OutputColumns,
+		"leaf": clone.Children[2].OutputColumns,
+	} {
+		if cap(columns) != len(columns) {
+			t.Errorf("%s output columns capacity = %d, length = %d", name, cap(columns), len(columns))
+		}
+	}
+	clone.OutputColumns[0] = "changed_root"
+	clone.Children[0].OutputColumns[0] = "changed_child"
+	clone.Children[2].OutputColumns[0] = "changed_leaf"
+	clone.Children[0].OutputColumns = append(clone.Children[0].OutputColumns, "appended")
+	if source.OutputColumns[0] != "root_a" || source.Children[0].OutputColumns[0] != "child_a" ||
+		source.Children[2].OutputColumns[0] != "leaf" {
+		t.Fatal("cloned output columns alias source slices")
+	}
+	if clone.OutputColumns[0] != "changed_root" || clone.Children[2].OutputColumns[0] != "changed_leaf" {
+		t.Fatal("mutating one node's output columns corrupted another node")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeWideSchemaTree(b *testing.B) {
+	const width = 128
+	root := TablePlanNode{Operation: "Root", OutputColumns: make([]string, 64), Children: make([]TablePlanNode, width)}
+	for i := range root.OutputColumns {
+		root.OutputColumns[i] = "root_column"
+	}
+	for i := range root.Children {
+		child := &root.Children[i]
+		child.Operation = "Project"
+		child.OutputColumns = make([]string, 64)
+		for j := range child.OutputColumns {
+			child.OutputColumns[j] = "projected_column"
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(root)
+	}
+}
