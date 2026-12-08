@@ -1,3 +1,14 @@
+## P10-1267 — Stage-level adaptive Join budget outcomes
+
+The 16-seed adaptive frontier experiment now groups budget expansions by DP
+subset cardinality. Each stage summary reports expanded seeds, events, extra
+retained slots, cutoff-gap narrowing events, and the complete-plan Regret
+outcome for seeds expanded at that stage. The output is deterministically
+ordered and checks per-stage outcome accounting. These are descriptive
+associations: complete-plan Regret is associated with each expanded stage in
+a seed, not measured as stage-local causal effect. Production policy/defaults
+remain unchanged. CI pending. Details: `docs/P10-1267.md`.
+
 ## P10-1266 — Correlate adaptive Join expansion with per-seed plan regret
 
 The deterministic 16-seed experiment now records expansion events and extra
