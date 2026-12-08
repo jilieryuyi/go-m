@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func newExtendedSchemaSnapshotTable(t *testing.T, opened *bool) *Table {
@@ -144,4 +143,3 @@ func mustRecordValue(t *testing.T, fields ...RecordField) Value {
 	return value
 }
 
-var _ = semantic.Type{}
