@@ -640,11 +640,19 @@ func TestJoinOrderFrontierMultiKeyReservationsUseStableCandidatePriority(t *test
 	}
 	first := retain(buildCandidates(false))
 	second := retain(buildCandidates(true))
+	reversedCandidates := buildCandidates(false)
+	for left, right := 0, len(reversedCandidates)-1; left < right; left, right = left+1, right-1 {
+		reversedCandidates[left], reversedCandidates[right] = reversedCandidates[right], reversedCandidates[left]
+	}
+	third := retain(reversedCandidates)
 	want := []int{0, 4, 5}
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("retained candidates=%v, want stable-priority reservations %v", first, want)
 	}
 	if !reflect.DeepEqual(second, want) {
 		t.Fatalf("retained candidates changed with key insertion order: got %v, want %v", second, want)
+	}
+	if !reflect.DeepEqual(third, want) {
+		t.Fatalf("retained candidates changed with source order: got %v, want %v", third, want)
 	}
 }
