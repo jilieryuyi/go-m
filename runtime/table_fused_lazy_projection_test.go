@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFusedProjectionResumesLazyFieldsWithoutReevaluatingCompletedFields(t *testing.T) {
+func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 	tests := []struct {
 		name string
 		build func(TableRowIterator, Value) TableRowIterator
@@ -31,14 +31,14 @@ func TestFusedProjectionResumesLazyFieldsWithoutReevaluatingCompletedFields(t *t
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			firstCalls, secondCalls, predicateCalls := 0, 0, 0
+			idCalls, payloadCalls, predicateCalls := 0, 0, 0
 			row := lazyRecordValue([]LazyRecordField{
 				{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-					firstCalls++
+					idCalls++
 					return NumberFromInt64(73), nil
 				})},
 				{Name: "payload", Thunk: NewThunk(func(ctx *EvaluationContext) (Value, error) {
-					secondCalls++
+					payloadCalls++
 					if err := ctx.consumeBytes(1); err != nil {
 						return Value{}, err
 					}
@@ -55,41 +55,51 @@ func TestFusedProjectionResumesLazyFieldsWithoutReevaluatingCompletedFields(t *t
 			iterator := test.build(&sliceTableIterator{rows: []Value{row}}, predicate)
 			defer iterator.Close()
 
-			limited := NewEvaluationContextWithLimits(nil, 100, 64)
-			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("limited Next = (ok=%v, err=%v), want lazy-field byte limit", ok, err)
-			}
-			if got := limited.BytesConsumed(); got != 0 {
-				t.Fatalf("bytes after failed lazy-field evaluation = %d, want 0 temporary bytes", got)
-			}
-			if firstCalls != 1 || secondCalls != 1 {
-				t.Fatalf("lazy calls after failure = (%d,%d), want (1,1)", firstCalls, secondCalls)
-			}
-
 			ctx := NewEvaluationContextWithLimits(nil, 100, 128)
 			projected, ok, err := iterator.Next(ctx)
 			if err != nil || !ok {
-				t.Fatalf("retry Next = (ok=%v, err=%v), want projected row", ok, err)
+				t.Fatalf("Next = (ok=%v, err=%v), want projected row", ok, err)
 			}
-			id, found, fieldErr := projected.FieldWithContext("id", ctx)
+			if idCalls != 0 || payloadCalls != 0 {
+				t.Fatalf("projection or predicate eagerly forced fields: id=%d payload=%d", idCalls, payloadCalls)
+			}
+			if count, valid := projected.RecordFieldCount(); !valid || count != 2 {
+				t.Fatalf("projected field count = (%d, %v), want (2, true)", count, valid)
+			}
+			if predicateCalls != 1 {
+				t.Fatalf("predicate calls = %d, want 1", predicateCalls)
+			}
+
+			limited := NewEvaluationContextWithLimits(nil, 100, 0)
+			if _, found, fieldErr := projected.FieldWithContext("payload", limited); !found || !errors.Is(fieldErr, ErrEvaluationByteLimit) {
+				t.Fatalf("limited payload read = (found=%v, err=%v), want byte limit", found, fieldErr)
+			}
+			if got := limited.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes after failed lazy field read = %d, want 0", got)
+			}
+			if payloadCalls != 1 || idCalls != 0 {
+				t.Fatalf("field calls after failed read = id:%d payload:%d, want id:0 payload:1", idCalls, payloadCalls)
+			}
+
+			retry := NewEvaluationContextWithLimits(nil, 100, 128)
+			value, found, fieldErr := projected.FieldWithContext("payload", retry)
+			if fieldErr != nil || !found || value.String() != "\"ready\"" {
+				t.Fatalf("payload retry = (%v, %v, %v), want ready", value, found, fieldErr)
+			}
+			if payloadCalls != 2 || idCalls != 0 {
+				t.Fatalf("field calls after retry = id:%d payload:%d, want id:0 payload:2", idCalls, payloadCalls)
+			}
+			if got := retry.BytesConsumed(); got != 1 {
+				t.Fatalf("bytes after successful retry = %d, want 1", got)
+			}
+			id, found, fieldErr := projected.FieldWithContext("id", retry)
 			if fieldErr != nil || !found || id.String() != "73" {
-				t.Fatalf("projected id = (%v, %v, %v), want 73", id, found, fieldErr)
+				t.Fatalf("id read = (%v, %v, %v), want 73", id, found, fieldErr)
 			}
-			payload, found, fieldErr := projected.FieldWithContext("payload", ctx)
-			if fieldErr != nil || !found || payload.String() != "\"ready\"" {
-				t.Fatalf("projected payload = (%v, %v, %v), want ready", payload, found, fieldErr)
+			if idCalls != 1 || payloadCalls != 2 {
+				t.Fatalf("final field calls = id:%d payload:%d, want 1 and 2", idCalls, payloadCalls)
 			}
-			if firstCalls != 1 || secondCalls != 2 {
-				t.Fatalf("lazy calls after retry = (%d,%d), want (1,2)", firstCalls, secondCalls)
-			}
-			wantPredicateCalls := 1
-			if predicateCalls != wantPredicateCalls {
-				t.Fatalf("predicate calls = %d, want %d", predicateCalls, wantPredicateCalls)
-			}
-			if got := ctx.BytesConsumed(); got != 1 {
-				t.Fatalf("bytes after successful retry = %d, want 1 retained thunk charge", got)
-			}
-			if _, ok, err := iterator.Next(ctx); err != nil || ok {
+			if _, ok, err := iterator.Next(retry); err != nil || ok {
 				t.Fatalf("EOF = (ok=%v, err=%v), want EOF", ok, err)
 			}
 		})
