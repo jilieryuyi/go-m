@@ -269,11 +269,18 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 3 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.DuplicateColumn: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	sourceName, sourceOK := args[1].Text(); newName, newOK := args[2].Text()
 	if !newOK || !sourceOK || newName == "" || sourceName == "" { return Value{}, fmt.Errorf("Table.DuplicateColumn requires non-empty column names") }
 	if tableColumnIndex(table.columns, sourceName) < 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: source column %q not found", sourceName) }
 	if tableColumnIndex(table.columns, newName) >= 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: output column %q already exists", newName) }
-	columns := table.Columns(); sourceColumn := columns[tableColumnIndex(columns, sourceName)]
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.DuplicateColumn input schema snapshot"); err != nil { return Value{}, err }
+	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	sourceColumn := columns[tableColumnIndex(columns, sourceName)]
 	sourceColumn.Name = newName; columns = append(columns, sourceColumn)
 	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DuplicateColumn"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
