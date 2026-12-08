@@ -128,3 +128,47 @@ func BenchmarkJoinStatisticsFullRecompute(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkJoinStatisticsIncrementalDelta(b *testing.B) {
+	columns := []TableColumn{{Name: "key"}, {Name: "tenant"}, {Name: "account"}}
+	makeRows := func(count, offset int) []Value {
+		rows := make([]Value, count)
+		for i := range rows {
+			n := i + offset
+			rows[i] = mustRecord(b,
+				RecordField{Name: "key", Value: TextValue([]string{"A", "B", "C", "D"}[n%4])},
+				RecordField{Name: "tenant", Value: TextValue([]string{"north", "south"}[(n/4)%2])},
+				RecordField{Name: "account", Value: TextValue(string(rune('0'+n%10)))},
+			)
+		}
+		return rows
+	}
+	base, err := NewTable(columns, makeRows(10000, 0))
+	if err != nil {
+		b.Fatal(err)
+	}
+	added, err := NewTable(columns, makeRows(100, 10000))
+	if err != nil {
+		b.Fatal(err)
+	}
+	removed, err := NewTable(columns, makeRows(100, 0))
+	if err != nil {
+		b.Fatal(err)
+	}
+	vectors := [][]string{{"key"}, {"tenant", "account"}, {"key", "tenant"}}
+	initial, err := CollectTableJoinStatistics(base, "bench", vectors, NewEvaluationContext())
+	if err != nil {
+		b.Fatal(err)
+	}
+	delta, err := CollectTableJoinStatisticsDelta(added, removed, vectors, NewEvaluationContext())
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := ApplyTableJoinStatisticsDelta(initial, delta); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
