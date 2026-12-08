@@ -1,3 +1,10 @@
+## P10-911 — Table.ToList retained-capacity accounting
+
+- [x] Replace implicit append growth with explicit capacity-aware reservation.
+- [x] Reserve new backing capacity before allocation and release old capacity after copying.
+- [x] Cover lazy-source capacity-four accounting and iterator cleanup.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-910 — Table.ToRows retained-capacity accounting
 
 - [x] Replace unaccounted geometric append growth with explicit capacity growth.
