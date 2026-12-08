@@ -1,3 +1,7 @@
+## P10-1345 — Join statistics freshness and generation conflicts
+
+Added explicit statistics/current data-generation metadata and freshness states (unknown/current/stale/conflict). Cost estimation discards NDV and hot-bucket evidence when the recorded generation differs from the current generation, while preserving independent row and candidate observations. Operator-stat aggregation now detects mixed data generations and marks the result conflicted instead of silently combining counters. Added freshness classification, stale-statistics fallback, and mixed-generation merge regressions. Version values are caller-supplied; the runtime does not invent a table mutation counter. Local Go tests/race/vet were not run. Details: docs/P10-1345.md.
+
 ## P10-1344 — Preserve zero-valued Join distribution observations
 
 Added independent observation flags for Join NDV, duplicate-row count, and maximum bucket size. The streaming hash-build path marks all three only after the build index has been fully constructed and published, so measured zero (including all-fallback builds) is no longer conflated with absent telemetry. Stats aggregation preserves the flags, and the cost estimator classifies quality from per-counter presence rather than nonzero values. Legacy callers remain compatible: nonzero counters continue to imply observation. Added regressions for zero-valued complete distributions and stats merging. Local Go tests/race/vet were not run. Details: docs/P10-1344.md.
