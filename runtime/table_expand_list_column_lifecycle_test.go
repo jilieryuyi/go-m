@@ -75,3 +75,41 @@ func TestExpandListColumnDoesNotCloseOnTransientReadFailure(t *testing.T) {
 	}
 	if inner.closed != 0 { t.Fatalf("source closed after transient error: %d", inner.closed) }
 }
+
+
+func TestExpandListColumnCloseReleasesActiveListCursor(t *testing.T) {
+	list := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	listIterator, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := RecordValue(RecordField{Name: "items", Value: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator := &expandListColumnIterator{
+		inner: &expandListLifecycleIterator{},
+		column: "items",
+		outerColumnCount: 1,
+		pendingRow: row,
+		hasPendingRow: true,
+		listInitialized: true,
+		items: listIterator,
+		hasPendingItem: true,
+		pendingItem: NumberFromInt64(1),
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	if !listIterator.closed {
+		t.Fatal("active list cursor was not closed when expansion was closed early")
+	}
+	if listIterator.list.IsValid() || listIterator.context != nil {
+		t.Fatal("closed list cursor retained its source list or construction context")
+	}
+	if iterator.items != nil || iterator.hasPendingItem || iterator.pendingItem.IsValid() ||
+		iterator.hasPendingRow || iterator.pendingRow.IsValid() {
+		t.Fatal("ExpandListColumn retained pending list or row state after Close")
+	}
+}
