@@ -1,3 +1,12 @@
+## P10-930 — Release join lookup state at probe EOF
+
+- [x] Separate right-match bitmap reservation from hash/fallback index reservation.
+- [x] Release hash/fallback lookup structures and their reservation at durable probe EOF.
+- [x] Drop the exhausted probe row and key/comparison caches.
+- [x] Retain only state required by right-tail output, including match bitmap.
+- [x] Add retained-byte lifecycle regression coverage.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-929 — Release streaming join probe source at EOF
 
 - [x] Detach and close probe iterator at durable EOF, before right-tail emission.
