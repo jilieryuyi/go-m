@@ -263,11 +263,12 @@ func joinOrderSkewRatio(rows, ndv, maxFrequency uint64) float64 {
 	if rows == 0 || ndv == 0 {
 		return 0
 	}
-	averageBucket := ceilDiv(rows, minUint64(ndv, rows))
-	if averageBucket == 0 {
-		return 0
-	}
-	return float64(minUint64(maxFrequency, rows)) / float64(averageBucket)
+	// Use the mathematical average (rows / NDV), not ceil(rows / NDV).
+	// Rounding the average up can hide real skew for non-divisible inputs.
+	// Convert before multiplication so uint64 arithmetic cannot overflow.
+	boundedNDV := minUint64(ndv, rows)
+	boundedFrequency := minUint64(maxFrequency, rows)
+	return float64(boundedFrequency) * float64(boundedNDV) / float64(rows)
 }
 
 // joinOrderObservedMaxFrequency returns the strongest available observed
