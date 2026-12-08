@@ -79,6 +79,7 @@ func listCountValue(list Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Count: %w", err)
 	}
+	defer iterator.Close()
 	var count int64
 	for {
 		_, ok, nextErr := iterator.NextWithContext(context)
@@ -106,6 +107,7 @@ func listNonNullCountValue(list Value, context *EvaluationContext) (Value, error
 	if err != nil {
 		return Value{}, fmt.Errorf("List.NonNullCount: %w", err)
 	}
+	defer iterator.Close()
 	var count int64
 	var index int64
 	for {
@@ -155,6 +157,7 @@ func listIsEmptyValue(list Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("List.IsEmpty: %w", err)
 	}
+	defer iterator.Close()
 	_, ok, err := iterator.NextWithContext(context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err)
@@ -177,6 +180,7 @@ func listIsDistinctValue(list Value, context *EvaluationContext) (Value, error) 
 	if err != nil {
 		return Value{}, fmt.Errorf("List.IsDistinct: %w", err)
 	}
+	defer iterator.Close()
 	seen := &listValueSet{}
 	var index int64
 	for {
@@ -221,6 +225,7 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Buffer: %w", err)
 	}
+	defer iterator.Close()
 	items := make([]Value, 0)
 	for index := int64(0); ; index++ {
 		item, ok, nextErr := iterator.NextWithContext(context)
