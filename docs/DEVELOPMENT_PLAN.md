@@ -1,3 +1,11 @@
+## P10-905 — Predicate skip terminal cursor cleanup
+
+- [x] Verify predicate skip releases source and adapter producers at EOF.
+- [x] Verify permanent source errors release both producers and remain replayable.
+- [x] Verify source retrieval failure does not invoke the predicate.
+- [x] Preserve existing cancellation/transient retry coverage.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-904 — Counted skip terminal cursor cleanup
 
 - [x] Verify early source EOF releases source and adapter producers for `List.Skip` and `List.RemoveFirstN`.
