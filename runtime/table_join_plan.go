@@ -1215,21 +1215,31 @@ func adjustJoinOrderFrontierBudgetByBoundaryGap(
 	sort.Slice(works, func(i, j int) bool { return works[i] < works[j] })
 	spread := works[len(works)-1] - works[0]
 	if spread == 0 {
-		return minInt(len(candidates), baseBudget+maxInt(1, baseBudget/2))
+		increment := baseBudget / 2
+		if increment < 1 { increment = 1 }
+		adjusted := baseBudget + increment
+		if adjusted > len(candidates) { adjusted = len(candidates) }
+		return adjusted
 	}
 	gap := works[baseBudget] - works[baseBudget-1]
 	adjusted := baseBudget
 	switch {
 	case gap <= spread/4:
-		adjusted += maxInt(1, baseBudget/2)
+		increment := baseBudget / 2
+		if increment < 1 { increment = 1 }
+		adjusted += increment
 	case gap >= spread/2 && baseBudget > 4:
-		adjusted -= maxInt(1, baseBudget/4)
+		decrement := baseBudget / 4
+		if decrement < 1 { decrement = 1 }
+		adjusted -= decrement
 	}
-	lower := minInt(baseBudget, 4)
-	upper := baseBudget * 2
+	lower := baseBudget
+	if lower > 4 { lower = 4 }
+	upper := len(candidates)
+	if baseBudget <= len(candidates)/2 { upper = baseBudget * 2 }
 	if adjusted < lower { adjusted = lower }
 	if adjusted > upper { adjusted = upper }
-	return minInt(adjusted, len(candidates))
+	return adjusted
 }
 
 func recordJoinOrderFrontierCostDiagnostics(
