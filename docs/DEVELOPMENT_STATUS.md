@@ -1,3 +1,9 @@
+## P10-1082 — Intermediate Join-key NDV propagation
+
+Extended the left-deep Join-order search to carry per-relation/key distinct-value estimates across intermediate results. Each join caps retained NDVs by the output row estimate and propagates the equality-key NDV as the intersection upper bound from both inputs. The selected plan exposes per-step equality-key NDVs alongside intermediate row counts. Correlation, histograms, ranges, null fractions, and multi-predicate selectivity remain out of scope. Details: `docs/P10-1082.md`.
+
+Implementation and regression coverage are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1081 — Bounded inner-join order optimization
 
 Added a cost-based left-deep inner-join ordering API for connected predicate trees of 2–8 relations. It enumerates legal orders, estimates intermediate cardinalities and cumulative work, uses saturating arithmetic, and applies deterministic equal-cost tie-breaking. It explicitly rejects disconnected/cyclic/malformed graphs and does not reorder outer/semi/anti joins. Details: `docs/P10-1081.md`.
