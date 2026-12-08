@@ -1,3 +1,7 @@
+## P10-1247 — Adaptive frontier budget policy invariants
+
+Inspected the production budget path in `runtime/table_join_plan.go`: global confidence selects a 32..256 target, while per-subset matched-feedback coverage moves from legacy 128 toward that target. Added a deterministic property-style test spanning confidence 0..100 (5-point increments) and matched counts 0..40. It verifies bounds, legacy fallback when no paths match, monotonic movement toward the confidence target as coverage increases, and nondecreasing budget as confidence increases at fixed coverage. Test-only change; no production policy/API changes. Go tests/race/vet/benchmarks not executed; no pass claimed. Details: `docs/P10-1247.md`.
+
 ## P10-1246 — Extended statistics error stress and determinism
 
 Expanded the perturbation matrix to fourteen profiles, adding independent 8x NDV and MaxKeyFrequency under/over-estimation alongside existing 2x/4x cases, accurate baseline, and conflicting errors. Every profile/capacity pair (K=0/1/2/4/8/16/32/64/128) now executes twice and checks identical estimated work, heuristic status, and relation order. Per-profile exhaustive oracle and regret logging remain. Test-only change; production policy/API/dependencies unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1246.md`.
