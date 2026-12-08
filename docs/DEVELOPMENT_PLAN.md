@@ -1,3 +1,16 @@
+## P10-1133 — Statistics-bound stage identity and feedback freshness
+
+- [x] Include relation row counts and join-statistics snapshots in stage fingerprints.
+- [x] Include residual value-frequency maps in predicate identity.
+- [x] Canonicalize semantically unordered histogram buckets.
+- [x] Capture optional execution observation timestamps and preserve them in clones.
+- [x] Expose calibration timestamp bounds only with complete timestamp coverage.
+- [x] Use the oldest contributing sample timestamp for conservative aggregate freshness.
+- [x] Add deterministic freshness policy with injected current time and maximum age.
+- [x] Decay evidence weight linearly and fall back for unknown/expired evidence.
+- [ ] Verify formatting, focused/full tests, race, vet, fuzz, and benchmarks on a functioning Go runner.
+
+
 ## P10-1132 — Stage-scoped execution feedback in Join DP
 
 - [x] Fingerprint stages by ordered relation prefix and predicate identity, not ordinal alone.
