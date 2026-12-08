@@ -1,0 +1,50 @@
+package runtime
+
+import "testing"
+
+func TestJoinExecutionFeedbackFromStatsUsesExactNodeAttribution(t *testing.T) {
+	snapshot := TableExecutionStatsSnapshot{
+		Nodes: map[string]TableOperatorStats{
+			"join-b": {BuildRows: 20, ProbeRows: 10, CandidatePairs: 8, CandidatePairsObserved: true, Matches: 6, UnmatchedLeft: 2},
+			"join-a": {BuildRows: 5, ProbeRows: 7, CandidatePairs: 9, Matches: 4, UnmatchedRight: 1},
+			"filter": {RowsIn: 100},
+		},
+		NodeOperations: map[string]string{"join-b": "Join", "join-a": "Join", "filter": "Filter"},
+		Operators: map[string]TableOperatorStats{"Join": {BuildRows: 25, ProbeRows: 17}},
+	}
+	feedback, joins, err := JoinExecutionFeedbackFromStats("plan-x", snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if feedback.PlanID != "plan-x" || len(feedback.ActualRowsAfterStep) != 0 {
+		t.Fatalf("unexpected cardinality feedback: %+v", feedback)
+	}
+	if len(joins) != 2 || joins[0].NodeID != "join-a" || joins[1].NodeID != "join-b" {
+		t.Fatalf("Join nodes are not deterministically ordered: %+v", joins)
+	}
+	if joins[1].BuildRows != 20 || joins[1].ProbeRows != 10 || joins[1].Matches != 6 || !joins[1].CandidatePairsObserved {
+		t.Fatalf("Join telemetry lost: %+v", joins[1])
+	}
+}
+
+func TestJoinExecutionFeedbackFromStatsRejectsEmptyPlanID(t *testing.T) {
+	if _, _, err := JoinExecutionFeedbackFromStats("", TableExecutionStatsSnapshot{}); err == nil {
+		t.Fatal("expected empty plan ID to fail")
+	}
+}
+
+func TestJoinExecutionFeedbackFromStatsDoesNotGuessAmbiguousNodes(t *testing.T) {
+	snapshot := TableExecutionStatsSnapshot{
+		Operators: map[string]TableOperatorStats{"Join": {BuildRows: 99}},
+		Nodes: map[string]TableOperatorStats{"node-1": {BuildRows: 3}},
+		NodeOperations: map[string]string{"node-1": "Filter"},
+		UnattributedOperators: []string{"Join"},
+	}
+	_, joins, err := JoinExecutionFeedbackFromStats("plan-x", snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(joins) != 0 {
+		t.Fatalf("ambiguous operator telemetry was attributed: %+v", joins)
+	}
+}
