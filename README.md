@@ -1,3 +1,4 @@
+- [P10-961 — Clone table-plan lineage directly into final storage](docs/P10-961.md)
 - [P10-960 — Combine table-plan metadata staging passes](docs/P10-960.md)
 - [P10-959 — Inline plan-clone target resolution](docs/P10-959.md)
 - [P10-958 — Derive clone targets from breadth-first queue positions](docs/P10-958.md)
