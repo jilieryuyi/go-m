@@ -1,3 +1,9 @@
+## P10-1316 follow-up — Keep reordered checks allocation-conscious
+
+Refactored the staged map comparisons into small standalone helpers instead
+of capturing closures. The comparison order and exact semantics are
+unchanged; the change avoids closure state in the hot comparison path.
+
 ## P10-1316 — Order dominance checks by statistics-map width
 
 The experimental dominance predicate now checks the smallest top-level
