@@ -180,6 +180,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		adaptiveRegret uint64
 		adaptiveCandidates int
 		adaptivePeak int
+		adaptiveBudgetEvents int
+		adaptiveBaselineBudget int
+		adaptiveFinalBudget int
+		adaptiveBudgetExpansions int
+		adaptiveBudgetContractions int
+		adaptiveBudgetUnchanged int
 	}
 	policyStats := new(policyAggregate)
 	anyCapacityLimited := false
@@ -341,8 +347,22 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				t.Fatalf("adaptive boundary-gap policy: %v", err)
 			}
 			for _, event := range adaptiveDiagnostics.RetentionEvents {
-				if event.Budget > 64 {
-					t.Fatalf("adaptive policy exceeded hard global cap: %+v", event)
+				if event.BaselineBudget <= 0 || event.Budget <= 0 ||
+					event.Budget > event.CandidateCount ||
+					event.Budget > 64 ||
+					event.Budget > event.BaselineBudget*2 {
+					t.Fatalf("adaptive policy produced invalid baseline/final budget: %+v", event)
+				}
+				policyStats.adaptiveBudgetEvents++
+				policyStats.adaptiveBaselineBudget += event.BaselineBudget
+				policyStats.adaptiveFinalBudget += event.Budget
+				switch {
+				case event.Budget > event.BaselineBudget:
+					policyStats.adaptiveBudgetExpansions++
+				case event.Budget < event.BaselineBudget:
+					policyStats.adaptiveBudgetContractions++
+				default:
+					policyStats.adaptiveBudgetUnchanged++
 				}
 			}
 			if fixedPolicyPlan.EstimatedWork < oracle.work ||
@@ -403,7 +423,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
-	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d",
+	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d",
 		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
 		policyStats.adaptiveWins, policyStats.adaptiveTies, policyStats.adaptiveLosses,
 		policyStats.fixedRegret/uint64(policyStats.runs),
@@ -412,7 +432,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.fixedCandidates/policyStats.runs,
 		policyStats.dynamicCandidates/policyStats.runs,
 		policyStats.adaptiveCandidates/policyStats.runs,
-		policyStats.fixedPeak, policyStats.dynamicPeak, policyStats.adaptivePeak)
+		policyStats.fixedPeak, policyStats.dynamicPeak, policyStats.adaptivePeak,
+		policyStats.adaptiveBudgetEvents, policyStats.adaptiveBaselineBudget,
+		policyStats.adaptiveFinalBudget, policyStats.adaptiveBudgetExpansions,
+		policyStats.adaptiveBudgetContractions, policyStats.adaptiveBudgetUnchanged)
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
