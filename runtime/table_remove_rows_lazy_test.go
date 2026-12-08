@@ -1,6 +1,10 @@
 package runtime
 
-import (\n\t"context"\n\t"errors"\n\t"testing"\n)
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestRemoveRowsLazyDefersAndStreams(t *testing.T) {
 	rows := []Value{
