@@ -1,6 +1,6 @@
 ## P10-1104 — Versioned Join statistics catalog
 
-Added a concurrency-safe bounded catalog for detached Join statistics snapshots. Snapshots carry caller-owned source versions and monotonic catalog revisions; stale versions are cache misses. The catalog supports conditional invalidation, optimizer-ready relation retrieval, entry and estimated-byte budgets, and deterministic FIFO eviction. Added a collect-and-publish helper that leaves existing snapshots intact when collection fails. The byte budget is a payload estimate, not an exact heap measurement. Details: `docs/P10-1104.md`.
+Added a concurrency-safe bounded catalog for detached Join statistics snapshots. Snapshots carry caller-owned source versions and monotonic catalog revisions; stale versions are cache misses. The catalog supports source-version and revision-guarded invalidation, optimizer-ready relation retrieval, entry and estimated-byte budgets, and deterministic FIFO eviction. Added a collect-and-publish helper that leaves existing snapshots intact when collection fails. The byte budget is a payload estimate, not an exact heap measurement. Details: `docs/P10-1104.md`.
 
 Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented job execution; no passing test result is claimed.
 
