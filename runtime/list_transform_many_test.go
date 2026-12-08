@@ -821,3 +821,46 @@ func TestListTransformManyPermanentCallbackErrorsReleaseProducer(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListGenerateTransformManyTransformFirstNPipelineEndToEnd(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	source := `List.FirstN(
+		List.Transform(
+			List.TransformMany(
+				List.Generate(() => 0, each _ < 3, each _ + 1),
+				each {_, _ + 10},
+				(outer, inner) => outer + inner
+			),
+			each _ * 2
+		),
+		4
+	)`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate pipeline: %v", err)
+	}
+	if value.Kind() != KindList {
+		t.Fatalf("pipeline result kind = %v, want list", value.Kind())
+	}
+	items, err := value.ListWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("materialize FirstN result: %v", err)
+	}
+	want := []string{"0", "20", "2", "22"}
+	if len(items) != len(want) {
+		t.Fatalf("pipeline result length = %d, want %d", len(items), len(want))
+	}
+	for index, item := range items {
+		if got := item.String(); got != want[index] {
+			t.Errorf("pipeline result[%d] = %s, want %s", index, got, want[index])
+		}
+	}
+}
