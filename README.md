@@ -1,3 +1,4 @@
+- [P10-1203 — Bound discarded Join frontier signature cache](docs/P10-1203.md)
 - [P10-1202 — Cache best representatives for discarded Join frontier signatures](docs/P10-1202.md)
 - [P10-1201 — Compare Join frontier relation orders in one pass](docs/P10-1201.md)
 - [P10-1200 — High-cardinality Join DP frontier reference and benchmarks](docs/P10-1200.md)

@@ -707,14 +707,38 @@ func retainJoinOrderDPFrontierRanked(
 	// path produces a better representative. Remember their best rejected
 	// representative so duplicate-heavy input does not repeatedly compare
 	// the same signature against the heap root.
-	var discarded map[string]joinOrderDPRankedState
+	// Bound the rejected-signature cache: high-cardinality inputs should
+	// not retain one additional map entry for every distinct candidate.
+	// A small FIFO window still captures adjacent/repeated paths, while the
+	// Top-K heap remains the authoritative set of retained representatives.
+	cacheLimit := capacity * 4
+	if cacheLimit < 64 {
+		cacheLimit = 64
+	}
+	if cacheLimit > 4096 {
+		cacheLimit = 4096
+	}
+	discarded := make(map[string]joinOrderDPRankedState, cacheLimit)
+	discardedOrder := make([]string, 0, cacheLimit)
+	discardedNext := 0
 	rememberDiscarded := func(item joinOrderDPRankedState) {
-		if discarded == nil {
-			discarded = make(map[string]joinOrderDPRankedState)
+		if current, exists := discarded[item.signature]; exists {
+			if less(item, current) {
+				discarded[item.signature] = item
+			}
+			return
 		}
-		if current, exists := discarded[item.signature]; !exists || less(item, current) {
-			discarded[item.signature] = item
+		if len(discardedOrder) < cacheLimit {
+			discardedOrder = append(discardedOrder, item.signature)
+		} else {
+			delete(discarded, discardedOrder[discardedNext])
+			discardedOrder[discardedNext] = item.signature
+			discardedNext++
+			if discardedNext == cacheLimit {
+				discardedNext = 0
+			}
 		}
+		discarded[item.signature] = item
 	}
 	for _, item := range candidates {
 		candidate := item.state
@@ -752,7 +776,6 @@ func retainJoinOrderDPFrontierRanked(
 		evicted := heap[0]
 		delete(positions, evicted.signature)
 		rememberDiscarded(evicted)
-		delete(discarded, item.signature)
 		heap[0] = item
 		positions[item.signature] = 0
 		siftDown(0)

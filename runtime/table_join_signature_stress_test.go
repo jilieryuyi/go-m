@@ -529,3 +529,50 @@ func BenchmarkRetainJoinOrderDPFrontierRepeatedDiscardedSignatures(b *testing.B)
 		})
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierBoundedDiscardCacheMatchesSortedReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(1203))
+	for iteration := 0; iteration < 80; iteration++ {
+		limit := 1 + rng.Intn(24)
+		candidates := make([]joinOrderDPRankedState, 1800)
+		for i := range candidates {
+			// Deliberately exceed the cache window and revisit signatures after
+			// FIFO eviction, including occasional improved representatives.
+			id := rng.Intn(900)
+			work := uint64(1000 + id*2 + rng.Intn(20))
+			if i%7 == 0 { work = uint64(rng.Intn(80)) }
+			candidates[i] = joinOrderDPRankedState{
+				state: joinOrderDPState{
+					work: work,
+					order: []int{id % 31, (id*7 + iteration) % 37},
+					feedbackApplied: rng.Intn(5) != 0,
+				},
+				signature: fmt.Sprintf("bounded-%04d", id),
+			}
+		}
+		got := retainJoinOrderDPFrontierRanked(candidates, limit, true)
+		want := referenceRetainJoinOrderDPFrontierRanked(candidates, limit, true)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d (limit %d): bounded discard cache differs from sorted reference: got %d states, want %d", iteration, limit, len(got), len(want))
+		}
+	}
+}
+
+
+func BenchmarkRetainJoinOrderDPFrontierHighCardinalityCacheBound(b *testing.B) {
+	for _, unique := range []int{512, 4096, 16384} {
+		b.Run(fmt.Sprintf("unique_%d", unique), func(b *testing.B) {
+			candidates := make([]joinOrderDPRankedState, unique)
+			for i := range candidates {
+				candidates[i] = joinOrderDPRankedState{
+					state: joinOrderDPState{work: uint64(i + 1000), order: []int{i % 23, i % 29}, feedbackApplied: true},
+					signature: fmt.Sprintf("unique-%05d", i),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ { _ = retainJoinOrderDPFrontierRanked(candidates, 128, false) }
+		})
+	}
+}
