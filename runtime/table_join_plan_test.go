@@ -749,3 +749,24 @@ func TestJoinOrderStateSignatureIncludesMaximumKeyFrequency(t *testing.T) {
 		t.Fatal("DP signature must distinguish states with different maximum key frequencies")
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderPropagatesSkewAcrossMultipleStages(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 91}},
+		{Name: "b", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 91}},
+		{Name: "c", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 91}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 2 {
+		t.Fatalf("expected two propagated skew diagnostics: %+v", plan)
+	}
+	if plan.EstimatedJoinSkewRatioAfterStep[0] < 82.8 ||
+		plan.EstimatedJoinSkewRatioAfterStep[1] < 753 {
+		t.Fatalf("hot-key risk did not propagate through both joins: %v", plan.EstimatedJoinSkewRatioAfterStep)
+	}
+}
