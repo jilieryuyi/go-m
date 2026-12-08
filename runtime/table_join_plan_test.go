@@ -786,3 +786,49 @@ func TestOptimizeInnerJoinOrderCanUseFrequencyMetadataWithoutExplicitNDV(t *test
 		t.Fatalf("frequency-only metadata was not used for skew diagnostics: %+v", plan)
 	}
 }
+
+
+// P10-1097: frequency metadata is bounded by the relation's row count and
+// missing/zero frequency observations retain the deterministic uniform prior.
+func TestOptimizeInnerJoinOrderBoundsAndFallsBackForFrequencyMetadata(t *testing.T) {
+	t.Run("clamps frequencies to input rows", func(t *testing.T) {
+		relations := []JoinOrderRelation{
+			{Name: "left", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 99}},
+			{Name: "right", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 99}},
+		}
+		plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+			LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		}})
+		if err != nil { t.Fatal(err) }
+		if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 || plan.EstimatedJoinSkewRatioAfterStep[0] != 100 {
+			t.Fatalf("frequencies must be clamped to ten rows per input before propagation: %+v", plan)
+		}
+		if relations[0].MaxKeyFrequency["k"] != 99 || relations[1].MaxKeyFrequency["k"] != 99 {
+			t.Fatal("optimizer must not mutate caller-owned frequency metadata")
+		}
+	})
+
+	t.Run("zero frequency uses uniform prior", func(t *testing.T) {
+		relations := []JoinOrderRelation{
+			{Name: "left", Rows: 10, DistinctKeys: map[string]uint64{"k": 0}, MaxKeyFrequency: map[string]uint64{"k": 0}},
+			{Name: "right", Rows: 10, DistinctKeys: map[string]uint64{"k": 0}, MaxKeyFrequency: map[string]uint64{"k": 0}},
+		}
+		plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+			LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		}})
+		if err != nil { t.Fatal(err) }
+		if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 {
+			t.Fatalf("missing skew diagnostic: %+v", plan)
+		}
+		// ceil(sqrt(10)) = 4, so the fallback maximum bucket is ceil(10/4)=3.
+		// The propagated hot-bucket proxy is 3*3=9; output rows are 25 and
+		// the joined-key NDV prior is four, giving ceil(25/4)=7.
+		want := 9.0 / 7.0
+		if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got < want-1e-12 || got > want+1e-12 {
+			t.Fatalf("zero frequency must use the deterministic uniform prior: got %v, want %v", got, want)
+		}
+		if !plan.UsedHeuristic {
+			t.Fatal("zero/unknown frequency metadata must remain explicitly heuristic")
+		}
+	})
+}
