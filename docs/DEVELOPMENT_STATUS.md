@@ -1,3 +1,7 @@
+## P10-1048 — Benchmark Distinct fallback bucket growth
+
+Added allocation-reporting sub-benchmarks for 32, 128, and 256 distinct list-valued candidates sharing one fallback fingerprint. This isolates the semantic equality scan's growth as a bucket becomes larger. Benchmark has not been executed; no performance claim is made. Details: `docs/P10-1048.md`.
+
 ## P10-1047 — Verify Distinct reserves working memory before forcing rows
 
 Added a budget-boundary regression with lazy row fields and an observable callback counter. A byte limit one unit below the eager Distinct initial reservation must fail before any field is forced, and the failed operation must leave zero retained bytes. Test-only; no production/API/dependency/StandardLibraryVersion change. Validation has not yet been run. Details: `docs/P10-1047.md`.
