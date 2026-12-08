@@ -2290,10 +2290,10 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 			if equal { duplicate = true; break }
 		}
 		if duplicate { continue }
-		// Composite fallback entries retain a row ordinal and a hash-bucket
-		// entry, plus the corresponding output Value slot. Charge per unique
-		// composite row rather than precharging every input row.
-		if err := reserveWorking(56); err != nil { return nil, err }
+		// Composite fallback entries retain a row ordinal, a fingerprint
+		// bucket/map entry, and the corresponding output Value slot. Charge
+		// per unique composite row rather than precharging every input row.
+		if err := reserveWorking(80); err != nil { return nil, err }
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
