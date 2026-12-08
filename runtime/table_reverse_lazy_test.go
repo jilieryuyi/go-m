@@ -45,3 +45,42 @@ func TestReverseRowsLazyPreservesSchemaAndPlan(t *testing.T) {
 	columns := result.Columns()
 	if len(columns) != 2 || !columns[1].Optional { t.Fatalf("schema metadata lost: %#v", columns) }
 }
+
+func TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	reversed, err := source.ReverseRowsLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, err := reversed.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, distinctFallbackEntryBytes*int64(len(rows))-1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("small-budget Next = (ok=%v, err=%v), want byte-limit error", ok, err)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("small context retained %d bytes, want 0", got)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, distinctFallbackEntryBytes*int64(len(rows)))
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first reversed row", ok, err) }
+	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("id lookup: found=%v err=%v", found, err) }
+	if got, _ := id.Number(); got.RatString() != "3" { t.Fatalf("first reversed id = %v, want 3", id) }
+	if got := ctx.BytesConsumed(); got != distinctFallbackEntryBytes*int64(len(rows)) {
+		t.Fatalf("retained reverse buffer bytes = %d, want %d", got, distinctFallbackEntryBytes*int64(len(rows)))
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after explicit Close = %d, want 0", got)
+	}
+}
