@@ -1,3 +1,4 @@
+- [P10-1261 — Preserve adaptive Join frontier budget decisions in diagnostics](docs/P10-1261.md)
 - [P10-1260 — Harden adaptive Join frontier budget bounds](docs/P10-1260.md)
 - [P10-1259 — Bounded boundary-gap adaptive Join frontier budgeting](docs/P10-1259.md)
 - [P10-1258 — Compare stage frontier policy across statistics profiles](docs/P10-1258.md)
