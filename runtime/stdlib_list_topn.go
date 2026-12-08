@@ -112,6 +112,7 @@ func listExtremeValue(list, defaultValue, criteria, includeNullsValue Value, con
 	if criteria.Kind() != KindNull && criteria.Kind() != KindFunction { return Value{}, fmt.Errorf("%s comparisonCriteria must be a key-selector function or null", functionName) }
 	iterator, err := NewListIterator(list, context)
 	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
+	defer iterator.Close()
 	var best listRankedValue
 	found := false
 	for index := int64(0); ; index++ {
