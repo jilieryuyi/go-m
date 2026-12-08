@@ -567,7 +567,7 @@ func (t *Table) Rows() []Value {
 
 func (t *Table) ToRecords() Value {
 	if t == nil { return ListValue() }
-	return ListValue(t.rows...)
+	return listValueOwned(t.rows)
 }
 
 // SelectRows applies a predicate to rows in source order.
