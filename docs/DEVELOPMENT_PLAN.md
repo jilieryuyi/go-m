@@ -1,3 +1,12 @@
+## P10-858 — Transactional materialized and FromRecords construction
+
+- [x] Make newTableWithContext schema, row, and staging charges transactional.
+- [x] Release per-row Value staging after normalized Record materialization.
+- [x] Reserve explicit FromRecords schema before allocating TableColumn storage.
+- [x] Make inferred/retained FromRecords schema charges rollback on NewLazyTable failure.
+- [x] Add late-validation, duplicate-schema, and exact peak/retained-budget regressions.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-857 — Transactional Table.FromRows and Table.FromColumns
 
 - [x] Put FromRows result slots and row records under one retained reservation.
