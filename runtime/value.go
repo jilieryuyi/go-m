@@ -615,6 +615,21 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			g.mu.Unlock()
 			return value, nil
 		}
+		// Validate the complete state before acting on pending data. In
+		// particular, a pending value must not bypass checks for impossible
+		// combinations such as pending+running or pending+terminal.
+		switch state := g.lifecycleStateLocked(); state {
+		case listGeneratorFailed:
+			err := g.err
+			g.mu.Unlock()
+			return Value{}, err
+		case listGeneratorExhausted:
+			g.mu.Unlock()
+			return Value{}, ErrListIndexOutOfRange
+		case listGeneratorInvalid:
+			g.mu.Unlock()
+			return Value{}, fmt.Errorf("invalid list generator lifecycle state: %s", state)
+		}
 		// A producer callback may already have completed while the active
 		// consumer lacked enough byte budget to grow the cache. Publish that
 		// value on a later attempt without executing the callback again.
@@ -630,18 +645,6 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			g.hasPendingValue = false
 			g.cond.Broadcast()
 			continue
-		}
-		switch state := g.lifecycleStateLocked(); state {
-		case listGeneratorFailed:
-			err := g.err
-			g.mu.Unlock()
-			return Value{}, err
-		case listGeneratorExhausted:
-			g.mu.Unlock()
-			return Value{}, ErrListIndexOutOfRange
-		case listGeneratorInvalid:
-			g.mu.Unlock()
-			return Value{}, fmt.Errorf("invalid list generator lifecycle state: %s", state)
 		}
 		if err := ctx.HostContext().Err(); err != nil {
 			g.mu.Unlock()
