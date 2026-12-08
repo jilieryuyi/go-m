@@ -1,3 +1,7 @@
+## P10-1260 — Harden adaptive Join frontier budget bounds
+
+Fixed the sharp-boundary contraction branch for small budgets (including the base-budget-4 regression) while preserving a minimum budget of one. Added deterministic coverage for contraction at budgets 1/4/5, global lower/upper bounds across a matrix of frontier sizes, and candidate-slice immutability. Adaptive policy remains opt-in; production defaults unchanged. No local Go test/race/vet/benchmark execution claimed. Details: `docs/P10-1260.md`.
+
 ## P10-1259 — Add bounded boundary-gap adaptive Join frontier budgeting
 
 Added an opt-in internal Join optimizer entry point that adjusts the feedback-derived retention budget using the relative Work Gap at the candidate cutoff. Ambiguous/flat boundaries expand capacity by up to 50%; pronounced gaps contract it by up to 25%. Explicit global/per-stage ceilings are applied before and after adjustment, so the policy may contract below a cap but can never exceed it. Existing optimizer entry points remain unchanged. Added deterministic unit cases and extended the 16-seed exhaustive-oracle comparison to fixed, hand-authored stage, and adaptive (global cap 64) policies, reporting regret and candidate-generation costs. Experimental heuristic only; not a production default. Local Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1259.md`.
