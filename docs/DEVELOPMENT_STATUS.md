@@ -1,3 +1,8 @@
+## P10-918 — concurrent reservation ownership transitions
+
+Added race regression tests for Transfer vs Release and Detach vs Release on the same retained-byte token. Tests verify closed-token state, absence of leaked ownership, and the two valid Detach/Release budget outcomes. No production change was necessary. Details: `docs/P10-918.md`.
+- Validation is pending; local Go tests, race detector, gofmt, and vet have not been run.
+
 ## P10-917 — failed reservation transfer rollback guarantees
 
 Added regression coverage for failed retained-byte reservation transfers. Both failed initial transfer and failed subsequent transfer must preserve the current owner, token balance, unrelated charges, and destination balance; the token remains releasable and reusable after a failed attempt. Existing production logic already implements destination-first transactional transfer, so this step is test-only. Details: `docs/P10-917.md`.
