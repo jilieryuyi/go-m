@@ -1,3 +1,8 @@
+## P10-980 — Alternate fused Distinct comparer error and cancellation
+
+Added both fused Filter/Project/Distinct orderings for a candidate whose custom comparer first returns a transient error, then successfully classifies it as duplicate while canceling the host context. A healthy retry must commit the cached decision without replaying the Filter predicate, comparer, or source read, then emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-980.md`.
+- Go compiler/test, race, and vet results remain unavailable; previous Actions failures occurred before runner steps started.
+
 ## P10-979 — Commit fused Distinct comparer decisions across cancellation
 
 Added both fused Filter/Project/Distinct orderings for a custom comparer that successfully identifies a duplicate and cancels the host context before the decision is committed. A healthy retry must commit the cached duplicate decision without replaying Filter, comparer, or source read, then emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-979.md`.
