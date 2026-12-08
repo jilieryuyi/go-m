@@ -176,3 +176,69 @@ func TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow(t *test
 		t.Fatalf("repeated Next retried source Close: calls=%d", source.closeCalls)
 	}
 }
+
+func TestExpandListColumnTransientItemFailureRetainsCursorForRetry(t *testing.T) {
+	transientErr := ErrEvaluationByteLimit
+	generatedCalls := 0
+	sourceListGenerator := &listGeneratorData{}
+	sourceListGenerator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		generatedCalls++
+		if generatedCalls == 1 {
+			return Value{}, false, transientErr
+		}
+		return NumberFromInt64(7), true, nil
+	}
+	row, err := RecordValue(RecordField{
+		Name: "items",
+		Value: Value{kind: KindList, listGenerator: sourceListGenerator},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &expandListFailureRowIterator{row: row}
+	iterator := &expandListColumnIterator{
+		inner: source,
+		column: "items",
+		outerColumnCount: 1,
+	}
+
+	if _, ok, firstErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(firstErr, transientErr) {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want transient item failure", ok, firstErr)
+	}
+	if iterator.closed || iterator.items == nil || iterator.items.closed ||
+		!iterator.hasPendingRow || !iterator.pendingRow.IsValid() || !iterator.listInitialized {
+		t.Fatal("transient item failure discarded the active cursor or pending source row")
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source Close calls after transient failure = %d, want 0", source.closeCalls)
+	}
+
+	value, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if retryErr != nil || !ok {
+		t.Fatalf("retry Next() = (ok=%v, err=%v), want one output row", ok, retryErr)
+	}
+	item, found, err := value.FieldWithContext("items", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("expanded item lookup = (found=%v, err=%v)", found, err)
+	}
+	number, isNumber := item.Number()
+	if !isNumber || number.RatString() != "7" {
+		t.Fatalf("expanded item = %v, want 7", item)
+	}
+	if generatedCalls != 2 {
+		t.Fatalf("list generator calls = %d, want 2 (one failed attempt and one retry)", generatedCalls)
+	}
+	if iterator.closed || iterator.items == nil || iterator.items.closed {
+		t.Fatal("successful retry unexpectedly closed the still-active list cursor")
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source Close calls after successful retry = %d, want 0 before EOF/Close", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() after retry = %v", err)
+	}
+	if !iterator.closed || iterator.items != nil || source.closeCalls != 1 {
+		t.Fatal("explicit Close did not release the retried cursor and source exactly once")
+	}
+}
+
