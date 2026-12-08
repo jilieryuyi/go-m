@@ -398,3 +398,127 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+// P10-798 extends the repeated context-handoff scenario with explicit
+// termination after the third context successfully receives retained state.
+// Close must refund every previous owner's reservation and close the source
+// exactly once, even though the iterator never reaches EOF.
+func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
+	var cancelCurrent context.CancelFunc
+	idCalls, payloadCalls, predicateCalls := 0, 0, 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			idCalls++
+			return NumberFromInt64(798), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			if payloadCalls <= 2 && cancelCurrent != nil {
+				cancelCurrent()
+			}
+			return TextValue("handoff"), nil
+		})},
+	})
+	source := &p8200JoinDistinctSource{rows: []Value{row}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(798)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10798KeepJoinedRow",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	contexts := make([]*EvaluationContext, 0, 3)
+	for attempt := 1; attempt <= 2; attempt++ {
+		host, cancel := context.WithCancel(context.Background())
+		cancelCurrent = cancel
+		ctx := NewEvaluationContextWithContext(host)
+		contexts = append(contexts, ctx)
+		_, ok, nextErr := iterator.Next(ctx)
+		cancelCurrent = nil
+		cancel()
+		if ok || !errors.Is(nextErr, context.Canceled) {
+			t.Fatalf("handoff %d: ok=%t err=%v, want context cancellation", attempt, ok, nextErr)
+		}
+		if got := ctx.BytesConsumed(); got == 0 {
+			t.Fatalf("handoff %d context retained no iterator budget", attempt)
+		}
+		if attempt == 2 {
+			if got := contexts[0].BytesConsumed(); got != 0 {
+				t.Fatalf("first context retained %d bytes after second handoff, want 0", got)
+			}
+		}
+		if idCalls != 1 || payloadCalls != attempt || predicateCalls != 1 || source.nextCalls != 1 {
+			t.Fatalf("handoff %d: id=%d payload=%d predicate=%d sourceNext=%d, want 1,%d,1,1",
+				attempt, idCalls, payloadCalls, predicateCalls, source.nextCalls, attempt)
+		}
+	}
+
+	third := NewEvaluationContext()
+	contexts = append(contexts, third)
+	out, ok, err := iterator.Next(third)
+	if err != nil || !ok {
+		t.Fatalf("third-context Next: ok=%t err=%v, want row", ok, err)
+	}
+	id, found := out.Field("id")
+	payload, payloadFound := out.Field("payload")
+	if !found || id.String() != "798" || !payloadFound || payload.String() != `"handoff"` {
+		t.Fatalf("output id=%v/%t payload=%v/%t, want 798/handoff", id, found, payload, payloadFound)
+	}
+	if contexts[0].BytesConsumed() != 0 || contexts[1].BytesConsumed() != 0 || third.BytesConsumed() == 0 {
+		t.Fatalf("budget owners after third handoff: first=%d second=%d third=%d",
+			contexts[0].BytesConsumed(), contexts[1].BytesConsumed(), third.BytesConsumed())
+	}
+	if idCalls != 1 || payloadCalls != 3 || predicateCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after output: id=%d payload=%d predicate=%d sourceNext=%d, want 1,3,1,1",
+			idCalls, payloadCalls, predicateCalls, source.nextCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	for i, ctx := range contexts {
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("context %d retained %d bytes after Close, want 0", i+1, got)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
