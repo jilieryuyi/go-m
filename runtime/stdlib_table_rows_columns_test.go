@@ -717,6 +717,31 @@ func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 }
 
 
+func TestTableToRowsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	table, err := NewTable([]TableColumn{{Name: "id"}}, rows)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableToRows([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := result.String(), `{{1}, {2}, {3}}`; got != want {
+		t.Fatalf("ToRows result = %s, want %s", got, want)
+	}
+	if got, want := cap(result.list), 3; got != want {
+		t.Fatalf("ToRows outer capacity = %d, want exact capacity %d", got, want)
+	}
+	// Three row records each retain one cell plus their row slot; the outer
+	// result slice retains exactly three Value slots (not a geometric four).
+	if got, want := ctx.BytesConsumed(), int64(3*88+3*24); got != want {
+		t.Fatalf("bytes consumed = %d, want exact-capacity charge %d", got, want)
+	}
+}
+
+
 func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
