@@ -1,3 +1,7 @@
+## P10-801 — Pre-start Close and cached close failures
+
+Fixed fused Project/Filter/Distinct terminal error retention and added composed Join → Filter → Project → Distinct tests for pre-start Close and cached upstream Close failures. Next audit sibling fused operators for lost close errors and build a cross-operator lifecycle matrix; keep CI diagnosis as a validation blocker.
+
 ## P10-800 — Next after explicit Close
 
 Pinned Next-after-explicit-Close semantics for Join → Filter → Project → Distinct. Next cover Close-before-first-Next and upstream Close failures, including stable error replay and no source reopen; then validate exact HEAD.
