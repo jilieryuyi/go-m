@@ -330,11 +330,15 @@ func TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder(t *testing.T) {
 
 func BenchmarkTableGroupGlobalRepeatedKeys(b *testing.B) {
 	rows := make([]Value, 0, 2048)
+	teams := [32]string{}
+	for i := range teams { teams[i] = "team-" + string(rune('A'+i)) }
 	for i := 0; i < 2048; i++ {
-		rows = append(rows, mustRecord(b,
-			RecordField{Name: "team", Value: TextValue("team-" + strconv.Itoa(i%32))},
+		row, err := RecordValue(
+			RecordField{Name: "team", Value: TextValue(teams[i%32])},
 			RecordField{Name: "region", Value: NumberFromInt64(int64(i%4))},
-		))
+		)
+		if err != nil { b.Fatal(err) }
+		rows = append(rows, row)
 	}
 	source, err := TableFromRecords(rows)
 	if err != nil { b.Fatal(err) }
