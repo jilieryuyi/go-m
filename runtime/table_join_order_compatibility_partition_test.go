@@ -655,10 +655,17 @@ func TestJoinOrderParetoIncrementalMatchesBatchPruning(t *testing.T) {
 		}
 		batch := cloneJoinOrderDPStateMap(base)
 		incremental := cloneJoinOrderDPStateMap(base)
+		incrementalAgain := cloneJoinOrderDPStateMap(base)
 		batchStats := joinOrderParetoPruneStats{}
 		incrementalStats := joinOrderParetoPruneStats{}
+		repeatedStats := joinOrderParetoPruneStats{}
 		pruneJoinOrderDominatedStatesMeasured(batch, &batchStats)
 		pruneJoinOrderDominatedStatesIncremental(incremental, &incrementalStats)
+		pruneJoinOrderDominatedStatesIncremental(incrementalAgain, &repeatedStats)
+		if !reflect.DeepEqual(incrementalStats, repeatedStats) {
+			t.Fatalf("seed=%d: incremental diagnostics are not deterministic: first=%+v second=%+v",
+				seed, incrementalStats, repeatedStats)
+		}
 		batchKeys := make([]string, 0, len(batch))
 		incrementalKeys := make([]string, 0, len(incremental))
 		for key := range batch {
