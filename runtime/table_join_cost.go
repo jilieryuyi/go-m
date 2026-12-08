@@ -89,6 +89,11 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 		out.ObservedCandidatePairs = in.CandidatePairs
 		out.ObservedCandidateCost = saturatingMul(in.CandidatePairs, candidateWeight)
 		out.CandidateCost = out.ObservedCandidateCost
+		// CandidatePairs is incremented for every candidate actually compared,
+		// including semantic composite-fallback candidates. Once this counter
+		// is available, adding the synthetic fallbackRows*ProbeRows term would
+		// count those comparisons a second time.
+		out.FallbackCost = 0
 	}
 	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, in.MaxBucketRows)), candidateWeight)
 	out.TotalCost = saturatingAdd(out.BuildCost, out.ProbeCost)
