@@ -30,8 +30,12 @@ type TableAccumulatorMemory interface {
 // invokes Close exactly once for each accepted accumulator instance, after
 // result extraction or on any earlier exit. Implementations should make Close
 // idempotent and release only resources owned by that accumulator.
-// Pointer-backed factories must return a fresh, non-nil instance for every
-// group and aggregation. Reusing a pointer instance is rejected to prevent
+// Factories must return independent, non-nil mutable state for every group
+// and aggregation. GroupIncremental rejects repeated pointer, map, channel,
+// and unsafe-pointer identities, as well as overlapping slice capacity
+// ranges. These checks cannot discover aliases hidden inside struct values
+// or function closures; implementations using those forms remain responsible
+// for returning independently owned state. Reuse can otherwise cause
 // cross-group state sharing and duplicate Close calls.
 type TableAccumulatorCloser interface {
 	Close() error
