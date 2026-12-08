@@ -1,3 +1,10 @@
+## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
+
+Added an adaptive Join optimizer entry point that requires per-stage historical accuracy evidence, scales feedback weight by mean absolute relative estimation error, and fails closed when evidence is absent or undersampled. Existing statistics-bound stage fingerprints provide the drift boundary: refreshed row counts, key distributions, histograms, or residual evidence no longer match prior feedback. The adaptive entry point compares the feedback candidate with the no-feedback baseline and falls back when estimated work exceeds the configured regression tolerance, exposing FeedbackRejectedReason. Accuracy summaries remain caller-maintained; the guard compares estimated work, not measured elapsed time or resource consumption. Details: docs/P10-1134.md.
+
+No Go validation pass is claimed until a runner executes workflow steps on exact HEAD.
+
+
 ## P10-1133 — Statistics-bound stage identity and feedback freshness
 
 Expanded stage fingerprints to cover relation cardinalities and all join statistics, canonicalized histogram order, and included residual value-frequency maps in predicate identity. Added caller-supplied execution timestamps, complete-coverage timestamp bounds in calibration, and a conservative oldest-sample timestamp on adapted stage evidence. Added an explicit freshness-aware optimizer API with injected clock/max-age policy, linear weight decay, stale/unknown evidence fallback, and future-time rejection. Details: docs/P10-1133.md.
