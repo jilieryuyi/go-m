@@ -1,0 +1,71 @@
+package runtime
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+)
+
+// JoinNodeIDsInExecutionOrder returns stable logical Join node IDs in
+// bottom-up execution order. TablePlanNode IDs must already be assigned,
+// normally by Table.Plan(). Children execute before their parent operator.
+func JoinNodeIDsInExecutionOrder(root TablePlanNode) ([]string, error) {
+	type frame struct {
+		node TablePlanNode
+		visited bool
+	}
+	stack := []frame{{node: root}}
+	ids := make([]string, 0)
+	seen := make(map[string]struct{})
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		if current.visited {
+			if current.node.Operation != "Join" {
+				continue
+			}
+			if current.node.ID == "" {
+				return nil, fmt.Errorf("Join plan node has no stable ID")
+			}
+			if _, exists := seen[current.node.ID]; exists {
+				return nil, fmt.Errorf("duplicate Join plan node ID %q", current.node.ID)
+			}
+			seen[current.node.ID] = struct{}{}
+			ids = append(ids, current.node.ID)
+			continue
+		}
+		stack = append(stack, frame{node: current.node, visited: true})
+		for i := len(current.node.Children) - 1; i >= 0; i-- {
+			stack = append(stack, frame{node: current.node.Children[i]})
+		}
+	}
+	return ids, nil
+}
+
+// JoinExecutionPlanFingerprint creates a deterministic identity for the
+// logical table plan and optimizer JoinOrderPlan. It is a content fingerprint,
+// not a security signature or a globally unique execution identifier.
+func JoinExecutionPlanFingerprint(tablePlan TablePlanNode, joinPlan JoinOrderPlan) (string, error) {
+	payload := struct {
+		TablePlan TablePlanNode
+		JoinPlan JoinOrderPlan
+	}{TablePlan: tablePlan, JoinPlan: joinPlan}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("marshal Join execution plan fingerprint: %w", err)
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// AnalyzeJoinExecutionFeedbackFromPlan derives the Join node sequence from
+// the stable logical plan and analyzes a completed execution snapshot.
+func AnalyzeJoinExecutionFeedbackFromPlan(planID string, joinPlan JoinOrderPlan, tablePlan TablePlanNode, snapshot TableExecutionStatsSnapshot) ([]JoinCardinalityError, JoinCardinalitySummary, error) {
+	nodeIDs, err := JoinNodeIDsInExecutionOrder(tablePlan)
+	if err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	return AnalyzeJoinExecutionFeedbackFromStats(planID, joinPlan, snapshot, nodeIDs)
+}
