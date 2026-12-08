@@ -49,6 +49,7 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 	case 1:
 		var mu sync.Mutex
 		var snapshot *Table
+		var materializeErr error
 		result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -58,7 +59,7 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 				// The first evaluation context is supplied through the lazy
 				// table's execution context below by delayedBufferIterator.
 				_ = callContext
-				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, lock: &mu}, nil
+				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, materializeErr: func() error { return materializeErr }, cacheMaterializeErr: func(err error) { materializeErr = err }, lock: &mu}, nil
 			}
 			return snapshot.Iterate()
 		})
@@ -78,6 +79,8 @@ type delayedBufferIterator struct {
 	source *Table
 	publish func(*Table)
 	snapshot func() *Table
+	materializeErr func() error
+	cacheMaterializeErr func(error)
 	lock *sync.Mutex
 	inner TableRowIterator
 	closed bool
