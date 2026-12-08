@@ -163,6 +163,65 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 	}
 }
 
+// CleanupOrphanedTempFiles removes old, uncommitted atomic-writer temporary
+// files. It first acquires the same lifecycle lock used by managed trackers.
+// Callers must confirm that no writer bypasses that lifecycle lock; direct
+// Save calls from other store instances are not coordinated by the lock.
+// olderThan must be positive so a currently-created temp file is never
+// selected merely because its name matches the atomic-writer pattern.
+func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time.Duration, confirmedNoUnmanagedWriter bool) (int, error) {
+	if store == nil || store.Path == "" {
+		return 0, fmt.Errorf("Join accuracy file store requires a path")
+	}
+	if olderThan <= 0 {
+		return 0, fmt.Errorf("orphan temporary-file age threshold must be positive")
+	}
+	if !confirmedNoUnmanagedWriter {
+		return 0, fmt.Errorf("refusing temporary-file cleanup without confirmation that no unmanaged writer is active")
+	}
+	release, err := store.AcquireLifecycleLock()
+	if err != nil {
+		return 0, fmt.Errorf("acquire lifecycle lock for temporary-file cleanup: %w", err)
+	}
+	defer func() { _ = release() }()
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	dir := filepath.Dir(store.Path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, fmt.Errorf("read Join accuracy snapshot directory: %w", err)
+	}
+	cutoff := time.Now().Add(-olderThan)
+	removed := 0
+	var cleanupErr error
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, ".join-accuracy-") || !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("inspect orphan candidate %q: %w", name, infoErr))
+			continue
+		}
+		if !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if removeErr := os.Remove(path); removeErr != nil {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remove orphan temporary file %q: %w", path, removeErr))
+			continue
+		}
+		removed++
+	}
+	if cleanupErr != nil {
+		return removed, cleanupErr
+	}
+	return removed, nil
+}
+
 const maxJoinAccuracySnapshotBytes = 64 << 20
 
 func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) error {
