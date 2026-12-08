@@ -125,3 +125,82 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		t.Fatalf("EOF context bytes after Close=%d, want 0", got)
 	}
 }
+
+
+func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
+	generator := &listGeneratorData{}
+	generatorCalls := 0
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatorCalls++
+		if index == 0 {
+			return NumberFromInt64(31), true, nil
+		}
+		return Value{}, false, nil
+	}
+
+	nested, err := NewTable(
+		[]TableColumn{{Name: "items"}},
+		[]Value{mustRecord(t, RecordField{
+			Name: "items",
+			Value: Value{kind: KindList, listGenerator: generator},
+		})},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := NewTable(
+		[]TableColumn{{Name: "id"}, {Name: "child"}},
+		[]Value{mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "child", Value: TableValue(nested)},
+		)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expandedTableValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("child"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expandedTable, _ := expandedTableValue.Table()
+	expandedListValue, err := tableExpandListColumn([]Value{
+		TableValue(expandedTable), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expandedList, _ := expandedListValue.Table()
+	cursor, err := expandedList.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	row, hasRow, err := cursor.Next(ctx)
+	if err != nil || !hasRow {
+		t.Fatalf("first Next = (hasRow=%v, err=%v), want row", hasRow, err)
+	}
+	item, found, err := row.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != "31" {
+		t.Fatalf("first output item=(%v, found=%v, err=%v), want 31", item, found, err)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("generator calls before early Close=%d, want 1 (do not prefetch the next item)", generatorCalls)
+	}
+
+	if err := cursor.Close(); err != nil {
+		t.Fatalf("early Close: %v", err)
+	}
+	if err := cursor.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	const emittedRowBytes int64 = 24 + 2*24
+	if got := ctx.BytesConsumed(); got != emittedRowBytes {
+		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d", got, emittedRowBytes)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("early Close advanced the generator: calls=%d, want 1", generatorCalls)
+	}
+}
