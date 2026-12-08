@@ -1,3 +1,4 @@
+- [P10-1088 — Exhaustive predicate-order invariance regression](docs/P10-1088.md)
 - [P10-1087 — Deterministic join predicate selection](docs/P10-1087.md)
 - [P10-1066 — Join key-skew estimation and telemetry](docs/P10-1066.md)
 - [P10-1065 — Join hash-cardinality execution telemetry](docs/P10-1065.md)
