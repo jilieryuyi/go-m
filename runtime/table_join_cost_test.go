@@ -473,3 +473,34 @@ func TestChooseJoinStrategyUsesConservativePartialSkewBound(t *testing.T) {
 		t.Fatalf("strategy did not account for conservative skew risk: %+v", got)
 	}
 }
+
+
+func TestEstimateJoinCostFromOperatorStatsPreservesObservedZeroDistribution(t *testing.T) {
+	stats := TableOperatorStats{
+		BuildRows: 100, ProbeRows: 10,
+		JoinHashDistinctKeysObserved: true,
+		JoinHashDuplicateRowsObserved: true,
+		JoinMaxHashBucketRowsObserved: true,
+	}
+	got := EstimateJoinCostFromOperatorStats(stats)
+	if got.StatisticsQuality != JoinStatisticsComplete {
+		t.Fatalf("completed empty hash distribution lost its observation flags: %+v", got)
+	}
+	if got.UsedHeuristicCardinality || got.AverageBucket != 0 || got.CandidateCost != 0 {
+		t.Fatalf("measured zero hashable rows should not invent hash buckets: %+v", got)
+	}
+	if !got.HasObservedBuildDistribution {
+		t.Fatalf("completed distribution not marked observed: %+v", got)
+	}
+}
+
+func TestMergeTableOperatorStatsPreservesObservedZeroDistribution(t *testing.T) {
+	merged := mergeTableOperatorStats(TableOperatorStats{}, TableOperatorStats{
+		JoinHashDistinctKeysObserved: true,
+		JoinHashDuplicateRowsObserved: true,
+		JoinMaxHashBucketRowsObserved: true,
+	})
+	if !merged.JoinHashDistinctKeysObserved || !merged.JoinHashDuplicateRowsObserved || !merged.JoinMaxHashBucketRowsObserved {
+		t.Fatalf("merge lost zero-valued observation flags: %+v", merged)
+	}
+}
