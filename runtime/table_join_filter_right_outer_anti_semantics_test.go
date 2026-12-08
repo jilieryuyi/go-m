@@ -212,3 +212,81 @@ func TestSemiJoinFilterPreservesSelectedSideAndMultiplicity(t *testing.T) {
 		})
 	}
 }
+
+
+func TestFullOuterJoinFilterMultiMatchDoesNotReemitRejectedMatches(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("matched-keep")},
+		),
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("matched-reject")},
+		),
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(2)},
+			RecordField{Name: "label", Value: TextValue("unmatched-tail")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindFullOuter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "KeepOneMatchAndUnmatchedTail",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			id, found, fieldErr := args[0].FieldWithContext("id", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			label, found, fieldErr := args[0].FieldWithContext("label", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			text, ok := label.Text()
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
+			return LogicalValue((id.Kind() != KindNull && text == "matched-keep") ||
+				(id.Kind() == KindNull && text == "unmatched-tail")), nil
+		},
+	})
+	rows := p10784FilterRows(t, joined, predicate)
+	if len(rows) != 2 {
+		t.Fatalf("FullOuter Join → Filter returned %d rows, want retained match and unmatched tail only", len(rows))
+	}
+
+	wantLabels := []string{"matched-keep", "unmatched-tail"}
+	for i, row := range rows {
+		label, found := row.Field("label")
+		if !found {
+			t.Fatalf("row %d is missing label", i)
+		}
+		got, ok := label.Text()
+		if !ok || got != wantLabels[i] {
+			t.Fatalf("row %d label = %q, want %q", i, got, wantLabels[i])
+		}
+	}
+	id, found := rows[1].Field("id")
+	if !found || id.Kind() != KindNull {
+		t.Fatalf("second row must be the unmatched build-side tail, id=%v found=%t", id, found)
+	}
+}
