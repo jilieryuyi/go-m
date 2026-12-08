@@ -1371,11 +1371,13 @@ func TestFileJoinOrderAccuracyStoreProcessExitAfterEachRename(t *testing.T) {
 func TestFileJoinOrderAccuracyStoreCleanupOrphanedTempFiles(t *testing.T) {
 	dir := t.TempDir()
 	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json")}
-	stale := filepath.Join(dir, ".join-accuracy-stale.tmp")
-	fresh := filepath.Join(dir, ".join-accuracy-fresh.tmp")
+	stale := filepath.Join(dir, joinAccuracyTempPrefix(store.Path)+"stale.tmp")
+	fresh := filepath.Join(dir, joinAccuracyTempPrefix(store.Path)+"fresh.tmp")
 	unrelated := filepath.Join(dir, ".other-stale.tmp")
-	staleDir := filepath.Join(dir, ".join-accuracy-directory.tmp")
-	for _, path := range []string{stale, fresh, unrelated} {
+	staleDir := filepath.Join(dir, joinAccuracyTempPrefix(store.Path)+"directory.tmp")
+	otherStore := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "other-accuracy.json")}
+	otherStoreTemp := filepath.Join(dir, joinAccuracyTempPrefix(otherStore.Path)+"stale.tmp")
+	for _, path := range []string{stale, fresh, unrelated, otherStoreTemp} {
 		if err := os.WriteFile(path, []byte("orphan"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -1399,7 +1401,7 @@ func TestFileJoinOrderAccuracyStoreCleanupOrphanedTempFiles(t *testing.T) {
 			t.Fatalf("stale temp still exists or stat failed: %s: %v", path, err)
 		}
 	}
-	for _, path := range []string{fresh, unrelated, staleDir} {
+	for _, path := range []string{fresh, unrelated, otherStoreTemp, staleDir} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("non-orphan candidate %s was changed: %v", path, err)
 		}
@@ -1409,7 +1411,7 @@ func TestFileJoinOrderAccuracyStoreCleanupOrphanedTempFiles(t *testing.T) {
 func TestFileJoinOrderAccuracyStoreCleanupRequiresConfirmationAndLifecycleLock(t *testing.T) {
 	dir := t.TempDir()
 	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json"), LockTimeout: 30 * time.Millisecond}
-	stale := filepath.Join(dir, ".join-accuracy-stale.tmp")
+	stale := filepath.Join(dir, joinAccuracyTempPrefix(store.Path)+"stale.tmp")
 	if err := os.WriteFile(stale, []byte("orphan"), 0600); err != nil {
 		t.Fatal(err)
 	}
