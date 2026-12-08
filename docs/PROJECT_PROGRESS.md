@@ -1,3 +1,8 @@
+## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
+
+Added a new adaptive Join optimizer API requiring historical per-stage accuracy summaries. Mean absolute relative estimation error scales feedback influence; missing or undersampled accuracy evidence disables that feedback. Existing statistics-rich stage fingerprints prevent stale accuracy evidence from authorizing feedback after a statistics/distribution change. The API evaluates a feedback candidate against the no-feedback baseline and returns the baseline when estimated work regresses beyond the configured tolerance, with an explicit diagnostic reason. This guard concerns estimated work only; automatic accuracy-summary persistence and measured runtime resource-cost protection remain future work. Tests were added, but execution is unverified pending a functioning CI runner.
+
+
 ## P10-1133 — Statistics-bound stage identity and feedback freshness
 
 Stage identities now include input row counts, complete available join-statistics snapshots, equality keys, rational residual selectivity, and residual value-frequency distributions. Histogram bucket order is canonicalized. Execution feedback can carry caller-supplied timestamps; calibration records timestamp bounds only when every sample is timestamped, and adapted feedback uses the oldest sample time. A new optimizer entry point applies deterministic linear age decay and ignores unknown/expired evidence while rejecting future timestamps. Test cases were added, but CI execution remains unverified because hosted runners have failed before executing steps.
