@@ -633,6 +633,26 @@ func TestJoinOrderParetoIncrementalMatchesBatchPruning(t *testing.T) {
 	for seed := int64(1); seed <= 160; seed++ {
 		count := 2 + int(seed%95)
 		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		rng := rand.New(rand.NewSource(seed))
+		for key, state := range base {
+			state.work = uint64(1 + rng.Intn(1000))
+			state.rows = uint64(1 + rng.Intn(500))
+			state.feedbackApplied = rng.Intn(2) == 0
+			state.heuristic = rng.Intn(2) == 0
+			for statKey := range state.distinct {
+				state.distinct[statKey] = uint64(1 + rng.Intn(100))
+			}
+			for statKey := range state.maxFrequency {
+				state.maxFrequency[statKey] = uint64(1 + rng.Intn(50))
+			}
+			for statKey, buckets := range state.valueFrequency {
+				for bucketKey := range buckets {
+					buckets[bucketKey] = uint64(1 + rng.Intn(20))
+				}
+				state.valueFrequency[statKey] = buckets
+			}
+			base[key] = state
+		}
 		batch := cloneJoinOrderDPStateMap(base)
 		incremental := cloneJoinOrderDPStateMap(base)
 		batchStats := joinOrderParetoPruneStats{}
