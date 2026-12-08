@@ -215,49 +215,26 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	clone := node
 
-	// Collect source nodes in breadth-first order. Only this pointer queue
-	// grows dynamically; the destination node array is allocated exactly once
-	// after the total node count is known.
+	// Collect source nodes in breadth-first order and count all metadata in
+	// the same pass. The destination node array and metadata storage can then
+	// be allocated at their final sizes before any destination slices point
+	// into them.
 	pairs := make([]*TablePlanNode, 1, len(node.Children)+1)
 	pairs[0] = &node
+	outputColumnCount := 0
+	lineageCount := 0
+	var lineageStorage columnLineageCloneStorage
 	for cursor := 0; cursor < len(pairs); cursor++ {
 		source := pairs[cursor]
+		outputColumnCount += len(source.OutputColumns)
+		lineageCount += len(source.ColumnLineage)
+		countColumnLineageStorage(source.ColumnLineage, &lineageStorage)
 		for i := range source.Children {
 			pairs = append(pairs, &source.Children[i])
 		}
 	}
 
 	nodeStorage := make([]TablePlanNode, len(pairs)-1)
-
-	// Frames and destination nodes share breadth-first order, so child
-	// ranges can be assigned directly into the final, fixed-size array.
-	childOffset := 0
-	outputColumnCount := 0
-	lineageCount := 0
-	var lineageStorage columnLineageCloneStorage
-	for i, source := range pairs {
-		target := &clone
-		if i > 0 {
-			target = &nodeStorage[i-1]
-			*target = *source
-		}
-		target.OutputColumns = nil
-		target.ColumnLineage = nil
-
-		childCount := len(source.Children)
-		if childCount == 0 {
-			target.Children = nil
-		} else {
-			childEnd := childOffset + childCount
-			target.Children = nodeStorage[childOffset:childEnd:childEnd]
-			childOffset = childEnd
-		}
-
-		outputColumnCount += len(source.OutputColumns)
-		lineageCount += len(source.ColumnLineage)
-		countColumnLineageStorage(source.ColumnLineage, &lineageStorage)
-	}
-
 	var allOutputColumns []string
 	if outputColumnCount > 0 {
 		allOutputColumns = make([]string, outputColumnCount)
@@ -268,11 +245,23 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	}
 	lineageStorage.allocate()
 
-	outputOffset, lineageOffset := 0, 0
+	// Copy nodes, assign their disjoint child ranges, and clone metadata in
+	// one pass. All destination backing arrays already have final sizes.
+	childOffset, outputOffset, lineageOffset := 0, 0, 0
 	for i, source := range pairs {
 		target := &clone
 		if i > 0 {
 			target = &nodeStorage[i-1]
+			*target = *source
+		}
+
+		childCount := len(source.Children)
+		if childCount == 0 {
+			target.Children = nil
+		} else {
+			childEnd := childOffset + childCount
+			target.Children = nodeStorage[childOffset:childEnd:childEnd]
+			childOffset = childEnd
 		}
 
 		outputEnd := outputOffset + len(source.OutputColumns)
