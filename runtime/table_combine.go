@@ -194,6 +194,10 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 				it.current = nil
 				closeErr := invokeTableIteratorClose(current)
 				inputIndex := it.index
+				// The input iterator is exhausted and closed. Drop the
+				// consumed Table now instead of retaining every earlier
+				// input until the entire Combine pipeline reaches EOF.
+				it.tables[inputIndex] = nil
 				it.index++
 				if closeErr != nil {
 					return Value{}, false, it.finish(fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr))
