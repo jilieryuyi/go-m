@@ -55,7 +55,7 @@ func TestTableSortByMatchesStableReferenceAcrossGeneratedInputs(t *testing.T) {
 		got, found, fieldErr := result.rows[i].FieldWithContext("original", NewEvaluationContext())
 		if fieldErr != nil || !found { t.Fatalf("row %d original lookup: found=%t err=%v", i, found, fieldErr) }
 		actual, ok := got.Number()
-		if !ok || !actual.IsInt() || actual.Int64() != want.original {
+		if !ok || !actual.IsInt() || actual.Num().Int64() != want.original {
 			t.Fatalf("sorted row %d original=%v, want %d", i, got, want.original)
 		}
 	}
