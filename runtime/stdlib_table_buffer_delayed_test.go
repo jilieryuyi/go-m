@@ -474,3 +474,41 @@ func TestTableBufferDelayedConcurrentReaderTakesOverAfterTransientFailure(t *tes
 		t.Fatalf("reader C reopened source; opens=%d, want 2", opens)
 	}
 }
+
+
+func TestTableBufferDelayedCachesPermanentMaterializationFailure(t *testing.T) {
+	readErr := errors.New("permanent delayed buffer source failure")
+	closeErr := errors.New("permanent delayed buffer source close failure")
+	var opens int
+	var sourceIterators []*delayedBufferTerminalFailureIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		iterator := &delayedBufferTerminalFailureIterator{readErr: readErr, closeErr: closeErr}
+		sourceIterators = append(sourceIterators, iterator)
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := result.Table()
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		_, countErr := buffered.CountRows(NewEvaluationContext())
+		if !errors.Is(countErr, readErr) || !errors.Is(countErr, closeErr) {
+			t.Fatalf("attempt %d error=%v, want cached read and close failures", attempt, countErr)
+		}
+		if opens != 1 {
+			t.Fatalf("source opened %d times after attempt %d, want permanent failure cached after first attempt", opens, attempt)
+		}
+	}
+	if len(sourceIterators) != 1 || sourceIterators[0].closed != 1 {
+		t.Fatalf("source iterators=%d close count=%d, want one iterator closed once", len(sourceIterators), func() int {
+			if len(sourceIterators) == 0 { return 0 }
+			return sourceIterators[0].closed
+		}())
+	}
+}
