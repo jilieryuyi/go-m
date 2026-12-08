@@ -546,12 +546,23 @@ func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, erro
 	return t.iterateWithStats(nil)
 }
 
-// IterateWithJoinPlanStats creates an instrumented iterator whose snapshot is
-// bound to both the logical table plan and the caller-supplied optimizer plan.
-// The caller must supply the JoinOrderPlan actually used to construct this
-// table pipeline; this method records that assertion but cannot independently
-// prove the pipeline was physically built from the optimizer order.
+// IterateWithJoinPlanStats preserves the metadata-binding API for callers
+// that construct Join pipelines outside BuildInnerJoinPipeline. When a
+// builder-produced descriptor is attached, the supplied relation order is
+// checked and the descriptor is copied into the execution snapshot. Callers
+// requiring that guarantee should use IterateWithBuiltJoinPlanStats.
 func (t *Table) IterateWithJoinPlanStats(joinPlan JoinOrderPlan) (TableRowIterator, *TableExecutionStats, error) {
+	return t.iterateWithStats(&joinPlan)
+}
+
+// IterateWithBuiltJoinPlanStats opens an instrumented traversal only when the
+// Table carries the descriptor attached by BuildInnerJoinPipeline. The
+// snapshot then records that descriptor alongside the optimizer-plan
+// fingerprint and the concrete traversal's ExecutionID.
+func (t *Table) IterateWithBuiltJoinPlanStats(joinPlan JoinOrderPlan) (TableRowIterator, *TableExecutionStats, error) {
+	if t == nil || t.joinOrderExecution == nil {
+		return nil, nil, fmt.Errorf("table has no builder-produced Join execution descriptor")
+	}
 	return t.iterateWithStats(&joinPlan)
 }
 
