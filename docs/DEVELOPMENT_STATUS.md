@@ -1,3 +1,8 @@
+## P10-983 — Distinct fallback budget refund after context handoff and Close
+
+Added ordinary Distinct and both fused execution orders. Each retains fallback entries, fails a growth reservation, transfers the retained balance to an exact-size new EvaluationContext, fails growth again, then explicitly closes twice. Assertions verify old/new owner charges, complete refund to the latest owner, and clearing of retained fallback/pending state. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-983.md`.
+- Go compiler/test, race, and vet results remain unavailable in this environment.
+
 ## P10-982 — Fused Distinct fallback growth retry
 
 Added both fused Filter/Project/Distinct orderings for a third fallback-index entry whose growth reservation fails by one byte. The regression verifies unchanged fallback contents/index/cursor/pending candidate, exactly-once predicate/comparer/source work, successful retry under a new context without re-comparison, retained-budget transfer, and complete EOF release. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-982.md`.
