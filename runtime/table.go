@@ -1164,7 +1164,11 @@ func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
 		return false, nil
 	}
 	builder.WriteByte(kind)
-	builder.WriteString(strconv.Itoa(len(payload)))
+	// Encode the byte length directly into a small stack buffer. Itoa creates
+	// a temporary string for every key component, which is avoidable here.
+	var lengthBuffer [20]byte
+	encodedLength := strconv.AppendInt(lengthBuffer[:0], int64(len(payload)), 10)
+	builder.Write(encodedLength)
 	builder.WriteByte(':')
 	builder.WriteString(payload)
 	return true, nil
