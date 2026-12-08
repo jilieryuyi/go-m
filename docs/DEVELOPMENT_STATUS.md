@@ -1,3 +1,8 @@
+## P10-904 — Counted skip terminal cursor cleanup
+
+Added lifecycle regression coverage for fixed-count `List.Skip` and `List.RemoveFirstN`: early EOF while skipping and permanent source failure must release both source and adapter producers, while the original retry tests preserve transient-failure recovery. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-904.md`.
+- Go tests were not run locally. Verify the exact-HEAD GitHub Actions result before marking these tests green.
+
 ## P10-903 — Counted prefix terminal cursor cleanup
 
 Extended the `List.FirstN`/`List.Take` counted-prefix lifecycle matrix with early source EOF and permanent source failure. Both terminal paths must release the adapter ListIterator and source producer; permanent errors must remain replayable, while transient failures retain the cursor for retry. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-903.md`.
