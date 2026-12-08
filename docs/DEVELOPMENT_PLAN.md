@@ -1,3 +1,10 @@
+## P10-909 — Retry Table.FromRecords after pre-cancellation
+
+- [x] Keep a live records iterator retryable when caller context is canceled before Next.
+- [x] Ensure pre-canceled reads do not invoke or advance the source list.
+- [x] Cover healthy retry on the same iterator with a generated-list regression.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-908 — Stable terminal results for Table.Column
 
 - [x] Return established terminal error/EOF before inspecting a later caller context.
