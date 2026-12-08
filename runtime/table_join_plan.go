@@ -153,6 +153,9 @@ type joinOrderDPState struct {
 	order []int
 	distinct map[string]uint64
 	maxFrequency map[string]uint64
+	// valueFrequency retains complete exact distributions for join-key
+	// vectors whose frequencies remain derivable after prior joins.
+	valueFrequency map[string]map[string]uint64
 	rowsAfter []uint64
 	ndvAfter []uint64
 	skewRatioAfter []float64
@@ -173,32 +176,8 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
  // both value-frequency maps account for every row on their respective
  // relations. Partial maps deliberately fall back to the NDV estimator.
 func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, rightKey string) (uint64, bool) {
-	leftBuckets, leftOK := left.KeyFrequencyByValue[leftKey]
-	rightBuckets, rightOK := right.KeyFrequencyByValue[rightKey]
-	if !leftOK || !rightOK || len(leftBuckets) == 0 || len(rightBuckets) == 0 {
-		return 0, false
-	}
-	var leftTotal, rightTotal uint64
-	for _, count := range leftBuckets {
-		if count == 0 { return 0, false }
-		if ^uint64(0)-leftTotal < count { return 0, false }
-		leftTotal += count
-	}
-	for _, count := range rightBuckets {
-		if count == 0 { return 0, false }
-		if ^uint64(0)-rightTotal < count { return 0, false }
-		rightTotal += count
-	}
-	if leftTotal != left.Rows || rightTotal != right.Rows {
-		return 0, false
-	}
-	var matches uint64
-	for value, leftCount := range leftBuckets {
-		if rightCount, exists := rightBuckets[value]; exists {
-			matches = saturatingAdd(matches, saturatingMul(leftCount, rightCount))
-		}
-	}
-	return matches, true
+	return joinOrderExactFrequencyJoin(left.KeyFrequencyByValue[leftKey], left.Rows,
+		right.KeyFrequencyByValue[rightKey], right.Rows)
 }
 
 func joinOrderObservedMaxFrequency(relation JoinOrderRelation, key string) uint64 {
@@ -232,6 +211,18 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 	fmt.Fprintf(&builder, "%d|", state.rows)
 	for _, key := range keys {
 		fmt.Fprintf(&builder, "%d:%s=%d/%d;", len(key), key, state.distinct[key], state.maxFrequency[key])
+	}
+	valueKeys := make([]string, 0, len(state.valueFrequency))
+	for key := range state.valueFrequency { valueKeys = append(valueKeys, key) }
+	sort.Strings(valueKeys)
+	for _, key := range valueKeys {
+		values := make([]string, 0, len(state.valueFrequency[key]))
+		for value := range state.valueFrequency[key] { values = append(values, value) }
+		sort.Strings(values)
+		fmt.Fprintf(&builder, "V%d:%s=", len(key), key)
+		for _, value := range values {
+			fmt.Fprintf(&builder, "%d:%s=%d;", len(value), value, state.valueFrequency[key][value])
+		}
 	}
 	return builder.String()
 }
@@ -330,10 +321,17 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	for start, relation := range relations {
 		mask := uint64(1) << start
+		initialValueFrequency := make(map[string]map[string]uint64)
+		for key, buckets := range relation.KeyFrequencyByValue {
+			if completeJoinValueFrequencyMap(buckets, relation.Rows) {
+				initialValueFrequency[joinKeyID(start, key)] = cloneJoinValueFrequencies(map[string]map[string]uint64{"value": buckets})["value"]
+			}
+		}
 		state := joinOrderDPState{
 			rows: relation.Rows, order: []int{start},
 			distinct: cloneJoinDistinct(initialDistinct),
 			maxFrequency: cloneJoinDistinct(initialMaxFrequency),
+			valueFrequency: initialValueFrequency,
 		}
 		states[mask] = map[string]joinOrderDPState{joinOrderStateSignature(state): state}
 	}
@@ -383,12 +381,17 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// first-stage join between two base relations. Joined intermediate
 			// value distributions are not yet materialized, so later stages
 			// conservatively retain the existing estimator.
-			if len(state.order) == 1 {
-				leftRelation, rightRelation := relations[existing], relations[candidate]
-				leftValueKey, rightValueKey := joinOrderKeyName(existingKeys), joinOrderKeyName(newKeys)
-				if matches, complete := joinOrderExactHistogramMatches(leftRelation, rightRelation, leftValueKey, rightValueKey); complete {
-					estimate = JoinCardinalityEstimate{Rows: matches, InnerMatches: matches}
-				}
+			leftValueKey, rightValueKey := joinOrderKeyName(existingKeys), joinOrderKeyName(newKeys)
+			leftValueID, rightValueID := joinKeyID(existing, leftValueKey), joinKeyID(candidate, rightValueKey)
+			leftBuckets := state.valueFrequency[leftValueID]
+			if len(leftBuckets) == 0 && len(state.order) == 1 {
+				leftBuckets = relations[existing].KeyFrequencyByValue[leftValueKey]
+			}
+			rightBuckets := relations[candidate].KeyFrequencyByValue[rightValueKey]
+			exactMatches, exactDistribution, exactDistributionAvailable := joinOrderExactFrequencyJoin(
+				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
+			if exactDistributionAvailable {
+				estimate = JoinCardinalityEstimate{Rows: exactMatches, InnerMatches: exactMatches}
 			}
 			factors := make([]joinSelectivityFactor, 0, len(connecting)*2)
 			if first.ResidualSelectivityDenominator > 0 {
@@ -426,6 +429,15 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			for key, ndv := range nextDistinct { nextDistinct[key] = minUint64(ndv, nextRows) }
 			for key, ndv := range relations[candidate].DistinctKeys {
 				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
+			}
+			nextValueFrequency := make(map[string]map[string]uint64)
+			// Only the join-key distribution is derivable from independent
+			// per-key summaries. Other columns lose exactness after a join.
+			if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 {
+				if len(exactDistribution) > 0 {
+					nextValueFrequency[leftValueID] = cloneJoinValueFrequencies(map[string]map[string]uint64{"v": exactDistribution})["v"]
+					nextValueFrequency[rightValueID] = cloneJoinValueFrequencies(map[string]map[string]uint64{"v": exactDistribution})["v"]
+				}
 			}
 			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
 			// A propagated maximum frequency is a bucket count in the current
@@ -493,6 +505,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				order: append(append([]int(nil), state.order...), candidate),
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
+				valueFrequency: nextValueFrequency,
 				rowsAfter: append(append([]uint64(nil), state.rowsAfter...), nextRows),
 				ndvAfter: append(append([]uint64(nil), state.ndvAfter...), stepNDV),
 				skewRatioAfter: append(append([]float64(nil), state.skewRatioAfter...), skewRatio),
