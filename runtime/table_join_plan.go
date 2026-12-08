@@ -2196,9 +2196,9 @@ func adjustJoinOrderFrontierBudgetByConfidence(
 	if upper < baseBudget || upper > len(ranked) {
 		upper = len(ranked)
 	}
-	adjusted := baseBudget + increment
-	if adjusted > upper {
-		adjusted = upper
+	adjusted := upper
+	if increment <= upper-baseBudget {
+		adjusted = baseBudget + increment
 	}
 	return adjusted
 }
