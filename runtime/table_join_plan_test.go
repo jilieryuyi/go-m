@@ -1,6 +1,6 @@
 package runtime
 
-import ("testing"; "strings")
+import ("testing"; "strings"; "fmt")
 
 func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.T) {
 	stats := TableOperatorStats{
@@ -179,5 +179,69 @@ func TestNestedLoopJoinPreservesDuplicateKeyMultiplicityAndOrder(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if result.RowCount() != 4 {
 		t.Fatalf("duplicate-key join produced %d rows, want cartesian multiplicity 4", result.RowCount())
+	}
+}
+
+
+func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "left_ordinal", Value: NumberFromInt64(0)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "left_ordinal", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "left_ordinal", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "left_ordinal", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "right_ordinal", Value: NumberFromInt64(0)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "right_ordinal", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "right_ordinal", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "right_ordinal", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	kinds := []JoinKind{
+		JoinKindInner, JoinKindLeftOuter, JoinKindRightOuter, JoinKindFullOuter,
+		JoinKindLeftAnti, JoinKindRightAnti, JoinKindLeftSemi, JoinKindRightSemi,
+	}
+	serialize := func(table *Table) ([]string, error) {
+		rows := make([]string, len(table.rows))
+		for i, row := range table.rows {
+			fields := make([]string, 0, len(table.columns))
+			for _, column := range table.columns {
+				value, found, fieldErr := row.FieldWithContext(column.Name, NewEvaluationContext())
+				if fieldErr != nil { return nil, fieldErr }
+				if !found { return nil, fmt.Errorf("row %d missing output field %q", i, column.Name) }
+				fields = append(fields, column.Name+"="+fmt.Sprint(value))
+			}
+			rows[i] = strings.Join(fields, "|")
+		}
+		return rows, nil
+	}
+
+	for _, kind := range kinds {
+		t.Run(joinKindName(kind), func(t *testing.T) {
+			hashJoin, err := left.joinLazyWithStrategy(right, []string{"id"}, []string{"key"}, kind, JoinStrategyHash)
+			if err != nil { t.Fatal(err) }
+			nestedJoin, err := left.joinLazyWithStrategy(right, []string{"id"}, []string{"key"}, kind, JoinStrategyNestedLoop)
+			if err != nil { t.Fatal(err) }
+			hashRows, err := hashJoin.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			nestedRows, err := nestedJoin.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			hashSerialized, err := serialize(hashRows)
+			if err != nil { t.Fatal(err) }
+			nestedSerialized, err := serialize(nestedRows)
+			if err != nil { t.Fatal(err) }
+			if len(hashSerialized) != len(nestedSerialized) {
+				t.Fatalf("row count differs: hash=%d nested-loop=%d", len(hashSerialized), len(nestedSerialized))
+			}
+			for i := range hashSerialized {
+				if hashSerialized[i] != nestedSerialized[i] {
+					t.Fatalf("row %d differs:
+hash:        %s
+nested-loop: %s", i, hashSerialized[i], nestedSerialized[i])
+				}
+			}
+		})
 	}
 }
