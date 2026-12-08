@@ -491,6 +491,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
+	if policyStats.adaptiveExpansionRuns !=
+		policyStats.adaptiveExpansionRegretImprovedRuns+policyStats.adaptiveExpansionNoRegretWinRuns {
+		t.Fatalf("adaptive expansion regret classification mismatch: runs=%d improved=%d no_win=%d",
+			policyStats.adaptiveExpansionRuns, policyStats.adaptiveExpansionRegretImprovedRuns,
+			policyStats.adaptiveExpansionNoRegretWinRuns)
+	}
 	if policyStats.adaptiveBudgetExpansions !=
 		policyStats.adaptiveExpansionGapNarrowed+policyStats.adaptiveExpansionNoNarrowing {
 		t.Fatalf("adaptive expansion classification mismatch: expansions=%d narrowed=%d no_narrowing=%d",
