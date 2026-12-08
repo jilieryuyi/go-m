@@ -48,14 +48,18 @@ func OpenPersistentJoinOrderAccuracyTracker(store JoinOrderAccuracyStore, maxSam
 	if err != nil {
 		if !errors.Is(err, ErrJoinOrderAccuracySnapshotNotFound) {
 			if releaseLock != nil {
-				_ = releaseLock()
+				if releaseErr := releaseLock(); releaseErr != nil {
+					err = errors.Join(err, fmt.Errorf("release Join accuracy lifecycle lock: %w", releaseErr))
+				}
 			}
 			return nil, err
 		}
 		tracker, err = NewJoinOrderAccuracyTracker(maxSamples)
 		if err != nil {
 			if releaseLock != nil {
-				_ = releaseLock()
+				if releaseErr := releaseLock(); releaseErr != nil {
+					err = errors.Join(err, fmt.Errorf("release Join accuracy lifecycle lock: %w", releaseErr))
+				}
 			}
 			return nil, err
 		}
