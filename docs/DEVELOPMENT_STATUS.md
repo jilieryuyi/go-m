@@ -1,3 +1,7 @@
+## P10-1042 — Encode Distinct keys directly from record fields
+
+Eager `Table.Distinct` now serializes hashable keys directly from the detached `[]RecordField` returned by `FieldsWithContext`, eliminating the additional per-row `[]Value` allocation and copy. The existing key encoder, semantic fallback equality, and first-seen output order are retained. Added a differential encoding test and a 1,024-row repeated-key allocation benchmark. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; performance impact remains unmeasured. Details: `docs/P10-1042.md`.
+
 ## P10-1041 — Reduce temporary key vectors in global Group
 
 Global hashable grouping now encodes keys directly from row fields. Rows joining an existing group no longer allocate a temporary `[]Value` key vector; new groups still retain one vector as required. The encoded key is reused during hash-directory insertion. Composite fallback preserves the prior behavior of evaluating every key field once, while Join retains its own short-circuit behavior. Added repeated-key/order coverage, a lazy fallback evaluation-order regression, and an allocation benchmark. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; performance improvement is not yet measured. Details: `docs/P10-1041.md`.
