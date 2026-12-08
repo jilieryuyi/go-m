@@ -931,34 +931,63 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
-	for key, rightNDV := range right.distinct {
-		leftNDV, exists := left.distinct[key]
-		if !exists || leftNDV < rightNDV {
-			return false
-		}
-		if leftNDV > rightNDV {
-			strict = true
-		}
-	}
-	for key, rightFrequency := range right.maxFrequency {
-		leftFrequency, exists := left.maxFrequency[key]
-		if !exists || leftFrequency > rightFrequency {
-			return false
-		}
-		if leftFrequency < rightFrequency {
-			strict = true
-		}
-	}
-	for key, rightBuckets := range right.valueFrequency {
-		leftBuckets, exists := left.valueFrequency[key]
-		if !exists || len(leftBuckets) != len(rightBuckets) {
-			return false
-		}
-		for value, frequency := range rightBuckets {
-			leftFrequency, valueExists := leftBuckets[value]
-			if !valueExists || leftFrequency != frequency {
+	checkDistinct := func() bool {
+		for key, rightNDV := range right.distinct {
+			leftNDV, exists := left.distinct[key]
+			if !exists || leftNDV < rightNDV {
 				return false
 			}
+			if leftNDV > rightNDV {
+				strict = true
+			}
+		}
+		return true
+	}
+	checkMaxFrequency := func() bool {
+		for key, rightFrequency := range right.maxFrequency {
+			leftFrequency, exists := left.maxFrequency[key]
+			if !exists || leftFrequency > rightFrequency {
+				return false
+			}
+			if leftFrequency < rightFrequency {
+				strict = true
+			}
+		}
+		return true
+	}
+	checkHistogram := func() bool {
+		for key, rightBuckets := range right.valueFrequency {
+			leftBuckets, exists := left.valueFrequency[key]
+			if !exists || len(leftBuckets) != len(rightBuckets) {
+				return false
+			}
+			for value, frequency := range rightBuckets {
+				leftFrequency, valueExists := leftBuckets[value]
+				if !valueExists || leftFrequency != frequency {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	// Check the smallest top-level statistics map first. This preserves the
+	// exact dominance relation while allowing cheap, likely-to-reject shapes
+	// (especially empty histograms) to avoid traversing larger maps.
+	distinctSize := len(right.distinct)
+	maxFrequencySize := len(right.maxFrequency)
+	histogramSize := len(right.valueFrequency)
+	if histogramSize < distinctSize && histogramSize < maxFrequencySize {
+		if !checkHistogram() || !checkDistinct() || !checkMaxFrequency() {
+			return false
+		}
+	} else if distinctSize <= maxFrequencySize {
+		if !checkDistinct() || !checkMaxFrequency() || !checkHistogram() {
+			return false
+		}
+	} else {
+		if !checkMaxFrequency() || !checkDistinct() || !checkHistogram() {
+			return false
 		}
 	}
 	return strict
