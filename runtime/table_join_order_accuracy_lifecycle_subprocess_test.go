@@ -139,3 +139,43 @@ func TestFileJoinOrderAccuracyLifecycleLockCrashLeavesRecoverableEvidence(t *tes
 		t.Fatal(err)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accuracy.json")
+	cmd, _, _ := startJoinAccuracyLockHelper(t, "crash", path+".io")
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("I/O lock crash helper failed: %v", err)
+	}
+	owner, err := os.ReadFile(filepath.Join(path+".io.lock", "owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 30 * time.Millisecond}
+	if err := store.Save(JoinOrderAccuracySnapshot{}); err == nil {
+		t.Fatal("Save must not silently steal an abandoned I/O lock")
+	}
+	if err := RecoverStaleJoinOrderAccuracyIOLock(path, string(owner), false); err == nil {
+		t.Fatal("stale I/O lock recovery requires explicit no-active-writer confirmation")
+	}
+	if err := RecoverStaleJoinOrderAccuracyIOLock(path, "wrong-owner", true); err == nil {
+		t.Fatal("stale I/O lock recovery must verify the inspected owner token")
+	}
+	if err := RecoverStaleJoinOrderAccuracyIOLock(path, string(owner), true); err != nil {
+		t.Fatalf("explicit stale I/O lock recovery failed: %v", err)
+	}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatalf("Save after explicit I/O lock recovery: %v", err)
+	}
+	if _, err := store.Load(); err != nil {
+		t.Fatalf("Load after explicit I/O lock recovery: %v", err)
+	}
+}
