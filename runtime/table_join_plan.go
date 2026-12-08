@@ -327,6 +327,34 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 	return builder.String()
 }
 
+// joinOrderDPFrontierBudget maps the confidence-weighted feedback supplied
+// for this optimization run to a bounded per-subset search budget. With no
+// feedback, retain the historical 128-state budget. With feedback, reserve a
+// small exploration floor at low confidence and scale toward a larger ceiling
+// as the mean confidence weight rises. The baseline lineage is still reserved
+// independently by retainJoinOrderDPFrontier.
+func joinOrderDPFrontierBudget(feedbackByStage map[string]JoinOrderStageFeedback) int {
+	const (
+		minimum = 32
+		maximum = 256
+		legacy  = 128
+	)
+	if len(feedbackByStage) == 0 {
+		return legacy
+	}
+	var total uint64
+	for _, feedback := range feedbackByStage {
+		weight := feedback.WeightPercent
+		if weight > 100 {
+			weight = 100
+		}
+		total += weight
+	}
+	confidence := total / uint64(len(feedbackByStage))
+	span := uint64(maximum - minimum)
+	return minimum + int((span*confidence+99)/100)
+}
+
 func joinOrderLexicographicallyLess(left, right []int) bool {
 	for i := 0; i < len(left) && i < len(right); i++ {
 		if left[i] != right[i] { return left[i] < right[i] }
@@ -522,7 +550,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		}
 	}
 	fullMask := uint64(1<<len(relations)) - 1
-	const maxStatesPerSubset = 128
+	maxStatesPerSubset := joinOrderDPFrontierBudget(feedbackByStage)
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	for start, relation := range relations {
 		mask := uint64(1) << start
