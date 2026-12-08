@@ -1,3 +1,11 @@
+## P10-822 — Long-running cursor retention and bounded memory
+
+Add repeated open/traverse/close cycles for lazy Table, nested expansion, and dynamic List cursors. Inspect retained adapter state after EOF, terminal errors, and explicit Close; use allocation/heap-oriented stress tests where deterministic assertions are possible. Verify shared memoization is retained only by the source List and not accidentally by closed cursors.
+
+## P10-821 — Concurrent independent cursors and source isolation
+
+Stress multiple independent cursors over the same immutable Table and shared dynamic List source. Verify per-cursor Close, cancellation, EOF, and retry isolation; exercise concurrent Next calls on distinct cursors under the race detector. Distinguish supported independent-cursor concurrency from unsupported concurrent advancement of one cursor.
+
 ## P10-821 — Concurrent independent cursors and source isolation
 
 Stress multiple independent cursors over the same immutable Table and shared dynamic List source. Verify per-cursor Close, cancellation, EOF, and retry isolation; exercise concurrent Next calls on distinct cursors under the race detector. Distinguish supported independent-cursor concurrency from unsupported concurrent advancement of one cursor.
