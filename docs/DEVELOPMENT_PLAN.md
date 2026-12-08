@@ -1,3 +1,11 @@
+# P10-1157 — Fail-closed snapshot load path validation
+
+- [x] Make Load reject unsafe symlink/non-regular snapshot slots even when the peer is valid.
+- [x] Make OS path/I/O failures fail closed during Load.
+- [x] Preserve missing-slot startup and content-corrupt/valid-peer recovery behavior.
+- [x] Add primary/previous symlink regression coverage.
+- [ ] Run focused/full tests, race detector, vet, and supported-platform CI on exact HEAD.
+
 # P10-1156 — Fail-closed snapshot save slot validation
 
 - [x] Distinguish missing slots from filesystem/path errors.
