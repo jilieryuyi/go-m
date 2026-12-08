@@ -1,3 +1,7 @@
+## P10-1046 — Prove Distinct fingerprint collisions cannot change results
+
+Added a 96-candidate fallback regression where all unequal list payloads intentionally share one shape fingerprint, followed by a duplicate of the first row. The test checks exact output cardinality and first-seen order, ensuring fingerprint collisions only add semantic comparisons and never suppress unequal values. Test-only; no production/API/dependency/StandardLibraryVersion change. Validation has not yet been run in this session. Details: `docs/P10-1046.md`.
+
 ## P10-1045 — Shape-bucket Distinct fallback comparisons
 
 Eager `Table.Distinct` now narrows semantic fallback comparisons using an order-independent fingerprint of record field names and equality-compatible value-kind classes. Record-like values share one class to respect cross-representation structural equality. The fingerprint is only a candidate prefilter; `valuesEqualWithContext` remains authoritative, so collisions can only add comparisons. Fingerprinting does not traverse nested lazy values or tables. Added fingerprint, structural-deduplication, and heterogeneous fallback benchmark coverage. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; no performance gain is yet measured. Details: `docs/P10-1045.md`.
