@@ -1,3 +1,8 @@
+## P10-979 — Commit fused Distinct comparer decisions across cancellation
+
+Added both fused Filter/Project/Distinct orderings for a custom comparer that successfully identifies a duplicate and cancels the host context before the decision is committed. A healthy retry must commit the cached duplicate decision without replaying Filter, comparer, or source read, then emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-979.md`.
+- Go tests/race/vet remain unverified; prior Actions runs failed before runner allocation with zero steps.
+
 ## P10-978 — Filter-to-Distinct comparer retry boundary
 
 Added fused Project → Filter → Distinct and Filter → Project → Distinct regressions for a transient custom-comparer error after Filter has completed. Retry must retain the candidate, avoid replaying the Filter predicate or source read, suppress a duplicate, and emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-978.md`.
