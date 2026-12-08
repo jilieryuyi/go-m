@@ -2,7 +2,7 @@
 
 - Fixed both fused Project/Filter/Distinct iterator variants to retain an upstream Close error as the terminal result; later Next calls now replay the close failure rather than silently returning EOF.
 - Added composed Join → Filter → Project → Distinct regressions for Close before first Next (no lazy source open) and explicit Close failure replay across Next/repeated Close, with exactly-once source cleanup and budget refund. Production + tests; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-801.md`.
-- Test committed; local execution and exact-HEAD CI remain unverified until the runner diagnostics are available.
+- Exact-HEAD workflow `47957953811` completed with failure: Pinned Unicode table validation: failure; Lexer and parser fuzz campaigns: failure; Runner and artifact smoke test: failure; Unit tests: failure; Static analysis and race detector: failure. The job summaries do not expose actionable test/compiler diagnostics; root cause and test result remain unknown. Local execution remains unavailable because this environment cannot resolve github.com.
 
 ## P10-800 — Next after explicit Close
 
