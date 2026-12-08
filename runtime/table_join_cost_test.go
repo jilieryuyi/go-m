@@ -104,12 +104,12 @@ func TestChooseJoinStrategyUsesCostAndMemoryBudget(t *testing.T) {
 
 func TestEstimateJoinCostFromBuildMemory(t *testing.T) {
 	estimate := JoinBuildMemoryEstimate{
-		BuildRows: 100, HashDistinctKeys: 10, HashDuplicateRows: 90,
+		BuildRows: 100, HashDistinctKeys: 10, HashDuplicateRows: 85,
 		MaxHashBucketRows: 40, CompositeFallbackRows: tableHashIndexRowSlotBytes * 5,
 		RightMatchTracking: 16, MaterializedRowRefs: 2400,
 	}
 	got := EstimateJoinCostFromBuildMemory(estimate, 20)
-	if got.AverageBucket != 10 || got.SkewRatio != 4 {
+	if got.AverageBucket != 9.5 || got.SkewRatio < 4.2 || got.SkewRatio > 4.22 {
 		t.Fatalf("distribution was not transferred: %+v", got)
 	}
 	if got.FallbackCost != 400 || got.TrackingCost != 100 {
@@ -117,5 +117,24 @@ func TestEstimateJoinCostFromBuildMemory(t *testing.T) {
 	}
 	if got.EstimatedMemoryBytes != uint64(estimate.BudgetBytes()) {
 		t.Fatalf("memory estimate = %d, want %d", got.EstimatedMemoryBytes, estimate.BudgetBytes())
+	}
+}
+
+func TestEstimateJoinCostDoesNotCountFallbackRowsAsHashBuckets(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 50, ProbeRows: 20, FallbackRows: 50,
+	})
+	if got.AverageBucket != 0 || got.CandidateCost != 0 || got.WorstCaseCandidateCost != 0 {
+		t.Fatalf("fallback-only build rows leaked into hash estimate: %+v", got)
+	}
+	if got.FallbackCost != 4000 {
+		t.Fatalf("fallback cost = %d, want 4000", got.FallbackCost)
+	}
+}
+
+func TestEstimateJoinCostEmptyBuildHasNoCandidateWork(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{ProbeRows: 100})
+	if got.CandidateCost != 0 || got.WorstCaseCandidateCost != 0 {
+		t.Fatalf("empty build should have no candidate comparisons: %+v", got)
 	}
 }
