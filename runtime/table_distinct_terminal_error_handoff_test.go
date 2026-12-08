@@ -1,0 +1,107 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+// P10-984 compares ordinary and fused Distinct cleanup when a comparer
+// returns a terminal error after retained fallback state changes context owner.
+func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
+	terminalErr := errors.New("terminal distinct comparer failure")
+	builders := []struct {
+		name string
+		build func(TableRowIterator, Value, Value) TableRowIterator
+		distinct func(TableRowIterator) *distinctTableIterator
+	}{
+		{
+			name: "ordinary-distinct",
+			build: func(source TableRowIterator, _, comparer Value) TableRowIterator {
+				return &distinctTableIterator{inner: source, comparer: comparer, seen: make(map[string]struct{})}
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator { return it.(*distinctTableIterator) },
+		},
+		{
+			name: "project-filter-distinct",
+			build: func(source TableRowIterator, predicate, comparer Value) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
+				}
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterProjectDistinctTableIterator).distinct },
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(source TableRowIterator, predicate, comparer Value) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
+				}
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterThenProjectDistinctTableIterator).distinct },
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &scriptedFusionSource{rows: []Value{
+				retryTestRowWithKeep(1, true),
+				retryTestRowWithKeep(2, true),
+			}}
+			predicateCalls, comparerCalls := 0, 0
+			predicate := retryTestFunction("keep-all", func([]Value) (Value, error) {
+				predicateCalls++
+				return LogicalValue(true), nil
+			})
+			comparer := retryTestFunction("terminal-comparer", func([]Value) (Value, error) {
+				comparerCalls++
+				return Value{}, terminalErr
+			})
+			iterator := builder.build(source, predicate, comparer)
+			distinct := builder.distinct(iterator)
+
+			firstContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			first, ok, err := iterator.Next(firstContext)
+			if err != nil || !ok {
+				t.Fatalf("first Next: ok=%t err=%v, want first unique row", ok, err)
+			}
+			firstID, found := first.Field("id")
+			if !found || firstID.String() != "1" {
+				t.Fatalf("first row id=%v found=%t, want 1", firstID, found)
+			}
+			retained := distinct.resourceReservation
+			if retained == nil || retained.Bytes() <= tableHashIndexBaseBytes {
+				t.Fatalf("retained reservation=%v, want hash index and fallback entry", retained)
+			}
+			if firstContext.BytesConsumed() != retained.Bytes() {
+				t.Fatalf("first context bytes=%d reservation=%d", firstContext.BytesConsumed(), retained.Bytes())
+			}
+
+			secondContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			if _, ok, err := iterator.Next(secondContext); ok || !errors.Is(err, terminalErr) {
+				t.Fatalf("terminal Next: ok=%t err=%v, want comparer error", ok, err)
+			}
+			if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
+				t.Fatalf("terminal error leaked retained budget: first=%d second=%d, want 0/0",
+					firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			}
+			if distinct.resourceReservation != nil || len(distinct.fallback) != 0 ||
+				distinct.hasPendingRow || distinct.hasPendingCompositeKey || distinct.pendingEquality != nil {
+				t.Fatalf("terminal error retained Distinct state: reservation=%v fallback=%d row=%t composite=%t equality=%v",
+					distinct.resourceReservation, len(distinct.fallback), distinct.hasPendingRow,
+					distinct.hasPendingCompositeKey, distinct.pendingEquality)
+			}
+			if predicateCalls != 2 || comparerCalls != 1 || source.nextCalls != 2 {
+				t.Fatalf("callback/source counts=%d/%d/%d, want 2/1/2", predicateCalls, comparerCalls, source.nextCalls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close after terminal error: %v", err)
+			}
+			if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
+				t.Fatalf("repeated cleanup changed budget: first=%d second=%d",
+					firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			}
+		})
+	}
+}
