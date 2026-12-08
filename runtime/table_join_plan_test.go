@@ -770,3 +770,19 @@ func TestOptimizeInnerJoinOrderPropagatesSkewAcrossMultipleStages(t *testing.T) 
 		t.Fatalf("hot-key risk did not propagate through both joins: %v", plan.EstimatedJoinSkewRatioAfterStep)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderCanUseFrequencyMetadataWithoutExplicitNDV(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100, MaxKeyFrequency: map[string]uint64{"k": 91}},
+		{Name: "right", Rows: 100, MaxKeyFrequency: map[string]uint64{"k": 91}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 ||
+		plan.EstimatedJoinSkewRatioAfterStep[0] < 82.8 {
+		t.Fatalf("frequency-only metadata was not used for skew diagnostics: %+v", plan)
+	}
+}
