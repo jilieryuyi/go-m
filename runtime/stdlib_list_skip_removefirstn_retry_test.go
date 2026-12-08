@@ -264,3 +264,47 @@ func TestListCountSkipReleasesSourceAfterPermanentFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestListPredicateSkipClosesSourceAtEOFAndPermanentFailure(t *testing.T) {
+	for _, operation := range []string{"List.Skip", "List.RemoveFirstN"} {
+		t.Run(operation+"/early-eof", func(t *testing.T) {
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 { return NumberFromInt64(1), true, nil }
+				return Value{}, false, nil
+			}
+			predicate := stdlibFunction("test.skip", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+				return LogicalValue(true), nil
+			})
+			result, err := listSkipCondition(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext(), operation)
+			if err != nil { t.Fatal(err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrListIndexOutOfRange) {
+				t.Fatalf("first output = %v, want EOF after all source items were skipped", err)
+			}
+			if source.next != nil { t.Fatal("predicate skip retained source producer after EOF") }
+			if result.listGenerator.next != nil { t.Fatal("predicate skip retained adapter producer after EOF") }
+		})
+
+		t.Run(operation+"/permanent-error", func(t *testing.T) {
+			permanent := errors.New("permanent predicate skip source failure")
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+				return Value{}, false, permanent
+			}
+			predicateCalls := 0
+			predicate := stdlibFunction("test.skip", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+				predicateCalls++
+				return LogicalValue(true), nil
+			})
+			result, err := listSkipCondition(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext(), operation)
+			if err != nil { t.Fatal(err) }
+			for attempt := 0; attempt < 2; attempt++ {
+				_, readErr := result.ListItem(NewEvaluationContext(), 0)
+				if !errors.Is(readErr, permanent) { t.Fatalf("attempt %d error = %v, want permanent source failure", attempt+1, readErr) }
+			}
+			if predicateCalls != 0 { t.Fatalf("predicate calls = %d, want 0", predicateCalls) }
+			if source.next != nil { t.Fatal("predicate skip retained source producer after permanent failure") }
+			if result.listGenerator.next != nil { t.Fatal("predicate skip retained adapter producer after permanent failure") }
+		})
+	}
+}
