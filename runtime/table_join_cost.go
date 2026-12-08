@@ -14,6 +14,9 @@ type JoinCostInput struct {
 	// CandidatePairs is populated only when HasObservedCandidates is true.
 	CandidatePairs uint64
 	HasObservedCandidates bool
+	// HasObservedBuildDistribution indicates that distinct/duplicate/max-bucket
+	// counters came from an actual build-side index traversal.
+	HasObservedBuildDistribution bool
 }
 
 // JoinCostEstimate is a deterministic, unit-less relative cost estimate.
@@ -30,6 +33,8 @@ type JoinCostEstimate struct {
 	ObservedCandidatePairs uint64
 	ObservedCandidateCost uint64
 	HasObservedCandidates bool
+	HasObservedBuildDistribution bool
+	UsedHeuristicCardinality bool
 	EstimatedMemoryBytes uint64
 	AverageBucket   float64
 	SkewRatio       float64
@@ -58,11 +63,22 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	distinctKeys := in.DistinctKeys
 	// Infer cardinality from hashable rows only; non-hashable composite keys
 	// live in a separate fallback index and must not inflate hash buckets.
+	// A missing distribution is not evidence of zero duplicates. Assuming
+	// every row has a unique key systematically understates work, so use a
+	// deterministic square-root cardinality prior until measurements arrive.
+	distributionObserved := in.HasObservedBuildDistribution ||
+		in.DistinctKeys > 0 || in.DuplicateRows > 0 || in.MaxBucketRows > 0
+	out.HasObservedBuildDistribution = distributionObserved
 	if distinctKeys == 0 && hashableRows > 0 {
-		if in.DuplicateRows < hashableRows {
-			distinctKeys = hashableRows - in.DuplicateRows
+		if distributionObserved {
+			if in.DuplicateRows < hashableRows {
+				distinctKeys = hashableRows - in.DuplicateRows
+			} else {
+				distinctKeys = 1
+			}
 		} else {
-			distinctKeys = 1
+			distinctKeys = integerSqrtCeil(hashableRows)
+			out.UsedHeuristicCardinality = true
 		}
 	}
 	if distinctKeys > hashableRows {
@@ -132,6 +148,7 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
 		CandidatePairs: stats.CandidatePairs,
 		HasObservedCandidates: stats.CandidatePairsObserved,
+		HasObservedBuildDistribution: distributionObserved,
 	})
 	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
 	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
@@ -160,6 +177,7 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 		MaxBucketRows: uint64(maxInt(estimate.MaxHashBucketRows, 0)),
 		FallbackRows: fallbackRows,
 		TracksBuildRows: estimate.RightMatchTracking > 0,
+		HasObservedBuildDistribution: true,
 	})
 	if bytes := estimate.BudgetBytes(); bytes > 0 {
 		cost.EstimatedMemoryBytes = uint64(bytes)
@@ -256,4 +274,21 @@ func saturatingMul(a, b uint64) uint64 {
 		return ^uint64(0)
 	}
 	return a * b
+}
+
+// integerSqrtCeil returns ceil(sqrt(n)) without floating-point rounding or
+// multiplication overflow. It is used only as a fallback cardinality prior.
+func integerSqrtCeil(n uint64) uint64 {
+	if n <= 1 { return n }
+	lo, hi := uint64(1), n
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if mid >= n/mid && (n%mid == 0 || mid > n/mid) {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	if lo > n/lo || (n%lo != 0) { return lo }
+	return lo
 }
