@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -111,5 +112,33 @@ func TestMaterializeCloseFailureRollsBackSnapshotReservation(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context retained %d bytes after failed publication, want reservation rollback to 0", got)
+	}
+}
+
+
+// A cleanup panic is equivalent to a failed cleanup for publication: the
+// materialized value must not escape and its temporary budget must roll back.
+func TestMaterializeClosePanicRollsBackSnapshotReservation(t *testing.T) {
+	source := &panicCallbackTableIterator{panicClose: true}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	snapshot, err := table.Materialize(ctx, 0)
+	if snapshot != nil {
+		t.Fatalf("Materialize returned snapshot %v after source Close panic", snapshot)
+	}
+	if err == nil || !strings.Contains(err.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("Materialize error = %v, want recovered source Close panic", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after failed publication, want rollback to 0", got)
 	}
 }
