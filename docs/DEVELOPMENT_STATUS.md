@@ -1,3 +1,7 @@
+## P10-808 — View and Combine cleanup lifecycle regressions
+
+Added regression coverage proving Table.View and Table.Combine convert upstream Close panics into stable terminal errors, release source references, replay terminal cleanup errors, and close each source once. Audited paths already use `invokeTableIteratorClose`, so this batch changes tests/docs only. Details: `docs/P10-808.md`.
+
 ## P10-807 — Panic-safe nested iterator cleanup
 
 ExpandTableColumn (nested and outer sources), ExpandListColumn, and Table.Column's lazy adapter now route upstream Close through `invokeTableIteratorClose`. Added panic regressions verifying cleanup continues across nested owners, errors are surfaced, and resources are closed at most once. No API/dependency/StandardLibraryVersion change. Details: `docs/P10-807.md`.
