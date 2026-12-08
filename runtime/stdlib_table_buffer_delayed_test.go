@@ -762,3 +762,64 @@ func TestDelayedBufferConcurrentReadersSharePermanentMaterializationFailure(t *t
 		t.Fatalf("source iterator close count=%d, want exactly one", closed)
 	}
 }
+
+
+func TestDelayedBufferConcurrentReadersSharePublishedSnapshot(t *testing.T) {
+	rows := []Value{retryTestRow(10), retryTestRow(20), retryTestRow(30)}
+	var opens int
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+
+	const readers = 24
+	iterators := make([]TableRowIterator, readers)
+	for i := range iterators {
+		iterators[i], err = buffered.Iterate()
+		if err != nil {
+			t.Fatalf("create reader %d: %v", i, err)
+		}
+	}
+	start := make(chan struct{})
+	errs := make(chan error, readers)
+	var wg sync.WaitGroup
+	for i, iterator := range iterators {
+		wg.Add(1)
+		go func(index int, current TableRowIterator) {
+			defer wg.Done()
+			<-start
+			count := 0
+			for {
+				_, ok, nextErr := current.Next(NewEvaluationContext())
+				if nextErr != nil {
+					errs <- fmt.Errorf("reader %d Next: %w", index, nextErr)
+					return
+				}
+				if !ok {
+					break
+				}
+				count++
+			}
+			if count != len(rows) {
+				errs <- fmt.Errorf("reader %d rows=%d, want %d", index, count, len(rows))
+			}
+		}(i, iterator)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for readerErr := range errs {
+		t.Error(readerErr)
+	}
+	if opens != 1 {
+		t.Fatalf("source factory calls=%d, want one shared materialization", opens)
+	}
+}
