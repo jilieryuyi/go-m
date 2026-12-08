@@ -21,7 +21,7 @@ func (s *tableColumnListState) closeIterator() error {
 	if s.iterator == nil {
 		return nil
 	}
-	err := s.iterator.Close()
+	err := invokeTableIteratorClose(s.iterator)
 	s.iterator = nil
 	return err
 }
