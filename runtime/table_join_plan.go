@@ -149,6 +149,10 @@ type JoinOrderPlan struct {
 	// key bucket with the estimated average bucket. Values above four indicate
 	// a skew risk; they do not alter expected cardinality.
 	EstimatedJoinSkewRatioAfterStep []float64
+	// EstimatedJoinSkewIsExactAfterStep is true only when a complete exact
+	// value-frequency distribution determined the reported skew ratio.
+	// False means the ratio is a heuristic, not that skew is absent.
+	EstimatedJoinSkewIsExactAfterStep []bool
 	EstimatedWork uint64
 	UsedHeuristic bool
 	// FeedbackRejectedReason explains when a feedback-aware entry point safely
@@ -184,6 +188,7 @@ type joinOrderDPHistory struct {
 	rows uint64
 	ndv uint64
 	skewRatio float64
+	skewExact bool
 	depth int
 }
 
@@ -203,27 +208,28 @@ type joinOrderDPState struct {
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
 // accumulated metric slices. A candidate state owns only this small node.
-func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64) *joinOrderDPHistory {
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact bool) *joinOrderDPHistory {
 	depth := 1
 	if parent != nil {
 		depth = parent.depth + 1
 	}
-	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, depth: depth}
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, depth: depth}
 }
 
 // materializeJoinOrderDPHistory restores the public plan slices in forward
 // execution order after the winning DP state has been selected.
-func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64) {
+func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64, skewExact []bool) {
 	if history == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	rows = make([]uint64, history.depth)
 	ndv = make([]uint64, history.depth)
 	skewRatio = make([]float64, history.depth)
+	skewExact = make([]bool, history.depth)
 	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
-		rows[index], ndv[index], skewRatio[index] = node.rows, node.ndv, node.skewRatio
+				rows[index], ndv[index], skewRatio[index], skewExact[index] = node.rows, node.ndv, node.skewRatio, node.skewExact
 	}
-	return rows, ndv, skewRatio
+	return rows, ndv, skewRatio, skewExact
 }
 
 // joinOrderStatsValue reads a branch-local statistics map, falling back to
@@ -2569,6 +2575,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				}
 			}
 			stepSkewRatio := float64(0)
+		// Exactness is retained only when this step's complete frequency
+		// distribution determines the output buckets without feedback blending.
+		stepSkewExact := exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 && !feedbackApplied
 			for _, predicateIndex := range connecting {
 				predicate := predicates[predicateIndex]
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
@@ -2628,7 +2637,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio),
+				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -2731,12 +2740,13 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			best, firstBest = candidate, false
 		}
 	}
-	rowsAfter, ndvAfter, skewRatioAfter := materializeJoinOrderDPHistory(best.history)
+	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter := materializeJoinOrderDPHistory(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
 		EstimatedJoinKeyDistinctAfterStep: ndvAfter,
-		EstimatedJoinSkewRatioAfterStep: skewRatioAfter,
+				EstimatedJoinSkewRatioAfterStep: skewRatioAfter,
+		EstimatedJoinSkewIsExactAfterStep: skewExactAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 		StatisticsEvidence: statisticsEvidence,
