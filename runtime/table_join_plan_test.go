@@ -1418,3 +1418,29 @@ func TestJoinOrderSkewRatioBoundsAndEmptyInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinOrderSkewRatioUsesFractionalAverageBucket(t *testing.T) {
+	// Ten rows spread over six distinct keys have an average bucket size of
+	// 10/6, not ceil(10/6)=2. A largest bucket of two is therefore 1.2x
+	// average, not 1.0x.
+	if got := joinOrderSkewRatio(10, 6, 2); got != 1.2 {
+		t.Fatalf("fractional-average skew = %v, want 1.2", got)
+	}
+}
+
+func TestJoinOrderSkewRatioIsMonotonicAndOverflowSafe(t *testing.T) {
+	const max = ^uint64(0)
+	lowerFrequency := joinOrderSkewRatio(10, 6, 2)
+	higherFrequency := joinOrderSkewRatio(10, 6, 3)
+	if higherFrequency <= lowerFrequency {
+		t.Fatalf("skew must increase with max frequency: lower=%v higher=%v", lowerFrequency, higherFrequency)
+	}
+
+	// The product NDV*frequency exceeds uint64 here. The diagnostic must
+	// remain finite and equal the frequency/average-bucket ratio.
+	got := joinOrderSkewRatio(max, max, max)
+	want := float64(max)
+	if got != want {
+		t.Fatalf("overflow-boundary skew = %v, want %v", got, want)
+	}
+}
