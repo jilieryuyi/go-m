@@ -971,19 +971,40 @@ func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
 	if len(states) < 2 {
 		return
 	}
-	// The dominance predicate is pure and the map is not mutated until every
-	// candidate has been checked. Map iteration order therefore cannot affect
-	// the resulting set, so avoid sorting signatures and allocating a second
-	// lookup map solely to make traversal deterministic.
+	// Feedback lineage and statistics-map cardinalities are necessary
+	// compatibility conditions for dominance. Partitioning by them avoids
+	// expensive per-key comparisons between candidates that cannot dominate.
+	type groupKey struct {
+		feedbackApplied bool
+		distinctKeys int
+		maxFrequencyKeys int
+		valueFrequencyKeys int
+	}
+	groups := make(map[groupKey][]string)
+	for key, state := range states {
+		group := groupKey{
+			feedbackApplied: state.feedbackApplied,
+			distinctKeys: len(state.distinct),
+			maxFrequencyKeys: len(state.maxFrequency),
+			valueFrequencyKeys: len(state.valueFrequency),
+		}
+		groups[group] = append(groups[group], key)
+	}
 	dominated := make([]string, 0, len(states)/2)
-	for candidateKey, candidate := range states {
-		for otherKey, other := range states {
-			if candidateKey == otherKey {
-				continue
-			}
-			if joinOrderDPStateDominates(other, candidate) {
-				dominated = append(dominated, candidateKey)
-				break
+	for _, keys := range groups {
+		if len(keys) < 2 {
+			continue
+		}
+		for _, candidateKey := range keys {
+			candidate := states[candidateKey]
+			for _, otherKey := range keys {
+				if candidateKey == otherKey {
+					continue
+				}
+				if joinOrderDPStateDominates(states[otherKey], candidate) {
+					dominated = append(dominated, candidateKey)
+					break
+				}
 			}
 		}
 	}
