@@ -1,6 +1,11 @@
 package runtime
 
-import ("testing"; "reflect"; "sort"; "strings")
+import (
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
 
 func TestBuildInnerJoinPipelineExecutesOptimizerOrder(t *testing.T) {
 	mk := func(fields ...RecordField) Value {
@@ -105,7 +110,7 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	}
 
 	wrongPlan := JoinOrderPlan{RelationOrder:[]int{1,0}}
-	if _, _, err := pipeline.IterateWithJoinPlanStats(wrongPlan); err == nil {
+	if _, _, err := pipeline.IterateWithBuiltJoinPlanStats(wrongPlan); err == nil {
 		t.Fatal("expected mismatched optimizer order to be rejected")
 	}
 }
