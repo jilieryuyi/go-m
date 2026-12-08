@@ -78,7 +78,7 @@ func TestTableBufferDelayedCloseBeforeFirstReadDropsSourceReference(t *testing.T
 	if reader.source != nil {
 		t.Fatal("closed reader retains source table")
 	}
-	if reader.state.snapshot != nil {
-		t.Fatal("Close unexpectedly materialized a snapshot")
+	if reader.state != nil {
+		t.Fatal("Close retained shared state before first read")
 	}
 }
