@@ -1,3 +1,4 @@
+- [x] Inject Chmod failure and verify pre-rename destination preservation.
 - [x] Add subprocess termination after temp-file Sync and before Rename; verify primary remains recoverable.
 # P10-1145 — Atomic snapshot write fault injection
 
