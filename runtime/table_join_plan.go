@@ -718,10 +718,14 @@ func retainJoinOrderDPFrontierRanked(
 	if cacheLimit > 4096 {
 		cacheLimit = 4096
 	}
-	discarded := make(map[string]joinOrderDPRankedState, cacheLimit)
-	discardedOrder := make([]string, 0, cacheLimit)
+	var discarded map[string]joinOrderDPRankedState
+	var discardedOrder []string
 	discardedNext := 0
 	rememberDiscarded := func(item joinOrderDPRankedState) {
+		if discarded == nil {
+			discarded = make(map[string]joinOrderDPRankedState, cacheLimit)
+			discardedOrder = make([]string, 0, cacheLimit)
+		}
 		if current, exists := discarded[item.signature]; exists {
 			if less(item, current) {
 				discarded[item.signature] = item
