@@ -1,3 +1,12 @@
+## P10-1129 — Multi-execution Join cardinality calibration
+
+- [x] Add a plan-scoped calibration artifact for independent Join executions.
+- [x] Compute per-stage minimum, median, and maximum without uint64 midpoint overflow.
+- [x] Reject mixed plans, duplicate/missing execution identities, and inconsistent stage counts.
+- [x] Add deterministic identity ordering and detached ownership regression tests.
+- [ ] Run gofmt, focused tests, full suite, race, vet, fuzz, and Join benchmarks on exact HEAD when a Go runner is available.
+
+
 ## P10-1128 — Strict Join execution report feedback adapter
 
 - [x] Add a report-to-feedback adapter preserving plan and execution identity.
