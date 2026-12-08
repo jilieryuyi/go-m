@@ -1512,6 +1512,16 @@ After successful right-side materialization, streaming Join drops the original b
 - Details: `docs/P10-1338.md`.
 
 
+
+## P10-1340 — Use the fractional average in Join skew ratios
+
+- Corrected skew ratio calculation to use the mathematical average bucket size (rows / NDV) rather than rounding that average up with integer ceiling division.
+- The previous rounding hid skew when row count was not divisible by NDV; e.g. 10 rows, NDV 6, and max bucket 2 was reported as 1.0 instead of 1.2.
+- Uses bounded float conversion before multiplication to avoid uint64 overflow in NDV * maxFrequency.
+- Added non-divisible-average, monotonicity, and uint64-boundary regression tests.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: docs/P10-1340.md.
+
 ## P10-1339 — Calculate skew per Join key
 
 - Fixed multi-predicate skew diagnostics: maximum frequency and average bucket size are now compared within the same predicate key instead of mixing the largest frequency from one key with the smallest NDV from another.
