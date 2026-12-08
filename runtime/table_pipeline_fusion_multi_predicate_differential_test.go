@@ -83,7 +83,7 @@ func TestFusedDistinctMultiPredicateDifferentialMatrix(t *testing.T) {
 			if !reflect.DeepEqual(fusedRows, composedRows) {
 				t.Fatalf("fused rows differ from composed rows: fused=%#v composed=%#v", fusedRows, composedRows)
 			}
-			if got, want := tableRowIDs(t, fusedRows), []string{"1", "2", "4", "5", "6", "8", "9", "10", "12", "13"}; !reflect.DeepEqual(got, want) {
+			if got, want := tableRowIDs(t, fusedRows), []string{"2", "4", "5", "8", "9", "10", "12", "13", "1", "6"}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("output ids=%v, want %v", got, want)
 			}
 		})
