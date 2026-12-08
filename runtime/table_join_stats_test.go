@@ -153,3 +153,29 @@ func TestCollectTableJoinStatisticsScansLazyTablesWithoutMaterializingThem(t *te
 		t.Fatalf("unexpected lazy-table statistics: %+v", stats.Relation)
 	}
 }
+
+
+func TestCollectTableJoinStatisticsKeepsEmptyDistributionExact(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "key"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+	})
+	if err != nil { t.Fatal(err) }
+	leftStats, err := CollectTableJoinStatistics(left, "empty", [][]string{{"key"}}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	rightStats, err := CollectTableJoinStatistics(right, "nonempty", [][]string{{"key"}}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	key := joinOrderKeyName([]string{"key"})
+	if leftStats.Relation.Rows != 0 || leftStats.Relation.KeyFrequencyByValue[key] == nil ||
+		len(leftStats.Relation.KeyFrequencyByValue[key]) != 0 {
+		t.Fatalf("empty relation must publish a complete empty distribution: %+v", leftStats.Relation)
+	}
+	plan, err := OptimizeInnerJoinOrder([]JoinOrderRelation{leftStats.Relation, rightStats.Relation}, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "key", RightKey: "key",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 0 || plan.UsedHeuristic {
+		t.Fatalf("empty exact input must yield exact zero-row Join: %+v", plan)
+	}
+}
