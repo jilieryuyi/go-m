@@ -105,3 +105,20 @@ func TestApplyTableMutationAndPublishRejectsWrongBaseVersion(t *testing.T) {
 	snapshot, ok := catalog.Get("events", base.Version()+100)
 	if !ok || snapshot.Revision != revision { t.Fatal("rejected mutation changed catalog") }
 }
+
+
+func TestTableMaterializePreservesSnapshotVersionAndChangeSet(t *testing.T) {
+	base := versionedTestTable(t, "A")
+	mutated, err := base.InsertRows(NewEvaluationContext(), 1, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+	materialized, err := mutated.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.Version() != mutated.Version() {
+		t.Fatalf("materialization changed snapshot version: got %d want %d", materialized.Version(), mutated.Version())
+	}
+	if !reflect.DeepEqual(materialized.ChangeSet(), mutated.ChangeSet()) {
+		t.Fatalf("materialization lost mutation metadata: got %+v want %+v", materialized.ChangeSet(), mutated.ChangeSet())
+	}
+}
