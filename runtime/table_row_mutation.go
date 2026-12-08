@@ -57,6 +57,7 @@ func (t *Table) replaceRows(context *EvaluationContext, offset, count int, inser
 	if err != nil {
 		return nil, fmt.Errorf("Table.%s: %w", operation, err)
 	}
+	result.columnLineage = cloneColumnLineage(source.columnLineage)
 	result.planOperation = operation
 	result.planDetails = fmt.Sprintf("offset=%d, replaced=%d, inserted=%d", offset, count, len(inserted))
 	result.planSources = []*Table{t}
