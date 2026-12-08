@@ -299,11 +299,33 @@ func TestEstimateJoinCostFromOperatorStatsPreservesShortCircuitTelemetry(t *test
 	got := EstimateJoinCostFromOperatorStats(TableOperatorStats{
 		BuildRows: 100, ProbeRows: 20, CandidatePairs: 25,
 		CandidatePairsObserved: true, ShortCircuitProbeRows: 7,
+		ShortCircuitProbeRowsObserved: true,
 	})
 	if !got.HasObservedCandidates || !got.HasObservedShortCircuit ||
 		got.ShortCircuitProbeRows != 7 || got.CandidateCost != 100 {
 		t.Fatalf("short-circuit telemetry was not preserved independently of candidate cost: %+v", got)
 	}
+
+	// Candidate-pair observation is independent of LeftSemi short-circuit
+	// observation. A regular inner join must not imply a measured zero.
+	nonSemi := EstimateJoinCostFromOperatorStats(TableOperatorStats{
+		BuildRows: 100, ProbeRows: 20, CandidatePairs: 25,
+		CandidatePairsObserved: true,
+	})
+	if nonSemi.HasObservedShortCircuit {
+		t.Fatalf("candidate telemetry incorrectly implied observed short-circuit state: %+v", nonSemi)
+	}
+
+	// An observed zero is meaningful: the LeftSemi scan completed but no
+	// probe row needed to short-circuit after a match.
+	observedZero := EstimateJoinCostFromOperatorStats(TableOperatorStats{
+		BuildRows: 100, ProbeRows: 20,
+		CandidatePairsObserved: true, ShortCircuitProbeRowsObserved: true,
+	})
+	if !observedZero.HasObservedShortCircuit || observedZero.ShortCircuitProbeRows != 0 {
+		t.Fatalf("observed zero short-circuit state was lost: %+v", observedZero)
+	}
+
 	unknown := EstimateJoinCostFromOperatorStats(TableOperatorStats{BuildRows: 100, ProbeRows: 20})
 	if unknown.HasObservedShortCircuit || unknown.ShortCircuitProbeRows != 0 {
 		t.Fatalf("unobserved short-circuit state was reported as measured: %+v", unknown)
