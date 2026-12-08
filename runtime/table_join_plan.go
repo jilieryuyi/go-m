@@ -990,6 +990,33 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return left.signature < right.signature
 	}
 
+	// A reserved candidate may replace only a non-baseline slot. Keep this
+	// operation independent for each signal: finding the minimum-row state
+	// already in Top-K must not short-circuit the high-NDV reservation.
+	reserve := func(candidate joinOrderDPRankedState) {
+		if _, exists := kept[candidate.signature]; exists {
+			return
+		}
+		worstSignature := ""
+		var worst joinOrderDPRankedState
+		hasWorst := false
+		for signature, state := range kept {
+			if reserveBaseline && !state.feedbackApplied {
+				continue
+			}
+			item := joinOrderDPRankedState{state: state, signature: signature}
+			if !hasWorst || less(worst, item) {
+				worst, worstSignature, hasWorst = item, signature, true
+			}
+		}
+		if !hasWorst {
+			return
+		}
+		delete(kept, worstSignature)
+		candidate.state.heuristic = true
+		kept[candidate.signature] = candidate.state
+	}
+
 	var smallest joinOrderDPRankedState
 	hasSmallest := false
 	for i := 0; i < source.len(); i++ {
@@ -999,38 +1026,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			smallest, hasSmallest = item, true
 		}
 	}
-	if !hasSmallest {
-		return kept
+	if hasSmallest {
+		reserve(smallest)
 	}
-	if _, exists := kept[smallest.signature]; exists {
-		return kept
-	}
-
-	// Preserve a non-feedback baseline if one was reserved. Otherwise replace
-	// the worst retained work-ranked candidate with the low-row continuation.
-	worstSignature := ""
-	var worst joinOrderDPRankedState
-	hasWorst := false
-	for signature, state := range kept {
-		if reserveBaseline && !state.feedbackApplied {
-			continue
-		}
-		item := joinOrderDPRankedState{state: state, signature: signature}
-		if !hasWorst || less(worst, item) {
-			worst, worstSignature, hasWorst = item, signature, true
-		}
-	}
-	if !hasWorst {
-		return kept
-	}
-	delete(kept, worstSignature)
-	smallest.state.heuristic = true
-	kept[smallest.signature] = smallest.state
 
 	// A low-row reserve protects small intermediate results, but it does not
 	// protect a path whose larger NDV can make a later equality join much more
-	// selective. Preserve the candidate with the strongest observed NDV as a
-	// second, independent continuation signal.
+	// selective. Keep the strongest observed per-key NDV as a second signal.
 	ndvOf := func(state joinOrderDPState) uint64 {
 		var maximum uint64
 		for _, ndv := range state.distinct {
@@ -1051,24 +1053,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 	}
 	if hasHighestNDV {
-		if _, exists := kept[highestNDV.signature]; !exists {
-			worstSignature = ""
-			hasWorst = false
-			for signature, state := range kept {
-				if reserveBaseline && !state.feedbackApplied {
-					continue
-				}
-				item := joinOrderDPRankedState{state: state, signature: signature}
-				if !hasWorst || less(worst, item) {
-					worst, worstSignature, hasWorst = item, signature, true
-				}
-			}
-			if hasWorst {
-				delete(kept, worstSignature)
-				highestNDV.state.heuristic = true
-				kept[highestNDV.signature] = highestNDV.state
-			}
-		}
+		reserve(highestNDV)
 	}
 	return kept
 }
