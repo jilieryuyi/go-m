@@ -338,3 +338,84 @@ func TestExpandListColumnReleasesPartialWorkingSetOnReservationFailure(t *testin
 		t.Fatalf("bytes after partial reservation failure = %d, want 0", got)
 	}
 }
+
+func TestNestedExpandTableThenListRetainsAcquiredItemWhenOutputFieldCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	idCalls := 0
+	outerRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			idCalls++
+			cancel()
+			return NumberFromInt64(23), nil
+		})},
+		{Name: "nested", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return TableValue(mustNestedItemsTable(t)), nil
+		})},
+	})
+
+	outer, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{outerRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tableExpandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tableExpanded, _ := tableExpandedValue.Table()
+	listExpandedValue, err := tableExpandListColumn([]Value{
+		TableValue(tableExpanded), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listExpanded, _ := listExpandedValue.Table()
+	iterator, err := listExpanded.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	canceled := NewEvaluationContextWithLimits(host, 100, 4096)
+	if _, ok, err := iterator.Next(canceled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation during output field evaluation", ok, err)
+	}
+	if idCalls != 1 {
+		t.Fatalf("lazy outer field calls after cancellation = %d, want 1", idCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want retained list item", ok, err)
+	}
+	if got, want := row.String(), `[id = 23, items = "first"]`; got != want {
+		t.Fatalf("retry row = %s, want %s", got, want)
+	}
+	if idCalls != 1 {
+		t.Fatalf("lazy outer field reevaluated on retry: calls=%d", idCalls)
+	}
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("second Next = (ok=%v, err=%v)", ok, err)
+	}
+	if got, want := second.String(), `[id = 23, items = "second"]`; got != want {
+		t.Fatalf("second row = %s, want %s", got, want)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustNestedItemsTable(t *testing.T) *Table {
+	t.Helper()
+	row := mustRecord(t, RecordField{
+		Name: "items",
+		Value: ListValue(TextValue("first"), TextValue("second")),
+	})
+	table, err := NewTable([]TableColumn{{Name: "items"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return table
+}
+
