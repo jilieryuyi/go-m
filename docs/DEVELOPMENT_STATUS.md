@@ -1,3 +1,7 @@
+## CI execution note — P10-1065
+
+The workflow for Join hash-cardinality telemetry commit `7b734b3` (run `48052271506`) failed all five jobs before runner allocation. Every job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1065 remains unverified pending runner availability.
+
 ## P10-1065 — Join hash-cardinality execution telemetry
 
 Added `JoinHashDistinctKeys` to Join operator statistics. The counter increments only for newly inserted hashable build keys, excludes composite fallback rows, and is published atomically with successful index construction. Stats aggregation uses saturating arithmetic; aggregate and logical-node snapshots are covered. Regression tests cover 257 rows with eight distinct keys and mixed hash/fallback keys. Details: `docs/P10-1065.md`.
