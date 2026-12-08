@@ -1,3 +1,4 @@
+- [P10-1282 — Differentially execute every three-way Join order](docs/P10-1282.md)
 - [P10-1281 — Exhaustively verify Join execution-stage predicate assignment](docs/P10-1281.md)
 - [P10-1270 — Stratify adaptive Join budgets by topology](docs/P10-1270.md)
 - [P10-1280 — Validate Join Pareto dominance as a partial order](docs/P10-1280.md)
