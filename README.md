@@ -1,3 +1,4 @@
+- [P10-1252 — Attribute Join frontier observations to DP subsets](docs/P10-1252.md)
 - [P10-1251 — Preserve per-event Join frontier cost observations](docs/P10-1251.md)
 - [P10-1250 — Compare frontier cost gaps with plan regret](docs/P10-1250.md)
 - [P10-1249 — Frontier candidate cost distribution diagnostics](docs/P10-1249.md)
