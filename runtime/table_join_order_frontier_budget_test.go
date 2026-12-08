@@ -809,3 +809,58 @@ func TestJoinOrderDPFrontierBudgetCoverageEndpoints(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierBudgetExpandsForNearBoundaryConfidenceCandidate(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "cheap-a", state: joinOrderDPState{work: 1, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-b", state: joinOrderDPState{work: 10, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "better-confidence", state: joinOrderDPState{work: 10, confidenceLineage: 0, order: []int{2, 3}}},
+		{signature: "other", state: joinOrderDPState{work: 11, confidenceLineage: 3, order: []int{3, 4}}},
+	}
+	if got := adjustJoinOrderFrontierBudgetByConfidence(candidates, 2); got != 3 {
+		t.Fatalf("confidence-aware budget=%d, want 3", got)
+	}
+}
+
+func TestJoinOrderFrontierBudgetDoesNotExpandForRemoteConfidenceCandidate(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "cheap-a", state: joinOrderDPState{work: 1, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-b", state: joinOrderDPState{work: 2, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "other", state: joinOrderDPState{work: 3, confidenceLineage: 3, order: []int{2, 3}}},
+		{signature: "expensive-exact", state: joinOrderDPState{work: 100, confidenceLineage: 0, order: []int{3, 4}}},
+	}
+	if got := adjustJoinOrderFrontierBudgetByConfidence(candidates, 2); got != 2 {
+		t.Fatalf("remote confidence candidate expanded budget to %d, want 2", got)
+	}
+}
+
+func TestJoinOrderFrontierConfidenceBudgetIsPermutationInvariant(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "cheap-a", state: joinOrderDPState{work: 1, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-b", state: joinOrderDPState{work: 10, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "better-confidence", state: joinOrderDPState{work: 10, confidenceLineage: 0, order: []int{2, 3}}},
+		{signature: "other", state: joinOrderDPState{work: 11, confidenceLineage: 3, order: []int{3, 4}}},
+	}
+	want := adjustJoinOrderFrontierBudgetByConfidence(candidates, 2)
+	for shift := 1; shift < len(candidates); shift++ {
+		permuted := append(append([]joinOrderDPRankedState(nil), candidates[shift:]...), candidates[:shift]...)
+		if got := adjustJoinOrderFrontierBudgetByConfidence(permuted, 2); got != want {
+			t.Fatalf("shift %d budget=%d, want %d", shift, got, want)
+		}
+	}
+}
+
+func TestJoinOrderFrontierConfidenceBudgetHonorsCapacityAndInvalidBudget(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "a", state: joinOrderDPState{work: 1, confidenceLineage: 3}},
+		{signature: "b", state: joinOrderDPState{work: 1, confidenceLineage: 3}},
+		{signature: "c", state: joinOrderDPState{work: 1, confidenceLineage: 0}},
+	}
+	if got := adjustJoinOrderFrontierBudgetByConfidence(candidates, 0); got != 0 {
+		t.Fatalf("zero budget changed to %d", got)
+	}
+	if got := adjustJoinOrderFrontierBudgetByConfidence(candidates, 2); got > len(candidates) {
+		t.Fatalf("adjusted budget=%d exceeds candidate count=%d", got, len(candidates))
+	}
+}
