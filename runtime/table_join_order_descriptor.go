@@ -36,6 +36,19 @@ func cloneJoinOrderExecutionDescriptor(source *JoinOrderExecutionDescriptor) *Jo
 }
 
 func newJoinOrderExecutionDescriptor(plan JoinOrderPlan, steps []JoinOrderExecutionStep, joinNodeIDs []string) (*JoinOrderExecutionDescriptor, error) {
+	if len(joinNodeIDs) != len(steps) {
+		return nil, fmt.Errorf("Join node mapping has %d IDs for %d execution steps", len(joinNodeIDs), len(steps))
+	}
+	seenNodeIDs := make(map[string]struct{}, len(joinNodeIDs))
+	for _, id := range joinNodeIDs {
+		if id == "" {
+			return nil, fmt.Errorf("Join execution descriptor contains an empty logical node ID")
+		}
+		if _, exists := seenNodeIDs[id]; exists {
+			return nil, fmt.Errorf("Join execution descriptor repeats logical node ID %q", id)
+		}
+		seenNodeIDs[id] = struct{}{}
+	}
 	descriptor := &JoinOrderExecutionDescriptor{
 		RelationOrder: append([]int(nil), plan.RelationOrder...),
 		Steps: make([]JoinOrderExecutionStep, len(steps)),
