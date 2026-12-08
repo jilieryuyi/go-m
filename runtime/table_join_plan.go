@@ -93,8 +93,51 @@ type JoinOrderPlan struct {
 // their null-extension and row-preservation semantics require stronger
 // legality analysis before reordering is safe. Components are capped at eight
 // relations to bound factorial planning work.
+type joinSelectivityFactor struct { numerator, denominator uint64 }
+
+func applyJoinSelectivityFactors(rows uint64, factors []joinSelectivityFactor) uint64 {
+	n := new(big.Int).SetUint64(rows)
+	d := big.NewInt(1)
+	for _, factor := range factors {
+		if factor.denominator == 0 || factor.numerator == 0 { return 0 }
+		n.Mul(n, new(big.Int).SetUint64(factor.numerator))
+		d.Mul(d, new(big.Int).SetUint64(factor.denominator))
+	}
+	n.Quo(n, d)
+	if !n.IsUint64() { return ^uint64(0) }
+	return n.Uint64()
+}
+
+type joinOrderDPState struct {
+	rows uint64
+	work uint64
+	heuristic bool
+	order []int
+	distinct map[string]uint64
+	rowsAfter []uint64
+	ndvAfter []uint64
+}
+
+func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
+	dst := make(map[string]uint64, len(src))
+	for key, value := range src { dst[key] = value }
+	return dst
+}
+
+func joinOrderLexicographicallyLess(left, right []int) bool {
+	for i := 0; i < len(left) && i < len(right); i++ {
+		if left[i] != right[i] { return left[i] < right[i] }
+	}
+	return len(left) < len(right)
+}
+
+// OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
+// left-deep order. Cyclic graphs and multiple predicates between a relation
+// pair are supported. The state retains one lowest-work path per relation
+// subset; because propagated statistics can be path-dependent, this is a
+// bounded planning heuristic rather than a proof of globally optimal cost.
 func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
-	const maxRelations = 8
+	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
 	}
@@ -104,11 +147,11 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			if relations[j].Name == relation.Name { return JoinOrderPlan{}, fmt.Errorf("duplicate relation name %q", relation.Name) }
 		}
 	}
-	if len(predicates) != len(relations)-1 {
-		return JoinOrderPlan{}, fmt.Errorf("inner join ordering currently requires a connected tree with exactly %d predicates", len(relations)-1)
+	if len(predicates) < len(relations)-1 {
+		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires at least %d predicates", len(relations)-1)
 	}
-	adjacent := make([][]JoinOrderPredicate, len(relations))
-	for _, predicate := range predicates {
+	adjacent := make([][]int, len(relations))
+	for index, predicate := range predicates {
 		_, _, validKeys := joinOrderPredicateKeys(predicate)
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
 			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
@@ -120,8 +163,8 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				predicate.ResidualSelectivityNumerator > predicate.ResidualSelectivityDenominator) {
 			return JoinOrderPlan{}, fmt.Errorf("invalid residual selectivity in predicate: %+v", predicate)
 		}
-		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicate)
-		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicate)
+		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
 	}
 	for i := range adjacent {
 		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
@@ -131,9 +174,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	markConnected = func(index int) {
 		if connected[index] { return }
 		connected[index] = true
-		for _, edge := range adjacent[index] {
-			next := edge.LeftRelation
-			if next == index { next = edge.RightRelation }
+		for _, predicateIndex := range adjacent[index] {
+			predicate := predicates[predicateIndex]
+			next := predicate.LeftRelation
+			if next == index { next = predicate.RightRelation }
 			markConnected(next)
 		}
 	}
@@ -141,124 +185,122 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	for i, ok := range connected {
 		if !ok { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
-	// With n-1 edges, every relation has at least one edge, and no cycles,
-	// the graph is a tree. This guarantees exactly one newly introduced
-	// equality edge at each left-deep expansion; multi-edge residual selectivity
-	// is deliberately not guessed by this first optimizer version.
-	best := JoinOrderPlan{EstimatedWork: ^uint64(0)}
-	order := make([]int, 0, len(relations))
-	used := make([]bool, len(relations))
+
 	joinKeyID := func(relation int, key string) string { return fmt.Sprintf("%d:%s", relation, key) }
 	initialDistinct := make(map[string]uint64)
 	for relationIndex, relation := range relations {
-		for key, ndv := range relation.DistinctKeys { initialDistinct[joinKeyID(relationIndex, key)] = minUint64(ndv, relation.Rows) }
-	}
-	var visit func(rows, work uint64, heuristic bool, distinct map[string]uint64)
-	visit = func(rows, work uint64, heuristic bool, distinct map[string]uint64) {
-		if len(order) == len(relations) {
-			betterTie := len(best.RelationOrder) > 0 && work == best.EstimatedWork &&
-				relations[order[0]].Rows < relations[best.RelationOrder[0]].Rows
-			if work < best.EstimatedWork || betterTie {
-				best = JoinOrderPlan{
-					RelationOrder: append([]int(nil), order...),
-					EstimatedRowsAfterStep: make([]uint64, 0, len(order)-1),
-					EstimatedJoinKeyDistinctAfterStep: make([]uint64, 0, len(order)-1),
-					EstimatedWork: work, UsedHeuristic: heuristic,
-				}
-				// Recompute the chosen order's intermediate row estimates below.
-			}
-			return
+		for key, ndv := range relation.DistinctKeys {
+			initialDistinct[joinKeyID(relationIndex, key)] = minUint64(ndv, relation.Rows)
 		}
+	}
+	fullMask := uint64(1<<len(relations)) - 1
+	states := make(map[uint64]joinOrderDPState, 1<<len(relations))
+	for start, relation := range relations {
+		mask := uint64(1) << start
+		states[mask] = joinOrderDPState{
+			rows: relation.Rows,
+			order: []int{start},
+			distinct: cloneJoinDistinct(initialDistinct),
+		}
+	}
+	for mask := uint64(1); mask <= fullMask; mask++ {
+		state, exists := states[mask]
+		if !exists || len(state.order) == len(relations) { continue }
 		for candidate := range relations {
-			if used[candidate] { continue }
-			var connecting *JoinOrderPredicate
-			for _, edge := range adjacent[candidate] {
-				other := edge.LeftRelation
-				if other == candidate { other = edge.RightRelation }
-				if used[other] { connecting = &edge; break }
+			bit := uint64(1) << candidate
+			if mask&bit != 0 { continue }
+			connecting := make([]int, 0, len(adjacent[candidate]))
+			for _, predicateIndex := range adjacent[candidate] {
+				predicate := predicates[predicateIndex]
+				other := predicate.LeftRelation
+				if other == candidate { other = predicate.RightRelation }
+				if mask&(uint64(1)<<other) != 0 { connecting = append(connecting, predicateIndex) }
 			}
-			if len(order) > 0 && connecting == nil { continue }
-			nextRows := relations[candidate].Rows
-			nextWork := work
-			nextHeuristic := heuristic
-			nextDistinct := make(map[string]uint64, len(distinct)+len(relations[candidate].DistinctKeys))
-			for key, ndv := range distinct { nextDistinct[key] = ndv }
-			if len(order) > 0 {
-				edge := *connecting
-				existing := edge.LeftRelation
-				leftKeys, rightKeys, _ := joinOrderPredicateKeys(edge)
-				existingKeys, newKeys := leftKeys, rightKeys
-				if edge.LeftRelation == candidate {
-					existing = edge.RightRelation
-					existingKeys, newKeys = rightKeys, leftKeys
-				}
-				existingID := joinKeyID(existing, joinOrderKeyName(existingKeys))
-				newID := joinKeyID(candidate, joinOrderKeyName(newKeys))
-				existingNDV := distinct[existingID]
-				newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
-				estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
-					Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
-					LeftDistinctKeys: minUint64(existingNDV, rows), RightDistinctKeys: newNDV,
-				})
-				if err != nil { continue }
-				nextRows = applyJoinResidualSelectivity(estimate.Rows, edge.ResidualSelectivityNumerator, edge.ResidualSelectivityDenominator)
-				if edge.ResidualSelectivityDenominator > 0 { nextHeuristic = true }
-				nextWork = saturatingAdd(nextWork, saturatingMul(rows, relations[candidate].Rows))
-				nextWork = saturatingAdd(nextWork, nextRows)
-				nextHeuristic = nextHeuristic || estimate.UsedHeuristic
-				for key, ndv := range nextDistinct { nextDistinct[key] = minUint64(ndv, nextRows) }
-				for key, ndv := range relations[candidate].DistinctKeys { nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows) }
-				joinedNDV := minUint64(existingNDV, newNDV)
-				joinedNDV = minUint64(joinedNDV, nextRows)
-				nextDistinct[existingID] = joinedNDV
-				nextDistinct[newID] = joinedNDV
-			}
-			used[candidate] = true
-			order = append(order, candidate)
-			visit(nextRows, nextWork, nextHeuristic, nextDistinct)
-			order = order[:len(order)-1]
-			used[candidate] = false
-		}
-	}
-	for start := range relations {
-		used[start] = true
-		order = append(order, start)
-		startDistinct := make(map[string]uint64, len(initialDistinct))
-		for key, ndv := range initialDistinct { startDistinct[key] = ndv }
-		visit(relations[start].Rows, 0, false, startDistinct)
-		order = order[:0]
-		used[start] = false
-	}
-	if len(best.RelationOrder) == 0 { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
-	rows := relations[best.RelationOrder[0]].Rows
-	distinct := make(map[string]uint64, len(initialDistinct))
-	for key, ndv := range initialDistinct { distinct[key] = ndv }
-	for step := 1; step < len(best.RelationOrder); step++ {
-		candidate := best.RelationOrder[step]
-		for _, edge := range adjacent[candidate] {
-			existing := edge.LeftRelation
-			leftKeys, rightKeys, _ := joinOrderPredicateKeys(edge)
+			if len(connecting) == 0 { continue }
+
+			first := predicates[connecting[0]]
+			leftKeys, rightKeys, _ := joinOrderPredicateKeys(first)
+			existing := first.LeftRelation
 			existingKeys, newKeys := leftKeys, rightKeys
-			if edge.LeftRelation == candidate { existing, existingKeys, newKeys = edge.RightRelation, rightKeys, leftKeys }
-			found := false
-			for _, prior := range best.RelationOrder[:step] { if prior == existing { found = true; break } }
-			if !found { continue }
-			existingNDV := distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))]
+			if first.LeftRelation == candidate {
+				existing = first.RightRelation
+				existingKeys, newKeys = rightKeys, leftKeys
+			}
+			existingNDV := state.distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))]
 			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
-			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows, LeftDistinctKeys: existingNDV, RightDistinctKeys: newNDV})
-			rows = applyJoinResidualSelectivity(estimate.Rows, edge.ResidualSelectivityNumerator, edge.ResidualSelectivityDenominator)
-			for key, ndv := range distinct { distinct[key] = minUint64(ndv, rows) }
-			for key, ndv := range relations[candidate].DistinctKeys { distinct[joinKeyID(candidate, key)] = minUint64(ndv, rows) }
+			estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
+				Kind: JoinKindInner, LeftRows: state.rows, RightRows: relations[candidate].Rows,
+				LeftDistinctKeys: minUint64(existingNDV, state.rows), RightDistinctKeys: newNDV,
+			})
+			if err != nil { continue }
+			factors := make([]joinSelectivityFactor, 0, len(connecting)*2)
+			if first.ResidualSelectivityDenominator > 0 {
+				factors = append(factors, joinSelectivityFactor{first.ResidualSelectivityNumerator, first.ResidualSelectivityDenominator})
+			}
 			joinedNDV := minUint64(existingNDV, newNDV)
-			joinedNDV = minUint64(joinedNDV, rows)
-			distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))] = joinedNDV
-			distinct[joinKeyID(candidate, joinOrderKeyName(newKeys))] = joinedNDV
-			best.EstimatedRowsAfterStep = append(best.EstimatedRowsAfterStep, rows)
-			best.EstimatedJoinKeyDistinctAfterStep = append(best.EstimatedJoinKeyDistinctAfterStep, joinedNDV)
-			break
+			for _, predicateIndex := range connecting[1:] {
+				predicate := predicates[predicateIndex]
+				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+				priorRelation := predicate.LeftRelation
+				priorKeys, candidateKeys := pLeft, pRight
+				if predicate.LeftRelation == candidate {
+					priorRelation = predicate.RightRelation
+					priorKeys, candidateKeys = pRight, pLeft
+				}
+				priorNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(priorKeys))]
+				candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
+				if priorNDV > 0 && candidateNDV > 0 {
+					factors = append(factors, joinSelectivityFactor{1, maxUint64(priorNDV, candidateNDV)})
+				}
+				if predicate.ResidualSelectivityDenominator > 0 {
+					factors = append(factors, joinSelectivityFactor{predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator})
+				}
+				joinedNDV = minUint64(joinedNDV, minUint64(priorNDV, candidateNDV))
+			}
+			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
+			nextWork := saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows))
+			nextWork = saturatingAdd(nextWork, nextRows)
+			nextDistinct := cloneJoinDistinct(state.distinct)
+			for key, ndv := range nextDistinct { nextDistinct[key] = minUint64(ndv, nextRows) }
+			for key, ndv := range relations[candidate].DistinctKeys {
+				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
+			}
+			for _, predicateIndex := range connecting {
+				predicate := predicates[predicateIndex]
+				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+				leftID := joinKeyID(predicate.LeftRelation, joinOrderKeyName(pLeft))
+				rightID := joinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
+				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
+				eqNDV = minUint64(eqNDV, nextRows)
+				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
+			}
+			stepNDV := minUint64(joinedNDV, nextRows)
+			next := joinOrderDPState{
+				rows: nextRows,
+				work: nextWork,
+				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0,
+				order: append(append([]int(nil), state.order...), candidate),
+				distinct: nextDistinct,
+				rowsAfter: append(append([]uint64(nil), state.rowsAfter...), nextRows),
+				ndvAfter: append(append([]uint64(nil), state.ndvAfter...), stepNDV),
+			}
+			nextMask := mask | bit
+			current, hasCurrent := states[nextMask]
+			if !hasCurrent || next.work < current.work ||
+				(next.work == current.work && joinOrderLexicographicallyLess(next.order, current.order)) {
+				states[nextMask] = next
+			}
 		}
 	}
-	return best, nil
+	best, ok := states[fullMask]
+	if !ok { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
+	return JoinOrderPlan{
+		RelationOrder: best.order,
+		EstimatedRowsAfterStep: best.rowsAfter,
+		EstimatedJoinKeyDistinctAfterStep: best.ndvAfter,
+		EstimatedWork: best.work,
+		UsedHeuristic: best.heuristic,
+	}, nil
 }
 
 // JoinPhysicalPlan is an explainable, conservative physical-plan decision.
