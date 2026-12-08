@@ -909,7 +909,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			reservation = nil
 		}
 	}()
-	if err := reservation.ReserveSchema(int64(len(t.columns)), "Table.Materialize schema"); err != nil {
+	if err := reserveTableColumnsSchema(reservation, t.columns, "Table.Materialize schema"); err != nil {
 		return nil, nil, statsSnapshot, err
 	}
 	columns := cloneTableColumns(t.columns)
