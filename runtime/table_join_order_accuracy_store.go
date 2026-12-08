@@ -30,6 +30,7 @@ type FileJoinOrderAccuracyStore struct {
 	// Non-positive values use a 30-second default.
 	LockTimeout time.Duration
 	mu          sync.Mutex
+	fileOps     joinAccuracyAtomicFileOps
 }
 
 // JoinOrderAccuracyLifecycleLocker optionally serializes the complete lifetime
@@ -243,24 +244,71 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 		if marshalErr != nil {
 			return fmt.Errorf("encode retained Join accuracy snapshot: %w", marshalErr)
 		}
-		if err := writeJoinAccuracySnapshotAtomically(store.Path+".previous", previousData); err != nil {
+		if err := store.writeSnapshotAtomically(store.Path+".previous", previousData); err != nil {
 			return fmt.Errorf("preserve highest Join accuracy snapshot: %w", err)
 		}
 	}
-	if err := writeJoinAccuracySnapshotAtomically(store.Path, data); err != nil {
+	if err := store.writeSnapshotAtomically(store.Path, data); err != nil {
 		return fmt.Errorf("replace Join accuracy snapshot: %w", err)
 	}
 	return nil
 }
 
+type joinAccuracyAtomicTempFile interface {
+	Name() string
+	Chmod(os.FileMode) error
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
+type joinAccuracyAtomicDirectory interface {
+	Sync() error
+	Close() error
+}
+
+type joinAccuracyAtomicFileOps interface {
+	CreateTemp(string, string) (joinAccuracyAtomicTempFile, error)
+	Rename(string, string) error
+	Remove(string) error
+	OpenDir(string) (joinAccuracyAtomicDirectory, error)
+}
+
+type osJoinAccuracyAtomicFileOps struct{}
+
+func (osJoinAccuracyAtomicFileOps) CreateTemp(dir, pattern string) (joinAccuracyAtomicTempFile, error) {
+	return os.CreateTemp(dir, pattern)
+}
+func (osJoinAccuracyAtomicFileOps) Rename(oldPath, newPath string) error {
+	return os.Rename(oldPath, newPath)
+}
+func (osJoinAccuracyAtomicFileOps) Remove(path string) error { return os.Remove(path) }
+func (osJoinAccuracyAtomicFileOps) OpenDir(path string) (joinAccuracyAtomicDirectory, error) {
+	return os.Open(path)
+}
+
+func (store *FileJoinOrderAccuracyStore) writeSnapshotAtomically(path string, data []byte) error {
+	ops := store.fileOps
+	if ops == nil {
+		ops = osJoinAccuracyAtomicFileOps{}
+	}
+	return writeJoinAccuracySnapshotAtomicallyWithOps(path, data, ops)
+}
+
 func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
+	return writeJoinAccuracySnapshotAtomicallyWithOps(path, data, osJoinAccuracyAtomicFileOps{})
+}
+
+// writeJoinAccuracySnapshotAtomicallyWithOps keeps fault injection scoped to a
+// single store instance; production callers always use the OS implementation.
+func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops joinAccuracyAtomicFileOps) error {
 	dir := filepath.Dir(path)
-	file, err := os.CreateTemp(dir, ".join-accuracy-*.tmp")
+	file, err := ops.CreateTemp(dir, ".join-accuracy-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temporary snapshot: %w", err)
 	}
 	tempPath := file.Name()
-	defer os.Remove(tempPath)
+	defer ops.Remove(tempPath)
 	if err := file.Chmod(0600); err != nil {
 		_ = file.Close()
 		return fmt.Errorf("set snapshot permissions: %w", err)
@@ -276,10 +324,12 @@ func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("close snapshot: %w", err)
 	}
-	if err := os.Rename(tempPath, path); err != nil {
+	if err := ops.Rename(tempPath, path); err != nil {
 		return fmt.Errorf("rename snapshot: %w", err)
 	}
-	if directory, err := os.Open(dir); err == nil {
+	// Directory sync is best-effort: some supported filesystems/platforms do
+	// not permit syncing directories. Rename has already committed the file.
+	if directory, err := ops.OpenDir(dir); err == nil {
 		_ = directory.Sync()
 		_ = directory.Close()
 	}
