@@ -477,6 +477,16 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 }
 
 func (it *localGroupStreamingIterator) clearActiveGroup() {
+	// The completed group's rows are no longer retained once its result has
+	// been published. A charged lookahead candidate belongs to the next group
+	// and remains reserved; refund only the rows released by this checkpoint.
+	if it.retainedReservation != nil && len(it.activeRows) > 0 {
+		released := int64(len(it.activeRows)) * 24
+		if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
+			it.retainedReservation.Release()
+			it.retainedReservation = nil
+		}
+	}
 	it.active = false
 	it.groupBoundary = false
 	it.activeKeys = nil
