@@ -864,7 +864,13 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
 // no additional local cap; the shared EvaluationContext row budget always applies.
 func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
-	result, _, err := t.materializeWithReservation(context, maxRows)
+	result, reservation, err := t.materializeWithReservation(context, maxRows)
+	if reservation != nil {
+		// Materialize returns the snapshot without exposing its reservation
+		// token. Transfer responsibility to the enclosing evaluation result:
+		// keep the budget charge, but do not leave an unreachable owner token.
+		reservation.Detach()
+	}
 	return result, err
 }
 
