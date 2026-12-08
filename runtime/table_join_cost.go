@@ -131,7 +131,7 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		FallbackRows: fallbackRows,
 		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
 		CandidatePairs: stats.CandidatePairs,
-		HasObservedCandidates: stats.ProbeRows > 0 || stats.BuildRows == 0,
+		HasObservedCandidates: stats.CandidatePairsObserved,
 	})
 	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
 	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
