@@ -91,7 +91,7 @@ func (it *groupLazyIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	if it.inner != nil {
-		it.closeErr = it.inner.Close()
+		it.closeErr = invokeTableIteratorClose(it.inner)
 		it.inner = nil
 	}
 	// A grouped result is materialized during initialization. Drop the
@@ -587,7 +587,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	if it.inner != nil {
-		cleanupErr = errors.Join(cleanupErr, it.inner.Close())
+		cleanupErr = errors.Join(cleanupErr, invokeTableIteratorClose(it.inner))
 		it.inner = nil
 	}
 	it.closeErr = cleanupErr
