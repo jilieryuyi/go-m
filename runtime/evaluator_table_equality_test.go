@@ -398,8 +398,8 @@ func TestTableEqualityPreservesLeftRowWhenRightReadObservesCancellation(t *testi
 	if err != nil || !equal {
 		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
 	}
-	if rightIterator.nextCalls != 2 {
-		t.Fatalf("right iterator Next calls = %d, want 2 (canceled attempt plus successful retry)", rightIterator.nextCalls)
+	if rightIterator.nextCalls != 3 {
+		t.Fatalf("right iterator Next calls = %d, want 3 (canceled attempt, row, and EOF)", rightIterator.nextCalls)
 	}
 	if !leftIterator.closed || !rightIterator.closed {
 		t.Fatalf("iterator close state: left=%t right=%t, want both closed", leftIterator.closed, rightIterator.closed)
