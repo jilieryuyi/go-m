@@ -1,3 +1,9 @@
+## P10-1081 — Bounded inner-join order optimization
+
+Added a cost-based left-deep inner-join ordering API for connected predicate trees of 2–8 relations. It enumerates legal orders, estimates intermediate cardinalities and cumulative work, uses saturating arithmetic, and applies deterministic equal-cost tie-breaking. It explicitly rejects disconnected/cyclic/malformed graphs and does not reorder outer/semi/anti joins. Details: `docs/P10-1081.md`.
+
+Implementation and regression tests are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1080 — Join output cardinality estimation
 
 Added `EstimateJoinCardinality` and its input/result types. The estimator supports all eight Join kinds, uses deterministic integer arithmetic with saturating multiplication, derives a square-root distinct-key prior when statistics are missing, clamps inconsistent distinct-key estimates to input row counts, and treats empty-side cardinality as exact. Documented the uniformity/independence assumptions and added tests for all Join kinds, empty inputs, missing/inconsistent distinct counts, and uint64 saturation. Details: `docs/P10-1080.md`.
