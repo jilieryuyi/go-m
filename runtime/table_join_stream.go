@@ -518,6 +518,15 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 			it.candidateIndex = len(it.candidates)
 		}
 	} else {
+		// A composite probe key can only match rows in the composite fallback
+		// index. If the build side has no such rows, there is no candidate to
+		// compare and retaining a per-probe key cache would be pure overhead.
+		if len(it.fallbackRows) == 0 {
+			it.candidatesHashable = false
+			it.candidates = nil
+			it.leftKeyPending = false
+			return nil
+		}
 		cacheBytes, sizeErr := tableJoinProbeKeyCacheBytes(len(it.leftKeys))
 		if sizeErr != nil {
 			return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, sizeErr)
