@@ -1,6 +1,6 @@
 package runtime
 
-import (
+import (\n\t"reflect"
 	"errors"
 	"strings"
 	"testing"
@@ -500,5 +500,44 @@ func TestGroupIncrementalRejectsChannelAccumulatorReuseAcrossAggregations(t *tes
 	}
 	if got := len(shared); got != 1 {
 		t.Fatalf("shared channel length=%d, want only first aggregation to run", got)
+	}
+}
+
+
+func TestTableAccumulatorOwnershipRegistryClaimsIndependentReferenceKinds(t *testing.T) {
+	registry := newTableAccumulatorOwnershipRegistry()
+	pointer := &ownershipTrackingAccumulator{}
+	if err := registry.claim(reflect.ValueOf(pointer)); err != nil {
+		t.Fatalf("claim pointer: %v", err)
+	}
+	if err := registry.claim(reflect.ValueOf(pointer)); err == nil || !strings.Contains(err.Error(), "reused an accumulator instance") {
+		t.Fatalf("duplicate pointer claim error=%v, want reused-instance error", err)
+	}
+
+	sharedMap := sharedMapAccumulator{}
+	if err := registry.claim(reflect.ValueOf(sharedMap)); err != nil {
+		t.Fatalf("claim map: %v", err)
+	}
+	if err := registry.claim(reflect.ValueOf(sharedMap)); err == nil || !strings.Contains(err.Error(), "reused an accumulator instance") {
+		t.Fatalf("duplicate map claim error=%v, want reused-instance error", err)
+	}
+
+	sharedChannel := make(channelAccumulator, 1)
+	if err := registry.claim(reflect.ValueOf(sharedChannel)); err != nil {
+		t.Fatalf("claim channel: %v", err)
+	}
+	if err := registry.claim(reflect.ValueOf(sharedChannel)); err == nil || !strings.Contains(err.Error(), "reused an accumulator instance") {
+		t.Fatalf("duplicate channel claim error=%v, want reused-instance error", err)
+	}
+}
+
+func TestTableAccumulatorOwnershipRegistryAcceptsDisjointSliceCapacityRanges(t *testing.T) {
+	registry := newTableAccumulatorOwnershipRegistry()
+	backing := make([]int, 4)
+	if err := registry.claim(reflect.ValueOf(overlappingSliceAccumulator(backing[:2:2]))); err != nil {
+		t.Fatalf("claim first disjoint slice: %v", err)
+	}
+	if err := registry.claim(reflect.ValueOf(overlappingSliceAccumulator(backing[2:4:4]))); err != nil {
+		t.Fatalf("claim second disjoint slice: %v", err)
 	}
 }
