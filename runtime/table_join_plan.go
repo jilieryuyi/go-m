@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -360,6 +359,21 @@ func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
 	return ceilDiv(rows, maxUint64(distinct, 1))
 }
 
+// writeJoinOrderSignatureUint appends a base-10 integer without creating a
+// temporary formatted string.
+func writeJoinOrderSignatureUint(builder *strings.Builder, value uint64) {
+	var digits [20]byte
+	index := len(digits)
+	for value >= 10 {
+		index--
+		digits[index] = byte('0' + value%10)
+		value /= 10
+	}
+	index--
+	digits[index] = byte('0' + value)
+	_, _ = builder.Write(digits[index:])
+}
+
 type joinOrderSignatureWorkspace struct {
 	keys []string
 	valueKeys []string
@@ -374,127 +388,97 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	keys := workspace.keys[:0]
 	var singleKey string
 	if len(state.distinct) == 1 {
-		for key := range state.distinct {
-			singleKey = key
-		}
+		for key := range state.distinct { singleKey = key }
 	} else if len(state.distinct) > 1 {
 		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
-		for key := range state.distinct {
-			keys = append(keys, key)
-		}
+		for key := range state.distinct { keys = append(keys, key) }
 		sort.Strings(keys)
 	}
-
 	valueKeys := workspace.valueKeys[:0]
 	var singleValueKey string
 	if len(state.valueFrequency) == 1 {
-		for key := range state.valueFrequency {
-			singleValueKey = key
-		}
+		for key := range state.valueFrequency { singleValueKey = key }
 	} else if len(state.valueFrequency) > 1 {
 		if cap(valueKeys) < len(state.valueFrequency) { valueKeys = make([]string, 0, len(state.valueFrequency)) }
-		for key := range state.valueFrequency {
-			valueKeys = append(valueKeys, key)
-		}
+		for key := range state.valueFrequency { valueKeys = append(valueKeys, key) }
 		sort.Strings(valueKeys)
 	}
-
 	capacity := 24 + len(keys)*24 + len(singleKey)
-	for _, key := range keys {
-		capacity += len(key) + 24
-	}
+	for _, key := range keys { capacity += len(key) + 24 }
 	if len(state.valueFrequency) > 0 {
 		capacity += len(singleValueKey) + 24
-		for _, key := range valueKeys {
-			capacity += len(key) + 24
-		}
+		for _, key := range valueKeys { capacity += len(key) + 24 }
 		for _, buckets := range state.valueFrequency {
-			for value := range buckets {
-				capacity += len(value) + 24
-			}
+			for value := range buckets { capacity += len(value) + 24 }
 		}
 	}
-	encoded := make([]byte, 0, capacity)
-	encoded = strconv.AppendUint(encoded, state.rows, 10)
-	encoded = append(encoded, '|', 'F')
-	if state.feedbackApplied {
-		encoded = append(encoded, '1', '|')
-	} else {
-		encoded = append(encoded, '0', '|')
-	}
+	var encoded strings.Builder
+	encoded.Grow(capacity)
+	writeJoinOrderSignatureUint(&encoded, state.rows)
+	_ = encoded.WriteByte('|')
+	_ = encoded.WriteByte('F')
+	if state.feedbackApplied { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
 	appendDistinct := func(key string) {
-		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
-		encoded = append(encoded, ':')
-		encoded = append(encoded, key...)
-		encoded = append(encoded, '=')
-		encoded = strconv.AppendUint(encoded, state.distinct[key], 10)
-		encoded = append(encoded, '/')
-		encoded = strconv.AppendUint(encoded, state.maxFrequency[key], 10)
-		encoded = append(encoded, ';')
+		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
+		_ = encoded.WriteByte(':')
+		_, _ = encoded.WriteString(key)
+		_ = encoded.WriteByte('=')
+		writeJoinOrderSignatureUint(&encoded, state.distinct[key])
+		_ = encoded.WriteByte('/')
+		writeJoinOrderSignatureUint(&encoded, state.maxFrequency[key])
+		_ = encoded.WriteByte(';')
 	}
 	if len(state.distinct) == 1 {
 		appendDistinct(singleKey)
 	} else {
-		for _, key := range keys {
-			appendDistinct(key)
-		}
+		for _, key := range keys { appendDistinct(key) }
 	}
-
-	// One reusable value-key buffer avoids allocating a separate slice for
-	// every multi-value distribution in the same DP state.
 	maxValueCount := 0
 	for _, buckets := range state.valueFrequency {
-		if len(buckets) > maxValueCount {
-			maxValueCount = len(buckets)
-		}
+		if len(buckets) > maxValueCount { maxValueCount = len(buckets) }
 	}
 	values := workspace.values[:0]
 	if cap(values) < maxValueCount { values = make([]string, 0, maxValueCount) }
 	appendValueDistribution := func(key string) {
 		buckets := state.valueFrequency[key]
-		encoded = append(encoded, 'V')
-		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
-		encoded = append(encoded, ':')
-		encoded = append(encoded, key...)
-		encoded = append(encoded, '=')
+		_ = encoded.WriteByte('V')
+		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
+		_ = encoded.WriteByte(':')
+		_, _ = encoded.WriteString(key)
+		_ = encoded.WriteByte('=')
 		if len(buckets) == 1 {
 			for value, frequency := range buckets {
-				encoded = strconv.AppendUint(encoded, uint64(len(value)), 10)
-				encoded = append(encoded, ':')
-				encoded = append(encoded, value...)
-				encoded = append(encoded, '=')
-				encoded = strconv.AppendUint(encoded, frequency, 10)
-				encoded = append(encoded, ';')
+				writeJoinOrderSignatureUint(&encoded, uint64(len(value)))
+				_ = encoded.WriteByte(':')
+				_, _ = encoded.WriteString(value)
+				_ = encoded.WriteByte('=')
+				writeJoinOrderSignatureUint(&encoded, frequency)
+				_ = encoded.WriteByte(';')
 			}
 			return
 		}
 		values = values[:0]
-		for value := range buckets {
-			values = append(values, value)
-		}
+		for value := range buckets { values = append(values, value) }
 		sort.Strings(values)
 		for _, value := range values {
-			encoded = strconv.AppendUint(encoded, uint64(len(value)), 10)
-			encoded = append(encoded, ':')
-			encoded = append(encoded, value...)
-			encoded = append(encoded, '=')
-			encoded = strconv.AppendUint(encoded, buckets[value], 10)
-			encoded = append(encoded, ';')
+			writeJoinOrderSignatureUint(&encoded, uint64(len(value)))
+			_ = encoded.WriteByte(':')
+			_, _ = encoded.WriteString(value)
+			_ = encoded.WriteByte('=')
+			writeJoinOrderSignatureUint(&encoded, buckets[value])
+			_ = encoded.WriteByte(';')
 		}
 	}
 	if len(state.valueFrequency) == 1 {
 		appendValueDistribution(singleValueKey)
 	} else {
-		for _, key := range valueKeys {
-			appendValueDistribution(key)
-		}
+		for _, key := range valueKeys { appendValueDistribution(key) }
 	}
 	workspace.keys = keys
 	workspace.valueKeys = valueKeys
 	workspace.values = values
-	return string(encoded)
+	return encoded.String()
 }
-
 // joinOrderDPFrontierBudget maps the confidence-weighted feedback supplied
 // for this optimization run to a bounded per-subset search budget. With no
 // feedback, retain the historical 128-state budget. With feedback, reserve a
