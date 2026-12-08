@@ -294,3 +294,107 @@ func TestJoinFilterProjectDistinctRetriesTransientComparerFailure(t *testing.T) 
 			predicateCalls, comparerCalls, source.nextCalls, source.closeCalls)
 	}
 }
+
+// P10-797: after a transient Distinct comparer failure, explicit Close must
+// release retained Join/Distinct byte reservations from the current context.
+// Repeated Close must remain idempotent and must not close the source twice.
+func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *testing.T) {
+	comparerFailure := errors.New("P10-797 transient comparer failure")
+	comparerCalls, predicateCalls := 0, 0
+	makeRow := func() Value {
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(797), nil
+			})},
+			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return TextValue("same"), nil
+			})},
+		})
+	}
+	source := &p8200JoinDistinctSource{rows: []Value{makeRow(), makeRow()}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(797)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10797KeepJoinedRow",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comparer := FunctionValue(&NativeFunction{
+		Name: "P10797TransientComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func([]Value) (Value, error) {
+			comparerCalls++
+			if comparerCalls == 1 {
+				return Value{}, comparerFailure
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	distinct, err := projected.DistinctLazyWithComparer(comparer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContext()
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want first unique row", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("first output retained no Join/Distinct budget")
+	}
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, comparerFailure) {
+		t.Fatalf("duplicate Next: ok=%t err=%v, want transient comparer failure", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("comparer failure unexpectedly released retained iterator budget")
+	}
+	if source.nextCalls != 2 || predicateCalls != 2 || comparerCalls != 1 {
+		t.Fatalf("before Close: sourceNext=%d predicate=%d comparer=%d, want 2,2,1",
+			source.nextCalls, predicateCalls, comparerCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after repeated Close; want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
