@@ -1,3 +1,7 @@
+## P10-899 — nested generator pending-value budget handoff
+
+Added a nested-generator budget regression: an inner generator successfully publishes its item, while the outer generator cannot admit its own cache allocation and retains the returned value as pending. A fresh context then admits only the outer cache. The test verifies each producer executes exactly once, the retry context pays only for the outer allocation, and both generator lifecycle states are consistent. No runtime change was justified. Tests/race detector remain unverified.
+
 ## P10-898 — concurrent EvaluationContext handoff for pending List cache values
 
 Added a concurrent handoff regression test for a generator value retained after cache-growth budget rejection. Two independent contexts race: one is one byte short of the capacity-2 allocation, the other has the exact budget. The test accepts either lock order while requiring a single cache publication, no producer rerun, exact charging to the admitting context, zero charge to the undersized context, and cleared pending state. No production-code change was justified. Tests/race detector remain unverified.
