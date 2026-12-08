@@ -1,0 +1,96 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+)
+
+// JoinExecutionCalibrationPolicy controls when repeated execution observations
+// are considered stable enough to be presented as optimizer cardinality evidence.
+type JoinExecutionCalibrationPolicy struct {
+	MinSamples int
+	MaxRelativeSpreadPercent uint64
+}
+
+// JoinExecutionCalibrationAssessment records whether a calibration is suitable
+// for an explicit optimizer integration. It is advisory and never mutates a
+// JoinOrderPlan or base table statistics.
+type JoinExecutionCalibrationAssessment struct {
+	PlanID string
+	SampleCount int
+	Accepted bool
+	Reason string
+	EstimatedRowsAfterStep []uint64
+	ObservedMedianRowsAfterStep []uint64
+	MinRowsAfterStep []uint64
+	MaxRowsAfterStep []uint64
+	RelativeSpreadPercent []uint64
+}
+
+// AssessJoinExecutionCalibration checks sample sufficiency and per-stage
+// dispersion against a caller-supplied policy. Spread is (max-min)/max(median,1)
+// expressed as an integer percentage rounded up, computed without overflow.
+func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutionCalibration, policy JoinExecutionCalibrationPolicy) (JoinExecutionCalibrationAssessment, error) {
+	if policy.MinSamples < 1 {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration policy minimum samples must be positive")
+	}
+	if policy.MaxRelativeSpreadPercent > 10000 {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration maximum spread percent must not exceed 10000")
+	}
+	if calibration.PlanID == "" {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration requires a plan identity")
+	}
+	stageCount := len(plan.EstimatedRowsAfterStep)
+	if stageCount == 0 || len(calibration.MedianRowsAfterStep) != stageCount ||
+		len(calibration.MinRowsAfterStep) != stageCount || len(calibration.MaxRowsAfterStep) != stageCount {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration stage count does not match optimizer plan")
+	}
+	if calibration.SampleCount <= 0 || calibration.SampleCount != len(calibration.ExecutionIDs) {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration sample count does not match execution identities")
+	}
+	seen := make(map[string]struct{}, len(calibration.ExecutionIDs))
+	for _, id := range calibration.ExecutionIDs {
+		if id == "" {
+			return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration contains an empty execution identity")
+		}
+		if _, exists := seen[id]; exists {
+			return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration repeats execution identity %q", id)
+		}
+		seen[id] = struct{}{}
+	}
+	out := JoinExecutionCalibrationAssessment{
+		PlanID: calibration.PlanID,
+		SampleCount: calibration.SampleCount,
+		EstimatedRowsAfterStep: append([]uint64(nil), plan.EstimatedRowsAfterStep...),
+		ObservedMedianRowsAfterStep: append([]uint64(nil), calibration.MedianRowsAfterStep...),
+		MinRowsAfterStep: append([]uint64(nil), calibration.MinRowsAfterStep...),
+		MaxRowsAfterStep: append([]uint64(nil), calibration.MaxRowsAfterStep...),
+		RelativeSpreadPercent: make([]uint64, stageCount),
+	}
+	if calibration.SampleCount < policy.MinSamples {
+		out.Reason = fmt.Sprintf("insufficient independent executions: got %d, require %d", calibration.SampleCount, policy.MinSamples)
+		return out, nil
+	}
+	for i := 0; i < stageCount; i++ {
+		if calibration.MinRowsAfterStep[i] > calibration.MedianRowsAfterStep[i] ||
+			calibration.MedianRowsAfterStep[i] > calibration.MaxRowsAfterStep[i] {
+			return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration stage %d has inconsistent min/median/max", i+1)
+		}
+		spread := calibration.MaxRowsAfterStep[i] - calibration.MinRowsAfterStep[i]
+		denominator := calibration.MedianRowsAfterStep[i]
+		if denominator == 0 { denominator = 1 }
+		numerator := new(big.Int).Mul(new(big.Int).SetUint64(spread), big.NewInt(100))
+		divisor := new(big.Int).SetUint64(denominator)
+		quotient, remainder := new(big.Int), new(big.Int)
+		quotient.QuoRem(numerator, divisor, remainder)
+		if remainder.Sign() > 0 { quotient.Add(quotient, big.NewInt(1)) }
+		if !quotient.IsUint64() { out.RelativeSpreadPercent[i] = ^uint64(0) } else { out.RelativeSpreadPercent[i] = quotient.Uint64() }
+		if out.RelativeSpreadPercent[i] > policy.MaxRelativeSpreadPercent {
+			out.Reason = fmt.Sprintf("stage %d execution spread %d%% exceeds policy limit %d%%", i+1, out.RelativeSpreadPercent[i], policy.MaxRelativeSpreadPercent)
+			return out, nil
+		}
+	}
+	out.Accepted = true
+	out.Reason = "execution sample count and every stage spread satisfy the calibration policy"
+	return out, nil
+}
