@@ -934,12 +934,12 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	}
 	materialized := &Table{columns: columns, rows: rows}
 	// Materialization changes the storage strategy, not the semantic origin
-	// of the columns. Keep the complete provenance and retain the source node
-	// so downstream eager operators can trace through this snapshot boundary.
+	// of the columns. Preserve the source's explain plan as detached metadata:
+	// retaining the source Table here would also retain its rows and callbacks.
 	materialized.columnLineage = cloneColumnLineage(t.columnLineage)
 	materialized.planOperation = "Materialize"
 	materialized.planDetails = fmt.Sprintf("rows=%d", len(rows))
-	materialized.planSources = []*Table{t}
+	materialized.planSourceNodes = []TablePlanNode{t.Plan()}
 	return materialized, reservation, statsSnapshot, nil
 }
 
