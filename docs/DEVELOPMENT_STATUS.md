@@ -1365,3 +1365,10 @@ After successful right-side materialization, streaming Join drops the original b
 - Compares logical order, row/NDV/skew estimates, work, and heuristic marker across four deterministic permutations. Complements P10-1210 predicate-order coverage.
 - The permutation regression exposed caller-index tie breaks. Production planning now uses relation-name ranks for DP replacement, bounded-frontier ranking, and final-plan selection; predicate ranking identities also use relation names. No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-1211.md`.
 - Validation: Go commands were not run in this environment. Exact-HEAD CI remains required; recent runner failures had no executed steps and are not test evidence.
+
+
+## P10-1212 — Stable-rank Top-K frontier verification
+
+- Added `runtime/table_join_order_frontier_stable_rank_test.go`: validates stable-rank Top-K retention against a complete sorted reference for 96 equal-cost candidates, plus cross-namespace logical-sequence comparison.
+- Test-only change; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1212.md`.
+- Validation: tests have not been executed in this environment; focused Go test, full suite, race, vet, and exact-HEAD CI remain required.
