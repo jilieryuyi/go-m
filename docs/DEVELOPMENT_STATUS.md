@@ -1,3 +1,8 @@
+## P10-966 — Fuzz plan JSON round-trips and deterministic IDs
+
+Extended the bounded Table plan clone fuzz campaign to verify JSON marshal/unmarshal structural preservation and deterministic path-derived node IDs across independent copies. Existing checks for deep metadata ownership and capacity-clipped ranges remain. No runtime/API behavior change. Details: `docs/P10-966.md`.
+- Validation pending: gofmt, focused clone tests, 60-second fuzz campaign, race, and vet have not been run. Confirm exact-HEAD CI execution before marking validated.
+
 ## P10-965 — Fuzz Table plan clone ownership and range invariants
 
 Added a bounded fuzz target for `cloneTablePlanNode`. Generated trees vary branching, depth, output columns, and nested lineage metadata. Each input checks structural equivalence, capacity-clipped child/metadata ranges, and bidirectional mutation isolation between source and clone. Standard-library-only; no runtime/API behavior change. Details: `docs/P10-965.md`.
