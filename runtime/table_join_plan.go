@@ -1318,6 +1318,15 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 // frontier member dominates it; otherwise, members dominated by the candidate
 // are removed. This is an alternative implementation kept separate from the
 // production batch path until differential tests and benchmarks justify use.
+type joinOrderDPFrontierEntry struct {
+	key string
+	summary joinOrderDPStateSummary
+}
+
+// pruneJoinOrderDominatedStatesIncremental builds the Pareto set as candidates
+// arrive in stable key order. Keeping each key and its immutable summary in one
+// entry avoids two parallel frontier slices and keeps the comparison metadata
+// adjacent to the candidate identity.
 func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	keys := make([]string, 0, len(states))
 	for key := range states {
@@ -1330,41 +1339,47 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			stats.Groups = 1
 		}
 	}
-	frontierKeys := make([]string, 0, len(keys))
-	frontierSummaries := make([]joinOrderDPStateSummary, 0, len(keys))
+
+	frontier := make([]joinOrderDPFrontierEntry, 0, len(keys))
 	for _, candidateKey := range keys {
 		candidate := states[candidateKey]
 		candidateSummary := summarizeJoinOrderDPState(candidate)
 		dominated := false
-		for i, existingKey := range frontierKeys {
-			if stats != nil { stats.DominanceComparisons++ }
-			if joinOrderDPStateDominatesSummarized(states[existingKey], candidate, frontierSummaries[i], candidateSummary) {
+		for _, existing := range frontier {
+			if stats != nil {
+				stats.DominanceComparisons++
+			}
+			if joinOrderDPStateDominatesSummarized(states[existing.key], candidate, existing.summary, candidateSummary) {
 				dominated = true
 				break
 			}
 		}
-		if dominated { continue }
-		keptKeys := frontierKeys[:0]
-		keptSummaries := frontierSummaries[:0]
-		for i, existingKey := range frontierKeys {
-			if stats != nil { stats.DominanceComparisons++ }
-			if joinOrderDPStateDominatesSummarized(candidate, states[existingKey], candidateSummary, frontierSummaries[i]) { continue }
-			keptKeys = append(keptKeys, existingKey)
-			keptSummaries = append(keptSummaries, frontierSummaries[i])
+		if dominated {
+			continue
 		}
-		frontierKeys = append(keptKeys, candidateKey)
-		frontierSummaries = append(keptSummaries, candidateSummary)
+
+		kept := frontier[:0]
+		for _, existing := range frontier {
+			if stats != nil {
+				stats.DominanceComparisons++
+			}
+			if joinOrderDPStateDominatesSummarized(candidate, states[existing.key], candidateSummary, existing.summary) {
+				continue
+			}
+			kept = append(kept, existing)
+		}
+		frontier = append(kept, joinOrderDPFrontierEntry{key: candidateKey, summary: candidateSummary})
 	}
+
 	frontierIndex := 0
 	for _, candidateKey := range keys {
-		if frontierIndex < len(frontierKeys) && frontierKeys[frontierIndex] == candidateKey {
+		if frontierIndex < len(frontier) && frontier[frontierIndex].key == candidateKey {
 			frontierIndex++
 			continue
 		}
 		delete(states, candidateKey)
 	}
 }
-
 
 type joinOrderParetoCompatibilityKey struct {
 	feedbackApplied bool
@@ -1427,38 +1442,41 @@ func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string
 	}
 	for _, group := range groups.ordered {
 		groupKeys := groups.byKey[group]
-		frontierKeys := make([]string, 0, len(groupKeys))
-		frontierSummaries := make([]joinOrderDPStateSummary, 0, len(groupKeys))
+		frontier := make([]joinOrderDPFrontierEntry, 0, len(groupKeys))
 		for _, candidateKey := range groupKeys {
 			candidate := states[candidateKey]
 			candidateSummary := summarizeJoinOrderDPState(candidate)
 			dominated := false
-			for i, existingKey := range frontierKeys {
-				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(states[existingKey], candidate, frontierSummaries[i], candidateSummary) {
+			for _, existing := range frontier {
+				if stats != nil {
+					stats.DominanceComparisons++
+				}
+				if joinOrderDPStateDominatesSummarized(states[existing.key], candidate, existing.summary, candidateSummary) {
 					dominated = true
 					break
 				}
 			}
-			if dominated { continue }
-			keptKeys := frontierKeys[:0]
-			keptSummaries := frontierSummaries[:0]
-			for i, existingKey := range frontierKeys {
-				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(candidate, states[existingKey], candidateSummary, frontierSummaries[i]) { continue }
-				keptKeys = append(keptKeys, existingKey)
-				keptSummaries = append(keptSummaries, frontierSummaries[i])
+			if dominated {
+				continue
 			}
-			frontierKeys = append(keptKeys, candidateKey)
-			frontierSummaries = append(keptSummaries, candidateSummary)
+			kept := frontier[:0]
+			for _, existing := range frontier {
+				if stats != nil {
+					stats.DominanceComparisons++
+				}
+				if joinOrderDPStateDominatesSummarized(candidate, states[existing.key], candidateSummary, existing.summary) {
+					continue
+				}
+				kept = append(kept, existing)
+			}
+			frontier = append(kept, joinOrderDPFrontierEntry{key: candidateKey, summary: candidateSummary})
 		}
 
-		// Both slices preserve the original sorted candidate order, and the
-		// frontier is a subsequence of groupKeys. Delete rejected entries
-		// directly instead of allocating per-group and global state maps.
+		// The frontier remains a subsequence of the stable group key order.
+		// Delete rejected candidates directly without allocating a second map.
 		frontierIndex := 0
 		for _, candidateKey := range groupKeys {
-			if frontierIndex < len(frontierKeys) && frontierKeys[frontierIndex] == candidateKey {
+			if frontierIndex < len(frontier) && frontier[frontierIndex].key == candidateKey {
 				frontierIndex++
 				continue
 			}
