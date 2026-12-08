@@ -116,3 +116,30 @@ func TestRecordFromTableSuccessfulConversionRetainsOutputReservation(t *testing.
 		t.Fatalf("successful conversion retained %d bytes, want positive output charge", got)
 	}
 }
+
+
+func TestRecordTableIteratorReleasesSourceRecordOnCloseAndEOF(t *testing.T) {
+	record := mustRecord(t, RecordField{Name: "payload", Value: ListValue(TextValue("retained"))})
+
+	closed := &recordTableIterator{record: record}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if closed.record.IsValid() {
+		t.Fatal("explicit Close retained the source record")
+	}
+	if _, more, err := closed.Next(NewEvaluationContext()); err != nil || more {
+		t.Fatalf("Next after Close: more=%v err=%v, want clean EOF", more, err)
+	}
+
+	eof := &recordTableIterator{record: record, index: 1}
+	if _, more, err := eof.Next(NewEvaluationContext()); err != nil || more {
+		t.Fatalf("Next at EOF: more=%v err=%v, want clean EOF", more, err)
+	}
+	if eof.record.IsValid() {
+		t.Fatal("EOF retained the source record")
+	}
+	if _, more, err := eof.Next(NewEvaluationContext()); err != nil || more {
+		t.Fatalf("repeated Next after EOF: more=%v err=%v, want clean EOF", more, err)
+	}
+}
