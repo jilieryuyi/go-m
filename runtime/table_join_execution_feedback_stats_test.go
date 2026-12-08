@@ -54,6 +54,7 @@ func TestJoinExecutionFeedbackFromStatsInPlanOrderPreservesMeasuredZero(t *testi
 	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{10, 4}}
 	snapshot := TableExecutionStatsSnapshot{
 		Closed: true,
+		Completed: true,
 		Nodes: map[string]TableOperatorStats{
 			"node-z": {RowsOut: 0, RowsOutObserved: true},
 			"node-a": {RowsOut: 4, RowsOutObserved: true},
@@ -87,11 +88,11 @@ func TestJoinExecutionFeedbackFromStatsInPlanOrderRejectsIncompleteOrUnobserved(
 		t.Fatal("expected unobserved zero cardinality to be rejected")
 	}
 	base.Nodes["join-1"] = TableOperatorStats{RowsOutObserved: true}
-	base.Closed = false
+	base.Completed = false
 	if _, err := JoinExecutionFeedbackFromStatsInPlanOrder("plan-1", plan, base, []string{"join-1"}); err == nil {
 		t.Fatal("expected incomplete execution snapshot to be rejected")
 	}
-	base.Closed = true
+	base.Completed = true
 	if _, err := JoinExecutionFeedbackFromStatsInPlanOrder("plan-1", plan, base, []string{"join-1", "join-2"}); err == nil {
 		t.Fatal("expected mismatched mapping length to be rejected")
 	}
