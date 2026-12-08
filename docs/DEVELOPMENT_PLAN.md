@@ -1,3 +1,7 @@
+## P10-799 — Stable repeated EOF and Close lifecycle
+
+Added repeated EOF and Close-after-EOF coverage for a composed Join → Filter → Project → Distinct iterator. Next, pin explicit Close-before-EOF behavior and its post-close Next result, then validate the exact HEAD.
+
 ## P10-798 — Close after three EvaluationContext handoffs
 
 Added a composed pipeline lifecycle test covering two cancellation-driven context transfers, successful third-context resume, and explicit Close before EOF. Next audit Next-after-EOF, Close-after-EOF, and Next-after-Close semantics without reopening or double-releasing resources.
