@@ -1,3 +1,8 @@
+## P10-922 — nested table ownership transfer
+
+Found and fixed an avoidable unbudgeted clone: internal NestedJoin and Group paths wrapped freshly constructed nested tables with public `TableValue`, copying schema/row backing slices despite having exclusive ownership. Added internal `tableValueOwned` and used it in NestedJoin (including right-only rows) and Group. Public `TableValue` and `Value.Table()` snapshot semantics remain defensive. Added tests for ownership transfer and preservation of public snapshot isolation. Details: `docs/P10-922.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-921 — nested immutable values in table constructors
 
 Added a FromRows/FromColumns regression matrix using nested List → Record → Text cells. It verifies nested values survive construction and budgets charge only newly allocated table row/record containers, not pre-existing immutable payloads. FromColumns staging is also covered through successful release before publication. No production change was necessary. Details: `docs/P10-921.md`.
