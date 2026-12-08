@@ -1233,16 +1233,27 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 }
 
 
-func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
-	type groupKey struct {
-		feedbackApplied bool
-		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
-		distinctSum, distinctXOR uint64
-		maxSum, maxXOR uint64
-		valueSum, valueXOR uint64
+type joinOrderParetoCompatibilityKey struct {
+	feedbackApplied bool
+	distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
+	distinctSum, distinctXOR uint64
+	maxSum, maxXOR uint64
+	valueSum, valueXOR uint64
+}
+
+type joinOrderParetoCompatibilityGroups struct {
+	byKey map[joinOrderParetoCompatibilityKey][]string
+	ordered []joinOrderParetoCompatibilityKey
+}
+
+// buildJoinOrderParetoCompatibilityGroups fingerprints each candidate once.
+// Fingerprint collisions only merge groups; the exact dominance predicate
+// remains responsible for proving that one state can dominate another.
+func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState) joinOrderParetoCompatibilityGroups {
+	result := joinOrderParetoCompatibilityGroups{
+		byKey: make(map[joinOrderParetoCompatibilityKey][]string, len(states)),
+		ordered: make([]joinOrderParetoCompatibilityKey, 0, len(states)),
 	}
-	groups := make(map[groupKey][]string)
-	groupOrder := make([]groupKey, 0, len(states))
 	keys := make([]string, 0, len(states))
 	for key := range states { keys = append(keys, key) }
 	sort.Strings(keys)
@@ -1251,12 +1262,12 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
-		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
-		if _, exists := groups[group]; !exists { groupOrder = append(groupOrder, group) }
-		groups[group] = append(groups[group], key)
+		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
+		if _, exists := result.byKey[group]; !exists { result.ordered = append(result.ordered, group) }
+		result.byKey[group] = append(result.byKey[group], key)
 	}
-	sort.Slice(groupOrder, func(i, j int) bool {
-		a, b := groupOrder[i], groupOrder[j]
+	sort.Slice(result.ordered, func(i, j int) bool {
+		a, b := result.ordered[i], result.ordered[j]
 		if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
 		if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
 		if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
@@ -1268,12 +1279,21 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 		if a.valueSum != b.valueSum { return a.valueSum < b.valueSum }
 		return a.valueXOR < b.valueXOR
 	})
-	if stats != nil { stats.Candidates = len(keys); stats.Groups = len(groups) }
+	return result
+}
+
+func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	groups := buildJoinOrderParetoCompatibilityGroups(states)
+	pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)
+}
+
+func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string]joinOrderDPState, groups joinOrderParetoCompatibilityGroups, stats *joinOrderParetoPruneStats) {
+	if stats != nil { stats.Candidates = len(states); stats.Groups = len(groups.byKey) }
 	kept := make(map[string]joinOrderDPState, len(states))
-	for _, group := range groupOrder {
-		frontier := make(map[string]joinOrderDPState, len(groups[group]))
-		frontierKeys := make([]string, 0, len(groups[group]))
-		for _, candidateKey := range groups[group] {
+	for _, group := range groups.ordered {
+		frontier := make(map[string]joinOrderDPState, len(groups.byKey[group]))
+		frontierKeys := make([]string, 0, len(groups.byKey[group]))
+		for _, candidateKey := range groups.byKey[group] {
 			candidate := states[candidateKey]
 			dominated := false
 			for _, existingKey := range frontierKeys {
@@ -1284,10 +1304,7 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 			nextKeys := frontierKeys[:0]
 			for _, existingKey := range frontierKeys {
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominates(candidate, frontier[existingKey]) {
-					delete(frontier, existingKey)
-					continue
-				}
+				if joinOrderDPStateDominates(candidate, frontier[existingKey]) { delete(frontier, existingKey); continue }
 				nextKeys = append(nextKeys, existingKey)
 			}
 			frontierKeys = append(nextKeys, candidateKey)
@@ -1298,7 +1315,6 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 	clear(states)
 	for key, state := range kept { states[key] = state }
 }
-
 // joinOrderParetoCostEstimate describes structural work before pruning.
 // Comparison counts are upper bounds, not measured runtime predictions: the
 // dominance predicate may reject early and incremental pruning may shrink its
@@ -1458,23 +1474,8 @@ const (
 // one another. Fingerprints are only a coarse partition key: collisions merge
 // groups and therefore affect cost, never correctness.
 func joinOrderParetoCompatibilityGroupCount(states map[string]joinOrderDPState) int {
-	type groupKey struct {
-		feedbackApplied bool
-		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
-		distinctSum, distinctXOR uint64
-		maxSum, maxXOR uint64
-		valueSum, valueXOR uint64
-	}
-	groups := make(map[groupKey]struct{}, len(states))
-	for _, state := range states {
-		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
-		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
-		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
-		groups[groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}] = struct{}{}
-	}
-	return len(groups)
+	return len(buildJoinOrderParetoCompatibilityGroups(states).byKey)
 }
-
 // selectJoinOrderParetoPruneStrategy keeps tiny frontiers on the low-overhead
 // pairwise path, homogeneous large frontiers on incremental maintenance, and
 // mixed frontiers on compatibility-partitioned incremental maintenance.
@@ -1492,14 +1493,15 @@ func selectJoinOrderParetoPruneStrategy(candidateCount, compatibilityGroups int)
 // production entry point remains on the established batch implementation
 // until differential tests and real benchmark measurements justify adoption.
 func pruneJoinOrderDominatedStatesAdaptive(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderParetoPruneStrategy {
-	strategy := selectJoinOrderParetoPruneStrategy(len(states), joinOrderParetoCompatibilityGroupCount(states))
+	groups := buildJoinOrderParetoCompatibilityGroups(states)
+	strategy := selectJoinOrderParetoPruneStrategy(len(states), len(groups.byKey))
 	switch strategy {
 	case joinOrderParetoStrategyPairwise:
 		pruneJoinOrderDominatedStatesPairwise(states, stats)
 	case joinOrderParetoStrategyIncremental:
 		pruneJoinOrderDominatedStatesIncremental(states, stats)
 	default:
-		pruneJoinOrderDominatedStatesIncrementalPartitioned(states, stats)
+		pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)
 	}
 	return strategy
 }
