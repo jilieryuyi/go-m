@@ -175,6 +175,7 @@ func TestJoinOrderAccuracyTrackerObserveStatsUsesExecutionPlanMapping(t *testing
 	}
 	snapshot := TableExecutionStatsSnapshot{
 		ExecutionID: "stats-execution-1",
+		JoinOrderPlanFingerprint: planID,
 		JoinOrderRelationOrder: append([]int(nil), plan.RelationOrder...),
 		JoinOrderJoinNodeIDsInExecutionOrder: nodeIDs,
 		Closed: true,
@@ -201,6 +202,7 @@ func TestJoinOrderAccuracyTrackerObserveStatsRejectsPlanOrderMismatch(t *testing
 	tracker, _ := NewJoinOrderAccuracyTracker(2)
 	snapshot := TableExecutionStatsSnapshot{
 		ExecutionID: "wrong-order",
+		JoinOrderPlanFingerprint: planID,
 		JoinOrderRelationOrder: []int{999},
 		JoinOrderJoinNodeIDsInExecutionOrder: []string{"join-0"},
 		Closed: true,
@@ -221,6 +223,7 @@ func TestJoinOrderAccuracyTrackerObserveStatsRequiresObservationTime(t *testing.
 	tracker, _ := NewJoinOrderAccuracyTracker(2)
 	snapshot := TableExecutionStatsSnapshot{
 		ExecutionID: "missing-time",
+		JoinOrderPlanFingerprint: planID,
 		JoinOrderRelationOrder: append([]int(nil), plan.RelationOrder...),
 		JoinOrderJoinNodeIDsInExecutionOrder: make([]string, len(plan.EstimatedRowsAfterStep)),
 		Closed: true,
