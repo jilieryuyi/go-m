@@ -1,3 +1,7 @@
+## P10-894 — canceled nested-list waiter isolation
+
+Added regression coverage for cancellation of a waiter requesting an in-flight nested memoized List item. The canceled waiter must return independently while the active producer completes and publishes the value; a fresh-context reader must reuse the memoized result without replay. Test/documentation only; runtime/API/M semantics/dependencies unchanged. Test and race-detector execution remain unverified.
+
 ## P10-893 — exact nested outer memoized-prefix length
 
 Strengthened the concurrent nested List generator regression to assert the exact outer memoized prefix length implied by the maximum requested index. This catches both missing prefix entries and unexpected over-production, complementing per-index exactly-once producer assertions and final lifecycle-state checks. Test/documentation only; runtime/API/M semantics/dependencies unchanged. GitHub Actions push-run lookup returned no associated run; local Go test/race/vet results remain unverified.
