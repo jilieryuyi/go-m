@@ -1,3 +1,10 @@
+## P10-1131 — Plan-scoped calibrated cardinality blending
+
+Added `BlendJoinExecutionCalibration`. It requires an exact caller-supplied expected plan fingerprint match, reuses P10-1130 sample/stability assessment, and returns detached stage-aligned cardinality priors. Observed-data weight is capped by policy and scales with independent sample count up to a configured cap. Weighted blending uses `math/big` to remain safe at uint64 boundaries. Rejected evidence returns no adjusted estimate. The API does not mutate JoinOrderPlan or base statistics; direct DP candidate-frontier integration remains a separate follow-up because the optimizer needs an explicit stage-to-candidate mapping. Details: `docs/P10-1131.md`.
+
+Hosted Actions still fails before workflow steps start. No Go test/race/vet/fuzz/benchmark success is claimed.
+
+
 ## P10-1130 — Join execution calibration acceptance policy
 
 Added `AssessJoinExecutionCalibration` and `JoinExecutionCalibrationPolicy`. The policy requires a configurable minimum number of distinct executions and bounds per-stage relative dispersion. The assessment validates unique execution IDs, sample counts, stage shape, and min/median/max ordering; computes ceil((max-min)/max(median,1)) percentages with overflow-safe big-integer arithmetic; and returns explicit advisory rejection reasons for insufficient or unstable samples. The result is detached and does not mutate optimizer estimates or table statistics. The caller must bind PlanID to the exact plan fingerprint. Tests cover acceptance, insufficient samples, unstable stages, malformed evidence, and uint64 boundaries. Details: `docs/P10-1130.md`.
