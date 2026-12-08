@@ -294,3 +294,18 @@ func TestIntegerSqrtCeilBoundariesAndOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestEstimateJoinCostFromOperatorStatsPreservesShortCircuitTelemetry(t *testing.T) {
+	got := EstimateJoinCostFromOperatorStats(TableOperatorStats{
+		BuildRows: 100, ProbeRows: 20, CandidatePairs: 25,
+		CandidatePairsObserved: true, ShortCircuitProbeRows: 7,
+	})
+	if !got.HasObservedCandidates || !got.HasObservedShortCircuit ||
+		got.ShortCircuitProbeRows != 7 || got.CandidateCost != 100 {
+		t.Fatalf("short-circuit telemetry was not preserved independently of candidate cost: %+v", got)
+	}
+	unknown := EstimateJoinCostFromOperatorStats(TableOperatorStats{BuildRows: 100, ProbeRows: 20})
+	if unknown.HasObservedShortCircuit || unknown.ShortCircuitProbeRows != 0 {
+		t.Fatalf("unobserved short-circuit state was reported as measured: %+v", unknown)
+	}
+}
