@@ -1,3 +1,8 @@
+## P10-941 — Make live plan construction and rendering iterative
+
+Live Table plan construction now uses an explicit work stack, preserving live-source and detached-snapshot ordering. Explain and ExplainAnalyze also render with iterative preorder traversal. A 1,200-edge live Table chain regression covers plan construction and both text renderers. Standard-library JSON encoding remains a separate validation boundary. Details: `docs/P10-941.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-940 — Make plan cloning and node ID assignment iterative
 
 Detached TablePlanNode cloning and deterministic ID assignment now use explicit stacks rather than recursive descent. The regression constructs a 2,048-edge tree and checks traversal depth, leaf IDs, and deep metadata isolation. Live Table-to-plan construction and Explain rendering remain follow-up stack-safety work. Details: `docs/P10-940.md`.
