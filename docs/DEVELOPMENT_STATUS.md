@@ -1,3 +1,7 @@
+## P10-1039 — Reduce temporary allocations in Join key encoding
+
+Production optimization: `writeTableValueKey` now writes the decimal byte-length prefix through `strconv.AppendInt` into a fixed local buffer instead of allocating an `strconv.Itoa` result string for every key component. The encoded format and composite fallback semantics remain unchanged. Added exact-format regression coverage for scalar kinds, empty/delimiter text, and multibyte UTF-8, plus an allocation-reporting microbenchmark. Go execution is unavailable in this session; formatting, compilation, tests, benchmark, race, and vet remain unverified. Details: `docs/P10-1039.md`.
+
 ## P10-1038 — Differential Join oracle and composite-key arity benchmarks
 
 Added a deterministic 73-by-61 inner-join regression that compares the full pair sequence with an independent left-major nested-loop oracle, checking duplicate multiplicity and stable ordering. Added allocation-reporting benchmarks for composite-key arities 1, 2, 4, and 8 at 512 rows per side. This round intentionally establishes a reproducible semantic/performance baseline before changing the sensitive Join execution path. Go execution is unavailable in this session; gofmt, compilation, tests, benchmarks, race, and vet remain unverified. Details: `docs/P10-1038.md`.
