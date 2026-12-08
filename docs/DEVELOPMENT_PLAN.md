@@ -1,3 +1,17 @@
+## P10-1135 — Bounded automatic Join stage accuracy tracking
+
+- [x] Add a concurrency-safe, standard-library-only per-stage accuracy tracker.
+- [x] Derive stage identity from exact ordered prefixes and statistics-rich fingerprints.
+- [x] Align actual execution cardinalities with optimizer estimates and calculate relative error safely.
+- [x] Bound retained per-stage samples and recent execution-ID deduplication.
+- [x] Expose detached per-stage accuracy snapshots.
+- [x] Add an optimizer entry point that consumes tracker snapshots automatically.
+- [x] Cover duplicate executions, plan mismatch, stage mismatch, zero rows, rolling bounds, and statistics drift.
+- [ ] Persist accuracy histories across process restarts.
+- [ ] Add multi-process aggregation/coordination and retention/eviction observability.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on a functioning Go runner.
+
+
 ## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
 
 - [x] Require historical per-stage accuracy evidence before applying feedback.
