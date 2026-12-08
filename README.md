@@ -1,3 +1,4 @@
+- [P10-940 — Make plan cloning and node ID assignment iterative](docs/P10-940.md)
 - [P10-939 — Reduce repeated plan construction in Table.Combine lineage](docs/P10-939.md)
 - [P10-938 — Verify lazy execution edges across eager snapshot boundaries](docs/P10-938.md)
 - [P10-937 — Detach eager operator plan inputs](docs/P10-937.md)
