@@ -191,6 +191,18 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		noRegretWinRuns int
 		stages map[int]*adaptiveStageAggregate
 	}
+	type structuralAggregate struct {
+		runs int
+		totalLeaves int
+		totalCycleRank int
+		expansionRuns int
+		expansionEvents int
+		fixedRegret uint64
+		adaptiveRegret uint64
+		adaptiveWins int
+		adaptiveTies int
+		adaptiveLosses int
+	}
 	type policyAggregate struct {
 		runs int
 		dynamicWins int
@@ -236,6 +248,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	}
 	policyStats := &policyAggregate{adaptiveStages: make(map[int]*adaptiveStageAggregate)}
 	densityStats := make(map[string]*densityAggregate)
+	structuralStats := make(map[string]*structuralAggregate)
 	anyCapacityLimited := false
 	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
@@ -289,6 +302,13 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			topology := "distributed"
 			if maxDegree <= 2 { topology = "low_degree" } else if maxDegree >= relationCount-2 { topology = "hub" }
 			densityTopology := density + "_" + topology
+			leafProfile := "no_leaves"
+			if leafRelations > 0 { leafProfile = "some_leaves" }
+			if leafRelations >= 3 { leafProfile = "many_leaves" }
+			cycleProfile := "tree"
+			if cycleRank > 0 { cycleProfile = "low_cycle" }
+			if cycleRank >= 3 { cycleProfile = "cyclic" }
+			structuralProfile := leafProfile + "_" + cycleProfile
 			predicates := make([]JoinOrderPredicate, 0, len(edges))
 			for edgeIndex, e := range edges {
 				key := fmt.Sprintf("seed_%02d_edge_%02d", seed, edgeIndex)
@@ -507,6 +527,28 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
 			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
 			adaptiveRegret := adaptivePlan.EstimatedWork - oracle.work
+			structuralSummary := structuralStats[structuralProfile]
+			if structuralSummary == nil {
+				structuralSummary = new(structuralAggregate)
+				structuralStats[structuralProfile] = structuralSummary
+			}
+			structuralSummary.runs++
+			structuralSummary.totalLeaves += leafRelations
+			structuralSummary.totalCycleRank += cycleRank
+			structuralSummary.fixedRegret = saturatingAdd(structuralSummary.fixedRegret, fixedRegret)
+			structuralSummary.adaptiveRegret = saturatingAdd(structuralSummary.adaptiveRegret, adaptiveRegret)
+			if seedExpansionEvents > 0 {
+				structuralSummary.expansionRuns++
+				structuralSummary.expansionEvents += seedExpansionEvents
+			}
+			switch {
+			case adaptiveRegret < fixedRegret:
+				structuralSummary.adaptiveWins++
+			case adaptiveRegret == fixedRegret:
+				structuralSummary.adaptiveTies++
+			default:
+				structuralSummary.adaptiveLosses++
+			}
 			densitySummary := densityStats[densityTopology]
 			if densitySummary == nil {
 				densitySummary = &densityAggregate{stages: make(map[int]*adaptiveStageAggregate)}
@@ -657,6 +699,22 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.adaptiveExpansionRuns, policyStats.adaptiveExpansionRegretImprovedRuns,
 		policyStats.adaptiveExpansionNoRegretWinRuns, policyStats.adaptiveExpansionRunSlots,
 		policyStats.adaptiveExpansionNoWinSlots)
+	structuralNames := make([]string, 0, len(structuralStats))
+	for profile := range structuralStats {
+		structuralNames = append(structuralNames, profile)
+	}
+	sort.Strings(structuralNames)
+	for _, profile := range structuralNames {
+		group := structuralStats[profile]
+		if group.runs != group.adaptiveWins+group.adaptiveTies+group.adaptiveLosses {
+			t.Fatalf("%s structural profile outcome accounting mismatch: %+v", profile, group)
+		}
+		t.Logf("adaptive_structural_profile_summary profile=%s runs=%d mean_leaves=%d mean_cycle_rank=%d expansion_runs=%d expansion_events=%d fixed_mean_regret=%d adaptive_mean_regret=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d",
+			profile, group.runs, group.totalLeaves/group.runs, group.totalCycleRank/group.runs,
+			group.expansionRuns, group.expansionEvents,
+			group.fixedRegret/uint64(group.runs), group.adaptiveRegret/uint64(group.runs),
+			group.adaptiveWins, group.adaptiveTies, group.adaptiveLosses)
+	}
 	densityNames := make([]string, 0, len(densityStats))
 	for density := range densityStats {
 		densityNames = append(densityNames, density)
