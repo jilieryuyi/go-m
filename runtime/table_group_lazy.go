@@ -140,7 +140,9 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
 	defer staging.Release()
-	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(staging, inputColumns, "Table.Group input schema snapshot"); err != nil { return nil, err }
+	inputColumns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull && comparer.Kind() != KindFunction {
 		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
 	}
@@ -150,17 +152,17 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
-		index := tableColumnIndex(t.columns, key)
+		index := tableColumnIndex(inputColumns, key)
 		if index < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
 		if _, exists := seen[key]; exists { return nil, fmt.Errorf("duplicate group key column %q", key) }
 		seen[key] = struct{}{}
-		columns = append(columns, t.columns[index])
+		columns = append(columns, inputColumns[index])
 	}
 	for _, aggregation := range aggregations {
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
-		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
+		if err := validateAggregationInputColumns(inputColumns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
@@ -216,9 +218,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	staging := newRetainedByteReservation(context)
-	defer staging.Release()
-	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
