@@ -203,6 +203,14 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 					for _, column := range columns {
 						sourceName := outputToSource[column.Name]
 						index, exists := row.lazyRecordIndex[sourceName]
+						if !exists && row.lazyRecordIndex == nil {
+							for candidate, field := range row.lazyFields {
+								if field.Name == sourceName {
+									index, exists = candidate, true
+									break
+								}
+							}
+						}
 						if !exists {
 							return Value{}, fmt.Errorf("renamed row is missing column %q", sourceName)
 						}
