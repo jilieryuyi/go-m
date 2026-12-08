@@ -38,7 +38,7 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	out := JoinCostEstimate{
 		BuildCost:     in.BuildRows,
 		ProbeCost:     in.ProbeRows,
-		FallbackCost: saturatingMul(in.FallbackRows, in.BuildRows),
+		FallbackCost: saturatingMul(saturatingMul(in.FallbackRows, in.ProbeRows), 4),
 	}
 	if in.TracksBuildRows {
 		out.TrackingCost = in.BuildRows
@@ -89,7 +89,7 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 		FallbackRows: fallbackRows,
 		TracksBuildRows: estimate.RightMatchTracking > 0,
 	})
-	if bytes := estimate.TotalBytes(); bytes > 0 {
+	if bytes := estimate.BudgetBytes(); bytes > 0 {
 		cost.EstimatedMemoryBytes = uint64(bytes)
 	}
 	return cost
