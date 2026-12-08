@@ -1,3 +1,4 @@
+- [P10-1287 — Partition Pareto candidates by compatibility](docs/P10-1287.md)
 - [P10-1286 — Remove redundant ordering work from Pareto pruning](docs/P10-1286.md)
 - [P10-1285 — Pareto pruning workload benchmarks](docs/P10-1285.md)
 - [P10-1284 — Generated Pareto dominance law checks](docs/P10-1284.md)
