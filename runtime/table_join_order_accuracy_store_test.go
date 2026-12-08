@@ -1358,6 +1358,13 @@ func TestFileJoinOrderAccuracyStoreProcessExitAfterEachRename(t *testing.T) {
 			if primary.Generation != scenario.wantPrimary || previous.Generation != scenario.wantBackup {
 				t.Fatalf("post-crash generations primary=%d previous=%d; want %d/%d", primary.Generation, previous.Generation, scenario.wantPrimary, scenario.wantBackup)
 			}
+			owner, err := os.ReadFile(filepath.Join(store.Path+".io.lock", "owner"))
+			if err != nil {
+				t.Fatalf("read crashed writer I/O lock owner: %v", err)
+			}
+			if err := RecoverStaleJoinOrderAccuracyIOLock(store.Path, string(owner), true); err != nil {
+				t.Fatalf("recover I/O lock left by crashed writer: %v", err)
+			}
 			loaded, err := store.LoadWithReport()
 			if err != nil {
 				t.Fatal(err)
