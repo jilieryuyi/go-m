@@ -1,3 +1,10 @@
+## P10-1055 — Right-tail Join reservation release
+
+- [x] Cover unmatched right-tail emission across multiple rows.
+- [x] Assert build snapshot and match-tracking charges survive until the final tail row.
+- [x] Assert final tail commit eagerly releases iterator-owned reservations while preserving escaped output charges.
+- [ ] Run focused test, full suite, race, and vet when CI executes steps.
+
 ## P10-1054 — Incremental Group benchmark coverage
 
 - [x] Add scalar unique and duplicate-cardinality benchmark cases.
