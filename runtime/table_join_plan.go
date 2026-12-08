@@ -1174,6 +1174,73 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 	}
 }
 
+
+func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	type groupKey struct {
+		feedbackApplied bool
+		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
+		distinctSum, distinctXOR uint64
+		maxSum, maxXOR uint64
+		valueSum, valueXOR uint64
+	}
+	groups := make(map[groupKey][]string)
+	groupOrder := make([]groupKey, 0, len(states))
+	keys := make([]string, 0, len(states))
+	for key := range states { keys = append(keys, key) }
+	sort.Strings(keys)
+	for _, key := range keys {
+		state := states[key]
+		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
+		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
+		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
+		if _, exists := groups[group]; !exists { groupOrder = append(groupOrder, group) }
+		groups[group] = append(groups[group], key)
+	}
+	sort.Slice(groupOrder, func(i, j int) bool {
+		a, b := groupOrder[i], groupOrder[j]
+		if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
+		if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
+		if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
+		if a.valueFrequencyKeys != b.valueFrequencyKeys { return a.valueFrequencyKeys < b.valueFrequencyKeys }
+		if a.distinctSum != b.distinctSum { return a.distinctSum < b.distinctSum }
+		if a.distinctXOR != b.distinctXOR { return a.distinctXOR < b.distinctXOR }
+		if a.maxSum != b.maxSum { return a.maxSum < b.maxSum }
+		if a.maxXOR != b.maxXOR { return a.maxXOR < b.maxXOR }
+		if a.valueSum != b.valueSum { return a.valueSum < b.valueSum }
+		return a.valueXOR < b.valueXOR
+	})
+	if stats != nil { stats.Candidates = len(keys); stats.Groups = len(groups) }
+	kept := make(map[string]joinOrderDPState, len(states))
+	for _, group := range groupOrder {
+		frontier := make(map[string]joinOrderDPState, len(groups[group]))
+		frontierKeys := make([]string, 0, len(groups[group]))
+		for _, candidateKey := range groups[group] {
+			candidate := states[candidateKey]
+			dominated := false
+			for _, existingKey := range frontierKeys {
+				if stats != nil { stats.DominanceComparisons++ }
+				if joinOrderDPStateDominates(frontier[existingKey], candidate) { dominated = true; break }
+			}
+			if dominated { continue }
+			nextKeys := frontierKeys[:0]
+			for _, existingKey := range frontierKeys {
+				if stats != nil { stats.DominanceComparisons++ }
+				if joinOrderDPStateDominates(candidate, frontier[existingKey]) {
+					delete(frontier, existingKey)
+					continue
+				}
+				nextKeys = append(nextKeys, existingKey)
+			}
+			frontierKeys = append(nextKeys, candidateKey)
+			frontier[candidateKey] = candidate
+		}
+		for _, key := range frontierKeys { kept[key] = frontier[key] }
+	}
+	clear(states)
+	for key, state := range kept { states[key] = state }
+}
+
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
