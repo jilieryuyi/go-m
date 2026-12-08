@@ -367,3 +367,52 @@ func TestJoinOrderStateSummaryPrecomputesStableDominanceCheckOrder(t *testing.T)
 		})
 	}
 }
+
+func TestJoinOrderStateSummaryCheckOrderIsSortedForGeneratedShapes(t *testing.T) {
+	seed := uint64(0x1321cafe)
+	next := func() uint64 {
+		seed = seed*6364136223846793005 + 1442695040888963407
+		return seed
+	}
+	for sample := 0; sample < 1000; sample++ {
+		distinctCount := int(next() % 33)
+		maxFrequencyCount := int(next() % 33)
+		histogramCount := int(next() % 33)
+		state := joinOrderDPState{
+			distinct: make(map[string]uint64, distinctCount),
+			maxFrequency: make(map[string]uint64, maxFrequencyCount),
+			valueFrequency: make(map[string]map[string]uint64, histogramCount),
+		}
+		for i := 0; i < distinctCount; i++ {
+			state.distinct[fmt.Sprintf("d%d", i)] = uint64(i + 1)
+		}
+		for i := 0; i < maxFrequencyCount; i++ {
+			state.maxFrequency[fmt.Sprintf("m%d", i)] = uint64(i + 1)
+		}
+		for i := 0; i < histogramCount; i++ {
+			bucketCount := int(next() % 17)
+			buckets := make(map[string]uint64, bucketCount)
+			for j := 0; j < bucketCount; j++ {
+				buckets[fmt.Sprintf("v%d", j)] = uint64(j + 1)
+			}
+			state.valueFrequency[fmt.Sprintf("h%d", i)] = buckets
+		}
+
+		summary := summarizeJoinOrderDPState(state)
+		costs := [3]int{
+			summary.distinctEntries,
+			summary.maxFrequencyEntries,
+			summary.histogramBuckets + summary.histogramMaps,
+		}
+		for i := 1; i < len(summary.dominanceCheckOrder); i++ {
+			previous := summary.dominanceCheckOrder[i-1]
+			current := summary.dominanceCheckOrder[i]
+			if costs[previous] > costs[current] {
+				t.Fatalf("sample %d: check order %v is not cost-sorted: costs=%v", sample, summary.dominanceCheckOrder, costs)
+			}
+			if costs[previous] == costs[current] && previous > current {
+				t.Fatalf("sample %d: equal-cost order is unstable: order=%v costs=%v", sample, summary.dominanceCheckOrder, costs)
+			}
+		}
+	}
+}
