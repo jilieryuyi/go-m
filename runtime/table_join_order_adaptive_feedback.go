@@ -10,6 +10,9 @@ import (
 type JoinOrderStageAccuracy struct {
 	SampleCount int
 	MeanAbsoluteErrorPercent uint64
+	P50AbsoluteErrorPercent uint64
+	P95AbsoluteErrorPercent uint64
+	MaxAbsoluteErrorPercent uint64
 }
 
 // JoinOrderAdaptiveFeedbackPolicy controls accuracy gating and baseline
@@ -18,6 +21,10 @@ type JoinOrderStageAccuracy struct {
 type JoinOrderAdaptiveFeedbackPolicy struct {
 	MinAccuracySamples int
 	MaxMeanAbsoluteErrorPercent uint64
+	// MaxP95AbsoluteErrorPercent optionally rejects feedback when the
+	// 95th-percentile historical stage error reaches this threshold. Zero
+	// disables this additional gate for backward compatibility.
+	MaxP95AbsoluteErrorPercent uint64
 	MaxEstimatedWorkRegressionPercent uint64
 }
 
@@ -58,6 +65,10 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 			continue
 		}
 		if accuracy.MeanAbsoluteErrorPercent >= policy.MaxMeanAbsoluteErrorPercent {
+			continue
+		}
+		if policy.MaxP95AbsoluteErrorPercent > 0 &&
+			accuracy.P95AbsoluteErrorPercent >= policy.MaxP95AbsoluteErrorPercent {
 			continue
 		}
 		remaining := policy.MaxMeanAbsoluteErrorPercent - accuracy.MeanAbsoluteErrorPercent
