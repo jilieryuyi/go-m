@@ -1,3 +1,7 @@
+## P10-1181 — Twelve-relation Join DP pressure coverage
+
+Added a maximum-size (12 relation) connected-chain optimizer regression test and an allocation-reporting planning benchmark. The test checks full, unique relation ordering and intermediate row/NDV estimate counts. Production planning semantics are unchanged pending benchmark execution. Hosted Actions remains blocked before runner startup; no test or benchmark pass is claimed. Details: docs/P10-1181.md.
+
 ## P10-1180 — Join frontier signature and duplicate-state regression coverage
 
 Fixed a remaining float64-to-uint64 work-field fixture in the frontier equivalence test. Added nil/empty-map signature normalization and feedback-bit distinction coverage, plus duplicate-heavy allocation benchmarks at 128/512/2048 candidates. Production retention semantics are unchanged. Hosted Actions remains blocked before runner startup; no test or benchmark pass is claimed. Details: docs/P10-1180.md.
