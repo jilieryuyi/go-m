@@ -254,6 +254,9 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				totalRegret uint64
 				maxRegret uint64
 				capacityLimited int
+				largestWorkSpread uint64
+				largestBoundaryGap uint64
+				boundaryGapEvents int
 			}
 			summaries := make(map[int]capacitySummary, len(capacities))
 			for _, capacity := range capacities {
@@ -279,6 +282,13 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 					summary.maxRegret = regret
 				}
 				summary.capacityLimited += diagnostics.CapacityLimitedEvents
+				if diagnostics.LargestCandidateWorkSpread > summary.largestWorkSpread {
+					summary.largestWorkSpread = diagnostics.LargestCandidateWorkSpread
+				}
+				if diagnostics.LargestRetentionBoundaryGap > summary.largestBoundaryGap {
+					summary.largestBoundaryGap = diagnostics.LargestRetentionBoundaryGap
+				}
+				summary.boundaryGapEvents += diagnostics.RetentionBoundaryGapEvents
 				summaries[capacity] = summary
 				if diagnostics.PeakCandidates <= 32 {
 					t.Fatalf("capacity %d failed to exercise the production pruning threshold: %+v", capacity, diagnostics)
@@ -292,9 +302,10 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 			}
 			for _, capacity := range capacities {
 				summary := summaries[capacity]
-				t.Logf("profile=%s capacity_summary=%d complete_orders=%d zero_regret=%d/%d total_regret=%d max_regret=%d capacity_limited_events=%d",
+				t.Logf("profile=%s capacity_summary=%d complete_orders=%d zero_regret=%d/%d total_regret=%d max_regret=%d capacity_limited_events=%d max_work_spread=%d max_boundary_gap=%d boundary_gap_events=%d",
 					profile.name, capacity, completeOrders, summary.zeroRegret, 1,
-					summary.totalRegret, summary.maxRegret, summary.capacityLimited)
+					summary.totalRegret, summary.maxRegret, summary.capacityLimited,
+					summary.largestWorkSpread, summary.largestBoundaryGap, summary.boundaryGapEvents)
 			}
 		})
 	}
