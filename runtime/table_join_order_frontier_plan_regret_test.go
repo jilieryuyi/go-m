@@ -293,6 +293,16 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				summary.boundaryGapEvents += diagnostics.RetentionBoundaryGapEvents
 				summary.retentionEventCount += len(diagnostics.RetentionEvents)
 				for _, event := range diagnostics.RetentionEvents {
+					if event.SubsetMask == 0 || event.SubsetMask >= (1<<relationCount) {
+						t.Fatalf("capacity %d recorded invalid subset mask: %+v", capacity, event)
+					}
+					subsetSize := 0
+					for mask := event.SubsetMask; mask != 0; mask >>= 1 {
+						subsetSize += int(mask & 1)
+					}
+					if subsetSize < 2 || subsetSize > relationCount {
+						t.Fatalf("capacity %d recorded invalid DP stage size %d: %+v", capacity, subsetSize, event)
+					}
 					if event.CandidateCount <= event.Budget || event.Budget <= 0 {
 						t.Fatalf("capacity %d recorded invalid retention event: %+v", capacity, event)
 					}
