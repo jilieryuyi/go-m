@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -87,5 +88,69 @@ func TestGroupIncrementalContinuesClosingAccumulatorsAfterEarlierCloseFailure(t 
 	if len(created)!=3 { t.Fatalf("created accumulators=%d, want 3",len(created)) }
 	for i,acc:=range created {
 		if acc.closeCalls!=1 { t.Errorf("accumulator %d Close calls=%d, want exactly once",i,acc.closeCalls) }
+	}
+}
+
+
+func TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenFactoryPanics(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("group")})
+	sourceIterator := &lifecycleGroupIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accepted := &closeMatrixAccumulator{}
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "accepted", NewAccumulator: func() TableAccumulator { return accepted }},
+		{Name: "panics", NewAccumulator: func() TableAccumulator { panic("factory boom") }},
+	}, GroupKindLocal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after factory panic", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "factory panicked: factory boom") {
+		t.Fatalf("error=%v, want recovered factory panic", gotErr)
+	}
+	if accepted.closeCalls != 1 {
+		t.Fatalf("accepted accumulator Close calls=%d, want exactly one", accepted.closeCalls)
+	}
+	if accepted.addCalls != 0 || accepted.resultCalls != 0 {
+		t.Fatalf("accepted accumulator Add=%d Result=%d, want neither callback after factory panic", accepted.addCalls, accepted.resultCalls)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", sourceIterator.closeCalls)
+	}
+}
+
+func TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenLaterFactoryReturnsNil(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("group")})
+	sourceIterator := &lifecycleGroupIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accepted := &closeMatrixAccumulator{}
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "accepted", NewAccumulator: func() TableAccumulator { return accepted }},
+		{Name: "nil", NewAccumulator: func() TableAccumulator { return nil }},
+	}, GroupKindLocal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after nil factory result", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "factory returned nil") {
+		t.Fatalf("error=%v, want nil-factory error", gotErr)
+	}
+	if accepted.closeCalls != 1 {
+		t.Fatalf("accepted accumulator Close calls=%d, want exactly one", accepted.closeCalls)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", sourceIterator.closeCalls)
 	}
 }
