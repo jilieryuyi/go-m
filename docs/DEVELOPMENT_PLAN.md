@@ -1,3 +1,11 @@
+## P10-942 — Validate deep plan JSON and add traversal benchmarks
+
+- [x] Round-trip a 1,200-edge Table plan through standard-library JSON.
+- [x] Verify decoded leaf operation and deterministic hierarchical ID.
+- [x] Add allocation-reporting Plan, Explain, and JSON benchmarks at 256 edges.
+- [ ] Execute focused regression and benchmark; capture allocation/time baseline.
+- [ ] Evaluate cycle diagnostics for malformed internal source graphs without collapsing legitimate repeated input edges.
+
 ## P10-941 — Make live plan construction and rendering iterative
 
 - [x] Build live Table plan trees with an explicit work stack.
