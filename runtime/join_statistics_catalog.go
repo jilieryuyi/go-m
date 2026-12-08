@@ -335,3 +335,77 @@ func (catalog *JoinStatisticsCatalog) GetRelation(snapshotName string, sourceVer
 	}
 	return snapshot.Statistics.Relation, true
 }
+
+
+// PublishIfRevision atomically publishes statistics only if the current
+// snapshot revision equals expectedRevision. expectedRevision=0 means the
+// name must not currently exist. A failed compare never changes the catalog.
+func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRevision, sourceVersion uint64, statistics TableJoinStatistics) (uint64, bool, error) {
+	if catalog == nil { return 0, false, fmt.Errorf("nil JoinStatisticsCatalog") }
+	if name == "" { return 0, false, fmt.Errorf("statistics snapshot name must not be empty") }
+	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, statistics)
+	if err != nil { return 0, false, err }
+	if estimatedBytes > catalog.maxBytes {
+		return 0, false, fmt.Errorf("statistics snapshot requires %d bytes, catalog limit is %d", estimatedBytes, catalog.maxBytes)
+	}
+	copyOfStatistics := cloneTableJoinStatistics(statistics)
+
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	current, exists := catalog.entries[name]
+	if (!exists && expectedRevision != 0) || (exists && current.snapshot.Revision != expectedRevision) {
+		return 0, false, nil
+	}
+	if catalog.nextRevision == math.MaxUint64 || catalog.nextOrder == math.MaxUint64 {
+		return 0, false, fmt.Errorf("statistics catalog revision counter exhausted")
+	}
+	baseBytes := catalog.retainedBytes
+	if exists { baseBytes -= current.snapshot.EstimatedBytes }
+	for (len(catalog.entries)-boolInt(exists) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
+		oldestName := ""
+		oldestOrder := uint64(math.MaxUint64)
+		for candidate, entry := range catalog.entries {
+			if candidate == name { continue }
+			if entry.order < oldestOrder { oldestName, oldestOrder = candidate, entry.order }
+		}
+		if oldestName == "" { return 0, false, fmt.Errorf("statistics catalog cannot satisfy capacity constraints") }
+		evicted := catalog.entries[oldestName]
+		baseBytes -= evicted.snapshot.EstimatedBytes
+		delete(catalog.entries, oldestName)
+	}
+	catalog.nextRevision++
+	catalog.nextOrder++
+	snapshot := JoinStatisticsSnapshot{
+		Name: name, SourceVersion: sourceVersion, Revision: catalog.nextRevision,
+		Statistics: copyOfStatistics, EstimatedBytes: estimatedBytes,
+	}
+	catalog.entries[name] = joinStatisticsCatalogEntry{snapshot: snapshot, order: catalog.nextOrder}
+	catalog.retainedBytes = baseBytes + estimatedBytes
+	return snapshot.Revision, true, nil
+}
+
+// ApplyDeltaAndPublish applies a delta to the current snapshot and publishes
+// it only if that exact revision is still current. Concurrent refreshes cause
+// a clean compare failure rather than lost updates.
+func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expectedRevision, newSourceVersion uint64, delta TableJoinStatisticsDelta) (uint64, bool, error) {
+	snapshot, ok := catalog.GetByRevision(name, expectedRevision)
+	if !ok { return 0, false, nil }
+	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
+	if err != nil { return 0, false, err }
+	return catalog.PublishIfRevision(name, expectedRevision, newSourceVersion, updated)
+}
+
+// GetByRevision returns a detached snapshot only when its catalog revision
+// matches the requested revision.
+func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64) (JoinStatisticsSnapshot, bool) {
+	if catalog == nil || revision == 0 { return JoinStatisticsSnapshot{}, false }
+	catalog.mu.Lock()
+	entry, ok := catalog.entries[name]
+	if !ok || entry.snapshot.Revision != revision {
+		catalog.mu.Unlock()
+		return JoinStatisticsSnapshot{}, false
+	}
+	snapshot := entry.snapshot
+	catalog.mu.Unlock()
+	return cloneJoinStatisticsSnapshot(snapshot), true
+}
