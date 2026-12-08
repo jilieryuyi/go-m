@@ -75,6 +75,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	if list.listGenerator == nil {
 		iterator, err := NewListIterator(list, context)
 		if err != nil { return Value{}, fmt.Errorf("List.Select: %w", err) }
+		defer iterator.Close()
 		out := make([]Value, 0)
 		for index := int64(0); ; index++ {
 			item, ok, nextErr := iterator.NextWithContext(context)
