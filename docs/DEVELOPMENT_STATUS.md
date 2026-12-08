@@ -1,3 +1,9 @@
+## P10-1074 — Suspended Join close lifecycle
+
+Added a regression test for explicitly closing a Hash Join while a semantic composite-key fallback comparison is suspended by cancellation. It verifies release of the probe-key cache reservation to its original EvaluationContext, clearing of cached key/equality/probe state, exactly-once source close, idempotent repeated Close, and clean EOF without re-entering the source. The existing Close implementation satisfied these assertions, so this pass strengthens lifecycle guarantees without changing runtime behavior. Details: `docs/P10-1074.md`.
+
+Tests are committed but not executed because hosted Actions fails before runner allocation.
+
 ## P10-1073 — Make Join telemetry observation explicit
 
 Added `TableOperatorStats.CandidatePairsObserved` so an absent candidate counter is no longer confused with an observed zero. The streaming Join marks the flag only after a probe row's candidate scan completes, preserving correctness across cancellation and retry. Cost estimation now uses actual candidate counts only when explicitly observed. Likewise, row-only planning stats no longer imply that every build row belongs to the composite fallback index; fallback cardinality is inferred only when index telemetry exists. Added tests for unobserved planning inputs and observed all-fallback execution. Details: `docs/P10-1073.md`.
