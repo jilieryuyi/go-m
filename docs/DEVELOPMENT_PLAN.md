@@ -1,3 +1,7 @@
+## P10-803 — Cross-wrapper explicit Close error replay
+
+Expanded the explicit-Close lifecycle matrix across nine iterator wrappers. Each must replay an upstream Close failure through subsequent Next and repeated Close calls while closing the source exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-803.md`.
+
 ## P10-802 — Align explicit Close regression with terminal error replay
 
 Updated the fused Project/Filter/Distinct cleanup regression: after an explicit upstream Close failure, repeated Next calls must replay that failure rather than report clean EOF. Existing assertions still verify exactly-once cleanup and release of pending state. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-802.md`.
