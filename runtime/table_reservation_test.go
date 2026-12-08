@@ -464,3 +464,68 @@ func TestTableBufferDetachesSnapshotReservationCharge(t *testing.T) {
 		t.Fatalf("context retained bytes after Buffer = %d, want detached schema+row charge %d", got, want)
 	}
 }
+
+
+// A retained allocation may outlive several evaluation calls. Successful
+// transfers must move the exact charge each time, while a later failed hop
+// must leave the most recent owner untouched.
+func TestRetainedByteReservationMultiHopTransferKeepsLatestOwner(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
+	middle := NewEvaluationContextWithLimits(nil, 100, 1024)
+	current := NewEvaluationContextWithLimits(nil, 100, 1024)
+	undersized := NewEvaluationContextWithLimits(nil, 100, 63)
+	const unrelatedOrigin int64 = 11
+	const unrelatedMiddle int64 = 17
+	const unrelatedCurrent int64 = 23
+	if err := origin.consumeBytes(unrelatedOrigin); err != nil { t.Fatal(err) }
+	if err := middle.consumeBytes(unrelatedMiddle); err != nil { t.Fatal(err) }
+	if err := current.consumeBytes(unrelatedCurrent); err != nil { t.Fatal(err) }
+
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
+	if err := reservation.Transfer(middle); err != nil { t.Fatalf("first transfer: %v", err) }
+	if err := reservation.Transfer(current); err != nil { t.Fatalf("second transfer: %v", err) }
+
+	if got := reservation.Context(); got != current {
+		t.Fatalf("owner after two successful transfers = %p, want current %p", got, current)
+	}
+	if got := origin.BytesConsumed(); got != unrelatedOrigin {
+		t.Fatalf("origin bytes after transfers=%d, want unrelated %d", got, unrelatedOrigin)
+	}
+	if got := middle.BytesConsumed(); got != unrelatedMiddle {
+		t.Fatalf("middle bytes after transfers=%d, want unrelated %d", got, unrelatedMiddle)
+	}
+	if got, want := current.BytesConsumed(), unrelatedCurrent+64; got != want {
+		t.Fatalf("current bytes after transfers=%d, want %d", got, want)
+	}
+
+	if err := reservation.Transfer(undersized); err == nil {
+		t.Fatal("transfer to undersized fourth context unexpectedly succeeded")
+	}
+	if got := reservation.Context(); got != current {
+		t.Fatalf("owner after failed transfer = %p, want current %p", got, current)
+	}
+	if got := reservation.Bytes(); got != 64 {
+		t.Fatalf("reservation balance after failed transfer=%d, want 64", got)
+	}
+	if got := current.BytesConsumed(); got != unrelatedCurrent+64 {
+		t.Fatalf("current owner charge after failed transfer=%d, want %d", got, unrelatedCurrent+64)
+	}
+	if got := undersized.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context charge after failed transfer=%d, want 0", got)
+	}
+
+	reservation.Release()
+	if got := current.BytesConsumed(); got != unrelatedCurrent {
+		t.Fatalf("current bytes after Release=%d, want unrelated %d", got, unrelatedCurrent)
+	}
+	if got := origin.BytesConsumed(); got != unrelatedOrigin {
+		t.Fatalf("origin unrelated bytes changed after Release: got %d want %d", got, unrelatedOrigin)
+	}
+	if got := middle.BytesConsumed(); got != unrelatedMiddle {
+		t.Fatalf("middle unrelated bytes changed after Release: got %d want %d", got, unrelatedMiddle)
+	}
+	if got := undersized.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes after Release, want 0", got)
+	}
+}
