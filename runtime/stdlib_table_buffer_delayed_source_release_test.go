@@ -7,7 +7,7 @@ import (
 )
 
 func TestTableBufferDelayedDetachesSourceGraphAfterSnapshotPublication(t *testing.T) {
-	ancestor, err := NewTable([]TableColumn{{Name: "ancestor"}}, []Value{retryTestRow(0)})
+	ancestor, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
