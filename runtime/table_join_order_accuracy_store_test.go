@@ -426,3 +426,118 @@ func TestPersistentJoinAccuracyTrackerConcurrentObservations(t *testing.T) {
 		t.Fatal("concurrent observations were not flushed on close")
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRecoversPreviousValidSnapshot(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	first, _ := NewJoinExecutionFeedbackForExecution(planID, "generation-1", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJoinOrderAccuracyTracker(store, tracker); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := NewJoinExecutionFeedbackForExecution(planID, "generation-2", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJoinOrderAccuracyTracker(store, tracker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, []byte("{corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := LoadJoinOrderAccuracyTracker(store)
+	if err != nil {
+		t.Fatalf("load should fall back to previous valid generation: %v", err)
+	}
+	snapshot, err := recovered.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.ExecutionOrder) != 1 || snapshot.ExecutionOrder[0] != "generation-1" {
+		t.Fatalf("recovery returned wrong generation: %v", snapshot.ExecutionOrder)
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreLoadsPreviousWhenPrimaryMissing(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(4)
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "backup-only", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(store.Path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadJoinOrderAccuracyTracker(store)
+	if err != nil {
+		t.Fatalf("load should recover from previous generation: %v", err)
+	}
+	if !reflect.DeepEqual(tracker.Snapshot(), loaded.Snapshot()) {
+		t.Fatal("previous-generation restore differs from expected tracker")
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(4)
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	first, _ := NewJoinExecutionFeedbackForExecution(planID, "known-good", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJoinOrderAccuracyTracker(store, tracker); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := NewJoinExecutionFeedbackForExecution(planID, "new-generation", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJoinOrderAccuracyTracker(store, tracker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	third, _ := NewJoinExecutionFeedbackForExecution(planID, "third-generation", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, third); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJoinOrderAccuracyTracker(store, tracker); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadJoinOrderAccuracyTracker(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loaded.Export(); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatalf("known-good backup was lost: %v", err)
+	}
+	if len(backup.ExecutionOrder) != 1 || backup.ExecutionOrder[0] != "generation-1" {
+		// The first valid primary is copied to .previous on the second save.
+		// Corrupt primary on the third save must not replace that backup.
+		t.Fatalf("backup generation unexpectedly changed: %v", backup.ExecutionOrder)
+	}
+}
