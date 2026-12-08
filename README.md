@@ -1,3 +1,4 @@
+- [P10-861 — Constructor rollback reuse and retry safety](docs/P10-861.md)
 - [P10-860 — Indexed schema-name parsing and transactional staging](docs/P10-860.md)
 - [P10-859 — Transactional schema argument staging](docs/P10-859.md)
 - [P10-858 — Transactional materialized and FromRecords construction](docs/P10-858.md)
