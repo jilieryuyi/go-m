@@ -871,6 +871,79 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	return kept
 }
 
+// retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve keeps
+// one low-cardinality continuation alongside the cheapest-work Top-K states.
+// Current work is sunk cost for future transitions; a slightly more expensive
+// prefix can still win after the next build-side multiplication. When feedback
+// is active, the reserved candidate is selected from the unmodified lineage so
+// the existing baseline reservation remains meaningful.
+func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+	source joinOrderFrontierCandidateSource,
+	limit int,
+	reserveBaseline bool,
+	stableRank []int,
+) map[string]joinOrderDPState {
+	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, stableRank)
+	if limit <= 1 || source.len() <= limit || len(kept) == 0 {
+		return kept
+	}
+
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		order := compareJoinOrderRelationOrder(left.state.order, right.state.order)
+		if len(stableRank) > 0 {
+			order = compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank)
+		}
+		if order != 0 {
+			return order < 0
+		}
+		return left.signature < right.signature
+	}
+
+	var smallest joinOrderDPRankedState
+	hasSmallest := false
+	for i := 0; i < source.len(); i++ {
+		item := source.at(i)
+		if reserveBaseline && item.state.feedbackApplied {
+			continue
+		}
+		if !hasSmallest || item.state.rows < smallest.state.rows ||
+			(item.state.rows == smallest.state.rows && less(item, smallest)) {
+			smallest, hasSmallest = item, true
+		}
+	}
+	if !hasSmallest {
+		return kept
+	}
+	if _, exists := kept[smallest.signature]; exists {
+		return kept
+	}
+
+	// Preserve a non-feedback baseline if one was reserved. Otherwise replace
+	// the worst retained work-ranked candidate with the low-row continuation.
+	worstSignature := ""
+	var worst joinOrderDPRankedState
+	hasWorst := false
+	for signature, state := range kept {
+		if reserveBaseline && !state.feedbackApplied {
+			continue
+		}
+		item := joinOrderDPRankedState{state: state, signature: signature}
+		if !hasWorst || less(worst, item) {
+			worst, worstSignature, hasWorst = item, signature, true
+		}
+	}
+	if !hasWorst {
+		return kept
+	}
+	delete(kept, worstSignature)
+	smallest.state.heuristic = true
+	kept[smallest.signature] = smallest.state
+	return kept
+}
+
 // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
 // left-deep order. Cyclic graphs and multiple predicates between a relation
 // pair are supported. Each subset retains distinct path-dependent statistical
@@ -1335,7 +1408,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
 				if len(frontierCandidates) > budget {
-					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRank(
+					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
 						budget, len(feedbackByStage) > 0, stableRank)
 				}
