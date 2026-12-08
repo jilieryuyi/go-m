@@ -278,6 +278,15 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				initialMaxFrequency[id] = minUint64(frequency, relation.Rows)
 			}
 		}
+		for key := range relation.KeyFrequencyHistogram {
+			id := joinKeyID(relationIndex, key)
+			if _, exists := initialDistinct[id]; !exists {
+				initialDistinct[id] = 0
+			}
+			if initialMaxFrequency[id] == 0 {
+				initialMaxFrequency[id] = joinOrderObservedMaxFrequency(relation, key)
+			}
+		}
 	}
 	fullMask := uint64(1<<len(relations)) - 1
 	const maxStatesPerSubset = 128
