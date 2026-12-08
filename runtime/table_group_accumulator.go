@@ -244,10 +244,13 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				// factory must return a fresh instance for every group/output;
 				// accepting an alias would mix group state and close it twice.
 				accumulatorValue := reflect.ValueOf(state.accumulators[i])
-				if accumulatorValue.Kind() == reflect.Ptr {
+				switch accumulatorValue.Kind() {
+				case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice, reflect.UnsafePointer:
 					if accumulatorValue.IsNil() {
 						return nil, fmt.Errorf("group aggregation %q factory returned a typed nil accumulator", aggregation.Name)
 					}
+				}
+				if accumulatorValue.Kind() == reflect.Ptr {
 					// The dynamic key is a pointer-backed interface and is
 					// therefore comparable even when non-pointer accumulator
 					// implementations are not comparable.
