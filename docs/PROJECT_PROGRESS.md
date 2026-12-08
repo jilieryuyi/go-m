@@ -1,3 +1,12 @@
+## P10-1312 — Reuse compatibility groups in adaptive Pareto dispatch
+
+Adaptive dispatch now fingerprints candidate statistics once and reuses the
+deterministically ordered compatibility groups in Partitioned Incremental
+pruning, eliminating a redundant full grouping pass. Standalone grouping and
+group-count paths share the same builder. Added membership, determinism,
+group-count, and Pairwise-oracle tests. Production pruning remains unchanged.
+CI pending. Details: `docs/P10-1312.md`.
+
 ## P10-1311 — Differentially verify every Pareto pruning strategy
 
 Added 300 deterministic generated differential cases comparing Incremental,
