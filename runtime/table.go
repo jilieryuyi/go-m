@@ -20,9 +20,9 @@ type TableColumn struct {
 }
 
 type columnLineageCloneStorage struct {
-	strings     []string
-	references  []ColumnDependencyReference
-	sources     []ColumnLineageSource
+	strings         []string
+	references      []ColumnDependencyReference
+	sources         []ColumnLineageSource
 	stringOffset    int
 	referenceOffset int
 	sourceOffset    int
