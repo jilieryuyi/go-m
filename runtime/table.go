@@ -105,6 +105,19 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 	}
 }
 
+func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
+	clone := node
+	clone.OutputColumns = append([]string(nil), node.OutputColumns...)
+	clone.ColumnLineage = cloneColumnLineage(node.ColumnLineage)
+	if len(node.Children) > 0 {
+		clone.Children = make([]TablePlanNode, len(node.Children))
+		for i := range node.Children {
+			clone.Children[i] = cloneTablePlanNode(node.Children[i])
+		}
+	}
+	return clone
+}
+
 func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
@@ -113,7 +126,9 @@ func (t *Table) planNode() TablePlanNode {
 	if t.planOperation != "" {
 		children := make([]TablePlanNode, 0, len(t.planSources)+len(t.planSourceNodes))
 		for _, source := range t.planSources { children = append(children, source.planNode()) }
-		children = append(children, t.planSourceNodes...)
+		for _, child := range t.planSourceNodes {
+			children = append(children, cloneTablePlanNode(child))
+		}
 		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, ColumnLineage: lineage, Children: children}
 	}
 	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, ColumnLineage:lineage, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
