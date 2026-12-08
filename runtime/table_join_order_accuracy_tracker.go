@@ -270,7 +270,9 @@ func joinOrderAccuracyPercentile(sorted []uint64, percentile int) uint64 {
 	if len(sorted) == 0 || percentile <= 0 || percentile > 100 {
 		return 0
 	}
-	rank := (percentile*len(sorted) + 99) / 100
+	// Split the multiplication so percentile*len cannot overflow int
+	// for large (but valid) configured rolling windows.
+	rank := (len(sorted)/100)*percentile + ((len(sorted)%100)*percentile+99)/100
 	return sorted[rank-1]
 }
 
