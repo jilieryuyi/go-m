@@ -444,7 +444,9 @@ func TestExhaustiveJoinOrderOracleCountsDistinctGraphTopologies(t *testing.T) {
 		for j := i + 1; j < n; j++ {
 			fixtures[0].edges = append(fixtures[0].edges, edge{i, j})
 		}
-		fixtures[1].edges = append(fixtures[1].edges, edge{0, i})
+		if i > 0 {
+			fixtures[1].edges = append(fixtures[1].edges, edge{0, i})
+		}
 		fixtures[2].edges = append(fixtures[2].edges, edge{i, (i + 1) % n})
 	}
 	for _, fixture := range fixtures {
