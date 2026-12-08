@@ -66,6 +66,19 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 	}
 }
 
+func TestJoinOrderStateSignatureEncodingCompatibility(t *testing.T) {
+	state := joinOrderDPState{
+		rows: 42,
+		feedbackApplied: true,
+		distinct: map[string]uint64{"k": 3},
+		maxFrequency: map[string]uint64{"k": 4},
+		valueFrequency: map[string]map[string]uint64{"k": {"x": 2, "yy": 5}},
+	}
+	const want = "42|F1|1:k=3/4;V1:k=1:x=2;2:yy=5;"
+	if got := joinOrderStateSignature(state); got != want {
+		t.Fatalf("signature encoding changed: got %q want %q", got, want)
+	}
+}
 func TestWriteJoinOrderSignatureUint(t *testing.T) {
 	values := []uint64{0, 1, 9, 10, 99, 100, 18446744073709551615}
 	for _, value := range values {
