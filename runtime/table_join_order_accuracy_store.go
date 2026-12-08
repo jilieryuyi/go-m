@@ -59,7 +59,7 @@ func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confi
 	}
 	lockPath := snapshotPath + ".lock"
 	ownerPath := filepath.Join(lockPath, "owner")
-	owner, err := os.ReadFile(ownerPath)
+	owner, err := readJoinAccuracyLockOwner(ownerPath)
 	if err != nil {
 		return fmt.Errorf("read stale Join accuracy lock owner: %w", err)
 	}
@@ -74,7 +74,7 @@ func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confi
 	if err := os.Rename(lockPath, quarantine); err != nil {
 		return fmt.Errorf("quarantine stale Join accuracy lock: %w", err)
 	}
-	quarantinedOwner, err := os.ReadFile(filepath.Join(quarantine, "owner"))
+	quarantinedOwner, err := readJoinAccuracyLockOwner(filepath.Join(quarantine, "owner"))
 	if err != nil || string(quarantinedOwner) != expectedOwner {
 		restoreErr := os.Rename(quarantine, lockPath)
 		if err != nil {
@@ -142,7 +142,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 				if released {
 					return nil
 				}
-				owner, readErr := os.ReadFile(ownerPath)
+				owner, readErr := readJoinAccuracyLockOwner(ownerPath)
 				if readErr != nil {
 					return fmt.Errorf("read Join accuracy lock owner: %w", readErr)
 				}
