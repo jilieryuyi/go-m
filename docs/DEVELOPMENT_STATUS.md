@@ -1396,3 +1396,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Added a nine-relation star fixture; it requires exactly 80,640 complete orders and checks that bounded DP matches the exhaustive minimum work and stable logical order.
 - The oracle reuses the runtime cardinality estimator but not DP state signatures, frontier retention, Top-K, or Pareto pruning. It is an exact-search oracle for the stated estimator model, not a real-execution-cost oracle. Details: `docs/P10-1215.md`.
 - Validation not yet executed; gofmt, focused/full tests, race, vet, and exact-HEAD CI remain pending.
+
+
+## P10-1216 — Multi-predicate exhaustive Join oracle
+
+- Expanded `runtime/table_join_order_oracle_test.go` to enumerate transitions with multiple predicates connecting a candidate relation to the current prefix.
+- Oracle independently implements deterministic predicate ranking, extra equality selectivity, rational residual selectivity, and per-key NDV propagation; only the cardinality-estimation primitive is shared with production.
+- Added cyclic multi-predicate and composite-key/residual-selectivity fixtures. The nine-relation star still asserts exactly 80,640 complete orders.
+- Execution feedback and exact value-frequency maps remain outside the oracle's declared model. Details: `docs/P10-1216.md`.
+- Validation remains pending; formatting, focused/full tests, race, vet, and exact-HEAD CI must be confirmed.
