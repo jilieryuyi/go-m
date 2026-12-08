@@ -1413,3 +1413,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Relative-gap arithmetic uses `math/big` to avoid overflow in the intermediate multiplication. Existing oracle fixtures still require exact estimated-work agreement; these metrics establish the reporting baseline for future adversarial Frontier-loss tests.
 - Counts are test diagnostics, not production DP-state counters: exhaustive prefixes are deliberately not merged. Details: `docs/P10-1217.md`.
 - Validation remains pending; formatting, focused/full tests, race, vet, and exact-HEAD CI must be confirmed.
+
+
+## P10-1218 — High-NDV continuation reservation
+
+- Confirmed the no-feedback frontier budget is 128; the 32-state condition only triggers maintenance. Added a 129-state Pareto-incomparable regression where work-only Top-K discards a high-NDV path that produces a cheaper subsequent equality join.
+- Extended frontier retention to reserve both the smallest-row state and the highest per-key NDV state, in addition to the existing feedback-baseline protection. Newly reserved states are marked heuristic.
+- This isolates a frontier-policy counterexample; it is not yet an end-to-end optimizer graph proving a globally suboptimal returned plan. Details: docs/P10-1218.md.
+- Validation remains pending: gofmt, focused/full tests, race, vet, and exact-HEAD CI.
