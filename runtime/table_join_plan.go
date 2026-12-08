@@ -337,26 +337,48 @@ func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
 }
 
 func joinOrderStateSignature(state joinOrderDPState) string {
-	keys := make([]string, 0, len(state.distinct))
-	for key := range state.distinct {
-		keys = append(keys, key)
+	var keys []string
+	var singleKey string
+	if len(state.distinct) == 1 {
+		for key := range state.distinct {
+			singleKey = key
+		}
+	} else if len(state.distinct) > 1 {
+		keys = make([]string, 0, len(state.distinct))
+		for key := range state.distinct {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
 	}
-	sort.Strings(keys)
 
-	// Build a length-prefixed canonical encoding without fmt's formatting
-	// machinery. The resulting string remains deterministic and unambiguous,
-	// while avoiding a series of temporary formatted strings per DP candidate.
-	capacity := 24 + len(keys)*24
-	valueKeys := make([]string, 0, len(state.valueFrequency))
-	for key := range state.valueFrequency {
-		valueKeys = append(valueKeys, key)
+	var valueKeys []string
+	var singleValueKey string
+	if len(state.valueFrequency) == 1 {
+		for key := range state.valueFrequency {
+			singleValueKey = key
+		}
+	} else if len(state.valueFrequency) > 1 {
+		valueKeys = make([]string, 0, len(state.valueFrequency))
+		for key := range state.valueFrequency {
+			valueKeys = append(valueKeys, key)
+		}
+		sort.Strings(valueKeys)
+	}
+
+	capacity := 24 + len(keys)*24 + len(singleKey)
+	for _, key := range keys {
 		capacity += len(key) + 24
 	}
-	sort.Strings(valueKeys)
-	for _, key := range valueKeys {
-		capacity += len(key) + 24
-		for value := range state.valueFrequency[key] {
-			capacity += len(value) + 24
+	if len(state.valueFrequency) > 0 {
+		capacity += len(singleValueKey) + 24
+		for _, key := range valueKeys {
+			capacity += len(key) + 24
+		}
+		for key, buckets := range state.valueFrequency {
+			for value := range buckets {
+				capacity += len(value) + 24
+			}
+			_ = key
 		}
 	}
 	encoded := make([]byte, 0, capacity)
@@ -367,7 +389,7 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 	} else {
 		encoded = append(encoded, '0', '|')
 	}
-	for _, key := range keys {
+	appendDistinct := func(key string) {
 		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
 		encoded = append(encoded, ':')
 		encoded = append(encoded, key...)
@@ -377,34 +399,51 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 		encoded = strconv.AppendUint(encoded, state.maxFrequency[key], 10)
 		encoded = append(encoded, ';')
 	}
-	// Reuse one scratch slice across all distributions. Allocating a fresh
-	// values slice for every key creates avoidable garbage in candidate-heavy
-	// DP frontiers; encoded bytes are copied before the scratch is reset.
-	maxValues := 0
-	for _, key := range valueKeys {
-		if count := len(state.valueFrequency[key]); count > maxValues {
-			maxValues = count
+	if len(state.distinct) == 1 {
+		appendDistinct(singleKey)
+	} else {
+		for _, key := range keys {
+			appendDistinct(key)
 		}
 	}
-	values := make([]string, 0, maxValues)
-	for _, key := range valueKeys {
-		values = values[:0]
-		for value := range state.valueFrequency[key] {
-			values = append(values, value)
-		}
-		sort.Strings(values)
+
+	appendValueDistribution := func(key string) {
+		buckets := state.valueFrequency[key]
 		encoded = append(encoded, 'V')
 		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
 		encoded = append(encoded, ':')
 		encoded = append(encoded, key...)
 		encoded = append(encoded, '=')
+		if len(buckets) == 1 {
+			for value, frequency := range buckets {
+				encoded = strconv.AppendUint(encoded, uint64(len(value)), 10)
+				encoded = append(encoded, ':')
+				encoded = append(encoded, value...)
+				encoded = append(encoded, '=')
+				encoded = strconv.AppendUint(encoded, frequency, 10)
+				encoded = append(encoded, ';')
+			}
+			return
+		}
+		values := make([]string, 0, len(buckets))
+		for value := range buckets {
+			values = append(values, value)
+		}
+		sort.Strings(values)
 		for _, value := range values {
 			encoded = strconv.AppendUint(encoded, uint64(len(value)), 10)
 			encoded = append(encoded, ':')
 			encoded = append(encoded, value...)
 			encoded = append(encoded, '=')
-			encoded = strconv.AppendUint(encoded, state.valueFrequency[key][value], 10)
+			encoded = strconv.AppendUint(encoded, buckets[value], 10)
 			encoded = append(encoded, ';')
+		}
+	}
+	if len(state.valueFrequency) == 1 {
+		appendValueDistribution(singleValueKey)
+	} else {
+		for _, key := range valueKeys {
+			appendValueDistribution(key)
 		}
 	}
 	return string(encoded)
