@@ -1,3 +1,7 @@
+## P10-1254 — Expand Join frontier regret study across deterministic seeds
+
+Expanded the random connected-graph exhaustive-oracle regression to 16 deterministic seeds and added capacity 256. Per capacity, the test aggregates run-level zero-regret/mean/max regret and capacity-limited events; it also groups retention boundary-gap, work-spread, candidate-count, and budget observations by DP subset cardinality. Relation-permutation invariance remains checked for every seed/capacity. Event observations remain clustered within runs and are not treated as independent samples. Test-only; no production budget change. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1254.md`.
+
 ## P10-1253 CI follow-up
 
 GitHub Actions run `48154735336` completed with all five jobs marked failed, but all five returned empty step lists; no test output or executed steps are available. This is consistent with a pre-step runner/startup failure and does not establish a source-level failure or a passing validation result. A successful Go test run remains outstanding. Details: `docs/P10-1253.md`.
