@@ -1,3 +1,9 @@
+## P10-795 — Budget retry after a previously committed output row
+
+- Added a two-row Join → Project → Filter regression: row one is emitted, then row two completes a nested dependency before its predicate exhausts the byte budget.
+- Verifies the first output remains committed, the second source row is retained, its completed thunk is reused, only the pending predicate retries, and EOF/Close remain exact. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-795.md`.
+- Exact-HEAD CI pending; prior workflow job-log downloads continue to return BlobNotFound, so earlier CI failures remain unexplained.
+
 ## P10-794 — Repeated row-level predicate dependency cancellation
 
 - Added a two-row Join → Project → Filter regression. Each row's nested predicate dependency completes and cancels its active consumer context; a fresh context resumes the committed row and proceeds to the next cancellation boundary.
