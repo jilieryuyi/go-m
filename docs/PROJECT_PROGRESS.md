@@ -5382,3 +5382,8 @@ Added a conservative multi-dimensional Pareto pass to Join DP frontier pruning. 
 ## P10-1215 — Exhaustive Join-order oracle
 
 Added a test-only exhaustive search oracle for connected left-deep join orders in a constrained single-equality-edge model. A nine-relation star exercises a large permutation space and compares the bounded optimizer's result against the exhaustive minimum under the same cardinality estimator. This provides a baseline for measuring future frontier-pruning loss without claiming general exactness across unsupported statistics and feedback modes. Details: `docs/P10-1215.md`.
+
+
+## P10-1216 — Multi-predicate exhaustive Join oracle
+
+Extended the exhaustive Join-order oracle to cover cyclic graphs where adding one relation activates multiple equality predicates against the current prefix. Added independent predicate ranking, multi-predicate selectivity composition, composite-key handling, and rational residual selectivity, with comparison against the exhaustive optimum. Feedback and exact frequency distributions remain explicitly out of scope pending separately defined oracle semantics. Details: `docs/P10-1216.md`.
