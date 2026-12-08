@@ -436,3 +436,15 @@ func TestOptimizeInnerJoinOrderRejectsResidualNumeratorWithoutDenominator(t *tes
 	}})
 	if err == nil { t.Fatal("expected numerator without denominator to be rejected") }
 }
+
+
+func TestApplyJoinResidualSelectivityAvoidsIntermediateOverflow(t *testing.T) {
+	const max = ^uint64(0)
+	got := applyJoinResidualSelectivity(max, 1, 2)
+	if got != max/2 {
+		t.Fatalf("overflow-safe ratio=%d, want %d", got, max/2)
+	}
+	if got := applyJoinResidualSelectivity(max, 2, 2); got != max {
+		t.Fatalf("identity ratio=%d, want %d", got, max)
+	}
+}
