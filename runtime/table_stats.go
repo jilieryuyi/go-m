@@ -34,6 +34,8 @@ type TableOperatorStats struct {
 	GroupRetainedBytes uint64 `json:"groupRetainedBytes,omitempty"`
 	// GroupHashIndexBytes accounts for hash-key entries and group-index slots.
 	JoinHashIndexBytes uint64 `json:"joinHashIndexBytes,omitempty"`
+	// JoinHashDistinctKeys counts unique hashable build-side keys retained by the join index.
+	JoinHashDistinctKeys uint64 `json:"joinHashDistinctKeys,omitempty"`
 	// JoinMatchTrackingBytes accounts for right-side match flags and their fixed descriptor estimate.
 	JoinMatchTrackingBytes uint64 `json:"joinMatchTrackingBytes,omitempty"`
 	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
@@ -194,6 +196,7 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.DistinctFallbackBytes = saturatingAddUint64(current.DistinctFallbackBytes, delta.DistinctFallbackBytes)
 	current.DistinctFallbackComparisons = saturatingAddUint64(current.DistinctFallbackComparisons, delta.DistinctFallbackComparisons)
 	current.JoinHashIndexBytes = saturatingAddUint64(current.JoinHashIndexBytes, delta.JoinHashIndexBytes)
+	current.JoinHashDistinctKeys = saturatingAddUint64(current.JoinHashDistinctKeys, delta.JoinHashDistinctKeys)
 	current.JoinMatchTrackingBytes = saturatingAddUint64(current.JoinMatchTrackingBytes, delta.JoinMatchTrackingBytes)
 	current.JoinFallbackIndexBytes = saturatingAddUint64(current.JoinFallbackIndexBytes, delta.JoinFallbackIndexBytes)
 	current.ElapsedNanoseconds = saturatingAddUint64(current.ElapsedNanoseconds, delta.ElapsedNanoseconds)
