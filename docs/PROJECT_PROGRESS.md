@@ -5352,3 +5352,8 @@ Refined the P10-1205 on-demand candidate path to use a small source descriptor w
 ## P10-1207 — Pass Join frontier candidate source by value
 
 The candidate-source descriptor introduced in P10-1206 contains only slice headers and a workspace pointer. It is now passed to the shared frontier core by value, and its accessors use value receivers. This removes the explicit descriptor pointer allocation pattern (`&joinOrderFrontierCandidateSource{...}`) while preserving on-demand signature generation and direct ranked-slice access. Whether this changes actual heap allocations depends on compiler escape analysis and must be verified with the existing allocation benchmarks; no measured result is claimed.
+
+
+## P10-1210 — Join optimizer predicate-order invariance
+
+Added a metamorphic regression that rotates a dense nine-relation predicate set through every non-zero cyclic shift. It verifies that caller predicate ordering does not change the selected relation order, estimated rows, estimated NDV, work, or heuristic marker. Caller-relative predicate evidence indexes are intentionally excluded because their values are defined by each input slice. This adds planner determinism coverage without changing runtime behavior. Go tests and benchmarks have not been run in this environment; exact-HEAD CI remains required. Details: `docs/P10-1210.md`.
