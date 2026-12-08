@@ -169,18 +169,6 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	return Value{kind: KindList, list: columnLists}, nil
 }
 
-func reserveTableResultSlotsWithReservation(reservation *retainedByteReservation, rows int64, operation string) error {
-	if rows <= 0 { return nil }
-	const slotBytes int64 = 24
-	if rows > int64(^uint64(0)>>1)/slotBytes {
-		return fmt.Errorf("%s result slot size overflow", operation)
-	}
-	if err := reservation.Reserve(rows * slotBytes); err != nil {
-		return fmt.Errorf("%s result slots: %w", operation, err)
-	}
-	return nil
-}
-
 func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
