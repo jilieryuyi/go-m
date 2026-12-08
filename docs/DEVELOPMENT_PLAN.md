@@ -1,3 +1,11 @@
+## P10-821 — Concurrent independent cursors and source isolation
+
+Stress multiple independent cursors over the same immutable Table and shared dynamic List source. Verify per-cursor Close, cancellation, EOF, and retry isolation; exercise concurrent Next calls on distinct cursors under the race detector. Distinguish supported independent-cursor concurrency from unsupported concurrent advancement of one cursor.
+
+## P10-820 — Terminal reference release and independent cursor behavior
+
+Audit terminal states across Table and List expansion adapters. Add structural assertions that pending rows/items, nested/source iterators, schema slices/maps, column names, and ListIterator construction contexts are detached after explicit Close and terminal paths. Verify independent cursors over one immutable source do not interfere.
+
 ## P10-820 — Terminal reference release and independent cursor behavior
 
 Audit terminal states across Table and List expansion adapters. Add weak-reference-friendly structural assertions that pending rows, items, nested iterators, source iterators, schema slices, and construction contexts are detached after EOF, permanent failure, and explicit Close. Verify independent cursors over one immutable source do not interfere.
