@@ -437,3 +437,44 @@ func BenchmarkJoinOrderParetoSmallFrontierStrategies(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderParetoPruningComparisonCountIsDeterministic(t *testing.T) {
+	for _, count := range []int{8, 16, 17, 64, 128} {
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		keys := make([]string, 0, len(base))
+		for key := range base {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+
+		forward := make(map[string]joinOrderDPState, len(base))
+		reverse := make(map[string]joinOrderDPState, len(base))
+		for _, key := range keys {
+			forward[key] = base[key]
+		}
+		for i := len(keys) - 1; i >= 0; i-- {
+			reverse[keys[i]] = base[keys[i]]
+		}
+
+		forwardStats := joinOrderParetoPruneStats{}
+		reverseStats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesMeasured(forward, &forwardStats)
+		pruneJoinOrderDominatedStatesMeasured(reverse, &reverseStats)
+		if forwardStats.Candidates != reverseStats.Candidates ||
+			forwardStats.Groups != reverseStats.Groups ||
+			forwardStats.DominanceComparisons != reverseStats.DominanceComparisons {
+			t.Fatalf("count=%d: stats depend on insertion order: forward=%+v reverse=%+v",
+				count, forwardStats, reverseStats)
+		}
+		if len(forward) != len(reverse) {
+			t.Fatalf("count=%d: frontier size differs: forward=%d reverse=%d",
+				count, len(forward), len(reverse))
+		}
+		for key := range forward {
+			if _, ok := reverse[key]; !ok {
+				t.Fatalf("count=%d: reverse frontier omitted %q", count, key)
+			}
+		}
+	}
+}
