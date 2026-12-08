@@ -1,3 +1,8 @@
+## P10-914 — exact-capacity materialized Table.ToRows output
+
+Optimized the eager `Table.ToRows` path for plain materialized tables: reserve the exact outer result-slice capacity before allocation and avoid geometric growth. Lazy/operator-backed sources retain capacity-aware incremental growth. Added a regression for output values, exact capacity, and retained-byte accounting. Details: `docs/P10-914.md`.
+- GitHub Actions was triggered on the test commit, but all five jobs failed within 2–3 seconds with empty step lists and no runner assignment; this does not validate or diagnose the Go tests. Local Go tests were not run.
+
 ## P10-913 — known-length list materialization
 
 Optimized `Value.ListWithContext`: known-length lists now reserve and allocate the exact final output capacity once, while dynamic generators retain incremental budgeted growth. Added a regression covering exact capacity and rejection before allocation when the byte budget is one byte short. Details: `docs/P10-913.md`.
