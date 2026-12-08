@@ -196,3 +196,59 @@ func TestRemoveRowsLazyRetainsPrefixRowWhenSourceCancelsAfterRead(t *testing.T) 
 	id, found = row.Field("id")
 	if !found || id.String() != "3" { t.Fatalf("row after removal id = %v, found=%v, want 3", id, found) }
 }
+
+func TestRemoveRowsLazyCommitsDiscardedRowWhenSourceCancelsAfterRead(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inner := &removeRowsCancelAfterReadIterator{rows: rows, cancel: cancel, cancelOnRead: 2}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if row, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok || row.String() != rows[0].String() {
+		t.Fatalf("prefix = (%v, %v, %v), want first row", row, ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("removal read = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != rows[2].String() {
+		t.Fatalf("retry after removal = (%v, %v, %v), want third row", row, ok, err)
+	}
+	if inner.index != 3 { t.Fatalf("source index = %d, want 3", inner.index) }
+}
+
+func TestRemoveRowsLazyRetainsTailRowWhenSourceCancelsAfterRead(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inner := &removeRowsCancelAfterReadIterator{rows: rows, cancel: cancel, cancelOnRead: 3}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if row, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok || row.String() != rows[0].String() {
+		t.Fatalf("prefix = (%v, %v, %v), want first row", row, ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("tail read = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != rows[2].String() {
+		t.Fatalf("retry tail = (%v, %v, %v), want third row", row, ok, err)
+	}
+	if inner.index != 3 { t.Fatalf("source index = %d, want 3", inner.index) }
+}
