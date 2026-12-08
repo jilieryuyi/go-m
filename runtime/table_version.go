@@ -135,6 +135,64 @@ func ApplyTableMutationChainAndPublish(
 	return applyTableChangeSetAndPublish(catalog, snapshotName, expectedRevision, finalTable, composed, nil)
 }
 
+// ApplyTableMutationChainOrRecomputeAndPublish prefers validated incremental
+// publication and falls back to a full statistics scan when the chain cannot
+// be validated or its incremental application fails. The fallback is still
+// guarded by the same expected catalog revision, so it cannot overwrite a
+// concurrent publisher. A compare miss is returned as published=false and is
+// never retried against a newer revision implicitly.
+func ApplyTableMutationChainOrRecomputeAndPublish(
+	catalog *JoinStatisticsCatalog,
+	snapshotName string,
+	expectedRevision uint64,
+	baseTable *Table,
+	finalTable *Table,
+	context *EvaluationContext,
+	changes ...*TableChangeSet,
+) (revision uint64, published bool, recomputed bool, err error) {
+	if catalog == nil {
+		return 0, false, false, fmt.Errorf("nil JoinStatisticsCatalog")
+	}
+	if baseTable == nil || finalTable == nil {
+		return 0, false, false, fmt.Errorf("base and final Tables must be non-nil")
+	}
+	revision, published, err = ApplyTableMutationChainAndPublishValidated(
+		catalog, snapshotName, expectedRevision, baseTable, finalTable, context, changes...,
+	)
+	if err == nil || !published {
+		return revision, published, false, err
+	}
+
+	// Re-read only the exact expected revision. If it has changed or was
+	// evicted, do not spend work on a scan that cannot be safely published.
+	snapshot, ok := catalog.GetByRevision(snapshotName, expectedRevision)
+	if !ok {
+		return 0, false, false, nil
+	}
+	if finalTable.Version() <= snapshot.SourceVersion {
+		return 0, false, false, fmt.Errorf("full recompute target version %d must be newer than catalog source version %d (incremental path: %v)", finalTable.Version(), snapshot.SourceVersion, err)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	statistics, scanErr := CollectTableJoinStatistics(
+		finalTable,
+		snapshot.Statistics.Relation.Name,
+		snapshot.Statistics.CompleteKeyVectors,
+		context,
+	)
+	if scanErr != nil {
+		return 0, false, false, fmt.Errorf("incremental publication failed: %v; full recompute failed: %w", err, scanErr)
+	}
+	nextRevision, didPublish, publishErr := catalog.PublishIfRevision(
+		snapshotName, expectedRevision, finalTable.Version(), statistics,
+	)
+	if publishErr != nil {
+		return 0, false, true, fmt.Errorf("publish full recompute after incremental failure (%v): %w", err, publishErr)
+	}
+	return nextRevision, didPublish, true, nil
+}
+
 func applyTableChangeSetAndPublish(
 	catalog *JoinStatisticsCatalog,
 	snapshotName string,
