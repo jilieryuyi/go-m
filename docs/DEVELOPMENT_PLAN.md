@@ -1,3 +1,13 @@
+# P10-1142 — Join accuracy snapshot schema compatibility boundary
+
+- [x] Centralize the current persisted schema version constant.
+- [x] Return a typed error for unsupported snapshot versions.
+- [x] Refuse primary fallback when the primary is a future schema.
+- [x] Refuse downgrade writes over a future-schema primary or backup.
+- [x] Add regression tests for typed errors, fail-closed loading, and byte-preserving downgrade refusal.
+- [ ] Add migrations only for concrete historical schemas with checked-in fixtures; do not infer missing-version formats.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 # P10-1141 — Previous-generation Join accuracy snapshot recovery
 
 - [x] Preserve the previous primary generation before replacing it, but only after full validation.
