@@ -1,3 +1,4 @@
+- [P10-1094 — Exhaustive join-order work oracle](docs/P10-1094.md)
 - [P10-1093 — Exhaustive multi-stage Join order oracle](docs/P10-1093.md)
 - [P10-1092 — Multi-stage Join cardinality oracle](docs/P10-1092.md)
 - [P10-1091 — Composite-key frequency oracle](docs/P10-1091.md)
