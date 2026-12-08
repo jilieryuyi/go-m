@@ -1,3 +1,4 @@
+- [P10-1020 — Replay explicit Close failures from local streaming Group](docs/P10-1020.md)
 - [P10-1019 — Cross-kind ownership identity and factory-failure cleanup](docs/P10-1019.md)
 - [P10-1018 — Budget accumulator ownership metadata](docs/P10-1018.md)
 - [P10-1017 — Centralize incremental accumulator ownership tracking](docs/P10-1017.md)
