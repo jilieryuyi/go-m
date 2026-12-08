@@ -954,7 +954,8 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 			return false
 		}
 		for value, frequency := range rightBuckets {
-			if leftBuckets[value] != frequency {
+				leftFrequency, valueExists := leftBuckets[value]
+			if !valueExists || leftFrequency != frequency {
 				return false
 			}
 		}
