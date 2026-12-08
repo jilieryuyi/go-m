@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"strings"
 )
 
 func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
@@ -649,4 +650,62 @@ func TestTableIterateClosesPartialFactoryResultAndPreservesBothFailures(t *testi
 			t.Fatalf("Iterate = (%v, %v), want nil iterator and explicit error", iterator, err)
 		}
 	})
+}
+
+
+type p10806PanicCloseIterator struct {
+	closeCalls int
+}
+
+func (it *p10806PanicCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p10806PanicCloseIterator) Close() error {
+	it.closeCalls++
+	panic("upstream cleanup panic")
+}
+
+func TestCoreTableIteratorsContainUpstreamClosePanics(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(*p10806PanicCloseIterator) TableRowIterator
+	}{
+		{"fused project filter distinct", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: source}
+		}},
+		{"fused filter project distinct", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: source}
+		}},
+		{"group lazy", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &groupLazyIterator{inner: source}
+		}},
+		{"local group streaming", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &localGroupStreamingIterator{inner: source}
+		}},
+		{"join", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &streamJoinIterator{left: source}
+		}},
+		{"combine", func(source *p10806PanicCloseIterator) TableRowIterator {
+			return &tableCombineIterator{current: source}
+		}},
+	}
+
+	for _, test := range builders {
+		t.Run(test.name, func(t *testing.T) {
+			source := &p10806PanicCloseIterator{}
+			iterator := test.build(source)
+			firstErr := iterator.Close()
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "upstream cleanup panic") {
+				t.Fatalf("Close() error = %v, want contained cleanup panic", firstErr)
+			}
+			secondErr := iterator.Close()
+			if secondErr == nil || !strings.Contains(secondErr.Error(), "upstream cleanup panic") {
+				t.Fatalf("repeated Close() error = %v, want replayed cleanup panic", secondErr)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls = %d, want exactly once", source.closeCalls)
+			}
+		})
+	}
 }
