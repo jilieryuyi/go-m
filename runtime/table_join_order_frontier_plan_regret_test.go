@@ -163,6 +163,19 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	for _, capacity := range capacities {
 		aggregates[capacity] = &capacityAggregate{stages: make(map[int]stageAggregate)}
 	}
+	type policyAggregate struct {
+		runs int
+		dynamicWins int
+		ties int
+		dynamicLosses int
+		fixedRegret uint64
+		dynamicRegret uint64
+		fixedCandidates int
+		dynamicCandidates int
+		fixedPeak int
+		dynamicPeak int
+	}
+	policyStats := new(policyAggregate)
 	anyCapacityLimited := false
 	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
@@ -300,11 +313,68 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 						permutedPlan.EstimatedWork, orderNames(permutedPlan, permutedRelations), permutedPlan.UsedHeuristic)
 				}
 			}
+
+			const fixedPolicyCapacity = 32
+			fixedDiagnostics := new(joinOrderFrontierDiagnostics)
+			fixedPolicyPlan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
+				relations, predicates, nil, fixedPolicyCapacity, fixedDiagnostics)
+			if err != nil {
+				t.Fatalf("fixed policy: %v", err)
+			}
+			stagePolicy := map[int]int{2: 8, 3: 16, 4: 24, 5: 32, 6: 48, 7: 64, 8: 64}
+			dynamicDiagnostics := new(joinOrderFrontierDiagnostics)
+			dynamicPolicyPlan, err := optimizeInnerJoinOrderWithStageFrontierLimits(
+				relations, predicates, nil, 0, stagePolicy, dynamicDiagnostics)
+			if err != nil {
+				t.Fatalf("stage policy: %v", err)
+			}
+			if fixedPolicyPlan.EstimatedWork < oracle.work ||
+				dynamicPolicyPlan.EstimatedWork < oracle.work ||
+				len(dynamicPolicyPlan.RelationOrder) != relationCount {
+				t.Fatalf("invalid policy result: fixed=%d dynamic=%d oracle=%d order=%v",
+					fixedPolicyPlan.EstimatedWork, dynamicPolicyPlan.EstimatedWork,
+					oracle.work, dynamicPolicyPlan.RelationOrder)
+			}
+			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
+			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
+			policyStats.runs++
+			policyStats.fixedRegret = saturatingAdd(policyStats.fixedRegret, fixedRegret)
+			policyStats.dynamicRegret = saturatingAdd(policyStats.dynamicRegret, dynamicRegret)
+			policyStats.fixedCandidates += fixedDiagnostics.CandidatesBeforeRetention
+			policyStats.dynamicCandidates += dynamicDiagnostics.CandidatesBeforeRetention
+			if fixedDiagnostics.PeakCandidates > policyStats.fixedPeak {
+				policyStats.fixedPeak = fixedDiagnostics.PeakCandidates
+			}
+			if dynamicDiagnostics.PeakCandidates > policyStats.dynamicPeak {
+				policyStats.dynamicPeak = dynamicDiagnostics.PeakCandidates
+			}
+			switch {
+			case dynamicRegret < fixedRegret:
+				policyStats.dynamicWins++
+			case dynamicRegret == fixedRegret:
+				policyStats.ties++
+			default:
+				policyStats.dynamicLosses++
+			}
+			t.Logf("seed_policy_comparison seed=%d fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v dynamic_regret=%d dynamic_candidates=%d dynamic_peak=%d",
+				seed, fixedPolicyCapacity, fixedRegret, fixedDiagnostics.CandidatesBeforeRetention,
+				fixedDiagnostics.PeakCandidates, stagePolicy, dynamicRegret,
+				dynamicDiagnostics.CandidatesBeforeRetention, dynamicDiagnostics.PeakCandidates)
 		})
 	}
 	if !anyCapacityLimited {
 		t.Fatal("no generated fixture demonstrated an effective frontier capacity limit")
 	}
+	if policyStats.runs != 16 {
+		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
+	}
+	t.Logf("random_stage_policy_summary runs=%d dynamic_wins=%d ties=%d dynamic_losses=%d fixed_mean_regret=%d dynamic_mean_regret=%d fixed_mean_candidates=%d dynamic_mean_candidates=%d fixed_peak=%d dynamic_peak=%d",
+		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
+		policyStats.fixedRegret/uint64(policyStats.runs),
+		policyStats.dynamicRegret/uint64(policyStats.runs),
+		policyStats.fixedCandidates/policyStats.runs,
+		policyStats.dynamicCandidates/policyStats.runs,
+		policyStats.fixedPeak, policyStats.dynamicPeak)
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
