@@ -487,3 +487,8 @@ Updated the fused Project/Filter/Distinct cleanup regression: after an explicit 
 - The nested thunk cancels the first consumer context while returning a value. The test asserts the source row, completed thunk result, and committed predicate are retained; a healthy retry returns the row without repeating the predicate, thunk, or source acquisition.
 - Verifies clean EOF and exactly-once upstream Close. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-791.md`.
 - Local execution remains unverified; exact-HEAD CI is required.
+
+## P10-932 — Join build graph detachment
+
+After successful right-side materialization, streaming Join drops the original build-source pointer and the private snapshot's provenance edge to that source graph. Retry behavior is unchanged because detachment occurs only after materialization succeeds. Right Semi, Right Outer, and Full Outer now join Right Anti in the right-tail row-release regression coverage. A dedicated test checks source-graph detachment and budget cleanup. Details: `docs/P10-932.md`.
+- Validation: local Go tests, gofmt, race, and vet not run; CI status pending.
