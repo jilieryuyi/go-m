@@ -979,3 +979,26 @@ func BenchmarkCloneTablePlanNodeWideSchemaTree(b *testing.B) {
 		_ = cloneTablePlanNode(root)
 	}
 }
+
+
+func TestCloneTablePlanNodePreservesEmptyLineageRangesBetweenPopulatedNodes(t *testing.T) {
+	source := TablePlanNode{
+		Children: []TablePlanNode{
+			{ColumnLineage: []ColumnLineage{{OutputName: "first"}}},
+			{},
+			{ColumnLineage: []ColumnLineage{{OutputName: "last"}}},
+		},
+	}
+	clone := cloneTablePlanNode(source)
+	if len(clone.Children[0].ColumnLineage) != 1 ||
+		clone.Children[1].ColumnLineage != nil ||
+		len(clone.Children[2].ColumnLineage) != 1 {
+		t.Fatalf("lineage ranges = %#v", clone.Children)
+	}
+	clone.Children[0].ColumnLineage[0].OutputName = "changed"
+	clone.Children[2].ColumnLineage[0].OutputName = "changed_last"
+	if source.Children[0].ColumnLineage[0].OutputName != "first" ||
+		source.Children[2].ColumnLineage[0].OutputName != "last" {
+		t.Fatal("lineage ranges alias the source plan")
+	}
+}
