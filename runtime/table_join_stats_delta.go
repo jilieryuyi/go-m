@@ -107,3 +107,37 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 	result.Relation.Rows = newRows
 	return result, nil
 }
+
+
+// CollectTableJoinStatisticsDelta derives an exact delta by scanning the
+// actual inserted and deleted row sets. Both tables must provide complete
+// statistics for every requested key vector; no selectivity inference occurs.
+func CollectTableJoinStatisticsDelta(addedRows, removedRows *Table, keyVectors [][]string, context *EvaluationContext) (TableJoinStatisticsDelta, error) {
+	if addedRows == nil || removedRows == nil {
+		return TableJoinStatisticsDelta{}, fmt.Errorf("statistics delta collection requires non-nil added and removed tables")
+	}
+	added, err := CollectTableJoinStatistics(addedRows, "added", keyVectors, context)
+	if err != nil { return TableJoinStatisticsDelta{}, fmt.Errorf("collect added-row statistics: %w", err) }
+	removed, err := CollectTableJoinStatistics(removedRows, "removed", keyVectors, context)
+	if err != nil { return TableJoinStatisticsDelta{}, fmt.Errorf("collect removed-row statistics: %w", err) }
+	if len(added.CompleteKeyVectors) != len(keyVectors) || len(removed.CompleteKeyVectors) != len(keyVectors) {
+		return TableJoinStatisticsDelta{}, fmt.Errorf("added and removed row sets must have complete statistics for every requested key vector")
+	}
+	delta := TableJoinStatisticsDelta{
+		RowsAdded: added.Relation.Rows,
+		RowsRemoved: removed.Relation.Rows,
+		AddedKeyFrequencyByValue: make(map[string]map[string]uint64, len(keyVectors)),
+		RemovedKeyFrequencyByValue: make(map[string]map[string]uint64, len(keyVectors)),
+	}
+	for _, vector := range keyVectors {
+		key := joinOrderKeyName(vector)
+		addedBuckets, addedOK := added.Relation.KeyFrequencyByValue[key]
+		removedBuckets, removedOK := removed.Relation.KeyFrequencyByValue[key]
+		if !addedOK || !removedOK {
+			return TableJoinStatisticsDelta{}, fmt.Errorf("statistics delta is incomplete for key vector %q", key)
+		}
+		delta.AddedKeyFrequencyByValue[key] = addedBuckets
+		delta.RemovedKeyFrequencyByValue[key] = removedBuckets
+	}
+	return delta, nil
+}
