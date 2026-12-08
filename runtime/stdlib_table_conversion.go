@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// reserveTableConversionBytes accounts for the output row/field storage
-// allocated by eager table/list conversion functions.
 // reserveTableConversionBytesWithReservation accounts only allocations owned
 // by an eager conversion. The caller detaches the token when publishing its
 // result and releases it on every failed path.
