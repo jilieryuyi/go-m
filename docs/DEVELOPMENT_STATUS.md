@@ -1,3 +1,11 @@
+## P10-1109 — Contiguous Table mutation ChangeSet composition
+
+Added `ComposeTableChangeSets` for validated, contiguous version chains. It aggregates row deltas using multiset semantics (intermediate additions/removals remain as a cancelling pair), normalizes operation type, rejects gaps/invalid members, and owns output slices. Added `ApplyTableMutationChainAndPublish` and unified single/chain publication through one validation and revision-guarded path. Tests cover composition, cancellation pairs, gaps, nil/empty input, and ownership. Details: `docs/P10-1109.md`.
+
+Implementation commits: `49d2bbf`, `e788db8`; tests: `f7ec4ea`.
+
+Validation: awaiting exact-HEAD Actions. No passing Go test result is claimed until the runner executes.
+
 ## P10-1108 — Table ChangeSet structural validation
 
 Added `TableChangeSet.Validate()` and integrated it into `ApplyTableMutationAndPublish`. It checks monotonic non-zero version transitions, supported mutation operation names, record-typed delta rows, and operation direction consistency while preserving valid zero-row/no-op mutations. Added table-driven validation tests. This is structural validation only; source-row equality remains outside its contract and source-version/revision checks remain in the publisher. Details: `docs/P10-1108.md`.
