@@ -23,8 +23,8 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 		t.Fatalf("cancelled next = (ok=%t, err=%v), want context cancellation", ok, err)
 	}
 	if state.closed { t.Fatal("successful cleanup after cancellation must remain retryable") }
-	if len(opened) != 1 || opened[0].closeCalls != 1 {
-		t.Fatalf("first traversal: opened=%d closeCalls=%v, want one open and one close", len(opened), closeCounts(opened))
+	if len(opened) != 0 {
+		t.Fatalf("pre-canceled traversal opened source %d times, want zero", len(opened))
 	}
 
 	value, ok, err := state.next(NewEvaluationContext(), 0)
@@ -49,19 +49,26 @@ func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	state := &tableColumnListState{table: table, column: "id"}
 
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, ok, err := state.next(NewEvaluationContextWithContext(cancelled), 0)
+	_, cancel := context.WithCancel(context.Background())
+	iterator := &cancelDuringColumnReadIterator{cancel: cancel, closeErr: closeErr}
+	table, err = NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opened = append(opened, &lifecycleTestIterator{closeErr: closeErr})
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	state = &tableColumnListState{table: table, column: "id"}
+	active := context.Background()
+	_, ok, err := state.next(NewEvaluationContextWithContext(active), 0)
 	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
-		t.Fatalf("cancelled next = (ok=%t, err=%v), want cancellation and close errors", ok, err)
+		t.Fatalf("canceled during source read = (ok=%t, err=%v), want cancellation and close errors", ok, err)
 	}
 	if !state.closed { t.Fatal("close failure must make the adapter terminal") }
 	_, ok, err = state.next(NewEvaluationContext(), 0)
 	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
 		t.Fatalf("next after terminal failure = (ok=%t, err=%v), want retained cancellation and close errors", ok, err)
 	}
-	if len(opened) != 1 || opened[0].closeCalls != 1 {
-		t.Fatalf("terminal adapter reopened or double-closed source: opened=%d closeCalls=%v", len(opened), closeCounts(opened))
+	if iterator.closeCalls != 1 {
+		t.Fatalf("terminal adapter source close calls = %d, want exactly one", iterator.closeCalls)
 	}
 }
 
@@ -151,4 +158,19 @@ func TestTableColumnListDoesNotOpenSourceForPreCanceledContext(t *testing.T) {
 	if opens != 1 {
 		t.Fatalf("source factory calls after retry = %d, want 1", opens)
 	}
+}
+
+
+type cancelDuringColumnReadIterator struct {
+	cancel context.CancelFunc
+	closeErr error
+	closeCalls int
+}
+func (it *cancelDuringColumnReadIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.cancel()
+	return Value{}, false, context.Canceled
+}
+func (it *cancelDuringColumnReadIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
 }
