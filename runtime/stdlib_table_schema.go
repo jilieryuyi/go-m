@@ -73,6 +73,9 @@ func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	// Table.Columns returns a detached schema snapshot, including deep copies
 	// of nested semantic types. Account for that temporary snapshot before
 	// cloning it; the result constructor separately accounts for its retained
