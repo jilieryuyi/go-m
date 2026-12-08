@@ -1,3 +1,8 @@
+## P10-934 — Delayed Buffer multi-reader close isolation
+
+Fixed the early-Close regression so it checks the released state pointer without dereferencing it. Added a two-reader lifecycle test proving that readers release their own source references independently, closing one reader does not invalidate the table-owned snapshot or another reader, and closing all cursors does not mutate shared state. Details: `docs/P10-934.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. The latest Actions run failed before runner allocation with zero executed steps; no source test result is available.
+
 ## P10-933 — Release delayed Buffer source graph after publication
 
 Delayed `Table.Buffer` now drops the private snapshot's source-provenance edge after successful materialization. Each reader also releases its original source-table pointer once it observes the shared snapshot; Close releases both the source pointer and that reader's shared-state reference, including before first read. Cancellation/transient failures preserve retryability, and the original source lineage remains unchanged. Added regression coverage for publication, retry, and early Close. Details: `docs/P10-933.md`.
