@@ -782,11 +782,11 @@ func TestTableViewAndCombineContainUpstreamClosePanics(t *testing.T) {
 
 	t.Run("combine at input EOF", func(t *testing.T) {
 		inner := &p10806PanicCloseIterator{}
-		source, err := NewLazyTable(nil, func() (TableRowIterator, error) {
+		source, err := NewLazyTable([]TableColumn{{Name: "x"}}, func() (TableRowIterator, error) {
 			return inner, nil
 		})
 		if err != nil { t.Fatal(err) }
-		iterator := &tableCombineIterator{tables: []*Table{source}, columns: nil}
+		iterator := &tableCombineIterator{tables: []*Table{source}, columns: []TableColumn{{Name: "x"}}}
 		_, ok, first := iterator.Next(NewEvaluationContext())
 		if ok || first == nil || !strings.Contains(first.Error(), "upstream cleanup panic") {
 			t.Fatalf("Next() = (ok=%v, err=%v), want contained EOF cleanup panic", ok, first)
