@@ -53,7 +53,11 @@ func TestFusedFilterProjectDistinctPredicateErrorUsesStageLocalRowIndex(t *testi
 		retryTestRowWithKeep(3, true),
 	}
 	first := retryTestFunction("first-stage", func(args []Value) (Value, error) {
-		return args[0].Field("keep")
+		keep, ok := args[0].Field("keep")
+					if !ok {
+						return Value{}, ErrTypeMismatch
+					}
+					return keep, nil
 	})
 	second := retryTestFunction("second-stage", func(args []Value) (Value, error) {
 		id, _ := args[0].Field("id")
