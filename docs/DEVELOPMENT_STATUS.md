@@ -1,3 +1,7 @@
+# P10-1141 — Previous-generation Join accuracy snapshot recovery
+
+Added a `.previous` generation to `FileJoinOrderAccuracyStore`. A previous generation is refreshed only from a fully decoded and validated primary snapshot; corrupt/missing primary content cannot overwrite the known-good backup. `Load` validates the primary and falls back to `.previous`, retaining the not-found sentinel only when both files are absent. Added tests for corrupt-primary fallback, missing-primary fallback, and backup preservation. Details: `docs/P10-1141.md`. Validation remains pending; no test/race/vet/gofmt success is claimed.
+
 # P10-1140 — Explicit operator-confirmed stale Join accuracy lock recovery
 
 Added `RecoverStaleJoinOrderAccuracyLock`, an explicit recovery API that requires both the exact persisted owner token and caller confirmation that no active writer remains. It atomically quarantines the lock directory, rechecks ownership, then removes it; no PID/age-based automatic stealing is used. If post-rename verification fails, restoration is attempted. Added tests for missing confirmation, mismatched token, and successful recovery followed by reacquisition. Details: `docs/P10-1140.md`. Validation remains pending because Actions jobs fail before runner steps/logs; no Go test/race/vet/gofmt success is claimed.
