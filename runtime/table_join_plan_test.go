@@ -492,3 +492,20 @@ func TestOptimizeInnerJoinOrderSupportsTwelveRelations(t *testing.T) {
 	}
 }
 
+
+
+func TestJoinOrderStateSignatureDistinguishesPathDependentStatistics(t *testing.T) {
+	left := joinOrderDPState{rows: 100, distinct: map[string]uint64{"0:id": 10, "1:key": 20}}
+	same := joinOrderDPState{rows: 100, distinct: map[string]uint64{"1:key": 20, "0:id": 10}}
+	differentNDV := joinOrderDPState{rows: 100, distinct: map[string]uint64{"0:id": 9, "1:key": 20}}
+	differentRows := joinOrderDPState{rows: 99, distinct: map[string]uint64{"0:id": 10, "1:key": 20}}
+	if joinOrderStateSignature(left) != joinOrderStateSignature(same) {
+		t.Fatal("state signature must not depend on Go map iteration order")
+	}
+	if joinOrderStateSignature(left) == joinOrderStateSignature(differentNDV) {
+		t.Fatal("state signature must include propagated NDV values")
+	}
+	if joinOrderStateSignature(left) == joinOrderStateSignature(differentRows) {
+		t.Fatal("state signature must include intermediate row count")
+	}
+}
