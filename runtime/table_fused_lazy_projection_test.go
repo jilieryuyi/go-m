@@ -140,3 +140,67 @@ func TestDistinctFusedProjectionsKeepNonKeyFieldsLazy(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDistinctFusedPredicateBudgetFailureDoesNotInvokeCallback(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, Value) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), initialized: true},
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), initialized: true},
+				}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			calls := 0
+			predicate := FunctionValue(&NativeFunction{
+				Name: "budgeted-keep",
+				Implementation: func([]Value) (Value, error) {
+					calls++
+					return LogicalValue(true), nil
+				},
+			})
+			iterator := builder.build(&sliceTableIterator{rows: []Value{retryTestRow(91)}}, predicate)
+			defer iterator.Close()
+
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, 0)
+			if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("first Next = (ok=%v, err=%v), want callback argument budget error", ok, err)
+			}
+			if calls != 0 {
+				t.Fatalf("predicate called %d times before argument tuple was admitted, want 0", calls)
+			}
+
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			row, ok, err := iterator.Next(ctx)
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok=%v, err=%v), want row", ok, err)
+			}
+			id, found := row.Field("id")
+			if !found || id.String() != "91" {
+				t.Fatalf("retry row id=%v found=%v, want 91", id, found)
+			}
+			if calls != 1 {
+				t.Fatalf("predicate calls after retry = %d, want exactly 1", calls)
+			}
+		})
+	}
+}
