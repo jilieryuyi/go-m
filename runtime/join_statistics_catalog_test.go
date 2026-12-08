@@ -254,3 +254,40 @@ func TestJoinStatisticsCatalogRejectsSourceVersionRegression(t *testing.T) {
 		t.Fatalf("source version regression changed catalog: %+v", snapshot)
 	}
 }
+
+
+func TestJoinStatisticsCatalogCollectDeltaAndPublishMatchesFullRescan(t *testing.T) {
+	columns := []TableColumn{{Name: "key"}}
+	makeTable := func(values ...string) *Table {
+		rows := make([]Value, 0, len(values))
+		for _, value := range values {
+			rows = append(rows, mustRecord(t, RecordField{Name: "key", Value: TextValue(value)}))
+		}
+		table, err := NewTable(columns, rows)
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	initialTable := makeTable("A", "A", "B")
+	addedRows := makeTable("C", "C")
+	removedRows := makeTable("A")
+	finalTable := makeTable("A", "B", "C", "C")
+	vectors := [][]string{{"key"}}
+	initial, err := CollectTableJoinStatistics(initialTable, "orders", vectors, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	revision, err := catalog.Publish("orders", 100, initial)
+	if err != nil { t.Fatal(err) }
+	nextRevision, published, err := catalog.CollectDeltaAndPublish("orders", revision, 101, addedRows, removedRows, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if !published || nextRevision <= revision { t.Fatalf("delta publication failed: %d %v", nextRevision, published) }
+	incremental, ok := catalog.Get("orders", 101)
+	if !ok { t.Fatal("incremental snapshot missing") }
+	full, err := CollectTableJoinStatistics(finalTable, "orders", vectors, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(incremental.Statistics, full) {
+		t.Fatalf("incremental stats differ from full rescan:
+incremental=%+v
+full=%+v", incremental.Statistics, full)
+	}
+}
