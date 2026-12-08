@@ -150,6 +150,9 @@ type JoinOrderPlan struct {
 	EstimatedJoinSkewRatioAfterStep []float64
 	EstimatedWork uint64
 	UsedHeuristic bool
+	// FeedbackRejectedReason explains when a feedback-aware entry point safely
+	// fell back to the baseline plan.
+	FeedbackRejectedReason string
 	// StatisticsEvidence is ordered by input predicate index and explains
 	// whether each base-input key distribution can support exact matching.
 	StatisticsEvidence []JoinPredicateStatisticsEvidence
