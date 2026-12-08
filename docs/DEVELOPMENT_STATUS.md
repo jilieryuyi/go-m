@@ -1,3 +1,8 @@
+## P10-905 — Predicate skip terminal cursor cleanup
+
+Added regression coverage for predicate-based `List.Skip` and `List.RemoveFirstN`: all-skipped early EOF and permanent source failure release both source and adapter producers; permanent failures remain replayable and do not invoke the predicate when source retrieval fails. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-905.md`.
+- Go tests were not run locally. Verify CI on the final exact HEAD.
+
 ## P10-904 — Counted skip terminal cursor cleanup
 
 Added lifecycle regression coverage for fixed-count `List.Skip` and `List.RemoveFirstN`: early EOF while skipping and permanent source failure must release both source and adapter producers, while the original retry tests preserve transient-failure recovery. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-904.md`.
