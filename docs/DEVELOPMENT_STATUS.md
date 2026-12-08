@@ -1,3 +1,13 @@
+## CI execution note — P10-1070
+
+P10-1069's exact-HEAD workflow failed all five jobs before runner allocation (`runner_id: 0`, zero steps). P10-1070 has just been committed; its exact-HEAD workflow is pending. No Go test result is inferred.
+
+## P10-1070 — Skip empty composite-key probe caches
+
+Optimized the hash Join probe path: when a composite/unhashable probe key is encountered but the build-side composite fallback index is empty, Join now commits an empty candidate set without reserving or allocating the per-probe key-value and readiness slices. Key extraction and cancellation checks remain in place; non-empty fallback behavior is unchanged. Added a regression asserting no cache, reservation, or retained-byte charge. Details: `docs/P10-1070.md`.
+
+This is a runtime implementation change, with no public API or dependency changes. Validation awaits a functioning Actions runner; formatting, compilation, unit, race, vet, fuzz, and Unicode checks are not claimed as passing.
+
 ## CI execution note — P10-1069
 
 The latest P10-1068 workflow completed with failure before runner allocation; its jobs report `runner_id: 0` and zero executed steps. P10-1069 has just been committed and its exact-HEAD workflow is pending. No Go test result is inferred.
