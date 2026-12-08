@@ -1,6 +1,7 @@
 ## P10-805 — Partial lazy iterator factory cleanup matrix
 
 Added coverage for partial iterator + factory error, cleanup error aggregation, cleanup panic containment, and nil factory results. Confirms exactly-once cleanup and preservation of the initialization cause. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-805.md`.
+- Exact code-commit Actions run `47958632253` failed all five jobs with zero steps recorded. This remains a pre-step runner/CI blocker; no Go test or compiler result is available. P10-805 assertions remain unverified until a green exact-HEAD run.
 
 ## P10-804 — Fused pipeline Close error replay
 
