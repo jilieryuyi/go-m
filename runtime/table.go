@@ -618,7 +618,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	}
 
 	rowCopy := make([]Value, len(rows))
-	for rowIndex, row := range rows {
+	for rowIndex, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
 		}
@@ -1629,10 +1629,11 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
 		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
 	}
-	// Sorting is blocking. The detached source snapshot, ranking/key
-	// vectors, and the output slice passed to the copying constructor are
-	// temporary working-set allocations. The resulting table owns and charges
-	// its own detached row slice and normalized records.
+	// Sorting is blocking. The ranking/key vectors and output slice passed
+	// to the copying constructor are temporary working-set allocations. The
+	// source table is immutable, so iterate its row slice directly rather than
+	// allocating a detached Rows() snapshot. The result owns and charges its
+	// own detached row slice and normalized records.
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
 	reserveWorking := func(bytes int64) error {
@@ -1640,13 +1641,6 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	}
 	const maxInt64 = int64(^uint64(0) >> 1)
 	rowCount := int64(len(t.rows))
-	if rowCount > maxInt64/24 {
-		return nil, fmt.Errorf("Table.Sort row snapshot size overflow")
-	}
-	if err := reserveWorking(rowCount*24); err != nil {
-		return nil, fmt.Errorf("Table.Sort row snapshot allocation: %w", err)
-	}
-	rows := t.Rows()
 	type rankedTableRow struct {
 		row  Value
 		keys []Value
@@ -1662,7 +1656,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if err := reserveWorking(rowCount*bytesPerRankedRow); err != nil {
 		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
-	ranked := make([]rankedTableRow, len(rows))
+	ranked := make([]rankedTableRow, len(t.rows))
 	// Resolve every key once before sorting. sort.SliceStable may invoke its
 	// comparator many times and in an implementation-dependent order; forcing
 	// lazy record fields inside that comparator repeats work and can make
@@ -1746,7 +1740,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if err := reserveWorking(rowCount * 24); err != nil {
 		return nil, fmt.Errorf("Table.Sort output allocation: %w", err)
 	}
-	rows = make([]Value, len(ranked))
+	rows := make([]Value, len(ranked))
 	for i := range ranked {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, err)
