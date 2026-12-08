@@ -155,6 +155,12 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	return dst
 }
 
+func joinOrderEstimatedDistinct(rows, distinct uint64) uint64 {
+	if rows == 0 { return 0 }
+	if distinct == 0 { return integerSqrtCeil(rows) }
+	return minUint64(distinct, rows)
+}
+
 func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
 	if rows == 0 { return 0 }
 	if distinct == 0 { distinct = integerSqrtCeil(rows) }
@@ -311,7 +317,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			if first.ResidualSelectivityDenominator > 0 {
 				factors = append(factors, joinSelectivityFactor{first.ResidualSelectivityNumerator, first.ResidualSelectivityDenominator})
 			}
-			joinedNDV := minUint64(existingNDV, newNDV)
+			joinedNDV := minUint64(
+				joinOrderEstimatedDistinct(state.rows, existingNDV),
+				joinOrderEstimatedDistinct(relations[candidate].Rows, newNDV),
+			)
 			for _, predicateIndex := range connecting[1:] {
 				predicate := predicates[predicateIndex]
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
@@ -323,13 +332,15 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 				priorNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(priorKeys))]
 				candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
+				estimatedPriorNDV := joinOrderEstimatedDistinct(state.rows, priorNDV)
+				estimatedCandidateNDV := joinOrderEstimatedDistinct(relations[candidate].Rows, candidateNDV)
 				if priorNDV > 0 && candidateNDV > 0 {
 					factors = append(factors, joinSelectivityFactor{1, maxUint64(priorNDV, candidateNDV)})
 				}
 				if predicate.ResidualSelectivityDenominator > 0 {
 					factors = append(factors, joinSelectivityFactor{predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator})
 				}
-				joinedNDV = minUint64(joinedNDV, minUint64(priorNDV, candidateNDV))
+				joinedNDV = minUint64(joinedNDV, minUint64(estimatedPriorNDV, estimatedCandidateNDV))
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
 			nextWork := saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows))
