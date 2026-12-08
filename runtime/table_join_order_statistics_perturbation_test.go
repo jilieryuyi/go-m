@@ -19,10 +19,14 @@ func TestJoinOrderStatisticsPerturbationRegret(t *testing.T) {
 	}
 	profiles := []perturbation{
 		{name: "accurate", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
-		{name: "ndv_underestimated", ndvNumerator: 1, ndvDenominator: 4, frequencyNumerator: 1, frequencyDenominator: 1},
-		{name: "ndv_overestimated", ndvNumerator: 4, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
-		{name: "skew_underestimated", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 4},
-		{name: "skew_overestimated", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 4, frequencyDenominator: 1},
+		{name: "ndv_underestimated_2x", ndvNumerator: 1, ndvDenominator: 2, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "ndv_underestimated_4x", ndvNumerator: 1, ndvDenominator: 4, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "ndv_overestimated_2x", ndvNumerator: 2, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "ndv_overestimated_4x", ndvNumerator: 4, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "skew_underestimated_2x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 2},
+		{name: "skew_underestimated_4x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 4},
+		{name: "skew_overestimated_2x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 2, frequencyDenominator: 1},
+		{name: "skew_overestimated_4x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 4, frequencyDenominator: 1},
 		{name: "conflicting_errors", ndvNumerator: 4, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 4},
 	}
 	scale := func(value, numerator, denominator, ceiling uint64) uint64 {
@@ -72,7 +76,7 @@ func TestJoinOrderStatisticsPerturbationRegret(t *testing.T) {
 			if len(oracle.order) != relationCount {
 				t.Fatalf("profile %s exhaustive oracle returned incomplete order %v", profile.name, oracle.order)
 			}
-			for _, capacity := range []int{0, 1, 4, 16, 32, 64, 128} {
+			for _, capacity := range []int{0, 1, 2, 4, 8, 16, 32, 64, 128} {
 				diagnostics := new(joinOrderFrontierDiagnostics)
 				plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
 					relations, predicates, nil, capacity, diagnostics)
