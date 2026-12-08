@@ -86,12 +86,13 @@ func TestJoinOrderStageFeedbackFromCalibrationRequiresMatchingPlanAndAcceptedSam
 	}
 	predicates:=[]JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"}}
 	plan,err:=OptimizeInnerJoinOrder(relations,predicates);if err!=nil{t.Fatal(err)}
-	calibration:=JoinExecutionCalibration{PlanID:"plan-id",SampleCount:3,ExecutionIDs:[]string{"e1","e2","e3"},MedianRowsAfterStep:[]uint64{30},MinRowsAfterStep:[]uint64{28},MaxRowsAfterStep:[]uint64{32}}
+	calibration:=JoinExecutionCalibration{PlanID:"plan-id",SampleCount:3,ExecutionIDs:[]string{"e1","e2","e3"},MedianRowsAfterStep:[]uint64{30},MinRowsAfterStep:[]uint64{28},MaxRowsAfterStep:[]uint64{32},OldestObservedAt:time.Date(2026,12,7,12,0,0,0,time.UTC)}
 	policy:=JoinExecutionCalibrationPolicy{MinSamples:2,MaxRelativeSpreadPercent:20}
 	app:=JoinExecutionCalibrationApplicationPolicy{MaxObservedWeightPercent:60,WeightSampleCap:3}
 	feedback,assessment,err:=JoinOrderStageFeedbackFromCalibration("plan-id",relations,predicates,plan,calibration,policy,app)
 	if err!=nil{t.Fatal(err)}
 	if !assessment.Accepted||len(feedback)!=1||feedback[0].ObservedRows!=30||feedback[0].WeightPercent!=60{t.Fatalf("unexpected stage feedback: %+v %+v",feedback,assessment)}
+	if !feedback[0].ObservedAt.Equal(calibration.OldestObservedAt){t.Fatalf("stage feedback must use oldest sample timestamp: %v",feedback[0].ObservedAt)}
 	if _,_,err:=JoinOrderStageFeedbackFromCalibration("wrong-plan",relations,predicates,plan,calibration,policy,app);err==nil{t.Fatal("expected plan identity mismatch")}
 	calibration.SampleCount=1;calibration.ExecutionIDs=calibration.ExecutionIDs[:1]
 	feedback,assessment,err=JoinOrderStageFeedbackFromCalibration("plan-id",relations,predicates,plan,calibration,policy,app)
