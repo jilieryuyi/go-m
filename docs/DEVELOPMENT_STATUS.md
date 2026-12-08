@@ -1,3 +1,11 @@
+## P10-1115 — 统计发布边界修复与可信度分类（补充）
+
+`PublishIfRevision` now validates before conditional publication, closing the CAS bypass. Added `ClassifyJoinOrderKeyStatistics` returning exact / estimated / unavailable confidence with reason and covered-row count. Exact evidence requires complete positive per-value frequencies and consistency with any available NDV, max-frequency, and histogram metadata; contradictory aggregates downgrade confidence. Tests cover empty/partial/invalid distributions, aggregate-only metadata, contradictory metadata, and absent statistics. Details: `docs/P10-1115.md`.
+
+Commits: `f2f8f21`, `a1136d2`, `81ed5a6`, `3fd3191`, `0575346`, `bd25476`.
+
+CI: runs `48080913164` and `48080900869` failed before job execution (`runner_id=0`, zero steps). Tests remain unverified.
+
 ## P10-1115 — 统计发布边界修复与可信度分类
 
 Fixed a publication bypass: `PublishIfRevision` now validates exact-statistics invariants before estimating, copying, locking, or evicting. Added `ClassifyJoinOrderKeyStatistics` with exact / estimated / unavailable confidence, covered-row counts, and human-readable reasons. Exact classification requires positive value-frequency buckets to cover every row; NDV/max-frequency/histogram-only and partial evidence remain estimated. Added coverage tests for empty relations, partial/invalid maps, aggregate-only metadata, unavailable metadata, and invalid key vectors. Details: `docs/P10-1115.md`.
