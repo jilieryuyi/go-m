@@ -1,3 +1,10 @@
+## P10-910 — Table.ToRows retained-capacity accounting
+
+- [x] Replace unaccounted geometric append growth with explicit capacity growth.
+- [x] Reserve the full retained outer slice before allocation; release old capacity after copying.
+- [x] Cover lazy-source capacity-four accounting and iterator cleanup.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-909 — Retry Table.FromRecords after pre-cancellation
 
 - [x] Keep a live records iterator retryable when caller context is canceled before Next.
