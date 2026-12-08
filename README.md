@@ -1,3 +1,4 @@
+- [P10-865 — Table.ToRows/ToColumns schema snapshot budgeting](docs/P10-865.md)
 - [P10-864 — Table.Schema input snapshot budgeting](docs/P10-864.md)
 - [P10-863 — Nested semantic type graph budgeting](docs/P10-863.md)
 - [P10-862 — Deep schema type isolation and single-pass snapshot cloning](docs/P10-862.md)
