@@ -1,3 +1,12 @@
+## P10-1262 — Measure adaptive Join frontier budget deltas
+
+Extended the deterministic 16-seed random-graph regret experiment to validate
+and aggregate each adaptive retention event's baseline and final budget.
+Coverage now counts expansions, contractions, and unchanged decisions, while
+checking candidate-count, global-cap, and 2x expansion bounds. Production
+defaults remain unchanged; this is test-only instrumentation and evidence
+collection. CI validation is pending. Details: `docs/P10-1262.md`.
+
 ## P10-1261 — Preserve adaptive Join frontier budget decisions in diagnostics
 
 Per-retention-event diagnostics now retain the feedback-derived baseline budget
