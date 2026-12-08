@@ -1169,11 +1169,29 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 // optimizeInnerJoinOrderWithFrontierLimit keeps the production budget when
 // limit is zero. A positive limit is an internal test/diagnostic ceiling used
 // to measure how bounded-frontier capacity affects final plan regret.
+type joinOrderFrontierDiagnostics struct {
+	PruneEvents int
+	CapacityLimitedEvents int
+	PeakCandidates int
+	CandidatesBeforeRetention int
+	CandidatesAfterRetention int
+}
+
 func optimizeInnerJoinOrderWithFrontierLimit(
 	relations []JoinOrderRelation,
 	predicates []JoinOrderPredicate,
 	feedbackByStage map[string]JoinOrderStageFeedback,
 	frontierLimit int,
+) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, feedbackByStage, frontierLimit, nil)
+}
+
+func optimizeInnerJoinOrderWithFrontierDiagnostics(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+	diagnostics *joinOrderFrontierDiagnostics,
 ) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
@@ -1614,13 +1632,28 @@ func optimizeInnerJoinOrderWithFrontierLimit(
 					}
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
+				if diagnostics != nil {
+					diagnostics.PruneEvents++
+					diagnostics.CandidatesBeforeRetention += len(frontierCandidates)
+					if len(frontierCandidates) > diagnostics.PeakCandidates {
+						diagnostics.PeakCandidates = len(frontierCandidates)
+					}
+				}
 				if frontierLimit > 0 && budget > frontierLimit {
 					budget = frontierLimit
+					if diagnostics != nil {
+						diagnostics.CapacityLimitedEvents++
+					}
 				}
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
 						budget, len(feedbackByStage) > 0, stableRank)
+					if diagnostics != nil {
+						diagnostics.CandidatesAfterRetention += len(states[nextMask])
+					}
+				} else if diagnostics != nil {
+					diagnostics.CandidatesAfterRetention += len(states[nextMask])
 				}
 			}
 			}
