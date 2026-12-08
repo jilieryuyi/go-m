@@ -782,8 +782,8 @@ func TestOptimizeInnerJoinOrderCanUseFrequencyMetadataWithoutExplicitNDV(t *test
 	}})
 	if err != nil { t.Fatal(err) }
 	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 ||
-		plan.EstimatedJoinSkewRatioAfterStep[0] < 82.8 {
-		t.Fatalf("frequency-only metadata was not used for skew diagnostics: %+v", plan)
+		plan.EstimatedJoinSkewRatioAfterStep[0] != 10 {
+		t.Fatalf("frequency-only metadata must be used and bounded by estimated output rows: %+v", plan)
 	}
 }
 
