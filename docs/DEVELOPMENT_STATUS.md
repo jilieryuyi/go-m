@@ -1,3 +1,7 @@
+## P10-1182 — Reuse Join DP frontier candidate storage
+
+Join DP now reuses one optimizer-local scratch slice when collecting subset states for frontier pruning, avoiding a fresh candidate-slice allocation at each pruning event. The bounded frontier policy, signature semantics, ranking, baseline reservation, and retained-map ownership are unchanged. P10-1181's 12-relation regression and allocation benchmark exercise this path. No measured speedup or test pass is claimed pending execution. Details: `docs/P10-1182.md`.
+
 ## P10-1181 — Twelve-relation Join DP pressure coverage
 
 Added a maximum-size (12 relation) connected-chain optimizer regression test and an allocation-reporting planning benchmark. The test checks full, unique relation ordering and intermediate row/NDV estimate counts. Production planning semantics are unchanged pending benchmark execution. Hosted Actions remains blocked before runner startup; no test or benchmark pass is claimed. Details: docs/P10-1181.md.
