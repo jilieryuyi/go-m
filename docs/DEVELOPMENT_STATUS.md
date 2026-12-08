@@ -6,7 +6,7 @@ Added `runtime/cursor_retention_stress_test.go`:
 - 512 ExpandListColumn early-close rounds, checking active nested ListIterator and upstream iterator cleanup.
 
 Used deterministic structural assertions rather than flaky heap-size thresholds. Production review found the existing ListIterator, validating Table iterator, and ExpandListColumn ownership cleanup paths release their cursor-owned references; no production behavior change was warranted. Details: `docs/P10-822.md`.
-- Exact test commit Actions result pending inspection.
+- Exact test commit Actions run `47964239710` completed with all five jobs failed and `steps: null`; no Go compiler/test output was produced. Validation remains blocked before runner startup.
 
 ## P10-821 — Concurrent independent cursor stress
 
