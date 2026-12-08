@@ -971,6 +971,20 @@ func TestJoinOrderParetoCostEstimateBoundsAndDeterminism(t *testing.T) {
 			if first.PartitionedComparisonUpperBound > first.UnpartitionedComparisonUpperBound {
 				t.Fatalf("partitioned comparison bound exceeds global bound: %+v", first)
 			}
+			if first.SampledCandidates < 1 || first.SampledCandidates > joinOrderParetoCostSampleLimit {
+				t.Fatalf("invalid sampled candidate count: %+v", first)
+			}
+			wantSamplePairs := uint64(first.SampledCandidates * (first.SampledCandidates - 1))
+			if first.SampledDominanceComparisons != wantSamplePairs {
+				t.Fatalf("sample comparisons=%d, want %d", first.SampledDominanceComparisons, wantSamplePairs)
+			}
+			if first.SampledDominanceHits > first.SampledDominanceComparisons ||
+				first.SampledDominanceDensity < 0 || first.SampledDominanceDensity > 1 {
+				t.Fatalf("invalid sampled dominance metrics: %+v", first)
+			}
+			if first.SampledFrontierWidth < 0 || first.SampledFrontierWidth > first.SampledCandidates {
+				t.Fatalf("invalid sampled frontier width: %+v", first)
+			}
 			if fixture.name == "single_group" && first.PartitionedComparisonUpperBound != first.UnpartitionedComparisonUpperBound {
 				t.Fatalf("single-group bounds should match: %+v", first)
 			}
@@ -1007,6 +1021,9 @@ func BenchmarkJoinOrderParetoCostEstimate(b *testing.B) {
 				b.ReportMetric(float64(estimate.FingerprintEntries), "fingerprint-entries/op")
 				b.ReportMetric(float64(estimate.UnpartitionedComparisonUpperBound), "global-pairs/op")
 				b.ReportMetric(float64(estimate.PartitionedComparisonUpperBound), "partitioned-pairs/op")
+				b.ReportMetric(float64(estimate.SampledDominanceDensity), "sample-dominance-density/op")
+				b.ReportMetric(float64(estimate.SampledFrontierWidth), "sample-frontier-width/op")
+				b.ReportMetric(float64(estimate.SampledDominanceComparisons), "sample-pairs/op")
 			})
 		}
 	}
