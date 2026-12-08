@@ -1,3 +1,7 @@
+# P10-1142 — Join accuracy snapshot schema compatibility boundary
+
+Centralized the current schema version and added `ErrUnsupportedJoinOrderAccuracySnapshotVersion`. Loading now refuses to fall back from a future-schema primary; saving refuses to overwrite a future-schema primary or backup. Added tests for typed rejection and byte-for-byte preservation. No speculative legacy migration was added because no documented prior schema fixture exists; see `docs/P10-1142.md`. Validation is pending; no Go test/race/vet/gofmt success is claimed.
+
 # P10-1141 — Previous-generation Join accuracy snapshot recovery
 
 Added a `.previous` generation to `FileJoinOrderAccuracyStore`. A previous generation is refreshed only from a fully decoded and validated primary snapshot; corrupt/missing primary content cannot overwrite the known-good backup. `Load` validates the primary and falls back to `.previous`, retaining the not-found sentinel only when both files are absent. Added tests for corrupt-primary fallback, missing-primary fallback, and backup preservation. Details: `docs/P10-1141.md`. Validation remains pending; no test/race/vet/gofmt success is claimed.
