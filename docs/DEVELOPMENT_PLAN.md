@@ -1099,4 +1099,6 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Permute an eight-relation dense graph's Relations slice and remap every predicate endpoint into the new index namespace.
 - [x] Translate the optimized order back to original relation identities and compare it with the baseline.
 - [x] Compare per-step row, NDV, and skew estimates, estimated work, and heuristic marker across four deterministic permutations.
+- [x] Replace caller-index tie breaks with stable relation-name ranks in DP state selection, bounded-frontier ranking, and final plan selection.
+- [x] Use relation names in predicate tie identities so multi-predicate expansion order is also index-independent.
 - [ ] Run focused/full Go tests, gofmt, race, vet, and exact-HEAD CI; do not infer success from commit creation.
