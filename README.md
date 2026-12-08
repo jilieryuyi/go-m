@@ -1,3 +1,4 @@
+- [P10-870 — Transactional lazy plan ownership](docs/P10-870.md)
 - [P10-869 — Group and column-name schema ownership](docs/P10-869.md)
 - [P10-868 — Header and row lazy schema snapshot budgeting](docs/P10-868.md)
 - [P10-867 — Extended lazy Table schema snapshot budgeting](docs/P10-867.md)
