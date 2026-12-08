@@ -360,29 +360,39 @@ func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
 	return ceilDiv(rows, maxUint64(distinct, 1))
 }
 
+type joinOrderSignatureWorkspace struct {
+	keys []string
+	valueKeys []string
+	values []string
+}
+
 func joinOrderStateSignature(state joinOrderDPState) string {
-	var keys []string
+	return new(joinOrderSignatureWorkspace).signature(state)
+}
+
+func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) string {
+	keys := workspace.keys[:0]
 	var singleKey string
 	if len(state.distinct) == 1 {
 		for key := range state.distinct {
 			singleKey = key
 		}
 	} else if len(state.distinct) > 1 {
-		keys = make([]string, 0, len(state.distinct))
+		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
 		for key := range state.distinct {
 			keys = append(keys, key)
 		}
 		sort.Strings(keys)
 	}
 
-	var valueKeys []string
+	valueKeys := workspace.valueKeys[:0]
 	var singleValueKey string
 	if len(state.valueFrequency) == 1 {
 		for key := range state.valueFrequency {
 			singleValueKey = key
 		}
 	} else if len(state.valueFrequency) > 1 {
-		valueKeys = make([]string, 0, len(state.valueFrequency))
+		if cap(valueKeys) < len(state.valueFrequency) { valueKeys = make([]string, 0, len(state.valueFrequency)) }
 		for key := range state.valueFrequency {
 			valueKeys = append(valueKeys, key)
 		}
@@ -438,10 +448,8 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 			maxValueCount = len(buckets)
 		}
 	}
-	var values []string
-	if maxValueCount > 1 {
-		values = make([]string, 0, maxValueCount)
-	}
+	values := workspace.values[:0]
+	if cap(values) < maxValueCount { values = make([]string, 0, maxValueCount) }
 	appendValueDistribution := func(key string) {
 		buckets := state.valueFrequency[key]
 		encoded = append(encoded, 'V')
@@ -481,6 +489,9 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 			appendValueDistribution(key)
 		}
 	}
+	workspace.keys = keys
+	workspace.valueKeys = valueKeys
+	workspace.values = values
 	return string(encoded)
 }
 
@@ -865,6 +876,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
 	// every subset instead of allocating a candidate slice at each threshold.
 	frontierCandidates := make([]joinOrderDPRankedState, 0, 256)
+	// Signature key slices are reused across every state in this optimization run.
+	signatureWorkspace := new(joinOrderSignatureWorkspace)
+	stateKeysScratch := make([]string, 0, 256)
 	// Candidate expansion is sequential. Reuse these scratch slices across
 	// transitions; neither slice escapes into a retained DP state.
 	connectingScratch := make([]int, 0, len(predicates))
@@ -896,14 +910,16 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			maxFrequency: initialMaxFrequency,
 			valueFrequency: initialValueFrequency,
 		}
-		states[mask] = map[string]joinOrderDPState{joinOrderStateSignature(state): state}
+		states[mask] = map[string]joinOrderDPState{signatureWorkspace.signature(state): state}
 	}
 	for mask := uint64(1); mask <= fullMask; mask++ {
 		subsetStates := states[mask]
 		if len(subsetStates) == 0 { continue }
-		signatures := make([]string, 0, len(subsetStates))
+		signatures := stateKeysScratch[:0]
+		if cap(signatures) < len(subsetStates) { signatures = make([]string, 0, len(subsetStates)) }
 		for signature := range subsetStates { signatures = append(signatures, signature) }
 		sort.Strings(signatures)
+		stateKeysScratch = signatures
 		for _, signature := range signatures {
 			state := subsetStates[signature]
 			if len(state.order) == len(relations) { continue }
@@ -1142,7 +1158,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
-			nextSignature := joinOrderStateSignature(next)
+			nextSignature := signatureWorkspace.signature(next)
 			current, hasCurrent := states[nextMask][nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && joinOrderLexicographicallyLess(next.order, current.order)) {
