@@ -348,3 +348,20 @@ func BenchmarkTableGroupGlobalRepeatedKeys(b *testing.B) {
 		if _, err := source.Group(NewEvaluationContext(), []string{"team", "region"}, nil, GroupKindGlobal); err != nil { b.Fatal(err) }
 	}
 }
+
+func TestTableGroupRowKeyPreservesCompositeFallbackEvaluationOrder(t *testing.T) {
+	laterCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return ListValue(NumberFromInt64(1)), nil
+		})},
+		{Name: "later", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			laterCalls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	key, hashable, err := tableGroupRowKey(row, []string{"first", "later"}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if hashable || key != "" { t.Fatalf("group row key = (%q, %t), want empty non-hashable key", key, hashable) }
+	if laterCalls != 1 { t.Fatalf("later key field evaluated %d times, want exactly once", laterCalls) }
+}
