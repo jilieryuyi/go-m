@@ -1,7 +1,7 @@
 ## P10-927 — Release slice-backed table rows after final yield
 
 The materialized slice-backed TableRowIterator now clears its source slice immediately after copying the final row into the returned Value, rather than retaining the entire row graph until an extra EOF probe or Close. Added a regression covering nested final-row values, immediate release, stable returned Value, and clean subsequent EOF. ListIterator already released its source on EOF/Close and was left unchanged. Details: `docs/P10-927.md`.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run; check CI for the exact test commit.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17037 was retried; all five jobs again failed before runner assignment with empty step lists and no logs.
 
 ## P10-926 — Release Record.ToTable source after traversal
 
