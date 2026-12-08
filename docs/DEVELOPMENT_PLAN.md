@@ -1,3 +1,7 @@
+## P10-797 — Close refunds retained budget after Distinct comparer failure
+
+Added a composed pipeline regression for retained-budget cleanup after a transient Distinct comparer error. Next extend the lifecycle matrix across multiple EvaluationContext transfers, EOF cleanup, and Close-after-EOF idempotence.
+
 ## P10-796 — Retry a transient Distinct comparer failure in a joined pipeline
 
 Added a composed Join → Filter → Project → Distinct regression where a transient comparer error leaves a duplicate candidate pending. Retry must suppress the duplicate without replaying Filter or source acquisition. Next add retained-byte transfer failure/success coverage around this composed iterator and audit terminal cleanup.
