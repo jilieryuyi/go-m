@@ -117,6 +117,21 @@ func applyJoinResidualSelectivity(rows, numerator, denominator uint64) uint64 {
 	return n.Uint64()
 }
 
+// JoinPredicateStatisticsEvidence describes the input evidence available
+// for one equality predicate. It is diagnostic metadata; it does not change
+// predicate legality or claim that estimated cardinalities are exact.
+type JoinPredicateStatisticsEvidence struct {
+	PredicateIndex int
+	LeftRelation int
+	RightRelation int
+	LeftKey string
+	RightKey string
+	LeftConfidence JoinStatisticsConfidence
+	RightConfidence JoinStatisticsConfidence
+	ExactJoinEligible bool
+	Reason string
+}
+
 // JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
 // EstimatedWork are heuristic planning values, not execution measurements.
 type JoinOrderPlan struct {
@@ -129,6 +144,9 @@ type JoinOrderPlan struct {
 	EstimatedJoinSkewRatioAfterStep []float64
 	EstimatedWork uint64
 	UsedHeuristic bool
+	// StatisticsEvidence is ordered by input predicate index and explains
+	// whether each base-input key distribution can support exact matching.
+	StatisticsEvidence []JoinPredicateStatisticsEvidence
 }
 
 // OptimizeInnerJoinOrder exhaustively evaluates connected left-deep orders for
@@ -346,6 +364,31 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	}
 	for i := range adjacent {
 		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
+	}
+
+	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
+	for index, predicate := range predicates {
+		leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
+		leftName, rightName := joinOrderKeyName(leftKeys), joinOrderKeyName(rightKeys)
+		leftCoverage := ClassifyJoinOrderKeyStatistics(relations[predicate.LeftRelation], leftKeys)
+		rightCoverage := ClassifyJoinOrderKeyStatistics(relations[predicate.RightRelation], rightKeys)
+		evidence := JoinPredicateStatisticsEvidence{
+			PredicateIndex: index, LeftRelation: predicate.LeftRelation, RightRelation: predicate.RightRelation,
+			LeftKey: leftName, RightKey: rightName,
+			LeftConfidence: leftCoverage.Confidence, RightConfidence: rightCoverage.Confidence,
+			ExactJoinEligible: leftCoverage.Confidence == JoinStatisticsExact && rightCoverage.Confidence == JoinStatisticsExact &&
+				predicate.ResidualSelectivityDenominator == 0 && predicate.ResidualKeyFrequencyByValue == nil,
+			Reason: "left: " + leftCoverage.Reason + "; right: " + rightCoverage.Reason,
+		}
+		if predicate.ResidualSelectivityDenominator > 0 {
+			evidence.ExactJoinEligible = false
+			evidence.Reason += "; rational residual selectivity requires estimation"
+		}
+		if predicate.ResidualKeyFrequencyByValue != nil {
+			evidence.ExactJoinEligible = false
+			evidence.Reason += "; residual frequency map is predicate-specific"
+		}
+		statisticsEvidence[index] = evidence
 	}
 	connected := make([]bool, len(relations))
 	var markConnected func(int)
@@ -658,6 +701,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		EstimatedJoinSkewRatioAfterStep: best.skewRatioAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
+		StatisticsEvidence: statisticsEvidence,
 	}, nil
 }
 
