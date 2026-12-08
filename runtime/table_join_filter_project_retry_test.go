@@ -903,3 +903,114 @@ func TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations(t *t
 		t.Fatalf("source Next/Close=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+// P10-795 verifies that a committed output row remains committed when the
+// following row's Filter predicate fails after completing a nested dependency.
+// A third EvaluationContext must resume the second row without reacquiring its
+// source row or re-evaluating the successfully memoized dependency.
+func TestJoinProjectFilterBudgetRetryAfterPreviousRowCommit(t *testing.T) {
+	keepCalls := []int{0, 0}
+	predicateCalls := []int{0, 0}
+	makeRow := func(id int64, index int) Value {
+		nested := lazyRecordValue([]LazyRecordField{
+			{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				keepCalls[index]++
+				return LogicalValue(true), nil
+			})},
+		})
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(id), nil
+			})},
+			{Name: "meta", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return nested, nil
+			})},
+		})
+	}
+	source := &p10789JoinPipelineRows{rows: []Value{makeRow(7951, 0), makeRow(7952, 1)}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "meta"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7951)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7952)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	projected, err := joined.SelectColumnsLazy([]string{"id", "meta"})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10795BudgetRetryAfterCommittedOutput",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, eval *EvaluationContext) (Value, error) {
+			id, found, fieldErr := args[0].FieldWithContext("id", eval)
+			if fieldErr != nil { return Value{}, fieldErr }
+			if !found { return Value{}, ErrTypeMismatch }
+			index := 0
+			if id.String() == "7952" { index = 1 }
+			predicateCalls[index]++
+			meta, found, fieldErr := args[0].FieldWithContext("meta", eval)
+			if fieldErr != nil { return Value{}, fieldErr }
+			if !found { return Value{}, ErrTypeMismatch }
+			keep, found, fieldErr := meta.FieldWithContext("keep", eval)
+			if fieldErr != nil { return Value{}, fieldErr }
+			if !found { return Value{}, ErrTypeMismatch }
+			if index == 1 && predicateCalls[index] == 1 {
+				// The nested thunk has completed. Exhaust this context before
+				// Filter can publish the second row's predicate result.
+				if budgetErr := eval.consumeBytes(eval.ByteLimit()); budgetErr != nil {
+					return Value{}, budgetErr
+				}
+				return Value{}, eval.consumeBytes(1)
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v, want committed row 7951", ok, err) }
+	firstID, found, fieldErr := first.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found || firstID.String() != "7951" {
+		t.Fatalf("first row id=(%v,%t,%v), want 7951", firstID, found, fieldErr)
+	}
+	if predicateCalls[0] != 1 || keepCalls[0] != 1 || source.nextCalls != 1 {
+		t.Fatalf("after first commit predicate=%v keep=%v sourceNext=%d, want [1 0], [1 0], 1",
+			predicateCalls, keepCalls, source.nextCalls)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, nextErr := iterator.Next(limited); ok || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("second row limited Next: ok=%t err=%v, want post-dependency byte-budget failure", ok, nextErr)
+	}
+	if predicateCalls[1] != 1 || keepCalls[1] != 1 || source.nextCalls != 2 {
+		t.Fatalf("after second-row failure predicate=%v keep=%v sourceNext=%d, want [1 1], [1 1], 2",
+			predicateCalls, keepCalls, source.nextCalls)
+	}
+	if limited.BytesConsumed() == 0 { t.Fatal("limited context consumed no bytes; expected budget accounting") }
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("third-context retry: ok=%t err=%v, want retained row 7952", ok, err) }
+	secondID, found, fieldErr := second.FieldWithContext("id", retryContext)
+	if fieldErr != nil || !found || secondID.String() != "7952" {
+		t.Fatalf("second row id=(%v,%t,%v), want 7952", secondID, found, fieldErr)
+	}
+	if predicateCalls[0] != 1 || predicateCalls[1] != 2 || keepCalls[0] != 1 ||
+		keepCalls[1] != 1 || source.nextCalls != 2 {
+		t.Fatalf("after retry predicate=%v keep=%v sourceNext=%d, want [1 2], [1 1], 2",
+			predicateCalls, keepCalls, source.nextCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 3 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
+	}
+}
