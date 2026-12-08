@@ -462,3 +462,44 @@ func TestLazyOperatorKeepsExecutionSourceAliveAcrossDetachedBoundary(t *testing.
 		t.Fatal(err)
 	}
 }
+
+
+func TestTablePlanCloneAndIDsHandleDeepTreesIteratively(t *testing.T) {
+	const depth = 2048
+	root := TablePlanNode{
+		Operation:     "root",
+		OutputColumns: []string{"root-column"},
+		ColumnLineage: []ColumnLineage{{OutputName: "root-output", SourcePath: []string{"root-path"}}},
+	}
+	current := &root
+	for i := 0; i < depth; i++ {
+		current.Children = []TablePlanNode{{
+			Operation:     "node",
+			OutputColumns: []string{"column"},
+			ColumnLineage: []ColumnLineage{{OutputName: "output", SourcePath: []string{"path"}}},
+		}}
+		current = &current.Children[0]
+	}
+
+	cloned := cloneTablePlanNode(root)
+	assignTablePlanNodeIDs(&cloned, "n0")
+	if cloned.ID != "n0" {
+		t.Fatalf("root ID = %q, want n0", cloned.ID)
+	}
+	leaf := &cloned
+	for i := 0; i < depth; i++ {
+		if len(leaf.Children) != 1 {
+			t.Fatalf("depth %d has %d children, want 1", i, len(leaf.Children))
+		}
+		leaf = &leaf.Children[0]
+	}
+	if leaf.ID == "" || leaf.Operation != "node" {
+		t.Fatalf("deep leaf was not cloned/identified: %+v", *leaf)
+	}
+
+	cloned.OutputColumns[0] = "changed"
+	cloned.ColumnLineage[0].SourcePath[0] = "changed"
+	if root.OutputColumns[0] != "root-column" || root.ColumnLineage[0].SourcePath[0] != "root-path" {
+		t.Fatal("clone shares mutable root metadata with source")
+	}
+}
