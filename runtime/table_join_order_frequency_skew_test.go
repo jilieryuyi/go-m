@@ -209,3 +209,62 @@ func TestOptimizeInnerJoinOrderExactCompositeHotKeyDistribution(t *testing.T) {
 		t.Fatalf("complete composite-key frequency evidence should not require heuristic fallback: %+v", plan)
 	}
 }
+
+func TestJoinOrderApplyExactResidualDistributionValidation(t *testing.T) {
+	raw := map[string]uint64{"hot": 8, "cold": 2}
+	tests := []struct {
+		name string
+		filtered map[string]uint64
+		wantRows uint64
+		wantOK bool
+	}{
+		{name: "valid subset", filtered: map[string]uint64{"hot": 5, "cold": 1}, wantRows: 6, wantOK: true},
+		{name: "all filtered", filtered: map[string]uint64{}, wantRows: 0, wantOK: true},
+		{name: "unknown value", filtered: map[string]uint64{"missing": 1}},
+		{name: "zero bucket", filtered: map[string]uint64{"hot": 0}},
+		{name: "bucket exceeds raw", filtered: map[string]uint64{"hot": 9}},
+		{name: "sum overflow", filtered: map[string]uint64{"hot": ^uint64(0), "cold": 1}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rows, buckets, ok := joinOrderApplyExactResidualDistribution(raw, test.filtered)
+			if ok != test.wantOK { t.Fatalf("valid=%t, want %t (rows=%d buckets=%v)", ok, test.wantOK, rows, buckets) }
+			if !ok { return }
+			if rows != test.wantRows { t.Fatalf("rows=%d, want %d", rows, test.wantRows) }
+			var sum uint64
+			for value, count := range buckets {
+				if count == 0 || count > raw[value] { t.Fatalf("invalid retained bucket %q=%d", value, count) }
+				sum += count
+			}
+			if sum != rows { t.Fatalf("bucket sum=%d, rows=%d", sum, rows) }
+		})
+	}
+	if rows, buckets, ok := joinOrderApplyExactResidualDistribution(raw, nil); ok || rows != 0 || buckets != nil {
+		t.Fatalf("nil residual distribution accepted: rows=%d buckets=%v ok=%t", rows, buckets, ok)
+	}
+}
+
+func TestOptimizeInnerJoinOrderUsesValidatedExactResidualDistribution(t *testing.T) {
+	makeRelation := func(name string, hot, cold uint64) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name, Rows: hot + cold,
+			DistinctKeys: map[string]uint64{"k": 2},
+			MaxKeyFrequency: map[string]uint64{"k": maxUint64(hot, cold)},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {hot, cold}},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"hot": hot, "cold": cold}},
+		}
+	}
+	filtered := map[string]uint64{"hot": 5, "cold": 1}
+	relations := []JoinOrderRelation{makeRelation("left", 8, 2), makeRelation("right", 7, 3)}
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualKeyFrequencyByValue: filtered,
+	}}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 6 {
+		t.Fatalf("residual exact rows = %v, want [6] (order=%v)", plan.EstimatedRowsAfterStep, plan.RelationOrder)
+	}
+	if plan.UsedHeuristic { t.Fatalf("validated exact residual distribution unexpectedly used heuristic: %+v", plan) }
+	if filtered["hot"] != 5 || filtered["cold"] != 1 { t.Fatalf("optimizer mutated caller residual distribution: %v", filtered) }
+}
