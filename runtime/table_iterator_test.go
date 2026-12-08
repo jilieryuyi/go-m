@@ -3988,3 +3988,18 @@ func TestTableToRecordsRetriesTransientIteratorFactoryFailure(t *testing.T) {
 	}
 }
 
+
+func TestTableToRecordsSharesImmutableRowsWithoutCopying(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	list := table.ToRecords()
+	if list.Kind() != KindList || len(list.list) != 1 { t.Fatalf("ToRecords list = %v, want one row", list) }
+	if &list.list[0] != &table.rows[0] { t.Fatal("ToRecords copied immutable table row storage") }
+	// The public list accessor still returns a detached slice, so callers
+	// cannot mutate the table through the returned list storage.
+	items, ok := list.List()
+	if !ok { t.Fatal("ToRecords did not return a materialized list") }
+	if &items[0] == &table.rows[0] { t.Fatal("List exposed the shared backing array") }
+}
