@@ -1,3 +1,7 @@
+## P10-851 — Complete eager conversion cleanup contract
+
+A follow-up audit found that `Table.ToColumns` had not received the result-clearing branch applied to `Table.ToRows` and `Table.ToList` in P10-850. Added the missing cleanup guard: when iterator Close fails (alone or joined with a read error), the named result is cleared. The shared regression test already exercises all three conversions and asserts invalid result values on close failure. Local Go tests have not been executed.
+
 ## P10-850 — Table conversion cleanup publication boundary
 
 Fixed `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` so a source iterator Close failure invalidates the conversion result: the functions now return an invalid Value together with the joined error rather than exposing a populated result alongside failure. Extended `TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead` to assert that no result is publishable after cleanup failure. Local Go tests have not been executed.
