@@ -1,3 +1,4 @@
+- [P10-897 — validate generator lifecycle before pending publication](docs/P10-897.md)
 - [P10-896 — validate pending-value generator lifecycle](docs/P10-896.md)
 - [P10-895 — mixed cancellation across three nested generators](docs/P10-895.md)
 - [P10-894 — canceled nested-list waiter isolation](docs/P10-894.md)
