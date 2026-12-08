@@ -1555,3 +1555,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added tests for heterogeneous key NDVs/frequencies, empty inputs, and row-count bounds.
 - Local Go tests, race detector, and vet were not executed in this session.
 - Details: `docs/P10-1339.md`.
+
+
+## P10-1346 — Join DP statistics-confidence lineage
+
+- Implemented per-step heuristic-confidence tracking in immutable DP history and exposed it on `JoinOrderPlan`.
+- Included confidence lineage in state signatures and made Pareto dominance require matching lineage, preventing cross-confidence pruning.
+- Added focused regression tests for state identity, dominance, and history materialization.
+- Local Go tests, race detector, vet, and benchmarks were not executed; validation remains pending.
+- Details: `docs/P10-1346.md`.
