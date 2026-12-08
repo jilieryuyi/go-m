@@ -588,3 +588,42 @@ func BenchmarkJoinOrderParetoDominanceStages(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderParetoFastPathMatchesMeasuredRandomized(t *testing.T) {
+	rng := rand.New(rand.NewSource(1297))
+	for sample := 0; sample < 512; sample++ {
+		makeState := func() joinOrderDPState {
+			state := joinOrderDPState{
+				work: uint64(rng.Intn(1000)),
+				rows: uint64(rng.Intn(500)),
+				feedbackApplied: rng.Intn(2) == 0,
+				heuristic: rng.Intn(2) == 0,
+				distinct: make(map[string]uint64),
+				maxFrequency: make(map[string]uint64),
+				valueFrequency: make(map[string]map[string]uint64),
+			}
+			for i := 0; i < rng.Intn(5); i++ {
+				state.distinct[fmt.Sprintf("d%d", rng.Intn(6))] = uint64(rng.Intn(100))
+			}
+			for i := 0; i < rng.Intn(5); i++ {
+				state.maxFrequency[fmt.Sprintf("m%d", rng.Intn(6))] = uint64(rng.Intn(50))
+			}
+			for i := 0; i < rng.Intn(4); i++ {
+				buckets := make(map[string]uint64)
+				for j := 0; j < rng.Intn(4); j++ {
+					buckets[fmt.Sprintf("v%d", rng.Intn(5))] = uint64(rng.Intn(20))
+				}
+				state.valueFrequency[fmt.Sprintf("h%d", rng.Intn(5))] = buckets
+			}
+			return state
+		}
+		left, right := makeState(), makeState()
+		want := joinOrderDPStateDominatesMeasured(left, right, nil)
+		got := joinOrderDPStateDominates(left, right)
+		if got != want {
+			t.Fatalf("sample=%d: fast path=%t measured predicate=%t; left=%+v right=%+v",
+				sample, got, want, left, right)
+		}
+	}
+}
