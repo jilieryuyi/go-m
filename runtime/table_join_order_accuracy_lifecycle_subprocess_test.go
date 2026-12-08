@@ -152,7 +152,15 @@ func TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery(t *testing.T) 
 		t.Fatal(err)
 	}
 	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 30 * time.Millisecond}
-	if err := store.Save(JoinOrderAccuracySnapshot{}); err == nil {
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil {
 		t.Fatal("Save must not silently steal an abandoned I/O lock")
 	}
 	if err := RecoverStaleJoinOrderAccuracyIOLock(path, string(owner), false); err == nil {
@@ -163,14 +171,6 @@ func TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery(t *testing.T) 
 	}
 	if err := RecoverStaleJoinOrderAccuracyIOLock(path, string(owner), true); err != nil {
 		t.Fatalf("explicit stale I/O lock recovery failed: %v", err)
-	}
-	tracker, err := NewJoinOrderAccuracyTracker(3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	snapshot, err := tracker.Export()
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := store.Save(snapshot); err != nil {
 		t.Fatalf("Save after explicit I/O lock recovery: %v", err)
