@@ -256,3 +256,55 @@ func TestJoinOrderParetoPruningBenchmarkWorkloads(t *testing.T) {
 		t.Fatal("dominant representative was not retained")
 	}
 }
+
+
+// BenchmarkJoinOrderParetoStrategyMatrix compares the experimental dispatcher
+// with each implementation on both wide and highly-prunable frontiers. State
+// cloning is excluded from the timed region because all strategies mutate the
+// supplied map; the benchmark measures pruning work only.
+func BenchmarkJoinOrderParetoStrategyMatrix(b *testing.B) {
+	strategies := []struct {
+		name string
+		prune func(map[string]joinOrderDPState)
+	}{
+		{name: "pairwise", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesPairwise(states, nil)
+		}},
+		{name: "batch_partitioned", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStates(states)
+		}},
+		{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncremental(states, nil)
+		}},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+		}},
+		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesAdaptive(states, nil)
+		}},
+	}
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "mostly_incomparable", make: makeJoinOrderParetoBenchmarkStates},
+		{name: "one_dominates_rest", make: makeJoinOrderParetoDominatedBenchmarkStates},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{16, 32, 128, 512} {
+			base := workload.make(count)
+			for _, strategy := range strategies {
+				b.Run(fmt.Sprintf("%s/states_%d/%s", workload.name, count, strategy.name), func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderDPStateMap(base)
+						b.StartTimer()
+						strategy.prune(states)
+					}
+				})
+			}
+		}
+	}
+}
