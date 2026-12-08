@@ -80,6 +80,7 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Sort: %w", err)
 	}
+	defer iterator.Close()
 	values := make([]listRankedValue, 0)
 	for index := int64(0); ; index++ {
 		if err := context.HostContext().Err(); err != nil {
