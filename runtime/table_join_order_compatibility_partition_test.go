@@ -580,9 +580,9 @@ func BenchmarkJoinOrderParetoDominanceStages(b *testing.B) {
 				}
 				joinOrderParetoDominanceBenchmarkSink = result
 				if measured {
-					b.ReportMetric(float64(stats.ScalarRejects), "scalar-rejects/op")
-					b.ReportMetric(float64(stats.DistinctEntriesChecked), "distinct-entries/op")
-					b.ReportMetric(float64(stats.HistogramBucketsChecked), "histogram-buckets/op")
+					b.ReportMetric(float64(stats.ScalarRejects)/float64(b.N), "scalar-rejects/op")
+					b.ReportMetric(float64(stats.DistinctEntriesChecked)/float64(b.N), "distinct-entries/op")
+					b.ReportMetric(float64(stats.HistogramBucketsChecked)/float64(b.N), "histogram-buckets/op")
 				}
 			})
 		}
