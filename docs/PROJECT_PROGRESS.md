@@ -1,3 +1,13 @@
+## P10-1263 — Compare Join frontier cutoff gaps before and after adaptation
+
+Per-retention diagnostics now capture both the baseline Top-K cutoff gap and
+the final cutoff gap after adaptive budgeting. The seeded 16-graph experiment
+checks both values against the candidate work spread, preserves the legacy
+`BoundaryGap` meaning as the final gap, and aggregates before/after gap totals.
+This exposes whether budget changes move the cutoff to a smoother or sharper
+cost boundary. Production policy/defaults are unchanged. CI pending.
+Details: `docs/P10-1263.md`.
+
 ## P10-1262 — Measure adaptive Join frontier budget deltas
 
 Extended the deterministic 16-seed random-graph regret experiment to validate
