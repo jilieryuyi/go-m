@@ -1,3 +1,4 @@
+- [P10-955 — Remove per-node range bookkeeping from plan snapshots](docs/P10-955.md)
 - [P10-954 — Batch output-schema snapshots across plan trees](docs/P10-954.md)
 - [P10-953 — Batch lineage snapshots across detached plan trees](docs/P10-953.md)
 - [P10-952 — Batch Group and Expand lineage storage](docs/P10-952.md)
