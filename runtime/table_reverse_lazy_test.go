@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestReverseRowsLazyDefersScanUntilConsumption(t *testing.T) {
 	rows := []Value{
