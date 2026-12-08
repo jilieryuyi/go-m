@@ -941,3 +941,85 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 		t.Fatalf("published snapshot reopened source; opens=%d, want 2", opens)
 	}
 }
+
+
+func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *testing.T) {
+	rows := []Value{retryTestRow(101), retryTestRow(102)}
+	var opens int
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+	closing, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closingIterator, ok := closing.(*delayedBufferIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *delayedBufferIterator", closing)
+	}
+	gate := closingIterator.gate
+	<-gate // Hold the shared gate so this iterator waits inside Next.
+
+	host, cancel := context.WithCancel(context.Background())
+	nextDone := make(chan error, 1)
+	go func() {
+		_, rowOK, nextErr := closing.Next(NewEvaluationContextWithContext(host))
+		if rowOK || !errors.Is(nextErr, context.Canceled) {
+			nextDone <- fmt.Errorf("Next=(ok=%t, err=%v), want context.Canceled", rowOK, nextErr)
+			return
+		}
+		nextDone <- nil
+	}()
+	closeStarted := make(chan struct{})
+	closeDone := make(chan error, 1)
+	go func() {
+		close(closeStarted)
+		closeDone <- closing.Close()
+	}()
+	<-closeStarted
+	cancel()
+	if err := <-nextDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatalf("Close after canceled gate wait: %v", err)
+	}
+	if err := closing.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if _, rowOK, nextErr := closing.Next(NewEvaluationContext()); rowOK || nextErr == nil {
+		t.Fatalf("Next after Close=(ok=%t, err=%v), want closed error", rowOK, nextErr)
+	}
+
+	gate <- struct{}{}
+	peer, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for {
+		_, rowOK, nextErr := peer.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("peer Next after another iterator Close: %v", nextErr)
+		}
+		if !rowOK {
+			break
+		}
+		count++
+	}
+	if count != len(rows) {
+		t.Fatalf("peer rows=%d, want %d", count, len(rows))
+	}
+	if opens != 1 {
+		t.Fatalf("source factory calls=%d, want one successful peer materialization", opens)
+	}
+}
