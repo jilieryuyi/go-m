@@ -212,24 +212,15 @@ func (t *Table) planNode() TablePlanNode {
 		node  *TablePlanNode
 	}
 	stack := make([]pendingTable, 0, len(rootSources))
-	for i := len(rootSources) - 1; i >= 0; i-- {
-		stack = append(stack, pendingTable{table: rootSources[i]})
-	}
-	// Detached plan snapshots follow live source tables, preserving the
-	// established child order while avoiding retention of their Table graphs.
-	for _, child := range func() []TablePlanNode {
-		if t == nil {
-			return nil
-		}
-		return t.planSourceNodes
-	}() {
-		root.Children = append(root.Children, cloneTablePlanNode(child))
-	}
 	if len(rootSources) > 0 {
-		liveChildren := make([]TablePlanNode, len(rootSources))
-		root.Children = append(liveChildren, root.Children...)
+		root.Children = make([]TablePlanNode, len(rootSources))
 		for i := len(rootSources) - 1; i >= 0; i-- {
-			stack = append(stack[:len(stack)-1], pendingTable{table: rootSources[i], node: &root.Children[i]})
+			stack = append(stack, pendingTable{table: rootSources[i], node: &root.Children[i]})
+		}
+	}
+	if t != nil {
+		for _, child := range t.planSourceNodes {
+			root.Children = append(root.Children, cloneTablePlanNode(child))
 		}
 	}
 	for len(stack) > 0 {
@@ -238,17 +229,19 @@ func (t *Table) planNode() TablePlanNode {
 		stack = stack[:last]
 		header, sources := tablePlanNodeHeader(current.table)
 		*current.node = header
-		detached := current.table.planSourceNodes
+		var detached []TablePlanNode
+		if current.table != nil {
+			detached = current.table.planSourceNodes
+		}
 		if len(sources) > 0 {
-			current.node.Children = make([]TablePlanNode, len(sources))
+			liveChildren := make([]TablePlanNode, len(sources))
+			current.node.Children = append(liveChildren, current.node.Children...)
 			for i := len(sources) - 1; i >= 0; i-- {
 				stack = append(stack, pendingTable{table: sources[i], node: &current.node.Children[i]})
 			}
 		}
-		if len(detached) > 0 {
-			for _, child := range detached {
-				current.node.Children = append(current.node.Children, cloneTablePlanNode(child))
-			}
+		for _, child := range detached {
+			current.node.Children = append(current.node.Children, cloneTablePlanNode(child))
 		}
 	}
 	return root
