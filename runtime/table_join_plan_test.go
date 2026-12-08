@@ -1391,3 +1391,30 @@ func BenchmarkOptimizeInnerJoinOrderTopologyScales(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinOrderSkewRatioUsesPerKeyNDV(t *testing.T) {
+	// The first key has NDV 2 and maximum bucket 10; the second has NDV 100
+	// and maximum bucket 20. Their ratios are 0.2 and 20 respectively.
+	// Combining max frequency 20 with min NDV 2 would incorrectly report 0.4.
+	first := joinOrderSkewRatio(100, 2, 10)
+	second := joinOrderSkewRatio(100, 100, 20)
+	if first != 0.2 { t.Fatalf("first-key skew = %v, want 0.2", first) }
+	if second != 20 { t.Fatalf("second-key skew = %v, want 20", second) }
+	if second < first { t.Fatalf("combined per-key skew = %v, want 20", second) }
+}
+
+func TestJoinOrderSkewRatioBoundsAndEmptyInputs(t *testing.T) {
+	cases := []struct { name string; rows, ndv, maxFrequency uint64; want float64 }{
+		{name: "zero rows", rows: 0, ndv: 4, maxFrequency: 3},
+		{name: "zero ndv", rows: 10, ndv: 0, maxFrequency: 3},
+		{name: "ndv exceeds rows", rows: 5, ndv: 10, maxFrequency: 5, want: 5},
+		{name: "frequency exceeds rows", rows: 5, ndv: 1, maxFrequency: 9, want: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := joinOrderSkewRatio(tc.rows, tc.ndv, tc.maxFrequency); got != tc.want {
+				t.Fatalf("joinOrderSkewRatio(%d, %d, %d) = %v, want %v", tc.rows, tc.ndv, tc.maxFrequency, got, tc.want)
+			}
+		})
+	}
+}
