@@ -52,9 +52,9 @@ func TestJoinOrderFrontierCardinalityReserveProtectsCheaperContinuation(t *testi
 
 func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
-		{state: joinOrderDPState{work: 1, rows: 2, feedbackApplied: true, order: []int{0}}, signature: "feedback-small"},
-		{state: joinOrderDPState{work: 2, rows: 100, feedbackApplied: true, order: []int{1}}, signature: "feedback-next"},
-		{state: joinOrderDPState{work: 20, rows: 50, order: []int{2}}, signature: "baseline"},
+		{state: joinOrderDPState{work: 100, rows: 1, feedbackApplied: true, order: []int{0}}, signature: "feedback-small"},
+		{state: joinOrderDPState{work: 1, rows: 100, feedbackApplied: true, order: []int{1}}, signature: "feedback-next"},
+		{state: joinOrderDPState{work: 2, rows: 50, order: []int{2}}, signature: "baseline"},
 		{state: joinOrderDPState{work: 30, rows: 500, order: []int{3}}, signature: "ordinary"},
 		{state: joinOrderDPState{work: 40, rows: 600, order: []int{4}}, signature: "ordinary-2"},
 	}
