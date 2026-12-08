@@ -512,3 +512,71 @@ func TestTableBufferDelayedCachesPermanentMaterializationFailure(t *testing.T) {
 		}())
 	}
 }
+
+
+type delayedBufferGateIterator struct {
+	row Value
+	entered chan struct{}
+	release chan struct{}
+	closed int
+}
+
+func (it *delayedBufferGateIterator) Next(*EvaluationContext) (Value, bool, error) {
+	close(it.entered)
+	<-it.release
+	return it.row, true, nil
+}
+
+func (it *delayedBufferGateIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestDelayedBufferSerializesConcurrentNextAndClose(t *testing.T) {
+	inner := &delayedBufferGateIterator{
+		row: retryTestRow(42),
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	iterator := &delayedBufferIterator{inner: inner}
+	type nextResult struct {
+		row Value
+		ok bool
+		err error
+	}
+	nextDone := make(chan nextResult, 1)
+	go func() {
+		row, ok, err := iterator.Next(NewEvaluationContext())
+		nextDone <- nextResult{row: row, ok: ok, err: err}
+	}()
+	<-inner.entered
+
+	closeStarted := make(chan struct{})
+	closeDone := make(chan error, 1)
+	go func() {
+		close(closeStarted)
+		closeDone <- iterator.Close()
+	}()
+	<-closeStarted
+	close(inner.release)
+
+	next := <-nextDone
+	if next.err != nil || !next.ok || next.row.String() != retryTestRow(42).String() {
+		t.Fatalf("Next result=(%v, %t, %v), want row 42", next.row, next.ok, next.err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatalf("concurrent Close error=%v, want nil", err)
+	}
+	if inner.closed != 1 {
+		t.Fatalf("inner Close calls=%d, want exactly one", inner.closed)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next after concurrent Close=(ok=%t, err=%v), want closed error", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close error=%v, want cached nil", err)
+	}
+	if inner.closed != 1 {
+		t.Fatalf("inner Close calls after repeated Close=%d, want exactly one", inner.closed)
+	}
+}
