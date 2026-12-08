@@ -580,7 +580,8 @@ func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T)
 					unique = append(unique, state)
 				}
 				want := make(map[string]joinOrderDPState, limit)
-				if reserve {
+				allFit := candidateCount <= limit
+				if !allFit && reserve {
 					for _, state := range unique {
 						if !state.feedbackApplied {
 							state.heuristic = true
@@ -597,7 +598,9 @@ func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T)
 					if _, exists := want[signature]; exists {
 						continue
 					}
-					state.heuristic = true
+					if !allFit {
+						state.heuristic = true
+					}
 					want[signature] = state
 				}
 				if !reflect.DeepEqual(got, want) {
