@@ -1163,6 +1163,18 @@ func OptimizeInnerJoinOrderWithExecutionFeedback(relations []JoinOrderRelation, 
 }
 
 func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate, feedbackByStage map[string]JoinOrderStageFeedback) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, feedbackByStage, 0)
+}
+
+// optimizeInnerJoinOrderWithFrontierLimit keeps the production budget when
+// limit is zero. A positive limit is an internal test/diagnostic ceiling used
+// to measure how bounded-frontier capacity affects final plan regret.
+func optimizeInnerJoinOrderWithFrontierLimit(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
@@ -1602,6 +1614,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 					}
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
+				if frontierLimit > 0 && budget > frontierLimit {
+					budget = frontierLimit
+				}
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
