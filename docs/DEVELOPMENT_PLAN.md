@@ -1,3 +1,10 @@
+## P10-920 — nested immutable values in eager table projections
+
+- [x] Audit immutable nested Value ownership in ToRows and ToColumns.
+- [x] Test nested List/Record/Text preservation through both projections.
+- [x] Assert budget accounting includes output containers but not duplicate nested payload storage.
+- [ ] Execute focused tests and full Go validation on exact HEAD.
+
 ## P10-919 — combined iterator-error rollback for eager conversions
 
 - [x] Audit eager conversion read/close error handling and reservation cleanup.
