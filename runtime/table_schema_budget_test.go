@@ -116,3 +116,66 @@ func TestTableFromRecordsNestedSchemaBudgetFailureRollsBack(t *testing.T) {
 		t.Fatalf("failed Table.FromRecords retained %d bytes, want rollback", got)
 	}
 }
+
+func nestedBudgetTestType() semantic.Type {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	return semantic.Type{
+		Kind: semantic.TypeList,
+		Item: &semantic.Type{
+			Kind: semantic.TypeRecord,
+			Fields: []semantic.TypeField{{Name: "nested", Type: number}},
+		},
+	}
+}
+
+func TestEagerTableConstructorsBudgetNestedSchemaSnapshots(t *testing.T) {
+	typ := nestedBudgetTestType()
+	columns := []TableColumn{{Name: "payload", Type: &typ}}
+
+	for _, constructor := range []struct {
+		name string
+		run func(*EvaluationContext) error
+	}{
+		{
+			name: "normalized",
+			run: func(ctx *EvaluationContext) error {
+				_, err := newTableFromNormalizedRowsWithContext(columns, nil, ctx)
+				return err
+			},
+		},
+		{
+			name: "normalizing",
+			run: func(ctx *EvaluationContext) error {
+				_, err := newTableWithContext(columns, nil, ctx)
+				return err
+			},
+		},
+	} {
+		t.Run(constructor.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 512)
+			if err := constructor.run(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("constructor error = %v, want nested-schema byte limit", err)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("failed constructor retained %d bytes, want rollback", got)
+			}
+		})
+	}
+}
+
+func TestTableMaterializeBudgetsNestedSchemaSnapshot(t *testing.T) {
+	typ := nestedBudgetTestType()
+	table, err := NewLazyTable([]TableColumn{{Name: "payload", Type: &typ}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, err := table.Materialize(ctx, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Materialize error = %v, want nested-schema byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed Materialize retained %d bytes, want rollback", got)
+	}
+}
