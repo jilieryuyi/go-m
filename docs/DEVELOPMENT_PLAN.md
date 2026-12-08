@@ -1,3 +1,10 @@
+## P10-1040 — Encode rational Join keys without RatString temporaries
+
+- [x] Encode integer and fractional numeric keys through `big.Int.Append` into a local buffer.
+- [x] Preserve canonical rational text and the existing length-prefixed key format.
+- [x] Add positive/negative rational regression cases and include a fraction in the allocation benchmark.
+- [ ] Run gofmt, focused regression, benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1039 — Reduce temporary allocations in Join key encoding
 
 - [x] Replace per-component `strconv.Itoa` with stack-buffer `strconv.AppendInt` in Join key encoding.
