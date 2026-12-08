@@ -1,3 +1,9 @@
+## P10-1086 — Path-sensitive DP state frontier
+
+Extended subset-DP join ordering to retain multiple states per relation subset, keyed by intermediate row count and deterministic propagated-NDV signatures. Identical statistical states are deduplicated; different path-dependent states remain eligible for later expansions. A bounded frontier retains at most 128 states per subset and marks retained states heuristic when truncation occurs. Added state-signature determinism and sensitivity tests. Details: `docs/P10-1086.md`.
+
+Implementation and regression tests are committed. CI validation remains pending; no successful Go test result is claimed.
+
 ## P10-1085 — Subset-DP Join ordering
 
 Replaced factorial order enumeration with subset dynamic programming, supporting connected cyclic predicate graphs, multiple equality predicates between relation pairs, and up to 12 relations. The optimizer applies every predicate crossing the current joined subset, carries intermediate row/NDV estimates, and uses deterministic lexicographic tie-breaking for equal-work plans. Added cycle, multi-predicate, and 12-relation tests. The one-best-state-per-subset model remains a heuristic when statistics are path-dependent. Details: `docs/P10-1085.md`.
