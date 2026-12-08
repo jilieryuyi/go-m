@@ -167,6 +167,12 @@ func TestDistinctFusedPredicateBudgetFailureDoesNotInvokeCallback(t *testing.T) 
 				}
 			},
 		},
+		{
+			name: "unfused-filter-baseline",
+			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+				return &filterTableIterator{inner: inner, predicate: predicate}
+			},
+		},
 	}
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
