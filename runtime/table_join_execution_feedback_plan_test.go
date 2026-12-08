@@ -87,7 +87,10 @@ func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
 			{ID: "root.1", Operation: "Join"},
 		},
 	}
+	fingerprint, err := TablePlanFingerprint(tablePlan)
+	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
+		PlanFingerprint: fingerprint,
 		Closed: true,
 		Completed: true,
 		Nodes: map[string]TableOperatorStats{
@@ -109,7 +112,10 @@ func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
 func TestAnalyzeJoinExecutionFeedbackForPlanUsesContentFingerprint(t *testing.T) {
 	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{6}}
 	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
+	fingerprint, err := TablePlanFingerprint(tablePlan)
+	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
+		PlanFingerprint: fingerprint,
 		Closed: true,
 		Completed: true,
 		Nodes: map[string]TableOperatorStats{"n0": {RowsOut: 7, RowsOutObserved: true}},
@@ -125,5 +131,37 @@ func TestAnalyzeJoinExecutionFeedbackForPlanUsesContentFingerprint(t *testing.T)
 	}
 	if planID != expected || len(errors) != 1 || summary.Steps != 1 {
 		t.Fatalf("unexpected fingerprinted analysis: id=%q errors=%+v summary=%+v", planID, errors, summary)
+	}
+}
+
+
+func TestAnalyzeJoinExecutionFeedbackFromPlanRejectsMismatchedSnapshotFingerprint(t *testing.T) {
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{3}}
+	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
+	snapshot := TableExecutionStatsSnapshot{
+		PlanFingerprint: "different-plan",
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{"n0": {RowsOut: 3, RowsOutObserved: true}},
+		NodeOperations: map[string]string{"n0": "Join"},
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromPlan("plan-id", joinPlan, tablePlan, snapshot); err == nil {
+		t.Fatal("expected mismatched execution plan fingerprint to fail")
+	}
+}
+
+func TestNewTableExecutionStatsCapturesPlanFingerprint(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "root",
+		Operation: "Join",
+		Children: []TablePlanNode{{ID: "root.0", Operation: "Scan"}},
+	}
+	expected, err := TablePlanFingerprint(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := newTableExecutionStats(plan).Snapshot()
+	if snapshot.PlanFingerprint != expected {
+		t.Fatalf("snapshot plan fingerprint = %q, want %q", snapshot.PlanFingerprint, expected)
 	}
 }
