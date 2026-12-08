@@ -315,3 +315,109 @@ func TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows(t *testing.T) {
 		t.Fatalf("payload thunk calls after EOF=%v, want [0 1 0]", payloadCalls)
 	}
 }
+
+
+func TestJoinProjectFilterKeepsPredicateDependenciesLazy(t *testing.T) {
+	payloadCalls := []int{0, 0, 0}
+	makeLeftRow := func(id int64, index int) Value {
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(id), nil
+			})},
+			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				payloadCalls[index]++
+				return TextValue("payload-" + NumberFromInt64(id).String()), nil
+			})},
+		})
+	}
+	source := &p10789JoinPipelineRows{rows: []Value{
+		makeLeftRow(1, 0),
+		makeLeftRow(2, 1),
+		makeLeftRow(3, 2),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("one")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("two")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("three")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := joined.SelectColumnsLazy([]string{"id", "payload", "label"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10790KeepIdTwo",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			predicateCalls++
+			id, found, fieldErr := args[0].FieldWithContext("id", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return LogicalValue(id.String() == "2"), nil
+		},
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := filtered.Plan()
+	if plan.Operation != "Filter" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Project" ||
+		len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "Join" {
+		t.Fatalf("unexpected Join -> Project -> Filter plan: %#v", plan)
+	}
+
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want only id=2 row", ok, err)
+	}
+	if payloadCalls[0] != 0 || payloadCalls[1] != 0 || payloadCalls[2] != 0 {
+		t.Fatalf("payload calls after Filter output=%v, want [0 0 0] (projection remains lazy)", payloadCalls)
+	}
+	id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found || id.String() != "2" {
+		t.Fatalf("output id=(%v,%t,%v), want 2", id, found, fieldErr)
+	}
+	payload, found, fieldErr := row.FieldWithContext("payload", NewEvaluationContext())
+	if fieldErr != nil || !found || payload.String() != `"payload-2"` {
+		t.Fatalf("output payload=(%v,%t,%v), want payload-2", payload, found, fieldErr)
+	}
+	if payloadCalls[0] != 0 || payloadCalls[1] != 1 || payloadCalls[2] != 0 {
+		t.Fatalf("payload calls after output read=%v, want [0 1 0]", payloadCalls)
+	}
+	if predicateCalls != 3 {
+		t.Fatalf("predicate calls=%d, want 3 (one per joined row)", predicateCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 4 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 4/1", source.nextCalls, source.closeCalls)
+	}
+	if payloadCalls[0] != 0 || payloadCalls[1] != 1 || payloadCalls[2] != 0 {
+		t.Fatalf("payload calls after EOF=%v, want [0 1 0]", payloadCalls)
+	}
+}
