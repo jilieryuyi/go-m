@@ -1,3 +1,13 @@
+## P10-1270 — Stratify adaptive Join budgets by topology
+
+The seeded graph experiment now combines sparse/dense edge-count bands with
+maximum-degree topology labels (low-degree, hub, distributed). Group summaries
+include mean maximum degree and cycle rank alongside budget expansion,
+cutoff-gap benefit, and completed-plan Regret outcomes; DP-stage breakdowns
+remain available inside each represented group. These coarse descriptors and
+16 seeds are descriptive only, not a complete topology taxonomy or grounds
+for changing production policy. CI pending. Details: `docs/P10-1270.md`.
+
 ## P10-1269 — Compare adaptive Join budgets across graph densities
 
 The 16 seeded connected graphs are now partitioned into sparse (at most eight
