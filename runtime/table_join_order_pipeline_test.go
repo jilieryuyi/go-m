@@ -99,6 +99,10 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("built-plan", plan, pipeline.Plan(), snapshot); err != nil {
 		t.Fatalf("strict feedback analysis: %v", err)
 	}
+	planID, _, _, err := AnalyzeJoinExecutionFeedbackForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil || planID == "" {
+		t.Fatalf("plan-identified strict feedback analysis: planID=%q err=%v", planID, err)
+	}
 
 	wrongPlan := JoinOrderPlan{RelationOrder:[]int{1,0}}
 	if _, _, err := pipeline.IterateWithJoinPlanStats(wrongPlan); err == nil {
