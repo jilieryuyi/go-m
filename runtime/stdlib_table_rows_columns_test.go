@@ -457,10 +457,9 @@ func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 			if got, want := result.String(), `{"Ada,Lovelace"}`; got != want {
 				t.Fatalf("result = %s, want %s", got, want)
 			}
-			// 112 bytes for the retained row values, 12 for the joined
-			// string, and 24 for the result-list slot. The 96-byte
-			// per-row scratch reservation must have been released.
-			if got, want := ctx.BytesConsumed(), int64(148); got != want {
+			// 12 bytes for the joined string and 24 for the result-list slot.
+			// The Value slice, parts slice, and quoted intermediates are scratch.
+			if got, want := ctx.BytesConsumed(), int64(36); got != want {
 				t.Fatalf("bytes consumed = %d, want retained output charge %d", got, want)
 			}
 			if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
@@ -474,7 +473,7 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	// One parts-slice header pair, fixed scratch, and the temporary quoted
 	// copy of the first value (length 8 after quote escaping).
-	if got, want := scratch, int64(64+2*16+9); got != want {
+	if got, want := scratch, int64(2*16+9); got != want {
 		t.Fatalf("scratch estimate = %d, want %d", got, want)
 	}
 	// "a,""b""" is 9 bytes; plus comma and "c".
