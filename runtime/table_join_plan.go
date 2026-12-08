@@ -97,9 +97,9 @@ func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOr
 	candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
 	denominator := maxUint64(priorNDV, candidateNDV)
 	if denominator == 0 { denominator = ^uint64(0) }
-	identity := fmt.Sprintf("%d:%s|%d:%s|%d/%d",
-		predicate.LeftRelation, joinOrderKeyName(leftKeys),
-		predicate.RightRelation, joinOrderKeyName(rightKeys),
+	identity := fmt.Sprintf("%s:%s|%s:%s|%d/%d",
+		relations[predicate.LeftRelation].Name, joinOrderKeyName(leftKeys),
+		relations[predicate.RightRelation].Name, joinOrderKeyName(rightKeys),
 		predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator)
 	return denominator, identity
 }
