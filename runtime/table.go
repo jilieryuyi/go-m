@@ -200,36 +200,60 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	clone := node
 	clone.OutputColumns = append([]string(nil), node.OutputColumns...)
-	clone.ColumnLineage = cloneColumnLineage(node.ColumnLineage)
-	if len(node.Children) == 0 {
-		clone.Children = nil
-		return clone
-	}
 
+	// Clone the tree shape first, retaining node pairs so every node's lineage
+	// can be copied in one batch after the final set of lineage entries is known.
+	// This avoids a separate set of nested backing arrays for every plan node.
 	type cloneFrame struct {
 		source *TablePlanNode
 		target *TablePlanNode
 	}
-	clone.Children = make([]TablePlanNode, len(node.Children))
-	stack := make([]cloneFrame, 1, len(node.Children))
-	stack[0] = cloneFrame{source: &node, target: &clone}
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		frame := stack[last]
-		stack = stack[:last]
+	pairs := make([]cloneFrame, 1, 8)
+	pairs[0] = cloneFrame{source: &node, target: &clone}
+	for cursor := 0; cursor < len(pairs); cursor++ {
+		frame := pairs[cursor]
+		if len(frame.source.Children) == 0 {
+			frame.target.Children = nil
+			continue
+		}
+		frame.target.Children = make([]TablePlanNode, len(frame.source.Children))
 		for i := range frame.source.Children {
 			sourceChild := &frame.source.Children[i]
 			targetChild := &frame.target.Children[i]
 			*targetChild = *sourceChild
 			targetChild.OutputColumns = append([]string(nil), sourceChild.OutputColumns...)
-			targetChild.ColumnLineage = cloneColumnLineage(sourceChild.ColumnLineage)
-			if len(sourceChild.Children) == 0 {
-				targetChild.Children = nil
-				continue
-			}
-			targetChild.Children = make([]TablePlanNode, len(sourceChild.Children))
-			stack = append(stack, cloneFrame{source: sourceChild, target: targetChild})
+			pairs = append(pairs, cloneFrame{source: sourceChild, target: targetChild})
 		}
+	}
+
+	lineageCount := 0
+	for _, pair := range pairs {
+		lineageCount += len(pair.source.ColumnLineage)
+	}
+	if lineageCount == 0 {
+		for _, pair := range pairs {
+			pair.target.ColumnLineage = nil
+		}
+		return clone
+	}
+
+	allLineage := make([]ColumnLineage, lineageCount)
+	segments := make([][2]int, len(pairs))
+	offset := 0
+	for i, pair := range pairs {
+		end := offset + len(pair.source.ColumnLineage)
+		copy(allLineage[offset:end], pair.source.ColumnLineage)
+		segments[i] = [2]int{offset, end}
+		offset = end
+	}
+	ownedLineage := cloneColumnLineage(allLineage)
+	for i, pair := range pairs {
+		start, end := segments[i][0], segments[i][1]
+		if start == end {
+			pair.target.ColumnLineage = nil
+			continue
+		}
+		pair.target.ColumnLineage = ownedLineage[start:end:end]
 	}
 	return clone
 }
