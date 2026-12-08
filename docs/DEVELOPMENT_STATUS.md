@@ -1580,4 +1580,4 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The adjustment composes with boundary-gap adaptation and the P10-1347 strongest-confidence reservation. It is deterministic under candidate permutation and capped by candidate count and a 2x budget ceiling.
 - Added tests for near-boundary expansion, remote-candidate non-expansion, permutation invariance, invalid budgets, and capacity bounds.
 - During review, updated older Join DP history tests to pass and assert the new per-step confidence field.
-- Go formatting, focused/full tests, race, vet, and benchmarks remain unverified because GitHub Actions runners have not started (runner_id=0, steps=0).
+- Go formatting, focused/full tests, race, vet, and benchmarks remain unverified because GitHub Actions runners have not started (runner_id=0, steps=0). Details: docs/P10-1348.md.
