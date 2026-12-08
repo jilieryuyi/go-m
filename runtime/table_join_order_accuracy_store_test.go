@@ -126,6 +126,50 @@ func TestFileJoinOrderAccuracyStoreRejectsSymlinkSnapshotSlots(t *testing.T) {
 	}
 }
 
+
+func TestFileJoinOrderAccuracyStoreLoadRejectsUnsafeSlotEvenWithValidPeer(t *testing.T) {
+	for _, unsafeSlot := range []string{"primary", "previous"} {
+		t.Run(unsafeSlot, func(t *testing.T) {
+			dir := t.TempDir()
+			store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json")}
+			tracker, err := NewJoinOrderAccuracyTracker(3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := tracker.Export()
+			if err != nil {
+				t.Fatal(err)
+			}
+			valid := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
+			external := filepath.Join(dir, "external.json")
+			if err := os.WriteFile(external, valid, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if unsafeSlot == "primary" {
+				if err := os.Symlink(external, store.Path); err != nil {
+					t.Skipf("symlinks unavailable on this platform: %v", err)
+				}
+				if err := os.WriteFile(store.Path+".previous", valid, 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.WriteFile(store.Path, valid, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(external, store.Path+".previous"); err != nil {
+					t.Skipf("symlinks unavailable on this platform: %v", err)
+				}
+			}
+			if _, err := store.Load(); err == nil || !strings.Contains(err.Error(), "unsafe "+unsafeSlot) {
+				t.Fatalf("Load must reject unsafe %s slot instead of silently selecting its valid peer, got %v", unsafeSlot, err)
+			}
+			if _, err := os.Stat(external); err != nil {
+				t.Fatalf("external symlink target should remain untouched: %v", err)
+			}
+		})
+	}
+}
+
 func TestReadJoinAccuracySnapshotRejectsDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accuracy.json")
 	if err := os.Mkdir(path, 0700); err != nil {
