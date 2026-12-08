@@ -1,3 +1,8 @@
+## P10-972 — Differential callback budget regression
+
+Extended the Distinct-fused callback budget regression to include the ordinary unfused Filter iterator as a baseline. All three paths must reject a zero-byte callback argument budget without invoking the predicate, then resume successfully with a fresh sufficient budget and invoke it exactly once. Also aligned the test fixture with the shared retry-function helper. Details: `docs/P10-972.md`.
+- Validation pending: gofmt and Go tests have not been run in this environment.
+
 ## P10-971 — Align callback argument budgets in Distinct fusion
 
 Corrected the two Distinct-fused filter stages to invoke predicates through `invokeHostFunctionWithBudgetedArg`, matching ordinary and non-Distinct fused SelectRows behavior. Added retry coverage proving that insufficient byte budget prevents callback invocation, while a later retry with a sufficient budget processes the retained row exactly once. Details: `docs/P10-971.md`.
