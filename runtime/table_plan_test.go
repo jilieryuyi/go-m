@@ -1047,3 +1047,53 @@ func BenchmarkCloneTablePlanNodeWideAndDeepTree(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ { _ = cloneTablePlanNode(root) }
 }
+
+func TestCloneTablePlanNodeHandlesVeryDeepTreeIteratively(t *testing.T) {
+	const depth = 8192
+	var source TablePlanNode
+	current := &source
+	for i := 0; i < depth; i++ {
+		current.Children = []TablePlanNode{{Operation: "Node"}}
+		current = &current.Children[0]
+	}
+	current.Operation = "Leaf"
+	clone := cloneTablePlanNode(source)
+	currentClone := &clone
+	for i := 0; i < depth; i++ {
+		if len(currentClone.Children) != 1 {
+			t.Fatalf("depth %d has %d children, want 1", i, len(currentClone.Children))
+		}
+		currentClone = &currentClone.Children[0]
+	}
+	if currentClone.Operation != "Leaf" || len(currentClone.Children) != 0 {
+		t.Fatalf("deepest cloned node = %#v", currentClone)
+	}
+	currentClone.Operation = "Changed"
+	if current.Operation != "Leaf" {
+		t.Fatal("deep clone aliases source node storage")
+	}
+}
+
+func TestCloneTablePlanNodePreservesBreadthFirstChildRanges(t *testing.T) {
+	source := TablePlanNode{Children: []TablePlanNode{
+		{Operation: "A", Children: []TablePlanNode{{Operation: "A1"}, {Operation: "A2"}}},
+		{Operation: "B", Children: []TablePlanNode{{Operation: "B1"}}},
+		{Operation: "C"},
+	}}
+	clone := cloneTablePlanNode(source)
+	got := []string{
+		clone.Children[0].Children[0].Operation,
+		clone.Children[0].Children[1].Operation,
+		clone.Children[1].Children[0].Operation,
+	}
+	want := []string{"A1", "A2", "B1"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("child range %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+	clone.Children[0].Children[0].Operation = "changed"
+	if clone.Children[1].Children[0].Operation != "B1" {
+		t.Fatal("mutating one parent's child range corrupted another parent's range")
+	}
+}
