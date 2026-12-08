@@ -1,3 +1,8 @@
+## P10-903 — Counted prefix terminal cursor cleanup
+
+Extended the `List.FirstN`/`List.Take` counted-prefix lifecycle matrix with early source EOF and permanent source failure. Both terminal paths must release the adapter ListIterator and source producer; permanent errors must remain replayable, while transient failures retain the cursor for retry. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-903.md`.
+- Go tests were not run locally in this session. Require a green exact-HEAD CI run before treating the new assertions as verified.
+
 ## P10-863 follow-up — reservation-before-traversal and constructor coverage
 
 The nested type graph walk now acquires budget incrementally before growing its work stack or visited set, and typed schema extraction reserves its outer slots and each nested graph before allocating/cloning the TableColumn slice. The same graph-aware snapshot accounting now covers eager table constructors and Table.Materialize, while temporary lookup-index charges remain column-slot-only. Tests cover both constructor variants and materialization rollback in addition to shared/recursive graph accounting. Exact-HEAD Go validation remains pending.
