@@ -454,23 +454,25 @@ func joinOrderDPFrontierBudgetForSubset(
 	feedbackByStage map[string]JoinOrderStageFeedback,
 	candidates []joinOrderDPState,
 ) int {
-	const legacy = 128
-	if len(feedbackByStage) == 0 || len(candidates) == 0 {
-		return legacy
-	}
 	matched := 0
 	for _, candidate := range candidates {
 		if candidate.feedbackApplied {
 			matched++
 		}
 	}
-	if matched == 0 {
+	return joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(candidates), matched)
+}
+
+func joinOrderDPFrontierBudgetForSubsetCounts(
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	candidateCount, matched int,
+) int {
+	const legacy = 128
+	if len(feedbackByStage) == 0 || candidateCount == 0 || matched == 0 {
 		return legacy
 	}
 	globalBudget := joinOrderDPFrontierBudget(feedbackByStage)
-	// Coverage is measured over distinct retained states for this subset.
-	// Integer ceiling ensures a small but real matched lineage is not erased.
-	coverageScaled := (uint64(matched)*100 + uint64(len(candidates))-1) / uint64(len(candidates))
+	coverageScaled := (uint64(matched)*100 + uint64(candidateCount)-1) / uint64(candidateCount)
 	if coverageScaled > 100 {
 		coverageScaled = 100
 	}
@@ -490,19 +492,35 @@ func joinOrderLexicographicallyLess(left, right []int) bool {
 // retainJoinOrderDPFrontier bounds one subset's path-dependent states. If
 // feedback is enabled, the cheapest state that has not consumed feedback is
 // reserved before filling the remaining slots by estimated work.
+type joinOrderDPRankedState struct {
+	state joinOrderDPState
+	signature string
+}
+
 func retainJoinOrderDPFrontier(
 	candidates []joinOrderDPState,
+	limit int,
+	reserveBaseline bool,
+) map[string]joinOrderDPState {
+	ranked := make([]joinOrderDPRankedState, 0, len(candidates))
+	for _, candidate := range candidates {
+		ranked = append(ranked, joinOrderDPRankedState{
+			state: candidate,
+			signature: joinOrderStateSignature(candidate),
+		})
+	}
+	return retainJoinOrderDPFrontierRanked(ranked, limit, reserveBaseline)
+}
+
+func retainJoinOrderDPFrontierRanked(
+	candidates []joinOrderDPRankedState,
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
-	type rankedState struct {
-		state joinOrderDPState
-		signature string
-	}
-	less := func(left, right rankedState) bool {
+	less := func(left, right joinOrderDPRankedState) bool {
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
 		}
@@ -522,7 +540,7 @@ func retainJoinOrderDPFrontier(
 	if capacity > len(candidates) {
 		capacity = len(candidates)
 	}
-	heap := make([]rankedState, 0, capacity)
+	heap := make([]joinOrderDPRankedState, 0, capacity)
 	positions := make(map[string]int, capacity)
 	swap := func(i, j int) {
 		heap[i], heap[j] = heap[j], heap[i]
@@ -558,10 +576,10 @@ func retainJoinOrderDPFrontier(
 		}
 	}
 
-	var baseline rankedState
+	var baseline joinOrderDPRankedState
 	hasBaseline := false
-	for _, candidate := range candidates {
-		item := rankedState{state: candidate, signature: joinOrderStateSignature(candidate)}
+	for _, item := range candidates {
+		candidate := item.state
 		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
 			baseline, hasBaseline = item, true
 		}
@@ -753,7 +771,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
 	// every subset instead of allocating a candidate slice at each threshold.
-	frontierCandidates := make([]joinOrderDPState, 0, 256)
+	frontierCandidates := make([]joinOrderDPRankedState, 0, 256)
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		initialValueFrequency := make(map[string]map[string]uint64)
@@ -1015,12 +1033,19 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > 32 {
 				frontierCandidates = frontierCandidates[:0]
-				for _, candidateState := range states[nextMask] {
-					frontierCandidates = append(frontierCandidates, candidateState)
+				matchedFeedback := 0
+				for signature, candidateState := range states[nextMask] {
+					frontierCandidates = append(frontierCandidates, joinOrderDPRankedState{
+						state: candidateState,
+						signature: signature,
+					})
+					if candidateState.feedbackApplied {
+						matchedFeedback++
+					}
 				}
-				budget := joinOrderDPFrontierBudgetForSubset(feedbackByStage, frontierCandidates)
+				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
 				if len(frontierCandidates) > budget {
-					states[nextMask] = retainJoinOrderDPFrontier(frontierCandidates, budget, len(feedbackByStage) > 0)
+					states[nextMask] = retainJoinOrderDPFrontierRanked(frontierCandidates, budget, len(feedbackByStage) > 0)
 				}
 			}
 			}
