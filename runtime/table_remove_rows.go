@@ -28,6 +28,8 @@ type removeRowsTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *removeRowsTableIterator) finish(err error) error {
@@ -44,8 +46,19 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
 	}
-	// Rows before offset are part of the result. Return them unchanged rather
-	// than consuming them as though offset were a prefix-skip count.
+	// A row may be consumed by the source immediately before the host context
+	// is cancelled. Keep prefix rows pending until they can be published.
+	if it.hasPendingRow {
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		row := it.pendingRow
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		return row, true, nil
+	}
+	// Rows before offset belong to the result, not to the removal window.
 	if it.offset > 0 {
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
@@ -54,6 +67,14 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 		}
 		if !ok { return Value{}, false, it.finish(nil) }
 		it.offset--
+		it.pendingRow = row
+		it.hasPendingRow = true
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
 		return row, true, nil
 	}
 	for it.count > 0 {
@@ -63,7 +84,13 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 			return Value{}, false, it.finish(err)
 		}
 		if !ok { return Value{}, false, it.finish(nil) }
+		// The row is consumed even if cancellation is raised by the source
+		// after returning it, so commit the removal counter before checking.
 		it.count--
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
 	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
@@ -71,12 +98,20 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 		return Value{}, false, it.finish(err)
 	}
 	if !ok { return Value{}, false, it.finish(nil) }
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		it.pendingRow = row
+		it.hasPendingRow = true
+		return Value{}, false, err
+	}
 	return row, true, nil
 }
 
 func (it *removeRowsTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
