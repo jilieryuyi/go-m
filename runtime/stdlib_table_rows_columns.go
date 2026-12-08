@@ -194,10 +194,11 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	defer func() { if !published { reservation.Release() } }()
 
 	var columns []TableColumn
+	var schemaStagingBytes int64
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
 		var err error
-		columns, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromRows")
+		columns, schemaStagingBytes, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromRows")
 		if err != nil { return Value{}, err }
 	}
 
@@ -269,6 +270,11 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, records, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
+	if schemaStagingBytes > 0 {
+		if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
+			return Value{}, fmt.Errorf("Table.FromRows schema staging release: %w", err)
+		}
+	}
 	reservation.Detach()
 	published = true
 	return TableValue(table), nil
@@ -338,10 +344,11 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	}
 
 	var columns []TableColumn
+	var schemaStagingBytes int64
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
 		var err error
-		columns, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromColumns")
+		columns, schemaStagingBytes, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromColumns")
 		if err != nil { return Value{}, err }
 		if len(columns) != len(inputColumns) {
 			return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(inputColumns), len(columns))
@@ -414,23 +421,31 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
+	if schemaStagingBytes > 0 {
+		if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
+			return Value{}, fmt.Errorf("Table.FromColumns schema staging release: %w", err)
+		}
+	}
 	reservation.Detach()
 	published = true
 	return TableValue(table), nil
 }
 
-func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *retainedByteReservation, function string) ([]TableColumn, error) {
+func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *retainedByteReservation, function string) ([]TableColumn, int64, error) {
 	if value.Kind() == KindType {
-		columns, err := tableColumnsFromTypeValueWithReservation(value, reservation)
-		if err != nil { return nil, fmt.Errorf("%s schema: %w", function, err) }
-		return columns, nil
+		columns, stagingBytes, err := tableColumnsFromTypeValueWithReservation(value, reservation)
+		if err != nil { return nil, 0, fmt.Errorf("%s schema: %w", function, err) }
+		return columns, stagingBytes, nil
 	}
-	if value.Kind() != KindList { return nil, fmt.Errorf("%s schema must be a list of column names or a table type: %w", function, ErrTypeMismatch) }
+	if value.Kind() != KindList { return nil, 0, fmt.Errorf("%s schema must be a list of column names or a table type: %w", function, ErrTypeMismatch) }
 	names, err := textList(value, ctx)
-	if err != nil { return nil, fmt.Errorf("%s column names: %w", function, err) }
-	if len(names) == 0 { return nil, fmt.Errorf("%s schema must contain at least one column", function) }
+	if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
+	if len(names) == 0 { return nil, 0, fmt.Errorf("%s schema must contain at least one column", function) }
+	if err := reservation.ReserveSchema(int64(len(names)), function+" schema staging"); err != nil {
+		return nil, 0, err
+	}
 	columns := make([]TableColumn, len(names))
 	for i, name := range names { columns[i] = TableColumn{Name: name, TypeName: "any"} }
 	// NewTable performs duplicate and empty-name validation.
-	return columns, nil
+	return columns, int64(len(columns)) * tableSchemaColumnBudgetBytes, nil
 }
