@@ -1,3 +1,4 @@
+- [P10-1127 — Close the optimizer-to-execution plan binding gap](docs/P10-1127.md)
 - [P10-1126 — Optimizer plan binding and execution identity](docs/P10-1126.md)
 - [P10-1125 — Execution snapshot plan binding](docs/P10-1125.md)
 - [P10-1124 — Plan-derived Join feedback identity and ordering](docs/P10-1124.md)
