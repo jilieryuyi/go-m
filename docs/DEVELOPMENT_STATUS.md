@@ -1,6 +1,6 @@
 ## P10-1106 — Table versions and mutation ChangeSets
 
-Added process-local immutable Table snapshot versions and detached row-level ChangeSets for eager InsertRows, ReplaceRows, and RemoveRows. Added ApplyTableMutationAndPublish to validate source-version lineage, collect exact row deltas, and publish through catalog revision CAS. Tests cover change metadata and incremental/full-rescan parity. Lazy RemoveRows remains deferred and does not claim an exact delta. See `docs/P10-1106.md`.
+Added process-local immutable Table snapshot versions and detached row-level ChangeSets for eager InsertRows, ReplaceRows, and RemoveRows. Clones and materialized representations preserve snapshot identity and attached ChangeSets. Added ApplyTableMutationAndPublish to validate source-version lineage, collect exact row deltas, and publish through catalog revision CAS. Tests cover change metadata, materialization preservation, and incremental/full-rescan parity. Lazy RemoveRows remains deferred and does not claim an exact delta. See `docs/P10-1106.md`.
 
 Implementation and regression tests are committed. Hosted Actions runner allocation has prevented execution; no passing Go test result is claimed.
 
