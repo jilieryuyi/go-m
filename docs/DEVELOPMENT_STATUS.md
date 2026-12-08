@@ -1,3 +1,11 @@
+## P10-1112 — Join 统计增量差分测试基础
+
+Added deterministic generated differential coverage for 64 successive add/remove mutation rounds. Each incremental catalog publication is compared with a fresh full Table scan across row counts, single/composite key NDV, maximum bucket frequency, sorted histograms, exact value-frequency maps, and complete key-vector metadata. Fixed random seed makes failures reproducible; duplicate-heavy values and empty deltas are included. Details: `docs/P10-1112.md`.
+
+Implementation/test commit: `1e16261`; fixture cleanup: `241573a`.
+
+Validation: no test execution is claimed; hosted runner allocation has repeatedly failed before job steps start.
+
 ## P10-1111 — 增量发布安全回退与完整重算
 
 Added `ApplyTableMutationChainOrRecomputeAndPublish`: try strict endpoint-validated incremental publication first; on validation/application error, rescan the final Table using the current snapshot's relation name and complete key vectors, then publish via the same expected-revision CAS. A revision miss does not trigger a scan or retry; scan failure leaves the old snapshot intact and reports both causes. Added fallback parity and stale-revision tests. Details: `docs/P10-1111.md`.
