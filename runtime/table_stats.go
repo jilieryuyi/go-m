@@ -129,6 +129,7 @@ type TableExecutionStatsSnapshot struct {
 	RowsReturned uint64 `json:"rowsReturned"`
 	NextErrors uint64 `json:"nextErrors"`
 	Closed bool `json:"closed"`
+	Completed bool `json:"completed"`
 	CloseError string `json:"closeError,omitempty"`
 	LastError string `json:"lastError,omitempty"`
 	Elapsed time.Duration `json:"elapsedNanoseconds"`
@@ -149,6 +150,7 @@ type TableExecutionStats struct {
 	rowsReturned uint64
 	nextErrors   uint64
 	closed       bool
+	completed    bool
 	closeError   string
 	lastError    string
 	operators    map[string]TableOperatorStats
@@ -258,7 +260,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	sort.Strings(unattributed)
 	return TableExecutionStatsSnapshot{
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
-		NextErrors: s.nextErrors, Closed: s.closed,
+		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
 		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, PhysicalNodes: physicalNodes, UnattributedOperators: unattributed,
 	}
@@ -275,6 +277,9 @@ func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
 	defer s.mu.Unlock()
 	if rowReturned && err == nil {
 		s.rowsReturned = saturatingAddUint64(s.rowsReturned, 1)
+	}
+	if !rowReturned && err == nil {
+		s.completed = true
 	}
 	if err != nil {
 		s.nextErrors = saturatingAddUint64(s.nextErrors, 1)
