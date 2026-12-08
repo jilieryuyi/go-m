@@ -45,6 +45,12 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Do not open a table iterator for a consumer that is already canceled.
+	// Besides avoiding unnecessary source side effects, this keeps cancellation
+	// local to the current read and leaves the adapter ready for a later retry.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if requested != s.index {
 		return Value{}, false, fmt.Errorf("Table.Column list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
