@@ -1,3 +1,7 @@
+## P10-1050 — Check scalar key encoding against semantic equality
+
+Added a pairwise regression matrix comparing canonical scalar encodings with `valuesEqualWithContext`. It verifies that numerically equivalent representations (for example integer `1` and rational `1.0`) share keys, while unequal values across null, logical, number, and text domains never collide. Includes empty strings, embedded NUL, delimiters, and multibyte text. Validation pending. Details: `docs/P10-1050.md`.
+
 ## P10-1049 — Verify Group and Distinct share canonical key encoding
 
 Added cross-path regressions proving Group row keys, Distinct record-field keys, and value-vector keys produce identical canonical encodings for null, logical, numeric, and text scalar components. Composite List values consistently opt out of hash indexing and remain on semantic equality paths. The implementation already shares `writeTableValueKey`; this task locks that invariant with tests. Validation pending. Details: `docs/P10-1049.md`.
