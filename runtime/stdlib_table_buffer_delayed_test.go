@@ -580,3 +580,50 @@ func TestDelayedBufferSerializesConcurrentNextAndClose(t *testing.T) {
 		t.Fatalf("inner Close calls after repeated Close=%d, want exactly one", inner.closed)
 	}
 }
+
+
+func TestDelayedBufferMaterializationGateWaitIsContextCancelable(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(7)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+	iterator, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delayed, ok := iterator.(*delayedBufferIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want *delayedBufferIterator", iterator)
+	}
+
+	// Hold the shared state gate as if another reader were materializing the
+	// source. This reader must be able to abandon the wait independently.
+	<-delayed.gate
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, rowOK, nextErr := delayed.Next(NewEvaluationContextWithContext(host))
+	if rowOK || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next while gate held=(ok=%t, err=%v), want context.Canceled", rowOK, nextErr)
+	}
+	delayed.gate <- struct{}{}
+
+	count := 0
+	for {
+		_, ok, nextErr := delayed.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("Next after canceled wait: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		count++
+	}
+	if count != 1 {
+		t.Fatalf("rows after canceled wait=%d, want 1", count)
+	}
+}
